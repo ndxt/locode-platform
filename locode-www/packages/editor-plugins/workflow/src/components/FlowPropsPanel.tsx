@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { Trash2 } from 'lucide-react';
 import type { FlowPropsPanelProps } from '../types';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
@@ -20,6 +22,7 @@ export function FlowPropsPanel({
   currentFlowId: explicitFlowId,
   currentFlowDocumentId: explicitDocumentId,
 }: FlowPropsPanelProps) {
+  const locale = useCurrentLocale();
   const pluginContext = explicitPluginContext ?? context?.environment?.pluginContext;
   const currentFlowId = explicitFlowId ?? context?.file?.id;
   const currentFlowDocumentId = explicitDocumentId ?? context?.document?.schema?.id;
@@ -53,12 +56,15 @@ export function FlowPropsPanel({
       currentFlowDocumentId={currentFlowDocumentId}
     >
       {inspectorState.selectedNodes?.length ? (
-        <section className="flow-multi-selection-panel" aria-label="多选节点">
+        <section
+          className="flow-multi-selection-panel"
+          aria-label={workflowText('flowPropsPanel.FlowPropsPanel.aria-label.selectedNodes')}
+        >
           <div className="flow-multi-selection-panel__title">
-            已选 {inspectorState.selectedNodes.length} 个节点
+            {workflowText('selection.nodeCount', { count: inspectorState.selectedNodes.length })}
           </div>
           <div className="flow-multi-selection-panel__meta">
-            可整体拖动、放入分组，或按 Delete / Backspace 删除。
+            {workflowText('flowPropsPanel.FlowPropsPanel.dragThemTogetherMoveThemIntoAGroup')}
           </div>
           <button
             type="button"
@@ -67,7 +73,7 @@ export function FlowPropsPanel({
             onClick={() => inspectorState.onSelectedNodesDelete?.(selectedNodeIds)}
           >
             <Trash2 size={14} aria-hidden="true" />
-            删除所选
+            {workflowText('flowPropsPanel.FlowPropsPanel.deleteSelected')}
           </button>
         </section>
       ) : null}

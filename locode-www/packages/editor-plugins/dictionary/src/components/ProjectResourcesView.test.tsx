@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { i18n } from '@shenbi/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ProjectResourcesView } from './ProjectResourcesView';
@@ -20,7 +21,10 @@ beforeAll(() => {
     removeEventListener() {},
   }));
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage('zh-CN');
+});
 
 function setup(initialRows: unknown[] = []) {
   let rows = initialRows;
@@ -41,6 +45,39 @@ function setup(initialRows: unknown[] = []) {
 }
 
 describe('project resource configuration', () => {
+  it('switches the shared resource columns without reloading or changing business data', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const { context, execute } = setup([
+      { serviceId: 'db', serviceName: '业务库', serviceType: 'D', serviceUrl: 'jdbc:mysql://db' },
+    ]);
+    const { container } = render(<ProjectResourcesView context={context} />);
+    await screen.findByText('业务库');
+    const table = container.querySelector('table');
+    const calls = execute.mock.calls.length;
+    await act(async () => { await i18n.changeLanguage('en-US'); });
+    expect(container.querySelector('table')).toBe(table);
+    expect(screen.getAllByRole('columnheader', { name: 'Resource type' }).length).toBeGreaterThan(0);
+    expect(screen.getByText('Database')).toBeTruthy();
+    expect(screen.getByText('业务库')).toBeTruthy();
+    expect(execute).toHaveBeenCalledTimes(calls);
+    expect(context.backend?.request).not.toHaveBeenCalled();
+    await act(async () => { await i18n.changeLanguage('zh-CN'); });
+    expect(screen.getAllByRole('columnheader', { name: '资源类型' }).length).toBeGreaterThan(0);
+    expect(execute).toHaveBeenCalledTimes(calls);
+  });
+
+  it('updates a local loading error without issuing another host request', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const { context, execute } = setup();
+    context.backend = {};
+    render(<ProjectResourcesView context={context} />);
+    const error = await screen.findByRole('alert');
+    expect(error.textContent).toContain('当前环境不支持后台接口请求或未打开项目。');
+    await act(async () => { await i18n.changeLanguage('en-US'); });
+    expect(screen.getByRole('alert')).toBe(error);
+    expect(error.textContent).toContain('Backend requests are unavailable or no project is open.');
+    expect(execute).not.toHaveBeenCalled();
+  });
   it('reuses system resource columns without the reference action', async () => {
     const { context } = setup([
       { serviceId: 'db', serviceName: '业务库', serviceType: 'D', serviceUrl: 'jdbc:mysql://db' },

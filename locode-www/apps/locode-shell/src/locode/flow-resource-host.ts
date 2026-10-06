@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type {
   FlowOrganize,
   FlowRole,
@@ -39,31 +40,35 @@ const systemRoleInflight = new Map<string, Promise<Record<string, string>>>();
 
 function requireApplicationId(context: LocodeFlowCommandContext): string {
   if (!context.applicationId?.trim()) {
-    throw new Error('当前应用未初始化，暂时无法访问流程模块');
+    throw shellError(() =>
+      shellText('messages.theApplicationIsNotInitializedWorkflowModulesAreUnavailable'),
+    );
   }
   return context.applicationId.trim();
 }
 
 function getDisabledReason(context: LocodeFlowCommandContext): string | undefined {
   if (!context.applicationId?.trim()) {
-    return '当前应用未初始化，暂时无法访问流程模块';
+    return shellText('messages.theApplicationIsNotInitializedWorkflowModulesAreUnavailable');
   }
-  if (!context.moduleId?.trim()) return '请先选择流程所属业务模块';
+  if (!context.moduleId?.trim()) return shellText('messages.selectTheWorkflowBusinessModuleFirst');
   return undefined;
 }
 
 function requireTopUnit(context: LocodeFlowCommandContext): string {
   if (!context.topUnit?.trim()) {
-    throw new Error('当前机构未初始化，暂时无法访问系统角色');
+    throw shellError(() =>
+      shellText('messages.theOrganizationIsNotInitializedSystemRolesAreUnavailable'),
+    );
   }
   return context.topUnit.trim();
 }
 
-function requireStringValue(value: unknown, fieldName: string): string {
+function requireStringValue(value: unknown, fieldName: () => string): string {
   if (typeof value === 'string' && value.trim()) {
     return value.trim();
   }
-  throw new Error(`${fieldName} 不能为空`);
+  throw shellError(() => shellText('messages.parameterIsRequired', { value1: fieldName() }));
 }
 
 function optionalStringValue(value: unknown): string | undefined {
@@ -87,8 +92,8 @@ function normalizeFlowVariableInput(
   const varDesc = optionalStringValue(input.varDesc);
   const defaultValue = optionalStringValue(input.defaultValue);
   return {
-    varName: requireStringValue(input.varName, '变量名'),
-    varType: requireStringValue(input.varType, '变量类型'),
+    varName: requireStringValue(input.varName, () => shellText('messages.variableName')),
+    varType: requireStringValue(input.varType, () => shellText('messages.variableType')),
     ...(varDesc ? { varDesc } : {}),
     ...(defaultValue ? { defaultValue } : {}),
   };
@@ -102,8 +107,8 @@ function normalizeFlowStageInput(input: Omit<FlowStage, 'moduleId'>): FlowStageC
   const expireCallApi = optionalStringValue(input.expireCallApi);
   const warningParam = optionalStringValue(input.warningParam);
   return {
-    stageCode: requireStringValue(input.stageCode, '环节编码'),
-    stageName: requireStringValue(input.stageName, '环节名称'),
+    stageCode: requireStringValue(input.stageCode, () => shellText('messages.stageCode')),
+    stageName: requireStringValue(input.stageName, () => shellText('messages.stageName')),
     ...(stageDesc ? { stageDesc } : {}),
     ...(timeLimit ? { timeLimit } : {}),
     ...(expireOpt ? { expireOpt } : {}),
@@ -118,8 +123,8 @@ function normalizeFlowRoleInput(input: Omit<FlowRole, 'moduleId'>): FlowRoleCrea
   const formulaCode = optionalStringValue(input.formulaCode);
   const roleOrder = optionalNumberValue(input.roleOrder);
   return {
-    roleCode: requireStringValue(input.roleCode, '角色编码'),
-    roleName: requireStringValue(input.roleName, '角色名称'),
+    roleCode: requireStringValue(input.roleCode, () => shellText('messages.roleCode')),
+    roleName: requireStringValue(input.roleName, () => shellText('messages.roleName')),
     ...(roleDesc ? { roleDesc } : {}),
     ...(formulaCode ? { formulaCode } : {}),
     ...(roleOrder !== undefined ? { roleOrder } : {}),
@@ -132,37 +137,37 @@ function normalizeFlowOrganizeInput(
   const roleDesc = optionalStringValue(input.roleDesc);
   const roleOrder = optionalNumberValue(input.roleOrder);
   return {
-    roleCode: requireStringValue(input.roleCode, '组织编码'),
-    roleName: requireStringValue(input.roleName, '组织名称'),
+    roleCode: requireStringValue(input.roleCode, () => shellText('messages.organizationCode')),
+    roleName: requireStringValue(input.roleName, () => shellText('messages.organizationName')),
     ...(roleDesc ? { roleDesc } : {}),
     ...(roleOrder !== undefined ? { roleOrder } : {}),
   };
 }
 
-async function ensureFlowModuleId(
-  context: LocodeFlowCommandContext,
-  client: LocodeApiClient,
-): Promise<string> {
+async function ensureFlowModuleId(context: LocodeFlowCommandContext): Promise<string> {
   return resolveFlowModuleId(context);
 }
 
 function resolveFlowModuleId(context: LocodeFlowCommandContext): string {
   requireApplicationId(context);
   const moduleId = context.moduleId?.trim();
-  if (!moduleId) throw new Error('请先选择流程所属业务模块');
+  if (!moduleId) throw shellError(() => shellText('messages.selectTheWorkflowBusinessModuleFirst'));
   return moduleId;
 }
 
 export function getLocodeFlowModuleContext(context: LocodeFlowCommandContext): FlowHostContext {
   const applicationId = context.applicationId?.trim();
-  const disabledReason = getDisabledReason(context);
-  return {
-    ...(applicationId ? { applicationId } : {}),
-    ...(applicationId ? { moduleId: context.moduleId?.trim() || '' } : {}),
+  const result: FlowHostContext = {
+    ...(applicationId ? { applicationId, moduleId: context.moduleId?.trim() || '' } : {}),
     ...(context.topUnit ? { topUnit: context.topUnit } : {}),
     ...(context.userCode ? { userCode: context.userCode } : {}),
-    ...(disabledReason ? { disabledReason } : {}),
   };
+  if (getDisabledReason(context))
+    Object.defineProperty(result, 'disabledReason', {
+      enumerable: true,
+      get: () => getDisabledReason(context) ?? '',
+    });
+  return result;
 }
 
 export async function listLocodeFlowInsideUnitExpressions(
@@ -319,7 +324,7 @@ export async function createLocodeFlowVariable(
   client: LocodeApiClient,
   input: Omit<FlowVariable, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.createVariable(moduleId, normalizeFlowVariableInput(input));
 }
 
@@ -329,7 +334,7 @@ export async function updateLocodeFlowVariable(
   client: LocodeApiClient,
   input: Omit<FlowVariable, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.updateVariable(moduleId, normalizeFlowVariableInput(input) as FlowVariableUpdateInput);
 }
 
@@ -339,7 +344,7 @@ export async function deleteLocodeFlowVariable(
   client: LocodeApiClient,
   varName: string,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.deleteVariable(moduleId, varName);
 }
 
@@ -357,7 +362,7 @@ export async function createLocodeFlowStage(
   client: LocodeApiClient,
   input: Omit<FlowStage, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.createStage(moduleId, normalizeFlowStageInput(input));
 }
 
@@ -367,7 +372,7 @@ export async function updateLocodeFlowStage(
   client: LocodeApiClient,
   input: Omit<FlowStage, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.updateStage(moduleId, normalizeFlowStageInput(input) as FlowStageUpdateInput);
 }
 
@@ -377,7 +382,7 @@ export async function deleteLocodeFlowStage(
   client: LocodeApiClient,
   stageCode: string,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.deleteStage(moduleId, stageCode);
 }
 
@@ -395,7 +400,7 @@ export async function createLocodeFlowRole(
   client: LocodeApiClient,
   input: Omit<FlowRole, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.createRole(moduleId, normalizeFlowRoleInput(input));
 }
 
@@ -405,7 +410,7 @@ export async function updateLocodeFlowRole(
   client: LocodeApiClient,
   input: Omit<FlowRole, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.updateRole(moduleId, normalizeFlowRoleInput(input) as FlowRoleUpdateInput);
 }
 
@@ -415,7 +420,7 @@ export async function deleteLocodeFlowRole(
   client: LocodeApiClient,
   roleCode: string,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.deleteRole(moduleId, roleCode);
 }
 
@@ -433,7 +438,7 @@ export async function createLocodeFlowOrganize(
   client: LocodeApiClient,
   input: Omit<FlowOrganize, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.createOrganize(moduleId, normalizeFlowOrganizeInput(input));
 }
 
@@ -443,7 +448,7 @@ export async function updateLocodeFlowOrganize(
   client: LocodeApiClient,
   input: Omit<FlowOrganize, 'moduleId'>,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.updateOrganize(moduleId, normalizeFlowOrganizeInput(input) as FlowOrganizeUpdateInput);
 }
 
@@ -453,7 +458,7 @@ export async function deleteLocodeFlowOrganize(
   client: LocodeApiClient,
   roleCode: string,
 ): Promise<void> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = await ensureFlowModuleId(context);
   await api.deleteOrganize(moduleId, roleCode);
 }
 
@@ -463,7 +468,7 @@ export async function listLocodeFlowLogs(
   flowInstId: string,
 ): Promise<FlowLogEntry[]> {
   if (!instanceApi) {
-    throw new Error('流程实例 API 未初始化');
+    throw shellError(() => shellText('messages.theWorkflowInstanceApiIsNotInitialized'));
   }
   return await instanceApi.listFlowLogs(flowInstId);
 }
@@ -474,7 +479,7 @@ export async function listLocodeFlowWarnings(
   flowInstId: string,
 ): Promise<FlowLogEntry[]> {
   if (!instanceApi) {
-    throw new Error('流程实例 API 未初始化');
+    throw shellError(() => shellText('messages.theWorkflowInstanceApiIsNotInitialized'));
   }
   return await instanceApi.listFlowWarnings(flowInstId);
 }
@@ -485,7 +490,7 @@ export async function listLocodeFlowUserLogs(
   userCode: string,
 ): Promise<FlowLogEntry[]> {
   if (!instanceApi) {
-    throw new Error('流程实例 API 未初始化');
+    throw shellError(() => shellText('messages.theWorkflowInstanceApiIsNotInitialized'));
   }
   return await instanceApi.listFlowUserLogs(userCode);
 }
@@ -497,7 +502,7 @@ export async function listLocodeFlowNodeLogs(
   nodeInstId: string,
 ): Promise<FlowLogEntry[]> {
   if (!instanceApi) {
-    throw new Error('流程实例 API 未初始化');
+    throw shellError(() => shellText('messages.theWorkflowInstanceApiIsNotInitialized'));
   }
   return await instanceApi.listFlowNodeLogs(flowInstId, nodeInstId);
 }

@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.system.log` (系统日志).
  *
@@ -19,7 +20,6 @@ import {
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -119,7 +119,13 @@ export function createLocodeLogAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             'logId',
           );
-          if (!logId) return { ok: false, reason: '缺少日志编号 logId' };
+          if (!logId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('logIdMissing');
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.detail, { logId });
           return { ok: true, data: payload };
         }
@@ -130,13 +136,29 @@ export function createLocodeLogAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             'beginDate',
           );
-          if (!beginDate) return { ok: false, reason: '缺少开始日期 beginDate' };
+          if (!beginDate)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('beginDateMissing');
+              },
+            };
           await executeCommand(LOCODE_ADMIN_LOG_COMMAND_IDS.delete, { beginDate });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

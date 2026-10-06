@@ -1,4 +1,5 @@
 import React from 'react';
+import { i18n } from '@shenbi/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { Position } from '@xyflow/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -98,6 +99,45 @@ function GatewayReadonlyStateProbe() {
 }
 
 describe('GatewayCanvas', () => {
+  it('refreshes real canvas chrome without replacing nodes, changing selection or emitting a document', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+    await i18n.changeLanguage('zh-CN');
+    const document = createDefaultGatewayDocument('locale-canvas', '用户接口');
+    const original = JSON.stringify(document);
+    const graph = gatewayDocumentToGraph(document);
+    graph.nodes[0]!.selected = true;
+    const onDocumentChange = vi.fn();
+    const onDirty = vi.fn();
+    render(
+      <GatewayCanvas
+        nodes={graph.nodes}
+        edges={graph.edges}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+        onDocumentChange={onDocumentChange}
+        onDirty={onDirty}
+      />,
+    );
+    const nodeElement = screen.getByTestId(`rf__node-${graph.nodes[0]!.id}`);
+    const writes = onDocumentChange.mock.calls.length;
+    const dirtyEvents = onDirty.mock.calls.length;
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(screen.getByTitle('Auto layout')).toBeInTheDocument();
+    expect(screen.getByTestId(`rf__node-${graph.nodes[0]!.id}`)).toBe(nodeElement);
+    expect(graph.nodes[0]!.selected).toBe(true);
+    expect(onDocumentChange).toHaveBeenCalledTimes(writes);
+    expect(onDirty).toHaveBeenCalledTimes(dirtyEvents);
+    expect(JSON.stringify(document)).toBe(original);
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
+    expect(screen.getByTitle('自动布局')).toBeInTheDocument();
+    expect(screen.getByTestId(`rf__node-${graph.nodes[0]!.id}`)).toBe(nodeElement);
+    expect(onDocumentChange).toHaveBeenCalledTimes(writes);
+  });
   it('does not route a definition viewer capture shortcut to the working Gateway tool', async () => {
     const onActiveCanvasToolChange = vi.fn();
     const workingGraph = gatewayDocumentToGraph(
@@ -436,12 +476,12 @@ describe('GatewayCanvas', () => {
       <GatewayCanvas nodes={nodes} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />,
     );
 
-    expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
-    expect(screen.getByTitle('Hand Tool (H)')).toBeInTheDocument();
+    expect(screen.getByTitle('选择工具（V）')).toBeInTheDocument();
+    expect(screen.getByTitle('抓手工具（H）')).toBeInTheDocument();
     expect(screen.getByTitle('自动布局')).toBeInTheDocument();
     expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
-    expect(screen.getByTitle('Fit Graph (Shift+1)')).toBeInTheDocument();
-    expect(screen.getByTitle('Focus Selected Nodes (Shift+3)')).toBeInTheDocument();
+    expect(screen.getByTitle('适应图形 (Shift+1)')).toBeInTheDocument();
+    expect(screen.getByTitle('聚焦选中节点 (Shift+3)')).toBeInTheDocument();
   });
 
   it('opens the auto-layout direction menu after pressing the layout button for one second', () => {

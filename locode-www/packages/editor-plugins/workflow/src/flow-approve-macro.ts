@@ -1,3 +1,4 @@
+import { workflowText } from './i18n';
 import { MarkerType } from '@xyflow/react';
 import type { Edge } from '@xyflow/react';
 import { DEFAULT_FLOW_EDGE_PROPERTIES, createFlowCanvasNode } from './flow-document';
@@ -441,8 +442,14 @@ export function collectApproveExitCodeIssues(
             approveNodeId: node.id,
             edgeId: edge.id,
             message:
-              `环节「${nodeName}」的出线条件引用了 _approveResult_${ref}，但该环节当前代码为 ` +
-              `${nodeCode}——请改为 _approveResult_${nodeCode} == 'agree'（或改回环节代码）`,
+              workflowText('flow-approve-macro.approvalReferencePrefix', {
+                name: nodeName,
+                reference: ref,
+              }) +
+              workflowText('flow-approve-macro.approvalReferenceSuffix', {
+                code: nodeCode,
+                expectedCode: nodeCode,
+              }),
           });
           break; // 每条线只报一次
         }

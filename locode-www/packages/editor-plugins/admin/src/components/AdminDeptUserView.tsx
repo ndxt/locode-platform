@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -99,22 +100,22 @@ function pickNumber(
 }
 
 function formatStatus(value?: string): { text: string; color: string } {
-  if (value === 'T') return { text: '在职', color: 'green' };
-  if (value === 'F') return { text: '离职', color: 'red' };
-  if (value === 'W') return { text: '未加入', color: 'orange' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'T') return { text: adminText('employed'), color: 'green' };
+  if (value === 'F') return { text: adminText('leftEmployment'), color: 'red' };
+  if (value === 'W') return { text: adminText('notAMember'), color: 'orange' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function formatUserType(value?: string): { text: string; color: string } {
-  if (value === 'R') return { text: '自行注册', color: 'green' };
-  if (value === 'M') return { text: '系统创建', color: 'blue' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'R') return { text: adminText('selfRegistered'), color: 'green' };
+  if (value === 'M') return { text: adminText('createdBySystem'), color: 'blue' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function formatUnitStatus(value?: string): { text: string; color: string } {
-  if (value === 'T') return { text: '启用', color: 'green' };
-  if (value === 'F') return { text: '停用', color: 'red' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'T') return { text: adminText('enabled'), color: 'green' };
+  if (value === 'F') return { text: adminText('disabled'), color: 'red' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function formatDateRange(obtainDate?: string, secedeDate?: string): string {
@@ -334,6 +335,7 @@ function UnitTreeTitle({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const locale = useAdminLocale();
   const status =
     node.nodeType === 'user'
       ? formatStatus(pickString(node.raw, 'userStatus'))
@@ -353,7 +355,9 @@ function UnitTreeTitle({
         <span className="admin-tree__name">{name || '-'}</span>
       </div>
       <span className="admin-tree__code">{code || '-'}</span>
-      <span className="admin-tree__code">{node.nodeType === 'unit' ? '机构' : '用户'}</span>
+      <span className="admin-tree__code">
+        {node.nodeType === 'unit' ? adminText('organization') : adminText('user')}
+      </span>
       <span className="admin-tree__status">
         <Tag color={status.color}>{status.text}</Tag>
       </span>
@@ -362,6 +366,7 @@ function UnitTreeTitle({
 }
 
 export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [treeData, setTreeData] = useState<AdminDeptUserTreeRow[]>([]);
   const [treeLoading, setTreeLoading] = useState(false);
@@ -408,17 +413,17 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       searchTree(treeData, treeKeyword, {
         keys: ['unitName', 'userName', 'loginName', 'unitCode', 'userCode'],
       }) as AdminDeptUserTreeRow[],
-    [treeData, treeKeyword],
+    [locale, treeData, treeKeyword],
   );
 
   const selectedUnitNode = useMemo(
     () => selectedUnit ?? findTreeNode(treeData, selectedUnitCode)?.node ?? null,
-    [selectedUnit, selectedUnitCode, treeData],
+    [locale, selectedUnit, selectedUnitCode, treeData],
   );
 
   const selectedUserNode = useMemo(
     () => selectedUser ?? normalizeDeptUserRow(findTreeNode(treeData, selectedUserCode)?.node?.raw),
-    [selectedUser, selectedUserCode, treeData],
+    [locale, selectedUser, selectedUserCode, treeData],
   );
 
   const loadUserDetail = useCallback(
@@ -438,7 +443,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       try {
         const result = await invoke('detail', { userCode });
         if (!result.ok) {
-          void message.warning(result.reason ?? '用户详情读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadUserDetails'));
           setSelectedUser(fallback ?? null);
           return;
         }
@@ -471,7 +476,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       try {
         const result = await invoke('list', { scope: 'userUnits', userCode });
         if (!result.ok) {
-          void message.warning(result.reason ?? '用户机构读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadUserOrganizations'));
           setUserUnits([]);
           return;
         }
@@ -504,7 +509,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       try {
         const result = await invoke('list', { scope: 'userRoles', userCode });
         if (!result.ok) {
-          void message.warning(result.reason ?? '用户角色读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadUserRoles'));
           setUserRoles([]);
           return;
         }
@@ -618,7 +623,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     async (row: AdminDeptUserUnitRow) => {
       if (!selectedUserNode?.userCode || !unitDraft) return;
       if (!unitDraft.unitCode) {
-        void message.warning('请选择机构。');
+        void message.warning(adminText('selectOrganizationMessage'));
         return;
       }
       const result = await invoke(row.key === NEW_UNIT_KEY ? 'create' : 'update', {
@@ -630,10 +635,10 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         ),
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '用户机构保存失败。');
+        void message.error(result.reason ?? adminText('failedToSaveTheUserOrganization'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       cancelUnitEdit();
       await loadUserUnits(selectedUserNode.userCode, true);
     },
@@ -648,10 +653,10 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         record: { ...row, userCode: selectedUserNode.userCode },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '删除失败。');
+        void message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      void message.success(result.reason ?? '删除成功');
+      void message.success(result.reason ?? adminText('deleted'));
       await loadUserUnits(selectedUserNode.userCode, true);
     },
     [invoke, loadUserUnits, message, selectedUserNode?.userCode],
@@ -690,7 +695,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
     async (row: AdminDeptUserRoleRow) => {
       if (!selectedUserNode?.userCode || !roleDraft) return;
       if (!roleDraft.roleCode) {
-        void message.warning('请选择角色。');
+        void message.warning(adminText('selectARole'));
         return;
       }
       const result = await invoke(row.key === NEW_ROLE_KEY ? 'create' : 'update', {
@@ -702,10 +707,10 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         ),
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '用户角色保存失败。');
+        void message.error(result.reason ?? adminText('failedToSaveTheUserRole'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       cancelRoleEdit();
       await loadUserRoles(selectedUserNode.userCode, true);
     },
@@ -720,10 +725,10 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
         record: { ...row, userCode: selectedUserNode.userCode },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '删除失败。');
+        void message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      void message.success(result.reason ?? '删除成功');
+      void message.success(result.reason ?? adminText('deleted'));
       await loadUserRoles(selectedUserNode.userCode, true);
     },
     [invoke, loadUserRoles, message, selectedUserNode?.userCode],
@@ -753,7 +758,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           setSelectedUser(null);
           setUserUnits([]);
           setUserRoles([]);
-          void message.warning(result.reason ?? '部门用户读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadDepartmentUsers'));
           return;
         }
         const normalizedTree = normalizeDeptUserTree(result.data);
@@ -804,19 +809,20 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
 
   const treeColumns = useMemo<TableColumnsType<AdminDeptUserTreeRow>>(
     () => [
-      { title: '机构/用户', dataIndex: 'unitName', key: 'name', ellipsis: true },
-      { title: '编码/登录名', dataIndex: 'unitCode', key: 'code', width: 100 },
+      { title: adminText('organizationUser'), dataIndex: 'unitName', key: 'name', ellipsis: true },
+      { title: adminText('codeLoginName'), dataIndex: 'unitCode', key: 'code', width: 100 },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'nodeType',
         key: 'nodeType',
         width: 70,
         align: 'center',
-        render: (value: AdminDeptUserTreeRow['nodeType']) => (value === 'unit' ? '机构' : '用户'),
+        render: (value: AdminDeptUserTreeRow['nodeType']) =>
+          value === 'unit' ? adminText('organization') : adminText('user'),
       },
-      { title: '状态', dataIndex: 'raw', key: 'status', width: 70, align: 'center' },
+      { title: adminText('status'), dataIndex: 'raw', key: 'status', width: 70, align: 'center' },
     ],
-    [],
+    [locale],
   );
 
   const unitRows = useMemo(() => {
@@ -832,7 +838,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       ] as AdminDeptUserUnitRow[];
     }
     return userUnits;
-  }, [editingUnitKey, userUnits]);
+  }, [locale, editingUnitKey, userUnits]);
 
   const roleRows = useMemo(() => {
     if (editingRoleKey === NEW_ROLE_KEY) {
@@ -848,12 +854,12 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       ] as AdminDeptUserRoleRow[];
     }
     return userRoles;
-  }, [editingRoleKey, userRoles]);
+  }, [locale, editingRoleKey, userRoles]);
 
   const userUnitColumns = useMemo<TableColumnsType<AdminDeptUserUnitRow>>(
     () => [
       {
-        title: '机构',
+        title: adminText('organization'),
         dataIndex: 'unitName',
         key: 'unitName',
         ellipsis: true,
@@ -878,7 +884,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '岗位',
+        title: adminText('station'),
         dataIndex: 'userStationText',
         key: 'userStationText',
         ellipsis: true,
@@ -901,7 +907,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '职务',
+        title: adminText('jobTitle'),
         dataIndex: 'userRankText',
         key: 'userRankText',
         ellipsis: true,
@@ -924,7 +930,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '职级',
+        title: adminText('rank'),
         dataIndex: 'userPostText',
         key: 'userPostText',
         ellipsis: true,
@@ -947,7 +953,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '关系',
+        title: adminText('relation'),
         dataIndex: 'relTypeText',
         key: 'relTypeText',
         ellipsis: true,
@@ -970,7 +976,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'rankMemo',
         key: 'rankMemo',
         ellipsis: true,
@@ -991,14 +997,14 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingUnitKey === row.key ? (
             <span className="admin-table__actions">
-              <Tooltip title="保存机构关系">
+              <Tooltip title={adminText('saveOrganizationRelation')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1006,7 +1012,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                   onClick={() => void saveUnit(row)}
                 />
               </Tooltip>
-              <Tooltip title="取消编辑">
+              <Tooltip title={adminText('cancelEditing')}>
                 <Button
                   size="small"
                   className="admin-icon-button admin-icon-button--danger"
@@ -1017,7 +1023,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             </span>
           ) : (
             <span className="admin-table__actions">
-              <Tooltip title="修改机构关系">
+              <Tooltip title={adminText('editOrganizationRelation')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1026,9 +1032,11 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                   onClick={() => startEditUnit(row)}
                 />
               </Tooltip>
-              <Tooltip title="删除机构关系">
+              <Tooltip title={adminText('deleteOrganizationRelation')}>
                 <Popconfirm
-                  title={`删除用户机构（${row.unitName || row.unitCode || ''}）？`}
+                  title={adminText('deleteUserOrganizationConfirm', {
+                    name: row.unitName || row.unitCode || '',
+                  })}
                   onConfirm={() => void deleteUnit(row)}
                 >
                   <Button
@@ -1045,6 +1053,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       },
     ],
     [
+      locale,
       cancelUnitEdit,
       deleteUnit,
       editingUnitKey,
@@ -1059,7 +1068,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   const userRoleColumns = useMemo<TableColumnsType<AdminDeptUserRoleRow>>(
     () => [
       {
-        title: '角色',
+        title: adminText('role'),
         dataIndex: 'roleName',
         key: 'roleName',
         ellipsis: true,
@@ -1082,14 +1091,14 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '编码',
+        title: adminText('code'),
         dataIndex: 'roleCode',
         key: 'roleCode',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '有效期',
+        title: adminText('validityPeriod'),
         key: 'dateRange',
         ellipsis: true,
         render: (_, row) =>
@@ -1117,7 +1126,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'changeDesc',
         key: 'changeDesc',
         ellipsis: true,
@@ -1138,14 +1147,14 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingRoleKey === row.key ? (
             <span className="admin-table__actions">
-              <Tooltip title="保存角色关系">
+              <Tooltip title={adminText('saveRoleRelation')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1153,7 +1162,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                   onClick={() => void saveRole(row)}
                 />
               </Tooltip>
-              <Tooltip title="取消编辑">
+              <Tooltip title={adminText('cancelEditing')}>
                 <Button
                   size="small"
                   className="admin-icon-button admin-icon-button--danger"
@@ -1164,7 +1173,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             </span>
           ) : (
             <span className="admin-table__actions">
-              <Tooltip title="修改角色关系">
+              <Tooltip title={adminText('editRoleRelation')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1173,9 +1182,11 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                   onClick={() => startEditRole(row)}
                 />
               </Tooltip>
-              <Tooltip title="删除角色关系">
+              <Tooltip title={adminText('deleteRoleRelation')}>
                 <Popconfirm
-                  title={`删除用户角色（${row.roleName || row.roleCode || ''}）？`}
+                  title={adminText('deleteUserRoleConfirm', {
+                    name: row.roleName || row.roleCode || '',
+                  })}
                   onConfirm={() => void deleteRole(row)}
                 >
                   <Button
@@ -1191,7 +1202,16 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           ),
       },
     ],
-    [cancelRoleEdit, deleteRole, editingRoleKey, pluginContext, roleDraft, saveRole, startEditRole],
+    [
+      locale,
+      cancelRoleEdit,
+      deleteRole,
+      editingRoleKey,
+      pluginContext,
+      roleDraft,
+      saveRole,
+      startEditRole,
+    ],
   );
 
   useEffect(() => {
@@ -1212,7 +1232,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
   const relationExtra = selectedUserNode ? (
     <div className="admin-menu-tools">
       {relationTab === 'userUnits' ? (
-        <Tooltip title="新增用户机构">
+        <Tooltip title={adminText('addUserOrganization')}>
           <Button
             size="small"
             className="admin-icon-button"
@@ -1222,7 +1242,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
           />
         </Tooltip>
       ) : (
-        <Tooltip title="新增用户角色">
+        <Tooltip title={adminText('addUserRole')}>
           <Button
             size="small"
             className="admin-icon-button"
@@ -1240,14 +1260,14 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
       <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>部门用户</span>
+            <span>{adminText('departmentUser')}</span>
           </div>
 
           <div className="admin-params-list">
             <Input
               allowClear
               size="small"
-              placeholder="请输入机构或用户名称"
+              placeholder={adminText('enterOrganizationOrUserName')}
               value={treeKeyword}
               onChange={(event) => setTreeKeyword(getAdminInputEventValue(event))}
               onPressEnter={() => void loadTree(selectedUserCode, true)}
@@ -1260,7 +1280,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                 onClick={() => void loadTree(selectedUserCode, true)}
                 disabled={treeLoading}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button
                 size="small"
@@ -1271,7 +1291,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                 }}
                 disabled={treeLoading}
               >
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -1321,11 +1341,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                   {selectedUserNode.userName ||
                     selectedUserNode.loginName ||
                     selectedUserNode.userCode ||
-                    '未命名用户'}
+                    adminText('unnamedUser')}
                 </span>
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧用户。</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('selectAUserOnTheLeft')}
+              </span>
             )}
           </div>
 
@@ -1333,7 +1355,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
             <div className="admin-detail-content">
               <Form layout="vertical" className="admin-form--compact admin-form--readonly">
                 <div className="admin-form__grid admin-form__grid__cols__4">
-                  <Form.Item label="用户ID">
+                  <Form.Item label={adminText('userId')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1341,7 +1363,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="登录名">
+                  <Form.Item label={adminText('loginName')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1349,7 +1371,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="姓名">
+                  <Form.Item label={adminText('userName')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1357,7 +1379,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="所属机构">
+                  <Form.Item label={adminText('affiliatedOrganization')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1365,7 +1387,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="工号">
+                  <Form.Item label={adminText('employeeNumber')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1373,7 +1395,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="手机">
+                  <Form.Item label={adminText('phone')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1381,7 +1403,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="邮箱">
+                  <Form.Item label={adminText('email')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1389,7 +1411,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="排序">
+                  <Form.Item label={adminText('order')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1397,7 +1419,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="标签">
+                  <Form.Item label={adminText('tags')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1405,7 +1427,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="LDAP标识">
+                  <Form.Item label={adminText('ldapIdentifier')}>
                     <Input
                       size="small"
                       className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1413,10 +1435,10 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                       readOnly
                     />
                   </Form.Item>
-                  <Form.Item label="类型">
+                  <Form.Item label={adminText('type')}>
                     <Tag color={userType.color}>{userType.text}</Tag>
                   </Form.Item>
-                  <Form.Item label="状态">
+                  <Form.Item label={adminText('status')}>
                     <Tag color={userStatus.color}>{userStatus.text}</Tag>
                   </Form.Item>
                 </div>
@@ -1429,7 +1451,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                 items={[
                   {
                     key: 'userUnits',
-                    label: '用户机构',
+                    label: adminText('userOrganizations'),
                     children: (
                       <Table<AdminDeptUserUnitRow>
                         className="admin-table--compact"
@@ -1440,13 +1462,13 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                         pagination={false}
                         tableLayout="fixed"
                         scroll={{ y: 260 }}
-                        locale={{ emptyText: '当前用户还没有机构关系。' }}
+                        locale={{ emptyText: adminText('thisUserHasNoOrganizationRelations') }}
                       />
                     ),
                   },
                   {
                     key: 'userRoles',
-                    label: '用户角色',
+                    label: adminText('userRoles'),
                     children: (
                       <Table<AdminDeptUserRoleRow>
                         className="admin-table--compact"
@@ -1457,7 +1479,7 @@ export function AdminDeptUserView({ pageModule, pluginContext }: AdminDeptUserVi
                         pagination={false}
                         tableLayout="fixed"
                         scroll={{ y: 260 }}
-                        locale={{ emptyText: '当前用户还没有角色关系。' }}
+                        locale={{ emptyText: adminText('thisUserHasNoRoleRelations') }}
                       />
                     ),
                   },

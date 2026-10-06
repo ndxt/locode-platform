@@ -31,7 +31,8 @@
     "styled-components": "^6.1.19",
     "three": "^0.184.0",
     "typescript": "^5.7.3",
-    "zustand": "^5.0.12"
+    "zustand": "^5.0.12",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

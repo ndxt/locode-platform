@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import type { PageSchema } from '@shenbi/schema';
+import { useTranslation } from '@shenbi/i18n';
+import './i18n';
 import { VariableSelectInput } from './VariableSelectInput';
 
 export interface MethodBindInputProps {
@@ -15,10 +17,7 @@ export interface MethodBindInputProps {
 function buildMethodSchema(methods: string[]): PageSchema {
   return {
     methods: Object.fromEntries(
-      [...new Set(methods)].map((methodName) => [
-        methodName,
-        { body: [] },
-      ]),
+      [...new Set(methods)].map((methodName) => [methodName, { body: [] }]),
     ),
     body: [],
   };
@@ -28,11 +27,12 @@ export function MethodBindInput({
   value,
   methods,
   onChange,
-  placeholder = 'bind method...',
+  placeholder,
   className = '',
   ariaLabel,
   disabled = false,
 }: MethodBindInputProps) {
+  const { t } = useTranslation('expressionInput');
   const schema = useMemo(() => buildMethodSchema(methods), [methods]);
 
   return (
@@ -41,7 +41,7 @@ export function MethodBindInput({
       schema={schema}
       value={value}
       onChange={(method) => onChange(method.trim())}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('methodPlaceholder')}
       className={className}
       ariaLabel={ariaLabel}
       disabled={disabled}

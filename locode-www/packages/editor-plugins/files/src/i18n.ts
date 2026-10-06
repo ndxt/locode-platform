@@ -2,6 +2,23 @@ import { registerTranslationNamespace } from '@shenbi/i18n';
 
 export const filesLocaleResources = {
   'zh-CN': {
+    diagnostics: { errorCount: '{{count}} 个错误' },
+    model: {
+      moduleScope: '模型作用域模块',
+      offlineModule: '离线模块 ID（留空使用通用模块）',
+      scopeHint: '每个模块一个顶层模型；目录与模块独立。',
+      create: '创建模型',
+      failed: '模块加载失败',
+      select: '请选择模块',
+      loading: '正在加载模块…',
+      retry: '重试',
+      cancel: '取消',
+      applicationNotReady: '当前应用尚未就绪',
+      invalidList: '模块列表格式不正确',
+      noModules: '当前应用没有可选择的模块',
+      duplicateModule: '模块身份重复，请刷新后重试',
+      duplicateCommon: '当前应用通用模块身份不唯一，请刷新后重试',
+    },
     manualModuleIdTooLong: '手填模块 ID 不能超过 16 个字符。',
     syncConflicts: {
       observations: '合并展示 {{count}} 条相关记录；原始版本证据仍保留。',
@@ -75,6 +92,7 @@ export const filesLocaleResources = {
     },
     status: {
       noBoundFile: '当前未绑定文件',
+      unknownError: '未知错误',
       noActiveFile: '无活动文件',
       unsavedShort: '未保存',
       savingShort: '保存中...',
@@ -244,6 +262,7 @@ export const filesLocaleResources = {
       deleteMultiple: '删除 {{count}} 项',
     },
     references: {
+      invalidSourceDocument: '源文档格式无效',
       title: '引用来源',
       apiTitle: '接口依赖',
       pageTitle: '页面依赖',
@@ -288,6 +307,23 @@ export const filesLocaleResources = {
     },
   },
   'en-US': {
+    diagnostics: { errorCount: '{{count}} errors' },
+    model: {
+      moduleScope: 'Model scope module',
+      offlineModule: 'Offline module ID (leave empty for the common module)',
+      scopeHint: 'Each module has one root model. Directories and modules are independent.',
+      create: 'Create model',
+      failed: 'Could not load modules',
+      select: 'Select a module',
+      loading: 'Loading modules…',
+      retry: 'Retry',
+      cancel: 'Cancel',
+      applicationNotReady: 'The application is not ready',
+      invalidList: 'Invalid module list format',
+      noModules: 'This application has no available modules',
+      duplicateModule: 'Duplicate module IDs. Refresh and retry.',
+      duplicateCommon: 'This application has multiple common modules. Refresh and retry.',
+    },
     manualModuleIdTooLong: 'A manually entered module ID cannot exceed 16 characters.',
     syncConflicts: {
       observations: '{{count}} related records grouped; original version evidence is retained.',
@@ -429,6 +465,7 @@ export const filesLocaleResources = {
     },
     status: {
       noBoundFile: 'No file is currently bound',
+      unknownError: 'Unknown error',
       noActiveFile: 'No active file',
       unsavedShort: 'Unsaved',
       savingShort: 'Saving...',
@@ -544,6 +581,7 @@ export const filesLocaleResources = {
       deleteMultiple: 'Delete {{count}} items',
     },
     references: {
+      invalidSourceDocument: 'Invalid source document',
       title: 'Reference Sources',
       apiTitle: 'API Dependencies',
       pageTitle: 'Page Dependencies',

@@ -1,29 +1,32 @@
+import { applicationsText } from '../../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import type { ReactNode } from 'react';
 
 /** Present native result fields without inferring business success from field names or HTTP status. */
 export function AgentReceiptData({ value }: { value: unknown }) {
+  useCurrentLocale();
   const render = (item: unknown, depth: number): ReactNode => {
-    if (item === null) return '空值';
+    if (item === null) return applicationsText('null');
     if (typeof item !== 'object') return String(item ?? '');
     if (depth >= 4) {
       const text = JSON.stringify(item);
       return (
         <span>
           {text.slice(0, 2000)}
-          {text.length > 2000 && '…（内容较长，请在业务页面查看完整结果）'}
+          {text.length > 2000 && applicationsText('theContentIsLongViewTheFull')}
         </span>
       );
     }
     if (Array.isArray(item))
       return (
         <div>
-          <span>共 {item.length} 项返回</span>
-          <ol aria-label="逐项返回结果">
+          <span>{applicationsText('returnedItemCount', { count: item.length })}</span>
+          <ol aria-label={applicationsText('individualReturnedItems')}>
             {item.slice(0, 30).map((row, index) => (
               <li key={index}>{render(row, depth + 1)}</li>
             ))}
           </ol>
-          {item.length > 30 && <span>仅展示前 30 项，请在业务页面查看其余结果。</span>}
+          {item.length > 30 && <span>{applicationsText('onlyTheFirst30ItemsAreShown')}</span>}
         </div>
       );
     const entries = Object.entries(item);
@@ -35,12 +38,15 @@ export function AgentReceiptData({ value }: { value: unknown }) {
             <dd>{render(child, depth + 1)}</dd>
           </div>
         ))}
-        {entries.length > 30 && <div>仅展示前 30 个字段，请在业务页面查看完整结果。</div>}
+        {entries.length > 30 && <div>{applicationsText('onlyTheFirst30FieldsAreShown')}</div>}
       </dl>
     );
   };
   return (
-    <div aria-label="接口返回数据" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+    <div
+      aria-label={applicationsText('aPIResponseData')}
+      style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+    >
       {render(value, 0)}
     </div>
   );

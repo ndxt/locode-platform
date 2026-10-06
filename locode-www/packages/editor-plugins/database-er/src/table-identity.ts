@@ -1,3 +1,4 @@
+import { ErDisplayError, erMessage } from './i18n';
 export interface DatabaseDesignResource {
   resourceId: string;
   resourceName: string;
@@ -12,6 +13,7 @@ export function normalizeDatabaseIdentifier(value: string): string {
 export function tableIdentityKey(resourceId: string, tableName: string): string {
   const resource = resourceId.trim();
   const name = normalizeDatabaseIdentifier(tableName);
-  if (!resource || !name) throw new Error('缺少数据库身份或表名');
+  if (!resource || !name)
+    throw new ErDisplayError(erMessage('ui.databaseIdentityOrTableNameIsMissing'));
   return JSON.stringify([resource, name]);
 }

@@ -1,3 +1,4 @@
+import { adminText } from './i18n';
 /**
  * Admin 插件权限模型说明。
  *
@@ -109,6 +110,9 @@ export function getVisibleAdminNavigationGroups(
       return [
         {
           ...group,
+          get label() {
+            return group.label;
+          },
           items: group.items.filter((item) => item.id !== 'admin.tenant' || isSystem),
         },
       ];
@@ -159,11 +163,11 @@ export function getAdminViewPermissionDenialReason(viewId: string): string | und
 
   switch (required) {
     case 'orgAdmin':
-      return '该页面需要组织管理员（orgAdmin）权限';
+      return adminText('orgAdminRequired');
     case 'admin':
-      return '该页面需要租户管理员或拥有者权限';
+      return adminText('tenantAdminRequired');
     case 'system+admin':
-      return '该页面需要系统租户下的管理员权限';
+      return adminText('systemAdminRequired');
     default:
       return undefined;
   }

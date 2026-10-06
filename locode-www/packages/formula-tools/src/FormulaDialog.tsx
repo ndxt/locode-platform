@@ -1,3 +1,5 @@
+import { formulaToolsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Button, Modal } from 'antd';
 import { useRef, useState } from 'react';
 import { FormulaContent } from './FormulaContent';
@@ -16,6 +18,7 @@ export function FormulaDialog({
   onCancel,
   onConfirm,
 }: FormulaDialogProps) {
+  useCurrentLocale();
   const [confirming, setConfirming] = useState(false);
   const contentRef = useRef<FormulaContentHandle>(null);
   const resolvedReadOnly = readOnly ?? readonly ?? false;
@@ -41,15 +44,15 @@ export function FormulaDialog({
       className="formula-tools-expression-modal"
       title={
         <div className="formula-tools-expression__title">
-          <strong>修改权限表达式</strong>
-          <span>通过表达式组合组织、角色、岗位等条件，定义权限范围</span>
+          <strong>{formulaToolsText('editPermissionExpression')}</strong>
+          <span>{formulaToolsText('definePermissionsByCombiningOrganizationsRolesPositions')}</span>
         </div>
       }
       open={open}
       onCancel={onCancel}
       footer={[
         <Button key="cancel" onClick={onCancel}>
-          取消
+          {formulaToolsText('cancel')}
         </Button>,
         <Button
           key="confirm"
@@ -58,7 +61,7 @@ export function FormulaDialog({
           disabled={resolvedReadOnly}
           onClick={() => void confirmDraft()}
         >
-          确定
+          {formulaToolsText('oK')}
         </Button>,
       ]}
     >
@@ -77,4 +80,3 @@ export function FormulaDialog({
     </Modal>
   );
 }
-

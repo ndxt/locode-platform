@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText } from './i18n';
 import React, { useMemo, useRef, useState } from 'react';
 import { Background, MarkerType, Position, ReactFlow, type ReactFlowInstance } from '@xyflow/react';
 import { CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls';
@@ -19,10 +21,11 @@ export function SemanticGraph({
   onChange: (value: object) => void;
   focusObject?: string | undefined;
 }) {
+  const locale = useCurrentLocale();
   const [localOnly, setLocalOnly] = useState(Boolean(focusObject));
   const graph = useMemo(
     () => semanticGraph(model, layer, localOnly ? focusObject : undefined),
-    [model, layer, focusObject, localOnly],
+    [model, layer, focusObject, localOnly, locale],
   );
   const [selected, setSelected] = useState(
     () =>
@@ -40,7 +43,11 @@ export function SemanticGraph({
     <div className="absolute inset-0 flex" style={{ background: 'var(--bg-canvas, #fff)' }}>
       <div
         className="relative flex-1 min-w-0"
-        aria-label={layer === 'actions' ? '业务动作图' : '权限关联图'}
+        aria-label={
+          layer === 'actions'
+            ? ontologyText('semanticGraph.SemanticGraph.aria-label.businessActionGraph')
+            : ontologyText('semanticGraph.SemanticGraph.aria-label.permissionLinkGraph')
+        }
       >
         <ReactFlow
           nodes={graph.nodes.map((item) => ({
@@ -86,7 +93,12 @@ export function SemanticGraph({
           showMinimap={false}
         />
       </div>
-      <aside className="w-72 overflow-auto border-l p-3" aria-label="图层业务详情">
+      <aside
+        className="w-72 overflow-auto border-l p-3"
+        aria-label={ontologyText(
+          'semanticGraph.SemanticGraph.aria-label.businessDetailsForThisLayer',
+        )}
+      >
         {focusObject && (
           <label>
             <input
@@ -94,21 +106,26 @@ export function SemanticGraph({
               checked={localOnly}
               onChange={(event) => setLocalOnly(event.target.checked)}
             />
-            仅看当前对象关联
+            {ontologyText('semanticGraph.SemanticGraph.onlyLinksForTheCurrentObject')}
           </label>
         )}
         <p>
-          对象 → {layer === 'actions' ? '业务动作' : '权限策略 → 受约束动作'}
-          。连线表示模型定义，不代表平台已经授权。
+          {ontologyText('semanticGraph.SemanticGraph.object')}
+          {layer === 'actions'
+            ? ontologyText('semanticGraph.SemanticGraph.businessActions')
+            : ontologyText('semanticGraph.SemanticGraph.permissionPolicyConstrainedAction')}
+          {ontologyText(
+            'semanticGraph.SemanticGraph.edgesRepresentModelDefinitionsTheyDoNotIndicate',
+          )}
         </p>
         <label>
-          选择图层元素
+          {ontologyText('semanticGraph.SemanticGraph.selectALayerElement')}
           <select
             className="w-full border"
             value={selected}
             onChange={(event) => setSelected(event.target.value)}
           >
-            <option value="">请选择</option>
+            <option value="">{ontologyText('semanticGraph.SemanticGraph.select')}</option>
             {graph.nodes.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.data.label}

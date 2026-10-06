@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 export type {
   AgentTraceCategory,
   AgentTraceContext,
@@ -147,14 +148,18 @@ export const PI_AGENT_CAPABILITIES: AgentCapabilities = Object.freeze({
 export const CLAUDE_AGENT_DESCRIPTOR: AgentEngineDescriptor = Object.freeze({
   id: 'claude',
   label: 'ShenBi Max',
-  description: '完整兼容的 Claude Code Agent，支持 MCP 与子代理。',
+  get description() {
+    return i18n.t('engine.claudeDescription', { ns: 'agentChat' });
+  },
   capabilities: CLAUDE_AGENT_CAPABILITIES,
 });
 
 export const PI_AGENT_DESCRIPTOR: AgentEngineDescriptor = Object.freeze({
   id: 'pi',
   label: 'ShenBi Mini',
-  description: '面向小模型优化的轻量 Agent，支持 Skills 与按需工具。',
+  get description() {
+    return i18n.t('engine.piDescription', { ns: 'agentChat' });
+  },
   capabilities: PI_AGENT_CAPABILITIES,
 });
 

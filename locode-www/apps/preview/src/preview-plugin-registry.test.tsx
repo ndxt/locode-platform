@@ -130,10 +130,6 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     commands: {
       executeAppCommand: vi.fn(async () => undefined),
     },
-    translations: {
-      previewT: (key: string) => key,
-      filesT: (key: string) => key,
-    },
     featureFlags: {
       shellMode: appMode === 'shell',
     },

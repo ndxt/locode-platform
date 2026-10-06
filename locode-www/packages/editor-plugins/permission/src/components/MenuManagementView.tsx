@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { permissionText, usePermissionLocale } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, KeyboardEvent } from 'react';
 import {
@@ -216,8 +218,8 @@ function cloneMenuTree(items: PermissionMenuItem[]): PermissionMenuItem[] {
 }
 
 const STATUS_LABELS: Record<PermissionMenuStatus, string> = {
-  enabled: '启用',
-  hidden: '隐藏',
+  enabled: permissionText('enabled'),
+  hidden: permissionText('hidden'),
 };
 
 function menuToForm(item: PermissionMenuItem): MenuFormValues {
@@ -254,7 +256,12 @@ function buildParentOptions(items: PermissionMenuItem[], currentId: string | und
   }
 
   return [
-    { label: '无上级业务', value: ROOT_PARENT_ID },
+    {
+      get label() {
+        return permissionText('noParentModule');
+      },
+      value: ROOT_PARENT_ID,
+    },
     ...flattenPermissionMenus(items)
       .filter((item) => !excludedIds.has(item.id))
       .map((item) => ({ label: item.name, value: item.id })),
@@ -395,7 +402,7 @@ function normalizeBackendModuleRecord(
   const item = {
     id: moduleId,
     parentId,
-    name: readBackendString(record, ['moduleName', 'name'], '未命名业务'),
+    name: readBackendString(record, ['moduleName', 'name'], permissionText('unnamedModule')),
     moduleType: readBackendString(record, ['moduleType'], 'O'),
     order: readBackendNumber(record, ['orderInd', 'order'], index + 1),
     status: visible ? 'enabled' : 'hidden',
@@ -571,7 +578,7 @@ function normalizePermissionMenuItem(
     ...value,
     id: normalizedId,
     parentId,
-    name: readMenuStringProperty(value, 'name', '未命名业务'),
+    name: readMenuStringProperty(value, 'name', permissionText('unnamedModule')),
     order: readMenuNumberProperty(value, 'order', index + 1),
     status: visible ? statusValue : 'hidden',
     route: readMenuStringProperty(value, 'route'),
@@ -646,8 +653,10 @@ function validateGeneratedMenuSyncItems(
   const visibleLeafItems = items.filter(isVisibleLeafMenuItem);
   const missingPageItems = visibleLeafItems.filter((item) => !item.component.trim());
   if (missingPageItems.length > 0) {
-    throw new Error(
-      `可见叶子菜单必须绑定页面：${missingPageItems.map((item) => item.name || item.id).join(', ')}`,
+    throw createDisplayError(() =>
+      permissionText('visibleLeafRequiresPage', {
+        name: missingPageItems.map((item) => item.name || item.id).join(', '),
+      }),
     );
   }
 
@@ -661,10 +670,12 @@ function validateGeneratedMenuSyncItems(
     (item) => item.component.trim() && !knownPageValues.has(item.component.trim()),
   );
   if (unknownPageItems.length > 0) {
-    throw new Error(
-      `菜单绑定的页面不存在：${unknownPageItems
-        .map((item) => `${item.name || item.id}(${item.component})`)
-        .join(', ')}`,
+    throw createDisplayError(() =>
+      permissionText('boundPageMissing', {
+        name: unknownPageItems
+          .map((item) => `${item.name || item.id}(${item.component})`)
+          .join(', '),
+      }),
     );
   }
 }
@@ -687,7 +698,7 @@ export function normalizeMenuFileDocument(
       name:
         typeof record.name === 'string' && record.name.trim()
           ? record.name
-          : (fallbackName ?? '菜单配置'),
+          : (fallbackName ?? permissionText('menuConfiguration')),
       type: 'permission-menu',
     },
     menus: normalizePermissionMenus(record.menus),
@@ -710,7 +721,7 @@ function createMenuFileDocument(
     name:
       typeof baseDocument?.name === 'string' && baseDocument.name.trim()
         ? baseDocument.name
-        : (fallbackName ?? '菜单配置'),
+        : (fallbackName ?? permissionText('menuConfiguration')),
     type: 'permission-menu',
     menus,
     menuRoleGrants,
@@ -1056,7 +1067,7 @@ function isMissingBackendResourceError(error: unknown): boolean {
   return (
     message.includes('404') ||
     message.includes('not found') ||
-    message.includes('不存在') ||
+    message.includes(permissionText('missing')) ||
     message.includes('object_not_found') ||
     message.includes('gettopunit') ||
     message.includes('nullpointer')
@@ -1065,7 +1076,11 @@ function isMissingBackendResourceError(error: unknown): boolean {
 
 function isDuplicateBackendResourceError(error: unknown): boolean {
   const message = getBackendErrorMessage(error).toLowerCase();
-  return message.includes('duplicate') || message.includes('already') || message.includes('已存在');
+  return (
+    message.includes('duplicate') ||
+    message.includes('already') ||
+    message.includes(permissionText('exists'))
+  );
 }
 
 function assertKnownBackendRoleCodes(
@@ -1080,7 +1095,9 @@ function assertKnownBackendRoleCodes(
     ),
   ];
   if (unknownRoleCodes.length > 0) {
-    throw new Error(`菜单授权包含不存在的角色编码：${unknownRoleCodes.join(', ')}`);
+    throw createDisplayError(() =>
+      permissionText('unknownRoleCode', { code: unknownRoleCodes.join(', ') }),
+    );
   }
 }
 
@@ -1104,7 +1121,9 @@ async function requestBackend<T>(
       : options,
   );
   if (!result) {
-    throw new Error('当前环境不支持后台接口请求。');
+    throw createDisplayError(() =>
+      permissionText('backendRequestsAreUnavailableInThisEnvironment'),
+    );
   }
   return await result;
 }
@@ -1238,7 +1257,9 @@ async function saveBackendMenuRoleCodeGrants(
 ): Promise<string[]> {
   const topUnit = getBackendTopUnit(backendAccess);
   if (!topUnit) {
-    throw new Error('当前环境缺少租户 topUnit，无法保存菜单权限。');
+    throw createDisplayError(() =>
+      permissionText('tenantTopUnitIsMissingCannotSaveMenuPermissions'),
+    );
   }
   const optApiId = selectedMenu.id;
   const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
@@ -1279,14 +1300,18 @@ export async function syncGeneratedPermissionMenus(
   options?: PermissionGeneratedMenuSyncOptions,
 ): Promise<PermissionGeneratedMenuSyncResult> {
   if (!backendAccess.canRequest()) {
-    throw new Error('当前环境不支持后台接口请求。');
+    throw createDisplayError(() =>
+      permissionText('backendRequestsAreUnavailableInThisEnvironment'),
+    );
   }
   const applicationId = getBackendApplicationId(backendAccess);
   if (!applicationId) {
-    throw new Error('当前环境缺少应用 ID，无法同步业务模块。');
+    throw createDisplayError(() =>
+      permissionText('applicationIDIsMissingCannotSyncBusinessModules'),
+    );
   }
   if (payload.menus.length === 0) {
-    throw new Error('缺少需要同步的菜单配置。');
+    throw createDisplayError(() => permissionText('noMenuConfigurationToSynchronize'));
   }
 
   const existingMenus = await loadBackendPermissionMenus(backendAccess, applicationId);
@@ -1299,7 +1324,9 @@ export async function syncGeneratedPermissionMenus(
   const topUnit = getBackendTopUnit(backendAccess);
 
   if ((newItems.length > 0 || grantByMenuId.size > 0) && !topUnit) {
-    throw new Error('当前环境缺少租户 topUnit，无法同步菜单隐藏权限接口。');
+    throw createDisplayError(() =>
+      permissionText('tenantTopUnitIsMissingCannotSyncHiddenMenuPermissionAPIs'),
+    );
   }
 
   const syncedMenuIds: string[] = [];
@@ -1341,7 +1368,9 @@ export async function syncGeneratedPermissionMenus(
     for (const grant of payload.menuRoleGrants) {
       const selectedMenu = syncedItemByOriginalId.get(grant.menuId);
       if (!selectedMenu) {
-        throw new Error(`菜单授权引用不存在：${grant.menuId}`);
+        throw createDisplayError(() =>
+          permissionText('menuGrantReferenceMissing', { id: grant.menuId }),
+        );
       }
       await saveBackendMenuRoleCodeGrants(
         backendAccess,
@@ -1367,11 +1396,15 @@ export async function loadGeneratedPermissionMenuSyncContext(
   options?: { pageOptions?: PageFileOption[] | undefined },
 ): Promise<PermissionGeneratedMenuSyncContext> {
   if (!backendAccess.canRequest()) {
-    throw new Error('当前环境不支持后台接口请求。');
+    throw createDisplayError(() =>
+      permissionText('backendRequestsAreUnavailableInThisEnvironment'),
+    );
   }
   const applicationId = getBackendApplicationId(backendAccess);
   if (!applicationId) {
-    throw new Error('当前环境缺少应用 ID，无法读取业务模块上下文。');
+    throw createDisplayError(() =>
+      permissionText('applicationIDIsMissingCannotReadBusinessModuleContext'),
+    );
   }
   const topUnit = getBackendTopUnit(backendAccess);
   const menus = await loadBackendPermissionMenus(backendAccess, applicationId);
@@ -1523,7 +1556,7 @@ export function getMenuPageBindingError(
   ) {
     return undefined;
   }
-  return '页面绑定无效或尚未同步，请重新选择已同步的页面。';
+  return permissionText('thePageBindingIsInvalidOrNotSynchronizedSelectASynchronizedPageAgain');
 }
 
 function resolveMenuDropTarget(event: DragEvent<HTMLElement>, row: MenuTableRow): MenuDropTarget {
@@ -1570,6 +1603,7 @@ export function MenuManagementView({
   focusMenuId,
   fallbackFocusMenuId,
 }: MenuManagementViewProps) {
+  const locale = usePermissionLocale();
   const backendRequestRef = useRef(context.backend?.request);
   const notificationsRef = useRef(context.notifications);
   backendRequestRef.current = context.backend?.request;
@@ -1643,7 +1677,9 @@ export function MenuManagementView({
       queryPermissionPageFileOptions(storageAccess.filesystem) ?? [],
     );
   } catch (error) {
-    pageOptionsError = `页面列表读取失败：${error instanceof Error ? error.message : String(error)}`;
+    pageOptionsError = permissionText('pageOptionsFailed', {
+      reason: error instanceof Error ? error.message : String(error),
+    });
   }
   const pageFileOptionMap = useMemo(
     () =>
@@ -1661,7 +1697,11 @@ export function MenuManagementView({
     }
     return [
       {
-        label: `${pageFileOptionMap.get(draft.component)?.label ?? getMenuFileName(draft.component)}（绑定无效，请重新选择）`,
+        get label() {
+          return permissionText('invalidPageBindingLabel', {
+            name: pageFileOptionMap.get(draft.component)?.label ?? getMenuFileName(draft.component),
+          });
+        },
         value: draft.component,
         filePath: draft.component,
         searchText: draft.component.toLowerCase(),
@@ -1672,10 +1712,10 @@ export function MenuManagementView({
   }, [draft.component, pageFileOptionMap, pageFileOptions]);
   const selectedParentName = useMemo(() => {
     if (!selectedMenu?.parentId) {
-      return '根业务';
+      return permissionText('rootModule');
     }
-    return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根业务';
-  }, [menus, selectedMenu]);
+    return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? permissionText('rootModule');
+  }, [locale, menus, selectedMenu]);
   const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
     () => flattenVisibleRows(filteredTree, expandedIds),
@@ -1763,7 +1803,7 @@ export function MenuManagementView({
       setSelectedId('');
       setExpandedIds(new Set());
       setMenuFileDocument(undefined);
-      notifyWarning('当前环境缺少应用 ID，无法加载业务模块。');
+      notifyWarning(permissionText('applicationIDIsMissingCannotLoadBusinessModules'));
       return;
     }
 
@@ -1800,8 +1840,8 @@ export function MenuManagementView({
           setLoadedMenuRefreshKey(null);
           notifyWarning(
             error instanceof Error && error.message
-              ? `加载业务模块失败：${error.message}`
-              : '加载业务模块失败。',
+              ? permissionText('loadModulesFailedWithReason', { reason: error.message })
+              : permissionText('failedToLoadBusinessModules'),
           );
         }
       });
@@ -1827,7 +1867,7 @@ export function MenuManagementView({
     setSelectedId('');
     setExpandedIds(new Set());
     setMenuFileDocument(undefined);
-    notifyWarning('当前环境不支持后台接口请求，无法加载业务模块。');
+    notifyWarning(permissionText('backendRequestsAreUnavailableCannotLoadBusinessModules'));
   }, [backendCanRequest, notifyWarning]);
 
   const updateDraft = useCallback((patch: Partial<MenuFormValues>) => {
@@ -1843,7 +1883,11 @@ export function MenuManagementView({
         try {
           await refreshPermissionMenus(backendAccess);
         } catch (error) {
-          notifyWarning(`业务已保存，但刷新授权业务失败：${getBackendErrorMessage(error)}`);
+          notifyWarning(
+            permissionText('modulePermissionsRefreshFailed', {
+              reason: getBackendErrorMessage(error),
+            }),
+          );
         }
         return true;
       }
@@ -1852,7 +1896,7 @@ export function MenuManagementView({
       }
       const filesystem = storageAccess.filesystem;
       if (!filesystem?.writeFile) {
-        notifyWarning('当前环境不支持保存菜单文件。');
+        notifyWarning(permissionText('savingMenuFilesIsUnavailableInThisEnvironment'));
         return false;
       }
       const nextDocument = createMenuFileDocument(
@@ -1868,8 +1912,8 @@ export function MenuManagementView({
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
-            ? `保存菜单文件失败：${error.message}`
-            : '保存菜单文件失败。',
+            ? permissionText('menuSaveFailedWithReason', { reason: error.message })
+            : permissionText('failedToSaveTheMenuFile'),
         );
         return false;
       }
@@ -1906,7 +1950,7 @@ export function MenuManagementView({
         setMenuKeyword('');
         setActiveDetailTab('basic');
         focusPendingCreateInput();
-        notifyWarning('请先输入业务名称并回车保存，或取消当前新增。');
+        notifyWarning(permissionText('enterTheModuleNameAndPressEnterToSaveOrCancelTheNewModule'));
         return;
       }
 
@@ -1957,7 +2001,7 @@ export function MenuManagementView({
 
     const menuName = pendingCreateName.trim();
     if (!menuName) {
-      notifyWarning('请输入业务名称。');
+      notifyWarning(permissionText('enterAModuleName'));
       focusPendingCreateInput();
       return;
     }
@@ -1969,7 +2013,7 @@ export function MenuManagementView({
 
     if (menuDataSource === 'backend') {
       if (!backendApplicationId) {
-        notifyWarning('当前环境缺少应用 ID，无法新增业务模块。');
+        notifyWarning(permissionText('applicationIDIsMissingCannotCreateABusinessModule'));
         return;
       }
       try {
@@ -1977,8 +2021,8 @@ export function MenuManagementView({
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
-            ? `新增业务失败：${error.message}`
-            : '新增业务失败。',
+            ? permissionText('moduleCreateFailedWithReason', { reason: error.message })
+            : permissionText('failedToCreateTheModule'),
         );
         focusPendingCreateInput();
         return;
@@ -1995,7 +2039,7 @@ export function MenuManagementView({
       setExpandedIds((previous) => new Set(previous).add(nextItem.parentId ?? ''));
     }
     await persistMenuFile(nextMenus, menuRoleGrants);
-    notifySuccess(`已新增「${nextItem.name}」。`);
+    notifySuccess(permissionText('itemAdded', { name: nextItem.name }));
   }, [
     backendAccess,
     backendApplicationId,
@@ -2045,8 +2089,8 @@ export function MenuManagementView({
         } catch (error) {
           notifyWarning(
             error instanceof Error && error.message
-              ? `删除业务失败：${error.message}`
-              : '删除业务失败。',
+              ? permissionText('moduleDeleteFailedWithReason', { reason: error.message })
+              : permissionText('failedToDeleteTheModule'),
           );
           return;
         }
@@ -2061,7 +2105,7 @@ export function MenuManagementView({
       setMenus(result.items);
       setMenuRoleGrants(nextMenuRoleGrants);
       void persistMenuFile(result.items, nextMenuRoleGrants);
-      notifySuccess(`已删除「${item.name}」。`);
+      notifySuccess(permissionText('itemDeleted', { name: item.name }));
     },
     [
       backendAccess,
@@ -2078,7 +2122,7 @@ export function MenuManagementView({
   const handleDropMove = useCallback(
     async (target: MenuDropTarget) => {
       if (pendingCreateId) {
-        notifyWarning('请先完成或取消当前新增业务，再调整业务顺序。');
+        notifyWarning(permissionText('finishOrCancelTheNewModuleBeforeReorderingModules'));
         setDraggedMenuId(null);
         setDropTarget(null);
         return;
@@ -2098,7 +2142,7 @@ export function MenuManagementView({
       }
 
       if (containsMenuItem(draggedItem, targetItem.id)) {
-        notifyWarning('不能将业务拖到自身或自己的下级业务附近。');
+        notifyWarning(permissionText('aModuleCannotBeDraggedToItselfOrItsDescendants'));
         setDraggedMenuId(null);
         setDropTarget(null);
         return;
@@ -2113,7 +2157,7 @@ export function MenuManagementView({
 
       if (menuDataSource === 'backend') {
         if (!backendApplicationId) {
-          notifyWarning('当前环境缺少应用 ID，无法移动业务模块。');
+          notifyWarning(permissionText('applicationIDIsMissingCannotMoveTheModule'));
           setDraggedMenuId(null);
           setDropTarget(null);
           return;
@@ -2128,8 +2172,8 @@ export function MenuManagementView({
         } catch (error) {
           notifyWarning(
             error instanceof Error && error.message
-              ? `移动业务失败：${error.message}`
-              : '移动业务失败。',
+              ? permissionText('moduleMoveFailedWithReason', { reason: error.message })
+              : permissionText('failedToMoveTheModule'),
           );
           setDraggedMenuId(null);
           setDropTarget(null);
@@ -2145,7 +2189,7 @@ export function MenuManagementView({
       }
       setDraggedMenuId(null);
       setDropTarget(null);
-      notifySuccess('已移动业务位置。');
+      notifySuccess(permissionText('moduleMoved'));
     },
     [
       draggedMenuId,
@@ -2171,7 +2215,7 @@ export function MenuManagementView({
       return true;
     }
     if (!draft.name.trim()) {
-      notifyWarning('请输入业务名称。');
+      notifyWarning(permissionText('enterAModuleName'));
       return false;
     }
 
@@ -2188,7 +2232,7 @@ export function MenuManagementView({
       const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
       if (menuDataSource === 'backend') {
         if (!backendApplicationId) {
-          notifyWarning('当前环境缺少应用 ID，无法保存业务模块。');
+          notifyWarning(permissionText('applicationIDIsMissingCannotSaveTheModule'));
           return false;
         }
         try {
@@ -2206,8 +2250,8 @@ export function MenuManagementView({
         } catch (error) {
           notifyWarning(
             error instanceof Error && error.message
-              ? `保存业务失败：${error.message}`
-              : '保存业务失败。',
+              ? permissionText('moduleSaveFailedWithReason', { reason: error.message })
+              : permissionText('failedToSaveTheModule'),
           );
           return false;
         }
@@ -2219,7 +2263,7 @@ export function MenuManagementView({
         setExpandedIds((previous) => new Set(previous).add(nextItem.parentId ?? ''));
       }
       await persistMenuFile(nextMenus, menuRoleGrants);
-      notifySuccess(`已保存「${nextItem.name}」配置。`);
+      notifySuccess(permissionText('moduleConfigurationSaved', { name: nextItem.name }));
       return true;
     } finally {
       savingMenuRef.current = false;
@@ -2269,7 +2313,7 @@ export function MenuManagementView({
           }}
         >
           <Spin />
-          <span>正在保存菜单及下级配置，请稍候…</span>
+          <span>{permissionText('savingTheMenuAndChildSettingsPleaseWait')}</span>
         </div>
       )}
       <div inert={savingMenu} style={{ display: 'contents' }}>
@@ -2278,27 +2322,27 @@ export function MenuManagementView({
           defaultLeftWidth={640}
           minLeftWidth={360}
           minRightWidth={500}
-          resizerLabel="调整业务列表宽度"
+          resizerLabel={permissionText('resizeModuleList')}
           left={
             <div className="permission-menu-list">
               <div className="permission-section-title">
-                <span>业务列表</span>
+                <span>{permissionText('moduleList')}</span>
                 <div className="permission-menu-list__tools">
                   <Input
                     size="small"
                     allowClear
                     className="permission-menu-list__search"
-                    placeholder="搜索业务、路由或文件"
+                    placeholder={permissionText('searchModulesRoutesOrFiles')}
                     prefix={<Search size={13} />}
                     value={menuKeyword}
                     onChange={(event) => setMenuKeyword(event.target.value)}
                   />
-                  <Tooltip title="新增业务">
+                  <Tooltip title={permissionText('addModule')}>
                     <Button
                       size="small"
                       className="permission-role-list__create permission-action--primary"
                       icon={<Plus size={14} />}
-                      aria-label="新增业务"
+                      aria-label={permissionText('addModule')}
                       onClick={() => {
                         void handleCreateRoot();
                       }}
@@ -2308,22 +2352,26 @@ export function MenuManagementView({
               </div>
               <div className="permission-menu-table">
                 <div className="permission-menu-table__head">
-                  <span>业务名称</span>
-                  <span>状态</span>
-                  <span>路由</span>
-                  <span>业务页面</span>
-                  <span>操作</span>
+                  <span>{permissionText('moduleName')}</span>
+                  <span>{permissionText('status')}</span>
+                  <span>{permissionText('route')}</span>
+                  <span>{permissionText('modulePage')}</span>
+                  <span>{permissionText('actions')}</span>
                 </div>
                 <div ref={menuTableBodyRef} className="permission-menu-table__body">
                   {menuListLoading ? (
                     <div className="permission-menu-table__empty">
                       <Spin size="small" />
-                      <span>业务加载中...</span>
+                      <span>{permissionText('loadingModules')}</span>
                     </div>
                   ) : visibleRows.length === 0 ? (
                     <div className="permission-menu-table__empty">
-                      <span>{menuKeyword.trim() ? '未找到匹配业务。' : '暂无业务。'}</span>
-                      <Tooltip title="新增根业务">
+                      <span>
+                        {menuKeyword.trim()
+                          ? permissionText('noMatchingModules')
+                          : permissionText('noModules')}
+                      </span>
+                      <Tooltip title={permissionText('addRootModule')}>
                         <Button
                           size="small"
                           type="primary"
@@ -2332,7 +2380,7 @@ export function MenuManagementView({
                             void handleCreateRoot();
                           }}
                         >
-                          新增根业务
+                          {permissionText('addRootModule')}
                         </Button>
                       </Tooltip>
                     </div>
@@ -2377,12 +2425,16 @@ export function MenuManagementView({
                           }
                           if (pendingCreateId) {
                             event.preventDefault();
-                            notifyWarning('请先完成或取消当前新增业务，再调整业务顺序。');
+                            notifyWarning(
+                              permissionText('finishOrCancelTheNewModuleBeforeReorderingModules'),
+                            );
                             return;
                           }
                           if (menuKeyword.trim()) {
                             event.preventDefault();
-                            notifyWarning('请清空搜索后再拖拽调整业务位置。');
+                            notifyWarning(
+                              permissionText('clearTheSearchBeforeDraggingToReorderModules'),
+                            );
                             return;
                           }
                           event.dataTransfer.effectAllowed = 'move';
@@ -2414,7 +2466,10 @@ export function MenuManagementView({
                       >
                         <div className="permission-menu-table__name">
                           <span style={{ width: depth * 18, flexShrink: 0 }} />
-                          <span className="permission-menu-table__drag-handle" title="拖拽排序">
+                          <span
+                            className="permission-menu-table__drag-handle"
+                            title={permissionText('dragToReorder')}
+                          >
                             <GripVertical size={13} />
                           </span>
                           <Icon
@@ -2431,7 +2486,7 @@ export function MenuManagementView({
                               size="small"
                               className="permission-menu-table__create-input"
                               value={pendingCreateName}
-                              placeholder="输入业务名称，回车保存"
+                              placeholder={permissionText('enterModuleNameEnterToSave')}
                               onClick={(event) => event.stopPropagation()}
                               onChange={(event) => setPendingCreateName(event.target.value)}
                               onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
@@ -2452,7 +2507,13 @@ export function MenuManagementView({
                             <span className="permission-menu-table__text">{item.name}</span>
                           )}
                           <Tooltip
-                            title={hasChildren ? (isExpanded ? '收起子业务' : '展开子业务') : ''}
+                            title={
+                              hasChildren
+                                ? isExpanded
+                                  ? permissionText('collapseChildModules')
+                                  : permissionText('expandChildModules')
+                                : ''
+                            }
                           >
                             <Button
                               size="small"
@@ -2470,9 +2531,9 @@ export function MenuManagementView({
                               aria-label={
                                 hasChildren
                                   ? isExpanded
-                                    ? '收起子业务'
-                                    : '展开子业务'
-                                  : '无子业务'
+                                    ? permissionText('collapseChildModules')
+                                    : permissionText('expandChildModules')
+                                  : permissionText('noChildModules')
                               }
                               onClick={(event) => {
                                 event.stopPropagation();
@@ -2484,7 +2545,7 @@ export function MenuManagementView({
                         <span>
                           {isPendingCreateRow ? (
                             <span className="permission-status permission-status--pending">
-                              待保存
+                              {permissionText('pendingSave')}
                             </span>
                           ) : (
                             <span className={`permission-status permission-status--${item.status}`}>
@@ -2504,24 +2565,24 @@ export function MenuManagementView({
                         <span className="permission-menu-table__row-actions">
                           {isPendingCreateRow ? (
                             <>
-                              <Tooltip title="保存新增业务">
+                              <Tooltip title={permissionText('saveNewModule')}>
                                 <Button
                                   size="small"
                                   className="permission-action--primary"
                                   icon={<Check size={13} />}
-                                  aria-label="保存新增业务"
+                                  aria-label={permissionText('saveNewModule')}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     void handleCommitPendingCreate();
                                   }}
                                 />
                               </Tooltip>
-                              <Tooltip title="取消新增">
+                              <Tooltip title={permissionText('cancelAddition')}>
                                 <Button
                                   size="small"
                                   className="permission-action--danger"
                                   icon={<X size={13} />}
-                                  aria-label="取消新增"
+                                  aria-label={permissionText('cancelAddition')}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     handleCancelPendingCreate();
@@ -2531,35 +2592,35 @@ export function MenuManagementView({
                             </>
                           ) : (
                             <>
-                              <Tooltip title="新增同级业务">
+                              <Tooltip title={permissionText('addSiblingModule')}>
                                 <Button
                                   size="small"
                                   className="permission-action--primary"
                                   icon={<Plus size={13} />}
-                                  aria-label="新增同级业务"
+                                  aria-label={permissionText('addSiblingModule')}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     void handleCreateSibling(item);
                                   }}
                                 />
                               </Tooltip>
-                              <Tooltip title="新增子业务">
+                              <Tooltip title={permissionText('addChildModule')}>
                                 <Button
                                   size="small"
                                   className="permission-action--primary"
                                   icon={<CirclePlus size={13} />}
-                                  aria-label="新增子业务"
+                                  aria-label={permissionText('addChildModule')}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     void handleCreateChild(item);
                                   }}
                                 />
                               </Tooltip>
-                              <Tooltip title="删除">
+                              <Tooltip title={permissionText('common.delete')}>
                                 <Popconfirm
-                                  title={`确认删除业务“${item.name}”吗？`}
-                                  okText="删除"
-                                  cancelText="取消"
+                                  title={permissionText('deleteModuleConfirm', { name: item.name })}
+                                  okText={permissionText('common.delete')}
+                                  cancelText={permissionText('common.cancel')}
                                   onConfirm={(event) => {
                                     event?.stopPropagation();
                                     return handleDelete(item);
@@ -2570,7 +2631,7 @@ export function MenuManagementView({
                                     size="small"
                                     className="permission-action--danger"
                                     icon={<Trash2 size={13} />}
-                                    aria-label="删除"
+                                    aria-label={permissionText('common.delete')}
                                     onClick={(event) => event.stopPropagation()}
                                   />
                                 </Popconfirm>
@@ -2591,16 +2652,20 @@ export function MenuManagementView({
                 {selectedMenu ? (
                   <div className="permission-menu-detail__summary-main">
                     <div className="permission-menu-detail__summary-title">
-                      <span>{isPendingCreateSelected ? '新建业务' : selectedMenu.name}</span>
+                      <span>
+                        {isPendingCreateSelected ? permissionText('newModule') : selectedMenu.name}
+                      </span>
                     </div>
                   </div>
                 ) : (
-                  <span className="permission-menu-detail__summary-empty">暂无选中业务</span>
+                  <span className="permission-menu-detail__summary-empty">
+                    {permissionText('noModuleSelected')}
+                  </span>
                 )}
               </div>
               {isPendingCreateSelected ? (
                 <div className="permission-menu-detail__empty">
-                  请在左侧业务列表输入业务名称，按 Enter 保存，或按 Esc 取消。
+                  {permissionText('enterAModuleNameInTheLeftListPressEnterToSaveOrEsc')}
                 </div>
               ) : (
                 <Tabs
@@ -2609,12 +2674,12 @@ export function MenuManagementView({
                   tabBarExtraContent={
                     activeDetailTab === 'basic' && selectedMenu ? (
                       <div className="permission-role-tabs__actions">
-                        <Tooltip title="保存">
+                        <Tooltip title={permissionText('common.save')}>
                           <Button
                             size="small"
                             className="permission-action--primary"
                             icon={<Check size={14} />}
-                            aria-label="保存"
+                            aria-label={permissionText('common.save')}
                             loading={savingMenu}
                             onClick={() => {
                               void menuForm
@@ -2624,12 +2689,12 @@ export function MenuManagementView({
                             }}
                           />
                         </Tooltip>
-                        <Tooltip title="重置">
+                        <Tooltip title={permissionText('reset')}>
                           <Button
                             size="small"
                             className="permission-action--danger"
                             icon={<RotateCcw size={14} />}
-                            aria-label="重置"
+                            aria-label={permissionText('reset')}
                             onClick={handleResetDraft}
                           />
                         </Tooltip>
@@ -2639,7 +2704,9 @@ export function MenuManagementView({
                   items={[
                     {
                       key: 'basic',
-                      label: '基础信息',
+                      get label() {
+                        return permissionText('basicInformation');
+                      },
                       children: selectedMenu ? (
                         <Form<MenuFormValues>
                           form={menuForm}
@@ -2651,14 +2718,14 @@ export function MenuManagementView({
                         >
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="上级业务"
+                            label={permissionText('parentModule')}
                             name="parentId"
                           >
                             <Select options={parentOptions} />
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__switch"
-                            label="是否显示"
+                            label={permissionText('visibility')}
                             name="visible"
                             valuePropName="checked"
                           >
@@ -2666,24 +2733,28 @@ export function MenuManagementView({
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="业务名称"
+                            label={permissionText('moduleName')}
                             name="name"
                             rules={[
-                              { required: true, whitespace: true, message: '请输入业务名称' },
+                              {
+                                required: true,
+                                whitespace: true,
+                                message: permissionText('enterModuleName'),
+                              },
                             ]}
                           >
                             <Input />
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="路由地址"
+                            label={permissionText('routeURL')}
                             name="route"
                           >
                             <Input />
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="业务页面"
+                            label={permissionText('modulePage')}
                             name="component"
                             normalize={(value) => value ?? ''}
                             validateStatus={
@@ -2701,7 +2772,7 @@ export function MenuManagementView({
                                 size="small"
                                 onClick={() => refreshPageOptions((value) => value + 1)}
                               >
-                                刷新页面选项
+                                {permissionText('refreshPageOptions')}
                               </Button>
                             }
                             rules={[
@@ -2739,35 +2810,47 @@ export function MenuManagementView({
                                 </div>
                               )}
                               optionFilterProp="searchText"
-                              placeholder="请选择页面文件"
+                              placeholder={permissionText('selectAPageFile')}
                               notFoundContent={
                                 pageOptionsError ??
-                                '暂无已同步页面，请先保存并同步页面，再点击刷新页面选项'
+                                permissionText(
+                                  'noSynchronizedPagesSaveAndSynchronizeAPageThenRefreshPageOptions',
+                                )
                               }
                             />
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="打开方式"
+                            label={permissionText('openMode')}
                             name="openMode"
                           >
                             <Select
                               options={[
-                                { label: '内嵌打开', value: 'internal' },
-                                { label: '新窗口打开', value: 'new-tab' },
+                                {
+                                  get label() {
+                                    return permissionText('embedded');
+                                  },
+                                  value: 'internal',
+                                },
+                                {
+                                  get label() {
+                                    return permissionText('newWindow');
+                                  },
+                                  value: 'new-tab',
+                                },
                               ]}
                             />
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="权限标识"
+                            label={permissionText('permissionIdentifier')}
                             name="permission"
                           >
                             <Input />
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="图标"
+                            label={permissionText('icon')}
                             name="icon"
                           >
                             <Input
@@ -2777,7 +2860,7 @@ export function MenuManagementView({
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field"
-                            label="排序"
+                            label={permissionText('order')}
                             name="order"
                             normalize={(value) => Number(value ?? 1)}
                           >
@@ -2785,19 +2868,23 @@ export function MenuManagementView({
                           </Form.Item>
                           <Form.Item
                             className="permission-menu-form__field permission-menu-form__field--wide"
-                            label="备注"
+                            label={permissionText('remarks')}
                             name="remark"
                           >
                             <Input.TextArea rows={3} />
                           </Form.Item>
                         </Form>
                       ) : (
-                        <div className="permission-menu-detail__empty">暂无业务模块。</div>
+                        <div className="permission-menu-detail__empty">
+                          {permissionText('noBusinessModules')}
+                        </div>
                       ),
                     },
                     {
                       key: 'dataScope',
-                      label: '数据范围',
+                      get label() {
+                        return permissionText('dataScope');
+                      },
                       children: (
                         <ModuleDataScopePanel
                           key={`${backendTopUnit}:${backendApplicationId}:${selectedMenu?.id ?? ''}`}

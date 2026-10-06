@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import React, {
   useCallback,
   useEffect,
@@ -49,6 +51,7 @@ export function ModelEditor({
   canvasHost,
   store,
 }: CanvasRendererRenderContext & { store: OntologySessionStore }) {
+  const locale = useCurrentLocale();
   const fileId = file.id ?? 'untitled';
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<ModelDialog>();
@@ -66,14 +69,14 @@ export function ModelEditor({
       : undefined,
   );
   const readOnlyReason = surface.readOnly
-    ? '当前模型只读'
+    ? ontologyText('plugin.readOnlyReason.thisModelIsReadOnly')
     : busy
-      ? '正在核对后台草稿，请稍候'
+      ? ontologyText('plugin.readOnlyReason.checkingTheBackendDraftPleaseWait')
       : undefined;
   const doc = useJsonDocumentSession({ content, document, readOnlyReason });
   const model = record(doc.parsed) ? doc.parsed : undefined;
   const requestBottomPanel = canvasHost?.interaction?.requestBottomPanelTab;
-  const [creationError, setCreationError] = useState('');
+  const [creationError, setCreationError] = useState<Error | string>('');
   const fieldCommit = useRef<(() => void) | undefined>(undefined);
   const requestInspector = canvasHost?.interaction?.requestInspectorTab;
   const onInspector = useCallback(
@@ -199,7 +202,9 @@ export function ModelEditor({
           );
         setCreationError('');
       } catch (cause) {
-        setCreationError(cause instanceof Error ? cause.message : '创建失败');
+        setCreationError(
+          cause instanceof Error ? cause : new OntologyUiError('plugin.onCreate.creationFailed'),
+        );
       }
     },
     [
@@ -250,7 +255,11 @@ export function ModelEditor({
         />
       ) : (
         <div className="ontology-panel-empty">
-          <Empty description="选择对象后编辑字段" />
+          <Empty
+            description={ontologyText(
+              'plugin.ModelEditor.description.selectAnObjectToEditItsFields',
+            )}
+          />
         </div>
       ),
     );
@@ -265,6 +274,7 @@ export function ModelEditor({
     openDialog,
     onCreate,
     registerFieldCommit,
+    locale,
   ]);
   useEffect(() => () => store.clearPanels(fileId), [store, fileId]);
   useEffect(() => {
@@ -289,7 +299,10 @@ export function ModelEditor({
           commitEdit={doc.commitEdit}
         />
       ) : (
-        <Alert type="error" title="请先修正 JSON 格式" />
+        <Alert
+          type="error"
+          title={ontologyText('plugin.ModelEditor.title.correctTheJsonFormatFirst')}
+        />
       ),
     );
   }, [
@@ -307,22 +320,27 @@ export function ModelEditor({
     openDialog,
     onReveal,
     onJSON,
+    locale,
   ]);
   useEffect(() => () => store.setInspector(fileId, null), [store, fileId]);
   const loadSources = useCallback(() => {
-    if (!model) throw new Error('请先修正模型 JSON');
+    if (!model) throw new OntologyUiError('plugin.loadSources.correctTheModelJsonFirst');
     return loadModelSources(environment?.pluginContext, fileId, model);
   }, [environment?.pluginContext, fileId, model]);
   const onRevealExternal = useCallback(
     async (targetFile: string, target?: string) => {
       if (!environment?.pluginContext?.commands?.execute) {
-        setCreationError(`当前宿主不支持打开文件：${targetFile}`);
+        setCreationError(new OntologyUiError('plugin.fileOpenUnsupported', { file: targetFile }));
         return;
       }
       try {
         await environment.pluginContext.commands.execute('file.openSchema', { fileId: targetFile });
       } catch (cause) {
-        setCreationError(`文件定位失败：${cause instanceof Error ? cause.message : targetFile}`);
+        setCreationError(
+          new OntologyUiError('plugin.fileRevealFailed', {
+            reason: cause instanceof Error ? cause.message : targetFile,
+          }),
+        );
         return;
       }
       const next = store.acquire(targetFile);
@@ -358,7 +376,7 @@ export function ModelEditor({
       !('refreshed' in result) ||
       result.refreshed !== true
     )
-      throw new Error('当前宿主未完成远端同步，请通过文件同步入口刷新后再校验');
+      throw new OntologyUiError('plugin.refresh.theHostHasNotSynchronizedRemoteContentRefresh');
   }, [commands, doc.commitEdit]);
   const openVersionWorkbench = useCallback(async () => {
     doc.commitEdit();
@@ -370,12 +388,18 @@ export function ModelEditor({
         <Alert
           type="error"
           showIcon
-          title={creationError}
+          title={ontologyErrorText(creationError)}
           closable
           onClose={() => setCreationError('')}
         />
       )}
-      {doc.error && <Alert type="error" showIcon title={`JSON 格式错误：${doc.error}`} />}
+      {doc.error && (
+        <Alert
+          type="error"
+          showIcon
+          title={ontologyText('plugin.jsonError', { reason: doc.error })}
+        />
+      )}
       {state.view === 'graph' && model ? (
         <div className="ontology-workspace">
           <ModelGraph
@@ -403,13 +427,13 @@ export function ModelEditor({
                 session.update({ view: 'graph' });
               }}
             >
-              返回模型画布
+              {ontologyText('plugin.ModelEditor.returnToModelCanvas')}
             </Button>
-            <span>高级规则 · JSON</span>
+            <span>{ontologyText('plugin.ModelEditor.advancedRulesJson')}</span>
             {doc.readOnly && <span>{readOnlyReason}</span>}
           </div>
           <textarea
-            aria-label="文档 JSON"
+            aria-label={ontologyText('plugin.ModelEditor.aria-label.documentJson')}
             spellCheck={false}
             value={doc.source}
             readOnly={doc.readOnly}
@@ -498,9 +522,11 @@ function OntologyBottom({
   fileId: string;
   tab: 'fields' | 'review';
 }) {
+  useCurrentLocale();
   return useSyncExternalStore(store.subscribeInspector, () => store.getPanel(fileId, tab));
 }
 function OntologyInspector({ store, fileId }: { store: OntologySessionStore; fileId: string }) {
+  useCurrentLocale();
   return useSyncExternalStore(store.subscribeInspector, () => store.getInspector(fileId));
 }
 export function createOntologyStudioPlugin(
@@ -515,7 +541,14 @@ export function createOntologyStudioPlugin(
       bottomPanelTabs: [
         ...(['fields', 'review'] as const).map((tab) => ({
           id: `ontology-${tab}`,
-          label: tab === 'fields' ? '字段' : '校验与发布',
+          label:
+            tab === 'fields'
+              ? ontologyText(
+                  'plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.field',
+                )
+              : ontologyText(
+                  'plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.validationAndPublication',
+                ),
           icon: tab === 'fields' ? TableProperties : ShieldCheck,
           order: tab === 'fields' ? 10 : 20,
           fileTypes: ['ontology'],
@@ -532,7 +565,11 @@ export function createOntologyStudioPlugin(
       inspectorTabs: [
         {
           id: 'ontology-properties',
-          label: '属性',
+          get label() {
+            return ontologyText(
+              'plugin.createOntologyStudioPlugin.contributes.inspectorTabs.label.property',
+            );
+          },
           icon: SlidersHorizontal,
           fileTypes: ['ontology'],
           order: 10,

@@ -1,3 +1,6 @@
+import { useDisplayMessageState } from '@shenbi/i18n';
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Alert, Button, DatePicker, Empty, Input, Pagination, Spin } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CheckCircle2, ChevronDown, RefreshCw, Search, XCircle } from 'lucide-react';
@@ -46,14 +49,18 @@ function resultOf(log: Record<string, unknown>): 'success' | 'error' {
 }
 
 function StatusBadge({ status }: { status: 'success' | 'error' }) {
+  useCurrentLocale();
   return (
     <span className={`runtime-log-status runtime-log-status--${status}`}>
-      {status === 'success' ? '成功' : '报错'}
+      {status === 'success'
+        ? i18n.t('status.success', { ns: 'pluginRuntimeMonitor' })
+        : i18n.t('status.error', { ns: 'pluginRuntimeMonitor' })}
     </span>
   );
 }
 
 export function RuntimeApiLogsView({ context }: { context: PluginContext }) {
+  useCurrentLocale();
   const backend = getPluginBackendAccess(context);
   return (
     <ApiLogsContent
@@ -64,6 +71,7 @@ export function RuntimeApiLogsView({ context }: { context: PluginContext }) {
 }
 
 function ApiLogsContent({ context }: { context: PluginContext }) {
+  useCurrentLocale();
   const [draftApiId, setDraftApiId] = useState('');
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [filters, setFilters] = useState<RuntimeApiLogFilters>(EMPTY_FILTERS);
@@ -73,11 +81,11 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
   const [logs, setLogs] = useState<Record<string, unknown>[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useDisplayMessageState();
   const [selectedId, setSelectedId] = useState('');
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof getRuntimeApiLog>>>();
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
+  const [detailError, setDetailError] = useDisplayMessageState();
   const contextRef = useRef(context);
   contextRef.current = context;
 
@@ -98,7 +106,11 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
         if (!current) return;
         setLogs([]);
         setTotal(0);
-        setError(cause instanceof Error ? cause.message : '接口日志读取失败。');
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : i18n.t('errors.apiRead', { ns: 'pluginRuntimeMonitor' }),
+        );
       })
       .finally(() => {
         if (current) setLoading(false);
@@ -123,7 +135,11 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
       })
       .catch((cause: unknown) => {
         if (current) {
-          setDetailError(cause instanceof Error ? cause.message : '日志详情读取失败。');
+          setDetailError(
+            cause instanceof Error
+              ? cause.message
+              : i18n.t('errors.detailRead', { ns: 'pluginRuntimeMonitor' }),
+          );
         }
       })
       .finally(() => {
@@ -145,32 +161,35 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
   };
 
   return (
-    <section className="runtime-api-logs" aria-label="当前应用接口日志">
+    <section
+      className="runtime-api-logs"
+      aria-label={i18n.t('logs.currentApplication', { ns: 'pluginRuntimeMonitor' })}
+    >
       <header className="runtime-api-logs__toolbar">
         <div>
-          <strong>接口日志</strong>
-          <span>当前应用的全部接口</span>
+          <strong>{i18n.t('logs.api', { ns: 'pluginRuntimeMonitor' })}</strong>
+          <span>{i18n.t('logs.allApis', { ns: 'pluginRuntimeMonitor' })}</span>
         </div>
         <Button
           size="small"
           icon={<RefreshCw size={14} />}
           onClick={() => setRefreshKey((v) => v + 1)}
         >
-          刷新
+          {i18n.t('refresh', { ns: 'common' })}
         </Button>
       </header>
       {error ? <Alert type="error" title={error} showIcon /> : null}
       <ResizableSplitPane defaultLeftWidth={580} minLeftWidth={460} minRightWidth={360}>
         <aside className="runtime-api-logs__history">
           <div className="runtime-api-logs__filters">
-            <strong>历史执行记录</strong>
+            <strong>{i18n.t('logs.history', { ns: 'pluginRuntimeMonitor' })}</strong>
             <div className="runtime-api-logs__query-row">
               <Input
                 size="small"
                 allowClear
                 value={draftApiId}
-                placeholder="接口 ID（可选）"
-                aria-label="接口 ID"
+                placeholder={i18n.t('filters.apiIdPlaceholder', { ns: 'pluginRuntimeMonitor' })}
+                aria-label={i18n.t('fields.apiId', { ns: 'pluginRuntimeMonitor' })}
                 onChange={(event) => setDraftApiId(event.target.value)}
                 onPressEnter={applyFilters}
               />
@@ -184,12 +203,15 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
               />
             </div>
             <div className="runtime-api-logs__filter-row">
-              <div className="runtime-api-logs__status-filters" aria-label="执行结果筛选">
+              <div
+                className="runtime-api-logs__status-filters"
+                aria-label={i18n.t('filters.results', { ns: 'pluginRuntimeMonitor' })}
+              >
                 {(
                   [
-                    ['', '全部'],
-                    ['success', '成功'],
-                    ['error', '报错'],
+                    ['', i18n.t('filters.all', { ns: 'pluginRuntimeMonitor' })],
+                    ['success', i18n.t('status.success', { ns: 'pluginRuntimeMonitor' })],
+                    ['error', i18n.t('status.error', { ns: 'pluginRuntimeMonitor' })],
                   ] as const
                 ).map(([result, label]) => (
                   <button
@@ -212,7 +234,7 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
                 icon={<Search size={14} />}
                 onClick={applyFilters}
               >
-                查询
+                {i18n.t('actions.query', { ns: 'pluginRuntimeMonitor' })}
               </Button>
               <Button
                 size="small"
@@ -223,16 +245,16 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
                   setPageNo(1);
                 }}
               >
-                重置
+                {i18n.t('actions.reset', { ns: 'pluginRuntimeMonitor' })}
               </Button>
             </div>
           </div>
           <div className="runtime-api-logs__row runtime-api-logs__row--heading">
-            <span>执行时间</span>
-            <span>接口 ID</span>
-            <span>请求 ID</span>
-            <span>状态</span>
-            <span>耗时</span>
+            <span>{i18n.t('fields.executionTime', { ns: 'pluginRuntimeMonitor' })}</span>
+            <span>{i18n.t('fields.apiId', { ns: 'pluginRuntimeMonitor' })}</span>
+            <span>{i18n.t('fields.requestId', { ns: 'pluginRuntimeMonitor' })}</span>
+            <span>{i18n.t('fields.status', { ns: 'pluginRuntimeMonitor' })}</span>
+            <span>{i18n.t('fields.duration', { ns: 'pluginRuntimeMonitor' })}</span>
           </div>
           <div className="runtime-api-logs__records" aria-busy={loading}>
             {loading ? (
@@ -256,11 +278,13 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
                 </button>
               ))
             ) : (
-              <div className="runtime-api-logs__empty">暂无接口日志</div>
+              <div className="runtime-api-logs__empty">
+                {i18n.t('empty.apiLogs', { ns: 'pluginRuntimeMonitor' })}
+              </div>
             )}
           </div>
           <div className="runtime-api-logs__pagination">
-            <span>共 {total} 条</span>
+            <span>{i18n.t('pagination.total', { ns: 'pluginRuntimeMonitor', count: total })}</span>
             <Pagination
               size="small"
               simple
@@ -286,7 +310,7 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
           ) : detail ? (
             <ApiLogDetail detail={detail} />
           ) : (
-            <Empty description="请选择左侧日志" />
+            <Empty description={i18n.t('empty.selectLog', { ns: 'pluginRuntimeMonitor' })} />
           )}
         </main>
       </ResizableSplitPane>
@@ -295,60 +319,65 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
 }
 
 function ApiLogDetail({ detail }: { detail: Awaited<ReturnType<typeof getRuntimeApiLog>> }) {
+  useCurrentLocale();
   const { log, details } = detail;
   return (
     <>
       <section className="runtime-api-logs__card">
-        <strong>基础信息</strong>
+        <strong>{i18n.t('detail.basic', { ns: 'pluginRuntimeMonitor' })}</strong>
         <dl className="runtime-api-logs__info">
           <div>
-            <dt>接口 ID</dt>
+            <dt>{i18n.t('fields.apiId', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.optApiId)}</dd>
           </div>
           <div>
-            <dt>执行时间</dt>
+            <dt>{i18n.t('fields.executionTime', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{formatTime(log.runBeginTime)}</dd>
           </div>
           <div>
-            <dt>总耗时</dt>
+            <dt>{i18n.t('fields.totalDuration', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{duration(log)}</dd>
           </div>
           <div>
-            <dt>结束时间</dt>
+            <dt>{i18n.t('fields.endTime', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{formatTime(log.runEndTime)}</dd>
           </div>
           <div>
-            <dt>请求 ID</dt>
+            <dt>{i18n.t('fields.requestId', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.logId)}</dd>
           </div>
           <div>
-            <dt>执行关联 ID</dt>
+            <dt>{i18n.t('fields.runId', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.runId) || '-'}</dd>
           </div>
           <div>
-            <dt>状态</dt>
+            <dt>{i18n.t('fields.status', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>
               <StatusBadge status={resultOf(log)} />
             </dd>
           </div>
           <div>
-            <dt>成功条数</dt>
+            <dt>{i18n.t('fields.successCount', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.successPieces)}</dd>
           </div>
           <div>
-            <dt>失败条数</dt>
+            <dt>{i18n.t('fields.errorCount', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.errorPieces)}</dd>
           </div>
           <div>
-            <dt>请求方地址</dt>
+            <dt>{i18n.t('fields.requestIp', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.requestIp) || '-'}</dd>
           </div>
         </dl>
         <details className="runtime-api-logs__data-block">
           <summary>
-            请求参数 <ChevronDown size={13} />
+            {i18n.t('detail.requestParams', { ns: 'pluginRuntimeMonitor' })}
+            <ChevronDown size={13} />
           </summary>
-          <pre>{text(log.requestParams) || '无请求参数'}</pre>
+          <pre>
+            {text(log.requestParams) ||
+              i18n.t('empty.requestParams', { ns: 'pluginRuntimeMonitor' })}
+          </pre>
         </details>
         {log.otherMessage ? (
           <pre className="runtime-api-logs__message">{text(log.otherMessage)}</pre>
@@ -374,17 +403,28 @@ function ApiLogDetail({ detail }: { detail: Awaited<ReturnType<typeof getRuntime
                   <ChevronDown size={14} />
                 </summary>
                 <div className="runtime-api-logs__step-info">
-                  <span>节点 {text(step.optNodeId) || '-'}</span>
                   <span>
-                    成功 {text(step.successPieces)} / 失败 {text(step.errorPieces)}
+                    {i18n.t('detail.node', {
+                      ns: 'pluginRuntimeMonitor',
+                      id: text(step.optNodeId) || '-',
+                    })}
+                  </span>
+                  <span>
+                    {i18n.t('detail.counts', {
+                      ns: 'pluginRuntimeMonitor',
+                      success: text(step.successPieces),
+                      failed: text(step.errorPieces),
+                    })}
                   </span>
                 </div>
-                <pre>{text(step.logInfo) || '暂无明细信息'}</pre>
+                <pre>
+                  {text(step.logInfo) || i18n.t('empty.stepInfo', { ns: 'pluginRuntimeMonitor' })}
+                </pre>
               </details>
             );
           })
         ) : (
-          <Empty description="暂无执行步骤明细" />
+          <Empty description={i18n.t('empty.steps', { ns: 'pluginRuntimeMonitor' })} />
         )}
       </div>
     </>

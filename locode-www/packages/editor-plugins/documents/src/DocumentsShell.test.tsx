@@ -4,6 +4,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DocumentsShell } from './DocumentsShell';
+import { changeLanguage } from '@shenbi/i18n/core';
 import type { DocumentsBackendRequestOptions, DocumentsShellProps } from './types';
 
 const editorMock = vi.hoisted(() => ({ liveValue: undefined as string | undefined }));
@@ -49,7 +50,10 @@ window.matchMedia ??= (() => ({
 })) as unknown as typeof window.matchMedia;
 
 const mounted: Array<{ root: ReturnType<typeof createRoot>; container: HTMLDivElement }> = [];
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => {
+    await changeLanguage('zh-CN');
+  });
   editorMock.liveValue = undefined;
   for (const { root, container } of mounted.splice(0)) {
     act(() => root.unmount());
@@ -492,4 +496,28 @@ describe('DocumentsShell', () => {
       '系统介绍',
     );
   });
+});
+
+it('updates document chrome and title while preserving the editor draft and backend request count', async () => {
+  const backend = documentBackend({ hasRoot: true });
+  const { container } = await mountShell({
+    status: 'authenticated',
+    applicationId: 'app-1',
+    initialDocumentId: 'root-doc',
+    backend,
+  });
+  await click(container.querySelector('[aria-label="编辑文档"]'));
+  const editor = container.querySelector<HTMLTextAreaElement>('textarea')!;
+  expect(editor).toBeTruthy();
+  await enterValue(editor, '# 用户未保存正文');
+  const calls = backend.request.mock.calls.length;
+  await act(async () => {
+    await changeLanguage('en-US');
+  });
+  expect(container.querySelector('textarea')).toBe(editor);
+  expect(editor.value).toBe('# 用户未保存正文');
+  expect(container.querySelector('[aria-label="Save document"]')).toBeTruthy();
+  expect(container.textContent).toContain('系统介绍');
+  expect(document.title).toBe('考勤管理系统 - Help documents');
+  expect(backend.request).toHaveBeenCalledTimes(calls);
 });

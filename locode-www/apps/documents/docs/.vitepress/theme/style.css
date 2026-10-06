@@ -44,3 +44,24 @@
   border-left: 1px solid var(--vp-c-divider);
   padding-left: 16px;
 }
+.documents-locale {
+  display: inline-flex;
+  margin-inline-start: 12px;
+  padding: 8px 0;
+}
+
+.documents-locale select {
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.documents-locale .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

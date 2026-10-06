@@ -1,3 +1,4 @@
+import { erText, useErLocale, erMessage, useErMessageState, ErDisplayError } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Input, Select } from 'antd';
 import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
@@ -29,6 +30,7 @@ export function TablePropertiesPanel({
   onSave,
   onEditStateChange,
 }: TablePropertiesPanelProps) {
+  useErLocale();
   const [draft, setDraft] = useDatabaseEditState(editSession, 'tableProperties', values);
   const [baseline, setBaseline] = useDatabaseEditState(editSession, 'savedTableProperties', values);
   const [fingerprint, setFingerprint] = useDatabaseEditState(
@@ -37,7 +39,7 @@ export function TablePropertiesPanel({
     draftFingerprint,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErMessageState('');
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const sourceSignature = JSON.stringify([values, draftFingerprint]);
   const appliedSourceRef = useRef<
@@ -75,7 +77,7 @@ export function TablePropertiesPanel({
   async function save() {
     if (disabled || !dirty) return;
     if (!draft.tableName.trim()) {
-      setError('请输入表名');
+      setError(erMessage('ui.enterATableName'));
       return;
     }
     editSession?.assertWritable();
@@ -92,7 +94,13 @@ export function TablePropertiesPanel({
       if (typeof nextFingerprint === 'string') setFingerprint(nextFingerprint);
       setBaseline(draft);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof ErDisplayError
+          ? cause.displayMessage
+          : cause instanceof Error
+            ? cause.message
+            : String(cause),
+      );
     } finally {
       setBusy(false);
     }
@@ -101,10 +109,10 @@ export function TablePropertiesPanel({
     <div className="er-properties-panel">
       <div className="er-properties-panel__fields">
         <label>
-          所属数据库
+          {erText('ui.database2')}
           {canRename && resourceOptions?.length ? (
             <Select<string>
-              aria-label="所属数据库"
+              aria-label={erText('ui.database2')}
               value={draft.resourceId ?? ''}
               disabled={disabled}
               options={resourceOptions.map((resource) => ({
@@ -114,48 +122,50 @@ export function TablePropertiesPanel({
               onChange={(value) => change('resourceId', value)}
             />
           ) : (
-            <Input aria-label="所属数据库" value={resourceName} disabled />
+            <Input aria-label={erText('ui.database2')} value={resourceName} disabled />
           )}
         </label>
         <label>
-          表名
+          {erText('ui.tableName')}
           <Input
-            aria-label="表名"
+            aria-label={erText('ui.tableName')}
             value={draft.tableName}
             disabled={disabled || !canRename}
             onChange={(event) => change('tableName', event.target.value)}
           />
         </label>
         <label>
-          中文名
+          {erText('ui.displayName')}
           <Input
-            aria-label="中文名"
+            aria-label={erText('ui.displayName')}
             value={draft.tableLabelName}
             disabled={disabled}
             onChange={(event) => change('tableLabelName', event.target.value)}
           />
         </label>
         <label>
-          逻辑删除标识
+          {erText('ui.softDeleteMarker')}
           <Input
-            aria-label="逻辑删除标识"
+            aria-label={erText('ui.softDeleteMarker')}
             placeholder="IS_VALID=0,REC_STATUS=D"
             value={draft.deleteTagField}
             disabled={disabled}
             onChange={(event) => change('deleteTagField', event.target.value)}
           />
-          <small>列名或属性名，可用逗号或 &amp; 分隔；未指定值时标记为 1。</small>
+          <small>{erText('ui.columnOrPropertyNamesSeparatedByCommasOrTheMarkerDefaultsTo')}</small>
         </label>
         <label>
-          更新版本标识
+          {erText('ui.versionCheckMarker')}
           <Input
-            aria-label="更新版本标识"
+            aria-label={erText('ui.versionCheckMarker')}
             placeholder="VERSION,UPDATE_TIME"
             value={draft.checkVersionField}
             disabled={disabled}
             onChange={(event) => change('checkVersionField', event.target.value)}
           />
-          <small>列名或属性名，用逗号分隔；更新时须提交对应旧值。</small>
+          <small>
+            {erText('ui.columnOrPropertyNamesSeparatedByCommasSubmitTheirPreviousValuesWhen')}
+          </small>
         </label>
         <div className="er-properties-panel__flags">
           <Checkbox
@@ -163,20 +173,20 @@ export function TablePropertiesPanel({
             checked={draft.fulltextSearch === 'T'}
             onChange={(event) => change('fulltextSearch', event.target.checked ? 'T' : 'F')}
           >
-            全文检索
+            {erText('ui.fullTextSearch')}
           </Checkbox>
           <Checkbox
             disabled={disabled}
             checked={draft.writeOptLog === 'T'}
             onChange={(event) => change('writeOptLog', event.target.checked ? 'T' : 'F')}
           >
-            操作日志
+            {erText('ui.operationLog')}
           </Checkbox>
         </div>
         <label className="er-properties-panel__description">
-          描述
+          {erText('ui.description2')}
           <Input.TextArea
-            aria-label="描述"
+            aria-label={erText('ui.description2')}
             rows={2}
             value={draft.tableComment}
             disabled={disabled}
@@ -193,7 +203,7 @@ export function TablePropertiesPanel({
             setError('');
           }}
         >
-          撤销属性修改
+          {erText('ui.undoPropertyChanges')}
         </Button>
         <Button
           size="small"
@@ -202,7 +212,7 @@ export function TablePropertiesPanel({
           loading={busy}
           onClick={() => void save()}
         >
-          保存属性
+          {erText('ui.saveProperties')}
         </Button>
         {error ? <Alert type="error" message={error} showIcon /> : null}
       </div>

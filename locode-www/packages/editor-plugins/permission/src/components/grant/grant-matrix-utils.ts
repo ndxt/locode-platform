@@ -1,3 +1,4 @@
+import { permissionText } from '../../i18n';
 import type {
   PermissionApiResource,
   PermissionMenuItem,
@@ -137,7 +138,9 @@ export function buildApiGrantRows(apiResources: PermissionApiResource[]): GrantM
         {
           id,
           label: child.name,
-          description: `${ids.length} 个接口`,
+          get description() {
+            return permissionText('apiCountDescription', { count: ids.length });
+          },
           depth,
           kind: 'api-group' as const,
           targetIds: ids,

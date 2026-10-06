@@ -1,3 +1,4 @@
+import { runtimeComponentText } from './i18n';
 export type LocodeOptionSource = 'dictionary' | 'unit' | 'user' | 'unitUser';
 
 export interface LocodeOptionQuery {
@@ -59,7 +60,9 @@ function readResponseError(value: unknown, fallback: string): string {
 function unwrapResponse(value: unknown): unknown {
   if (!isRecord(value)) return value;
   if (typeof value.code === 'number' && value.code !== 0) {
-    throw new Error(readResponseError(value, `选项查询失败（code=${value.code}）`));
+    throw new Error(
+      readResponseError(value, runtimeComponentText('optionsFailedCode', { value0: value.code })),
+    );
   }
   return Object.prototype.hasOwnProperty.call(value, 'data') ? value.data : value;
 }
@@ -156,7 +159,12 @@ export class LocodeOptionsClient {
     });
     const payload = await readResponsePayload(response);
     if (!response.ok) {
-      throw new Error(readResponseError(payload, `选项查询失败（${response.status}）`));
+      throw new Error(
+        readResponseError(
+          payload,
+          runtimeComponentText('optionsFailedStatus', { value0: response.status }),
+        ),
+      );
     }
     const data = unwrapResponse(payload);
     if (!isRecord(data)) {

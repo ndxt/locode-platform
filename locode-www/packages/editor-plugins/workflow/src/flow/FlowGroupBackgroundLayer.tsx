@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import type { FlowCanvasNode, FlowViewport } from '../types';
 
@@ -29,6 +30,7 @@ export function FlowGroupBackgroundLayer({
   viewportHeight,
   selectedGroupId,
 }: FlowGroupBackgroundLayerProps) {
+  const locale = useCurrentLocale();
   const groups = nodes.filter((node) => node.data.nodeType === 'group');
   if (groups.length === 0) {
     return null;

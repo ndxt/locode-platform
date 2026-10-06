@@ -1,3 +1,4 @@
+import { erText } from './i18n';
 import type { DatabaseERDocument } from './types';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import {
@@ -68,8 +69,9 @@ export class DatabaseEditSessions {
           for (const [id, buffers] of this.files)
             for (const [identity, buffer] of buffers) {
               if (buffer.scope !== scope || !buffer.pending) continue;
-              blocked[id] = blocked[`dbtable:${identity}`] =
-                '表编辑器有未保存或保存中的修改，已跳过';
+              blocked[id] = blocked[`dbtable:${identity}`] = erText(
+                'ui.skippedTheTableEditorHasUnsavedChangesOrIsSaving',
+              );
             }
           for (const [id, design] of this.designs)
             if (design.scope === scope && this.isDirty(id)) {

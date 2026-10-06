@@ -1,3 +1,4 @@
+import { dictionaryText } from './i18n';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type {
   AdminHostAction,
@@ -284,7 +285,12 @@ function createApplicationHostInvoker(pluginContext: PluginContext) {
     }) => Promise<AdminHostInvokeResult>,
   ): Promise<AdminHostInvokeResult> => {
     if (!commandAccess.canExecute()) {
-      return { ok: false, reason: '宿主命令不可用' };
+      return {
+        ok: false,
+        get reason() {
+          return dictionaryText('hostUnavailable');
+        },
+      };
     }
 
     const applicationId = pluginContext.backend?.applicationId?.trim() ?? '';
@@ -309,7 +315,12 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
         case 'list':
         case 'refresh': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法读取应用字典。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('dictionaryReadNoApplication');
+              },
+            };
           }
           const payload = await execute(APPLICATION_DICTIONARY_COMMAND_IDS.list, { applicationId });
           const rows = extractRows(payload);
@@ -325,8 +336,12 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
             ok: true,
             data: buildListData({
               viewId: 'admin.resource.dictionary',
-              title: '数据字典',
-              description: '应用内数据字典',
+              get title() {
+                return dictionaryText('dictionary');
+              },
+              get description() {
+                return dictionaryText('applicationDictionaries');
+              },
               hostNamespace: 'dictionary.application',
               rows: pagedRows,
               total: filteredRows.length,
@@ -337,7 +352,12 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
         case 'detail': {
           const catalogCode = resolveCatalogCode(params);
           if (!catalogCode) {
-            return { ok: false, reason: '缺少字典编码 catalogCode' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('catalogCodeRequired');
+              },
+            };
           }
           return {
             ok: true,
@@ -350,13 +370,23 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
 
         case 'create': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法创建应用字典。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('dictionaryCreateNoApplication');
+              },
+            };
           }
           const payload = buildDictionaryMutationPayload(params, topUnit);
           const createResult = await execute(APPLICATION_DICTIONARY_COMMAND_IDS.create, payload);
           const resourceId = resolveCatalogCode(params, createResult);
           if (!resourceId) {
-            return { ok: false, reason: '字典创建成功，但未返回可关联的 catalogCode。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('dictionaryMissingCreatedCode');
+              },
+            };
           }
           await execute(
             APPLICATION_DICTIONARY_COMMAND_IDS.addDispense,
@@ -378,11 +408,21 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
 
         case 'delete': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法解除字典关联。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('dictionaryRemoveNoApplication');
+              },
+            };
           }
           const resourceId = resolveDictionaryResourceId(params);
           if (!resourceId) {
-            return { ok: false, reason: '缺少资源关联信息。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('associationRequired');
+              },
+            };
           }
           return {
             ok: true,
@@ -429,7 +469,12 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
         }
 
         default:
-          return { ok: false, reason: `未实现的字典动作：${action}` };
+          return {
+            ok: false,
+            get reason() {
+              return dictionaryText('unsupportedDictionaryAction', { action });
+            },
+          };
       }
     });
 }
@@ -446,7 +491,12 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
         case 'list':
         case 'refresh': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法读取应用校验规则。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('validationReadNoApplication');
+              },
+            };
           }
           const payload = await execute(APPLICATION_DICTIONARY_COMMAND_IDS.listRules, {
             applicationId,
@@ -464,8 +514,12 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
             ok: true,
             data: buildListData({
               viewId: 'admin.resource.validationRule',
-              title: '校验规则',
-              description: '应用内校验规则',
+              get title() {
+                return dictionaryText('validationRule');
+              },
+              get description() {
+                return dictionaryText('applicationValidationRules');
+              },
               hostNamespace: 'validationRule.application',
               rows: pagedRows,
               total: filteredRows.length,
@@ -476,7 +530,12 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
         case 'detail': {
           const ruleId = resolveRuleId(params);
           if (!ruleId) {
-            return { ok: false, reason: '缺少规则编码 ruleId' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('ruleIdRequired');
+              },
+            };
           }
           return {
             ok: true,
@@ -488,7 +547,12 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
 
         case 'create': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法创建应用校验规则。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('validationCreateNoApplication');
+              },
+            };
           }
           const createPayload = buildValidationRulePayload(params, topUnit);
           const createResult = await execute(
@@ -497,7 +561,12 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
           );
           const resourceId = resolveRuleId(params, createResult);
           if (!resourceId) {
-            return { ok: false, reason: '校验规则创建成功，但未返回可关联的 ruleId。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('validationMissingCreatedCode');
+              },
+            };
           }
           await execute(
             APPLICATION_DICTIONARY_COMMAND_IDS.addDispense,
@@ -517,11 +586,21 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
 
         case 'delete': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法解除校验规则关联。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('validationRemoveNoApplication');
+              },
+            };
           }
           const resourceId = resolveRuleId(params);
           if (!resourceId) {
-            return { ok: false, reason: '缺少规则编码 ruleId。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('ruleIdRequiredSentence');
+              },
+            };
           }
           return {
             ok: true,
@@ -533,7 +612,12 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
         }
 
         default:
-          return { ok: false, reason: `未实现的校验规则动作：${action}` };
+          return {
+            ok: false,
+            get reason() {
+              return dictionaryText('unsupportedValidationAction', { action });
+            },
+          };
       }
     });
 }
@@ -550,7 +634,12 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
         case 'list':
         case 'refresh': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法读取应用权限表达式。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('expressionReadNoApplication');
+              },
+            };
           }
           const payload = await execute(APPLICATION_DICTIONARY_COMMAND_IDS.listFormulas, {
             applicationId,
@@ -568,8 +657,12 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
             ok: true,
             data: buildListData({
               viewId: 'admin.resource.permissionExpression',
-              title: '权限表达式',
-              description: '应用内权限表达式',
+              get title() {
+                return dictionaryText('permissionExpression');
+              },
+              get description() {
+                return dictionaryText('applicationExpressions');
+              },
               hostNamespace: 'permissionExpression.application',
               rows: pagedRows,
               total: filteredRows.length,
@@ -581,7 +674,9 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
           if (!applicationId) {
             return {
               ok: false,
-              reason: '当前上下文缺少 applicationId，无法创建应用权限表达式。',
+              get reason() {
+                return dictionaryText('expressionCreateNoApplication');
+              },
             };
           }
           const createPayload = buildPermissionExpressionPayload(params, topUnit);
@@ -591,7 +686,12 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
           );
           const resourceId = resolveFormulaCode(params, createResult);
           if (!resourceId) {
-            return { ok: false, reason: '权限表达式创建成功，但未返回可关联的 formulaCode。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('expressionMissingCreatedCode');
+              },
+            };
           }
           await execute(
             APPLICATION_DICTIONARY_COMMAND_IDS.addDispense,
@@ -611,11 +711,21 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
 
         case 'delete': {
           if (!applicationId) {
-            return { ok: false, reason: '当前上下文缺少 applicationId，无法解除权限表达式关联。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('expressionRemoveNoApplication');
+              },
+            };
           }
           const resourceId = resolveFormulaCode(params);
           if (!resourceId) {
-            return { ok: false, reason: '缺少表达式编码 formulaCode。' };
+            return {
+              ok: false,
+              get reason() {
+                return dictionaryText('formulaCodeRequired');
+              },
+            };
           }
           return {
             ok: true,
@@ -627,7 +737,12 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
         }
 
         default:
-          return { ok: false, reason: `未实现的权限表达式动作：${action}` };
+          return {
+            ok: false,
+            get reason() {
+              return dictionaryText('unsupportedExpressionAction', { action });
+            },
+          };
       }
     });
 }

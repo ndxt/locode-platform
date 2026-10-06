@@ -1,3 +1,5 @@
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Button, Image, Modal, Upload, message, type UploadFile, type UploadProps } from 'antd';
@@ -92,7 +94,7 @@ export function FileUpload({
   libraryId,
   folderPath = 'static',
   uploadMode = 'whole',
-  buttonText = '上传',
+  buttonText = applicationsText('upload'),
   listType = 'text',
   maxCount,
   multiple = false,
@@ -106,6 +108,7 @@ export function FileUpload({
   onRemove,
   ...uploadProps
 }: FileUploadProps) {
+  useCurrentLocale();
   const runtimeContext = useContext(FileUploadRuntimeContext);
   const resolvedApiPrefix = apiPrefix ?? runtimeContext.apiPrefix;
   const resolvedApplicationId = applicationId ?? runtimeContext.applicationId;
@@ -161,9 +164,7 @@ export function FileUpload({
       await onPreview?.(file);
       const fileId = String(file.uid);
       if (listType === 'text') {
-        const url = String(
-          file.thumbUrl || buildFilePreviewUrl(fileId, resolvedApiPrefix),
-        );
+        const url = String(file.thumbUrl || buildFilePreviewUrl(fileId, resolvedApiPrefix));
         window.open(url, '_blank', 'noopener,noreferrer');
         return;
       }
@@ -199,7 +200,9 @@ export function FileUpload({
         try {
           await deleteFileInfo(String(file.uid), { apiPrefix: resolvedApiPrefix });
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '文件删除失败');
+          message.error(
+            error instanceof Error ? error.message : applicationsText('fileDeletionFailed'),
+          );
           return false;
         }
       }
@@ -215,7 +218,7 @@ export function FileUpload({
     async ({ file, onError, onProgress, onSuccess }) => {
       const actualFile = isFileLike(file) ? file : undefined;
       if (!actualFile) {
-        const error = new Error('无法读取上传文件');
+        const error = new Error(applicationsText('theUploadFileCouldNotBeRead'));
         onError?.(error);
         return;
       }
@@ -244,9 +247,9 @@ export function FileUpload({
           return nextList;
         });
         onSuccess?.(fileInfo);
-        message.success('上传成功');
+        message.success(applicationsText('uploadSuccessful'));
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '上传失败');
+        message.error(error instanceof Error ? error.message : applicationsText('uploadFailed'));
         onError?.(error as Error);
       }
     },

@@ -1,3 +1,6 @@
+import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import { vditorMessages, vditorText } from './i18n';
+import { updateVditorLocale } from './vditor-locale';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import Vditor from 'vditor';
 import type { VditorContentHandle, VditorContentProps, VditorTheme } from './types';
@@ -8,6 +11,8 @@ type VditorRuntime = Vditor & {
   vditor?: {
     currentMode?: string;
     element?: HTMLElement;
+    lute?: unknown;
+    preview?: unknown;
   };
 };
 
@@ -22,53 +27,59 @@ type VditorToolbarItem =
     };
 
 const DEFAULT_VDITOR_TOOLBAR: VditorToolbarItem[] = [
-  { name: 'emoji', tip: '插入表情' },
-  { name: 'headings', tip: '标题' },
-  { name: 'bold', tip: '加粗' },
-  { name: 'italic', tip: '斜体' },
-  { name: 'strike', tip: '删除线' },
-  { name: 'link', tip: '链接' },
+  { name: 'emoji' },
+  { name: 'headings' },
+  { name: 'bold' },
+  { name: 'italic' },
+  { name: 'strike' },
+  { name: 'link' },
   '|',
-  { name: 'list', tip: '无序列表' },
-  { name: 'ordered-list', tip: '有序列表' },
-  { name: 'check', tip: '任务列表' },
-  { name: 'outdent', tip: '减少缩进' },
-  { name: 'indent', tip: '增加缩进' },
+  { name: 'list' },
+  { name: 'ordered-list' },
+  { name: 'check' },
+  { name: 'outdent' },
+  { name: 'indent' },
   '|',
-  { name: 'quote', tip: '引用' },
-  { name: 'line', tip: '分割线' },
-  { name: 'code', tip: '代码块' },
-  { name: 'inline-code', tip: '行内代码' },
-  { name: 'insert-before', tip: '上方插入' },
-  { name: 'insert-after', tip: '下方插入' },
+  { name: 'quote' },
+  { name: 'line' },
+  { name: 'code' },
+  { name: 'inline-code' },
+  { name: 'insert-before' },
+  { name: 'insert-after' },
   '|',
-  { name: 'upload', tip: '上传文件' },
-  { name: 'record', tip: '录音' },
-  { name: 'table', tip: '表格' },
+  { name: 'upload' },
+  { name: 'record' },
+  { name: 'table' },
   '|',
-  { name: 'undo', tip: '撤销' },
-  { name: 'redo', tip: '重做' },
+  { name: 'undo' },
+  { name: 'redo' },
   '|',
-  { name: 'fullscreen', tip: '全屏' },
-  { name: 'edit-mode', tip: '编辑模式' },
+  { name: 'fullscreen' },
+  { name: 'edit-mode' },
   {
     name: 'more',
-    tip: '更多',
     toolbar: [
-      { name: 'both', tip: '双栏预览' },
-      { name: 'code-theme', tip: '代码主题' },
-      { name: 'content-theme', tip: '内容主题' },
-      { name: 'export', tip: '导出' },
-      { name: 'outline', tip: '大纲' },
-      { name: 'preview', tip: '预览' },
-      { name: 'help', tip: '帮助' },
+      { name: 'both' },
+      { name: 'code-theme' },
+      { name: 'content-theme' },
+      { name: 'export' },
+      { name: 'outline' },
+      { name: 'preview' },
+      { name: 'help' },
     ],
   },
 ];
 
 function isVditorReady(editor: Vditor | null): editor is Vditor {
   const runtime = editor as VditorRuntime | null;
-  return Boolean(runtime?.vditor?.currentMode && runtime.vditor.element);
+  // With a supplied i18n dictionary Vditor creates its runtime synchronously, then loads
+  // Lute/preview asynchronously. currentMode and element alone do not mean it can be used.
+  return Boolean(
+    runtime?.vditor?.currentMode &&
+    runtime.vditor.element &&
+    runtime.vditor.lute &&
+    runtime.vditor.preview,
+  );
 }
 
 function safeGetValue(editor: Vditor | null, fallbackValue: string): string {
@@ -112,7 +123,7 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
       readOnly,
       height = 360,
       minHeight = 220,
-      placeholder = '请输入 Markdown 内容',
+      placeholder,
       mode = 'ir',
       className = '',
       style,
@@ -124,6 +135,13 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
     },
     ref,
   ) {
+    const locale = useCurrentLocale();
+    const { t } = useTranslation('vditorTools');
+    const resolvedPlaceholder = placeholder ?? t('editor.placeholder');
+    const localeRef = useRef(locale);
+    const placeholderRef = useRef(resolvedPlaceholder);
+    localeRef.current = locale;
+    placeholderRef.current = resolvedPlaceholder;
     const resolvedReadOnly = readOnly ?? readonly;
     const resolvedTheme = useVditorTheme(theme);
     const controlledValue = value !== undefined;
@@ -176,7 +194,7 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
       loadingElement.setAttribute('role', 'status');
       loadingElement.setAttribute('aria-live', 'polite');
       loadingDotElement.className = 'vditor-tools-content__loading-dot';
-      loadingTextElement.textContent = '编辑器加载中...';
+      loadingTextElement.textContent = vditorText('editor.loading');
       loadingElement.append(loadingDotElement, loadingTextElement);
       hostElement.replaceChildren(mountElement, loadingElement);
 
@@ -214,6 +232,7 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
             suppressChangeRef.current = false;
           }
         }
+        updateVditorLocale(currentEditor, localeRef.current, placeholderRef.current);
         applyReadOnly(currentEditor, readOnlyRef.current);
         applyTheme(currentEditor, themeRef.current);
         setReadyVersion((version) => version + 1);
@@ -225,13 +244,15 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
 
       editor = new Vditor(mountElement, {
         ...options,
+        i18n: vditorMessages(localeRef.current),
+        lang: localeRef.current === 'zh-CN' ? 'zh_CN' : 'en_US',
         value: initialValueRef.current,
         mode,
         theme: resolvedTheme,
         toolbar,
         height,
         minHeight,
-        placeholder,
+        placeholder: resolvedPlaceholder,
         cache: { enable: false },
         preview: {
           theme: { current: resolvedTheme },
@@ -294,6 +315,15 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
     useEffect(() => {
       applyTheme(editorRef.current, resolvedTheme);
     }, [readyVersion, resolvedTheme]);
+
+    useEffect(() => {
+      const editor = editorRef.current;
+      if (isVditorReady(editor)) {
+        updateVditorLocale(editor, locale, resolvedPlaceholder);
+      }
+      const loadingText = containerRef.current?.querySelector('.vditor-tools-content__loading');
+      if (loadingText?.lastChild) loadingText.lastChild.textContent = t('editor.loading');
+    }, [locale, readyVersion, resolvedPlaceholder, t]);
 
     useImperativeHandle(
       ref,

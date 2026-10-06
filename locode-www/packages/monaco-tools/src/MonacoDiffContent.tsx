@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useEffect, useMemo, useRef } from 'react';
 import { monaco, setupMonacoWorkers } from './monaco-environment';
 import type { MonacoDiffContentProps } from './types';
@@ -13,6 +14,7 @@ export function MonacoDiffContent({
   style,
   theme,
 }: MonacoDiffContentProps) {
+  useCurrentLocale();
   const resolvedTheme = useMonacoTheme(theme);
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);

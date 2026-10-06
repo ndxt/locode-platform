@@ -1,3 +1,5 @@
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Form, Input, Modal, Spin, message } from 'antd';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
@@ -17,6 +19,7 @@ interface ChangePasswordForm {
 const client = new LocodeApiClient();
 
 export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
+  useCurrentLocale();
   const [form] = Form.useForm<ChangePasswordForm>();
   const [loading, setLoading] = useState(false);
   const [captchaUrl, setCaptchaUrl] = useState('');
@@ -65,11 +68,11 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
           checkCode: values.checkCode,
         },
       });
-      message.success('密码修改成功，请重新登录');
+      message.success(applicationsText('passwordChangedPleaseSignInAgain'));
       form.resetFields();
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '密码修改失败';
+      const msg = err instanceof Error ? err.message : applicationsText('passwordChangeFailed');
       message.error(msg);
       form.setFieldValue('checkCode', '');
       void refreshCaptcha();
@@ -89,63 +92,72 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
       confirmLoading={loading}
       destroyOnHidden
       open={open}
-      title="修改密码"
+      title={applicationsText('changePassword')}
       width={420}
       onCancel={handleCancel}
       onOk={handleOk}
     >
       <Form form={form} labelCol={{ span: 6 }} style={{ marginTop: 20 }} wrapperCol={{ span: 16 }}>
         <Form.Item
-          label="原密码"
+          label={applicationsText('currentPassword')}
           name="oldPassword"
-          rules={[{ required: true, message: '请输入原密码' }]}
+          rules={[{ required: true, message: applicationsText('enterYourCurrentPassword') }]}
         >
-          <Input.Password autoComplete="current-password" placeholder="请输入原密码" />
+          <Input.Password
+            autoComplete="current-password"
+            placeholder={applicationsText('enterYourCurrentPassword')}
+          />
         </Form.Item>
 
         <Form.Item
-          label="新密码"
+          label={applicationsText('newPassword')}
           name="newPassword"
           rules={[
-            { required: true, message: '请输入新密码' },
-            { min: 6, message: '密码长度不能少于6位' },
+            { required: true, message: applicationsText('enterANewPassword') },
+            { min: 6, message: applicationsText('passwordMustContainAtLeast6Characters') },
           ]}
         >
-          <Input.Password autoComplete="new-password" placeholder="请输入新密码（至少6位）" />
+          <Input.Password
+            autoComplete="new-password"
+            placeholder={applicationsText('enterANewPasswordAtLeast6')}
+          />
         </Form.Item>
 
         <Form.Item
           dependencies={['newPassword']}
-          label="确认密码"
+          label={applicationsText('confirmPassword')}
           name="confirmPassword"
           rules={[
-            { required: true, message: '请再次输入新密码' },
+            { required: true, message: applicationsText('enterTheNewPasswordAgain') },
             ({ getFieldValue }) => ({
               validator(_, value) {
                 if (!value || getFieldValue('newPassword') === value) {
                   return Promise.resolve();
                 }
-                return Promise.reject(new Error('两次输入的密码不一致'));
+                return Promise.reject(new Error(applicationsText('passwordsDoNotMatch')));
               },
             }),
           ]}
         >
-          <Input.Password autoComplete="new-password" placeholder="请再次输入新密码" />
+          <Input.Password
+            autoComplete="new-password"
+            placeholder={applicationsText('enterTheNewPasswordAgain')}
+          />
         </Form.Item>
 
         <Form.Item
-          label="验证码"
+          label={applicationsText('verificationCode')}
           name="checkCode"
-          rules={[{ required: true, message: '请输入验证码' }]}
+          rules={[{ required: true, message: applicationsText('enterTheVerificationCode') }]}
         >
           <Input
             autoComplete="off"
-            placeholder="请输入验证码"
+            placeholder={applicationsText('enterTheVerificationCode')}
             suffix={
               <button
                 type="button"
                 onClick={() => void refreshCaptcha()}
-                title="点击刷新验证码"
+                title={applicationsText('refreshTheVerificationCode')}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -164,13 +176,15 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
                 ) : captchaUrl ? (
                   <img
                     src={captchaUrl}
-                    alt="验证码"
+                    alt={applicationsText('verificationCode')}
                     width={72}
                     height={22}
                     style={{ objectFit: 'contain' }}
                   />
                 ) : (
-                  <span style={{ fontSize: 12, color: '#1677ff' }}>点击刷新</span>
+                  <span style={{ fontSize: 12, color: '#1677ff' }}>
+                    {applicationsText('refresh')}
+                  </span>
                 )}
               </button>
             }

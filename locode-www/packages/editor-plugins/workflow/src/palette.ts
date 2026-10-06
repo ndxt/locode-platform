@@ -1,3 +1,5 @@
+import { getFlowNodePresentation } from './node-presentation';
+import { workflowText } from './i18n';
 import type { PaletteAssetGroup } from '@shenbi/editor-ui';
 import {
   FLOW_NODE_DEFINITIONS,
@@ -40,15 +42,27 @@ const FLOW_DESIGN_NODE_DEFINITIONS: Array<{
 }> = [
   {
     type: 'group',
-    label: 'Group 分组',
-    description: '前端分组容器，可包含多个节点并配置统一入口和多个出口。',
+    get label() {
+      return workflowText('palette.FLOW_DESIGN_NODE_DEFINITIONS.label.group');
+    },
+    get description() {
+      return workflowText(
+        'palette.FLOW_DESIGN_NODE_DEFINITIONS.description.frontendGroupContainerThatCanHoldMultipleNodes',
+      );
+    },
     icon: 'PanelTop',
     color: '#64748b',
   },
   {
     type: 'stage',
-    label: 'Stage 阶段',
-    description: '纵向阶段泳道，拖入的节点会写入对应流程阶段。',
+    get label() {
+      return workflowText('palette.FLOW_DESIGN_NODE_DEFINITIONS.label.stage');
+    },
+    get description() {
+      return workflowText(
+        'palette.FLOW_DESIGN_NODE_DEFINITIONS.description.stageLaneWhoseNodesAreAssignedToThe',
+      );
+    },
     icon: 'Columns3',
     color: '#2563eb',
   },
@@ -85,9 +99,14 @@ function buildFlowNodePayload(
 const FLOW_APPROVE_MACRO_ASSET = {
   id: 'approveMacro',
   type: 'approveMacro',
-  name: '审批环节(宏)',
-  description:
-    '业务语义配置审批：会签/或签/票决（并行展开）或逐层/自由链（串行），出口自动预填通过/否决条件。',
+  get name() {
+    return workflowText('palette.FLOW_APPROVE_MACRO_ASSET.name.approvalNodeMacro');
+  },
+  get description() {
+    return workflowText(
+      'palette.FLOW_APPROVE_MACRO_ASSET.description.configureApprovalSemanticsCountersignAnyApprovalVotingParallel',
+    );
+  },
   icon: 'Stamp',
   color: '#7c2d92',
   extra: {
@@ -95,12 +114,20 @@ const FLOW_APPROVE_MACRO_ASSET = {
   },
   sourceType: 'workflow-approve-macro',
   groupId: 'other',
-  groupName: '其他',
+  get groupName() {
+    return workflowText('palette.FLOW_APPROVE_MACRO_ASSET.groupName.other');
+  },
   dragPayload: {
     kind: 'workflow-approve-macro',
     type: 'approveMacro',
-    label: '审批环节(宏)',
-    description: '审批环节宏：拖入后展开为审批节点组合',
+    get label() {
+      return workflowText('palette.FLOW_APPROVE_MACRO_ASSET.dragPayload.label.approvalNodeMacro');
+    },
+    get description() {
+      return workflowText(
+        'palette.FLOW_APPROVE_MACRO_ASSET.dragPayload.description.approvalNodeMacroExpandsIntoASetOf',
+      );
+    },
     icon: 'Stamp',
     meta: { color: '#7c2d92' },
   },
@@ -113,8 +140,20 @@ const FLOW_APPROVE_MACRO_ASSET = {
 
 export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
   const groupConfigs = [
-    { id: 'base', name: '基础节点', group: 'base' },
-    { id: 'route', name: '路由', group: 'route' },
+    {
+      id: 'base',
+      get name() {
+        return workflowText('palette.groupConfigs.name.basicNodes');
+      },
+      group: 'base',
+    },
+    {
+      id: 'route',
+      get name() {
+        return workflowText('palette.groupConfigs.name.routing');
+      },
+      group: 'route',
+    },
   ] as const;
 
   return [
@@ -126,8 +165,8 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
       ).map((definition) => ({
         id: definition.type,
         type: definition.type,
-        name: definition.label,
-        description: definition.description,
+        name: getFlowNodePresentation(definition).label,
+        description: getFlowNodePresentation(definition).description,
         icon: FLOW_NODE_ICON_BY_TYPE[definition.type],
         color: definition.color,
         extra: {
@@ -136,7 +175,7 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
         sourceType: 'workflow-flow-node',
         groupId: groupConfig.id,
         groupName: groupConfig.name,
-        dragPayload: buildFlowNodePayload(definition),
+        dragPayload: buildFlowNodePayload(getFlowNodePresentation(definition)),
         draggable: true,
         insertable: true,
         visibility: {
@@ -146,7 +185,9 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
     })),
     {
       id: 'other',
-      name: '其他',
+      get name() {
+        return workflowText('palette.buildFlowPaletteAssets.name.other');
+      },
       // 审批环节(宏) 固定在"其他"组第一位（2026-08-31 起取消独立"审批"类别）
       assets: [
         FLOW_APPROVE_MACRO_ASSET,
@@ -162,7 +203,9 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
           },
           sourceType: 'workflow-flow-node',
           groupId: 'other',
-          groupName: '其他',
+          get groupName() {
+            return workflowText('palette.buildFlowPaletteAssets.assets.groupName.other');
+          },
           dragPayload: buildFlowNodePayload(definition),
           draggable: true,
           insertable: true,

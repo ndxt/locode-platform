@@ -1,0 +1,8 @@
+[
+  {
+    "sourceDirectory": "packages/expression-tools/src",
+    "key": "capital12345Capital12345True",
+    "value": "capital (123.45)=\"壹佰贰拾叁点肆伍\"; capital (123.45, true)=\"一二三.四五\"",
+    "reason": "capital 函数专门产生中文金额或中文数字；示例返回值属于公式数据，翻译为英文数字会改变函数含义。"
+  }
+]

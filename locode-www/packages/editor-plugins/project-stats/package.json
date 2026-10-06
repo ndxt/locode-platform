@@ -17,7 +17,8 @@
     "@shenbi/editor-plugin-api": "workspace:*",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
-    "@shenbi/editor-plugin-files": "workspace:*"
+    "@shenbi/editor-plugin-files": "workspace:*",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

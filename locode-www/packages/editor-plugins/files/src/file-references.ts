@@ -1,3 +1,5 @@
+import './i18n';
+import { createDisplayError, i18n } from '@shenbi/i18n/core';
 import type { FSTreeNode } from '@shenbi/editor-core';
 
 /**
@@ -514,7 +516,9 @@ async function scanFileReferences(
       try {
         const content: unknown = await readFile(file.id);
         if (outgoing && file.id === targetFileId && !isRecord(content))
-          throw new Error('Invalid source document');
+          throw createDisplayError(() =>
+            i18n.t('references.invalidSourceDocument', { ns: 'pluginFiles' }),
+          );
         return { file, content: isRecord(content) ? content : undefined };
       } catch (error) {
         if (outgoing && file.id === targetFileId) throw error;

@@ -1,0 +1,17 @@
+{
+  "errors.sync": "Failed to synchronize the latest workspace",
+  "notice.syncFailed": "MCP completed the write, but workspace synchronization failed: {{message}}",
+  "notice.conflicts": "MCP updated {{count}} resources; {{conflicts}} have local conflicts.",
+  "notice.unavailable": "MCP completed; {{count}} resources cannot be opened yet.",
+  "notice.updated": "MCP updated {{count}} resources.",
+  "notice.completed": "MCP completed {{count}} resources. Open activity to view them.",
+  "errors.workbenchNotReady": "The editor workbench is not ready",
+  "errors.comparisonUnsupported": "This conflict does not support comparison",
+  "notice.conflictResolved": "Draft conflict resolved",
+  "diff.local": "Local unsaved version",
+  "diff.remote": "MCP remote version",
+  "diff.title": "Compare MCP remote changes",
+  "pluginName": "MCP activity",
+  "commands.ingest": "Ingest browser agent workspace changes",
+  "commands.record": "Record browser agent activity"
+}

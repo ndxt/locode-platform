@@ -1,3 +1,4 @@
+import { gatewayText } from './i18n';
 import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
 import { buildGatewayOutlineProjection } from './gateway-outline';
 import {
@@ -290,7 +291,10 @@ export function getGatewayReservedVariableUnavailableReason(
   if (getAvailableReservedVariableNames(document).has(root as GatewayReservedVariableName)) {
     return undefined;
   }
-  return `当前接口类型不提供 ${root}（${entry.label}）`;
+  return gatewayText('context.reservedUnavailable', {
+    root,
+    label: gatewayText(`context.reserved.${root}`),
+  });
 }
 
 function tryParseJsonSchema(source: unknown): GatewayContextSchema {
@@ -545,15 +549,15 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
   if (entryByValue.has('__request_params')) {
     fixedGroups.push({
       id: 'fixed:params',
-      title: '接口参数',
-      subtitle: '__request_params / 默认参数',
+      title: gatewayText('context.params'),
+      subtitle: gatewayText('context.defaultParams'),
       schema: paramsSchema,
     });
   }
 
   fixedGroups.push({
     id: 'fixed:session',
-    title: 'Session 信息',
+    title: gatewayText('context.session'),
     subtitle: '__session_user / __session_login',
     schema: objectSchema({
       __session_user: createSessionUserSchema(),
@@ -564,7 +568,7 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
   if (requestEntries.length > 0) {
     fixedGroups.push({
       id: 'fixed:request',
-      title: '请求上下文',
+      title: gatewayText('context.request'),
       subtitle: requestEntries.map((entry) => entry.value).join(' / '),
       schema: objectSchema(
         Object.fromEntries(requestEntries.map((entry) => [entry.value, cloneSchema(entry.schema)])),
@@ -574,7 +578,7 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
 
   fixedGroups.push({
     id: 'fixed:runtime',
-    title: '运行时上下文',
+    title: gatewayText('context.runtime'),
     subtitle: '__last_return / __last_error',
     schema: objectSchema(
       {
@@ -591,7 +595,10 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
 export function getGatewayReservedVariableOptions(
   document: GatewayDocumentSchema,
 ): GatewayVariableSourceOption[] {
-  return createReservedVariableEntries(document).map(({ value, label }) => ({ value, label }));
+  return createReservedVariableEntries(document).map(({ value }) => ({
+    value,
+    label: gatewayText(`context.reserved.${value}`),
+  }));
 }
 
 export function collectGatewayAncestorNodeIds(
@@ -676,7 +683,7 @@ export function buildGatewayContextProjection(
         schemaRoots[target] =
           isRecord(data) && data.__type__ === 'constant'
             ? inferSchemaFromValue(data.value)
-            : resolveRootSchema(schemaRoots, data) ?? anySchema('赋值目标数据集');
+            : (resolveRootSchema(schemaRoots, data) ?? anySchema('赋值目标数据集'));
       }
     }
     return {

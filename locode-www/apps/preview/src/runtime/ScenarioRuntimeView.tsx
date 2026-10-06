@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import {
   forwardRef,
   useCallback,
@@ -83,6 +84,7 @@ interface AgentBubblePreviewProps extends AgentChatOptions {
 }
 
 function AgentBubblePreview(props: AgentBubblePreviewProps) {
+  usePreviewLocale();
   const {
     welcomeMessage = '您好，请问有什么可以帮您？',
     agentProfileId: _profile,
@@ -176,6 +178,7 @@ function FileUploadPreview({
   children,
   ...uploadProps
 }: FileUploadPreviewProps) {
+  usePreviewLocale();
   const currentValue = value ?? defaultValue;
   const resolvedMaxCount = maxCount ?? (multiple ? undefined : 1);
   const valueKey = useMemo(() => toValueList(currentValue).join('\u0001'), [currentValue]);
@@ -479,6 +482,7 @@ export function ScenarioRuntimeView({
   topUnit,
   designMode = false,
 }: ScenarioRuntimeViewProps) {
+  usePreviewLocale();
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
@@ -618,6 +622,7 @@ function ScenarioRuntimeContent({
   messageContextHolder: React.ReactNode;
   notificationContextHolder: React.ReactNode;
 }) {
+  usePreviewLocale();
   const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
   const bindRuntime = usePageDebugStore((state) => state.bindRuntime);
   const unbindRuntime = usePageDebugStore((state) => state.unbindRuntime);

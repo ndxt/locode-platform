@@ -1,47 +1,148 @@
+import { formulaToolsText } from './i18n';
 export const FORMULA_QUICK_VARIABLES = [
   {
     key: 'L',
-    label: '上一节点',
+    get label() {
+      return formulaToolsText('lastExecutionNode');
+    },
     tone: 'blue',
-    description: 'L：表示上一次运行到本节点的用户或者机构',
+    get description() {
+      return formulaToolsText('lTheUserOrOrganizationThatLast');
+    },
   },
   {
     key: 'P',
-    label: '前一节点',
+    get label() {
+      return formulaToolsText('previousNode');
+    },
     tone: 'green',
-    description: 'P：表示前面一个节点的用户或者机构',
+    get description() {
+      return formulaToolsText('pTheUserOrOrganizationOfThe');
+    },
   },
   {
     key: 'C',
-    label: '发起人',
+    get label() {
+      return formulaToolsText('initiator');
+    },
     tone: 'orange',
-    description: 'C：表示参数指定的（提交的）人或者机构',
+    get description() {
+      return formulaToolsText('cTheUserOrOrganizationSuppliedIn');
+    },
   },
   {
     key: 'F',
-    label: '本节点机构',
+    get label() {
+      return formulaToolsText('currentNodeOrganization');
+    },
     tone: 'purple',
-    description: 'F：表示流程的户和机构',
+    get description() {
+      return formulaToolsText('fTheWorkflowUserAndOrganization');
+    },
   },
   {
     key: 'N',
-    label: '本节点计算结果',
+    get label() {
+      return formulaToolsText('currentNodeResult');
+    },
     tone: 'cyan',
-    description: 'N：表示节点机构表达式计算的结果',
+    get description() {
+      return formulaToolsText('nTheResultOfTheNodeOrganization');
+    },
   },
 ] as const;
 
 export const FORMULA_SYNTAX_ROWS = [
-  { syntax: 'itemExp', description: '支持或(|)、与(&)、非(!)组合表达式' },
-  { syntax: 'D(机构表达式)', description: '根据机构代码过滤' },
-  { syntax: 'P(机构表达式)', description: '根据主要机构代码过滤' },
-  { syntax: 'DT("角色代码常量")', description: '根据机构类型过滤，可传多个常量' },
-  { syntax: 'DL("角色代码常量")', description: '根据机构标签过滤，可传多个常量' },
-  { syntax: 'GW("角色代码常量")', description: '根据岗位过滤，可传多个常量' },
-  { syntax: 'XZ("角色代码常量")', description: '根据行政职务过滤，可传多个常量' },
-  { syntax: 'R(U) / R(U-) / R(U--)', description: '根据行政职务等级过滤' },
-  { syntax: 'U(用户变量 | "用户代码")', description: '根据用户代码过滤，可传变量或常量' },
-  { syntax: 'UT("用户类型常量")', description: '根据用户类型过滤，可传多个常量' },
-  { syntax: 'UL("用户标记常量")', description: '根据用户标记过滤，可传多个常量' },
-  { syntax: 'RO("系统角色代码常量")', description: '根据用户角色过滤，可传多个常量' },
+  {
+    syntax: 'itemExp',
+    get description() {
+      return formulaToolsText('combineExpressionsWithORANDAndNOT');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('dOrganizationExpression');
+    },
+    get description() {
+      return formulaToolsText('filterByOrganizationCode');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('pOrganizationExpression');
+    },
+    get description() {
+      return formulaToolsText('filterByPrimaryOrganizationCode');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('dTRoleCode');
+    },
+    get description() {
+      return formulaToolsText('filterByOrganizationTypeMultipleConstantsAre');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('dLRoleCode');
+    },
+    get description() {
+      return formulaToolsText('filterByOrganizationTagMultipleConstantsAre');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('gWRoleCode');
+    },
+    get description() {
+      return formulaToolsText('filterByPositionMultipleConstantsAreAllowed');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('xZRoleCode');
+    },
+    get description() {
+      return formulaToolsText('filterByAdministrativeRoleMultipleConstantsAre');
+    },
+  },
+  {
+    syntax: 'R(U) / R(U-) / R(U--)',
+    get description() {
+      return formulaToolsText('filterByAdministrativeRoleLevel');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('uUserVariableUserCode');
+    },
+    get description() {
+      return formulaToolsText('filterByUserCodeVariablesOrConstants');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('uTUserType');
+    },
+    get description() {
+      return formulaToolsText('filterByUserTypeMultipleConstantsAre');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('uLUserTag');
+    },
+    get description() {
+      return formulaToolsText('filterByUserTagMultipleConstantsAre');
+    },
+  },
+  {
+    get syntax() {
+      return formulaToolsText('rOSystemRoleCode');
+    },
+    get description() {
+      return formulaToolsText('filterByUserRoleMultipleConstantsAre');
+    },
+  },
 ] as const;

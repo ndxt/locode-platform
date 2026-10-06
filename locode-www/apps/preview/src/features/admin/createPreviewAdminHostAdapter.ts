@@ -1,4 +1,5 @@
-﻿import type {
+import { adminHostText } from './i18n';
+import type {
   AdminHostAdapter,
   AdminHostInvokeRequest,
   AdminHostInvokeResult,
@@ -118,7 +119,9 @@ function createPreviewAdminListResult(
   const rows = applyQuery(createPreviewAdminRows(runtimeContext, pageModule), appliedQuery);
   return {
     ok: true,
-    reason: 'preview admin host adapter 已响应，真实后台接口尚未接入',
+    get reason() {
+      return adminHostText('previewResponded');
+    },
     data: {
       viewId: pageModule.viewId,
       title: pageModule.label,

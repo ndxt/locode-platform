@@ -10,10 +10,15 @@
     "publish": "pnpm run build:shenbi && pscp -r -pw centit.1 ./docs/.vitepress/dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/shenbi/documents",
     "preview": "vitepress preview docs --host 0.0.0.0",
     "screenshots": "node scripts/capture-page-designer-screenshots.mjs",
-    "type-check": "tsc -p tsconfig.json --noEmit"
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test:e2e:locale": "playwright test --config e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",
     "vitepress": "1.6.4"
+  },
+  "dependencies": {
+    "@shenbi/i18n": "workspace:*",
+    "vue": "^3.5.30"
   }
 }

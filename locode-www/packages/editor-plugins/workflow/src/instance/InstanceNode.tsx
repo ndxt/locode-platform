@@ -1,3 +1,6 @@
+import { getFlowNodePresentation } from '../node-presentation';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React, { useEffect } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { FloatingTooltip } from '@shenbi/editor-ui';
@@ -138,6 +141,7 @@ function readNodePorts(value: unknown): FlowNodePort[] {
 }
 
 export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
+  const locale = useCurrentLocale();
   const updateNodeInternals = useUpdateNodeInternals();
   const handleSignature = `${(data.sourceHandleIds ?? []).join(',')}|${readNodePorts(data.ports)
     .map((port) => `${port.id}:${port.kind}:${port.side}:${port.offset}`)
@@ -158,8 +162,8 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
     typeof data.properties.nodeName === 'string' && data.properties.nodeName.trim()
       ? data.properties.nodeName.trim()
       : '';
-  const originalNodeName = definition.label;
-  const showOriginalNodeName = Boolean(customNodeName && customNodeName !== originalNodeName);
+  const originalNodeName = getFlowNodePresentation(definition).label;
+  const showOriginalNodeName = Boolean(customNodeName && customNodeName !== definition.label);
   const instanceState = data.instance?.state;
   const instanceClass = instanceState ? ` flow-node--instance-${instanceState}` : '';
   const progressClass = data.instance?.progressEnabled ? ' flow-node--progress-enabled' : '';
@@ -180,7 +184,11 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
           '--flow-node-height': `${nodeSize.height}px`,
         } as React.CSSProperties
       }
-      title={data.instance?.progressEnabled ? '点击查看节点办理进度' : undefined}
+      title={
+        data.instance?.progressEnabled
+          ? workflowText('instanceNode.InstanceNodeView.title.clickToViewNodeTaskProgress')
+          : undefined
+      }
     >
       {hasPorts ? renderPortHandles(ports, nodeType) : null}
       {shouldRenderTargetHandle(nodeType) && (!hasPorts || targetPorts.length === 0) ? (
@@ -213,13 +221,16 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
         ? renderSourceHandles(nodeType, data.sourceHandleIds)
         : null}
       {instanceCount && instanceCount > 1 ? (
-        <FloatingTooltip label={`节点办理次数：${instanceCount}`} placement="top">
+        <FloatingTooltip
+          label={workflowText('instanceNode.nodeTaskCount', { count: instanceCount })}
+          placement="top"
+        >
           {(triggerProps) => (
             <span
               {...triggerProps}
               className="flow-node__instance-count"
               tabIndex={0}
-              aria-label={`节点实例数量：${instanceCount}`}
+              aria-label={workflowText('instanceNode.nodeInstanceCount', { count: instanceCount })}
             >
               {instanceCount}
             </span>

@@ -1,3 +1,5 @@
+import { formulaToolsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Alert, Button, Empty, Input, Modal, Spin, Tabs, Tree } from 'antd';
 import type { TreeDataNode } from 'antd';
 import { Search, X } from 'lucide-react';
@@ -28,17 +30,33 @@ interface FormulaReferenceTreeNode extends TreeDataNode {
 }
 
 const PICKER_TITLES: Record<FormulaReferenceKind, string> = {
-  user: '选择用户',
-  organization: '选择机构',
-  role: '选择角色',
-  job: '选择职务',
+  get user() {
+    return formulaToolsText('selectUsers');
+  },
+  get organization() {
+    return formulaToolsText('selectOrganizations');
+  },
+  get role() {
+    return formulaToolsText('selectRoles');
+  },
+  get job() {
+    return formulaToolsText('selectJobs');
+  },
 };
 
 const PICKER_PLACEHOLDERS: Record<FormulaReferenceKind, string> = {
-  user: '搜索用户姓名 / 编码 / 登录名',
-  organization: '搜索机构名称 / 编码',
-  role: '搜索角色名称 / 编码',
-  job: '搜索职务名称 / 编码',
+  get user() {
+    return formulaToolsText('searchByUserNameCodeLoginName');
+  },
+  get organization() {
+    return formulaToolsText('searchByOrganizationNameCode');
+  },
+  get role() {
+    return formulaToolsText('searchByRoleNameCode');
+  },
+  get job() {
+    return formulaToolsText('searchByJobNameCode');
+  },
 };
 
 function normalizeText(value: string): string {
@@ -103,7 +121,9 @@ function renderOrganizationTreeTitle(item: FormulaReferenceItem) {
   return (
     <span className="formula-tools-reference-picker__tree-node-title">
       <strong>{item.name}</strong>
-      <small>{metaText ? `· ${metaText}` : ''} / {item.code}</small>
+      <small>
+        {metaText ? `· ${metaText}` : ''} / {item.code}
+      </small>
     </span>
   );
 }
@@ -211,6 +231,7 @@ export function FormulaReferencePicker({
   onCancel,
   onConfirm,
 }: FormulaReferencePickerProps) {
+  useCurrentLocale();
   const [keyword, setKeyword] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [items, setItems] = useState<FormulaReferenceItem[]>([]);
@@ -239,7 +260,11 @@ export function FormulaReferencePicker({
       })
       .catch((reason: unknown) => {
         if (!ignore) {
-          setError(reason instanceof Error ? reason.message : '引用对象加载失败');
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : formulaToolsText('referenceObjectsFailedToLoad'),
+          );
         }
       })
       .finally(() => {
@@ -351,13 +376,20 @@ export function FormulaReferencePicker({
                 const treeNode = info.node as FormulaReferenceTreeNode;
                 const item = treeNode.item;
                 if (item) {
-                  const nextIds = toggleItemWithChildren(organizationTree.treeData, item.id, selectedIds);
+                  const nextIds = toggleItemWithChildren(
+                    organizationTree.treeData,
+                    item.id,
+                    selectedIds,
+                  );
                   setSelectedIds(nextIds);
                 }
               }}
             />
           ) : !loading ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可选对象" />
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={formulaToolsText('noObjectsAvailable')}
+            />
           ) : null}
         </div>
       );
@@ -370,7 +402,9 @@ export function FormulaReferencePicker({
             key={item.id}
             type="button"
             className={`formula-tools-reference-picker__list-item ${
-              selectedIds.includes(item.id) ? 'formula-tools-reference-picker__list-item--selected' : ''
+              selectedIds.includes(item.id)
+                ? 'formula-tools-reference-picker__list-item--selected'
+                : ''
             }`}
             onClick={() => toggleItem(item)}
           >
@@ -385,7 +419,10 @@ export function FormulaReferencePicker({
           </button>
         ))}
         {filteredItems.length === 0 && !loading ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可选对象" />
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={formulaToolsText('noObjectsAvailable')}
+          />
         ) : null}
       </div>
     );
@@ -400,7 +437,7 @@ export function FormulaReferencePicker({
       title={
         <div className="formula-tools-reference-picker__title">
           <strong>{title}</strong>
-          <button type="button" title="关闭" onClick={onCancel}>
+          <button type="button" title={formulaToolsText('close')} onClick={onCancel}>
             <X size={22} />
           </button>
         </div>
@@ -410,18 +447,19 @@ export function FormulaReferencePicker({
       onCancel={onCancel}
       footer={[
         <span key="selected" className="formula-tools-reference-picker__selected-count">
-          已选择 {currentSelectedItems.length} 项
+          {formulaToolsText('selected')}
+          {currentSelectedItems.length} {formulaToolsText('items')}
           {currentSelectedItems.length > 0 ? (
             <button type="button" onClick={() => setSelectedIds([])}>
-              清空
+              {formulaToolsText('clear')}
             </button>
           ) : null}
         </span>,
         <Button key="cancel" onClick={onCancel}>
-          取消
+          {formulaToolsText('cancel')}
         </Button>,
         <Button key="confirm" type="primary" onClick={() => onConfirm(currentSelectedItems)}>
-          确定并插入表达式
+          {formulaToolsText('confirmAndInsertIntoExpression')}
         </Button>,
       ]}
     >
@@ -445,8 +483,13 @@ export function FormulaReferencePicker({
             },
             {
               key: 'recent',
-              label: '最近使用',
-              children: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无最近使用对象" />,
+              label: formulaToolsText('recent'),
+              children: (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={formulaToolsText('noRecentlyUsedObjects')}
+                />
+              ),
             },
           ]}
         />
@@ -454,4 +497,3 @@ export function FormulaReferencePicker({
     </Modal>
   );
 }
-

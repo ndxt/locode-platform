@@ -1,3 +1,5 @@
+import { dictionaryText, useDictionaryLocale } from '../i18n';
+import { createDisplayError, useDisplayMessageState } from '@shenbi/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -9,11 +11,12 @@ import {
 function resourceRows(payload: unknown): AdminApplicationResourceRow[] {
   const value = payload as Record<string, unknown> | null;
   const rows = Array.isArray(payload) ? payload : (value?.rows ?? value?.objList ?? value?.data);
-  if (!Array.isArray(rows)) throw new Error('项目资源列表格式无效，请刷新重试。');
+  if (!Array.isArray(rows)) throw createDisplayError(() => dictionaryText('invalidResourceList'));
   return rows.map(normalizeApplicationResource).filter((row) => row !== undefined);
 }
 
 export function ProjectResourcesView({ context }: { context: PluginContext }) {
+  useDictionaryLocale();
   const applicationId = context.backend?.applicationId?.trim() ?? '';
   const topUnit = context.backend?.topUnit?.trim() ?? '';
   const commands = useMemo(() => getPluginCommandAccess(context), [context]);
@@ -22,7 +25,7 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
   const [ready, setReady] = useState(false);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useDisplayMessageState();
   const version = useRef(0);
   const reload = useCallback(async () => {
     const requestVersion = ++version.current;
@@ -30,7 +33,7 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
     setError('');
     if (!applicationId || !context.backend?.request) {
       setRows([]);
-      setError('当前环境不支持后台接口请求或未打开项目。');
+      setError(() => dictionaryText('resourcesUnavailable'));
       return;
     }
     setLoading(true);
@@ -43,7 +46,9 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
       setReady(true);
     } catch (cause) {
       if (requestVersion === version.current) {
-        setError(cause instanceof Error ? cause.message : '项目资源读取失败。');
+        setError(() =>
+          cause instanceof Error ? cause.message : dictionaryText('resourceReadFailed'),
+        );
       }
     } finally {
       if (requestVersion === version.current) setLoading(false);
@@ -62,7 +67,7 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
     try {
       await commands.execute('fs.refreshTree');
     } catch {
-      context.notifications?.warning?.('资源已更新，文件列表刷新失败，请在文件面板刷新。');
+      context.notifications?.warning?.(dictionaryText('fileRefreshFailed'));
     }
   };
 
@@ -74,12 +79,12 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
         applicationId,
         topUnit,
       });
-      context.notifications?.success?.('本地文件数据库已创建。');
+      context.notifications?.success?.(dictionaryText('databaseCreated'));
       await reload();
       await refreshWorkspace();
     } catch (cause) {
       context.notifications?.error?.(
-        cause instanceof Error ? cause.message : '本地文件数据库创建失败。',
+        cause instanceof Error ? cause.message : dictionaryText('databaseCreateFailed'),
       );
     } finally {
       setCreating(false);
@@ -94,11 +99,13 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
         applicationId,
         resourceId: row.serviceId || row.resourceId,
       });
-      context.notifications?.success?.('资源关联已解除。');
+      context.notifications?.success?.(dictionaryText('associationRemoved'));
       await reload();
       await refreshWorkspace();
     } catch (cause) {
-      context.notifications?.error?.(cause instanceof Error ? cause.message : '解除资源关联失败。');
+      context.notifications?.error?.(
+        cause instanceof Error ? cause.message : dictionaryText('associationRemoveFailed'),
+      );
     } finally {
       setSaving(false);
     }
@@ -114,8 +121,8 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
       <div className="admin-detail-panel">
         <ApplicationResourcesSection
           applicationId={applicationId}
-          title="项目资源配置"
-          createLabel="添加本地文件数据库"
+          title={dictionaryText('projectResourceConfiguration')}
+          createLabel={dictionaryText('addLocalDatabase')}
           rows={rows}
           loading={loading}
           ready={ready}

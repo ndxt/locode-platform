@@ -1,3 +1,4 @@
+import { workflowText } from './i18n';
 import { getFlowInspectorState, getPublishedFlowDocument } from './flow-store';
 import type { CanvasRendererRenderContext, PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginFeedbackAccess, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
@@ -67,7 +68,11 @@ export async function executeFlowHostCommand<TCommandId extends FlowHostCommandI
 ): Promise<FlowHostCommandMap[TCommandId]['result']> {
   const execute = pluginContext?.commands?.execute;
   if (!execute) {
-    throw new Error('当前宿主未提供流程管理命令能力');
+    throw new Error(
+      workflowText(
+        'flowhostadapter.executeFlowHostCommand.theCurrentHostDoesNotProvideWorkflowManagement',
+      ),
+    );
   }
   return (await execute(commandId, {
     ...(payload && typeof payload === 'object' ? payload : {}),

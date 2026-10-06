@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 import {
   getPluginBackendAccess,
   getPluginStorageAccess,
@@ -402,7 +404,7 @@ async function readBackendDraft(
     target.fileType === 'api' ? `/dde/info/draft/${target.id}` : `/page/info/draft/${target.id}`;
   const request = Promise.resolve(requestBackend<unknown>(path)).then((draft) => {
     if (!isRecord(draft)) {
-      throw new Error('后台草稿内容异常，无法加载测试用例');
+      throw createDisplayError(() => i18n.t('storage.invalidBackendDraft', { ns: 'pluginTestCenter' }));
     }
     return draft;
   });
@@ -507,11 +509,11 @@ async function readEmbeddedFileContent(
 ): Promise<EmbeddedTestFileContent> {
   const filesystem = getPluginStorageAccess(context).filesystem;
   if (!filesystem?.readFile) {
-    throw new Error('文件系统读取能力未接入，无法加载测试用例');
+    throw createDisplayError(() => i18n.t('storage.readUnavailable', { ns: 'pluginTestCenter' }));
   }
   const content = await filesystem.readFile(target.id);
   if (!isRecord(content)) {
-    throw new Error('目标文件内容异常，无法加载测试用例');
+    throw createDisplayError(() => i18n.t('storage.invalidTarget', { ns: 'pluginTestCenter' }));
   }
   return content as EmbeddedTestFileContent;
 }
@@ -556,7 +558,7 @@ export async function saveEmbeddedTestCases(
   }
   const filesystem = getPluginStorageAccess(context).filesystem;
   if (!filesystem?.writeFile) {
-    throw new Error('文件系统写入能力未接入，无法保存测试用例');
+    throw createDisplayError(() => i18n.t('storage.writeUnavailable', { ns: 'pluginTestCenter' }));
   }
   const content = await readEmbeddedFileContent(context, target);
   await filesystem.writeFile(target.id, {

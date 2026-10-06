@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type { ReconciliationAction } from '@shenbi/editor-core';
 import type { FileContent, FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import { DEFAULT_LOCALE, i18n } from '@shenbi/i18n';
@@ -22,9 +23,14 @@ export function isProjectCounter(value: unknown): value is string {
 
 export function requireProjectVersion(value: WorkspaceProjectVersion): void {
   if (!isProjectCounter(value.generation) || !isProjectCounter(value.projectRevision)) {
-    throw Object.assign(new Error('工作区缺少有效的项目代数，请刷新并核对后台状态后重试'), {
-      code: 'PROJECT_GENERATION_REQUIRED',
-    });
+    throw Object.assign(
+      shellError(() =>
+        shellText('messages.theWorkspaceProjectGenerationIsInvalidRefreshAndCheckTheServerState'),
+      ),
+      {
+        code: 'PROJECT_GENERATION_REQUIRED',
+      },
+    );
   }
 }
 
@@ -273,10 +279,14 @@ export class LocodeWorkspaceSyncClient {
       },
     );
     if (preview.applicationId !== this.applicationId)
-      throw new Error('后台返回了其他应用的检查结果，已停止操作');
+      throw shellError(() =>
+        shellText('messages.theServerReturnedAnotherApplicationSCheckResultTheOperationWasStopped'),
+      );
     requireProjectVersion(preview);
     if (scope && preview.scope !== scope)
-      throw new Error('后台尚不支持双向一致性检查，请先升级后台');
+      throw shellError(() =>
+        shellText('messages.theServerDoesNotSupportBidirectionalConsistencyChecksUpgradeItFirst'),
+      );
     // FastJSON omits null properties. Keep the domain contract explicit so a
     // root-directory preview can be passed to the strict recovery command.
     return {
@@ -291,9 +301,14 @@ export class LocodeWorkspaceSyncClient {
     signal?: AbortSignal,
   ): Promise<WorkspaceReconciliationResult> {
     if (!isProjectCounter(command.expectedGeneration))
-      throw Object.assign(new Error('目录修复请求缺少项目代数，已停止发送'), {
-        code: 'PROJECT_GENERATION_REQUIRED',
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText('messages.theDirectoryRepairRequestHasNoProjectGenerationAndWasNotSent'),
+        ),
+        {
+          code: 'PROJECT_GENERATION_REQUIRED',
+        },
+      );
     return this.client.request(
       `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
       {
@@ -371,9 +386,14 @@ export class LocodeWorkspaceSyncClient {
     signal?: AbortSignal,
   ): Promise<WorkspaceSyncCommitResponse> {
     if (!isProjectCounter(command.expectedGeneration))
-      throw Object.assign(new Error('保存请求缺少项目代数，已保留本地内容并停止发送'), {
-        code: 'PROJECT_GENERATION_REQUIRED',
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText('messages.theSaveRequestHasNoProjectGenerationLocalContentWasKeptAnd'),
+        ),
+        {
+          code: 'PROJECT_GENERATION_REQUIRED',
+        },
+      );
     return this.client.request(`/app/workspace/${encodeURIComponent(this.applicationId)}/commit`, {
       method: 'POST',
       body: command,

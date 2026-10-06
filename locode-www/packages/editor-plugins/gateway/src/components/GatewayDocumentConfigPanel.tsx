@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
@@ -75,23 +77,35 @@ function buildMetaFieldErrors(diagnostics: EditorDiagnostic[]): Record<string, s
   return next;
 }
 
+function localizedEnumOption(value: string | number, key: string): ContractEnumOption {
+  return {
+    value,
+    get label() {
+      return gatewayText(key);
+    },
+  };
+}
+
 const gatewayTaskTypeOptions = [
-  enumOption('G', 'GET Request'),
-  enumOption('P', 'POST Request'),
-  enumOption('U', 'PUT Request'),
-  enumOption('D', 'DELETE Request'),
-  enumOption('T', 'Timer Task'),
-  enumOption('M', 'Message Trigger'),
-  enumOption('S', 'Sub Route'),
+  localizedEnumOption('G', 'meta.taskTypes.G'),
+  localizedEnumOption('P', 'meta.taskTypes.P'),
+  localizedEnumOption('U', 'meta.taskTypes.U'),
+  localizedEnumOption('D', 'meta.taskTypes.D'),
+  localizedEnumOption('T', 'meta.taskTypes.T'),
+  localizedEnumOption('M', 'meta.taskTypes.M'),
+  localizedEnumOption('S', 'meta.taskTypes.S'),
 ];
 
 const gatewayLogLevelOptions = [
-  enumOption(1, 'Error'),
-  enumOption(3, 'Info'),
-  enumOption(7, 'Debug'),
+  localizedEnumOption(1, 'meta.logLevels.error'),
+  localizedEnumOption(3, 'meta.logLevels.info'),
+  localizedEnumOption(7, 'meta.logLevels.debug'),
 ];
 
-const gatewayRequestBodyTypeOptions = [enumOption('obj', 'Object'), enumOption('file', 'File')];
+const gatewayRequestBodyTypeOptions = [
+  localizedEnumOption('obj', 'meta.bodyTypes.object'),
+  localizedEnumOption('file', 'meta.bodyTypes.file'),
+];
 
 function buildContract(
   meta: GatewayDocumentMeta,
@@ -102,40 +116,54 @@ function buildContract(
       type: 'enum',
       enum: modules,
       default: meta.moduleId ?? '',
-      description: '归属模块',
+      get description() {
+        return gatewayText('meta.help.moduleId');
+      },
     },
     taskType: {
       type: 'enum',
       enum: gatewayTaskTypeOptions,
       default: meta.taskType,
-      description: '接口类型',
+      get description() {
+        return gatewayText('meta.help.taskType');
+      },
       required: true,
     },
     optDesc: {
       type: 'string',
       default: meta.optDesc ?? '',
-      description: '接口说明',
+      get description() {
+        return gatewayText('meta.help.optDesc');
+      },
     },
     exitWhenError: {
       type: 'boolean',
       default: meta.exitWhenError ?? false,
-      description: '执行出错时是否立即中断',
+      get description() {
+        return gatewayText('meta.help.exitWhenError');
+      },
     },
     logLevel: {
       type: 'enum',
       enum: gatewayLogLevelOptions,
       default: meta.logLevel ?? 1,
-      description: '日志级别：1=ERROR, 3=INFO, 7=DEBUG',
+      get description() {
+        return gatewayText('meta.help.logLevel');
+      },
     },
     apiTag: {
       type: 'string',
       default: meta.apiTag ?? '',
-      description: '接口标签',
+      get description() {
+        return gatewayText('meta.help.apiTag');
+      },
     },
     fakeData: {
       type: 'any',
       default: meta.fakeData ?? '',
-      description: '桩数据，支持 JSON 或字符串',
+      get description() {
+        return gatewayText('meta.help.fakeData');
+      },
     },
   };
 
@@ -143,38 +171,52 @@ function buildContract(
     props.taskCron = {
       type: 'string',
       default: meta.taskCron ?? '',
-      description: '定时任务 Cron 表达式',
+      get description() {
+        return gatewayText('meta.help.taskCron');
+      },
     };
     // 数据中台作业配置（写入 extProps.job，后端 JobConfig 读取；详见阶段0计划）
     props.jobUpstreamDeps = {
       type: 'string',
       default: meta.jobUpstreamDeps ?? '',
-      description: '上游作业ID列表（逗号分隔，DAG 依赖）',
+      get description() {
+        return gatewayText('meta.help.jobUpstreamDeps');
+      },
     };
     props.jobBusinessDateExpr = {
       type: 'string',
       default: meta.jobBusinessDateExpr ?? '',
-      description: '业务日期表达式（如 T-1）',
+      get description() {
+        return gatewayText('meta.help.jobBusinessDateExpr');
+      },
     };
     props.jobRetryCount = {
       type: 'string',
       default: meta.jobRetryCount ?? '',
-      description: '失败重试次数（0=不重试）',
+      get description() {
+        return gatewayText('meta.help.jobRetryCount');
+      },
     };
     props.jobRetryIntervalSeconds = {
       type: 'string',
       default: meta.jobRetryIntervalSeconds ?? '',
-      description: '重试间隔秒（默认 300）',
+      get description() {
+        return gatewayText('meta.help.jobRetryIntervalSeconds');
+      },
     };
     props.jobTimeoutSeconds = {
       type: 'string',
       default: meta.jobTimeoutSeconds ?? '',
-      description: '作业超时秒（<=0 不限时）',
+      get description() {
+        return gatewayText('meta.help.jobTimeoutSeconds');
+      },
     };
     props.jobAlertTargets = {
       type: 'string',
       default: meta.jobAlertTargets ?? '',
-      description: '告警目标（逗号分隔，用户/角色 code）',
+      get description() {
+        return gatewayText('meta.help.jobAlertTargets');
+      },
     };
   }
 
@@ -187,21 +229,27 @@ function buildContract(
     props.routeUrl = {
       type: 'string',
       default: meta.routeUrl,
-      description: '接口路由地址',
+      get description() {
+        return gatewayText('meta.help.routeUrl');
+      },
       required: true,
     };
     props.requestBodyType = {
       type: 'enum',
       enum: gatewayRequestBodyTypeOptions,
       default: meta.requestBodyType ?? 'obj',
-      description: '请求体类型',
+      get description() {
+        return gatewayText('meta.help.requestBodyType');
+      },
       required: true,
     };
   }
 
   return {
     componentType: 'Gateway.ApiMeta',
-    displayNameKey: '接口配置',
+    get displayNameKey() {
+      return gatewayText('meta.title');
+    },
     version: COMPONENT_CONTRACT_V1_VERSION,
     props: defineContractProps(props),
   };
@@ -213,15 +261,16 @@ export function GatewayDocumentConfigPanel({
   meta,
   onChange,
 }: GatewayDocumentConfigPanelProps) {
+  useCurrentLocale();
   const [modules, setModules] = useState<ContractEnumOption[]>([
-    enumOption('', '通用模块（默认）'),
+    localizedEnumOption('', 'meta.commonModule'),
   ]);
   const [commonModuleId, setCommonModuleId] = useState('');
   const [moduleError, setModuleError] = useState('');
   useEffect(() => {
     let active = true;
     const backend = pluginContext?.backend;
-    setModules([enumOption('', '通用模块（默认）')]);
+    setModules([localizedEnumOption('', 'meta.commonModule')]);
     setCommonModuleId('');
     setModuleError('');
     if (!backend?.request || !backend.applicationId) return;
@@ -229,7 +278,7 @@ export function GatewayDocumentConfigPanel({
       .request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`)
       .then((payload) => {
         const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
-        if (!Array.isArray(rows)) throw new Error('模块清单格式错误');
+        if (!Array.isArray(rows)) throw new Error(gatewayText('meta.invalidModules'));
         if (active) {
           const currentModules = rows.filter(
             (row) =>
@@ -241,17 +290,21 @@ export function GatewayDocumentConfigPanel({
               row.moduleName.trim(),
           );
           if (new Set(currentModules.map((row) => row.moduleId)).size !== currentModules.length)
-            throw new Error('模块身份重复');
+            throw new Error(gatewayText('meta.duplicateModule'));
           const common = currentModules.filter((row) => row.moduleType === 'C');
-          if (common.length > 1) throw new Error('当前应用通用模块身份不唯一');
+          if (common.length > 1) throw new Error(gatewayText('meta.duplicateCommonModule'));
           const options = currentModules.map((row) => enumOption(row.moduleId, row.moduleName));
           setCommonModuleId(common[0]?.moduleId ?? '');
-          setModules(common.length === 1 ? options : [enumOption('', '请选择模块'), ...options]);
+          setModules(
+            common.length === 1
+              ? options
+              : [localizedEnumOption('', 'meta.selectModule'), ...options],
+          );
           setModuleError('');
         }
       })
       .catch(() => {
-        if (active) setModuleError('归属模块加载失败，请重新打开接口配置。');
+        if (active) setModuleError('meta.loadModuleFailed');
       });
     return () => {
       active = false;
@@ -294,25 +347,27 @@ export function GatewayDocumentConfigPanel({
 
   return (
     <div className="gateway-config-panel gateway-config-panel--inspector">
-      {moduleError && <p role="alert">{moduleError}</p>}
+      {moduleError && <p role="alert">{gatewayText(moduleError)}</p>}
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
           <div className="gateway-config-panel__icon" style={{ backgroundColor: '#334155' }}>
             <Settings2 size={14} color="#fff" />
           </div>
           <div className="gateway-config-panel__title">
-            <div className="gateway-config-panel__name">接口配置</div>
+            <div className="gateway-config-panel__name">{gatewayText('meta.title')}</div>
             <div className="gateway-config-panel__type">Gateway.API</div>
             {fileId ? (
               <div className="gateway-config-panel__file-id" title={fileId}>
-                <span className="gateway-config-panel__file-id-label">文件ID</span>
+                <span className="gateway-config-panel__file-id-label">
+                  {gatewayText('meta.fileId')}
+                </span>
                 <span className="gateway-config-panel__file-id-value">{fileId}</span>
                 <button
                   type="button"
                   className="gateway-config-panel__file-id-copy"
                   onClick={() => void handleCopyFileId()}
-                  title={fileIdCopied ? '已复制' : '复制文件ID'}
-                  aria-label={fileIdCopied ? '已复制' : '复制文件ID'}
+                  title={gatewayText(fileIdCopied ? 'meta.copied' : 'meta.copyFileId')}
+                  aria-label={gatewayText(fileIdCopied ? 'meta.copied' : 'meta.copyFileId')}
                 >
                   {fileIdCopied ? <Check size={12} /> : <Copy size={12} />}
                 </button>

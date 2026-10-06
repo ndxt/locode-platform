@@ -1,3 +1,4 @@
+import { ontologyText } from './i18n';
 import { modelGraph, rows, type ModelEntry } from './model-graph';
 import { semanticGraph } from './semantic-graph';
 
@@ -17,7 +18,9 @@ export function unifiedGraph(model: ModelEntry) {
           id: `objects:${index}:policy:${matches[0]}`,
           source: `policies:${matches[0]}`,
           target: `objects:${index}`,
-          label: '应用到对象',
+          get label() {
+            return ontologyText('unifiedgraph.unifiedGraph.label.applyToObject');
+          },
         });
     });
   });

@@ -1,0 +1,832 @@
+{
+  "completedDirectories": [
+    "packages/editor-core/src"
+  ],
+  "excludedText": [
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "[IndexedDB VFS] 数据库升级被旧页面阻塞: ${name}",
+      "reason": "console.warn 的 IndexedDB 升级阻塞开发诊断，属于日志正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "${baseName} 副本",
+      "reason": "复制文件时持久化的可编辑业务文件名称后缀；平台语言切换不改变文件名或用户数据。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本版本已变化，请刷新后重试",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本或后台文件身份已变化，请刷新后重试",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本仍有其他冲突，请先处理相关冲突",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本仍有同步任务，请先处理同步任务",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本仍有正文，请先查看并处理本地修改",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本身份不一致，请刷新后重试",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本同步状态已变化，请刷新后重试",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "本地副本已存在不同的归档记录，请刷新后重试",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "工作区恢复事务失败",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "恢复期间本地修改或同步任务发生变化，请重新核对版本",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "恢复期间工作区版本发生变化，请重新核对",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "恢复期间目录或文件发生变化，请重新核对",
+      "reason": "恢复/副本归档 CAS 错误的 canonical 原始消息，保留 Outbox/恢复/控制流依据；对应 Error 已附非枚举 displayMessage 双语投影，界面消费者格式化显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "同步确认写入失败",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "同步状态更新失败",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "afterNodeId not found among siblings: ${afterNodeId}",
+      "reason": "目录排序调用传入了不存在的 sibling ID 时的程序契约断言；不是用户输入校验或固定 UI 提示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "Directory id already exists: ${requestedId}",
+      "reason": "数据库事务中保留的 canonical Error.message；对应 fallback Error 已附非枚举 displayMessage getter，通过 fs.fileIdExists/fs.directoryIdExists/fs.fileNotFound 双语资源显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "File id already exists: ${requestedId}",
+      "reason": "数据库事务中保留的 canonical Error.message；对应 fallback Error 已附非枚举 displayMessage getter，通过 fs.fileIdExists/fs.directoryIdExists/fs.fileNotFound 双语资源显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "File not found: ${fileId}",
+      "reason": "数据库事务中保留的 canonical Error.message；对应 fallback Error 已附非枚举 displayMessage getter，通过 fs.fileIdExists/fs.directoryIdExists/fs.fileNotFound 双语资源显示。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB copy transaction aborted",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB createDirectory transaction aborted",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB createDirectory transaction error",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB createFile transaction aborted",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB createFile transaction error",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB write aborted: ${fileId}",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "IndexedDB write transaction failed: ${fileId}",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "text": "Transaction aborted",
+      "reason": "IndexedDB 原生事务 error 缺失时使用的底层持久化诊断细节；原生错误优先，日志/恢复证据保持原值，排除开发诊断正文。"
+    },
+    {
+      "file": "packages/editor-core/src/command.ts",
+      "text": "Command not found: ${commandId}",
+      "reason": "调用不存在的命令 ID 时的插件/执行协议诊断；命令 ID 必须保持原值，正常固定界面不提供未知命令。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "# ${name}\\n\\n## 目标\\n\\n## 任务拆解\\n\\n## 里程碑\\n\\n## 风险\\n",
+      "reason": "新建 API/流程/计划文档时持久化的 canonical 模板业务名称或正文，语言切换不得改变生成的文档；平台节点类型显示另有双语展示资源。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects args: { index: number, ... }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects args: { node: SchemaNode, ... }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects args: { parentTreeId?: string, ... }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects args: { targets }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects args: { treeId: string, ... }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects args: { treeId: string, patch: object }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${commandId} expects targets: { id, fileType }[]",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${fileType} file content must be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "${fileType} file content must be an object",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。",
+      "reason": "外部修改冲突的 canonical Error.message 与 event.message；保持原文供控制流/恢复数据读取，非枚举 displayMessage getter 已用 save.externalConflict 双语资源投影到 UI。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "返回结果",
+      "reason": "新建 API/流程/计划文档时持久化的 canonical 模板业务名称或正文，语言切换不得改变生成的文档；平台节点类型显示另有双语展示资源。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "结束",
+      "reason": "新建 API/流程/计划文档时持久化的 canonical 模板业务名称或正文，语言切换不得改变生成的文档；平台节点类型显示另有双语展示资源。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "开始",
+      "reason": "新建 API/流程/计划文档时持久化的 canonical 模板业务名称或正文，语言切换不得改变生成的文档；平台节点类型显示另有双语展示资源。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Activate Tab",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Append Node",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Begin History Batch",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Clear Recycle Bin",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Close All Tabs",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Close Other Tabs",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Close Saved Tabs",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Close Tab",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Commit History Batch",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Copy Node",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Create Directory",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Create File",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Delete File",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Delete Node",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Delete Nodes",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Delete Recycle Files",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Discard History Batch",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "editor.restoreSnapshot expects args: { snapshot }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "editor.restoreSnapshot expects snapshot.currentFileId to be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "editor.restoreSnapshot expects snapshot.isDirty to be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "editor.restoreSnapshot expects snapshot.selectedNodeId to be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "expectedSessionDirty must be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "expectedSessionRevision must be a finite number",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "file command expects args: { fileId: string }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "file.saveAs expects args: { name: string }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "file.saveSchema expects args: { fileId?: string }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "file.writeSchema expects args: { fileId: string, schema: PageSchema }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.copy expects args: { nodeId, targetParentId, newName? }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.createDirectory expects args: { name, parentId?, id? }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.createFile expects args: { name, fileType, parentId?, id? }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.deleteNode expects args: { nodeId }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.deleteNodes expects args: { nodeIds: string[] }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.move expects args: { nodeId, newParentId }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.readFile expects args: { fileId }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.recoverRemoteFiles expects previewRevision, idempotencyKey, parentId and targets",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.recoverRemoteFiles expects unique targets with identity and fingerprint",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.rename expects args: { nodeId, newName }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.syncSharedFileTree expects args: { mode }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.syncSharedFileTree expects mode: merge | pullManifest | pushLocal",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "fs.writeFile expects args: { fileId, content }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Insert Node At",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "List File Tree",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "List Files",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "List Recycle Files",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Move Node",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "node.move expects args: { sourceTreeId: string, targetParentTreeId?: string, index: number }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "node.patchChildren expects args: { treeId: string, children: unknown }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "node.patchColumns expects args: { treeId: string, columns: unknown }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Open File",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Open Streaming Document",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Open Tab",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Open Workbench View",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Children",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Columns",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Event Meta",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Events",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Logic",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Props",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Patch Node Style",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Pin Tab",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Read File",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Recover Remote Files",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Redo",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Refresh File Tree",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Reload Tab From VFS",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Remove Node",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Rename Node",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Replace Schema",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Restore Editor Snapshot",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Restore Recycle Files",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Restore Schema",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Save As",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Save Current Tab",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Save File",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Save File Tab",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema must be an object",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema.body is required",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema.body must be a schema node or schema node array",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema.id must be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema.name must be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema.replace expects args: { schema }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "schema.restore expects args: { schema, isDirty?: boolean }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Sync Shared File Tree",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Sync Tab State",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.activate expects args: { fileId }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.close expects args: { fileId }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.closeOthers expects args: { fileId }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.open expects args: { fileId: string, activate?: boolean, preview?: boolean, replacePreviewFileId?: string }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.openStreamingDocument expects activate to be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.openStreamingDocument expects args: { fileId, filePath, fileName, fileType, content }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.openStreamingDocument expects generationUpdatedAt to be a finite number",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.openStreamingDocument expects isGenerating to be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.openStreamingDocument expects preview to be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.openStreamingDocument expects readOnlyReason to be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.pin expects args: { fileId?: string }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.reloadFromVfs expects args: { fileId, content?, source?, force? }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.reloadFromVfs force must be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.reloadFromVfs source must be \"agent\" or \"external\"",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.save source must be one of manual, auto, agent, external",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.syncState expects args: { fileId: string, ... }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.syncState expects generationUpdatedAt to be a finite number",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.syncState expects isDirty to be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.syncState expects isGenerating to be a boolean",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.syncState expects readOnlyReason to be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "tab.syncState expects selectedNodeId to be a string",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Undo",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, preview?: boolean, instanceId?: string, params?: object }",
+      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
+    },
+    {
+      "file": "packages/editor-core/src/create-editor.ts",
+      "text": "Write File",
+      "reason": "EditorCommand 注册表中的执行/历史记录技术标签。当前 AppShell palette 使用宿主 host.title/plugin.title，未读取 core command.label；正常界面操作名称由对应插件资源提供。"
+    },
+    {
+      "file": "packages/editor-core/src/renderer-document-provider.ts",
+      "text": "当前编辑器尚未提供工作正文",
+      "reason": "Renderer 未注册 working document handlers（或已经卸载）时的开发者契约断言。正常活动编辑器必须先注册读取/替换能力；不属于平台固定控件文案。"
+    },
+    {
+      "file": "packages/editor-core/src/renderer-document-provider.ts",
+      "text": "当前编辑器尚未提供正文替换",
+      "reason": "Renderer 未注册 working document handlers（或已经卸载）时的开发者契约断言。正常活动编辑器必须先注册读取/替换能力；不属于平台固定控件文案。"
+    },
+    {
+      "file": "packages/editor-core/src/resource-identity.ts",
+      "text": "资源尚未同步或不存在",
+      "reason": "资源解析错误的 canonical 原始消息；已附非枚举 displayMessage getter，UI 按 identity.* 的 zh-CN/en-US 资源显示，协议与资源 ID 保持原值。"
+    },
+    {
+      "file": "packages/editor-core/src/resource-identity.ts",
+      "text": "资源身份存在歧义，请重新选择",
+      "reason": "资源解析错误的 canonical 原始消息；已附非枚举 displayMessage getter，UI 按 identity.* 的 zh-CN/en-US 资源显示，协议与资源 ID 保持原值。"
+    },
+    {
+      "file": "packages/editor-core/src/resource-identity.ts",
+      "text": "资源引用类型不匹配",
+      "reason": "资源解析错误的 canonical 原始消息；已附非枚举 displayMessage getter，UI 按 identity.* 的 zh-CN/en-US 资源显示，协议与资源 ID 保持原值。"
+    },
+    {
+      "file": "packages/editor-core/src/schema-editor.ts",
+      "text": "列 ${index}",
+      "reason": "schema 表格列的可编辑默认业务标题，随 Schema 持久化；本次平台显示语言不改应用文档的数据与名称。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-conflicts.ts",
+      "text": "远端文件路径与本地未同步文件冲突；处理时会保留本地副本",
+      "reason": "WorkspaceConflictRecord.reason 持久化的版本/路径冲突观察证据原文；恢复记录与业务数据保持原值，固定恢复面板控件另有双语资源。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-conflicts.ts",
+      "text": "远端文件与本地未同步修改冲突，已保留本地版本",
+      "reason": "WorkspaceConflictRecord.reason 持久化的版本/路径冲突观察证据原文；恢复记录与业务数据保持原值，固定恢复面板控件另有双语资源。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-maintenance.ts",
+      "text": "编辑会话有未保存修改，已跳过",
+      "reason": "跨标签保护集合的 canonical reason，写入 localStorage 并用于未保存状态匹配/安全保护；保持存储与判断语义，不随平台语言改写恢复证据。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-maintenance.ts",
+      "text": "当前浏览器无法安全协调跨标签修复，请使用支持 Web Locks 的浏览器",
+      "reason": "维护互斥限制的 canonical Error.message；对应 Error 已附 maintenance.* 非枚举 displayMessage 双语 getter，保留原因原值和 code。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-maintenance.ts",
+      "text": "该文件正在核对目录，请稍后重试；本地内容未被覆盖",
+      "reason": "维护互斥限制的 canonical Error.message；对应 Error 已附 maintenance.* 非枚举 displayMessage 双语 getter，保留原因原值和 code。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-maintenance.ts",
+      "text": "文件有未保存修改，已跳过",
+      "reason": "跨标签保护集合的 canonical reason，写入 localStorage 并用于未保存状态匹配/安全保护；保持存储与判断语义，不随平台语言改写恢复证据。"
+    },
+    {
+      "file": "packages/editor-core/src/workspace-maintenance.ts",
+      "text": "无法确认其他标签的编辑状态，已跳过；请关闭无响应的工作区标签后重新检查",
+      "reason": "跨标签保护集合的 canonical reason，写入 localStorage 并用于未保存状态匹配/安全保护；保持存储与判断语义，不随平台语言改写恢复证据。"
+    }
+  ]
+}

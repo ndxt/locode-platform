@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText } from './i18n';
 import React, { useMemo, useState } from 'react';
 import { Background, MarkerType, ReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -14,13 +16,15 @@ export function LifecycleGraph({
   lifecycle: ModelEntry;
   expanded?: boolean;
 }) {
-  const graph = useMemo(() => lifecycleGraph(model, lifecycle), [model, lifecycle]);
+  const locale = useCurrentLocale();
+  const graph = useMemo(() => lifecycleGraph(model, lifecycle), [model, lifecycle, locale]);
   const [selected, setSelected] = useState<string>();
   const edge = graph.edges.find((item) => item.id === selected);
   return (
-    <section aria-label={`状态图 ${label(lifecycle.id)}`}>
+    <section aria-label={ontologyText('lifecycle.graphAria', { id: label(lifecycle.id) })}>
       <h4>
-        {label(lifecycle.id)} · 状态属性 {label(lifecycle.stateProperty)}
+        {label(lifecycle.id)} {ontologyText('lifecycleGraph.LifecycleGraph.stateProperty')}
+        {label(lifecycle.stateProperty)}
       </h4>
       <div style={{ height: expanded ? 480 : 260 }}>
         <ReactFlow
@@ -48,15 +52,19 @@ export function LifecycleGraph({
           <Background />
         </ReactFlow>
       </div>
-      <p>选择转换查看动作条件；无出边不自动认定为业务终态。</p>
+      <p>
+        {ontologyText('lifecycleGraph.LifecycleGraph.selectATransitionToViewActionConditionsA')}
+      </p>
       <label>
-        状态转换
+        {ontologyText('lifecycleGraph.LifecycleGraph.stateTransitions')}
         <select
           className="border rounded w-full"
           value={selected ?? ''}
           onChange={(event) => setSelected(event.target.value)}
         >
-          <option value="">选择转换</option>
+          <option value="">
+            {ontologyText('lifecycleGraph.LifecycleGraph.selectATransition')}
+          </option>
           {graph.edges.map((item) => (
             <option key={item.id} value={item.id}>
               {terms(item.data.transition.from)} → {label(item.data.transition.to)} · {item.label}
@@ -66,11 +74,21 @@ export function LifecycleGraph({
       </label>
       {edge && (
         <>
-          <p>转换角色：{terms(edge.data.transition.roles) || '未声明，须核对动作策略与平台授权'}</p>
+          <p>
+            {ontologyText('lifecycleGraph.LifecycleGraph.transitionRoles')}
+            {terms(edge.data.transition.roles) ||
+              ontologyText(
+                'lifecycleGraph.LifecycleGraph.notDeclaredReviewTheActionPolicyAndPlatform',
+              )}
+          </p>
           {edge.data.action ? (
             <ActionDetails model={model} action={edge.data.action} />
           ) : (
-            <p role="alert">动作引用不存在、不唯一或不属于当前对象，不能推断执行规则。</p>
+            <p role="alert">
+              {ontologyText(
+                'lifecycleGraph.LifecycleGraph.theActionReferenceIsMissingAmbiguousOrBelongs',
+              )}
+            </p>
           )}
         </>
       )}

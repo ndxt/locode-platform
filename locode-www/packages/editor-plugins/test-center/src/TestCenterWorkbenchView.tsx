@@ -1,3 +1,7 @@
+import { useDisplayMessageState } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import {
   getPluginBackendAccess,
@@ -71,6 +75,7 @@ type TestCaseTemplateId =
 interface TestCaseTemplate {
   id: TestCaseTemplateId;
   label: string;
+  defaultCaseName: string;
   description: string;
 }
 
@@ -111,22 +116,139 @@ function clampNumber(value: number, min: number, max: number): number {
 }
 
 const API_CASE_TEMPLATES: TestCaseTemplate[] = [
-  { id: 'api-normal-query', label: '正常查询', description: 'GET 请求与 200 状态断言' },
-  { id: 'api-pagination', label: '分页查询', description: 'page/pageSize 与标准列表返回' },
-  { id: 'api-sort', label: '排序查询', description: 'sort/order 参数与升序断言' },
-  { id: 'api-missing-required', label: '参数缺失', description: '必填参数缺失的失败断言' },
-  { id: 'api-create', label: '创建事务', description: 'POST 创建，使用内存数据回滚' },
-  { id: 'api-update', label: '更新事务', description: 'PUT 更新，使用内存数据回滚' },
-  { id: 'api-delete', label: '删除事务', description: 'DELETE 删除，使用内存数据回滚' },
-  { id: 'api-empty', label: '自定义空白', description: '只生成最小接口用例结构' },
+  {
+    id: 'api-normal-query',
+    defaultCaseName: '正常查询',
+    get label() {
+      return i18n.t('templates.apiQuery', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiQueryDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-pagination',
+    defaultCaseName: '分页查询',
+    get label() {
+      return i18n.t('templates.apiPagination', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiPaginationDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-sort',
+    defaultCaseName: '排序查询',
+    get label() {
+      return i18n.t('templates.apiSort', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiSortDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-missing-required',
+    defaultCaseName: '参数缺失',
+    get label() {
+      return i18n.t('templates.apiMissingRequired', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiMissingRequiredDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-create',
+    defaultCaseName: '创建事务',
+    get label() {
+      return i18n.t('templates.apiCreate', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiCreateDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-update',
+    defaultCaseName: '更新事务',
+    get label() {
+      return i18n.t('templates.apiUpdate', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiUpdateDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-delete',
+    defaultCaseName: '删除事务',
+    get label() {
+      return i18n.t('templates.apiDelete', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiDeleteDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'api-empty',
+    defaultCaseName: '自定义空白',
+    get label() {
+      return i18n.t('templates.empty', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.apiEmptyDescription', { ns: 'pluginTestCenter' });
+    },
+  },
 ];
 
 const PAGE_CASE_TEMPLATES: TestCaseTemplate[] = [
-  { id: 'page-button-click', label: '按钮点击', description: '点击按钮并检查页面仍可见' },
-  { id: 'page-form-validation', label: '表单校验', description: '校验必填错误提示' },
-  { id: 'page-table-page-sort', label: '表格分页/排序', description: '检查分页与排序交互' },
-  { id: 'page-modal-drawer', label: '弹框/抽屉', description: '检查弹框或抽屉打开' },
-  { id: 'page-empty', label: '自定义空白', description: '只生成最小页面用例结构' },
+  {
+    id: 'page-button-click',
+    defaultCaseName: '按钮点击',
+    get label() {
+      return i18n.t('templates.pageClick', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.pageClickDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'page-form-validation',
+    defaultCaseName: '表单校验',
+    get label() {
+      return i18n.t('templates.pageValidation', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.pageValidationDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'page-table-page-sort',
+    defaultCaseName: '表格分页/排序',
+    get label() {
+      return i18n.t('templates.pageTable', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.pageTableDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'page-modal-drawer',
+    defaultCaseName: '弹框/抽屉',
+    get label() {
+      return i18n.t('templates.pageOverlay', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.pageOverlayDescription', { ns: 'pluginTestCenter' });
+    },
+  },
+  {
+    id: 'page-empty',
+    defaultCaseName: '自定义空白',
+    get label() {
+      return i18n.t('templates.empty', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('templates.pageEmptyDescription', { ns: 'pluginTestCenter' });
+    },
+  },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -138,10 +260,10 @@ function isPageSchema(value: unknown): value is PageSchema {
 }
 
 function statusText(result: TestRunResult | undefined) {
-  if (!result) return '未执行';
-  if (result.status === 'passed') return '通过';
-  if (result.status === 'failed') return '失败';
-  return '跳过';
+  if (!result) return i18n.t('status.notRun', { ns: 'pluginTestCenter' });
+  if (result.status === 'passed') return i18n.t('status.passed', { ns: 'pluginTestCenter' });
+  if (result.status === 'failed') return i18n.t('status.failed', { ns: 'pluginTestCenter' });
+  return i18n.t('status.skipped', { ns: 'pluginTestCenter' });
 }
 
 function resultClass(result: TestRunResult | undefined) {
@@ -401,7 +523,7 @@ function renderNode(node: SchemaNode | SchemaNode[] | unknown): React.ReactNode 
   if (component.includes('table')) {
     return (
       <div {...commonProps} className="test-center-preview-table">
-        <div>Table</div>
+        <div>{i18n.t('preview.table', { ns: 'pluginTestCenter' })}</div>
         <div className="ant-pagination">1</div>
       </div>
     );
@@ -434,12 +556,15 @@ function SchemaPreview({
   schema: PageSchema | undefined;
   previewRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  useCurrentLocale();
   return (
     <div className="test-center-preview-surface" ref={previewRef}>
       {schema ? (
         renderNode(schema.body)
       ) : (
-        <div className="test-center-empty">页面 schema 预览未加载</div>
+        <div className="test-center-empty">
+          {i18n.t('empty.pagePreview', { ns: 'pluginTestCenter' })}
+        </div>
       )}
     </div>
   );
@@ -464,38 +589,38 @@ function executionModeText(testCase: TestCaseDraft | undefined): string {
   if (!testCase) return '';
   if (testCase.content.kind === 'api') {
     return testCase.content.executionMode === 'remoteDebug'
-      ? '执行模式：真实 Debug'
-      : '执行模式：Sandbox 本地模拟';
+      ? i18n.t('execution.debug', { ns: 'pluginTestCenter' })
+      : i18n.t('execution.sandbox', { ns: 'pluginTestCenter' });
   }
-  return '执行模式：页面 DOM 预览';
+  return i18n.t('execution.page', { ns: 'pluginTestCenter' });
 }
 
 function assertionOperatorText(operator: TestAssertionResult['operator']): string {
   switch (operator) {
     case 'equals':
-      return '值相等';
+      return i18n.t('assertions.equals', { ns: 'pluginTestCenter' });
     case 'notEquals':
-      return '值不相等';
+      return i18n.t('assertions.notEquals', { ns: 'pluginTestCenter' });
     case 'contains':
-      return '包含';
+      return i18n.t('assertions.contains', { ns: 'pluginTestCenter' });
     case 'exists':
-      return '字段存在';
+      return i18n.t('assertions.exists', { ns: 'pluginTestCenter' });
     case 'notExists':
-      return '字段不存在';
+      return i18n.t('assertions.notExists', { ns: 'pluginTestCenter' });
     case 'gt':
-      return '大于';
+      return i18n.t('assertions.greaterThan', { ns: 'pluginTestCenter' });
     case 'gte':
-      return '大于等于';
+      return i18n.t('assertions.greaterOrEqual', { ns: 'pluginTestCenter' });
     case 'lt':
-      return '小于';
+      return i18n.t('assertions.lessThan', { ns: 'pluginTestCenter' });
     case 'lte':
-      return '小于等于';
+      return i18n.t('assertions.lessOrEqual', { ns: 'pluginTestCenter' });
     case 'matches':
-      return '正则匹配';
+      return i18n.t('assertions.regex', { ns: 'pluginTestCenter' });
     case 'typeOf':
-      return '类型正确';
+      return i18n.t('assertions.type', { ns: 'pluginTestCenter' });
     default:
-      return '校验';
+      return i18n.t('assertions.validate', { ns: 'pluginTestCenter' });
   }
 }
 
@@ -580,7 +705,10 @@ function buildJsonCompareSummary(expected: unknown, actual: unknown) {
 function getPassRateText(result: TestRunResult | undefined): string {
   if (!result) return '-';
   const total = result.assertionResults.length;
-  if (!total) return result.status === 'passed' ? '无断言' : '0%';
+  if (!total)
+    return result.status === 'passed'
+      ? i18n.t('assertions.none', { ns: 'pluginTestCenter' })
+      : '0%';
   const passed = result.assertionResults.filter((item) => item.passed).length;
   return `${Math.round((passed / total) * 100)}%`;
 }
@@ -609,7 +737,8 @@ function buildApiInputJson(content: ApiTestCaseContent): unknown {
 
 function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTestCaseContent {
   if (content.steps?.length || content.cleanupSteps?.length) {
-    if (!isRecord(input)) throw new Error('生命周期输入 JSON 必须是对象');
+    if (!isRecord(input))
+      throw createDisplayError(() => i18n.t('errors.lifecycleObject', { ns: 'pluginTestCenter' }));
     return {
       ...content,
       steps: Array.isArray(input.steps) ? input.steps : [],
@@ -623,7 +752,7 @@ function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTest
     };
   }
   if (!isRecord(input)) {
-    throw new Error('GET 输入参数 JSON 必须是对象');
+    throw createDisplayError(() => i18n.t('errors.getObject', { ns: 'pluginTestCenter' }));
   }
   return {
     ...content,
@@ -635,7 +764,9 @@ function parseJsonText(text: string, label: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Error(`${label} JSON 格式错误：${formatError(error)}`);
+    throw createDisplayError(() =>
+      i18n.t('errors.json', { ns: 'pluginTestCenter', label: label, message: formatError(error) }),
+    );
   }
 }
 
@@ -658,6 +789,7 @@ function updateCaseLocally(
 }
 
 export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkbenchViewProps) {
+  useCurrentLocale();
   const state = useTestCenterState(store);
   const tabTargetFileId = getTabTargetFileId(tab);
   const fallbackTarget = React.useMemo(() => createTargetFromTab(tab), [tab]);
@@ -697,7 +829,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [fileBatchRunning, setFileBatchRunning] = React.useState(false);
   const [fileBatchCaseId, setFileBatchCaseId] = React.useState<string | undefined>();
   const [globalRunPrepareVersion, setGlobalRunPrepareVersion] = React.useState(0);
-  const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
+  const [workbenchError, setWorkbenchError] = useDisplayMessageState();
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
   const [createName, setCreateName] = React.useState('');
   const [createTemplateId, setCreateTemplateId] = React.useState<TestCaseTemplateId | undefined>();
@@ -752,11 +884,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           : '';
   const expandedJsonTitle =
     expandedJsonPanel === 'input'
-      ? '输入参数（JSON）'
+      ? i18n.t('panels.inputJson', { ns: 'pluginTestCenter' })
       : expandedJsonPanel === 'expected'
-        ? '预期结果 Expected'
+        ? i18n.t('panels.expected', { ns: 'pluginTestCenter' })
         : expandedJsonPanel === 'actual'
-          ? '实际结果 Actual'
+          ? i18n.t('panels.actual', { ns: 'pluginTestCenter' })
           : '';
   const expandedJsonReadOnly = expandedJsonPanel === 'actual';
 
@@ -772,9 +904,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     (panel: JsonPanelId, value: string) => {
       try {
         setJsonPanelValue(panel, formatJson(JSON.parse(value || '{}')));
-        setWorkbenchError(undefined);
+        setWorkbenchError('');
       } catch (error) {
-        setWorkbenchError(`格式化失败：${formatError(error)}`);
+        setWorkbenchError(() =>
+          i18n.t('errors.format', { ns: 'pluginTestCenter', message: formatError(error) }),
+        );
       }
     },
     [setJsonPanelValue],
@@ -782,7 +916,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const copyJsonPanel = React.useCallback((value: string) => {
     void navigator.clipboard?.writeText(value).catch((error) => {
-      setWorkbenchError(`复制失败：${formatError(error)}`);
+      setWorkbenchError(() =>
+        i18n.t('errors.copy', { ns: 'pluginTestCenter', message: formatError(error) }),
+      );
     });
   }, []);
 
@@ -926,7 +1062,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     const targetId = targetSnapshot.id;
     const requestSeq = (loadCasesRequestSeqRef.current += 1);
     let disposed = false;
-    setWorkbenchError(undefined);
+    setWorkbenchError('');
     store.setCaseLoadState(targetId, 'loading');
     void loadEmbeddedTestCases(context, targetSnapshot)
       .then((items) => {
@@ -941,7 +1077,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       .catch((error) => {
         if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
         store.setCaseLoadState(targetId, 'failed');
-        setWorkbenchError(`加载用例失败：${formatError(error)}`);
+        setWorkbenchError(() =>
+          i18n.t('errors.load', { ns: 'pluginTestCenter', message: formatError(error) }),
+        );
       });
     return () => {
       disposed = true;
@@ -1026,11 +1164,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     let content: TestCaseContent;
     try {
       if (isApiTestCaseContent(activeCase.content)) {
-        const input = parseJsonText(apiInputJsonText, '输入') as unknown;
+        const input = parseJsonText(
+          apiInputJsonText,
+          i18n.t('panels.input', { ns: 'pluginTestCenter' }),
+        ) as unknown;
         const expectedResponse =
           apiExpectedJsonText.trim() === ''
             ? undefined
-            : parseJsonText(apiExpectedJsonText, '预期结果');
+            : parseJsonText(
+                apiExpectedJsonText,
+                i18n.t('panels.expectedLabel', { ns: 'pluginTestCenter' }),
+              );
         const nextApiContent = applyApiInputJson(activeCase.content, input);
         content = {
           ...nextApiContent,
@@ -1050,7 +1194,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         content = JSON.parse(jsonText) as TestCaseDraft['content'];
       }
     } catch (error) {
-      setWorkbenchError(formatError(error));
+      setWorkbenchError(() => formatError(error));
       return;
     }
     const patch: Partial<TestCaseDraftInput> = {
@@ -1069,9 +1213,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         cases.map((item) => (item.caseId === activeCase.caseId ? savedCase : item)),
       );
       store.setActiveCase(target.id, savedCase.caseId);
-      setWorkbenchError(undefined);
+      setWorkbenchError('');
     } catch (error) {
-      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+      setWorkbenchError(() =>
+        i18n.t('errors.save', { ns: 'pluginTestCenter', message: formatError(error) }),
+      );
     } finally {
       setBusy(false);
     }
@@ -1106,9 +1252,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       await persistCases([...cases, created]);
       store.setActiveCase(target.id, created.caseId);
       setCreateDialogOpen(false);
-      setWorkbenchError(undefined);
+      setWorkbenchError('');
     } catch (error) {
-      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+      setWorkbenchError(() =>
+        i18n.t('errors.save', { ns: 'pluginTestCenter', message: formatError(error) }),
+      );
     } finally {
       setBusy(false);
     }
@@ -1142,9 +1290,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       if (firstPreset) {
         store.setActiveCase(target.id, firstPreset.caseId);
       }
-      setWorkbenchError(undefined);
+      setWorkbenchError('');
     } catch (error) {
-      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+      setWorkbenchError(() =>
+        i18n.t('errors.save', { ns: 'pluginTestCenter', message: formatError(error) }),
+      );
     } finally {
       setBusy(false);
     }
@@ -1155,9 +1305,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     setBusy(true);
     try {
       await persistCases(cases.filter((item) => item.caseId !== activeCase.caseId));
-      setWorkbenchError(undefined);
+      setWorkbenchError('');
     } catch (error) {
-      setWorkbenchError(`保存失败，未写入后台：${formatError(error)}`);
+      setWorkbenchError(() =>
+        i18n.t('errors.save', { ns: 'pluginTestCenter', message: formatError(error) }),
+      );
     } finally {
       setBusy(false);
     }
@@ -1179,10 +1331,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         await persistCases(
           currentCases.map((item) => (item.caseId === testCase.caseId ? localUpdated : item)),
         );
-        setWorkbenchError(undefined);
+        setWorkbenchError('');
         return result;
       } catch (error) {
-        setWorkbenchError(`执行或保存结果失败：${formatError(error)}`);
+        setWorkbenchError(() =>
+          i18n.t('errors.runOrSave', { ns: 'pluginTestCenter', message: formatError(error) }),
+        );
         return undefined;
       } finally {
         setBusy(false);
@@ -1194,7 +1348,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const runEnabled = React.useCallback(async () => {
     if (fileBatchRunning) return;
     setFileBatchRunning(true);
-    setWorkbenchError(undefined);
+    setWorkbenchError('');
     try {
       const clearedCases = await clearCurrentTargetRunResults();
       const enabledCases = clearedCases.filter((item) => item.enabled);
@@ -1204,7 +1358,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         await runOne(testCase);
       }
     } catch (error) {
-      setWorkbenchError(`执行或清理结果失败：${formatError(error)}`);
+      setWorkbenchError(() =>
+        i18n.t('errors.runOrClear', { ns: 'pluginTestCenter', message: formatError(error) }),
+      );
     } finally {
       setFileBatchCaseId(undefined);
       setFileBatchRunning(false);
@@ -1218,7 +1374,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const reloadCases = React.useCallback(() => {
     if (!target) return;
     store.setCaseLoadState(target.id, 'idle');
-    setWorkbenchError(undefined);
+    setWorkbenchError('');
     setReloadCasesEpoch((value) => value + 1);
   }, [store, target]);
 
@@ -1276,7 +1432,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             setGlobalRunPrepareVersion((version) => version + 1);
           }
         } catch (error) {
-          setWorkbenchError(`清理旧结果失败：${formatError(error)}`);
+          setWorkbenchError(() =>
+            i18n.t('errors.clear', { ns: 'pluginTestCenter', message: formatError(error) }),
+          );
           const latest = store.getState().globalRun;
           if (latest.runId === globalRunId && latest.currentTargetId === targetId) {
             store.finishGlobalRun('stopped');
@@ -1345,7 +1503,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   ]);
 
   if (!target) {
-    return <div className="test-center-workbench-empty">请先在左侧选择页面或接口文件</div>;
+    return (
+      <div className="test-center-workbench-empty">
+        {i18n.t('empty.selectTarget', { ns: 'pluginTestCenter' })}
+      </div>
+    );
   }
 
   return (
@@ -1360,16 +1522,22 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <div className="test-center-section-title">{target.name}</div>
             <div className="test-center-muted">
               {target.path ? `${target.path} · ` : ''}
-              {stats.total} 个用例 · {stats.enabled} 启用 · {stats.passed} 通过 · {stats.failed}{' '}
-              失败 · {stats.notRun} 未执行
+              {i18n.t('counts.summary', {
+                ns: 'pluginTestCenter',
+                total: stats.total,
+                enabled: stats.enabled,
+                passed: stats.passed,
+                failed: stats.failed,
+                notRun: stats.notRun,
+              })}
             </div>
           </div>
           <div className="test-center-actions">
             <button
               type="button"
               className="test-center-icon-action"
-              title="新增用例"
-              aria-label="新增用例"
+              title={i18n.t('actions.addCase', { ns: 'pluginTestCenter' })}
+              aria-label={i18n.t('actions.addCase', { ns: 'pluginTestCenter' })}
               disabled={busy}
               onClick={() => setCreateDialogOpen(true)}
             >
@@ -1378,8 +1546,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <button
               type="button"
               className="test-center-icon-action"
-              title="重新生成预置用例"
-              aria-label="重新生成预置用例"
+              title={i18n.t('actions.regenerate', { ns: 'pluginTestCenter' })}
+              aria-label={i18n.t('actions.regenerate', { ns: 'pluginTestCenter' })}
               disabled={busy}
               onClick={() => void createPresets()}
             >
@@ -1388,8 +1556,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <button
               type="button"
               className="test-center-icon-action"
-              title="批量执行启用用例"
-              aria-label="批量执行启用用例"
+              title={i18n.t('actions.runEnabled', { ns: 'pluginTestCenter' })}
+              aria-label={i18n.t('actions.runEnabled', { ns: 'pluginTestCenter' })}
               disabled={busy || fileBatchRunning}
               onClick={() => void runEnabled()}
             >
@@ -1402,8 +1570,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             <button
               type="button"
               className="test-center-icon-action"
-              title="刷新用例"
-              aria-label="刷新用例"
+              title={i18n.t('actions.refreshCases', { ns: 'pluginTestCenter' })}
+              aria-label={i18n.t('actions.refreshCases', { ns: 'pluginTestCenter' })}
               disabled={busy || isLoadingCases}
               onClick={() => reloadCases()}
             >
@@ -1418,26 +1586,26 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               className="test-center-dialog"
               role="dialog"
               aria-modal="true"
-              aria-label="新增用例"
+              aria-label={i18n.t('actions.addCase', { ns: 'pluginTestCenter' })}
             >
               <div className="test-center-dialog-header">
-                <strong>新增用例</strong>
+                <strong>{i18n.t('actions.addCase', { ns: 'pluginTestCenter' })}</strong>
                 <button
                   type="button"
                   className="test-center-icon-action"
-                  title="关闭"
-                  aria-label="关闭新增用例"
+                  title={i18n.t('close', { ns: 'common' })}
+                  aria-label={i18n.t('actions.closeAdd', { ns: 'pluginTestCenter' })}
                   onClick={() => setCreateDialogOpen(false)}
                 >
                   <X size={14} />
                 </button>
               </div>
               <label className="test-center-form-field">
-                <span>名称</span>
+                <span>{i18n.t('fields.name', { ns: 'pluginTestCenter' })}</span>
                 <input value={createName} onChange={(event) => setCreateName(event.target.value)} />
               </label>
               <div className="test-center-form-field">
-                <span>模板</span>
+                <span>{i18n.t('fields.template', { ns: 'pluginTestCenter' })}</span>
                 <div className="test-center-template-list">
                   {getTemplatesForTarget(target).map((template) => (
                     <button
@@ -1448,7 +1616,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       }`}
                       onClick={() => {
                         setCreateTemplateId(template.id);
-                        if (!createName.trim()) setCreateName(template.label);
+                        if (!createName.trim()) setCreateName(template.defaultCaseName);
                       }}
                     >
                       <strong>{template.label}</strong>
@@ -1458,7 +1626,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 </div>
               </div>
               <label className="test-center-form-field">
-                <span>标签</span>
+                <span>{i18n.t('fields.tags', { ns: 'pluginTestCenter' })}</span>
                 <input
                   value={createTags}
                   onChange={(event) => setCreateTags(event.target.value)}
@@ -1471,18 +1639,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   checked={createEnabled}
                   onChange={(event) => setCreateEnabled(event.target.checked)}
                 />
-                启用
+                {i18n.t('fields.enabled', { ns: 'pluginTestCenter' })}
               </label>
               <div className="test-center-dialog-actions">
                 <button type="button" onClick={() => setCreateDialogOpen(false)}>
-                  取消
+                  {i18n.t('cancel', { ns: 'common' })}
                 </button>
                 <button
                   type="button"
                   disabled={busy || !createName.trim()}
                   onClick={() => void createCase()}
                 >
-                  创建
+                  {i18n.t('actions.create', { ns: 'pluginTestCenter' })}
                 </button>
               </div>
             </div>
@@ -1490,7 +1658,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         ) : null}
 
         {workbenchError ? <div className="test-center-error">{workbenchError}</div> : null}
-        {isLoadingCases ? <div className="test-center-empty">正在加载用例...</div> : null}
+        {isLoadingCases ? (
+          <div className="test-center-empty">
+            {i18n.t('loading.cases', { ns: 'pluginTestCenter' })}
+          </div>
+        ) : null}
 
         <div className="test-center-case-list">
           {cases.map((testCase) => {
@@ -1508,7 +1680,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   {fileBatchCaseId === testCase.caseId ? (
                     <span className="test-center-case-running">
                       <LoaderCircle size={12} className="test-center-spin-icon" />
-                      执行中
+                      {i18n.t('status.running', { ns: 'pluginTestCenter' })}
                     </span>
                   ) : null}
                   <span className={resultClass(result)}>{statusText(result)}</span>
@@ -1522,7 +1694,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       <div
         className="test-center-layout-resizer test-center-layout-resizer--vertical test-center-workbench-resizer"
         role="separator"
-        aria-label="调整用例目录宽度"
+        aria-label={i18n.t('resize.caseWidth', { ns: 'pluginTestCenter' })}
         aria-orientation="vertical"
         tabIndex={0}
         onPointerDown={startLayoutResize('case-width')}
@@ -1536,7 +1708,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           <>
             <div className="test-center-editor-toolbar">
               <label className="test-center-inline-field">
-                名称
+                {i18n.t('fields.name', { ns: 'pluginTestCenter' })}
                 <input value={name} onChange={(event) => setName(event.target.value)} />
               </label>
               <label className="test-center-checkbox">
@@ -1545,17 +1717,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   checked={enabled}
                   onChange={(event) => setEnabled(event.target.checked)}
                 />
-                启用
+                {i18n.t('fields.enabled', { ns: 'pluginTestCenter' })}
               </label>
               <label className="test-center-inline-field">
-                标签
+                {i18n.t('fields.tags', { ns: 'pluginTestCenter' })}
                 <input value={tags} onChange={(event) => setTags(event.target.value)} />
               </label>
               <button
                 type="button"
                 className="test-center-icon-action"
-                title="保存用例"
-                aria-label="保存用例"
+                title={i18n.t('actions.saveCase', { ns: 'pluginTestCenter' })}
+                aria-label={i18n.t('actions.saveCase', { ns: 'pluginTestCenter' })}
                 disabled={busy}
                 onClick={() => void saveActiveCase()}
               >
@@ -1564,8 +1736,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               <button
                 type="button"
                 className="test-center-icon-action"
-                title="执行当前用例"
-                aria-label="执行当前用例"
+                title={i18n.t('actions.runCase', { ns: 'pluginTestCenter' })}
+                aria-label={i18n.t('actions.runCase', { ns: 'pluginTestCenter' })}
                 disabled={busy}
                 onClick={() => void runOne(activeCase)}
               >
@@ -1574,11 +1746,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               <button
                 type="button"
                 className="test-center-icon-action"
-                title="删除当前用例"
-                aria-label="删除当前用例"
+                title={i18n.t('actions.deleteCase', { ns: 'pluginTestCenter' })}
+                aria-label={i18n.t('actions.deleteCase', { ns: 'pluginTestCenter' })}
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm('确定删除当前测试用例吗？')) {
+                  if (window.confirm(i18n.t('actions.confirmDelete', { ns: 'pluginTestCenter' }))) {
                     void removeCase();
                   }
                 }}
@@ -1597,29 +1769,33 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               <div className="test-center-top-row">
                 <section className="test-center-card test-center-input-card">
                   <div className="test-center-card-title">
-                    <span>{activeIsApiCase ? '输入参数（JSON）' : '用例 JSON'}</span>
+                    <span>
+                      {activeIsApiCase
+                        ? i18n.t('panels.inputJson', { ns: 'pluginTestCenter' })
+                        : i18n.t('panels.caseJson', { ns: 'pluginTestCenter' })}
+                    </span>
                     {activeIsApiCase ? (
                       <span className="test-center-json-actions">
                         <button
                           type="button"
-                          title="格式化"
-                          aria-label="格式化输入参数"
+                          title={i18n.t('actions.format', { ns: 'pluginTestCenter' })}
+                          aria-label={i18n.t('actions.formatInput', { ns: 'pluginTestCenter' })}
                           onClick={() => formatJsonPanel('input', apiInputJsonText)}
                         >
                           <Wand2 size={14} />
                         </button>
                         <button
                           type="button"
-                          title="复制"
-                          aria-label="复制输入参数"
+                          title={i18n.t('actions.copy', { ns: 'pluginTestCenter' })}
+                          aria-label={i18n.t('actions.copyInput', { ns: 'pluginTestCenter' })}
                           onClick={() => copyJsonPanel(apiInputJsonText)}
                         >
                           <Copy size={14} />
                         </button>
                         <button
                           type="button"
-                          title="全屏"
-                          aria-label="全屏查看输入参数"
+                          title={i18n.t('actions.fullscreen', { ns: 'pluginTestCenter' })}
+                          aria-label={i18n.t('actions.fullscreenInput', { ns: 'pluginTestCenter' })}
                           onClick={() => setExpandedJsonPanel('input')}
                         >
                           <Maximize2 size={14} />
@@ -1645,7 +1821,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 </section>
                 <section className="test-center-card test-center-result-card">
                   <div className="test-center-card-title">
-                    <span>执行结果</span>
+                    <span>{i18n.t('panels.execution', { ns: 'pluginTestCenter' })}</span>
                     {activeCase ? (
                       <span className="test-center-muted">{executionModeText(activeCase)}</span>
                     ) : null}
@@ -1660,13 +1836,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                         )}
                         <strong>{statusText(activeResult)}</strong>
                         <span>{getPassRateText(activeResult)}</span>
-                        <span>{assertionCount} 断言</span>
+                        <span>
+                          {assertionCount} {i18n.t('panels.assertions', { ns: 'pluginTestCenter' })}
+                        </span>
                         <span>{responseTime === undefined ? '-' : `${responseTime} ms`}</span>
                         <span>{getExecutionTime(activeResult)}</span>
                         <span>{activeResult.duration} ms</span>
                       </div>
                     ) : (
-                      <div className="test-center-empty">暂无执行结果</div>
+                      <div className="test-center-empty">
+                        {i18n.t('empty.result', { ns: 'pluginTestCenter' })}
+                      </div>
                     )}
                     {activeResult?.error ? (
                       <div className="test-center-error">{activeResult.error}</div>
@@ -1679,7 +1859,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                   <div
                     className="test-center-layout-resizer test-center-layout-resizer--horizontal"
                     role="separator"
-                    aria-label="调整顶部区域高度"
+                    aria-label={i18n.t('resize.topHeight', { ns: 'pluginTestCenter' })}
                     aria-orientation="horizontal"
                     tabIndex={0}
                     onPointerDown={startLayoutResize('top-height')}
@@ -1692,39 +1872,57 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     className="test-center-card test-center-card-wide test-center-compare-card"
                   >
                     <div className="test-center-card-title">
-                      预期结果 vs 实际结果
+                      {i18n.t('compare.title', { ns: 'pluginTestCenter' })}
                       <span className="test-center-compare-stats">
-                        <span>一致 {responseCompareSummary.matched}</span>
-                        <span>差异 {responseCompareSummary.different}</span>
-                        <span>缺失 {responseCompareSummary.missing}</span>
-                        <span>额外字段 {responseCompareSummary.extra}</span>
+                        <span>
+                          {i18n.t('compare.same', { ns: 'pluginTestCenter' })}{' '}
+                          {responseCompareSummary.matched}
+                        </span>
+                        <span>
+                          {i18n.t('compare.different', { ns: 'pluginTestCenter' })}{' '}
+                          {responseCompareSummary.different}
+                        </span>
+                        <span>
+                          {i18n.t('compare.missing', { ns: 'pluginTestCenter' })}{' '}
+                          {responseCompareSummary.missing}
+                        </span>
+                        <span>
+                          {i18n.t('compare.extra', { ns: 'pluginTestCenter' })}{' '}
+                          {responseCompareSummary.extra}
+                        </span>
                       </span>
                     </div>
                     <div className="test-center-io-compare">
                       <div className="test-center-json-pane">
                         <div className="test-center-json-pane-title">
-                          <span>预期结果 Expected</span>
+                          <span>{i18n.t('panels.expected', { ns: 'pluginTestCenter' })}</span>
                           <span className="test-center-json-actions">
                             <button
                               type="button"
-                              title="格式化"
-                              aria-label="格式化预期结果"
+                              title={i18n.t('actions.format', { ns: 'pluginTestCenter' })}
+                              aria-label={i18n.t('actions.formatExpected', {
+                                ns: 'pluginTestCenter',
+                              })}
                               onClick={() => formatJsonPanel('expected', apiExpectedJsonText)}
                             >
                               <Wand2 size={14} />
                             </button>
                             <button
                               type="button"
-                              title="复制"
-                              aria-label="复制预期结果"
+                              title={i18n.t('actions.copy', { ns: 'pluginTestCenter' })}
+                              aria-label={i18n.t('actions.copyExpected', {
+                                ns: 'pluginTestCenter',
+                              })}
                               onClick={() => copyJsonPanel(apiExpectedJsonText)}
                             >
                               <Copy size={14} />
                             </button>
                             <button
                               type="button"
-                              title="全屏"
-                              aria-label="全屏查看预期结果"
+                              title={i18n.t('actions.fullscreen', { ns: 'pluginTestCenter' })}
+                              aria-label={i18n.t('actions.fullscreenExpected', {
+                                ns: 'pluginTestCenter',
+                              })}
                               onClick={() => setExpandedJsonPanel('expected')}
                             >
                               <Maximize2 size={14} />
@@ -1743,7 +1941,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       <div
                         className="test-center-layout-resizer test-center-layout-resizer--vertical"
                         role="separator"
-                        aria-label="调整预期和实际结果宽度"
+                        aria-label={i18n.t('resize.compareWidth', { ns: 'pluginTestCenter' })}
                         aria-orientation="vertical"
                         tabIndex={0}
                         onPointerDown={startLayoutResize('compare-left')}
@@ -1753,12 +1951,12 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       />
                       <div className="test-center-json-pane">
                         <div className="test-center-json-pane-title">
-                          <span>实际结果 Actual</span>
+                          <span>{i18n.t('panels.actual', { ns: 'pluginTestCenter' })}</span>
                           <span className="test-center-json-actions">
                             <button
                               type="button"
-                              title="复制"
-                              aria-label="复制实际结果"
+                              title={i18n.t('actions.copy', { ns: 'pluginTestCenter' })}
+                              aria-label={i18n.t('actions.copyActual', { ns: 'pluginTestCenter' })}
                               disabled={actualResponse === undefined}
                               onClick={() => copyJsonPanel(actualResponseJsonText)}
                             >
@@ -1766,8 +1964,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                             </button>
                             <button
                               type="button"
-                              title="全屏"
-                              aria-label="全屏查看实际结果"
+                              title={i18n.t('actions.fullscreen', { ns: 'pluginTestCenter' })}
+                              aria-label={i18n.t('actions.fullscreenActual', {
+                                ns: 'pluginTestCenter',
+                              })}
                               disabled={actualResponse === undefined}
                               onClick={() => setExpandedJsonPanel('actual')}
                             >
@@ -1777,7 +1977,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                         </div>
                         {actualResponse === undefined ? (
                           <div className="test-center-empty test-center-json-empty">
-                            暂无实际结果，请先执行用例
+                            {i18n.t('empty.actual', { ns: 'pluginTestCenter' })}
                           </div>
                         ) : (
                           <MonacoContent
@@ -1796,7 +1996,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     <div
                       className="test-center-layout-resizer test-center-layout-resizer--horizontal"
                       role="separator"
-                      aria-label="调整断言区域高度"
+                      aria-label={i18n.t('resize.assertionsHeight', { ns: 'pluginTestCenter' })}
                       aria-orientation="horizontal"
                       tabIndex={0}
                       onPointerDown={startLayoutResize('assertion-height')}
@@ -1811,27 +2011,38 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     }`}
                   >
                     <div className="test-center-card-title">
-                      <span>断言明细 / 运行日志</span>
+                      <span>{i18n.t('panels.assertionLogs', { ns: 'pluginTestCenter' })}</span>
                       <button
                         type="button"
                         className="test-center-detail-toggle"
                         aria-expanded={resultDetailsOpen}
                         onClick={() => setResultDetailsOpen((value) => !value)}
                       >
-                        {resultDetailsOpen ? '收起' : '展开'}
+                        {resultDetailsOpen
+                          ? i18n.t('actions.collapse', { ns: 'pluginTestCenter' })
+                          : i18n.t('actions.expand', { ns: 'pluginTestCenter' })}
                       </button>
                     </div>
                     {resultDetailsOpen ? (
                       <div className="test-center-assertion-content">
                         {activeResult ? (
                           <>
-                            <div className="test-center-assertion-table" aria-label="断言结果列表">
+                            <div
+                              className="test-center-assertion-table"
+                              aria-label={i18n.t('aria.assertions', { ns: 'pluginTestCenter' })}
+                            >
                               <div className="test-center-assertion-table-head">
-                                <span>字段路径</span>
-                                <span>规则</span>
-                                <span>预期</span>
-                                <span>实际</span>
-                                <span>状态</span>
+                                <span>{i18n.t('assertions.path', { ns: 'pluginTestCenter' })}</span>
+                                <span>{i18n.t('assertions.rule', { ns: 'pluginTestCenter' })}</span>
+                                <span>
+                                  {i18n.t('assertions.expected', { ns: 'pluginTestCenter' })}
+                                </span>
+                                <span>
+                                  {i18n.t('assertions.actual', { ns: 'pluginTestCenter' })}
+                                </span>
+                                <span>
+                                  {i18n.t('assertions.status', { ns: 'pluginTestCenter' })}
+                                </span>
                               </div>
                               {activeResult.assertionResults.map((item, index) => (
                                 <div
@@ -1856,7 +2067,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                                     ) : (
                                       <XCircle size={14} aria-hidden="true" />
                                     )}
-                                    {item.passed ? '通过' : '失败'}
+                                    {item.passed
+                                      ? i18n.t('status.passed', { ns: 'pluginTestCenter' })
+                                      : i18n.t('status.failed', { ns: 'pluginTestCenter' })}
                                   </strong>
                                   {!item.passed && item.message ? (
                                     <div className="test-center-assertion-message">
@@ -1866,12 +2079,16 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                                 </div>
                               ))}
                               {!activeResult.assertionResults.length ? (
-                                <div className="test-center-empty">暂无断言明细</div>
+                                <div className="test-center-empty">
+                                  {i18n.t('empty.assertions', { ns: 'pluginTestCenter' })}
+                                </div>
                               ) : null}
                             </div>
                             {activeResult.logs.length ? (
                               <div className="test-center-run-logs">
-                                <div className="test-center-muted">运行日志</div>
+                                <div className="test-center-muted">
+                                  {i18n.t('panels.logs', { ns: 'pluginTestCenter' })}
+                                </div>
                                 {activeResult.logs.map((item, index) => (
                                   <div key={`${item.timestamp}-${index}`}>
                                     <span>{item.level}</span>
@@ -1882,7 +2099,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                             ) : null}
                           </>
                         ) : (
-                          <div className="test-center-empty">暂无执行结果</div>
+                          <div className="test-center-empty">
+                            {i18n.t('empty.result', { ns: 'pluginTestCenter' })}
+                          </div>
                         )}
                       </div>
                     ) : null}
@@ -1892,7 +2111,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 <>
                   <section className="test-center-card">
                     <div className="test-center-card-title">
-                      请求日志
+                      {i18n.t('panels.requestLogs', { ns: 'pluginTestCenter' })}
                       {activeCase ? (
                         <span className="test-center-muted">{executionModeText(activeCase)}</span>
                       ) : null}
@@ -1900,7 +2119,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                     <pre>{JSON.stringify(activeResult?.requestLogs ?? [], null, 2)}</pre>
                   </section>
                   <section className="test-center-card">
-                    <div className="test-center-card-title">页面运行预览</div>
+                    <div className="test-center-card-title">
+                      {i18n.t('panels.pagePreview', { ns: 'pluginTestCenter' })}
+                    </div>
                     <SchemaPreview schema={schema} previewRef={previewRef} />
                   </section>
                 </>
@@ -1909,7 +2130,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           </>
         ) : (
           <div className="test-center-workbench-empty">
-            当前文件暂无用例，可以新增或生成启发用例。
+            {i18n.t('empty.cases', { ns: 'pluginTestCenter' })}
           </div>
         )}
       </div>
@@ -1926,8 +2147,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               <button
                 type="button"
                 className="test-center-icon-action"
-                title="退出全屏"
-                aria-label="退出全屏"
+                title={i18n.t('actions.exitFullscreen', { ns: 'pluginTestCenter' })}
+                aria-label={i18n.t('actions.exitFullscreen', { ns: 'pluginTestCenter' })}
                 onClick={() => setExpandedJsonPanel(undefined)}
               >
                 <Minimize2 size={14} />

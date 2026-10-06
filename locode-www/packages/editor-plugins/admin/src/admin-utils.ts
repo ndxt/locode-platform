@@ -1,13 +1,12 @@
+import { adminText } from './i18n';
 import { message } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ChangeEvent } from 'react';
 
 import type { AdminCopyTextOptions, AdminLocalCacheEntry, AdminTreeNode } from './types';
 
-export const ADMIN_COPY_UNSUPPORTED_MESSAGE = '当前环境不支持复制。';
-
 export function getAdminCopyTooltip(label: string): string {
-  return `复制${label}`;
+  return adminText('copyLabel', { label: label });
 }
 
 export async function copyAdminText({ value }: AdminCopyTextOptions): Promise<boolean> {
@@ -16,10 +15,10 @@ export async function copyAdminText({ value }: AdminCopyTextOptions): Promise<bo
   }
   try {
     await navigator.clipboard.writeText(value);
-    void message.success('已复制。');
+    void message.success(adminText('copied'));
     return true;
   } catch {
-    void message.warning(ADMIN_COPY_UNSUPPORTED_MESSAGE);
+    void message.warning(adminText('copyingIsNotSupportedInThisEnvironment'));
     return false;
   }
 }

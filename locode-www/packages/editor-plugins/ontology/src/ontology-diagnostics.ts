@@ -1,3 +1,4 @@
+import { ontologyText } from './i18n';
 import type { DiagnosticProviderContribution } from '@shenbi/editor-plugin-api';
 import { record } from './model-graph';
 import { unifiedGraph } from './unified-graph';
@@ -16,8 +17,16 @@ export const ontologyGraphDiagnosticProvider: DiagnosticProviderContribution = {
       message,
       file,
       chain: {
-        reference: '模型结构',
-        scope: '本体论',
+        get reference() {
+          return ontologyText(
+            'ontologydiagnostics.ontologyGraphDiagnosticProvider.provide.chain.reference.modelStructure',
+          );
+        },
+        get scope() {
+          return ontologyText(
+            'ontologydiagnostics.ontologyGraphDiagnosticProvider.provide.chain.scope.ontology',
+          );
+        },
         page: file.name ?? file.id,
       },
     }));

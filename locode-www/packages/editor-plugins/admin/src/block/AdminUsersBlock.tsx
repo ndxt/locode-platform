@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import { App, Select } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
@@ -69,11 +71,12 @@ export function AdminUsersBlock({
   value,
   onChange,
   disabledValues = [],
-  placeholder = '请选择用户',
+  placeholder = adminText('selectUsers'),
   onOpenChange,
   invokeHostAction,
   ...props
 }: AdminUsersBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [options, setOptions] = useState<AdminUserOption[]>([]);
   const [loading, setLoading] = useState(false);
@@ -85,7 +88,7 @@ export function AdminUsersBlock({
 
   const cacheKey = useMemo(
     () => getUserOptionsCacheKey(pluginContext, pageModule, topUnit),
-    [pageModule, pluginContext, topUnit],
+    [locale, pageModule, pluginContext, topUnit],
   );
 
   const loadUsers = useCallback(async () => {
@@ -101,7 +104,7 @@ export function AdminUsersBlock({
           ? await invokeHostAction('listUserOptions', params)
           : await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', params);
         if (!result.ok) {
-          throw new Error(result.reason ?? '用户列表读取失败。');
+          throw createDisplayError(() => result.reason ?? adminText('failedToLoadUsers'));
         }
         return normalizeUsers(result.data);
       });
@@ -113,7 +116,7 @@ export function AdminUsersBlock({
       );
       loadedRef.current = cacheKey;
     } catch (error) {
-      void message.warning(error instanceof Error ? error.message : '用户列表读取失败。');
+      void message.warning(error instanceof Error ? error.message : adminText('failedToLoadUsers'));
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -151,7 +154,7 @@ export function AdminUsersBlock({
       },
       ...nextOptions,
     ];
-  }, [disabledValues, options, value]);
+  }, [locale, disabledValues, options, value]);
 
   return (
     <Select<string>

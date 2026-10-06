@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Braces,
@@ -16,7 +17,10 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
-import type { ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
+import type {
+  ActivityBarItemIconProps,
+  WorkbenchViewRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { getFileColor } from '@shenbi/editor-plugin-files';
 import { FloatingTooltip } from './FloatingTooltip';
 import { useTranslation } from '@shenbi/i18n';
@@ -75,6 +79,9 @@ export interface EditorTabsProps {
   problemCountByFileId?: Record<string, number> | undefined;
   remoteConflictFileIds?: ReadonlySet<string> | undefined;
   workbenchIconByViewId?: Record<string, React.ComponentType<ActivityBarItemIconProps>> | undefined;
+  workbenchLabelByViewId?:
+    | Record<string, string | ((tab: WorkbenchViewRenderContext) => string)>
+    | undefined;
 }
 
 /* ─── Context menu state ─── */
@@ -135,6 +142,7 @@ function TabItem({
   onDragEnd?: (e: React.DragEvent) => void;
   t: (key: string) => string;
 }) {
+  useCurrentLocale();
   const tooltipLabel = hasRemoteConflict
     ? `${label} - MCP 远端变更与本地未保存内容冲突`
     : isSaving
@@ -184,7 +192,11 @@ function TabItem({
             style={{ color: iconColor }}
           >
             {isLoading ? (
-              <Loader2 size={16} className="animate-spin" aria-label="正在加载" />
+              <Loader2
+                size={16}
+                className="animate-spin"
+                aria-label={i18n.t('shellChrome.tabs.loading', { ns: 'editorUi' })}
+              />
             ) : (
               <Icon size={16} />
             )}
@@ -202,7 +214,7 @@ function TabItem({
               size={13}
               className="shrink-0 text-amber-500"
               role="img"
-              aria-label="MCP 远端变更与本地未保存内容冲突"
+              aria-label={i18n.t('shellChrome.tabs.remoteConflict', { ns: 'editorUi' })}
               data-testid="editor-tab-remote-conflict"
             />
           ) : null}
@@ -264,6 +276,7 @@ export function EditorTabs({
   problemCountByFileId,
   remoteConflictFileIds,
   workbenchIconByViewId,
+  workbenchLabelByViewId,
 }: EditorTabsProps) {
   const { t } = useTranslation('editorUi');
   /* ── Context menu ── */
@@ -386,10 +399,18 @@ export function EditorTabs({
           {tabs.map((tab, index) => {
             const Icon = getTabIcon(tab, workbenchIconByViewId);
             const ds = dropTarget?.index === index ? dropTarget.side : null;
+            const viewLabel =
+              tab.kind === 'workbench' ? workbenchLabelByViewId?.[tab.viewId] : undefined;
+            const displayedLabel =
+              tab.kind === 'workbench'
+                ? typeof viewLabel === 'function'
+                  ? viewLabel(tab)
+                  : (viewLabel ?? tab.fileName)
+                : tab.fileName;
             return (
               <TabItem
                 key={tab.fileId}
-                label={tab.fileName}
+                label={displayedLabel}
                 icon={Icon}
                 iconColor={isFileTabState(tab) ? getFileColor(tab.fileType) : undefined}
                 active={tab.fileId === activeTabId}

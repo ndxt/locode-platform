@@ -1,3 +1,4 @@
+import { applicationsText } from '../i18n';
 export type ApiDocHttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 export interface ApiDocParameter extends Record<string, unknown> {
@@ -77,7 +78,7 @@ export function parseApiDocView(view: Record<string, unknown>): ApiDocView {
     !HTTP_METHODS.has(method) ||
     !(routeUrl ? gatewayUrl : runUrl)
   ) {
-    throw new Error('正式元数据缺少有效的接口 ID、项目 ID、HTTP 方法或调用地址');
+    throw new Error(applicationsText('publishedMetadataIsMissingAValidAPI'));
   }
 
   const warnings = Array.isArray(view.warnings)
@@ -87,18 +88,18 @@ export function parseApiDocView(view: Record<string, unknown>): ApiDocView {
     : [];
   const parameters: ApiDocParameter[] = [];
   if (view.parameters != null && !Array.isArray(view.parameters)) {
-    warnings.push('请求参数元数据格式无效');
+    warnings.push(applicationsText('theRequestParameterMetadataFormatIsInvalid'));
   } else if (view.parameters == null) {
-    warnings.push('尚未声明请求参数合同');
+    warnings.push(applicationsText('noRequestParameterContractHasBeenDeclared'));
   }
   for (const parameter of Array.isArray(view.parameters) ? view.parameters : []) {
     if (!isRecord(parameter) || !nonBlank(parameter.paramName)) {
-      warnings.push('请求参数缺少 paramName，未用于展示');
+      warnings.push(applicationsText('aRequestParameterHasNoParamNameAnd'));
       continue;
     }
     const location = nonBlank(parameter.paramIn)?.toLowerCase() ?? 'query';
     if (!PARAMETER_LOCATIONS.has(location)) {
-      warnings.push(`参数 ${parameter.paramName} 的位置无效，未用于展示`);
+      warnings.push(applicationsText('invalidParameterLocation', { value0: parameter.paramName }));
       continue;
     }
     parameters.push({
@@ -117,34 +118,41 @@ export function parseApiDocView(view: Record<string, unknown>): ApiDocView {
       ...(isRecord(source.schema) ? { schema: structuredClone(source.schema) } : {}),
       ...(Object.hasOwn(source, 'example') ? { example: structuredClone(source.example) } : {}),
     };
-    if (source.schema != null && !isRecord(source.schema)) warnings.push(`${label}结构格式无效`);
+    if (source.schema != null && !isRecord(source.schema))
+      warnings.push(applicationsText('invalidMediaStructure', { value0: label }));
     if (!media.contentType && (media.schema || Object.hasOwn(media, 'example'))) {
-      warnings.push(`${label}尚未声明媒体类型`);
+      warnings.push(applicationsText('missingMediaType', { value0: label }));
     }
     return media;
   }
 
   const responses: ApiDocResponse[] = [];
   const responseStatuses = new Set<string>();
-  if (view.responses != null && !Array.isArray(view.responses)) warnings.push('响应合同格式无效');
+  if (view.responses != null && !Array.isArray(view.responses))
+    warnings.push(applicationsText('theResponseContractFormatIsInvalid'));
   for (const response of Array.isArray(view.responses) ? view.responses : []) {
     if (!isRecord(response) || !nonBlank(response.statusCode)) {
-      warnings.push('响应缺少字符串 statusCode，未用于展示');
+      warnings.push(applicationsText('aResponseHasNoStringStatusCodeAnd'));
       continue;
     }
     const statusCode = nonBlank(response.statusCode)!;
     if (responseStatuses.has(statusCode)) {
-      warnings.push(`响应状态 ${statusCode} 重复，保留首项`);
+      warnings.push(applicationsText('duplicateResponseStatus', { value0: statusCode }));
       continue;
     }
     responseStatuses.add(statusCode);
-    responses.push({ statusCode, ...readMedia(response, `响应 ${statusCode} `) });
+    responses.push({
+      statusCode,
+      ...readMedia(response, applicationsText('responseLabel', { value0: statusCode })),
+    });
   }
-  if (responses.length === 0) warnings.push('尚未声明响应合同，未推断状态码或响应结构');
+  if (responses.length === 0)
+    warnings.push(applicationsText('noResponseContractIsDeclaredStatusCodes'));
   const requestBody = isRecord(view.requestBody)
-    ? readMedia(view.requestBody, '请求体')
+    ? readMedia(view.requestBody, applicationsText('requestBody'))
     : undefined;
-  if (view.requestBody != null && !isRecord(view.requestBody)) warnings.push('请求体合同格式无效');
+  if (view.requestBody != null && !isRecord(view.requestBody))
+    warnings.push(applicationsText('theRequestBodyContractFormatIsInvalid'));
 
   const applicationName = nonBlank(view.applicationName);
   const moduleId = nonBlank(view.moduleId);

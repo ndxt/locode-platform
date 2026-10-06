@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import * as antd from 'antd';
 import type {
@@ -48,16 +50,32 @@ interface CodexMcpSetupDialogProps {
 }
 
 const missingFieldLabels: Record<CodexMcpSetupMissingField, string> = {
-  authToken: '本次新建的 MCP 访问令牌',
-  mcpStatusScope: '账号连接范围',
+  get authToken() {
+    return previewText('mCPAccessTokenCreatedInThisDialog');
+  },
+  get mcpStatusScope() {
+    return previewText('accountConnectionScope');
+  },
 };
 
 const targetBindingIssueLabels = {
-  'missing-application': '当前未打开具体应用',
-  'missing-tenant': '当前应用缺少租户绑定信息',
-  'missing-backend-record': '后端应用列表中未找到当前应用，无法确认租户绑定',
-  'context-conflict': '当前应用与租户上下文不一致，请等待页面切换完成',
-  'invalid-identifier': '当前应用或租户标识格式无效',
+  get 'missing-application'() {
+    return previewText('noApplicationIsCurrentlyOpen');
+  },
+  get 'missing-tenant'() {
+    return previewText('theCurrentApplicationHasNoTenantBindingInformation');
+  },
+  get 'missing-backend-record'() {
+    return previewText(
+      'theCurrentApplicationWasNotFoundInTheBackendListItsTenantBindingCannotBeConfirmed',
+    );
+  },
+  get 'context-conflict'() {
+    return previewText('theApplicationAndTenantContextDoNotMatchWaitForThePageSwitchToFinish');
+  },
+  get 'invalid-identifier'() {
+    return previewText('theApplicationOrTenantIDFormatIsInvalid');
+  },
 } as const;
 
 const clientLabels: Record<McpClientKey, string> = {
@@ -79,6 +97,7 @@ const clientBadgeStyles: Record<McpClientKey, CSSProperties> = {
 };
 
 function ClientTabLabel({ client, label }: { client: McpClientKey; label: string }) {
+  usePreviewLocale();
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
       <span
@@ -121,6 +140,7 @@ function CopyBlock({
   disabled: boolean;
   onCopy: () => void;
 }) {
+  usePreviewLocale();
   return (
     <div style={{ border: '1px solid #e5e7eb', borderRadius: 6, overflow: 'hidden' }}>
       <div
@@ -137,7 +157,7 @@ function CopyBlock({
       >
         <span style={{ fontWeight: 600, color: '#111827' }}>{title}</span>
         <antd.Button size="small" type="primary" disabled={disabled} onClick={onCopy}>
-          复制，包含真实 token
+          {previewText('copyIncludingTheRealToken')}
         </antd.Button>
       </div>
       <textarea
@@ -190,7 +210,9 @@ async function writeClipboardText(value: string): Promise<void> {
     textarea.remove();
   }
 
-  throw clipboardError instanceof Error ? clipboardError : new Error('当前浏览器不支持剪贴板写入');
+  throw clipboardError instanceof Error
+    ? clipboardError
+    : createDisplayError(() => previewText('thisBrowserDoesNotSupportClipboardWrites'));
 }
 
 function getErrorStatus(error: unknown): number | undefined {
@@ -201,7 +223,7 @@ function getErrorStatus(error: unknown): number | undefined {
 
 function formatDate(value?: string): string {
   if (!value) {
-    return '从未';
+    return previewText('never');
   }
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
@@ -225,8 +247,8 @@ function isRevokedToken(token: LocodeMcpAccessTokenView): boolean {
 
 function getUnavailableTokenLabel(token: LocodeMcpAccessTokenView): string {
   return token.status.toUpperCase() === 'EXPIRED' || dateValue(token.expiresAt) <= Date.now()
-    ? '已过期'
-    : '不可用';
+    ? previewText('expired')
+    : previewText('unavailable');
 }
 
 export function CodexMcpSetupDialog({
@@ -243,6 +265,7 @@ export function CodexMcpSetupDialog({
   onListMcpTokens,
   onRevokeMcpToken,
 }: CodexMcpSetupDialogProps) {
+  usePreviewLocale();
   const { message } = antd.App.useApp();
   const [activeClient, setActiveClient] = useState<McpClientKey>('codex');
   const [issuedTokens, setIssuedTokens] = useState<
@@ -356,38 +379,70 @@ export function CodexMcpSetupDialog({
     () => ({
       codex: [
         {
-          title: '~/.codex/config.toml 片段（只复制配置，不安装 Skills）',
+          get title() {
+            return previewText('codexConfigTomlSnippetConfigurationOnlyDoesNotInstallSkills');
+          },
           value: toml,
-          copyLabel: 'config.toml 片段',
+          get copyLabel() {
+            return previewText('configTomlSnippet');
+          },
         },
         {
-          title: 'PowerShell 验证并安装 Skills（不依赖 Codex CLI，配置片段需另行合并）',
+          get title() {
+            return previewText(
+              'powerShellVerificationAndSkillsInstallationCodexCLIIsOptionalMergeTheConfigurationSnippetSeparately',
+            );
+          },
           value: addCommand,
-          copyLabel: 'Codex 验证与 Skills 安装命令',
+          get copyLabel() {
+            return previewText('codexVerificationSkillsInstallationCommands');
+          },
         },
       ],
       claudeCode: [
         {
-          title: '~/.claude.json 用户级 mcpServers 片段（不要写入项目 .mcp.json）',
+          get title() {
+            return previewText('claudeJsonUserMcpServersSnippetDoNotWriteToProjectMcpJson');
+          },
           value: claudeCodeMcpJson,
-          copyLabel: 'Claude Code 用户级配置片段',
+          get copyLabel() {
+            return previewText('claudeCodeUserConfigurationSnippet');
+          },
         },
         {
-          title: 'PowerShell 验证、安装 Skills 并通过 Claude CLI 更新用户级配置',
+          get title() {
+            return previewText(
+              'powerShellVerificationSkillsInstallationAndUserConfigurationUpdateThroughClaudeCLI',
+            );
+          },
           value: claudeCodeAddCommand,
-          copyLabel: 'claude mcp add-json --scope user 命令',
+          get copyLabel() {
+            return previewText('claudeMcpAddJsonScopeUserCommand');
+          },
         },
       ],
       openCode: [
         {
-          title: 'PowerShell 验证并安装 Skills（不依赖 OpenCode CLI，配置片段需另行合并）',
+          get title() {
+            return previewText(
+              'powerShellVerificationAndSkillsInstallationOpenCodeCLIIsOptionalMergeTheConfigurationSnippetSeparately',
+            );
+          },
           value: openCodeSetupCommand,
-          copyLabel: 'OpenCode 验证与 Skills 安装命令',
+          get copyLabel() {
+            return previewText('openCodeVerificationSkillsInstallationCommands');
+          },
         },
         {
-          title: '用户级 opencode.jsonc 稳定 V1 片段（只复制配置，不安装 Skills）',
+          get title() {
+            return previewText(
+              'userOpencodeJsoncStableV1SnippetConfigurationOnlyDoesNotInstallSkills',
+            );
+          },
           value: openCodeJsonc,
-          copyLabel: 'OpenCode 用户级稳定 V1 配置片段',
+          get copyLabel() {
+            return previewText('openCodeStableV1UserConfigurationSnippet');
+          },
         },
       ],
     }),
@@ -407,14 +462,18 @@ export function CodexMcpSetupDialog({
       return;
     }
     if (!canCopyManualConfiguration) {
-      void message.warning('完整手工配置需要本次新建的令牌');
+      void message.warning(
+        previewText('completeManualConfigurationRequiresTheTokenCreatedInThisDialog'),
+      );
       return;
     }
     try {
       await writeClipboardText(value);
-      void message.success(`已复制 ${label}`);
+      void message.success(previewText('copiedLabel', { label: label }));
     } catch (error) {
-      void message.error(error instanceof Error ? error.message : '复制失败，请检查浏览器权限');
+      void message.error(
+        error instanceof Error ? error.message : previewText('copyFailedCheckBrowserPermissions'),
+      );
     }
   };
 
@@ -442,16 +501,16 @@ export function CodexMcpSetupDialog({
       setCopyStatuses((current) => ({ ...current, [clientKey]: 'copied' }));
       void message.success(
         createdNow
-          ? `令牌已创建，${clientLabels[clientKey]} 自动配置已复制`
-          : `已再次复制 ${clientLabels[clientKey]} 自动配置`,
+          ? previewText('tokenCreatedConfigurationCopied', { client: clientLabels[clientKey] })
+          : previewText('clientConfigurationCopiedAgain', { client: clientLabels[clientKey] }),
       );
       return true;
     } catch {
       setCopyStatuses((current) => ({ ...current, [clientKey]: 'failed' }));
       void message.error(
         createdNow
-          ? '令牌已创建，但自动复制失败；请点击“复制配置”重试'
-          : '复制失败，请检查浏览器剪贴板权限后重试',
+          ? previewText('theTokenWasCreatedButAutomaticCopyingFailedClickCopyConfigurationToRetry')
+          : previewText('copyFailedCheckBrowserClipboardPermissionsAndRetry'),
       );
       return false;
     }
@@ -475,7 +534,9 @@ export function CodexMcpSetupDialog({
       }
     }
     if (!statusScope) {
-      void message.error('账号连接范围生成失败，尚未创建访问令牌');
+      void message.error(
+        previewText('accountConnectionScopeCouldNotBeGeneratedNoAccessTokenWasCreated'),
+      );
       return;
     }
 
@@ -497,7 +558,8 @@ export function CodexMcpSetupDialog({
       await copyTokenConfiguration(clientKey, created, statusScope, true);
       await refreshTokens();
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : '创建访问令牌失败';
+      const errorMessage =
+        error instanceof Error ? error.message : previewText('failedToCreateTheAccessToken');
       if (/上限|limit|maximum/i.test(errorMessage)) {
         setHistoryOpen(true);
       }
@@ -534,9 +596,11 @@ export function CodexMcpSetupDialog({
         return next;
       });
       await refreshTokens();
-      void message.success('访问令牌已撤销，不影响当前浏览器登录');
+      void message.success(previewText('theAccessTokenWasRevokedYourBrowserLoginRemainsActive'));
     } catch (error) {
-      void message.error(error instanceof Error ? error.message : '撤销访问令牌失败');
+      void message.error(
+        error instanceof Error ? error.message : previewText('failedToRevokeTheAccessToken'),
+      );
     } finally {
       setRevokingTokenId(undefined);
     }
@@ -544,11 +608,17 @@ export function CodexMcpSetupDialog({
 
   const requestRevokeToken = (token: LocodeMcpAccessTokenView) => {
     antd.Modal.confirm({
-      title: '撤销访问令牌',
-      content: `撤销“${token.tokenName || token.clientName}”后，仍使用该令牌的客户端会立即失效。`,
-      okText: '确认撤销',
+      get title() {
+        return previewText('revokeAccessToken');
+      },
+      content: previewText('revokeTokenConfirm', { name: token.tokenName || token.clientName }),
+      get okText() {
+        return previewText('confirmRevocation');
+      },
       okButtonProps: { danger: true },
-      cancelText: '取消',
+      get cancelText() {
+        return previewText('common.cancel');
+      },
       onOk: () => revokeToken(token.tokenId),
     });
   };
@@ -568,12 +638,12 @@ export function CodexMcpSetupDialog({
   return (
     <antd.Modal
       open={open}
-      title="Locode MCP 配置向导"
+      title={previewText('locodeMCPSetupWizard')}
       width={760}
       onCancel={closeDialog}
       footer={[
         <antd.Button key="close" onClick={closeDialog}>
-          关闭
+          {previewText('common.close')}
         </antd.Button>,
       ]}
     >
@@ -592,7 +662,9 @@ export function CodexMcpSetupDialog({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ color: '#64748b', fontSize: 12 }}>
-            {releaseIssue ? '候选版本' : '推荐安装版本'}
+            {releaseIssue
+              ? previewText('candidateVersion')
+              : previewText('recommendedInstallationVersion')}
           </span>
           <antd.Tag color="blue">MCP {LOCODE_MCP_VERSION}</antd.Tag>
           <antd.Tag color="purple">Skills {LOCODE_SKILLS_VERSION}</antd.Tag>
@@ -600,7 +672,9 @@ export function CodexMcpSetupDialog({
 
         {!releaseIssue ? (
           <div style={{ color: '#64748b', fontSize: 12 }}>
-            升级后请重启或重连客户端，并核验 MCP 与 Skills 版本；连接绿灯不代表升级完成。
+            {previewText(
+              'restartOrReconnectTheClientAfterUpgradingThenVerifyMCPAndSkillsVersionsAGreenConnectionIndicatorDoesNotConfirmTheUpgradeIsComplete',
+            )}
           </div>
         ) : null}
 
@@ -610,7 +684,9 @@ export function CodexMcpSetupDialog({
           <antd.Alert
             type="warning"
             showIcon
-            message={`${targetBindingIssueLabels[resolvedTargetApplication.reason]}；可以完成客户端配置，但复制内容会禁止项目写入。`}
+            message={previewText('targetBindingWarning', {
+              reason: targetBindingIssueLabels[resolvedTargetApplication.reason],
+            })}
           />
         ) : null}
 
@@ -620,8 +696,10 @@ export function CodexMcpSetupDialog({
             showIcon
             message={
               releaseIssue
-                ? '当前后台未提供 PAT 接口，不能创建访问令牌。'
-                : '当前后台未提供 PAT 接口，不能创建访问令牌；可展开高级设置使用旧后台兼容模式。'
+                ? previewText('theBackendDoesNotProvideAPATAPIAnAccessTokenCannotBeCreated')
+                : previewText(
+                    'theBackendDoesNotProvideAPATAPIAnAccessTokenCannotBeCreatedExpandAdvancedSettingsToUseLegacyBackendMode',
+                  )
             }
           />
         ) : null}
@@ -629,7 +707,9 @@ export function CodexMcpSetupDialog({
           <antd.Alert
             type="error"
             showIcon
-            message="访问令牌服务调用失败，请检查登录状态或后台服务。"
+            message={previewText(
+              'theAccessTokenServiceFailedCheckLoginStatusOrBackendAvailability',
+            )}
           />
         ) : null}
 
@@ -670,19 +750,21 @@ export function CodexMcpSetupDialog({
             >
               {activeIssuedToken
                 ? activeCopyStatus === 'failed'
-                  ? '复制配置'
-                  : '再次复制配置'
+                  ? previewText('copyConfiguration')
+                  : previewText('copyConfigurationAgain')
                 : createdClients[activeClient]
-                  ? '本次令牌已撤销'
-                  : `为 ${clientLabels[activeClient]} 创建令牌并复制配置`}
+                  ? previewText('theTokenFromThisDialogWasRevoked')
+                  : previewText('createClientToken', { client: clientLabels[activeClient] })}
             </antd.Button>
             {!activeIssuedToken && !createdClients[activeClient] ? (
               <span style={{ color: '#64748b', fontSize: 12 }}>
-                创建 90 天专用令牌，并复制完整自动配置内容
+                {previewText('createADedicated90DayTokenAndCopyTheCompleteAutomaticSetupContent')}
               </span>
             ) : !activeIssuedToken ? (
               <span style={{ color: '#64748b', fontSize: 12 }}>
-                每个客户端每次打开最多创建一枚；关闭后重新进入可再创建
+                {previewText(
+                  'atMostOneTokenIsCreatedForEachClientPerDialogSessionReopenTheDialogToCreateAnother',
+                )}
               </span>
             ) : null}
           </div>
@@ -692,8 +774,13 @@ export function CodexMcpSetupDialog({
               showIcon
               message={
                 activeCopyStatus === 'copied'
-                  ? `配置已复制。令牌有效期至 ${formatDate(activeIssuedToken.expiresAt)}，请只粘贴到可信的 ${clientLabels[activeClient]} 会话。`
-                  : `令牌已创建并保留到本次窗口关闭，请点击“复制配置”重试。`
+                  ? previewText('copiedTokenValidity', {
+                      expiry: formatDate(activeIssuedToken.expiresAt),
+                      client: clientLabels[activeClient],
+                    })
+                  : previewText(
+                      'theTokenIsRetainedUntilThisDialogClosesClickCopyConfigurationToRetry',
+                    )
               }
             />
           ) : null}
@@ -708,11 +795,11 @@ export function CodexMcpSetupDialog({
             <summary
               style={{ cursor: 'pointer', padding: '12px 14px', color: '#334155', fontWeight: 600 }}
             >
-              历史令牌（{tokens.length}）
+              {previewText('historicalTokenCount', { count: tokens.length })}
             </summary>
             <div style={{ display: 'grid', gap: 8, padding: '0 14px 14px' }}>
               {tokens.length === 0 ? (
-                <div style={{ color: '#6b7280' }}>暂无令牌</div>
+                <div style={{ color: '#6b7280' }}>{previewText('noTokens')}</div>
               ) : (
                 tokens.map((token) => {
                   const active = isActiveToken(token);
@@ -735,10 +822,14 @@ export function CodexMcpSetupDialog({
                         <div style={{ color: '#6b7280', fontSize: 12 }}>{token.clientName}</div>
                       </div>
                       <antd.Tag color={active ? 'green' : 'default'}>
-                        {active ? '有效' : getUnavailableTokenLabel(token)}
+                        {active ? previewText('valid') : getUnavailableTokenLabel(token)}
                       </antd.Tag>
-                      <div style={{ fontSize: 12 }}>过期：{formatDate(token.expiresAt)}</div>
-                      <div style={{ fontSize: 12 }}>最后使用：{formatDate(token.lastUsedAt)}</div>
+                      <div style={{ fontSize: 12 }}>
+                        {previewText('expiryDate', { date: formatDate(token.expiresAt) })}
+                      </div>
+                      <div style={{ fontSize: 12 }}>
+                        {previewText('lastUseDate', { date: formatDate(token.lastUsedAt) })}
+                      </div>
                       <antd.Button
                         danger
                         size="small"
@@ -746,7 +837,7 @@ export function CodexMcpSetupDialog({
                         loading={revokingTokenId === token.tokenId}
                         onClick={() => requestRevokeToken(token)}
                       >
-                        {active ? '撤销' : getUnavailableTokenLabel(token)}
+                        {active ? previewText('revoke') : getUnavailableTokenLabel(token)}
                       </antd.Button>
                     </div>
                   );
@@ -771,7 +862,7 @@ export function CodexMcpSetupDialog({
               fontWeight: 600,
             }}
           >
-            高级设置与故障排查
+            {previewText('advancedSettingsTroubleshooting')}
           </summary>
           <div
             style={{
@@ -784,11 +875,13 @@ export function CodexMcpSetupDialog({
             <antd.Alert
               type="info"
               showIcon
-              message="MCP 使用用户级独立 PAT，不绑定租户或应用，也不会替换浏览器登录 Session。PAT 泄露会影响当前用户可访问的全部 MCP 应用。"
+              message={previewText(
+                'mCPUsesAnIndependentUserPATItIsNotBoundToATenantOrApplicationAndDoesNotReplaceTheBrowserLoginSessionALeakedPATAffectsAllMCPApplicationsAccessibleToTheUser',
+              )}
             />
 
             <div
-              aria-label="本次操作目标（应用及其绑定租户）"
+              aria-label={previewText('currentTargetApplicationAndItsTenant')}
               style={{
                 border: `1px solid ${
                   resolvedTargetApplication.bindingState === 'bound' ? '#bbf7d0' : '#fde68a'
@@ -799,17 +892,19 @@ export function CodexMcpSetupDialog({
                 padding: '12px 14px',
               }}
             >
-              <strong style={{ color: '#111827' }}>本次操作目标</strong>
+              <strong style={{ color: '#111827' }}>{previewText('currentTarget')}</strong>
               {resolvedTargetApplication.bindingState === 'bound' ? (
                 <div
                   style={{ display: 'grid', gap: 6, marginTop: 8, color: '#334155', fontSize: 13 }}
                 >
                   <div>
-                    租户：{resolvedTargetApplication.tenantName || '未读取名称'}（topUnit=
+                    {previewText('tenant')}
+                    {resolvedTargetApplication.tenantName || previewText('nameNotRead')}（topUnit=
                     {resolvedTargetApplication.topUnit}）
                   </div>
                   <div>
-                    应用：{resolvedTargetApplication.applicationName || '未读取名称'}
+                    {previewText('application')}
+                    {resolvedTargetApplication.applicationName || previewText('nameNotRead')}
                     （applicationId=
                     {resolvedTargetApplication.applicationId}）
                   </div>
@@ -830,7 +925,7 @@ export function CodexMcpSetupDialog({
             >
               <div>
                 <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_BASE_URL</div>
-                <div style={{ wordBreak: 'break-all' }}>{baseUrl || '未读取'}</div>
+                <div style={{ wordBreak: 'break-all' }}>{baseUrl || previewText('notRead')}</div>
               </div>
               <div>
                 <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_API_PREFIX</div>
@@ -839,18 +934,22 @@ export function CodexMcpSetupDialog({
               <div>
                 <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_AUTH_MODE</div>
                 <antd.Tag color={legacyMode ? 'orange' : 'green'}>
-                  {legacyMode ? 'session（临时兼容）' : 'bearer（PAT）'}
+                  {legacyMode ? previewText('sessionTemporaryCompatibility') : 'bearer（PAT）'}
                 </antd.Tag>
               </div>
               <div>
                 <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_AUTH_TOKEN</div>
-                <span>{rawAuthToken ? maskCodexMcpToken(rawAuthToken) : '本次尚未创建'}</span>
+                <span>
+                  {rawAuthToken
+                    ? maskCodexMcpToken(rawAuthToken)
+                    : previewText('notCreatedInThisDialogYet')}
+                </span>
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
                 <div style={{ color: '#6b7280', fontSize: 12 }}>LOCODE_MCP_STATUS_SCOPE</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ wordBreak: 'break-all' }}>
-                    {normalizedStatusScope || '当前用户连接范围未生成'}
+                    {normalizedStatusScope || previewText('connectionScopeNotGenerated')}
                   </span>
                   <antd.Button
                     size="small"
@@ -859,25 +958,31 @@ export function CodexMcpSetupDialog({
                       const nextScope = onRegenerateMcpStatusScope?.()?.trim();
                       if (nextScope) {
                         setSessionStatusScope(nextScope);
-                        void message.success('已重新生成连接范围，请重新复制配置');
+                        void message.success(
+                          previewText('connectionScopeRegeneratedCopyTheConfigurationAgain'),
+                        );
                       } else {
-                        void message.warning('当前缺少用户信息，暂不能重新生成连接范围');
+                        void message.warning(
+                          previewText(
+                            'userInformationIsUnavailableConnectionScopeCannotBeRegeneratedYet',
+                          ),
+                        );
                       }
                     }}
                   >
-                    重新生成
+                    {previewText('regenerate')}
                   </antd.Button>
                 </div>
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
                 <div style={{ color: '#6b7280', fontSize: 12 }}>
-                  LOCODE_MCP_LOCAL_ARTIFACT_ROOT（可选）
+                  {previewText('lOCODEMCPLOCALARTIFACTROOTOptional')}
                 </div>
                 <input
                   aria-label="LOCODE_MCP_LOCAL_ARTIFACT_ROOT"
                   value={localArtifactRoot}
                   onChange={(event) => setLocalArtifactRoot(event.target.value)}
-                  placeholder={String.raw`例如 C:\work\locode-artifacts`}
+                  placeholder={previewText('forExampleCWorkLocodeArtifacts')}
                   style={{
                     width: '100%',
                     minHeight: 32,
@@ -897,7 +1002,7 @@ export function CodexMcpSetupDialog({
                   setLegacyMode(true);
                 }}
               >
-                使用旧后台临时 Session 模式
+                {previewText('useTemporarySessionModeForAnOlderBackend')}
               </antd.Button>
             ) : null}
 
@@ -905,7 +1010,9 @@ export function CodexMcpSetupDialog({
               <antd.Alert
                 type="warning"
                 showIcon
-                message={`手工配置还缺少：${missingFields.map((field) => missingFieldLabels[field]).join('、')}`}
+                message={previewText('missingManualConfigFields', {
+                  fields: missingFields.map((field) => missingFieldLabels[field]).join('、'),
+                })}
               />
             ) : null}
 
@@ -913,12 +1020,16 @@ export function CodexMcpSetupDialog({
               <antd.Alert
                 type="warning"
                 showIcon
-                message="当前使用旧后台 Session 兼容模式，仅用于高级手工配置。"
+                message={previewText(
+                  'usingSessionCompatibilityModeForAnOlderBackendForAdvancedManualConfigurationOnly',
+                )}
               />
             ) : null}
 
             <div style={{ color: '#64748b', fontSize: 12 }}>
-              自动复制失败或需要人工检查时再使用。以下复制内容包含本次真实凭证。
+              {previewText(
+                'useThisWhenAutomaticCopyingFailsOrManualReviewIsNeededTheCopiedContentIncludesTheRealCredentialsFromThisDialog',
+              )}
             </div>
             {releaseIssue ? null : rawAuthToken ? (
               copyBlocks[activeClient].map((block) => (
@@ -935,7 +1046,9 @@ export function CodexMcpSetupDialog({
               <antd.Alert
                 type="info"
                 showIcon
-                message="历史令牌不保存 PAT 明文；需要手工配置时请先在本次窗口创建新令牌。"
+                message={previewText(
+                  'historicalTokensDoNotStorePATPlaintextCreateANewTokenInThisDialogBeforeConfiguringManually',
+                )}
               />
             )}
           </div>

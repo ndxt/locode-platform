@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React, { useMemo, useState } from 'react';
 import { flowDocumentToGraph, normalizeFlowDocument } from '../flow-document';
 import { getFlowStageCode, getFlowStageLayoutDirection } from '../flow-stage-layout';
@@ -12,6 +14,7 @@ export interface FlowDefinitionViewProps {
 const ignoreGraphChange = () => {};
 
 function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
+  const locale = useCurrentLocale();
   const normalized = useMemo(
     () => normalizeFlowDocument(document, document.id, document.name),
     [document],
@@ -43,7 +46,9 @@ function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
       className="flow-definition-view"
       data-definition-view="flow"
       tabIndex={0}
-      aria-label="流程定义只读浏览"
+      aria-label={workflowText(
+        'flowDefinitionView.FlowDefinitionCanvas.aria-label.readOnlyWorkflowDefinition',
+      )}
       onKeyDown={(event) => {
         // A definition browser can coexist with the working editor. Its keys must
         // never reach the editor's save/history/delete handlers.
@@ -75,8 +80,15 @@ function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
           onGraphChange={ignoreGraphChange}
         />
       </div>
-      <aside className="flow-definition-view__details" aria-label="流程只读属性">
-        <strong>只读属性</strong>
+      <aside
+        className="flow-definition-view__details"
+        aria-label={workflowText(
+          'flowDefinitionView.FlowDefinitionCanvas.aria-label.readOnlyWorkflowProperties',
+        )}
+      >
+        <strong>
+          {workflowText('flowDefinitionView.FlowDefinitionCanvas.readOnlyProperties')}
+        </strong>
         <pre>{JSON.stringify(selectedValue ?? {}, null, 2)}</pre>
       </aside>
     </div>
@@ -85,6 +97,7 @@ function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
 
 /** Pure definition browsing: no editor history, host provider, context loading or execution. */
 export function FlowDefinitionView({ document }: FlowDefinitionViewProps) {
+  const locale = useCurrentLocale();
   // Remount display-only routing and selection for every new snapshot. A late
   // local routing result can never be shown as part of another historical version.
   return <FlowDefinitionCanvas key={JSON.stringify(document)} document={document} />;

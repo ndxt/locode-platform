@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Columns2, Eye, FileText } from 'lucide-react';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
@@ -232,6 +234,7 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode[] {
 }
 
 export function MarkdownDocumentPreview({ content }: { content: string }) {
+  useCurrentLocale();
   const preview = useMemo(() => renderMarkdownBlocks(content), [content]);
   return <div className="shenbi-markdown-editor__preview">{preview}</div>;
 }
@@ -244,6 +247,7 @@ export function MarkdownDocumentEditor({
   isGenerating = false,
   readOnlyReason,
 }: MarkdownDocumentEditorProps) {
+  useCurrentLocale();
   const initialContent = useMemo(() => coerceMarkdownContent(content), [content]);
   const [source, setSource] = useState(initialContent);
   const [previewSource, setPreviewSource] = useState(initialContent);
@@ -316,8 +320,14 @@ export function MarkdownDocumentEditor({
       document?.registerWorkingDocumentHandlers?.({
         get: () => sourceRef.current,
         replace: (content) => {
-          if (readOnlyReason || isGenerating) throw new Error(readOnlyReason || '当前文件正在生成');
-          if (typeof content !== 'string') throw new Error('Markdown 正文必须是文本');
+          if (readOnlyReason || isGenerating)
+            throw createDisplayError(
+              () => readOnlyReason || i18n.t('shellChrome.document.generating', { ns: 'editorUi' }),
+            );
+          if (typeof content !== 'string')
+            throw createDisplayError(() =>
+              i18n.t('shellChrome.document.markdownTextRequired', { ns: 'editorUi' }),
+            );
           applySource(content);
         },
       }),
@@ -485,23 +495,27 @@ export function MarkdownDocumentEditor({
             <span>{statusText}</span>
           </div>
         ) : null}
-        <div className="shenbi-markdown-editor__mode" role="group" aria-label="Markdown view">
+        <div
+          className="shenbi-markdown-editor__mode"
+          role="group"
+          aria-label={i18n.t('shellChrome.markdown.view', { ns: 'editorUi' })}
+        >
           <TooltipButton
-            label="Source"
+            label={i18n.t('shellChrome.markdown.source', { ns: 'editorUi' })}
             className={viewMode === 'source' ? 'is-active' : ''}
             onClick={() => setViewMode('source')}
           >
             <FileText size={15} />
           </TooltipButton>
           <TooltipButton
-            label="Split"
+            label={i18n.t('shellChrome.markdown.split', { ns: 'editorUi' })}
             className={viewMode === 'split' ? 'is-active' : ''}
             onClick={() => setViewMode('split')}
           >
             <Columns2 size={15} />
           </TooltipButton>
           <TooltipButton
-            label="Preview"
+            label={i18n.t('shellChrome.markdown.preview', { ns: 'editorUi' })}
             className={viewMode === 'preview' ? 'is-active' : ''}
             onClick={() => setViewMode('preview')}
           >

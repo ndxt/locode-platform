@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ReactNode } from 'react';
 import { RuntimeApiLogsView } from './RuntimeApiLogsView';
+import { changeLanguage } from '@shenbi/i18n/core';
 
 vi.mock('@shenbi/editor-ui', () => ({
   ResizableSplitPane: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -29,7 +30,10 @@ beforeAll(() => {
     },
   );
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await changeLanguage('zh-CN');
+});
 
 const LOGS = ['a', 'b'].map((suffix) => ({
   logId: `log-${suffix}`,
@@ -113,4 +117,25 @@ describe('application API log history', () => {
       '2026-10-06 10:00:00.046',
     );
   });
+});
+
+it('switches log chrome without refetching or changing the selected log, raw message, or draft filter', async () => {
+  const request = vi.fn(async (path: string) => {
+    if (path === '/dde/log') return { objList: LOGS, pageDesc: { totalRows: 2 } };
+    if (path.endsWith('/details')) return [{ stepNo: 1, logInfo: '后台日志正文保持中文' }];
+    return LOGS.find((log) => path.endsWith(log.logId));
+  });
+  render(<RuntimeApiLogsView context={contextFor(request)} />);
+  await screen.findByText('后台日志正文保持中文');
+  const input = screen.getByLabelText('接口 ID');
+  fireEvent.change(input, { target: { value: '用户草稿接口' } });
+  const calls = request.mock.calls.length;
+  await act(async () => {
+    await changeLanguage('en-US');
+  });
+  expect(screen.getByLabelText('API ID')).toBe(input);
+  expect((input as HTMLInputElement).value).toBe('用户草稿接口');
+  expect(screen.getByText('Execution history')).toBeTruthy();
+  expect(screen.getByText('后台日志正文保持中文')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(calls);
 });

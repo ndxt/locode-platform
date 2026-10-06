@@ -1,3 +1,5 @@
+import { useCurrentLocale, useDisplayMessageState } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, QrCode, RefreshCw, Smartphone, Unlink, WifiOff } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -35,11 +37,12 @@ export function MobileAgentPairingControl({
   onRemoteStopRun,
   onRemoteResolvePermission,
 }: MobileAgentPairingControlProps) {
+  const locale = useCurrentLocale();
   const [open, setOpen] = useState(false);
   const [pairing, setPairing] = useState<MobilePairingCreateResponse>();
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [status, setStatus] = useState<ConnectionStatus>('idle');
-  const [error, setError] = useState('');
+  const [error, setError] = useDisplayMessageState();
   const [now, setNow] = useState(() => Date.now());
   const rootRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | undefined>(undefined);
@@ -49,14 +52,15 @@ export function MobileAgentPairingControl({
     ? Math.max(0, Math.ceil((Date.parse(pairing.expiresAt) - now) / 1000))
     : 0;
   const statusLabel = useMemo(() => {
-    if (!canCreatePairing) return '等待会话和登录信息';
-    if (status === 'creating') return '正在生成二维码';
-    if (status === 'connected') return '手机已连接';
-    if (status === 'waiting') return '等待手机扫码';
-    if (status === 'disconnected') return '连接已断开';
-    if (status === 'error') return error || '连接异常';
-    return '未创建配对';
-  }, [canCreatePairing, error, status]);
+    if (!canCreatePairing) return i18n.t('mobilePairing.waitingSession', { ns: 'agentChat' });
+    if (status === 'creating') return i18n.t('mobilePairing.creating', { ns: 'agentChat' });
+    if (status === 'connected') return i18n.t('mobilePairing.connected', { ns: 'agentChat' });
+    if (status === 'waiting') return i18n.t('mobilePairing.waitingScan', { ns: 'agentChat' });
+    if (status === 'disconnected') return i18n.t('mobilePairing.disconnected', { ns: 'agentChat' });
+    if (status === 'error')
+      return error || i18n.t('mobilePairing.connectionError', { ns: 'agentChat' });
+    return i18n.t('mobilePairing.noPairing', { ns: 'agentChat' });
+  }, [canCreatePairing, error, status, locale]);
 
   useEffect(() => {
     snapshotRef.current = snapshot;
@@ -142,7 +146,11 @@ export function MobileAgentPairingControl({
     if (!response.ok || !('hostToken' in payload)) {
       const message = 'error' in payload && payload.error ? payload.error : undefined;
       setStatus('error');
-      setError(message || `创建配对失败：${response.status}`);
+      setError(
+        () =>
+          message ||
+          i18n.t('mobilePairing.createFailed', { ns: 'agentChat', status: response.status }),
+      );
       return;
     }
     setPairing(payload);
@@ -185,12 +193,14 @@ export function MobileAgentPairingControl({
     });
     socket.addEventListener('close', () => {
       if (wsRef.current === socket) {
-        setStatus((current) => (current === 'connected' || current === 'waiting' ? 'disconnected' : current));
+        setStatus((current) =>
+          current === 'connected' || current === 'waiting' ? 'disconnected' : current,
+        );
       }
     });
     socket.addEventListener('error', () => {
       setStatus('error');
-      setError('WebSocket 连接失败');
+      setError(() => i18n.t('mobilePairing.socketFailed', { ns: 'agentChat' }));
     });
     socket.addEventListener('message', (event) => {
       handleHostSocketMessage(parseSocketMessage(event.data));
@@ -243,7 +253,7 @@ export function MobileAgentPairingControl({
       <button
         className="icon-button subtle-button"
         type="button"
-        title="手机接入"
+        title={i18n.t('mobilePairing.title', { ns: 'agentChat' })}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
@@ -251,9 +261,13 @@ export function MobileAgentPairingControl({
         <QrCode size={16} />
       </button>
       {open && (
-        <div className="mobile-agent-pairing__panel" role="dialog" aria-label="手机接入">
+        <div
+          className="mobile-agent-pairing__panel"
+          role="dialog"
+          aria-label={i18n.t('mobilePairing.title', { ns: 'agentChat' })}
+        >
           <div className="mobile-agent-pairing__header">
-            <strong>手机接入</strong>
+            <strong>{i18n.t('mobilePairing.title', { ns: 'agentChat' })}</strong>
             <span className={status === 'connected' ? 'connected' : ''}>
               {status === 'connected' ? <CheckCircle2 size={13} /> : <Smartphone size={13} />}
               {statusLabel}
@@ -261,7 +275,7 @@ export function MobileAgentPairingControl({
           </div>
           <div className="mobile-agent-pairing__qr">
             {qrDataUrl ? (
-              <img src={qrDataUrl} alt="手机接入二维码" />
+              <img src={qrDataUrl} alt={i18n.t('mobilePairing.qrAlt', { ns: 'agentChat' })} />
             ) : (
               <div className="mobile-agent-pairing__qr-placeholder">
                 <QrCode size={32} />
@@ -269,8 +283,13 @@ export function MobileAgentPairingControl({
             )}
           </div>
           <div className="mobile-agent-pairing__meta">
-            <span>扫码后使用当前 Locode 账号登录验证。</span>
-            <span>有效期：{remainingSeconds > 0 ? `${remainingSeconds}s` : '已过期'}</span>
+            <span>{i18n.t('mobilePairing.loginHint', { ns: 'agentChat' })}</span>
+            <span>
+              {i18n.t('mobilePairing.expiry', { ns: 'agentChat' })}
+              {remainingSeconds > 0
+                ? `${remainingSeconds}s`
+                : i18n.t('mobilePairing.expired', { ns: 'agentChat' })}
+            </span>
           </div>
           {error && <div className="mobile-agent-pairing__error">{error}</div>}
           <div className="mobile-agent-pairing__actions">
@@ -280,8 +299,7 @@ export function MobileAgentPairingControl({
               disabled={!canCreatePairing || status === 'creating'}
               onClick={() => void refreshPairing()}
             >
-              <RefreshCw size={14} />
-              刷新
+              <RefreshCw size={14} /> {i18n.t('mobilePairing.refresh', { ns: 'agentChat' })}{' '}
             </button>
             <button
               type="button"
@@ -289,14 +307,13 @@ export function MobileAgentPairingControl({
               disabled={!pairing}
               onClick={() => void revokePairing()}
             >
-              <Unlink size={14} />
-              撤销
+              <Unlink size={14} /> {i18n.t('mobilePairing.revoke', { ns: 'agentChat' })}{' '}
             </button>
           </div>
           {status === 'disconnected' && (
             <div className="mobile-agent-pairing__offline">
-              <WifiOff size={14} />
-              连接断开，请刷新二维码后重新扫码。
+              <WifiOff size={14} />{' '}
+              {i18n.t('mobilePairing.reconnectHint', { ns: 'agentChat' })}{' '}
             </div>
           )}
         </div>

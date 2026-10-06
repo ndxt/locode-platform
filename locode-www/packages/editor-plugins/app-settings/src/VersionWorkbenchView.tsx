@@ -1,3 +1,7 @@
+import { useDisplayMessageState } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import React from 'react';
 import {
   Alert,
@@ -34,7 +38,6 @@ import {
   type ImportBindingDrafts,
 } from './VersionImportBindings';
 import './version-style.css';
-
 type Plan = {
   kind: 'snapshot' | 'release' | 'import' | 'export' | 'restore';
   data: VersionRecord;
@@ -46,26 +49,53 @@ type Plan = {
 };
 type Invoke = (command: string, payload?: unknown) => Promise<unknown>;
 const OPERATION_NAMES: Record<string, string> = {
-  SUCCEEDED: '已完成',
-  RUNNING: '执行中',
-  FAILED: '失败',
-  NEEDS_REVIEW: '待核对',
+  get SUCCEEDED() {
+    return i18n.t('operations.succeeded', { ns: 'pluginAppSettings' });
+  },
+  get RUNNING() {
+    return i18n.t('operations.running', { ns: 'pluginAppSettings' });
+  },
+  get FAILED() {
+    return i18n.t('operations.failed', { ns: 'pluginAppSettings' });
+  },
+  get NEEDS_REVIEW() {
+    return i18n.t('operations.needsReview', { ns: 'pluginAppSettings' });
+  },
 };
 const ACTION_NAMES: Record<string, string> = {
-  CREATE: '新增',
-  UPDATE: '更新',
-  REUSE: '复用',
-  KEEP_TARGET: '保留目标',
-  REMOVE: '删除',
+  get CREATE() {
+    return i18n.t('actions.create', { ns: 'pluginAppSettings' });
+  },
+  get UPDATE() {
+    return i18n.t('actions.update', { ns: 'pluginAppSettings' });
+  },
+  get REUSE() {
+    return i18n.t('actions.reuse', { ns: 'pluginAppSettings' });
+  },
+  get KEEP_TARGET() {
+    return i18n.t('actions.keepTarget', { ns: 'pluginAppSettings' });
+  },
+  get REMOVE() {
+    return i18n.t('delete', { ns: 'common' });
+  },
 };
 const GIT_CHANGE_NAMES: Record<string, string> = {
-  ADD: '新增',
-  MODIFY: '修改',
-  DELETE: '删除',
-  RENAME: '重命名',
-  COPY: '复制',
+  get ADD() {
+    return i18n.t('actions.create', { ns: 'pluginAppSettings' });
+  },
+  get MODIFY() {
+    return i18n.t('actions.modify', { ns: 'pluginAppSettings' });
+  },
+  get DELETE() {
+    return i18n.t('delete', { ns: 'common' });
+  },
+  get RENAME() {
+    return i18n.t('rename', { ns: 'common' });
+  },
+  get COPY() {
+    return i18n.t('actions.copy', { ns: 'pluginAppSettings' });
+  },
 };
-
 function sameNativeKey(left: VersionRecord, right: VersionRecord) {
   return (
     Object.keys(left).length === Object.keys(right).length &&
@@ -89,11 +119,11 @@ function importTargetName(plan: Plan, key: VersionRecord) {
     versionRows(plan.targets?.resources ?? []).find(
       (row) =>
         row.kind === key.kind && sameNativeKey(versionRecord(row.key), versionRecord(key.key)),
-    )?.name || '服务端核对的目标对象'
+    )?.name || i18n.t('bindings.serverVerifiedTarget', { ns: 'pluginAppSettings' })
   );
 }
-
 function Diagnostics({ value }: { value: unknown }) {
+  useCurrentLocale();
   const rows = Array.isArray(value) ? versionRows(value) : [];
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
@@ -109,21 +139,25 @@ function Diagnostics({ value }: { value: unknown }) {
     </Space>
   );
 }
-
 function Counts({ value }: { value: unknown }) {
+  useCurrentLocale();
   if (!value || typeof value !== 'object') return null;
   return (
     <Space wrap>
       {Object.entries(versionRecord(value)).map(([key, count]) => (
         <Tag key={key}>
-          {ACTION_NAMES[key] ?? (key === 'objects' ? '对象' : key === 'files' ? '文件' : key)}：
-          {String(count)}
+          {ACTION_NAMES[key] ??
+            (key === 'objects'
+              ? i18n.t('kinds.object', { ns: 'pluginAppSettings' })
+              : key === 'files'
+                ? i18n.t('kinds.file', { ns: 'pluginAppSettings' })
+                : key)}
+          ：{String(count)}
         </Tag>
       ))}
     </Space>
   );
 }
-
 function PackagePanel({
   mode,
   invoke,
@@ -133,6 +167,7 @@ function PackagePanel({
   invoke: Invoke;
   onPlan: (value: Plan) => void;
 }) {
+  useCurrentLocale();
   const [source, setSource] = React.useState<VersionRecord>();
   const [selection, setSelection] = React.useState<VersionSelection>(ALL_VERSION_CONTENT);
   const [sourceType, setSourceType] = React.useState<'CURRENT' | 'RELEASE'>('CURRENT');
@@ -141,15 +176,19 @@ function PackagePanel({
   const [targets, setTargets] = React.useState<VersionRecord>();
   const [directory, setDirectory] = React.useState<string>();
   const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
-  const [error, setError] = React.useState('');
+  const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
   const request = async (task: () => Promise<void>) => {
     setBusy(true);
-    setError('');
+    setError(() => '');
     try {
       await task();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '操作失败');
+      setError(() =>
+        failure instanceof Error
+          ? failure.message
+          : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
+      );
     } finally {
       setBusy(false);
     }
@@ -188,7 +227,10 @@ function PackagePanel({
         );
         onPlan({ kind: 'export', data });
       } else {
-        if (!targets) throw new Error('请重新读取目标项目后预览');
+        if (!targets)
+          throw createDisplayError(() =>
+            i18n.t('version.readTargetBeforePreview', { ns: 'pluginAppSettings' }),
+          );
         const selectedBindings = importBindingChoices(source, bindings);
         const command = {
           uploadId: source.uploadId,
@@ -214,13 +256,19 @@ function PackagePanel({
       }
     });
   return (
-    <Card title={mode === 'export' ? '导出开发包' : '导入功能模块'}>
+    <Card
+      title={
+        mode === 'export'
+          ? i18n.t('package.exportDevelopment', { ns: 'pluginAppSettings' })
+          : i18n.t('package.importModule', { ns: 'pluginAppSettings' })
+      }
+    >
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         {error && <Alert type="error" title={error} showIcon />}
         <p className="version-help">
           {mode === 'export'
-            ? '可以导出当前开发内容或一个已发布版本，选择整个项目或一个目录。'
-            : '导入会把所选内容添加到当前项目，保留其他内容；新对象会分配目标项目独立的主键。'}
+            ? i18n.t('package.exportHelp', { ns: 'pluginAppSettings' })
+            : i18n.t('package.importHelp', { ns: 'pluginAppSettings' })}
         </p>
         {mode === 'export' ? (
           <Space wrap>
@@ -231,13 +279,23 @@ function PackagePanel({
                 setSource(undefined);
               }}
               options={[
-                { label: '当前开发内容', value: 'CURRENT' },
-                { label: '已发布版本', value: 'RELEASE' },
+                {
+                  get label() {
+                    return i18n.t('package.currentDevelopment', { ns: 'pluginAppSettings' });
+                  },
+                  value: 'CURRENT',
+                },
+                {
+                  get label() {
+                    return i18n.t('package.releasedVersion', { ns: 'pluginAppSettings' });
+                  },
+                  value: 'RELEASE',
+                },
               ]}
             />
             {sourceType === 'RELEASE' && (
               <Select
-                placeholder="选择已发布版本"
+                placeholder={i18n.t('package.selectRelease', { ns: 'pluginAppSettings' })}
                 value={versionId}
                 onChange={(value) => {
                   setVersionId(value);
@@ -257,7 +315,7 @@ function PackagePanel({
               disabled={sourceType === 'RELEASE' && !versionId}
               onClick={() => void load()}
             >
-              读取内容
+              {i18n.t('package.readContent', { ns: 'pluginAppSettings' })}
             </Button>
           </Space>
         ) : (
@@ -266,7 +324,7 @@ function PackagePanel({
             showUploadList={false}
             beforeUpload={(file) => {
               if (file.size > 64 * 1024 * 1024) {
-                setError('项目包不能超过64MB');
+                setError(() => i18n.t('package.sizeLimit', { ns: 'pluginAppSettings' }));
                 return false;
               }
               void request(async () => {
@@ -282,7 +340,9 @@ function PackagePanel({
               return false;
             }}
           >
-            <Button loading={busy}>选择项目 ZIP 包</Button>
+            <Button loading={busy}>
+              {i18n.t('package.chooseZip', { ns: 'pluginAppSettings' })}
+            </Button>
           </Upload>
         )}
         {source && (
@@ -293,7 +353,7 @@ function PackagePanel({
               <>
                 <Select
                   allowClear
-                  placeholder="导入到项目根目录"
+                  placeholder={i18n.t('package.importAtRoot', { ns: 'pluginAppSettings' })}
                   value={directory}
                   onChange={setDirectory}
                   style={{ width: '100%' }}
@@ -321,7 +381,9 @@ function PackagePanel({
                 !selection.objectKeys.length
               }
             >
-              {mode === 'export' ? '预览导出包' : '预览导入计划'}
+              {mode === 'export'
+                ? i18n.t('package.previewExport', { ns: 'pluginAppSettings' })
+                : i18n.t('package.previewImport', { ns: 'pluginAppSettings' })}
             </Button>
           </>
         )}
@@ -329,12 +391,15 @@ function PackagePanel({
     </Card>
   );
 }
-
 export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginContext }) {
+  useCurrentLocale();
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const invoke = React.useCallback<Invoke>(
     async (id, payload) => {
-      if (!commands?.execute) throw new Error('当前宿主没有连接版本服务');
+      if (!commands?.execute)
+        throw createDisplayError(() =>
+          i18n.t('version.hostServiceMissing', { ns: 'pluginAppSettings' }),
+        );
       return commands.execute(id, payload);
     },
     [commands],
@@ -351,7 +416,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [selectedUpdates, setSelectedUpdates] = React.useState<VersionRecord[]>([]);
   const [restoreConfirmed, setRestoreConfirmed] = React.useState(false);
   const [operation, setOperation] = React.useState<VersionRecord>();
-  const [error, setError] = React.useState('');
+  const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
   const [note, setNote] = React.useState('');
@@ -381,11 +446,16 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     const sequence = ++requestSequence.current;
     const isCurrent = () => activeScope.current === scope && sequence === requestSequence.current;
     setBusy(true);
-    setError('');
+    setError(() => '');
     try {
       await task(isCurrent);
     } catch (failure) {
-      if (isCurrent()) setError(failure instanceof Error ? failure.message : '操作失败');
+      if (isCurrent())
+        setError(() =>
+          failure instanceof Error
+            ? failure.message
+            : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
+        );
     } finally {
       if (isCurrent()) setBusy(false);
     }
@@ -421,8 +491,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       try {
         await invoke(COMMANDS.reloadWorkspace);
       } catch (failure) {
-        throw new Error(
-          `重新加载工作区失败：${failure instanceof Error ? failure.message : '请检查连接后重试'}`,
+        throw createDisplayError(() =>
+          i18n.t('version.reloadFailed', {
+            ns: 'pluginAppSettings',
+            reason:
+              failure instanceof Error
+                ? failure.message
+                : i18n.t('version.checkConnection', { ns: 'pluginAppSettings' }),
+          }),
         );
       }
     });
@@ -519,11 +595,11 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       <Alert
         showIcon
         type="info"
-        title="项目版本上下文"
-        description="打开工作区时自动读取当前项目版本上下文。遇到“尚未加载”提示时，请先保存未保存内容并处理同步问题，再使用“重新加载工作区”。此操作重新读取上下文，保留项目内容与版本历史；“刷新”仅更新版本列表。"
+        title={i18n.t('version.context', { ns: 'pluginAppSettings' })}
+        description={i18n.t('version.contextHelp', { ns: 'pluginAppSettings' })}
       />
       {operation && (
-        <Card size="small" title="操作结果">
+        <Card size="small" title={i18n.t('operations.result', { ns: 'pluginAppSettings' })}>
           <Space direction="vertical" style={{ width: '100%' }}>
             <Space wrap>
               <Tag
@@ -535,16 +611,21 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       : 'warning'
                 }
               >
-                {OPERATION_NAMES[versionString(operation.state)] ?? '待查询'}
+                {OPERATION_NAMES[versionString(operation.state)] ??
+                  i18n.t('operations.pendingQuery', { ns: 'pluginAppSettings' })}
               </Tag>
               <span>{versionString(operation.operationId)}</span>
               {operation.syncStatus === 'DB_APPLIED_GIT_PENDING' && (
                 <Tag color="warning">
-                  {operation.changed === false ? '项目无变化，Git 待补' : '数据库已恢复，Git 待补'}
+                  {operation.changed === false
+                    ? i18n.t('operations.unchangedGitPending', { ns: 'pluginAppSettings' })
+                    : i18n.t('operations.restoredGitPending', { ns: 'pluginAppSettings' })}
                 </Tag>
               )}
               {operation.dbApplied === true && operation.changed === false && (
-                <Tag>原回执已核对，项目内容无变化</Tag>
+                <Tag>
+                  {i18n.t('operations.receiptVerifiedUnchanged', { ns: 'pluginAppSettings' })}
+                </Tag>
               )}
               <Counts value={versionRecord(operation.result ?? {}).counts} />
             </Space>
@@ -557,8 +638,8 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 showIcon
                 title={
                   operation.operationType === 'RESTORE'
-                    ? '恢复已落库，Git 尚待补齐。保留并核对原操作；工作区冻结时重载项目，不要再次恢复。'
-                    : '数据库已提交。重试只补齐原操作回执；工作区刷新失败时请重新载入项目。'
+                    ? i18n.t('operations.restoreGitPendingHelp', { ns: 'pluginAppSettings' })
+                    : i18n.t('operations.databaseCommittedHelp', { ns: 'pluginAppSettings' })
                 }
               />
             )}
@@ -566,7 +647,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               <Alert
                 type="warning"
                 showIcon
-                title="原请求结果尚未确认，请恢复连接后核对原操作，保留原幂等记录。"
+                title={i18n.t('operations.unknownResultHelp', { ns: 'pluginAppSettings' })}
               />
             )}
             <Space>
@@ -578,7 +659,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   )
                 }
               >
-                核对原操作
+                {i18n.t('operations.verifyOriginal', { ns: 'pluginAppSettings' })}
               </Button>
               {operation.canRetry === true && (
                 <Button
@@ -594,7 +675,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     )
                   }
                 >
-                  重试原操作
+                  {i18n.t('operations.retryOriginal', { ns: 'pluginAppSettings' })}
                 </Button>
               )}
               {operation.state === 'SUCCEEDED' && (
@@ -609,7 +690,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     })
                   }
                 >
-                  完成
+                  {i18n.t('operations.finish', { ns: 'pluginAppSettings' })}
                 </Button>
               )}
               {operation.state === 'FAILED' && operation.dbApplied === false && (
@@ -617,10 +698,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   disabled={busy}
                   onClick={() =>
                     Modal.confirm({
-                      title: '结束已核对的失败操作？',
-                      content: '该操作尚未落库。结束本地跟踪后，可重新预检并创建新操作。',
-                      okText: '结束本地跟踪',
-                      cancelText: '保留并继续核对',
+                      get title() {
+                        return i18n.t('operations.endFailedTitle', { ns: 'pluginAppSettings' });
+                      },
+                      get content() {
+                        return i18n.t('operations.endFailedHelp', { ns: 'pluginAppSettings' });
+                      },
+                      get okText() {
+                        return i18n.t('operations.endTracking', { ns: 'pluginAppSettings' });
+                      },
+                      get cancelText() {
+                        return i18n.t('operations.keepVerifying', { ns: 'pluginAppSettings' });
+                      },
                       onOk: async () =>
                         working(async () => {
                           await invoke(COMMANDS.dismiss, {
@@ -632,7 +721,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     })
                   }
                 >
-                  结束失败操作
+                  {i18n.t('operations.endFailed', { ns: 'pluginAppSettings' })}
                 </Button>
               )}
             </Space>
@@ -645,10 +734,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
         items={[
           {
             key: 'git',
-            label: 'Git 保存',
+            get label() {
+              return i18n.t('git.save', { ns: 'pluginAppSettings' });
+            },
             children: (
               <Card
-                title="项目开发快照"
+                title={i18n.t('git.developmentSnapshot', { ns: 'pluginAppSettings' })}
                 extra={
                   <Button
                     disabled={busy}
@@ -656,21 +747,27 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       void commands.execute?.('workbench.openView', { viewId: 'settings' })
                     }
                   >
-                    Git 配置
+                    {i18n.t('git.configuration', { ns: 'pluginAppSettings' })}
                   </Button>
                 }
               >
                 <Space direction="vertical" size="middle" style={{ width: '100%' }}>
                   <Space wrap>
-                    <Tag>{status?.enabled === true ? '已启用远端同步' : '本地 Git'}</Tag>
+                    <Tag>
+                      {status?.enabled === true
+                        ? i18n.t('git.remoteSyncEnabled', { ns: 'pluginAppSettings' })
+                        : i18n.t('git.local', { ns: 'pluginAppSettings' })}
+                    </Tag>
                     <span>{versionString(status?.branch)}</span>
-                    <span className="version-help">Git 每次保存完整项目内容。</span>
+                    <span className="version-help">
+                      {i18n.t('git.fullSnapshotHelp', { ns: 'pluginAppSettings' })}
+                    </span>
                   </Space>
                   <Input.TextArea
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
                     maxLength={2000}
-                    placeholder="本次保存说明"
+                    placeholder={i18n.t('git.saveMessage', { ns: 'pluginAppSettings' })}
                     rows={2}
                   />
                   <Button
@@ -678,7 +775,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     disabled={busy || Boolean(operation)}
                     onClick={() => void openPlan('snapshot')}
                   >
-                    预览并保存到 Git
+                    {i18n.t('git.previewAndSave', { ns: 'pluginAppSettings' })}
                   </Button>
                   <Table
                     rowKey="commitId"
@@ -687,15 +784,35 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     dataSource={history}
                     columns={[
                       {
-                        title: '提交',
+                        get title() {
+                          return i18n.t('git.commit', { ns: 'pluginAppSettings' });
+                        },
                         dataIndex: 'commitId',
                         render: (value) => <code>{versionString(value).slice(0, 10)}</code>,
                       },
-                      { title: '说明', dataIndex: 'message', ellipsis: true },
-                      { title: '作者', dataIndex: 'authorName' },
-                      { title: '时间', dataIndex: 'commitTime' },
                       {
-                        title: '内容',
+                        get title() {
+                          return i18n.t('version.description', { ns: 'pluginAppSettings' });
+                        },
+                        dataIndex: 'message',
+                        ellipsis: true,
+                      },
+                      {
+                        get title() {
+                          return i18n.t('git.commitAuthor', { ns: 'pluginAppSettings' });
+                        },
+                        dataIndex: 'authorName',
+                      },
+                      {
+                        get title() {
+                          return i18n.t('version.time', { ns: 'pluginAppSettings' });
+                        },
+                        dataIndex: 'commitTime',
+                      },
+                      {
+                        get title() {
+                          return i18n.t('version.content', { ns: 'pluginAppSettings' });
+                        },
                         render: (_, row) => (
                           <Space>
                             <Button
@@ -713,14 +830,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                                 })
                               }
                             >
-                              查看
+                              {i18n.t('version.view', { ns: 'pluginAppSettings' })}
                             </Button>
                             <Button
                               type="link"
                               disabled={busy || Boolean(operation)}
                               onClick={() => void openRestorePlan(row.commitId)}
                             >
-                              预览恢复
+                              {i18n.t('version.previewRestore', { ns: 'pluginAppSettings' })}
                             </Button>
                           </Space>
                         ),
@@ -729,8 +846,8 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   />
                   <Space wrap>
                     <Select
-                      aria-label="Git 比较原提交"
-                      placeholder="原提交"
+                      aria-label={i18n.t('git.compareOldCommit', { ns: 'pluginAppSettings' })}
+                      placeholder={i18n.t('git.oldCommit', { ns: 'pluginAppSettings' })}
                       style={{ minWidth: 220 }}
                       value={oldCommit}
                       onChange={setOldCommit}
@@ -740,8 +857,8 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       }))}
                     />
                     <Select
-                      aria-label="Git 比较新提交"
-                      placeholder="新提交"
+                      aria-label={i18n.t('git.compareNewCommit', { ns: 'pluginAppSettings' })}
+                      placeholder={i18n.t('git.newCommit', { ns: 'pluginAppSettings' })}
                       style={{ minWidth: 220 }}
                       value={newCommit}
                       onChange={setNewCommit}
@@ -754,34 +871,48 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       disabled={busy || !oldCommit || !newCommit || oldCommit === newCommit}
                       onClick={() => void compareCommits()}
                     >
-                      比较提交
+                      {i18n.t('git.compareCommits', { ns: 'pluginAppSettings' })}
                     </Button>
                   </Space>
                   {diff && (
                     <Table
-                      aria-label="Git 文件差异"
+                      aria-label={i18n.t('git.fileChanges', { ns: 'pluginAppSettings' })}
                       rowKey={(row) => `${String(row.oldPath)}:${String(row.newPath)}`}
                       size="small"
                       pagination={{ pageSize: 10 }}
                       dataSource={diff.changes}
                       columns={[
                         {
-                          title: '变化',
+                          get title() {
+                            return i18n.t('git.change', { ns: 'pluginAppSettings' });
+                          },
                           render: (_, row) =>
                             GIT_CHANGE_NAMES[versionString(row.changeType)] ??
                             versionString(row.changeType),
                         },
-                        { title: '原文件', dataIndex: 'oldPath' },
-                        { title: '新文件', dataIndex: 'newPath' },
                         {
-                          title: '正文',
+                          get title() {
+                            return i18n.t('git.oldFile', { ns: 'pluginAppSettings' });
+                          },
+                          dataIndex: 'oldPath',
+                        },
+                        {
+                          get title() {
+                            return i18n.t('git.newFile', { ns: 'pluginAppSettings' });
+                          },
+                          dataIndex: 'newPath',
+                        },
+                        {
+                          get title() {
+                            return i18n.t('version.source', { ns: 'pluginAppSettings' });
+                          },
                           render: (_, row) => (
                             <Button
                               type="link"
                               disabled={busy}
                               onClick={() => void openDiffFile(row)}
                             >
-                              查看正文对比
+                              {i18n.t('git.viewContentDiff', { ns: 'pluginAppSettings' })}
                             </Button>
                           ),
                         },
@@ -794,16 +925,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           },
           {
             key: 'releases',
-            label: '版本发布',
+            get label() {
+              return i18n.t('release.publish', { ns: 'pluginAppSettings' });
+            },
             children: (
-              <Card title="应用发布版本">
+              <Card title={i18n.t('release.applicationVersions', { ns: 'pluginAppSettings' })}>
                 <Space direction="vertical" size="middle" style={{ width: '100%' }}>
                   <p className="version-help">
-                    发布使用已发布的页面、接口和流程，以及正式表元数据，并创建不可变 Git 标签。
+                    {i18n.t('release.publishHelp', { ns: 'pluginAppSettings' })}
                   </p>
                   <Space>
                     <Input
-                      placeholder="版本名称"
+                      placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
                       value={label}
                       onChange={(event) => setLabel(event.target.value)}
                       maxLength={200}
@@ -813,7 +946,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       disabled={busy || !label.trim() || Boolean(operation)}
                       onClick={() => void openPlan('release')}
                     >
-                      预览发布
+                      {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
                     </Button>
                   </Space>
                   <Table
@@ -822,24 +955,44 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     pagination={{ pageSize: 10 }}
                     dataSource={releases}
                     columns={[
-                      { title: '版本', dataIndex: 'versionLabel' },
                       {
-                        title: '状态',
+                        get title() {
+                          return i18n.t('release.version', { ns: 'pluginAppSettings' });
+                        },
+                        dataIndex: 'versionLabel',
+                      },
+                      {
+                        get title() {
+                          return i18n.t('release.status', { ns: 'pluginAppSettings' });
+                        },
                         dataIndex: 'state',
                         render: (value) => (
                           <Tag>
                             {value === 'RELEASED'
-                              ? '已发布'
+                              ? i18n.t('release.published', { ns: 'pluginAppSettings' })
                               : value === 'FAILED'
-                                ? '失败'
-                                : '待同步'}
+                                ? i18n.t('operations.failed', { ns: 'pluginAppSettings' })
+                                : i18n.t('release.pendingSync', { ns: 'pluginAppSettings' })}
                           </Tag>
                         ),
                       },
-                      { title: '发布时间', dataIndex: 'releasedAt' },
-                      { title: '说明', dataIndex: 'note', ellipsis: true },
                       {
-                        title: '下载',
+                        get title() {
+                          return i18n.t('release.publishedAt', { ns: 'pluginAppSettings' });
+                        },
+                        dataIndex: 'releasedAt',
+                      },
+                      {
+                        get title() {
+                          return i18n.t('version.description', { ns: 'pluginAppSettings' });
+                        },
+                        dataIndex: 'note',
+                        ellipsis: true,
+                      },
+                      {
+                        get title() {
+                          return i18n.t('release.download', { ns: 'pluginAppSettings' });
+                        },
                         render: (_, row) => (
                           <Button
                             type="link"
@@ -853,7 +1006,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                               })
                             }
                           >
-                            完整版本包
+                            {i18n.t('release.fullPackage', { ns: 'pluginAppSettings' })}
                           </Button>
                         ),
                       },
@@ -865,7 +1018,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           },
           {
             key: 'export',
-            label: '导出内容',
+            get label() {
+              return i18n.t('package.exportContent', { ns: 'pluginAppSettings' });
+            },
             children: (
               <PackagePanel
                 key={`${appId}-export`}
@@ -877,7 +1032,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           },
           {
             key: 'import',
-            label: '导入模块',
+            get label() {
+              return i18n.t('package.import', { ns: 'pluginAppSettings' });
+            },
             children: (
               <PackagePanel
                 key={`${appId}-import`}
@@ -896,45 +1053,49 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       <header className="version-workbench__header">
         <div>
           <GitBranch size={20} />
-          <h1>版本与发布</h1>
+          <h1>{i18n.t('version.viewLabel', { ns: 'pluginAppSettings' })}</h1>
         </div>
         <Space>
           <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
-            刷新
+            {i18n.t('refresh', { ns: 'common' })}
           </Button>
           <Button
             disabled={!appId || busy || Boolean(operation)}
             onClick={() => void reloadWorkspace()}
           >
-            重新加载工作区
+            {i18n.t('version.reloadWorkspace', { ns: 'pluginAppSettings' })}
           </Button>
         </Space>
       </header>
-      {!appId ? <Empty description="请先选择项目" /> : <Spin spinning={busy}>{body}</Spin>}
+      {!appId ? (
+        <Empty description={i18n.t('version.selectProject', { ns: 'pluginAppSettings' })} />
+      ) : (
+        <Spin spinning={busy}>{body}</Spin>
+      )}
       <Modal
         open={Boolean(plan)}
         title={
           plan?.kind === 'export'
-            ? '导出包预览'
+            ? i18n.t('package.exportPreview', { ns: 'pluginAppSettings' })
             : plan?.kind === 'import'
-              ? '增量导入预览'
+              ? i18n.t('package.importPreview', { ns: 'pluginAppSettings' })
               : plan?.kind === 'restore'
-                ? '全量恢复预览'
+                ? i18n.t('version.restorePreview', { ns: 'pluginAppSettings' })
                 : plan?.kind === 'release'
-                  ? '发布预览'
-                  : 'Git 保存预览'
+                  ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
+                  : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
         }
         onCancel={() => setPlan(undefined)}
         okText={
           plan?.kind === 'export'
-            ? '下载 ZIP'
+            ? i18n.t('package.downloadZip', { ns: 'pluginAppSettings' })
             : plan?.kind === 'import'
-              ? '确认添加到当前项目'
+              ? i18n.t('package.confirmAdd', { ns: 'pluginAppSettings' })
               : plan?.kind === 'restore'
-                ? '确认全量恢复'
+                ? i18n.t('version.confirmFullRestore', { ns: 'pluginAppSettings' })
                 : plan?.kind === 'release'
-                  ? '确认发布'
-                  : '确认保存'
+                  ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
+                  : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
         }
         onOk={() => void executePlan()}
         confirmLoading={busy}
@@ -952,7 +1113,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             {plan.kind === 'import' && (
               <Alert
                 type="info"
-                title="只添加所选草稿和必要配置，保留目标项目其他内容。"
+                title={i18n.t('package.addOnlyHelp', { ns: 'pluginAppSettings' })}
                 showIcon
               />
             )}
@@ -961,17 +1122,20 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 <Alert
                   type="warning"
                   showIcon
-                  title="全量替换同项目开发态，保留来源对象的原主键。"
-                  description="下表列出新增、更新和删除。执行前必须关闭或保存所有未保存内容，并结束本地同步操作；恢复前内容会形成保护快照。"
+                  title={i18n.t('version.fullRestoreHelp', { ns: 'pluginAppSettings' })}
+                  description={i18n.t('version.restoreReviewHelp', { ns: 'pluginAppSettings' })}
                 />
                 <span>
-                  来源提交：<code>{versionString(plan.data.sourceCommitId)}</code>
+                  {i18n.t('version.sourceCommitPrefix', { ns: 'pluginAppSettings' })}
+                  <code>{versionString(plan.data.sourceCommitId)}</code>
                 </span>
                 <span>
-                  来源摘要：<code>{versionString(plan.data.contentDigest)}</code>
+                  {i18n.t('version.sourceSummaryPrefix', { ns: 'pluginAppSettings' })}
+                  <code>{versionString(plan.data.contentDigest)}</code>
                 </span>
                 <span>
-                  保护快照摘要：<code>{versionString(plan.data.protectionContentDigest)}</code>
+                  {i18n.t('version.protectionSummaryPrefix', { ns: 'pluginAppSettings' })}
+                  <code>{versionString(plan.data.protectionContentDigest)}</code>
                 </span>
                 <Table
                   size="small"
@@ -980,14 +1144,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   dataSource={versionRows(plan.data.changes ?? [])}
                   columns={[
                     {
-                      title: '原键对象',
+                      get title() {
+                        return i18n.t('version.nativeKeyObject', { ns: 'pluginAppSettings' });
+                      },
                       render: (_, row) => {
                         const key = versionRecord(row.objectKey);
                         return `${versionString(key.kind)} / ${JSON.stringify(key.key)}`;
                       },
                     },
                     {
-                      title: '恢复处理',
+                      get title() {
+                        return i18n.t('version.restoreAction', { ns: 'pluginAppSettings' });
+                      },
                       render: (_, row) =>
                         ACTION_NAMES[versionString(row.decision)] ?? versionString(row.decision),
                     },
@@ -997,7 +1165,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   checked={restoreConfirmed}
                   onChange={(event) => setRestoreConfirmed(event.target.checked)}
                 >
-                  已核对具体变更，确认用此提交全量替换当前项目开发态
+                  {i18n.t('version.confirmReviewedRestore', { ns: 'pluginAppSettings' })}
                 </Checkbox>
               </>
             )}
@@ -1007,7 +1175,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 <Alert
                   type="warning"
                   showIcon
-                  title="以下已导入对象发生变化，需要逐项确认更新后重新预检。"
+                  title={i18n.t('package.updatesReviewHelp', { ns: 'pluginAppSettings' })}
                 />
                 {plan.updateKeys?.map((key) => (
                   <Checkbox
@@ -1021,7 +1189,10 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       )
                     }
                   >
-                    更新 {importSourceName(plan, key)}
+                    {i18n.t('actions.updateObject', {
+                      ns: 'pluginAppSettings',
+                      name: importSourceName(plan, key),
+                    })}
                   </Checkbox>
                 ))}
                 <Button
@@ -1044,7 +1215,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     })
                   }
                 >
-                  确认所选更新并重新预检
+                  {i18n.t('package.confirmUpdatesAndPlan', { ns: 'pluginAppSettings' })}
                 </Button>
               </>
             )}
@@ -1056,14 +1227,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 dataSource={versionRows(plan.data.actions ?? [])}
                 columns={[
                   {
-                    title: '来源对象',
+                    get title() {
+                      return i18n.t('package.sourceObject', { ns: 'pluginAppSettings' });
+                    },
                     render: (_value, row) => {
                       const key = versionRecord(row.sourceKey);
                       return (
                         <Space direction="vertical">
                           <span>{importSourceName(plan, key)}</span>
                           <details>
-                            <summary>高级：对象原键</summary>
+                            <summary>
+                              {i18n.t('package.advancedObjectKey', { ns: 'pluginAppSettings' })}
+                            </summary>
                             <code>{JSON.stringify(key)}</code>
                           </details>
                         </Space>
@@ -1071,7 +1246,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     },
                   },
                   {
-                    title: '处理',
+                    get title() {
+                      return i18n.t('package.action', { ns: 'pluginAppSettings' });
+                    },
                     render: (_value, row) =>
                       ACTION_NAMES[versionString(row.decision)] ?? versionString(row.decision),
                   },
@@ -1086,7 +1263,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 dataSource={versionRows(plan.data.bindings ?? [])}
                 columns={[
                   {
-                    title: '最终引用与映射',
+                    get title() {
+                      return i18n.t('package.finalReferences', { ns: 'pluginAppSettings' });
+                    },
                     render: (_, row) => (
                       <Space direction="vertical">
                         <span>
@@ -1094,29 +1273,39 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                           {String(importTargetName(plan, versionRecord(row.target)))}
                         </span>
                         <details>
-                          <summary>高级：绑定原键</summary>
+                          <summary>
+                            {i18n.t('package.advancedBindingKey', { ns: 'pluginAppSettings' })}
+                          </summary>
                           <code>{JSON.stringify({ source: row.source, target: row.target })}</code>
                         </details>
                       </Space>
                     ),
                   },
                   {
-                    title: '预检访问权限',
-                    render: (_, row) => (row.requiredAccess === 'W' ? '写入' : '读取'),
+                    get title() {
+                      return i18n.t('package.preflightAccess', { ns: 'pluginAppSettings' });
+                    },
+                    render: (_, row) =>
+                      row.requiredAccess === 'W'
+                        ? i18n.t('package.write', { ns: 'pluginAppSettings' })
+                        : i18n.t('package.read', { ns: 'pluginAppSettings' }),
                   },
                   {
-                    title: '精确版本',
+                    get title() {
+                      return i18n.t('bindings.exactVersions', { ns: 'pluginAppSettings' });
+                    },
                     render: (_, row) =>
                       Object.entries(versionRecord(row.exactVersions ?? {}))
                         .map(([from, to]) => `${from} → ${String(to)}`)
-                        .join('；') || '无固定版本引用',
+                        .join('；') ||
+                      i18n.t('bindings.noPinnedVersions', { ns: 'pluginAppSettings' }),
                   },
                 ]}
               />
             )}
             <p className="version-help">
               {plan.kind === 'import'
-                ? '共享资源保持引用；本次不发布设计或修改业务数据库。'
+                ? i18n.t('package.referenceOnlyHelp', { ns: 'pluginAppSettings' })
                 : versionString(plan.data.tagName) || versionString(plan.data.branch)}
             </p>
           </Space>
@@ -1124,7 +1313,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       </Modal>
       <Modal
         open={Boolean(diffFile)}
-        title="Git 文件正文对比"
+        title={i18n.t('git.contentComparison', { ns: 'pluginAppSettings' })}
         footer={null}
         width={1000}
         onCancel={() => {
@@ -1136,11 +1325,17 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           <div
             style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}
           >
-            <section aria-label="原提交正文" style={{ minWidth: 0 }}>
+            <section
+              aria-label={i18n.t('git.oldCommitContent', { ns: 'pluginAppSettings' })}
+              style={{ minWidth: 0 }}
+            >
               <strong>{diffFile.oldPath}</strong>
               <pre className="version-file-text">{diffFile.oldText}</pre>
             </section>
-            <section aria-label="新提交正文" style={{ minWidth: 0 }}>
+            <section
+              aria-label={i18n.t('git.newCommitContent', { ns: 'pluginAppSettings' })}
+              style={{ minWidth: 0 }}
+            >
               <strong>{diffFile.newPath}</strong>
               <pre className="version-file-text">{diffFile.newText}</pre>
             </section>
@@ -1149,7 +1344,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       </Modal>
       <Modal
         open={Boolean(commit)}
-        title="提交文件"
+        title={i18n.t('git.commitFiles', { ns: 'pluginAppSettings' })}
         footer={null}
         onCancel={() => {
           fileRequestSequence.current++;
@@ -1162,7 +1357,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             <Select
               showSearch
               value={filePath}
-              placeholder="选择文件"
+              placeholder={i18n.t('git.selectFile', { ns: 'pluginAppSettings' })}
               style={{ width: '100%' }}
               options={versionRows(versionRecord(commit.manifest).files ?? []).map((row) => ({
                 value: versionString(row.path),

@@ -1,3 +1,6 @@
+import { useRefreshWorkflowFormErrors } from '../form-locale';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { App, Form, Input, InputNumber, Modal, Popconfirm, Select, Table } from 'antd';
@@ -16,10 +19,7 @@ import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 import { buildBusinessOptions, queryBusinessOptions } from '../components/FlowBusinessField';
-import {
-  loadFlowContextSnapshot,
-  setFlowContextSnapshot,
-} from './flow-context-data';
+import { loadFlowContextSnapshot, setFlowContextSnapshot } from './flow-context-data';
 import type {
   EditorState,
   FieldConfig,
@@ -53,16 +53,51 @@ function buildContextSnapshotFromRows(
 }
 
 const VAR_TYPE_OPTIONS = [
-  { value: 'S', label: '单值' },
-  { value: 'E', label: '集合' },
+  {
+    value: 'S',
+    get label() {
+      return workflowText('flowContextPanel.VAR_TYPE_OPTIONS.label.singleValue');
+    },
+  },
+  {
+    value: 'E',
+    get label() {
+      return workflowText('flowContextPanel.VAR_TYPE_OPTIONS.label.collection');
+    },
+  },
 ];
 
 const EXPIRE_OPTIONS = [
-  { value: 'O', label: '不处理' },
-  { value: 'N', label: '仅通知' },
-  { value: 'C', label: '强制提交' },
-  { value: 'E', label: '终止流程' },
-  { value: 'A', label: '调用 API' },
+  {
+    value: 'O',
+    get label() {
+      return workflowText('flowContextPanel.EXPIRE_OPTIONS.label.noAction');
+    },
+  },
+  {
+    value: 'N',
+    get label() {
+      return workflowText('flowContextPanel.EXPIRE_OPTIONS.label.notifyOnly');
+    },
+  },
+  {
+    value: 'C',
+    get label() {
+      return workflowText('flowContextPanel.EXPIRE_OPTIONS.label.forceSubmission');
+    },
+  },
+  {
+    value: 'E',
+    get label() {
+      return workflowText('flowContextPanel.EXPIRE_OPTIONS.label.terminateWorkflow');
+    },
+  },
+  {
+    value: 'A',
+    get label() {
+      return workflowText('flowContextPanel.EXPIRE_OPTIONS.label.callApi');
+    },
+  },
 ];
 
 const OPTION_LABELS = [...VAR_TYPE_OPTIONS, ...EXPIRE_OPTIONS].reduce<Record<string, string>>(
@@ -76,19 +111,74 @@ const OPTION_LABELS = [...VAR_TYPE_OPTIONS, ...EXPIRE_OPTIONS].reduce<Record<str
 const CONTEXT_SECTIONS: SectionConfig[] = [
   {
     key: 'roles',
-    title: '办件角色',
+    get title() {
+      return workflowText('flowContextPanel.CONTEXT_SECTIONS.title.workTeamRole');
+    },
     rowKey: 'roleCode',
     columns: [
-      { key: 'roleName', title: '名称' },
-      { key: 'roleCode', title: '代码' },
-      { key: 'formulaCode', title: '表达式' },
-      { key: 'roleOrder', title: '排序', className: 'flow-context__cell--number' },
+      {
+        key: 'roleName',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.name');
+        },
+      },
+      {
+        key: 'roleCode',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.code');
+        },
+      },
+      {
+        key: 'formulaCode',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.expression');
+        },
+      },
+      {
+        key: 'roleOrder',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.order');
+        },
+        className: 'flow-context__cell--number',
+      },
     ],
     fields: [
-      { key: 'roleCode', label: '代码', required: true, placeholder: '角色代码' },
-      { key: 'roleName', label: '名称', required: true, placeholder: '角色名称' },
-      { key: 'formulaCode', label: '约束范围', placeholder: '表达式' },
-      { key: 'roleOrder', label: '排序', type: 'number' },
+      {
+        key: 'roleCode',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.code');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.roleCode');
+        },
+      },
+      {
+        key: 'roleName',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.name');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.roleName');
+        },
+      },
+      {
+        key: 'formulaCode',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.scope');
+        },
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.expression');
+        },
+      },
+      {
+        key: 'roleOrder',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.order');
+        },
+        type: 'number',
+      },
     ],
     createDefault: (nextIndex) => ({
       roleCode: '',
@@ -99,39 +189,113 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
   },
   {
     key: 'stages',
-    title: '流程阶段',
+    get title() {
+      return workflowText('flowContextPanel.CONTEXT_SECTIONS.title.workflowStages');
+    },
     rowKey: 'stageCode',
     columns: [
-      { key: 'stageName', title: '名称' },
-      { key: 'timeLimit', title: '期限设置' },
+      {
+        key: 'stageName',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.name');
+        },
+      },
+      {
+        key: 'timeLimit',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.timeLimit');
+        },
+      },
       {
         key: 'expireOpt',
-        title: '逾期处理',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.overdueAction');
+        },
         render: (value) => {
           const map: Record<string, string> = {
-            O: '不处理',
-            N: '仅通知',
-            C: '强制提交',
-            E: '终止流程',
-            A: '调用 API',
+            get O() {
+              return workflowText('flowContextPanel.map.O.noAction');
+            },
+            get N() {
+              return workflowText('flowContextPanel.map.N.notifyOnly');
+            },
+            get C() {
+              return workflowText('flowContextPanel.map.C.forceSubmission');
+            },
+            get E() {
+              return workflowText('flowContextPanel.map.E.terminateWorkflow');
+            },
+            get A() {
+              return workflowText('flowContextPanel.map.A.callApi');
+            },
           };
           return map[String(value ?? '')] ?? '';
         },
       },
     ],
     fields: [
-      { key: 'stageCode', label: '代码', required: true, placeholder: '阶段代码' },
-      { key: 'stageName', label: '名称', required: true, placeholder: '阶段名称' },
-      { key: 'stageOrder', label: '顺序', type: 'number' },
-      { key: 'timeLimit', label: '期限设置', placeholder: '如 3D4H30M' },
+      {
+        key: 'stageCode',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.code');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.stageCode');
+        },
+      },
+      {
+        key: 'stageName',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.name');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.stageName');
+        },
+      },
+      {
+        key: 'stageOrder',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.order2');
+        },
+        type: 'number',
+      },
+      {
+        key: 'timeLimit',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.timeLimit');
+        },
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.eG3d4h30m');
+        },
+      },
       {
         key: 'expireOpt',
-        label: '逾期处理',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.overdueAction');
+        },
         type: 'select',
         options: EXPIRE_OPTIONS,
       },
-      { key: 'warningParam', label: '提前预警时间', placeholder: '如 3D4H30M', required: true },
-      { key: 'expireCallApi', label: '接口 API', source: 'api', required: true },
+      {
+        key: 'warningParam',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.advanceWarningTime');
+        },
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.eG3d4h30m');
+        },
+        required: true,
+      },
+      {
+        key: 'expireCallApi',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.api');
+        },
+        source: 'api',
+        required: true,
+      },
     ],
     createDefault: (nextIndex) => ({
       stageCode: '',
@@ -145,22 +309,72 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
   },
   {
     key: 'variables',
-    title: '流程变量',
+    get title() {
+      return workflowText('flowContextPanel.CONTEXT_SECTIONS.title.workflowVariables');
+    },
     rowKey: 'varName',
     columns: [
-      { key: 'varName', title: '名称' },
+      {
+        key: 'varName',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.name');
+        },
+      },
       {
         key: 'varType',
-        title: '类型',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.type');
+        },
         render: (value) => OPTION_LABELS[String(value ?? '')] ?? '',
       },
-      { key: 'varDesc', title: '说明' },
+      {
+        key: 'varDesc',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.description');
+        },
+      },
     ],
     fields: [
-      { key: 'varName', label: '名称', required: true, placeholder: '变量代码' },
-      { key: 'varType', label: '类型', type: 'select', required: true, options: VAR_TYPE_OPTIONS },
-      { key: 'varDesc', label: '说明', required: true, placeholder: '变量说明' },
-      { key: 'defaultValue', label: '默认值', placeholder: '默认值' },
+      {
+        key: 'varName',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.name');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.variableCode');
+        },
+      },
+      {
+        key: 'varType',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.type');
+        },
+        type: 'select',
+        required: true,
+        options: VAR_TYPE_OPTIONS,
+      },
+      {
+        key: 'varDesc',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.description');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText(
+            'flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.variableDescription',
+          );
+        },
+      },
+      {
+        key: 'defaultValue',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.defaultValue');
+        },
+        get placeholder() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.defaultValue');
+        },
+      },
     ],
     createDefault: () => ({
       varName: '',
@@ -171,17 +385,63 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
   },
   {
     key: 'organizes',
-    title: '组织角色',
+    get title() {
+      return workflowText('flowContextPanel.CONTEXT_SECTIONS.title.organizationRoles');
+    },
     rowKey: 'roleCode',
     columns: [
-      { key: 'roleName', title: '名称' },
-      { key: 'roleCode', title: '代码' },
-      { key: 'roleOrder', title: '排序', className: 'flow-context__cell--number' },
+      {
+        key: 'roleName',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.name');
+        },
+      },
+      {
+        key: 'roleCode',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.code');
+        },
+      },
+      {
+        key: 'roleOrder',
+        get title() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.columns.title.order');
+        },
+        className: 'flow-context__cell--number',
+      },
     ],
     fields: [
-      { key: 'roleCode', label: '代码', required: true, placeholder: '组织角色代码' },
-      { key: 'roleName', label: '名称', required: true, placeholder: '组织角色名称' },
-      { key: 'roleOrder', label: '排序', type: 'number' },
+      {
+        key: 'roleCode',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.code');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText(
+            'flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.organizationRoleCode',
+          );
+        },
+      },
+      {
+        key: 'roleName',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.name');
+        },
+        required: true,
+        get placeholder() {
+          return workflowText(
+            'flowContextPanel.CONTEXT_SECTIONS.fields.placeholder.organizationRoleName',
+          );
+        },
+      },
+      {
+        key: 'roleOrder',
+        get label() {
+          return workflowText('flowContextPanel.CONTEXT_SECTIONS.fields.label.order');
+        },
+        type: 'number',
+      },
     ],
     createDefault: (nextIndex) => ({
       roleCode: '',
@@ -258,7 +518,9 @@ function buildTableColumns(
   });
 
   const operationColumn: ColumnsType<FlowContextRow>[number] = {
-    title: '操作',
+    get title() {
+      return workflowText('flowContextPanel.operationColumn.title.actions');
+    },
     key: '_operation',
     className: 'flow-context__operation-head',
     render: (_: unknown, row: FlowContextRow) => {
@@ -269,19 +531,22 @@ function buildTableColumns(
             <button
               type="button"
               className="flow-context__icon-button"
-              title="编辑"
+              title={workflowText('flowContextPanel.operationColumn.render.title.edit')}
               disabled={!canEdit}
               onClick={() => startEdit(section, row, rowIndex)}
             >
               <Edit3 size={13} />
             </button>
             <Popconfirm
-              title={`确定删除${section.title}「${getCellText(row[section.rowKey]) ||
-                getCellText(row[section.columns[0]?.key ?? '']) ||
-                section.title
-                }」吗？`}
-              okText="删除"
-              cancelText="取消"
+              title={workflowText('flowContextPanel.confirmDeleteContext', {
+                section: section.title,
+                name:
+                  getCellText(row[section.rowKey]) ||
+                  getCellText(row[section.columns[0]?.key ?? '']) ||
+                  section.title,
+              })}
+              okText={workflowText('delete')}
+              cancelText={workflowText('cancel')}
               okButtonProps={{ danger: true, size: 'small' }}
               cancelButtonProps={{ size: 'small' }}
               placement="left"
@@ -291,7 +556,7 @@ function buildTableColumns(
               <button
                 type="button"
                 className="flow-context__icon-button flow-context__icon-button--danger"
-                title="删除"
+                title={workflowText('delete')}
                 disabled={!canEdit}
               >
                 <Trash2 size={13} />
@@ -307,8 +572,10 @@ function buildTableColumns(
 }
 
 export function FlowContextPanel({ context }: { context: SidebarTabRenderContext }) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<Record<string, string | number | undefined>>();
+  useRefreshWorkflowFormErrors(form);
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const inspectorState = useFlowInspectorState();
@@ -402,7 +669,11 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         }
         commitContextRows(key, rows);
       } catch (error) {
-        message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
+        message.error(
+          workflowText('flowContextPanel.loadContextFailed', {
+            section: CONTEXT_SECTIONS.find((s) => s.key === key)?.title,
+          }),
+        );
       }
     },
     [moduleId, listVariables, listStages, listRoles, listOrganizes, commitContextRows],
@@ -427,7 +698,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         localDataRef.current = nextData;
         setLocalData(nextData);
       } catch (error) {
-        message.error('加载流程上下文失败');
+        message.error(
+          workflowText('flowContextPanel.loadAllContextData.failedToLoadWorkflowContext'),
+        );
       }
     },
     [moduleId, pluginContext],
@@ -477,7 +750,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const apiOptions = useMemo(() => {
     const options = queryBusinessOptions(pluginContext, 'api', undefined, undefined);
     return buildBusinessOptions(options, '', 'api');
-  }, [pluginContext]);
+  }, [pluginContext, locale]);
 
   const toggleSection = (key: FlowContextKey) => {
     setExpandedKeys((current) => {
@@ -529,11 +802,11 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           await deleteOrganize((rowToRemove as FlowOrganize).roleCode!);
           break;
       }
-      message.success('删除成功');
+      message.success(workflowText('flowContextPanel.removeRow.deletedSuccessfully'));
       const nextRows = currentRows.filter((_, rowIndex) => rowIndex !== index);
       commitContextRows(section.key, nextRows);
     } catch (error) {
-      message.error('删除失败');
+      message.error(workflowText('flowContextPanel.removeRow.deletionFailed'));
     }
   };
 
@@ -568,7 +841,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
             await updateOrganize(nextRow as FlowOrganize);
             break;
         }
-        message.success('更新成功');
+        message.success(workflowText('flowContextPanel.submitEditor.updatedSuccessfully'));
       } else {
         switch (editor.section.key) {
           case 'variables':
@@ -584,7 +857,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
             await createOrganize(nextRow as FlowOrganize);
             break;
         }
-        message.success('新增成功');
+        message.success(workflowText('flowContextPanel.submitEditor.createdSuccessfully'));
       }
       const currentRows = localDataRef.current[editor.section.key];
       const nextRows =
@@ -594,14 +867,20 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
       commitContextRows(editor.section.key, nextRows);
       setEditor(null);
     } catch (error) {
-      message.error(typeof editor.index === 'number' ? '更新失败' : '新增失败');
+      message.error(
+        typeof editor.index === 'number'
+          ? workflowText('flowContextPanel.submitEditor.updateFailed')
+          : workflowText('flowContextPanel.submitEditor.creationFailed'),
+      );
     }
   };
 
   if (!document) {
     return (
       <div className="flow-context">
-        <div className="flow-outline__empty">打开流程文件后显示上下文配置</div>
+        <div className="flow-outline__empty">
+          {workflowText('flowContextPanel.FlowContextPanel.openAWorkflowFileToViewItsContext')}
+        </div>
       </div>
     );
   }
@@ -629,8 +908,10 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                 <button
                   type="button"
                   className="flow-context__text-button flow-context__text-button--primary"
-                  title="新增"
-                  aria-label={`新增${section.title}`}
+                  title={workflowText('flowContextPanel.FlowContextPanel.title.new')}
+                  aria-label={workflowText('flowContextPanel.addContext', {
+                    section: section.title,
+                  })}
                   disabled={!canEdit}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -642,8 +923,10 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                 <button
                   type="button"
                   className="flow-context__text-button"
-                  title="刷新"
-                  aria-label={`刷新${section.title}`}
+                  title={workflowText('refresh')}
+                  aria-label={workflowText('flowContextPanel.refreshContext', {
+                    section: section.title,
+                  })}
                   disabled={loadingMap[section.key]}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -672,7 +955,11 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                     emptyText: (
                       <div className="flow-context__empty">
                         <Inbox size={34} />
-                        <span>暂无数据</span>
+                        <span>
+                          {workflowText(
+                            'flowContextPanel.FlowContextPanel.locale.emptyText.noData',
+                          )}
+                        </span>
                       </div>
                     ),
                   }}
@@ -686,7 +973,12 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
       {editor ? (
         <Modal
           mask={{ blur: true, closable: false }}
-          title={`${typeof editor.index === 'number' ? '编辑' : '新增'}${editor.section.title}`}
+          title={workflowText('flowContextPanel.editContextTitle', {
+            action: workflowText(
+              typeof editor.index === 'number' ? 'context.editAction' : 'context.newAction',
+            ),
+            section: editor.section.title,
+          })}
           open
           centered
           onOk={() => void submitEditor()}
@@ -711,14 +1003,18 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                 rules={
                   field.required
                     ? [
-                      {
-                        required: true,
-                        message:
-                          field.type === 'select' || field.source === 'api'
-                            ? `请选择${field.label}`
-                            : `请输入${field.label}`,
-                      },
-                    ]
+                        {
+                          required: true,
+                          message:
+                            field.type === 'select' || field.source === 'api'
+                              ? workflowText('flowContextPanel.selectContextField', {
+                                  label: field.label,
+                                })
+                              : workflowText('flowContextPanel.enterContextField', {
+                                  label: field.label,
+                                }),
+                        },
+                      ]
                     : []
                 }
               >
@@ -727,14 +1023,18 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                     allowClear={!field.required}
                     disabled={!canEdit}
                     options={field.options ?? []}
-                    placeholder={`请选择${field.label}`}
+                    placeholder={workflowText('flowContextPanel.selectContextField', {
+                      label: field.label,
+                    })}
                   />
                 ) : field.source === 'api' ? (
                   <Select
                     allowClear={!field.required}
                     disabled={!canEdit}
                     options={apiOptions}
-                    placeholder={`请选择${field.label}`}
+                    placeholder={workflowText('flowContextPanel.selectContextField', {
+                      label: field.label,
+                    })}
                     showSearch
                     optionFilterProp="label"
                     popupMatchSelectWidth={false}

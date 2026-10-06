@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from './frontend-i18n';
 /**
  * WelcomeScreen — shown on first launch when no project exists.
  * Uses semantic CSS variables for full Dark/Light/Cursor/WebStorm theme support.
@@ -92,6 +93,7 @@ function ActionCard({
   active?: boolean;
   onClick: () => void;
 }) {
+  usePreviewLocale();
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -452,6 +454,7 @@ export function WelcomeScreen({
   initialMode,
   onClose,
 }: WelcomeScreenProps) {
+  usePreviewLocale();
   const { t } = useTranslation('preview');
 
   const PROJECT_CATEGORIES: ProjectTypeCategory[] = [

@@ -1,3 +1,4 @@
+import { adminHostText } from './i18n';
 /**
  * Shared utilities for building real admin host adapters in the preview/locode-shell layer.
  *
@@ -186,7 +187,9 @@ export function missingTopUnitResult(
 ): AdminHostInvokeResult {
   return {
     ok: false,
-    reason: '需要 topUnit 后才能查询',
+    get reason() {
+      return adminHostText('topUnitRequired');
+    },
     data: { viewId, action, hostNamespace },
   };
 }

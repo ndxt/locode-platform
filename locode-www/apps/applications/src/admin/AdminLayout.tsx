@@ -1,3 +1,6 @@
+import { ApplicationsLanguageSelector } from '../locale';
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import {
   lazy,
   Suspense,
@@ -307,7 +310,7 @@ async function loadApplications(): Promise<AppInfo[]> {
     .filter(isRecord)
     .map((item) => ({
       applicationId: String(item.applicationId ?? item.id ?? ''),
-      appName: String(item.appName ?? item.name ?? '未命名应用'),
+      appName: String(item.appName ?? item.name ?? applicationsText('unnamedApplication')),
     }))
     .filter((item) => item.applicationId);
 }
@@ -356,11 +359,12 @@ function SiderBrand({
   collapsed: boolean;
   logoFileId?: string | undefined;
 }) {
+  useCurrentLocale();
   const logoSrc = resolveLogoPreviewUrl(logoFileId) || '/locode/logo.png';
   return (
     <div className="admin-sider-brand">
       <img
-        alt="logo"
+        alt={applicationsText('logo')}
         className="admin-sider-logo"
         src={logoSrc}
         onError={(event) => {
@@ -383,6 +387,7 @@ function ResizableAdminSider({
   width,
   children,
 }: ResizableAdminSiderProps) {
+  useCurrentLocale();
   return (
     <Sider
       className="admin-sider"
@@ -397,7 +402,7 @@ function ResizableAdminSider({
       <div className="admin-sider-scroll">{children}</div>
       {!collapsed ? (
         <div
-          aria-label="调整菜单宽度"
+          aria-label={applicationsText('resizeMenu')}
           aria-orientation="vertical"
           className="admin-sider-resize-handle"
           role="separator"
@@ -421,6 +426,7 @@ function renderMenuSkeleton() {
 }
 
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
+  const locale = useCurrentLocale();
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
@@ -487,7 +493,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
     };
   }, []);
 
-  const today = new Date().toLocaleDateString('zh-CN', {
+  const today = new Date().toLocaleDateString(locale, {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -495,7 +501,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   });
 
   return (
-    <ConfigProvider locale={zhCN} theme={themeConfig}>
+    <ConfigProvider theme={themeConfig}>
       <Layout className={layoutClassName} style={layoutStyle}>
         {!isTopNavigation ? (
           <ResizableAdminSider
@@ -504,7 +510,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
             onCollapse={setCollapsed}
             onResizeKeyDown={handleResizeKeyDown}
             onResizeStart={handleResizeStart}
-            title="乐扣低代码平台"
+            title={applicationsText('locodePlatform')}
             width={siderWidth}
           >
             {menuLoading ? (
@@ -534,7 +540,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
               ) : null
             }
             primaryColor={settings.primaryColor}
-            title={isTopNavigation ? '乐扣低代码平台' : undefined}
+            title={isTopNavigation ? applicationsText('locodePlatform') : undefined}
             user={user}
             onLogout={onLogout}
             onOpenAppearance={() => setAppearanceOpen(true)}
@@ -542,7 +548,8 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
           <Content className="admin-content">
             <div className="admin-welcome">
               <Typography.Title className="admin-welcome-title" level={2}>
-                欢迎回来，{user.displayName}
+                {applicationsText('welcomeBack')}
+                {user.displayName}
               </Typography.Title>
               <Typography.Text className="admin-welcome-sub" type="secondary">
                 {today}
@@ -570,6 +577,7 @@ export function AdminHeader({
   primaryColor = '#2563eb',
   actions,
 }: AdminHeaderProps) {
+  useCurrentLocale();
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
 
@@ -580,7 +588,7 @@ export function AdminHeader({
     try {
       await onLogout();
     } catch {
-      message.error('退出登录失败');
+      message.error(applicationsText('signOutFailed'));
     } finally {
       setLogoutLoading(false);
     }
@@ -590,7 +598,7 @@ export function AdminHeader({
     {
       key: 'change-password',
       icon: <KeyOutlined />,
-      label: '修改密码',
+      label: applicationsText('changePassword'),
       onClick: () => setChangePwdOpen(true),
     },
     ...(onOpenAppearance
@@ -598,7 +606,7 @@ export function AdminHeader({
           {
             key: 'appearance',
             icon: <SettingOutlined />,
-            label: '主题设置',
+            label: applicationsText('themeSettings'),
             onClick: onOpenAppearance,
           },
         ]
@@ -607,7 +615,7 @@ export function AdminHeader({
     {
       key: 'logout',
       icon: <LogoutOutlined />,
-      label: logoutLoading ? '退出中...' : '退出登录',
+      label: logoutLoading ? applicationsText('signingOut') : applicationsText('signOut'),
       danger: true,
       onClick: () => void handleLogout(),
     },
@@ -623,6 +631,7 @@ export function AdminHeader({
 
         <div className="admin-header-right">
           {actions}
+          <ApplicationsLanguageSelector />
           <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
             <div className="admin-user-trigger">
               <Avatar size={30} src={avatarUrl} style={{ background: primaryColor }}>
@@ -653,6 +662,7 @@ export function ApplicationRuntimeLayout({
   imPlacement = 'right-bottom',
   topUnit,
 }: ApplicationRuntimeLayoutProps) {
+  useCurrentLocale();
   const showIm = Boolean(imEnabled && applicationId && topUnit && user.userCode);
   const [imHeaderContainer, setImHeaderContainer] = useState<HTMLDivElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -740,7 +750,7 @@ export function ApplicationRuntimeLayout({
   );
 
   return (
-    <ConfigProvider locale={zhCN} theme={themeConfig}>
+    <ConfigProvider theme={themeConfig}>
       <Layout
         className={layoutClassName}
         style={
@@ -765,7 +775,7 @@ export function ApplicationRuntimeLayout({
             onCollapse={setCollapsed}
             onResizeKeyDown={handleResizeKeyDown}
             onResizeStart={handleResizeStart}
-            title={applicationName ?? '乐扣低代码平台'}
+            title={applicationName ?? applicationsText('locodePlatform')}
             width={siderWidth}
           >
             {menuLoading ? (
@@ -806,7 +816,9 @@ export function ApplicationRuntimeLayout({
               ) : null
             }
             primaryColor={settings.primaryColor}
-            title={isTopNavigation ? (applicationName ?? '乐扣低代码平台') : undefined}
+            title={
+              isTopNavigation ? (applicationName ?? applicationsText('locodePlatform')) : undefined
+            }
             user={user}
             onLogout={onLogout}
             onOpenAppearance={() => setAppearanceOpen(true)}

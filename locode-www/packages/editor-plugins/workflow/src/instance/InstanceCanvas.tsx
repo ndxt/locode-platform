@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import { getFlowVisualBounds } from '../flow-visual-bounds';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -96,6 +97,7 @@ function InstanceCanvasInner({
   onSelectElement,
   onNodeProgressOpen,
 }: InstanceCanvasProps) {
+  const locale = useCurrentLocale();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge> | null>(null);
   const nodesRef = useRef(nodes);
@@ -482,6 +484,7 @@ function InstanceCanvasInner({
 }
 
 export function InstanceCanvas(props: InstanceCanvasProps) {
+  const locale = useCurrentLocale();
   return (
     <ReactFlowProvider>
       <InstanceCanvasInner {...props} />

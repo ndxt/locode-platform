@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n';
 import type React from 'react';
 import { Monitor, Smartphone, Tablet } from 'lucide-react';
 
@@ -25,7 +26,31 @@ export const DEVICE_FRAME_PADDING: Record<string, [number, number, number, numbe
 };
 
 export const DEVICE_PRESETS: DevicePreset[] = [
-  { id: 'phone', label: 'Phone', width: 375, icon: Smartphone, frame: 'phone' },
-  { id: 'tablet', label: 'Tablet', width: 768, icon: Tablet, frame: 'tablet' },
-  { id: 'desktop', label: 'Desktop', width: 1200, icon: Monitor, frame: 'monitor' },
+  {
+    id: 'phone',
+    get label() {
+      return i18n.t('shellChrome.device.phone', { ns: 'editorUi' });
+    },
+    width: 375,
+    icon: Smartphone,
+    frame: 'phone',
+  },
+  {
+    id: 'tablet',
+    get label() {
+      return i18n.t('shellChrome.device.tablet', { ns: 'editorUi' });
+    },
+    width: 768,
+    icon: Tablet,
+    frame: 'tablet',
+  },
+  {
+    id: 'desktop',
+    get label() {
+      return i18n.t('shellChrome.device.desktop', { ns: 'editorUi' });
+    },
+    width: 1200,
+    icon: Monitor,
+    frame: 'monitor',
+  },
 ];

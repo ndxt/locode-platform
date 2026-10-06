@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import { Button, Popconfirm, Table, Tooltip, type TableColumnsType } from 'antd';
 import { Database, HardDrive, Link2Off, RefreshCw } from 'lucide-react';
 import { useMemo } from 'react';
@@ -9,14 +10,18 @@ function pickString(record: Record<string, unknown> | undefined, key: string): s
 }
 
 const SERVICE_TYPE_LABELS: Record<string, string> = {
-  D: '数据库',
+  get D() {
+    return adminText('database2');
+  },
   M: 'MongoDB',
   R: 'Redis',
   E: 'Elasticsearch',
   K: 'Kafka',
   B: 'RabbitMQ',
   H: 'HTTP',
-  A: '全部',
+  get A() {
+    return adminText('all');
+  },
 };
 
 export function normalizeApplicationResource(
@@ -77,19 +82,20 @@ export function ApplicationResourcesSection({
   saving,
   creating,
   ready = true,
-  title = '资源配置',
-  createLabel = '创建应用本地数据库',
+  title = adminText('resourceConfiguration'),
+  createLabel = adminText('createApplicationLocalDatabase'),
   onCreate,
   onRemove,
   onReference,
   onRefresh,
 }: ApplicationResourcesSectionProps) {
+  const locale = useAdminLocale();
   const busy = loading || saving || creating;
   const hasLocalDatabase = rows.some((row) => isApplicationLocalFileDatabase(row, applicationId));
   const serviceTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
     () => [
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'serviceName',
         key: 'serviceName',
         ellipsis: true,
@@ -103,46 +109,50 @@ export function ApplicationResourcesSection({
         render: (value: string) => value || '-',
       },
       {
-        title: '资源类型',
+        title: adminText('resourceType'),
         dataIndex: 'serviceType',
         key: 'serviceType',
         ellipsis: true,
         render: (value: string) => SERVICE_TYPE_LABELS[value] || value || '-',
       },
       {
-        title: '关联时间',
+        title: adminText('associatedAt'),
         dataIndex: 'allotTime',
         key: 'allotTime',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '分配人',
+        title: adminText('assignedBy'),
         dataIndex: 'allotUser',
         key: 'allotUser',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'actions',
-        width: 50,
+        width: 84,
         className: 'admin-table__actions-cell',
         render: (_, row) => {
           if (!onRemove || isApplicationLocalFileDatabase(row, applicationId)) return null;
           return (
             <span className="admin-table__actions">
-              <Tooltip title="解除关联">
+              <Tooltip title={adminText('removeAssociation')}>
                 <span
                   onClick={(event) => {
                     event.stopPropagation();
                   }}
                 >
                   <Popconfirm
-                    title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
-                    description="解除关联将同时删除该数据库的项目 ER 设计文档。"
-                    okText="解除"
-                    cancelText="取消"
+                    title={adminText('removeResourceAssociationConfirm', {
+                      name: row.serviceName || row.serviceId || row.resourceId || '-',
+                    })}
+                    description={adminText(
+                      'removingThisAssociationAlsoDeletesTheProjectErDesignDocumentForThisDatabase',
+                    )}
+                    okText={adminText('remove')}
+                    cancelText={adminText('cancel')}
                     onConfirm={(event) => {
                       event?.stopPropagation();
                       void onRemove(row);
@@ -151,7 +161,7 @@ export function ApplicationResourcesSection({
                     <Button
                       size="small"
                       danger
-                      aria-label="解除资源关联"
+                      aria-label={adminText('removeResourceAssociation')}
                       className="admin-icon-button admin-icon-button--danger"
                     >
                       <Link2Off size={14} />
@@ -164,7 +174,7 @@ export function ApplicationResourcesSection({
         },
       },
     ],
-    [applicationId, onRemove],
+    [locale, applicationId, onRemove],
   );
 
   return (
@@ -175,11 +185,13 @@ export function ApplicationResourcesSection({
           {ready && !hasLocalDatabase && (
             <Tooltip title={createLabel}>
               <Popconfirm
-                title={`确认${createLabel}？`}
-                description="将创建并关联本地文件数据库，同时添加表设计文档。"
+                title={adminText('confirmAction', { action: createLabel })}
+                description={adminText(
+                  'createAndAssociateALocalFileDatabaseAndAddATableDesignDocument',
+                )}
                 disabled={busy}
-                okText="确认创建"
-                cancelText="取消"
+                okText={adminText('confirmCreation')}
+                cancelText={adminText('cancel')}
                 onConfirm={onCreate}
               >
                 <Button
@@ -194,10 +206,10 @@ export function ApplicationResourcesSection({
             </Tooltip>
           )}
           {onReference && (
-            <Tooltip title="引入资源">
+            <Tooltip title={adminText('associateResource')}>
               <Button
                 size="small"
-                aria-label="引入资源"
+                aria-label={adminText('associateResource')}
                 className="admin-icon-button"
                 disabled={busy}
                 onClick={onReference}
@@ -206,10 +218,10 @@ export function ApplicationResourcesSection({
             </Tooltip>
           )}
           {onRefresh && (
-            <Tooltip title="刷新项目资源">
+            <Tooltip title={adminText('refreshProjectResources')}>
               <Button
                 size="small"
-                aria-label="刷新项目资源"
+                aria-label={adminText('refreshProjectResources')}
                 disabled={busy}
                 onClick={onRefresh}
                 icon={<RefreshCw size={14} />}
@@ -228,7 +240,11 @@ export function ApplicationResourcesSection({
         pagination={false}
         tableLayout="fixed"
         scroll={{ y: '100%' }}
-        locale={{ emptyText: loading ? '正在加载...' : '当前项目还没有关联资源。' }}
+        locale={{
+          emptyText: loading
+            ? adminText('loading')
+            : adminText('thisProjectHasNoAssociatedResources'),
+        }}
       />
     </div>
   );

@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -66,13 +68,21 @@ import '../styles/admin-view.css';
 // ---------- Constants ----------
 
 const CATALOG_TYPE_LABELS: Record<DictCatalogType, string> = {
-  list: '列表',
-  tree: '树形',
+  get list() {
+    return adminText('list');
+  },
+  get tree() {
+    return adminText('treeForm');
+  },
 };
 
 const STATUS_LABELS: Record<DictDetailStatus, string> = {
-  enabled: '启用',
-  disabled: '停用',
+  get enabled() {
+    return adminText('enabled');
+  },
+  get disabled() {
+    return adminText('disabled');
+  },
 };
 
 const EMPTY_FILTERS: DictFilters = {
@@ -98,12 +108,24 @@ const DEFAULT_FIELD_DESC_KEYS: FieldDescKey[] = [
 ];
 
 const FIELD_DESC_LABELS: Record<FieldDescKey, string> = {
-  dataCode: '数据代码',
-  dataValue: '数据值',
-  dataOrder: '数据排序',
-  parentCode: '父级代码',
-  extraCode: '附加代码',
-  dataDesc: '备注',
+  get dataCode() {
+    return adminText('dataCode');
+  },
+  get dataValue() {
+    return adminText('dataValue');
+  },
+  get dataOrder() {
+    return adminText('dataOrder');
+  },
+  get parentCode() {
+    return adminText('parentCode');
+  },
+  get extraCode() {
+    return adminText('extraCode');
+  },
+  get dataDesc() {
+    return adminText('notes');
+  },
 };
 
 const EMPTY_SYNC_FORM: SyncFormData = {
@@ -274,7 +296,7 @@ function createDraftCatalog(): DictCatalog {
   return {
     id: createCatalogId(),
     catalogCode: `DICT_${suffix}`,
-    catalogName: '新建字典',
+    catalogName: adminText('newDictionary'),
     catalogType: 'list',
     catalogStyle: 'D',
     catalogDesc: '新增的数据字典。',
@@ -498,6 +520,7 @@ export function AdminDictionaryView({
   onSelectionChange,
   runtimeContext,
 }: AdminDictionaryViewProps) {
+  const locale = useAdminLocale();
   const { message: messageApi } = App.useApp();
   const [catalogs, setCatalogs] = useState<DictCatalog[]>([]);
   const [details, setDetails] = useState<DictDetail[]>([]);
@@ -518,6 +541,7 @@ export function AdminDictionaryView({
   const [syncTableLoading, setSyncTableLoading] = useState(false);
   const [syncFieldLoading, setSyncFieldLoading] = useState(false);
   const [syncForm] = Form.useForm<SyncFormData>();
+  useLocaleFormErrors(syncForm);
   const [syncResId, setSyncResId] = useState('');
   const [syncTableId, setSyncTableId] = useState('');
   const [syncResourceOptions, setSyncResourceOptions] = useState<SyncOption[]>([]);
@@ -525,6 +549,7 @@ export function AdminDictionaryView({
   const [syncFieldOptions, setSyncFieldOptions] = useState<SyncOption[]>([]);
   const [fieldDescOpen, setFieldDescOpen] = useState(false);
   const [fieldDescForm] = Form.useForm<FieldDescDraft>();
+  useLocaleFormErrors(fieldDescForm);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   // Guard against duplicate catalog loads (e.g. from React Strict Mode double-mount).
   const catalogsLoadedRef = useRef(false);
@@ -541,7 +566,7 @@ export function AdminDictionaryView({
   messageApiRef.current = messageApi;
   const disabledCatalogIdSet = useMemo(
     () => new Set(disabledCatalogIds.filter(Boolean)),
-    [disabledCatalogIds],
+    [locale, disabledCatalogIds],
   );
 
   // Same stabilization for pluginContext and pageModule — the parent render
@@ -611,7 +636,7 @@ export function AdminDictionaryView({
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '数据字典列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadDataDictionaries'));
           setCatalogs([]);
           setTotal(0);
           setSelectedId('');
@@ -641,7 +666,9 @@ export function AdminDictionaryView({
         listLoadedKeyRef.current = requestKey;
         return nextCatalogs;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '数据字典列表读取失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToLoadDataDictionaries'),
+        );
         return [];
       } finally {
         if (listInFlightKeyRef.current === requestKey) {
@@ -665,7 +692,7 @@ export function AdminDictionaryView({
           record: catalog.raw ?? catalog,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '字典明细读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadDictionaryEntries'));
           setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== catalog.id));
           return;
         }
@@ -681,7 +708,9 @@ export function AdminDictionaryView({
           ...nextDetails,
         ]);
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '字典明细读取失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToLoadDictionaryEntries'),
+        );
       } finally {
         setDetailLoading(false);
       }
@@ -693,7 +722,7 @@ export function AdminDictionaryView({
 
   const selectedCatalog = useMemo(
     () => catalogs.find((catalog) => catalog.id === selectedId) ?? catalogs[0],
-    [catalogs, selectedId],
+    [locale, catalogs, selectedId],
   );
 
   const selectedCatalogView = useMemo(
@@ -701,13 +730,13 @@ export function AdminDictionaryView({
       catalogDraft && selectedCatalog && catalogDraft.id === selectedCatalog.id
         ? { ...selectedCatalog, ...catalogDraft }
         : selectedCatalog,
-    [catalogDraft, selectedCatalog],
+    [locale, catalogDraft, selectedCatalog],
   );
 
   const selectedDetails = useMemo(
     () =>
       selectedCatalog ? details.filter((detail) => detail.dictionaryId === selectedCatalog.id) : [],
-    [details, selectedCatalog],
+    [locale, details, selectedCatalog],
   );
 
   // ---------- Effects ----------
@@ -814,7 +843,7 @@ export function AdminDictionaryView({
     setCatalogs((previous) => [nextCatalog, ...previous]);
     setSelectedId(nextCatalog.id);
     setCatalogDraft({ ...nextCatalog });
-    notifySuccess('已新增字典，请保存后写入后台。');
+    notifySuccess(adminText('dictionaryAddedSaveItToWriteItToTheServer'));
   }, [notifySuccess, pagination.current, pagination.pageSize]);
 
   const cancelCatalogEdit = useCallback((catalog: DictCatalog) => {
@@ -850,7 +879,7 @@ export function AdminDictionaryView({
           record: payload,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '字典保存失败。');
+          notifyWarning(result.reason ?? adminText('failedToSaveTheDictionary'));
           return false;
         }
 
@@ -900,7 +929,9 @@ export function AdminDictionaryView({
         setCatalogDraft(null);
         return true;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '字典保存失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToSaveTheDictionary'),
+        );
         return false;
       } finally {
         setSaving(false);
@@ -914,11 +945,11 @@ export function AdminDictionaryView({
     const catalogName = catalogDraft.catalogName.trim();
     const catalogCode = catalogDraft.catalogCode.trim();
     if (!catalogName) {
-      notifyWarning('请输入字典名称。');
+      notifyWarning(adminText('enterADictionaryName'));
       return;
     }
     if (!catalogCode) {
-      notifyWarning('请输入字典编码。');
+      notifyWarning(adminText('enterADictionaryCode'));
       return;
     }
     if (
@@ -926,7 +957,7 @@ export function AdminDictionaryView({
         (catalog) => catalog.id !== selectedCatalog.id && catalog.catalogCode === catalogCode,
       )
     ) {
-      notifyWarning('字典编码已存在。');
+      notifyWarning(adminText('dictionaryCodeAlreadyExists'));
       return;
     }
 
@@ -944,7 +975,7 @@ export function AdminDictionaryView({
     const action: AdminHostAction = selectedCatalog.isNew ? 'create' : 'update';
     const saved = await persistCatalog(nextCatalog, selectedDetails, action);
     if (saved) {
-      notifySuccess('已保存「' + catalogName + '」。');
+      notifySuccess(adminText('saved3') + catalogName + '」。');
     }
   }, [
     catalogDraft,
@@ -977,7 +1008,7 @@ export function AdminDictionaryView({
           return rest;
         });
         setCatalogDraft(null);
-        notifySuccess('已移除「' + catalog.catalogName + '」。');
+        notifySuccess(adminText('removed') + catalog.catalogName + '」。');
         return;
       }
       setSaving(true);
@@ -987,7 +1018,7 @@ export function AdminDictionaryView({
           record: catalog.raw ?? catalog,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '字典删除失败。');
+          notifyWarning(result.reason ?? adminText('failedToDeleteTheDictionary'));
           return;
         }
         setCatalogs((previous) => previous.filter((item) => item.id !== catalog.id));
@@ -1003,9 +1034,11 @@ export function AdminDictionaryView({
         });
         setCatalogDraft(null);
         setTotal((previous) => Math.max(0, previous - 1));
-        notifySuccess('已删除「' + catalog.catalogName + '」。');
+        notifySuccess(adminText('deleted3') + catalog.catalogName + '」。');
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '字典删除失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToDeleteTheDictionary'),
+        );
       } finally {
         setSaving(false);
       }
@@ -1016,7 +1049,7 @@ export function AdminDictionaryView({
   const catalogTableColumns = useMemo<TableColumnsType<DictCatalog>>(
     () => [
       {
-        title: '字典编码',
+        title: adminText('dictionaryCode'),
         dataIndex: 'catalogCode',
         key: 'catalogCode',
         ellipsis: true,
@@ -1028,7 +1061,7 @@ export function AdminDictionaryView({
                 size="small"
                 value={catalogDraft.catalogCode}
                 readOnly={!catalog.isNew}
-                placeholder="请输入字典编码"
+                placeholder={adminText('enterDictionaryCode')}
                 onClick={(event) => event.stopPropagation()}
                 onChange={(event) =>
                   updateCatalogDraft({ catalogCode: getAdminInputEventValue(event) })
@@ -1042,7 +1075,7 @@ export function AdminDictionaryView({
                 {value || '-'}
               </span>
               {value ? (
-                <Tooltip title={getAdminCopyTooltip('字典编码')}>
+                <Tooltip title={getAdminCopyTooltip(adminText('dictionaryCode'))}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1059,7 +1092,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '字典名称',
+        title: adminText('dictionaryName'),
         dataIndex: 'catalogName',
         key: 'catalogName',
         ellipsis: true,
@@ -1070,7 +1103,7 @@ export function AdminDictionaryView({
               <Input
                 size="small"
                 value={catalogDraft.catalogName}
-                placeholder="请输入字典名称"
+                placeholder={adminText('enterDictionaryName')}
                 onClick={(event) => event.stopPropagation()}
                 onChange={(event) =>
                   updateCatalogDraft({ catalogName: getAdminInputEventValue(event) })
@@ -1082,7 +1115,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '类别形式',
+        title: adminText('dictionaryStructure'),
         dataIndex: 'catalogType',
         key: 'catalogType',
         ellipsis: true,
@@ -1107,7 +1140,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '字典描述',
+        title: adminText('dictionaryDescription2'),
         dataIndex: 'catalogDesc',
         key: 'catalogDesc',
         ellipsis: true,
@@ -1118,7 +1151,7 @@ export function AdminDictionaryView({
               <Input
                 size="small"
                 value={catalogDraft.catalogDesc}
-                placeholder="请输入字典描述"
+                placeholder={adminText('enterDictionaryDescription')}
                 onClick={(event) => event.stopPropagation()}
                 onChange={(event) =>
                   updateCatalogDraft({ catalogDesc: getAdminInputEventValue(event) })
@@ -1130,7 +1163,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '创建时间',
+        title: adminText('createdAt'),
         dataIndex: 'createTime',
         key: 'createTime',
         ellipsis: true,
@@ -1139,7 +1172,7 @@ export function AdminDictionaryView({
       ...(!isReadOnly
         ? [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 70,
               className: 'admin-table__actions-cell',
@@ -1151,7 +1184,7 @@ export function AdminDictionaryView({
                   <span className="admin-table__actions">
                     {isEditing ? (
                       <>
-                        <Tooltip title="保存字典">
+                        <Tooltip title={adminText('saveDictionary')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -1163,7 +1196,7 @@ export function AdminDictionaryView({
                             }}
                           />
                         </Tooltip>
-                        <Tooltip title="取消编辑">
+                        <Tooltip title={adminText('cancelEditing')}>
                           <Button
                             size="small"
                             className="admin-icon-button admin-icon-button--danger"
@@ -1180,7 +1213,7 @@ export function AdminDictionaryView({
                       </>
                     ) : (
                       <>
-                        <Tooltip title="编辑字典信息">
+                        <Tooltip title={adminText('editDictionaryInformation')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -1193,12 +1226,23 @@ export function AdminDictionaryView({
                           />
                         </Tooltip>
                         {!disableListDelete ? (
-                          <Tooltip title={canDelete ? '删除字典' : '系统内置字典不允许删除'}>
+                          <Tooltip
+                            title={
+                              canDelete
+                                ? adminText('deleteDictionary')
+                                : adminText('builtInSystemDictionariesCannotBeDeleted')
+                            }
+                          >
                             <span onClick={(event) => event.stopPropagation()}>
                               <Popconfirm
-                                title={`删除字典（${catalog.catalogName || catalog.catalogCode || '未命名字典'}）？`}
-                                okText="删除"
-                                cancelText="取消"
+                                title={adminText('deleteDictionaryConfirm', {
+                                  name:
+                                    catalog.catalogName ||
+                                    catalog.catalogCode ||
+                                    adminText('unnamedDictionary'),
+                                })}
+                                okText={adminText('delete')}
+                                cancelText={adminText('cancel')}
                                 disabled={rowDisabled || !canDelete}
                                 onConfirm={(event) => {
                                   event?.stopPropagation();
@@ -1225,6 +1269,7 @@ export function AdminDictionaryView({
         : []),
     ],
     [
+      locale,
       catalogDraft,
       cancelCatalogEdit,
       copyCatalogCode,
@@ -1245,7 +1290,7 @@ export function AdminDictionaryView({
       id: createDetailId(),
       dictionaryId: selectedCatalog.id,
       dataCode: 'ITEM_' + suffix,
-      dataValue: '新建明细',
+      dataValue: adminText('newEntry'),
       dataOrder: 0,
       parentCode: '',
       extraCode: '',
@@ -1254,7 +1299,7 @@ export function AdminDictionaryView({
     };
     setDetails((previous) => [nextDetail, ...previous]);
     setDetailDrafts((previous) => ({ ...previous, [nextDetail.id]: nextDetail }));
-    notifySuccess('已新增字典明细。');
+    notifySuccess(adminText('dictionaryEntryAdded'));
   }, [notifySuccess, selectedDetails, selectedCatalog]);
 
   const cancelDetailEdit = useCallback((detail: DictDetail) => {
@@ -1274,11 +1319,11 @@ export function AdminDictionaryView({
 
   const openImportPicker = useCallback(() => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
-      notifyWarning('请先保存字典信息后再导入。');
+      notifyWarning(adminText('saveDictionaryInformationBeforeImporting'));
       return;
     }
     if (catalogDraft) {
-      notifyWarning('请先保存字典信息。');
+      notifyWarning(adminText('saveDictionaryInformationFirst'));
       return;
     }
     resetAndOpenAdminFileInput(importInputRef.current);
@@ -1298,13 +1343,13 @@ export function AdminDictionaryView({
           file,
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '字典导入失败。');
+          notifyWarning(result.reason ?? adminText('dictionaryImportFailed'));
           return;
         }
         await loadDetails(selectedCatalog);
-        notifySuccess('已导入字典 Excel。');
+        notifySuccess(adminText('dictionaryExcelImported'));
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '字典导入失败。');
+        notifyError(error instanceof Error ? error.message : adminText('dictionaryImportFailed'));
       } finally {
         setSaving(false);
       }
@@ -1314,11 +1359,11 @@ export function AdminDictionaryView({
 
   const exportExcel = useCallback(async () => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
-      notifyWarning('请先保存字典信息后再导出。');
+      notifyWarning(adminText('saveDictionaryInformationBeforeExporting'));
       return;
     }
     if (catalogDraft) {
-      notifyWarning('请先保存字典信息。');
+      notifyWarning(adminText('saveDictionaryInformationFirst'));
       return;
     }
     setExporting(true);
@@ -1328,12 +1373,12 @@ export function AdminDictionaryView({
         record: selectedCatalog.raw ?? selectedCatalog,
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '字典导出失败。');
+        notifyWarning(result.reason ?? adminText('dictionaryExportFailed'));
         return;
       }
       const url = resolveDownloadUrl(result.data);
       if (!url) {
-        notifyWarning('字典导出未返回下载地址。');
+        notifyWarning(adminText('dictionaryExportDidNotReturnADownloadUrl'));
         return;
       }
       const anchor = document.createElement('a');
@@ -1345,9 +1390,9 @@ export function AdminDictionaryView({
       if (url.startsWith('blob:')) {
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
       }
-      notifySuccess('已导出字典 Excel。');
+      notifySuccess(adminText('dictionaryExcelExported'));
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '字典导出失败。');
+      notifyError(error instanceof Error ? error.message : adminText('dictionaryExportFailed'));
     } finally {
       setExporting(false);
     }
@@ -1360,13 +1405,13 @@ export function AdminDictionaryView({
         record: { serviceType: 'D' },
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '资源库列表读取失败。');
+        notifyWarning(result.reason ?? adminText('failedToLoadDatabaseList'));
         setSyncResourceOptions([]);
         return;
       }
       setSyncResourceOptions(normalizeSyncResourceOptions(result.data));
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '资源库列表读取失败。');
+      notifyError(error instanceof Error ? error.message : adminText('failedToLoadDatabaseList'));
     } finally {
       setSyncResourceLoading(false);
     }
@@ -1384,13 +1429,13 @@ export function AdminDictionaryView({
           record: { resId: resourceId, serviceId: resourceId, resourceId },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '表列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadTables'));
           setSyncTableOptions([]);
           return;
         }
         setSyncTableOptions(normalizeSyncTableOptions(result.data));
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '表列表读取失败。');
+        notifyError(error instanceof Error ? error.message : adminText('failedToLoadTables'));
       } finally {
         setSyncTableLoading(false);
       }
@@ -1410,13 +1455,13 @@ export function AdminDictionaryView({
           record: { tableId },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '字段列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadFieldList'));
           setSyncFieldOptions([]);
           return;
         }
         setSyncFieldOptions(normalizeSyncFieldOptions(result.data));
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '字段列表读取失败。');
+        notifyError(error instanceof Error ? error.message : adminText('failedToLoadFieldList'));
       } finally {
         setSyncFieldLoading(false);
       }
@@ -1426,11 +1471,11 @@ export function AdminDictionaryView({
 
   const openSyncModal = useCallback(() => {
     if (!selectedCatalog || Boolean(selectedCatalog.isNew)) {
-      notifyWarning('请先保存字典信息后再同步。');
+      notifyWarning(adminText('saveDictionaryInformationBeforeSynchronizing'));
       return;
     }
     if (catalogDraft) {
-      notifyWarning('请先保存字典信息。');
+      notifyWarning(adminText('saveDictionaryInformationFirst'));
       return;
     }
     syncForm.resetFields();
@@ -1486,7 +1531,7 @@ export function AdminDictionaryView({
         record: formValues,
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '同步数据读取失败。');
+        notifyWarning(result.reason ?? adminText('failedToLoadSynchronizationData'));
         return;
       }
       const nextDetails = buildSyncedDetails(
@@ -1495,7 +1540,7 @@ export function AdminDictionaryView({
         selectedCatalog,
       );
       if (nextDetails.length === 0) {
-        notifyWarning('没有可同步的字典明细。');
+        notifyWarning(adminText('noDictionaryEntriesToSynchronize'));
         return;
       }
       const saved = await persistCatalog(
@@ -1506,9 +1551,11 @@ export function AdminDictionaryView({
       if (!saved) return;
       setDetailDrafts({});
       setSyncOpen(false);
-      notifySuccess('已同步并保存字典明细。');
+      notifySuccess(adminText('dictionaryEntriesSynchronizedAndSaved'));
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '同步数据读取失败。');
+      notifyError(
+        error instanceof Error ? error.message : adminText('failedToLoadSynchronizationData'),
+      );
     } finally {
       setSyncLoading(false);
     }
@@ -1525,7 +1572,7 @@ export function AdminDictionaryView({
   const openFieldDescModal = useCallback(() => {
     if (!selectedCatalog) return;
     if (catalogDraft) {
-      notifyWarning('请先保存字典信息。');
+      notifyWarning(adminText('saveDictionaryInformationFirst'));
       return;
     }
     fieldDescForm.setFieldsValue(normalizeFieldDescDraft(selectedCatalog.raw?.fieldDesc));
@@ -1549,7 +1596,7 @@ export function AdminDictionaryView({
     );
     if (!saved) return;
     setFieldDescOpen(false);
-    notifySuccess('已保存字段说明。');
+    notifySuccess(adminText('fieldDescriptionsSaved'));
   }, [fieldDescForm, notifySuccess, persistCatalog, selectedCatalog, selectedDetails]);
 
   const getDetailDraft = useCallback(
@@ -1573,28 +1620,28 @@ export function AdminDictionaryView({
   const validateDetail = useCallback(
     (draft: DictDetail): boolean => {
       if (!draft.dataCode.trim()) {
-        notifyWarning('请输入明细编码。');
+        notifyWarning(adminText('enterAnEntryCode'));
         return false;
       }
       if (!draft.dataValue.trim()) {
-        notifyWarning('请输入明细名称。');
+        notifyWarning(adminText('enterAnEntryName'));
         return false;
       }
       const duplicated = selectedDetails.some(
         (detail) => detail.id !== draft.id && detail.dataCode === draft.dataCode.trim(),
       );
       if (duplicated) {
-        notifyWarning('明细编码已存在。');
+        notifyWarning(adminText('entryCodeAlreadyExists'));
         return false;
       }
       if (selectedCatalog?.catalogType === 'tree') {
         const parentCode = draft.parentCode.trim();
         if (parentCode === draft.dataCode.trim()) {
-          notifyWarning('父级代码不能等于自身编码。');
+          notifyWarning(adminText('parentCodeCannotBeTheSameAsTheEntryCode'));
           return false;
         }
         if (parentCode && !selectedDetails.some((detail) => detail.dataCode === parentCode)) {
-          notifyWarning('父级代码不存在。');
+          notifyWarning(adminText('parentCodeDoesNotExist'));
           return false;
         }
       }
@@ -1607,7 +1654,7 @@ export function AdminDictionaryView({
     async (detail: DictDetail) => {
       if (!selectedCatalog) return;
       if (catalogDraft) {
-        notifyWarning('请先保存字典信息。');
+        notifyWarning(adminText('saveDictionaryInformationFirst'));
         return;
       }
       const currentDraft = getDetailDraft(detail);
@@ -1631,7 +1678,7 @@ export function AdminDictionaryView({
         const { [detail.id]: _removed, ...rest } = previous;
         return rest;
       });
-      notifySuccess('已保存「' + draft.dataValue + '」。');
+      notifySuccess(adminText('saved3') + draft.dataValue + '」。');
     },
     [
       catalogDraft,
@@ -1649,7 +1696,7 @@ export function AdminDictionaryView({
     async (detail: DictDetail) => {
       if (!selectedCatalog) return;
       if (catalogDraft) {
-        notifyWarning('请先保存字典信息。');
+        notifyWarning(adminText('saveDictionaryInformationFirst'));
         return;
       }
       if (selectedCatalog.isNew) {
@@ -1658,11 +1705,11 @@ export function AdminDictionaryView({
           const { [detail.id]: _removed, ...rest } = previous;
           return rest;
         });
-        notifySuccess('已移除「' + detail.dataValue + '」。');
+        notifySuccess(adminText('removed') + detail.dataValue + '」。');
         return;
       }
       if (selectedDetails.some((item) => item.parentCode === detail.dataCode)) {
-        notifyWarning('请先删除下级明细。');
+        notifyWarning(adminText('deleteChildEntriesFirst'));
         return;
       }
       const nextDetails = selectedDetails
@@ -1678,12 +1725,15 @@ export function AdminDictionaryView({
         const { [detail.id]: _removed, ...rest } = previous;
         return rest;
       });
-      notifySuccess('已删除「' + detail.dataValue + '」。');
+      notifySuccess(adminText('deleted3') + detail.dataValue + '」。');
     },
     [catalogDraft, notifySuccess, notifyWarning, persistCatalog, selectedCatalog, selectedDetails],
   );
 
-  const activeEditingDetailId = useMemo(() => Object.keys(detailDrafts)[0] ?? null, [detailDrafts]);
+  const activeEditingDetailId = useMemo(
+    () => Object.keys(detailDrafts)[0] ?? null,
+    [locale, detailDrafts],
+  );
 
   const detailToolbarDisabled = useMemo(
     () =>
@@ -1694,6 +1744,7 @@ export function AdminDictionaryView({
       Boolean(selectedCatalog?.isNew) ||
       Boolean(activeEditingDetailId),
     [
+      locale,
       activeEditingDetailId,
       catalogDraft,
       detailLoading,
@@ -1705,7 +1756,7 @@ export function AdminDictionaryView({
 
   const detailDragDisabled = useMemo(
     () => detailToolbarDisabled || selectedDetails.length < 2,
-    [detailToolbarDisabled, selectedDetails.length],
+    [locale, detailToolbarDisabled, selectedDetails.length],
   );
 
   const reorderDetails = useCallback(
@@ -1725,13 +1776,13 @@ export function AdminDictionaryView({
           ...previous.filter((detail) => detail.dictionaryId !== selectedCatalog.id),
           ...nextDetails,
         ]);
-        notifySuccess('已更新明细顺序。');
+        notifySuccess(adminText('entryOrderUpdated'));
         return;
       }
 
       const saved = await persistCatalog(selectedCatalog, nextDetails, 'update');
       if (saved) {
-        notifySuccess('已更新明细顺序。');
+        notifySuccess(adminText('entryOrderUpdated'));
       }
     },
     [notifySuccess, persistCatalog, selectedCatalog],
@@ -1751,7 +1802,7 @@ export function AdminDictionaryView({
           ]
         : []),
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'dataValue',
         key: 'dataValue',
         ellipsis: true,
@@ -1778,7 +1829,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '编码',
+        title: adminText('code'),
         dataIndex: 'dataCode',
         key: 'dataCode',
         ellipsis: true,
@@ -1802,7 +1853,7 @@ export function AdminDictionaryView({
       ...(selectedCatalog?.catalogType === 'tree'
         ? [
             {
-              title: '父级代码',
+              title: adminText('parentCode'),
               dataIndex: 'parentCode',
               key: 'parentCode',
               ellipsis: true,
@@ -1826,7 +1877,7 @@ export function AdminDictionaryView({
           ]
         : []),
       {
-        title: '附加代码',
+        title: adminText('extraCode'),
         dataIndex: 'extraCode',
         key: 'extraCode',
         ellipsis: true,
@@ -1848,7 +1899,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '备注',
+        title: adminText('notes'),
         dataIndex: 'dataDesc',
         key: 'dataDesc',
         ellipsis: true,
@@ -1870,7 +1921,7 @@ export function AdminDictionaryView({
         },
       },
       {
-        title: '启用',
+        title: adminText('enabled'),
         dataIndex: 'dataStatus',
         key: 'dataStatus',
         align: 'center',
@@ -1901,7 +1952,7 @@ export function AdminDictionaryView({
       ...(!isReadOnly
         ? [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 70,
               className: 'admin-table__actions-cell',
@@ -1920,7 +1971,7 @@ export function AdminDictionaryView({
                   <span className="admin-table__actions">
                     {isEditing ? (
                       <>
-                        <Tooltip title="保存明细">
+                        <Tooltip title={adminText('saveEntry')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -1932,7 +1983,7 @@ export function AdminDictionaryView({
                             }}
                           />
                         </Tooltip>
-                        <Tooltip title="取消编辑明细">
+                        <Tooltip title={adminText('cancelEntryEditing')}>
                           <Button
                             size="small"
                             className="admin-icon-button admin-icon-button--danger"
@@ -1947,7 +1998,7 @@ export function AdminDictionaryView({
                       </>
                     ) : (
                       <>
-                        <Tooltip title="编辑明细">
+                        <Tooltip title={adminText('editEntry')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -1962,12 +2013,21 @@ export function AdminDictionaryView({
                             }}
                           />
                         </Tooltip>
-                        <Tooltip title={hasChildren ? '请先删除下级明细' : '删除明细'}>
+                        <Tooltip
+                          title={
+                            hasChildren
+                              ? adminText('deleteChildEntriesFirst2')
+                              : adminText('deleteEntry')
+                          }
+                        >
                           <span onClick={(event) => event.stopPropagation()}>
                             <Popconfirm
-                              title={`删除明细（${detail.dataValue || detail.dataCode || '未命名明细'}）？`}
-                              okText="删除"
-                              cancelText="取消"
+                              title={adminText('deleteDictionaryEntryConfirm', {
+                                name:
+                                  detail.dataValue || detail.dataCode || adminText('unnamedEntry'),
+                              })}
+                              okText={adminText('delete')}
+                              cancelText={adminText('cancel')}
                               disabled={rowDisabled || hasChildren}
                               onConfirm={(event) => {
                                 event?.stopPropagation();
@@ -1994,6 +2054,7 @@ export function AdminDictionaryView({
         : []),
     ],
     [
+      locale,
       activeEditingDetailId,
       catalogDraft,
       cancelDetailEdit,
@@ -2015,10 +2076,10 @@ export function AdminDictionaryView({
       <ResizableSplitPane defaultLeftWidth={800}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>数据字典列表</span>
+            <span>{adminText('dataDictionaries')}</span>
             {isReadOnly ? null : (
               <div className="admin-menu-tools">
-                <Tooltip title="新建字典">
+                <Tooltip title={adminText('newDictionary')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -2035,7 +2096,7 @@ export function AdminDictionaryView({
             <Input
               size="small"
               allowClear
-              placeholder="请输入字典编码"
+              placeholder={adminText('enterDictionaryCode')}
               value={draftFilters.catalogCode}
               onChange={(event) =>
                 setDraftFilters((previous) => ({
@@ -2047,7 +2108,7 @@ export function AdminDictionaryView({
             <Input
               size="small"
               allowClear
-              placeholder="请输入字典名称"
+              placeholder={adminText('enterDictionaryName')}
               value={draftFilters.catalogName}
               onChange={(event) =>
                 setDraftFilters((previous) => ({
@@ -2060,7 +2121,7 @@ export function AdminDictionaryView({
               size="small"
               allowClear
               popupMatchSelectWidth={false}
-              placeholder="请选择类别形式"
+              placeholder={adminText('selectDictionaryStructure')}
               value={draftFilters.catalogType || undefined}
               options={getCatalogTypeOptions()}
               onChange={(value) =>
@@ -2079,7 +2140,7 @@ export function AdminDictionaryView({
                 disabled={saving}
                 onClick={applyFilters}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button
                 size="small"
@@ -2087,7 +2148,7 @@ export function AdminDictionaryView({
                 disabled={listLoading || saving}
                 onClick={resetFilters}
               >
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -2116,7 +2177,9 @@ export function AdminDictionaryView({
                 tableLayout="fixed"
                 scroll={{ y: '100%' }}
                 locale={{
-                  emptyText: listLoading ? '正在加载...' : '没有匹配的数据字典。',
+                  emptyText: listLoading
+                    ? adminText('loading')
+                    : adminText('noMatchingDataDictionaries'),
                 }}
                 rowClassName={(record) =>
                   record.id === selectedId ? 'admin-table__row--selected' : ''
@@ -2150,7 +2213,7 @@ export function AdminDictionaryView({
             {selectedCatalogView ? (
               <div className="admin-detail-summary__headline">
                 <span className="admin-detail-summary__title">
-                  {selectedCatalogView.catalogName || '未命名字典'}
+                  {selectedCatalogView.catalogName || adminText('unnamedDictionary')}
                 </span>
                 {selectedCatalogView.catalogDesc ? (
                   <span className="admin-detail-summary__description">
@@ -2159,7 +2222,7 @@ export function AdminDictionaryView({
                 ) : null}
                 {selectedCatalog && !isReadOnly ? (
                   <div className="admin-detail-summary__tools">
-                    <Tooltip title="新增明细">
+                    <Tooltip title={adminText('addEntry')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -2169,7 +2232,7 @@ export function AdminDictionaryView({
                         onClick={createDetail}
                       />
                     </Tooltip>
-                    <Tooltip title="字段说明">
+                    <Tooltip title={adminText('fieldDescriptions')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -2178,7 +2241,7 @@ export function AdminDictionaryView({
                         onClick={openFieldDescModal}
                       />
                     </Tooltip>
-                    <Tooltip title="导入">
+                    <Tooltip title={adminText('import')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -2188,7 +2251,7 @@ export function AdminDictionaryView({
                         onClick={openImportPicker}
                       />
                     </Tooltip>
-                    <Tooltip title="导出">
+                    <Tooltip title={adminText('export')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -2198,7 +2261,7 @@ export function AdminDictionaryView({
                         onClick={exportExcel}
                       />
                     </Tooltip>
-                    <Tooltip title="同步">
+                    <Tooltip title={adminText('synchronize')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -2212,7 +2275,9 @@ export function AdminDictionaryView({
                 ) : null}
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">暂无选中字典</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('noDictionarySelected')}
+              </span>
             )}
           </div>
 
@@ -2223,19 +2288,21 @@ export function AdminDictionaryView({
                 dataSource={selectedDetails}
                 columns={detailColumns}
                 disabled={detailDragDisabled}
-                emptyText="暂无明细"
+                emptyText={adminText('noEntries')}
                 isTree={selectedCatalog.catalogType === 'tree'}
                 getKey={(detail) => detail.id}
                 getParentKey={(detail) => detail.parentCode}
                 getSortValue={(detail) => detail.dataOrder}
                 setParentKey={(detail, parentCode) => ({ ...detail, parentCode })}
                 setSortValue={(detail, dataOrder) => ({ ...detail, dataOrder })}
-                onInvalidDrop={() => notifyWarning('不能将父级明细移动到自身或下级明细中。')}
+                onInvalidDrop={() =>
+                  notifyWarning(adminText('aParentEntryCannotBeMovedIntoItselfOrItsDescendants'))
+                }
                 onReorder={(nextDetails) => void reorderDetails(nextDetails)}
               />
             </>
           ) : (
-            <div className="admin-empty">暂无数据字典。</div>
+            <div className="admin-empty">{adminText('noDataDictionaries')}</div>
           )}
         </div>
       </ResizableSplitPane>
@@ -2249,12 +2316,12 @@ export function AdminDictionaryView({
             onChange={importExcel}
           />
           <Modal
-            title={'同步数据字典'}
+            title={adminText('synchronizeDataDictionary')}
             open={syncOpen}
             centered
             mask={{ closable: false }}
             forceRender
-            okText={'同步并保存'}
+            okText={adminText('synchronizeAndSave')}
             confirmLoading={syncLoading || saving}
             onOk={submitSyncDetails}
             onCancel={() => setSyncOpen(false)}
@@ -2267,111 +2334,111 @@ export function AdminDictionaryView({
               onValuesChange={handleSyncValuesChange}
             >
               <Form.Item
-                label={'资源库'}
+                label={adminText('resource')}
                 name="resId"
-                rules={[{ required: true, message: '请选择资源库' }]}
+                rules={[{ required: true, message: adminText('selectAResource') }]}
               >
                 <Select
                   showSearch
                   allowClear
                   popupMatchSelectWidth={false}
                   optionFilterProp="label"
-                  placeholder={'请选择资源库'}
+                  placeholder={adminText('selectAResource')}
                   loading={syncResourceLoading}
                   disabled={syncLoading || saving}
                   options={syncResourceOptions}
                 />
               </Form.Item>
               <Form.Item
-                label={'表'}
+                label={adminText('table')}
                 name="tableId"
-                rules={[{ required: true, message: '请选择表' }]}
+                rules={[{ required: true, message: adminText('selectATable') }]}
               >
                 <Select
                   showSearch
                   allowClear
                   popupMatchSelectWidth={false}
                   optionFilterProp="label"
-                  placeholder={'请选择数据表'}
+                  placeholder={adminText('selectDataTables')}
                   loading={syncTableLoading}
                   disabled={!syncResId || syncLoading || saving}
                   options={syncTableOptions}
                 />
               </Form.Item>
               <Form.Item
-                label={'值字段'}
+                label={adminText('valueField')}
                 name="valueKey"
-                rules={[{ required: true, message: '请选择值字段' }]}
+                rules={[{ required: true, message: adminText('selectAValueField') }]}
               >
                 <Select
                   showSearch
                   allowClear
                   popupMatchSelectWidth={false}
                   optionFilterProp="label"
-                  placeholder={'请选择值字段'}
+                  placeholder={adminText('selectAValueField')}
                   loading={syncFieldLoading}
                   disabled={!syncTableId || syncLoading || saving}
                   options={syncFieldOptions}
                 />
               </Form.Item>
               <Form.Item
-                label={'标题字段'}
+                label={adminText('titleField')}
                 name="titleKey"
-                rules={[{ required: true, message: '请选择标题字段' }]}
+                rules={[{ required: true, message: adminText('selectATitleField') }]}
               >
                 <Select
                   showSearch
                   allowClear
                   popupMatchSelectWidth={false}
                   optionFilterProp="label"
-                  placeholder={'请选择标题字段'}
+                  placeholder={adminText('selectATitleField')}
                   loading={syncFieldLoading}
                   disabled={!syncTableId || syncLoading || saving}
                   options={syncFieldOptions}
                 />
               </Form.Item>
               <Form.Item
-                label={'排序字段'}
+                label={adminText('sortField')}
                 name="sort"
-                rules={[{ required: true, message: '请选择排序字段' }]}
+                rules={[{ required: true, message: adminText('selectASortField') }]}
               >
                 <Select
                   showSearch
                   allowClear
                   popupMatchSelectWidth={false}
                   optionFilterProp="label"
-                  placeholder={'请选择排序字段'}
+                  placeholder={adminText('selectASortField')}
                   loading={syncFieldLoading}
                   disabled={!syncTableId || syncLoading || saving}
                   options={syncFieldOptions}
                 />
               </Form.Item>
-              <Form.Item label={'顺序'} name="order">
+              <Form.Item label={adminText('sequence')} name="order">
                 <Radio.Group
                   disabled={syncLoading || saving}
                   options={[
-                    { label: '正序', value: 'asc' },
-                    { label: '倒序', value: 'desc' },
+                    { label: adminText('ascending'), value: 'asc' },
+                    { label: adminText('descending'), value: 'desc' },
                   ]}
                 />
               </Form.Item>
-              <Form.Item label={'过滤参数'} name="params">
+              <Form.Item label={adminText('filterParameters')} name="params">
                 <Input.TextArea
                   rows={3}
-                  placeholder={'输入形如：name=admin&type=tree'}
+                  placeholder={adminText('forExampleNameAdminTypeTree')}
                   disabled={syncLoading || saving}
                 />
               </Form.Item>
             </Form>
           </Modal>
           <Modal
-            title={'字段说明'}
+            title={adminText('fieldDescriptions')}
             open={fieldDescOpen}
             centered
             mask={{ closable: false }}
             forceRender
-            okText={'保存'}
-            cancelText={'取消'}
+            okText={adminText('save')}
+            cancelText={adminText('cancel')}
             width={560}
             confirmLoading={saving}
             onOk={saveFieldDesc}

@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -113,6 +115,7 @@ function formatFileSize(value: number | undefined): string {
 }
 
 export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [filtersDraft, setFiltersDraft] = useState<AdminApkFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApkFilters>(EMPTY_FILTERS);
@@ -127,6 +130,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
     uploading: false,
   });
   const [form] = Form.useForm<AdminApkFormValues>();
+  useLocaleFormErrors(form);
   const didInitialLoadRef = useRef(false);
 
   const invoke = useCallback(
@@ -144,7 +148,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           page: { pageNo: nextPagination.current, pageSize: nextPagination.pageSize },
         });
         if (!result.ok) {
-          message.warning(result.reason ?? 'Apk 列表读取失败。');
+          message.warning(result.reason ?? adminText('failedToLoadApks'));
           return;
         }
         const data = result.data as AdminPageListData | undefined;
@@ -155,7 +159,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
         setRows(nextRows);
         setTotal(data?.total ?? extractTotal(result.data, nextRows.length));
       } catch (error) {
-        message.error(error instanceof Error ? error.message : 'Apk 列表读取失败。');
+        message.error(error instanceof Error ? error.message : adminText('failedToLoadApks'));
       } finally {
         setLoading(false);
       }
@@ -172,7 +176,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
   const loadApplicationOptions = useCallback(async () => {
     const result = await invoke('listApplicationOptions');
     if (!result.ok) {
-      message.warning(result.reason ?? '应用列表读取失败。');
+      message.warning(result.reason ?? adminText('failedToLoadApplications'));
       return;
     }
     setAppOptions(
@@ -207,14 +211,14 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
     async (file: File) => {
       const applicationId = form.getFieldValue('applicationId');
       if (!applicationId) {
-        message.warning('请先选择所属应用。');
+        message.warning(adminText('selectTheApplicationFirst'));
         return;
       }
       setUploadState((previous) => ({ ...previous, uploading: true }));
       try {
         const result = await invoke('uploadApk', { file, applicationId });
         if (!result.ok) {
-          message.error(result.reason ?? '上传失败。');
+          message.error(result.reason ?? adminText('uploadFailed'));
           return;
         }
         const payload = unwrapPayload(result.data);
@@ -227,7 +231,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           uploading: false,
           fileList: [{ uid: fileId || file.name, name: fileName, status: 'done' } as UploadFile],
         });
-        message.success(result.reason ?? '上传成功。');
+        message.success(result.reason ?? adminText('uploaded'));
       } finally {
         setUploadState((previous) => ({ ...previous, uploading: false }));
       }
@@ -246,10 +250,10 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
       },
     });
     if (!result.ok) {
-      message.error(result.reason ?? '保存失败。');
+      message.error(result.reason ?? adminText('saveFailed'));
       return;
     }
-    message.success(result.reason ?? '保存成功。');
+    message.success(result.reason ?? adminText('saved2'));
     setModalOpen(false);
     void loadRows(filters, pagination);
   }, [filters, form, invoke, loadRows, message, pagination]);
@@ -258,10 +262,10 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
     async (row: AdminApkRow) => {
       const result = await invoke('delete', { record: { id: row.apkId || row.id } });
       if (!result.ok) {
-        message.error(result.reason ?? '删除失败。');
+        message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      message.success(result.reason ?? '删除成功。');
+      message.success(result.reason ?? adminText('deleted2'));
       void loadRows(filters, pagination);
     },
     [filters, invoke, loadRows, message, pagination],
@@ -271,7 +275,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
     async (row: AdminApkRow) => {
       const result = await invoke('downloadApk', { fileId: row.apkFileId });
       if (!result.ok || typeof result.data !== 'string' || !result.data) {
-        message.warning(result.reason ?? '下载地址获取失败。');
+        message.warning(result.reason ?? adminText('failedToGetTheDownloadUrl'));
         return;
       }
       window.open(result.data, '_blank', 'noopener,noreferrer');
@@ -281,19 +285,23 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
 
   const columns = useMemo<TableColumnsType<AdminApkRow>>(
     () => [
-      { title: '应用名称', dataIndex: 'appName' },
-      { title: '版本号', dataIndex: 'apkVersion' },
-      { title: '设备类型', dataIndex: 'apkType' },
-      { title: '安装包大小', dataIndex: 'apkFileSize', render: (value) => formatFileSize(value) },
-      { title: '创建时间', dataIndex: 'createTime' },
+      { title: adminText('applicationName'), dataIndex: 'appName' },
+      { title: adminText('version'), dataIndex: 'apkVersion' },
+      { title: adminText('deviceType'), dataIndex: 'apkType' },
       {
-        title: '操作',
+        title: adminText('packageSize'),
+        dataIndex: 'apkFileSize',
+        render: (value) => formatFileSize(value),
+      },
+      { title: adminText('createdAt'), dataIndex: 'createTime' },
+      {
+        title: adminText('operations'),
         key: 'operation',
         width: 90,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <div className="admin-table__actions">
-            <Tooltip title="下载">
+            <Tooltip title={adminText('download')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -301,9 +309,9 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
                 onClick={() => void download(row)}
               />
             </Tooltip>
-            <Tooltip title="删除">
+            <Tooltip title={adminText('delete')}>
               <Popconfirm
-                title={`删除（${row.apkVersion}）？`}
+                title={adminText('deleteNamedItem', { name: row.apkVersion })}
                 placement="topRight"
                 onConfirm={() => void remove(row)}
               >
@@ -318,7 +326,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
         ),
       },
     ],
-    [download, remove],
+    [locale, download, remove],
   );
 
   return (
@@ -327,7 +335,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
         <div className="admin-section-title">
           <span>{pageModule.label}</span>
           <div className="admin-menu-tools">
-            <Tooltip title="新建版本">
+            <Tooltip title={adminText('newVersion')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -341,7 +349,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           <Input
             size="small"
             allowClear
-            placeholder="请输入应用名称"
+            placeholder={adminText('enterApplicationName')}
             value={filtersDraft.appName}
             onPressEnter={search}
             onChange={(event) =>
@@ -354,7 +362,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           <Input
             size="small"
             allowClear
-            placeholder="请输入版本号"
+            placeholder={adminText('enterVersionNumber')}
             value={filtersDraft.apkVersion}
             onPressEnter={search}
             onChange={(event) =>
@@ -366,7 +374,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           />
           <Select
             size="small"
-            placeholder="请选择设备类型"
+            placeholder={adminText('selectDeviceType')}
             allowClear
             value={filtersDraft.apkType || undefined}
             options={[
@@ -379,10 +387,10 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           />
           <div className="admin-params__actions">
             <Button size="small" type="primary" icon={<Search size={14} />} onClick={search}>
-              搜索
+              {adminText('search')}
             </Button>
             <Button size="small" icon={<RotateCcw size={14} />} onClick={reset}>
-              重置
+              {adminText('reset')}
             </Button>
           </div>
         </div>
@@ -406,7 +414,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
               tableLayout="fixed"
               scroll={{ y: '100%' }}
               locale={{
-                emptyText: loading ? '正在加载...' : '暂无数据。',
+                emptyText: loading ? adminText('loading') : adminText('emptyDataMessage'),
               }}
             />
           )}
@@ -414,7 +422,7 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
       </section>
 
       <Modal
-        title="新建版本"
+        title={adminText('newVersion')}
         open={modalOpen}
         centered
         mask={{ closable: false }}
@@ -425,27 +433,27 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
         <Form<AdminApkFormValues> form={form} className="admin-modal-form" labelCol={{ span: 4 }}>
           <Form.Item
             name="applicationId"
-            label="所属应用"
-            rules={[{ required: true, message: '请选择所属应用' }]}
+            label={adminText('application')}
+            rules={[{ required: true, message: adminText('selectAnApplication') }]}
           >
             <Select
               showSearch
               optionFilterProp="label"
               options={appOptions}
-              placeholder="请选择所属应用"
+              placeholder={adminText('selectAnApplication')}
             />
           </Form.Item>
           <Form.Item
             name="apkVersion"
-            label="版本号"
-            rules={[{ required: true, message: '请输入版本号' }]}
+            label={adminText('version')}
+            rules={[{ required: true, message: adminText('enterVersionNumber') }]}
           >
             <Input />
           </Form.Item>
           <Form.Item
             name="apkType"
-            label="类型"
-            rules={[{ required: true, message: '请选择类型' }]}
+            label={adminText('type')}
+            rules={[{ required: true, message: adminText('selectAType') }]}
           >
             <Radio.Group
               options={[
@@ -456,8 +464,8 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
           </Form.Item>
           <Form.Item
             name="apkFileId"
-            label="安装包"
-            rules={[{ required: true, message: '请上传安装包' }]}
+            label={adminText('installationPackage')}
+            rules={[{ required: true, message: adminText('uploadAnInstallationPackage') }]}
           >
             <div className="admin-modal-form__upload">
               <AdminUploadBlock
@@ -471,10 +479,10 @@ export function AdminApkView({ pageModule, pluginContext }: AdminApkViewProps) {
               />
             </div>
           </Form.Item>
-          <Form.Item name="publishDate" label="发行日期">
+          <Form.Item name="publishDate" label={adminText('releaseDate')}>
             <DatePicker format="YYYY-MM-DD" />
           </Form.Item>
-          <Form.Item name="publishDesc" label="描述">
+          <Form.Item name="publishDesc" label={adminText('description')}>
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>

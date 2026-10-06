@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { App, Image, Upload, type UploadFile, type UploadProps } from 'antd';
@@ -9,7 +11,7 @@ async function readFileAsDataUrl(file: Blob): Promise<string> {
   return await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error ?? new Error('文件读取失败'));
+    reader.onerror = () => reject(reader.error ?? createDisplayError(() => adminText('failedToReadTheFile')));
     reader.readAsDataURL(file);
   });
 }
@@ -19,7 +21,9 @@ const UPLOAD_VARIANT_CONFIG: Record<AdminUploadVariant, AdminUploadVariantConfig
     fileType: 'application/octet-stream',
     maxSizeMb: 120,
     showUploadList: { showPreviewIcon: false },
-    triggerLabel: '上传',
+    get triggerLabel() {
+      return adminText('upload');
+    },
     uploadKind: 'other',
     useCardStyle: true,
   },
@@ -28,7 +32,9 @@ const UPLOAD_VARIANT_CONFIG: Record<AdminUploadVariant, AdminUploadVariantConfig
     fileType: 'image/*',
     maxSizeMb: 120,
     showUploadList: { showPreviewIcon: true },
-    triggerLabel: '上传',
+    get triggerLabel() {
+      return adminText('upload');
+    },
     uploadKind: 'image',
     useCardStyle: true,
   },
@@ -37,7 +43,9 @@ const UPLOAD_VARIANT_CONFIG: Record<AdminUploadVariant, AdminUploadVariantConfig
     fileType: 'image/*',
     maxSizeMb: 2,
     showUploadList: false,
-    triggerLabel: '上传',
+    get triggerLabel() {
+      return adminText('upload');
+    },
     uploadKind: 'image',
     useCardStyle: false,
   },
@@ -55,6 +63,7 @@ export function AdminUploadBlock({
   children,
   maxSizeMb,
 }: AdminUploadBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [defaultFileHidden, setDefaultFileHidden] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -66,11 +75,8 @@ export function AdminUploadBlock({
   const defaultFileKey = defaultFile
     ? `${defaultFile.uid}:${defaultFile.name}:${defaultFile.url ?? ''}:${defaultFile.thumbUrl ?? ''}`
     : '';
-  const resolvedFileList = (fileList.length > 0
-    ? fileList
-    : defaultFile && !defaultFileHidden
-      ? [defaultFile]
-      : []
+  const resolvedFileList = (
+    fileList.length > 0 ? fileList : defaultFile && !defaultFileHidden ? [defaultFile] : []
   ).map((file) => ({
     ...file,
     ...(file.type ? {} : variantConfig.fileType ? { type: variantConfig.fileType } : {}),
@@ -85,11 +91,11 @@ export function AdminUploadBlock({
   const beforeUploadProps: Pick<UploadProps, 'beforeUpload'> = {
     beforeUpload: (file) => {
       if (variantConfig.uploadKind === 'image' && !file.type.startsWith('image/')) {
-        void message.warning('只能上传图片文件');
+        void message.warning(adminText('onlyImageFilesCanBeUploaded'));
         return Upload.LIST_IGNORE;
       }
       if (resolvedMaxSizeMb > 0 && file.size / 1024 / 1024 > resolvedMaxSizeMb) {
-        void message.warning(`文件大小不能超过${resolvedMaxSizeMb}MB`);
+        void message.warning(adminText('fileSizeLimit', { maxSizeMb: resolvedMaxSizeMb }));
         return Upload.LIST_IGNORE;
       }
       return true;
@@ -103,13 +109,15 @@ export function AdminUploadBlock({
         (typeof file.thumbUrl === 'string' && file.thumbUrl) ||
         (file.originFileObj instanceof Blob ? await readFileAsDataUrl(file.originFileObj) : '');
       if (!previewUrl) {
-        void message.warning('当前图片无法预览');
+        void message.warning(adminText('thisImageCannotBePreviewed'));
         return;
       }
       setPreviewSource(previewUrl);
       setPreviewOpen(true);
     } catch (error) {
-      void message.warning(error instanceof Error ? error.message : '当前图片无法预览');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('thisImageCannotBePreviewed'),
+      );
     }
   };
 
@@ -123,9 +131,7 @@ export function AdminUploadBlock({
         maxCount={1}
         fileList={resolvedFileList}
         showUploadList={variantConfig.showUploadList}
-        {...(variantConfig.uploadKind === 'image'
-          ? { isImageUrl: () => true }
-          : {})}
+        {...(variantConfig.uploadKind === 'image' ? { isImageUrl: () => true } : {})}
         {...(variantConfig.uploadKind === 'image' ? { onPreview: handlePreview } : {})}
         customRequest={({ file, onError, onSuccess }) => {
           void onUpload(file as File)
@@ -145,7 +151,9 @@ export function AdminUploadBlock({
         }}
       >
         {resolvedFileList.length === 0
-          ? (children ?? <div className="admin-modal-form__upload-trigger">{resolvedTriggerLabel}</div>)
+          ? (children ?? (
+              <div className="admin-modal-form__upload-trigger">{resolvedTriggerLabel}</div>
+            ))
           : null}
       </Upload>
       {previewSource ? (

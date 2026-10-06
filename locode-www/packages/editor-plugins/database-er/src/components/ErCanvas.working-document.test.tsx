@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n';
 import React from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -191,6 +192,22 @@ describe('ER working document bridge', () => {
         canRedo: false,
       }),
     );
+    const workingBeforeLocale = bridge.working.get();
+    const storedBeforeLocale = useDatabaseErStore.getState().documentsByFileId.file;
+    const canvasElement = view.container.querySelector('[data-testid="er-canvas"]');
+    bridge.execute.mockClear();
+    (bridge.context.document!.markDirty as ReturnType<typeof vi.fn>).mockClear();
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(view.container.querySelector('[data-testid="er-canvas"]')).toBe(canvasElement);
+    expect(bridge.working.get()).toEqual(workingBeforeLocale);
+    expect(useDatabaseErStore.getState().documentsByFileId.file).toBe(storedBeforeLocale);
+    expect(bridge.execute).not.toHaveBeenCalled();
+    expect(bridge.context.document!.markDirty).not.toHaveBeenCalled();
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
     act(() => bridge.undo());
     expect(bridge.working.get()).toEqual(original);
     act(() => bridge.redo());

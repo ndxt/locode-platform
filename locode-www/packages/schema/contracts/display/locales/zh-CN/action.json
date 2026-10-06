@@ -1,0 +1,249 @@
+{
+  "action/setState": {
+    "displayName": "设置状态",
+    "description": "修改页面状态变量的值",
+    "params/key/description": "状态变量名",
+    "params/value/description": "新的值（支持表达式）"
+  },
+  "action/callMethod": {
+    "displayName": "调用方法",
+    "description": "调用页面中定义的其他方法",
+    "params/name/description": "方法名",
+    "params/params/description": "传入参数"
+  },
+  "action/callModuleMethod": {
+    "displayName": "调用模块方法",
+    "description": "调用嵌套 Model 子页面中定义的方法",
+    "params/moduleNodeId/description": "Model 组件节点 id（与 data-shenbi-node-id 一致）",
+    "params/name/description": "子页面方法名",
+    "params/params/description": "传入参数"
+  },
+  "action/callProp": {
+    "displayName": "调用属性回调",
+    "description": "触发组件暴露的属性回调",
+    "params/name/description": "属性名",
+    "params/args/description": "回调参数列表"
+  },
+  "action/fetch": {
+    "displayName": "HTTP 请求",
+    "description": "发送 HTTP 请求获取或提交数据",
+    "params/datasource/description": "引用已定义的 DataSource",
+    "params/method/description": "HTTP 方法",
+    "params/method/enum/string:\"GET\"/label": "GET",
+    "params/method/enum/string:\"POST\"/label": "POST",
+    "params/method/enum/string:\"PUT\"/label": "PUT",
+    "params/method/enum/string:\"PATCH\"/label": "PATCH",
+    "params/method/enum/string:\"DELETE\"/label": "DELETE",
+    "params/url/description": "请求地址",
+    "params/headers/description": "请求头",
+    "params/params/description": "查询参数",
+    "params/data/description": "请求体",
+    "subChains/onSuccess/description": "请求成功后执行",
+    "subChains/onSuccess/contextInjections/response/description": "响应数据",
+    "subChains/onError/description": "请求失败后执行",
+    "subChains/onError/contextInjections/error/description": "错误对象",
+    "subChains/onFinally/description": "请求完成后执行（无论成败）",
+    "subChains/onFinally/contextInjections/response/description": "响应数据",
+    "subChains/onFinally/contextInjections/error/description": "错误对象"
+  },
+  "action/callGateway": {
+    "displayName": "调用 Gateway",
+    "description": "调用后端 Gateway 接口",
+    "params/method/description": "HTTP 方法",
+    "params/method/enum/string:\"GET\"/label": "GET",
+    "params/method/enum/string:\"POST\"/label": "POST",
+    "params/method/enum/string:\"PUT\"/label": "PUT",
+    "params/method/enum/string:\"DELETE\"/label": "DELETE",
+    "params/gatewayFileId/description": "Gateway 文件 ID",
+    "params/params/description": "请求参数",
+    "params/data/description": "POST/PUT JSON 请求体；GET/DELETE 不发送",
+    "subChains/onSuccess/description": "调用成功后执行",
+    "subChains/onSuccess/contextInjections/response/description": "响应数据",
+    "subChains/onError/description": "调用失败后执行",
+    "subChains/onError/contextInjections/error/description": "错误对象",
+    "subChains/onFinally/description": "调用完成后执行"
+  },
+  "action/downloadGateway": {
+    "displayName": "下载 Gateway 文件",
+    "description": "调用后端 Gateway 文件接口并下载返回的文件流",
+    "params/method/description": "HTTP 方法",
+    "params/method/enum/string:\"GET\"/label": "GET",
+    "params/method/enum/string:\"POST\"/label": "POST",
+    "params/method/enum/string:\"PUT\"/label": "PUT",
+    "params/method/enum/string:\"DELETE\"/label": "DELETE",
+    "params/gatewayFileId/description": "Gateway 文件 ID",
+    "params/params/description": "请求参数",
+    "params/data/description": "POST/PUT JSON 请求体；GET/DELETE 不发送",
+    "params/filename/description": "下载文件名",
+    "subChains/onSuccess/description": "下载成功后执行",
+    "subChains/onSuccess/contextInjections/response/description": "下载结果",
+    "subChains/onError/description": "下载失败后执行",
+    "subChains/onError/contextInjections/error/description": "错误对象",
+    "subChains/onFinally/description": "调用完成后执行"
+  },
+  "action/navigate": {
+    "displayName": "页面跳转",
+    "description": "页面路由跳转",
+    "params/to/description": "跳转目标",
+    "params/replace/description": "替换当前历史",
+    "params/back/description": "返回上一页",
+    "params/result/description": "返回结果，仅 back 时传给上一个移动端缓存页"
+  },
+  "action/setQuery": {
+    "displayName": "修改 URL 参数",
+    "description": "修改 URL 查询参数",
+    "params/query/description": "查询参数键值对"
+  },
+  "action/openUrl": {
+    "displayName": "打开外部链接",
+    "description": "在新窗口或当前窗口打开外部 URL",
+    "params/url/description": "URL 地址",
+    "params/newTab/description": "是否在新标签页打开"
+  },
+  "action/message": {
+    "displayName": "消息提示",
+    "description": "全局消息提示 (Message)",
+    "params/level/description": "消息等级",
+    "params/level/enum/string:\"info\"/label": "信息",
+    "params/level/enum/string:\"success\"/label": "成功",
+    "params/level/enum/string:\"warning\"/label": "警告",
+    "params/level/enum/string:\"error\"/label": "错误",
+    "params/level/enum/string:\"loading\"/label": "加载中",
+    "params/content/description": "消息内容"
+  },
+  "action/notification": {
+    "displayName": "通知提醒",
+    "description": "右侧通知提醒 (Notification)",
+    "params/level/description": "通知等级",
+    "params/level/enum/string:\"info\"/label": "信息",
+    "params/level/enum/string:\"success\"/label": "成功",
+    "params/level/enum/string:\"warning\"/label": "警告",
+    "params/level/enum/string:\"error\"/label": "错误",
+    "params/message/description": "通知标题",
+    "params/description/description": "通知详情"
+  },
+  "action/confirm": {
+    "displayName": "确认弹窗",
+    "description": "危险操作确认弹窗",
+    "params/confirmType/description": "弹窗类型",
+    "params/confirmType/enum/string:\"confirm\"/label": "确认",
+    "params/confirmType/enum/string:\"info\"/label": "信息",
+    "params/confirmType/enum/string:\"success\"/label": "成功",
+    "params/confirmType/enum/string:\"warning\"/label": "警告",
+    "params/confirmType/enum/string:\"error\"/label": "错误",
+    "params/title/description": "弹窗标题",
+    "params/content/description": "弹窗内容",
+    "subChains/onOk/description": "点击确认后执行",
+    "subChains/onCancel/description": "点击取消后执行"
+  },
+  "action/modal": {
+    "displayName": "弹窗控制",
+    "description": "打开或关闭弹窗 (Modal)",
+    "params/id/description": "弹窗 ID",
+    "params/open/description": "是否打开",
+    "params/payload/description": "传递给弹窗的数据"
+  },
+  "action/drawer": {
+    "displayName": "抽屉控制",
+    "description": "打开或关闭抽屉 (Drawer)",
+    "params/id/description": "抽屉 ID",
+    "params/open/description": "是否打开",
+    "params/payload/description": "传递给抽屉的数据"
+  },
+  "action/validate": {
+    "displayName": "表单验证",
+    "description": "触发表单字段校验",
+    "params/formRef/description": "表单引用名",
+    "subChains/onSuccess/description": "校验通过后执行",
+    "subChains/onSuccess/contextInjections/values/description": "表单值",
+    "subChains/onError/description": "校验失败后执行",
+    "subChains/onError/contextInjections/errorInfo/description": "错误详情"
+  },
+  "action/resetForm": {
+    "displayName": "重置表单",
+    "description": "重置表单内容",
+    "params/formRef/description": "表单引用名",
+    "params/fields/description": "仅重置指定字段（留空重置全部）"
+  },
+  "action/setFormField": {
+    "displayName": "设置表单字段",
+    "description": "设置表单指定字段的值",
+    "params/formRef/description": "表单引用名",
+    "params/field/description": "字段名",
+    "params/value/description": "新值"
+  },
+  "action/condition": {
+    "displayName": "条件分支",
+    "description": "条件分支控制 If/Else",
+    "params/if/description": "条件表达式",
+    "subChains/then/description": "条件为真时执行",
+    "subChains/else/description": "条件为假时执行"
+  },
+  "action/loop": {
+    "displayName": "循环",
+    "description": "循环执行子动作列表",
+    "params/data/description": "要循环的数据列表",
+    "params/itemKey/description": "当前元素变量名",
+    "params/indexKey/description": "当前索引变量名",
+    "subChains/body/description": "循环体",
+    "subChains/body/contextInjections/item/description": "当前元素",
+    "subChains/body/contextInjections/index/description": "当前索引"
+  },
+  "action/batch": {
+    "displayName": "批量执行",
+    "description": "顺序执行多个子动作",
+    "subChains/actions/description": "子动作列表"
+  },
+  "action/debounce": {
+    "displayName": "防抖",
+    "description": "防抖：延迟并合并高频触发",
+    "params/wait/description": "延迟毫秒数",
+    "subChains/body/description": "延迟后执行"
+  },
+  "action/throttle": {
+    "displayName": "节流",
+    "description": "节流：降低高频触发的频率",
+    "params/wait/description": "间隔毫秒数",
+    "subChains/body/description": "节流执行体"
+  },
+  "action/delay": {
+    "displayName": "延时等待",
+    "description": "等待指定毫秒后继续执行",
+    "params/wait/description": "等待毫秒数"
+  },
+  "action/tryCatch": {
+    "displayName": "异常捕获",
+    "description": "包裹动作链，捕获异常走备用分支",
+    "subChains/body/description": "尝试执行的动作",
+    "subChains/catch/description": "异常时执行",
+    "subChains/catch/contextInjections/error/description": "错误对象",
+    "subChains/finally/description": "始终执行"
+  },
+  "action/throw": {
+    "displayName": "抛出错误",
+    "description": "抛出错误并中断当前动作链",
+    "params/message/description": "错误消息（支持表达式）"
+  },
+  "action/script": {
+    "displayName": "自定义脚本",
+    "description": "编写自定义 JS 脚本",
+    "params/code/description": "JavaScript 代码"
+  },
+  "action/copy": {
+    "displayName": "复制到剪贴板",
+    "description": "复制文本到剪贴板",
+    "params/text/description": "要复制的文本"
+  },
+  "action/download": {
+    "displayName": "下载文件",
+    "description": "下载文件或导出数据",
+    "params/url/description": "文件地址",
+    "params/filename/description": "保存文件名"
+  },
+  "action/emit": {
+    "displayName": "发射事件",
+    "description": "向父组件抛出自定义事件",
+    "params/event/description": "事件名",
+    "params/payload/description": "事件数据"
+  }
+}

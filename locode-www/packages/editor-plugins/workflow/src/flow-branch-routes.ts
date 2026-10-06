@@ -1,3 +1,5 @@
+import { workflowText } from './i18n';
+import { getFlowNodePresentation } from './node-presentation';
 import type {
   FlowCanvasEdge,
   FlowDocumentEdge,
@@ -49,7 +51,7 @@ function getBranchNodeLabel(node: FlowDocumentNode): string {
   if (nodeName) {
     return nodeName;
   }
-  return FLOW_NODE_DEFINITION_BY_TYPE[node.type].label;
+  return getFlowNodePresentation(FLOW_NODE_DEFINITION_BY_TYPE[node.type]).label;
 }
 
 function getTargetNodeLabel(
@@ -64,7 +66,7 @@ function getTargetNodeLabel(
   if (nodeName) {
     return nodeName;
   }
-  return FLOW_NODE_DEFINITION_BY_TYPE[targetNode.type].label;
+  return getFlowNodePresentation(FLOW_NODE_DEFINITION_BY_TYPE[targetNode.type]).label;
 }
 
 export function isFlowBranchElseCondition(value: unknown): boolean {
@@ -124,7 +126,7 @@ export function collectFlowBranchRouteIssues(
           branchNodeId: node.id,
           edgeId: edge.id,
           field: 'transCondition',
-          message: `分支节点“${branchLabel}”只能有一个 ELSE 默认出口`,
+          message: workflowText('flow-branch-routes.branchSingleElse', { name: branchLabel }),
         });
       }
     }
@@ -138,7 +140,10 @@ export function collectFlowBranchRouteIssues(
           branchNodeId: node.id,
           edgeId: edge.id,
           field: 'transCondition',
-          message: `分支节点“${branchLabel}”到“${getTargetNodeLabel(edge, nodeById)}”的出口条件不能为空`,
+          message: workflowText('flow-branch-routes.branchConditionRequired', {
+            name: branchLabel,
+            target: getTargetNodeLabel(edge, nodeById),
+          }),
         });
       }
     }

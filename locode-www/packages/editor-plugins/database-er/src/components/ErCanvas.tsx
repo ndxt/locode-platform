@@ -1,3 +1,12 @@
+import {
+  erText,
+  useErLocale,
+  erMessage,
+  useErMessageState,
+  ErDisplayError,
+  resolveErMessage,
+  type ErDisplayMessage,
+} from '../i18n';
 import { serializeDesignDocument } from '../design-document-save';
 import type { DatabaseEditSessions } from '../edit-sessions';
 import {
@@ -194,34 +203,55 @@ type StatusLegendItem = {
 const STATUS_LEGEND_ITEMS: StatusLegendItem[] = [
   {
     status: 'synced',
-    label: '已一致',
-    description: '草稿、元数据、真实库已对齐。',
+    get label() {
+      return erText('ui.aligned');
+    },
+    get description() {
+      return erText('ui.theDraftMetadataAndPhysicalDatabaseAreAligned');
+    },
   },
   {
     status: 'local_only',
-    label: '草稿新增',
-    description: '仅草稿存在，待发布到真实库。',
+    get label() {
+      return erText('ui.newDraft');
+    },
+    get description() {
+      return erText('ui.onlyTheDraftExistsPublishItToThePhysicalDatabase');
+    },
   },
   {
     status: 'different',
-    label: '有差异',
-    description: '表或字段结构存在差异。',
+    get label() {
+      return erText('ui.differences');
+    },
+    get description() {
+      return erText('ui.tableOrColumnStructuresDiffer');
+    },
   },
   {
     status: 'out_of_sync',
-    label: '未对齐',
-    description: '真实库或元数据单边存在，需要同步处理。',
+    get label() {
+      return erText('ui.notAligned');
+    },
+    get description() {
+      return erText('ui.onlyThePhysicalTableOrMetadataExistsSynchronizationIsNeeded');
+    },
   },
   {
     status: 'deleted_intent',
-    label: '删除/缺失',
-    description: '删除意图或真实库缺失。',
+    get label() {
+      return erText('ui.deletedMissing');
+    },
+    get description() {
+      return erText('ui.markedForDeletionOrMissingFromThePhysicalDatabase');
+    },
   },
 ];
 
 const STATUS_LEGEND_PREVIEW_ITEMS = STATUS_LEGEND_ITEMS.slice(0, 3);
 
 function StatusLegendControl() {
+  useErLocale();
   const [open, setOpen] = useState(false);
   const panelId = 'er-status-legend-panel';
 
@@ -247,10 +277,10 @@ function StatusLegendControl() {
       <button
         type="button"
         className="er-status-legend__trigger"
-        aria-label="状态颜色图例"
+        aria-label={erText('ui.statusColorLegend')}
         aria-expanded={open}
         aria-controls={panelId}
-        title="查看 ER 状态颜色说明"
+        title={erText('ui.viewERStatusColorDescriptions')}
         onClick={() => setOpen((current) => !current)}
       >
         <span className="er-status-legend__preview" aria-hidden="true">
@@ -261,16 +291,16 @@ function StatusLegendControl() {
             />
           ))}
         </span>
-        <span className="er-status-legend__trigger-text">图例</span>
+        <span className="er-status-legend__trigger-text">{erText('ui.legend')}</span>
       </button>
       {open ? (
         <div
           id={panelId}
           className="er-status-legend__panel"
           role="region"
-          aria-label="ER 状态颜色图例"
+          aria-label={erText('ui.erStatusColorLegend')}
         >
-          <div className="er-status-legend__heading">状态颜色</div>
+          <div className="er-status-legend__heading">{erText('ui.statusColors')}</div>
           <ul className="er-status-legend__list">
             {STATUS_LEGEND_ITEMS.map((item) => (
               <li
@@ -485,21 +515,22 @@ function validateNewDraftTableForm(
 ): string | undefined {
   const tableName = form.tableName.trim();
   if (!tableName) {
-    return '表名不能为空';
+    return erText('ui.tableNameIsRequired');
   }
   if (!NEW_DRAFT_TABLE_NAME_PATTERN.test(tableName)) {
-    return '表名只能由字母、数字、下划线组成，并以字母开头';
+    return erText('ui.tableNamesMustStartWithALetterAndContainOnlyLettersDigits');
   }
   if (existingTableNames.has(normalizeDatabaseIdentifier(tableName))) {
-    return `表「${tableName}」已存在`;
+    return erText('ui.tableAlreadyExists', { value1: tableName });
   }
   if (!form.tableLabelName.trim()) {
-    return '中文名不能为空';
+    return erText('ui.displayNameIsRequired');
   }
   return undefined;
 }
 
 export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProps) {
+  const locale = useErLocale();
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
   const fallbackName = context.file.name ?? '未命名数据库';
@@ -589,7 +620,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     table: MetadataTableSnapshot | null;
   } | null>(null);
   const [selectedTableDataLoading, setSelectedTableDataLoading] = useState(false);
-  const [selectedTableDataError, setSelectedTableDataError] = useState<string | undefined>();
+  const [selectedTableDataError, setSelectedTableDataError] = useErMessageState();
   const [selectedTableDataPage, setSelectedTableDataPage] = useState({ pageNo: 1, pageSize: 20 });
   const [selectedTableDataFilters, setSelectedTableDataFilters] = useState<Record<string, unknown>>(
     {},
@@ -622,7 +653,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [newTableResourceId, setNewTableResourceId] = useState('');
   const [newDraftTableModalOpen, setNewDraftTableModalOpen] = useState(false);
   const [newDraftTableForm, setNewDraftTableForm] = useState(createDefaultNewDraftTableForm);
-  const [newDraftTableSubmitError, setNewDraftTableSubmitError] = useState<string | undefined>();
+  const [newDraftTableSubmitError, setNewDraftTableSubmitError] = useErMessageState();
   const [isCreatingDraftTable, setIsCreatingDraftTable] = useState(false);
   const [missingDraftCreation, setMissingDraftCreation] = useState<{
     nodeId: string;
@@ -677,14 +708,28 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         : undefined,
     [context.environment.pluginContext],
   );
-  const beginCanvasBusy = useCallback((message: string) => {
+  const beginCanvasBusy = useCallback((message: ErDisplayMessage | string) => {
     const token = canvasBusyTokenRef.current + 1;
     canvasBusyTokenRef.current = token;
-    setCanvasBusyState({ token, message });
+    setCanvasBusyState({
+      token,
+      get message() {
+        return resolveErMessage(message) ?? '';
+      },
+    });
     return token;
   }, []);
-  const updateCanvasBusy = useCallback((token: number, message: string) => {
-    setCanvasBusyState((current) => (current?.token === token ? { ...current, message } : current));
+  const updateCanvasBusy = useCallback((token: number, message: ErDisplayMessage | string) => {
+    setCanvasBusyState((current) =>
+      current?.token === token
+        ? {
+            token: current.token,
+            get message() {
+              return resolveErMessage(message) ?? '';
+            },
+          }
+        : current,
+    );
   }, []);
   const endCanvasBusy = useCallback((token: number) => {
     setCanvasBusyState((current) => (current?.token === token ? null : current));
@@ -1111,9 +1156,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const selectedGroupName = useMemo(
     () =>
       selectedGroupId === ALL_DATABASE_GROUP_ID
-        ? '全部'
-        : (document.groups.find((group) => group.id === selectedGroupId)?.name ?? '未分组'),
-    [document.groups, selectedGroupId],
+        ? erText('ui.all')
+        : (document.groups.find((group) => group.id === selectedGroupId)?.name ??
+          erText('ui.ungrouped')),
+    [locale, document.groups, selectedGroupId],
   );
   const existingDraftTableNames = useMemo(() => {
     const tableNames = new Set<string>();
@@ -1138,7 +1184,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   ]);
   const newDraftTableValidationError = useMemo(
     () => validateNewDraftTableForm(newDraftTableForm, existingDraftTableNames),
-    [existingDraftTableNames, newDraftTableForm],
+    [locale, existingDraftTableNames, newDraftTableForm],
   );
   const hasNewDraftTableInput = Boolean(
     newDraftTableForm.tableName.trim() ||
@@ -1283,9 +1329,18 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         const isCurrentRequest = () =>
           rendererLifecycleRef.current === lifecycleAtRequest &&
           resourceLoadTokenRef.current === token;
-        const updateLoadState = (status: ErCanvasResourceLoadState['status'], message?: string) => {
-          if (isCurrentRequest())
-            setResourceLoadState({ fileId, token, status, ...(message ? { message } : {}) });
+        const updateLoadState = (
+          status: ErCanvasResourceLoadState['status'],
+          message?: ErDisplayMessage | string,
+        ) => {
+          if (!isCurrentRequest()) return;
+          const next: ErCanvasResourceLoadState = { fileId, token, status };
+          if (message)
+            Object.defineProperty(next, 'message', {
+              enumerable: true,
+              get: () => resolveErMessage(message),
+            });
+          setResourceLoadState(next);
         };
         updateLoadState('loading');
         try {
@@ -1307,7 +1362,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               latestDocumentRef.current.docId ||
               latestDocumentRef.current.locodeResource?.serviceId
             ) {
-              updateLoadState('error', '共享表结构读取未返回结果，请重试');
+              updateLoadState(
+                'error',
+                erMessage('ui.noSharedTableDefinitionWasReturnedPleaseRetry'),
+              );
               return { kind: 'scan-failed' };
             }
             updateLoadState('ready');
@@ -1370,7 +1428,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 updateLoadState('ready');
                 return { kind: 'scan-failed' };
               }
-              if (!schemaBundle) throw new Error('共享表结构读取未返回结果，请重试');
+              if (!schemaBundle)
+                throw new ErDisplayError(
+                  erMessage('ui.noSharedTableDefinitionWasReturnedPleaseRetry'),
+                );
             }
           }
           if (preserveDocumentAtCommit) setDocument(result.fileId, comparisonDocument);
@@ -1411,7 +1472,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           if (result.scanError) {
             updateLoadState('error', result.scanError);
             feedbackAccess?.notifications?.warning?.(
-              `物理表读取失败，可稍后重试：${result.scanError}`,
+              erText('ui.failedToLoadPhysicalTablesRetryLater', { value1: result.scanError }),
             );
             return { kind: 'scan-failed' };
           }
@@ -1427,12 +1488,14 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           }
           updateLoadState(
             'error',
-            error instanceof Error && error.message ? error.message : '数据库资源读取失败',
+            error instanceof Error && error.message
+              ? error.message
+              : erMessage('ui.failedToLoadTheDatabaseResource'),
           );
           feedbackAccess?.notifications?.warning?.(
             error instanceof Error && error.message
-              ? `数据库资源读取失败：${error.message}`
-              : '数据库资源读取失败',
+              ? erText('ui.failedToLoadDatabaseResource', { value1: error.message })
+              : erText('ui.failedToLoadTheDatabaseResource'),
           );
           return { kind: 'scan-failed' };
         }
@@ -1489,7 +1552,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
     let cancelled = false;
     const refreshResourceState = async () => {
-      const busyToken = beginCanvasBusy('加载数据库结构...');
+      const busyToken = beginCanvasBusy(erMessage('ui.loadingDatabaseStructure'));
       try {
         const hydrated = await hydrateResourceDraft({ force: true });
         if (!cancelled && hydrated.kind === 'hydrated') {
@@ -1543,8 +1606,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         if (options?.notifyOnFailure ?? true) {
           feedbackAccess?.notifications?.warning?.(
             error instanceof Error && error.message
-              ? `数据库 Diff 失败：${error.message}`
-              : '数据库 Diff 失败',
+              ? erText('ui.databaseComparisonFailed', { value1: error.message })
+              : erText('ui.databaseComparisonFailed2'),
           );
         }
         return undefined;
@@ -1556,7 +1619,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
       if (scanResult.status !== 'success') {
         if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(`数据库 Diff 失败：${scanResult.message}`);
+          feedbackAccess?.notifications?.warning?.(
+            erText('ui.databaseComparisonFailed', { value1: scanResult.message }),
+          );
         }
         return undefined;
       }
@@ -1571,8 +1636,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         if (options?.notifyOnFailure ?? true) {
           feedbackAccess?.notifications?.warning?.(
             error instanceof Error && error.message
-              ? `数据库 Diff 结果读取失败：${error.message}`
-              : '数据库 Diff 结果读取失败',
+              ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
+              : erText('ui.failedToLoadDatabaseComparisonResults2'),
           );
         }
         return undefined;
@@ -1651,7 +1716,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
     const syncCompareResult = async () => {
       if (!isMockDatabaseDocument(currentDocument)) {
-        const busyToken = beginCanvasBusy('加载数据库结构...');
+        const busyToken = beginCanvasBusy(erMessage('ui.loadingDatabaseStructure'));
         try {
           const hydrated = await hydrateResourceDraft({ force: true });
           if (cancelled) {
@@ -1719,7 +1784,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       }
 
       const busyToken = beginCanvasBusy(
-        tableName ? `刷新表「${tableName}」差异...` : '刷新差异...',
+        tableName
+          ? erMessage('ui.refreshingDifferencesForTable', { value1: tableName })
+          : erMessage('ui.refreshingDifferences'),
       );
       try {
         setFocusedCompareTable(fileId, tableName);
@@ -1732,7 +1799,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           if (hydrated.kind !== 'not-resource') {
             updateCanvasBusy(
               busyToken,
-              tableName ? `扫描表「${tableName}」差异...` : '扫描数据库差异...',
+              tableName
+                ? erMessage('ui.scanningDifferencesForTable', { value1: tableName })
+                : erMessage('ui.scanningDatabaseDifferences'),
             );
             const nextResult = await enqueueResourceDiffScan({
               ...(tableName ? { tableName } : {}),
@@ -1794,9 +1863,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     const registration = registerWorkspaceProtection(scope, () => {
       const state = tableEditStateRef.current;
       const tableReason = state.saving
-        ? '表字段正在保存，已跳过'
+        ? erText('ui.skippedTableColumnsAreBeingSaved')
         : state.dirty
-          ? '表编辑器有未保存或保存中的修改，已跳过'
+          ? erText('ui.skippedTheTableEditorHasUnsavedChangesOrIsSaving')
           : undefined;
       const protectedFiles: Record<string, string> = {};
       if (latestFileDirtyRef.current) protectedFiles[fileId] = EDITOR_UNSAVED_TAB_REASON;
@@ -1837,7 +1906,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const publishRelation = useCallback(
     async (row: RelationPublishRow, identity: string): Promise<MetadataRelationSnapshot> => {
       if (!commandAccess || activeResourceRef.current !== identity || designLocked)
-        throw new Error('设计文档已切换或锁定，请重新打开发布关联信息');
+        throw new ErDisplayError(
+          erMessage('ui.theDesignDocumentChangedOrIsLockedReopenRelationPublishing'),
+        );
       if (row.disabledReason) throw new Error(row.disabledReason);
       const saved = (await commandAccess.execute('locode.database.saveMetadataRelation', {
         fileId,
@@ -1850,13 +1921,23 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         relationComment: row.edge.data?.relationComment,
       })) as { relation?: MetadataRelationSnapshot } | undefined;
       if (activeResourceRef.current !== identity)
-        throw Object.assign(new Error('关联已发布，设计文档已切换，请在原文档刷新核对'), {
-          committed: true,
-        });
+        throw Object.assign(
+          new ErDisplayError(
+            erMessage('ui.relationsWerePublishedButTheDesignDocumentChangedRefreshAndVerifyThe'),
+          ),
+          {
+            committed: true,
+          },
+        );
       if (!saved?.relation)
-        throw Object.assign(new Error('关联已提交，但未取得发布结果，请刷新核对'), {
-          committed: true,
-        });
+        throw Object.assign(
+          new ErDisplayError(
+            erMessage('ui.relationsWereSubmittedButNoPublishingResultWasReceivedRefreshAndVerify'),
+          ),
+          {
+            committed: true,
+          },
+        );
       return saved.relation;
     },
     [commandAccess, designLocked, fileId],
@@ -1907,15 +1988,24 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         });
       const assertReady = () => {
         if (activeResourceRef.current !== identity)
-          throw new Error('数据库资源已切换，请在当前资源重新操作。');
+          throw new ErDisplayError(
+            erMessage('ui.theDatabaseResourceChangedRetryInTheCurrentResource'),
+          );
         if (tableEditStateRef.current.saving)
-          throw new Error('表结构正在保存，请保存完成后再操作。');
+          throw new ErDisplayError(
+            erMessage('ui.theTableDefinitionIsBeingSavedWaitForSavingToFinish'),
+          );
         if (tableEditStateRef.current.dirty)
-          throw new Error('表结构有未保存修改，请先在下方保存草稿，再进行同步或发布。');
+          throw new ErDisplayError(
+            erMessage('ui.theTableDefinitionHasUnsavedChangesSaveTheDraftBelowBeforeSynchronizing'),
+          );
       };
       try {
         assertReady();
-        if (!hasFileId || !commandAccess) throw new Error('当前环境不支持数据库操作。');
+        if (!hasFileId || !commandAccess)
+          throw new ErDisplayError(
+            erMessage('ui.databaseOperationsAreUnavailableInThisEnvironment'),
+          );
         preparingTableOperationRef.current = true;
         setPreparingTableOperation(true);
         const read = async () => {
@@ -1937,7 +2027,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               !tableEditStateRef.current.saving,
           });
           assertReady();
-          if (!result) throw new Error('数据库状态读取失败，请稍后刷新重试。');
+          if (!result)
+            throw new ErDisplayError(
+              erMessage('ui.failedToLoadDatabaseStatusRefreshAndRetryLater'),
+            );
           return operationRows(result);
         };
         const initialRows = await read();
@@ -1991,7 +2084,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 label: table.label ?? '',
                 associate: true,
                 pendingDraft: false,
-                status: '数据库物理表',
+                status: erText('ui.physicalDatabaseTable'),
                 eligible: true,
                 reason: '',
               }));
@@ -1999,7 +2092,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             preview: async (row) => {
               assertReady();
               if (operation === 'publish' && !row.tableId)
-                throw new Error('没有可发布的表结构草稿。');
+                throw new ErDisplayError(erMessage('ui.thereAreNoTableDefinitionDraftsToPublish'));
               return normalizeTablePublishPreview(
                 await commandAccess.execute(
                   operation === 'revert'
@@ -2049,7 +2142,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                   assertReady();
                   const resource = resources.find((item) => item.serviceId === row.resourceId);
                   if (!resource || !written)
-                    throw new Error('反向工程已执行，设计关联结果读取失败，请刷新后核对');
+                    throw new ErDisplayError(
+                      erMessage(
+                        'ui.reverseEngineeringCompletedButDesignRelationResultsCouldNotBeLoadedRefresh',
+                      ),
+                    );
                   const next = addDesignMembers(
                     latestDocumentRef.current,
                     resource,
@@ -2137,7 +2234,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       setCompareResult(fileId, refreshedResult);
       setFocusedCompareTable(fileId, undefined);
       feedbackAccess?.notifications?.success?.(
-        tableName ? `已同步表「${tableName}」` : '已从已发布元数据同步 ER 结构',
+        tableName
+          ? erText('ui.tableSynchronized', { value1: tableName })
+          : erText('ui.erStructureSynchronizedFromPublishedMetadata'),
       );
     },
     [
@@ -2183,7 +2282,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         setCompareResult(fileId, refreshedResult);
         setFocusedCompareTable(fileId, undefined);
         feedbackAccess?.notifications?.success?.(
-          tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库',
+          tableName
+            ? erText('ui.tablePublished', { value1: tableName })
+            : erText('ui.erChangesPublishedToThePhysicalDatabase'),
         );
       } finally {
         setPublishingTableName(null);
@@ -2426,13 +2527,22 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     if (!hasFileId || !context.document) return;
     let active = true;
     const assertReplaceable = () => {
-      if (!active) throw new Error('数据库设计文件已切换，请重新打开版本管理');
+      if (!active)
+        throw new ErDisplayError(
+          erMessage('ui.theDatabaseDesignFileChangedReopenVersionManagement'),
+        );
       if (context.surface.readOnly || designLocked)
-        throw new Error('当前数据库设计文件只读，不能替换正文');
+        throw new ErDisplayError(
+          erMessage('ui.theDatabaseDesignFileIsReadOnlyItsContentCannotBeReplaced'),
+        );
       if (tableEditStateRef.current.dirty || tableEditStateRef.current.saving)
-        throw new Error('请先在表编辑器中保存或撤销字段及数据修改，再替换设计文件');
+        throw new ErDisplayError(
+          erMessage('ui.saveOrDiscardColumnAndRecordChangesInTheTableEditorBefore'),
+        );
       if (tableDesignPersistPromiseRef.current)
-        throw new Error('数据库设计文件正在保存，请完成后再替换正文');
+        throw new ErDisplayError(
+          erMessage('ui.theDatabaseDesignFileIsBeingSavedWaitBeforeReplacingItsContent'),
+        );
       const scope = getCurrentDesignDocument().protectionScope;
       if (scope) assertWorkspaceWritable(scope, fileId);
     };
@@ -2456,7 +2566,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         'edges' in content &&
         Array.isArray(content.edges);
       if (!isDesignContent && !isLocalHistory) {
-        throw new Error('数据库设计正文格式无效');
+        throw new ErDisplayError(erMessage('ui.invalidDatabaseDesignContentFormat'));
       }
       const current = getCurrentDesignDocument();
       const normalized = normalizeDatabaseDocument(content, fallbackName);
@@ -2474,7 +2584,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     };
     const unregisterWorking = context.document.registerWorkingDocumentHandlers?.({
       get: () => {
-        if (!active) throw new Error('数据库设计文件已切换，请重新打开版本管理');
+        if (!active)
+          throw new ErDisplayError(
+            erMessage('ui.theDatabaseDesignFileChangedReopenVersionManagement'),
+          );
         return workingDesignContent(getCurrentDesignDocument());
       },
       replace: (content) => applyWorkingContent(content, true),
@@ -2515,7 +2628,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     }
     return context.document.onSaveRequest(() => {
       if (tableEditStateRef.current.dirty || tableEditStateRef.current.saving)
-        throw new Error('请先在表编辑器中保存或撤销字段及数据修改，再保存设计文件');
+        throw new ErDisplayError(
+          erMessage('ui.saveOrDiscardColumnAndRecordChangesInTheTableEditorBefore2'),
+        );
       if (tableDesignPersistPromiseRef.current) {
         return tableDesignPersistPromiseRef.current;
       }
@@ -2568,8 +2683,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         .catch((error) => {
           feedbackAccess?.notifications?.warning?.(
             error instanceof Error && error.message
-              ? `布局保存失败：${error.message}`
-              : '布局保存失败',
+              ? erText('ui.failedToSaveLayout', { value1: error.message })
+              : erText('ui.failedToSaveTheLayout'),
           );
           throw error;
         })
@@ -3013,7 +3128,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       const source = document.nodes.find((node) => node.id === connection.source);
       const target = document.nodes.find((node) => node.id === connection.target);
       if (source?.data.resourceId !== target?.data.resourceId) {
-        feedbackAccess?.notifications?.warning?.('跨库连线只能作为显示信息，不能新增物理关系');
+        feedbackAccess?.notifications?.warning?.(
+          erText('ui.crossDatabaseConnectionsAreVisualReferencesAndCannotCreatePhysicalRelations'),
+        );
         return;
       }
       setPendingConnection(connection);
@@ -3300,17 +3417,19 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       return;
     }
     if (!hasFileId) {
-      setNewDraftTableSubmitError('当前文件未初始化，暂时无法创建表结构草稿。');
+      setNewDraftTableSubmitError(
+        erMessage('ui.theCurrentFileIsNotInitializedATableDefinitionDraftCannotBe'),
+      );
       return;
     }
     if (!commandAccess) {
-      setNewDraftTableSubmitError('当前工作区命令不可用，请稍后重试。');
+      setNewDraftTableSubmitError(erMessage('ui.workspaceCommandsAreUnavailablePleaseRetryLater'));
       return;
     }
 
     const resource = tableResourceOptions.find((item) => item.serviceId === newTableResourceId);
     if (!resource) {
-      setNewDraftTableSubmitError('请选择新表所属数据库');
+      setNewDraftTableSubmitError(erMessage('ui.selectADatabaseForTheNewTable'));
       return;
     }
     const identity = operationIdentity;
@@ -3341,7 +3460,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       creationCommitted = true;
       if (!isCurrentFile()) return;
       if (!schemaBundle) {
-        throw new Error('表结构草稿已创建，但差异结果刷新失败，请手动重新 Diff。');
+        throw new ErDisplayError(
+          erMessage('ui.theTableDraftWasCreatedButDifferencesCouldNotBeRefreshedRun'),
+        );
       }
 
       const baseDocument = latestDocumentRef.current;
@@ -3358,7 +3479,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           resourceIds: memberDocument.resources!.map((ref) => ref.resourceId),
         })) as DatabaseSchemaBundle | undefined;
         if (!isCurrentFile()) return;
-        if (!schemaBundle) throw new Error('草稿已创建，但读取设计数据库失败，请刷新后核对');
+        if (!schemaBundle)
+          throw new ErDisplayError(
+            erMessage('ui.theDraftWasCreatedButTheDesignDatabaseCouldNotBeLoaded'),
+          );
         memberDocument = addDesignMembers(
           latestDocumentRef.current,
           resource,
@@ -3404,7 +3528,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
       setNewDraftTableModalOpen(false);
       setNewDraftTableForm(createDefaultNewDraftTableForm());
-      feedbackAccess?.notifications?.success?.(`已创建表「${tableName}」结构草稿。`);
+      feedbackAccess?.notifications?.success?.(
+        erText('ui.definitionDraftCreatedForTable', { value1: tableName }),
+      );
     } catch (error) {
       if (!isCurrentFile()) return;
       if (
@@ -3414,14 +3540,18 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         setNewDraftTableModalOpen(false);
         setNewDraftTableForm(createDefaultNewDraftTableForm());
         feedbackAccess?.notifications?.warning?.(
-          error instanceof Error ? error.message : '草稿已创建，请刷新查看',
+          error instanceof Error ? error.message : erText('ui.theDraftWasCreatedRefreshToViewIt'),
         );
         return;
       }
       const message =
-        error instanceof Error && error.message ? error.message : '创建表结构草稿失败';
+        error instanceof Error && error.message
+          ? error.message
+          : erText('ui.failedToCreateTheTableDefinitionDraft');
       setNewDraftTableSubmitError(message);
-      feedbackAccess?.notifications?.error?.(`创建表结构草稿失败：${message}`);
+      feedbackAccess?.notifications?.error?.(
+        erText('ui.failedToCreateTableDefinitionDraft', { value1: message }),
+      );
     } finally {
       if (isCurrentFile()) setIsCreatingDraftTable(false);
     }
@@ -3567,17 +3697,19 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         return;
       }
       if (!hasFileId) {
-        throw new Error('当前文件未初始化，暂时无法保存表结构。');
+        throw new ErDisplayError(
+          erMessage('ui.theCurrentFileIsNotInitializedTheTableDefinitionCannotBeSaved'),
+        );
       }
       if (!commandAccess) {
-        throw new Error('当前工作区命令不可用，请稍后重试。');
+        throw new ErDisplayError(erMessage('ui.workspaceCommandsAreUnavailablePleaseRetryLater'));
       }
 
       const targetNode = document.nodes.find((node: PersistedTableNode) => node.id === nodeId);
       const tableName = targetNode?.data.tableName ?? '';
       const resourceId = targetNode?.data.resourceId;
       if (!tableName) {
-        throw new Error('缺少需要保存的表名。');
+        throw new ErDisplayError(erMessage('ui.theTableNameToSaveIsMissing'));
       }
 
       const compareTable = compareResult?.tables.find(
@@ -3586,7 +3718,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           normalizeDatabaseIdentifier(table.tableName) === normalizeDatabaseIdentifier(tableName),
       );
       if (!compareTable?.draftTableId) {
-        throw new Error(`表「${tableName}」没有表结构草稿，请先同步到元数据或创建草稿表。`);
+        throw new ErDisplayError(
+          erMessage('ui.tableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraftTable', {
+            value1: tableName,
+          }),
+        );
       }
 
       let schemaBundle = (await commandAccess.execute('locode.database.saveDraftTableColumns', {
@@ -3597,7 +3733,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         expectedFingerprint,
       })) as DatabaseSchemaBundle | undefined;
       if (!schemaBundle) {
-        throw new Error('表结构草稿已保存，但差异结果刷新失败，请手动重新 Diff。');
+        throw new ErDisplayError(
+          erMessage('ui.theTableDraftWasSavedButDifferencesCouldNotBeRefreshedRun'),
+        );
       }
 
       if (document.resources?.length)
@@ -3616,7 +3754,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       });
       setCompareResult(fileId, refreshedResult);
       setFocusedCompareTable(fileId, tableName);
-      feedbackAccess?.notifications?.success?.(`已保存表「${tableName}」结构草稿。`);
+      feedbackAccess?.notifications?.success?.(
+        erText('ui.definitionDraftSavedForTable', { value1: tableName }),
+      );
       return schemaBundle.draft.tables.find((table) => table.id === compareTable.draftTableId)
         ?.draftFingerprint;
     },
@@ -3786,7 +3926,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     () => [
       {
         id: 'auto-layout',
-        title: isTableSearchActive ? '整理当前搜索结果' : '自动布局',
+        title: isTableSearchActive
+          ? erText('ui.arrangeCurrentSearchResults')
+          : erText('ui.autoLayout'),
         icon: <LayoutDashboard size={14} />,
         disabled: isTableSearchActive
           ? tableSearchResultCount === 0
@@ -3795,25 +3937,26 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       },
       {
         id: 'fit',
-        title: 'Fit View (Shift+1)',
+        title: erText('ui.fitView'),
         icon: <Focus size={14} />,
         onClick: handleFitCurrentView,
       },
       {
         id: 'center',
-        title: 'Center Stage (Shift+2)',
+        title: erText('ui.centerStage'),
         icon: <LocateFixed size={14} />,
         onClick: handleCenterCurrentView,
       },
       {
         id: 'focus-selection',
-        title: 'Focus Selected Node (Shift+3)',
+        title: erText('ui.focusSelected'),
         icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
         disabled: selectedVisibleNodes.length === 0,
         onClick: handleFocusSelection,
       },
     ],
     [
+      locale,
       handleAutoLayout,
       handleCenterCurrentView,
       handleFitCurrentView,
@@ -3996,7 +4139,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         ...readTableBusinessProperties(node.data),
       })) as DatabaseSchemaBundle | undefined;
       if (!isCurrentFile()) return;
-      if (!bundle) throw new Error('草稿已创建，但读取结果失败，请刷新后核对，不要重复创建。');
+      if (!bundle)
+        throw new ErDisplayError(
+          erMessage('ui.theDraftWasCreatedButItsResultCouldNotBeLoadedRefresh'),
+        );
       const source = latestDocumentRef.current;
       if (source.resources && source.resources.length > 1) {
         bundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
@@ -4004,7 +4150,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           resourceIds: source.resources.map((resource) => resource.resourceId),
         })) as DatabaseSchemaBundle | undefined;
         if (!isCurrentFile()) return;
-        if (!bundle) throw new Error('草稿已创建，但读取结果失败，请刷新后核对，不要重复创建。');
+        if (!bundle)
+          throw new ErDisplayError(
+            erMessage('ui.theDraftWasCreatedButItsResultCouldNotBeLoadedRefresh'),
+          );
       }
       const createdDraft = bundle.draft.tables.find(
         (table) =>
@@ -4013,7 +4162,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             normalizeDatabaseIdentifier(node.data.tableName),
       );
       if (!createdDraft?.id || !createdDraft.draftFingerprint || createdDraft.publishStatus !== 'N')
-        throw new Error('草稿已创建，但读取结果未确认新建状态，请刷新后核对，不要重复创建。');
+        throw new ErDisplayError(
+          erMessage('ui.theDraftWasCreatedButItsNewStatusWasNotConfirmedRefresh'),
+        );
       const next = syncDocumentWithSchemaBundle(latestDocumentRef.current, bundle);
       replaceDocument(next, { markDirty: true });
       setCompareResult(
@@ -4025,13 +4176,18 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         }),
       );
       setMissingDraftCreation(null);
-      feedbackAccess?.notifications?.success?.('共享草稿已创建，可以修改表结构和属性。');
+      feedbackAccess?.notifications?.success?.(
+        erText('ui.aSharedDraftWasCreatedYouCanNowEditTheTableDefinition'),
+      );
     } catch (error) {
       if (!isCurrentFile()) return;
       setMissingDraftCreation({
         nodeId: node.id,
         busy: false,
-        error: error instanceof Error ? error.message : '创建共享草稿失败，请刷新后核对。',
+        error:
+          error instanceof Error
+            ? error.message
+            : erText('ui.failedToCreateTheSharedDraftRefreshAndVerify'),
       });
     }
   }, [
@@ -4050,8 +4206,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const handleSaveTableProperties = useCallback(
     async (values: TablePropertyValues, expectedFingerprint: string) => {
       if (!commandAccess || !selectedNode || !hasFileId)
-        throw new Error('当前环境不支持保存表属性');
-      if (!selectedCompareTable) throw new Error('共享草稿不存在，请先创建共享草稿。');
+        throw new ErDisplayError(
+          erMessage('ui.savingTablePropertiesIsUnavailableInThisEnvironment'),
+        );
+      if (!selectedCompareTable)
+        throw new ErDisplayError(erMessage('ui.thereIsNoSharedDraftCreateOneFirst'));
       const identity = operationIdentity;
       const sourceResourceId = selectedNode.data.resourceId ?? document.locodeResource?.serviceId;
       const targetResourceId = values.resourceId ?? sourceResourceId;
@@ -4065,8 +4224,13 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         expectedFingerprint,
       })) as DatabaseSchemaBundle | undefined;
       if (activeResourceRef.current !== identity)
-        throw new Error('表属性已保存，请在原设计文件重新读取');
-      if (!bundle) throw new Error('表属性已保存，但读取结果失败，请刷新后核对');
+        throw new ErDisplayError(
+          erMessage('ui.tablePropertiesWereSavedReloadThemInTheOriginalDesignFile'),
+        );
+      if (!bundle)
+        throw new ErDisplayError(
+          erMessage('ui.tablePropertiesWereSavedButTheirResultCouldNotBeLoadedRefresh'),
+        );
       const source = latestDocumentRef.current;
       const resource = tableResourceOptions.find((item) => item.serviceId === targetResourceId);
       const identityChanged =
@@ -4129,14 +4293,19 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const handleConfigureMetadataColumn = useCallback(
     async (column: ColumnDef, values: MetadataColumnBehaviorPersistenceFields) => {
       if (!hasFileId || !selectedNode || !selectedMetadataTableId) {
-        throw new Error('当前字段尚未纳入元数据，暂时无法保存配置。');
+        throw new ErDisplayError(
+          erMessage('ui.thisColumnIsNotYetRegisteredInMetadataItsConfigurationCannotBe'),
+        );
       }
-      if (!selectedCompareTable) throw new Error('共享草稿不存在，请先创建共享草稿。');
+      if (!selectedCompareTable)
+        throw new ErDisplayError(erMessage('ui.thereIsNoSharedDraftCreateOneFirst'));
       if (!commandAccess) {
-        throw new Error('当前工作区命令不可用，请稍后重试。');
+        throw new ErDisplayError(erMessage('ui.workspaceCommandsAreUnavailablePleaseRetryLater'));
       }
       if (!column.raw) {
-        throw new Error('缺少元数据字段的完整原始快照，为避免覆盖结构信息已停止保存。');
+        throw new ErDisplayError(
+          erMessage('ui.theCompleteOriginalMetadataColumnSnapshotIsMissingSavingWasStoppedTo'),
+        );
       }
 
       let schemaBundle = (await commandAccess.execute('locode.database.updateMetadataColumn', {
@@ -4149,7 +4318,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         values,
       })) as DatabaseSchemaBundle | undefined;
       if (!schemaBundle) {
-        throw new Error('字段配置已保存，但元数据详情刷新失败，请重新打开数据库资源。');
+        throw new ErDisplayError(
+          erMessage('ui.columnConfigurationWasSavedButMetadataDetailsCouldNotBeRefreshedReopen'),
+        );
       }
 
       if (document.resources?.length)
@@ -4168,7 +4339,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       });
       setCompareResult(fileId, refreshedResult);
       setFocusedCompareTable(fileId, selectedNode.data.tableName);
-      feedbackAccess?.notifications?.success?.(`已保存字段「${column.name}」元数据配置。`);
+      feedbackAccess?.notifications?.success?.(
+        erText('ui.metadataConfigurationSavedForColumn', { value1: column.name }),
+      );
     },
     [
       commandAccess,
@@ -4205,19 +4378,21 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       return undefined;
     }
     if (!isLocodeResourceFile) {
-      return selectedNode.data.compareKind === 'synced' ? '当前表没有待发布差异。' : undefined;
+      return selectedNode.data.compareKind === 'synced'
+        ? erText('ui.thisTableHasNoDifferencesToPublish')
+        : undefined;
     }
     if (!selectedCompareTable?.draftTableId) {
-      return '当前表没有表结构草稿，请先同步到元数据或创建草稿表。';
+      return erText('ui.thisTableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraft');
     }
     if (selectedNode.data.publishStatus !== 'N' && selectedNode.data.publishStatus !== 'W') {
-      return '当前表结构草稿没有待发布变更。';
+      return erText('ui.thisTableDraftHasNoChangesToPublish');
     }
     if (!canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus)) {
-      return '当前表结构状态不支持发布。';
+      return erText('ui.theCurrentTableDefinitionStatusDoesNotAllowPublishing');
     }
     return undefined;
-  }, [isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
+  }, [locale, isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
 
   useEffect(() => {
     setSelectedTableDataPage({ pageNo: 1, pageSize: 20 });
@@ -4247,7 +4422,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     ) {
       setSelectedTableData(null);
       setSelectedTableDataLoading(false);
-      setSelectedTableDataError('当前数据库数据服务不可用，请重新打开资源。');
+      setSelectedTableDataError(
+        erMessage('ui.theDatabaseDataServiceIsUnavailableReopenTheResource'),
+      );
       return () => {
         cancelled = true;
       };
@@ -4267,7 +4444,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               tableName: selectedNode.data.tableName,
             })) as MetadataTableSnapshot | null | undefined);
       if (cancelled) return null;
-      if (metadata === undefined) throw new Error('当前服务未提供元数据查询结果，请刷新后重试。');
+      if (metadata === undefined)
+        throw new ErDisplayError(
+          erMessage('ui.theServiceDidNotReturnMetadataQueryResultsRefreshAndRetry'),
+        );
       selectedDataMetadataCache.current = {
         key: selectedDataSourceKey,
         reload: selectedTableDataReloadKey,
@@ -4275,8 +4455,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       };
       setSelectedFreshMetadata({ key: selectedDataSourceKey, table: metadata });
       if (!metadata?.id?.trim()) {
-        throw new Error(
-          '已检查后台，当前表尚未登记有效元数据。可检查并同步元数据；这不代表表内没有数据。',
+        throw new ErDisplayError(
+          erMessage('ui.theBackendCheckFoundNoValidMetadataRegistrationForThisTableCheck'),
         );
       }
       return (await commandAccess.execute('locode.database.readTableData', {
@@ -4302,7 +4482,13 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           return;
         }
         setSelectedTableData(null);
-        setSelectedTableDataError(error instanceof Error ? error.message : '读取表数据失败');
+        setSelectedTableDataError(
+          error instanceof ErDisplayError
+            ? error.displayMessage
+            : error instanceof Error
+              ? error.message
+              : erMessage('ui.failedToLoadTableRecords'),
+        );
       })
       .finally(() => {
         if (cancelled) {
@@ -4357,7 +4543,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     const nodeId = selectedNode.id;
     const mutate = async (command: string, payload: Record<string, unknown>) => {
       if (activeResourceRef.current !== identity || selectedNodeIdRef.current !== nodeId) {
-        throw new Error('当前表已切换，请在当前表重新操作。');
+        throw new ErDisplayError(erMessage('ui.theCurrentTableChangedRetryInTheCurrentTable'));
       }
       return await commandAccess.execute(command, {
         resourceId,
@@ -4410,14 +4596,18 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       : (compareResult?.pullPreview.length ?? 0);
   const activeDiffCount =
     compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
-  const createTableTitle = isLocodeResourceFile ? '创建表结构草稿' : '新建表';
+  const createTableTitle = isLocodeResourceFile
+    ? erText('ui.createTableDefinitionDraft')
+    : erText('ui.newTable');
   const pullTitle = isLocodeResourceFile
-    ? '按分组或数据库，将真实结构更新到元数据，保留已有设计草稿'
-    : '同步真实库结构到画布';
-  const pushTitle = isLocodeResourceFile ? '选择表，批量发布表结构草稿' : '发布画布结构到真实库';
+    ? erText('ui.updateMetadataFromPhysicalStructuresByGroupOrDatabaseWhilePreservingExisting')
+    : erText('ui.synchronizePhysicalDatabaseStructureToCanvas');
+  const pushTitle = isLocodeResourceFile
+    ? erText('ui.selectTablesToPublishTheirDefinitionDraftsInABatch')
+    : erText('ui.publishCanvasStructureToPhysicalDatabase');
   const canvasBusyStatus = useMemo(
     () => buildCanvasBusyStatus(databaseDiffTask, canvasBusyState),
-    [canvasBusyState, databaseDiffTask],
+    [locale, canvasBusyState, databaseDiffTask],
   );
 
   return (
@@ -4438,10 +4628,14 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           actions={railActions}
         />
         <div className="er-canvas__topbar">
-          <div className="er-canvas__actions" role="toolbar" aria-label="表结构操作">
+          <div
+            className="er-canvas__actions"
+            role="toolbar"
+            aria-label={erText('ui.tableDefinitionOperations')}
+          >
             <TooltipButton
-              label="Diff"
-              tooltipLabel="Diff：比较设计、元数据和真实数据库结构"
+              label={erText('ui.diff')}
+              tooltipLabel={erText('ui.diffCompareTheDesignMetadataAndPhysicalDatabaseStructures')}
               className="canvas-chrome-button"
               disabled={preparingTableOperation || Boolean(tableOperation)}
               onClick={() => {
@@ -4451,8 +4645,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               <GitCompareArrows size={16} />
             </TooltipButton>
             <TooltipButton
-              label="新建表"
-              tooltipLabel={`新建表：${createTableTitle}`}
+              label={erText('ui.newTable')}
+              tooltipLabel={erText('ui.newTable2', { value1: createTableTitle })}
               className="canvas-chrome-button"
               disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
               onClick={handleCreateNewTable}
@@ -4460,8 +4654,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               <PlusSquare size={16} />
             </TooltipButton>
             <TooltipButton
-              label={`反向工程${isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : ''}`}
-              tooltipLabel={`反向工程：${pullTitle}`}
+              label={erText('ui.reverseEngineer', {
+                value1:
+                  isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : '',
+              })}
+              tooltipLabel={erText('ui.reverseEngineer2', { value1: pullTitle })}
               className="canvas-chrome-button"
               disabled={preparingTableOperation || Boolean(tableOperation)}
               onClick={() => {
@@ -4471,8 +4668,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               <Download size={16} />
             </TooltipButton>
             <TooltipButton
-              label="撤销变更"
-              tooltipLabel="撤销变更：选择表，将设计草稿恢复为已发布的元数据"
+              label={erText('ui.revertChanges')}
+              tooltipLabel={erText(
+                'ui.revertChangesSelectTablesAndRestoreTheirDesignDraftsFromPublishedMetadata',
+              )}
               className="canvas-chrome-button"
               disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
               onClick={() => void openTableOperation('revert')}
@@ -4480,8 +4679,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               <RotateCcw size={16} />
             </TooltipButton>
             <TooltipButton
-              label={`发布${pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}`}
-              tooltipLabel={`发布：${pushTitle}；同一窗口可切换发布关联信息`}
+              label={erText('ui.publish', {
+                value1: pushPreviewCount > 0 ? ` (${pushPreviewCount})` : '',
+              })}
+              tooltipLabel={erText('ui.publishSwitchToRelationPublishingInTheSameDialog', {
+                value1: pushTitle,
+              })}
               className="canvas-chrome-button"
               disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
               onClick={() => {
@@ -4499,8 +4702,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 }}
               >
                 <TooltipButton
-                  label="批量操作"
-                  tooltipLabel="批量操作：设置当前视图中的表属性、字段属性，添加或删除字段"
+                  label={erText('ui.batchOperations')}
+                  tooltipLabel={erText(
+                    'ui.batchOperationsConfigureTableAndColumnPropertiesAndAddOrRemoveColumns',
+                  )}
                   className="canvas-chrome-button"
                   disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
                 >
@@ -4510,8 +4715,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             )}
             {isLocodeResourceFile && (
               <TooltipButton
-                label="添加数据库 / 表"
-                tooltipLabel="添加表到设计文件：选择数据库中的已有表，加入当前分组"
+                label={erText('ui.addDatabaseTables')}
+                tooltipLabel={erText(
+                  'ui.addTablesToTheDesignFileSelectExistingDatabaseTablesToJoin',
+                )}
                 className="canvas-chrome-button"
                 disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
                 onClick={() => setResourcePickerOpen(true)}
@@ -4527,18 +4734,25 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 selectable: true,
                 selectedKeys: [activeDatabaseFilter],
                 items: [
-                  { key: '', label: '全部数据库' },
+                  { key: '', label: erText('ui.allDatabases') },
                   ...(document.resources ?? []).map((ref) => ({
                     key: ref.resourceId,
-                    label: `${ref.resourceName}${ref.available === false ? '（不可用）' : ''}`,
+                    label: `${ref.resourceName}${ref.available === false ? erText('ui.unavailable') : ''}`,
                   })),
                 ],
                 onClick: ({ key }) => setDatabaseFilter(key),
               }}
             >
               <TooltipButton
-                label="数据库筛选"
-                tooltipLabel={`数据库筛选：${document.resources?.find((ref) => ref.resourceId === activeDatabaseFilter)?.resourceName ?? '全部数据库'}；筛选画布及当前视图的操作范围`}
+                label={erText('ui.databaseFilter')}
+                tooltipLabel={erText(
+                  'ui.databaseFilterFiltersTheCanvasAndOperationScopeOfTheCurrentView',
+                  {
+                    value1:
+                      document.resources?.find((ref) => ref.resourceId === activeDatabaseFilter)
+                        ?.resourceName ?? erText('ui.allDatabases'),
+                  },
+                )}
                 className={`canvas-chrome-button${activeDatabaseFilter ? ' canvas-chrome-button--active' : ''}`}
               >
                 <Filter size={16} />
@@ -4549,8 +4763,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             <Search size={15} aria-hidden="true" />
             <input
               className="er-canvas__table-search-input"
-              aria-label="搜索表"
-              placeholder="搜索表"
+              aria-label={erText('ui.searchTables')}
+              placeholder={erText('ui.searchTables')}
               value={tableSearchText}
               onChange={(event) => setTableSearchText(event.target.value)}
             />
@@ -4563,7 +4777,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               <button
                 type="button"
                 className="er-canvas__table-search-clear"
-                aria-label="清空表搜索"
+                aria-label={erText('ui.clearTableSearch')}
                 onClick={() => setTableSearchText('')}
               >
                 <X size={14} />
@@ -4571,14 +4785,22 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             ) : null}
           </div>
           <div className="er-canvas__status">
-            <span className="er-canvas__group-label" title={`当前分组：${selectedGroupName}`}>
-              当前分组：{selectedGroupName}
+            <span
+              className="er-canvas__group-label"
+              title={erText('ui.currentGroup', { value1: selectedGroupName })}
+            >
+              {erText('ui.currentGroup2')}
+              {selectedGroupName}
             </span>
             {compareResult ? (
               <span className="er-canvas__pending-badge">
                 {isLocodeResourceFile
-                  ? `${activeDiffCount} 项元数据未对齐`
-                  : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
+                  ? erText('ui.metadataEntriesAreNotAligned', { value1: activeDiffCount })
+                  : erText('ui.differencesCanBeSynchronizedCanBePublished', {
+                      value1: activeDiffCount,
+                      value2: pullPreviewCount,
+                      value3: pushPreviewCount,
+                    })}
               </span>
             ) : null}
           </div>
@@ -4625,7 +4847,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         }
         onRetry={() => {
           void (async () => {
-            const token = beginCanvasBusy('重新加载数据库结构...');
+            const token = beginCanvasBusy(erMessage('ui.reloadingDatabaseStructure'));
             try {
               await hydrateResourceDraft({ force: true });
               autoDiffFileIdsRef.current.add(fileId);
@@ -4759,7 +4981,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
       {isTableSearchActive && tableSearchResultCount === 0 ? (
         <div className="er-canvas__search-empty" role="status">
-          没有匹配的表
+          {erText('ui.noMatchingTables')}
         </div>
       ) : null}
 
@@ -4792,7 +5014,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
               minWidth: '240px',
             }}
           >
-            <h3 style={{ margin: 0, fontSize: '15px' }}>选择关系类型</h3>
+            <h3 style={{ margin: 0, fontSize: '15px' }}>{erText('ui.selectRelationType')}</h3>
             <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-muted)' }}>
               {pendingConnection.source} → {pendingConnection.target}
             </p>
@@ -4827,7 +5049,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 fontSize: '12px',
               }}
             >
-              取消
+              {erText('ui.cancel')}
             </button>
           </div>
         </div>
@@ -4860,10 +5082,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         />
       )}
       <Modal
-        title="新建表结构草稿"
+        title={erText('ui.newTableDefinitionDraft')}
         open={newDraftTableModalOpen}
-        okText="创建草稿"
-        cancelText="取消"
+        okText={erText('ui.createDraft')}
+        cancelText={erText('ui.cancel')}
         confirmLoading={isCreatingDraftTable}
         closable={!isCreatingDraftTable}
         maskClosable={!isCreatingDraftTable}
@@ -4883,14 +5105,14 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       >
         <div className="er-new-table-modal">
           <label className="er-new-table-modal__field">
-            <span>数据库</span>
+            <span>{erText('ui.database')}</span>
             <select
               className="er-new-table-modal__input"
-              aria-label="新表所属数据库"
+              aria-label={erText('ui.databaseForNewTable')}
               value={newTableResourceId}
               onChange={(event) => setNewTableResourceId(event.target.value)}
             >
-              <option value="">请选择数据库</option>
+              <option value="">{erText('ui.selectADatabase')}</option>
               {tableResourceOptions.map((resource) => (
                 <option key={resource.serviceId} value={resource.serviceId}>
                   {resource.serviceName}
@@ -4899,7 +5121,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             </select>
           </label>
           <label className="er-new-table-modal__field">
-            <span>表名</span>
+            <span>{erText('ui.tableName')}</span>
             <input
               className="er-new-table-modal__input"
               value={newDraftTableForm.tableName}
@@ -4916,12 +5138,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             />
           </label>
           <label className="er-new-table-modal__field">
-            <span>中文名</span>
+            <span>{erText('ui.displayName')}</span>
             <input
               className="er-new-table-modal__input"
               value={newDraftTableForm.tableLabelName}
               autoComplete="off"
-              placeholder="用户表"
+              placeholder={erText('ui.userTable')}
               onChange={(event) => {
                 setNewDraftTableSubmitError(undefined);
                 setNewDraftTableForm((current) => ({
@@ -4932,11 +5154,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
             />
           </label>
           <label className="er-new-table-modal__field er-new-table-modal__field--wide">
-            <span>备注</span>
+            <span>{erText('ui.notes')}</span>
             <textarea
               className="er-new-table-modal__textarea"
               value={newDraftTableForm.tableComment}
-              placeholder="可选"
+              placeholder={erText('ui.optional')}
               onChange={(event) => {
                 setNewDraftTableSubmitError(undefined);
                 setNewDraftTableForm((current) => ({
@@ -4958,7 +5180,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                 }));
               }}
             />
-            <span>自动生成主键字段 ID</span>
+            <span>{erText('ui.generatePrimaryKeyColumnIDAutomatically')}</span>
           </label>
           {newDraftTableVisibleError ? (
             <div className="er-new-table-modal__error">{newDraftTableVisibleError}</div>
@@ -5011,7 +5233,10 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                     latestDocumentRef.current,
                     compareResultRef.current?.metadataSnapshot.tables ?? [],
                   ).find((item) => item.edge.id === selectedRelationEdge.id);
-                  if (!row) throw new Error('关联已移除，请重新选择关联');
+                  if (!row)
+                    throw new ErDisplayError(
+                      erMessage('ui.theRelationWasRemovedSelectARelationAgain'),
+                    );
                   const relation = await publishRelation(row, operationIdentity);
                   acceptPublishedRelation(row.edge.id, relation, operationIdentity);
                 }
@@ -5051,10 +5276,12 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
                       ? missingDraftCreation.error
                       : undefined,
                   createDisabledReason: hasSelectedPhysicalTable
-                    ? '物理表已存在，请使用已有的同步或反向工程流程。'
+                    ? erText(
+                        'ui.thePhysicalTableAlreadyExistsUseSynchronizationOrReverseEngineering',
+                      )
                     : selectedDocumentNode?.data.tableType !== undefined &&
                         selectedDocumentNode.data.tableType !== 'T'
-                      ? '该引用不是普通表，不能直接创建表结构草稿。'
+                      ? erText('ui.thisReferenceIsNotARegularTableATableDefinitionDraftCannot')
                       : undefined,
                   onCreate: handleCreateMissingDraft,
                   onRemove: handleRemoveOrphanReference,
@@ -5098,7 +5325,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           canSaveColumns={!isLocodeResourceFile || Boolean(selectedCompareTable?.draftTableId)}
           saveDisabledReason={
             isLocodeResourceFile && !selectedCompareTable?.draftTableId
-              ? '当前表没有表结构草稿，请先同步到元数据或创建草稿表。'
+              ? erText('ui.thisTableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraft')
               : undefined
           }
           onPublishTable={() =>

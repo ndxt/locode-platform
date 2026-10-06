@@ -6,6 +6,8 @@
 
 ## 这个包负责什么
 
+平台语言切换由 AppShell 的 locale 订阅刷新展示。贡献文字保持 string 协议，由 owner 在 `label/title/category/description` 上声明读取显式 namespace/key 的原生 getter；collect/merge 保留对象和 getter，显示投影 memo 依赖 locale，插件工厂、activate/cleanup、业务 store 和编辑文档不依赖翻译函数。固定 workbench view 可设置 `useViewLabelForTab: true`，顶部只投影当前 view.label，不改 TabManager.fileName；文件名和业务实例名继续显示原文。真实 Preview i18n 集成回归覆盖连续切换时的插件身份、生命周期、dirty 正文和撤销快照，组件库测试中的翻译替身不能替代这些证据。
+
 品牌图标统一存放在 `src/assets/locode-logo.png`，壳层通过 `src/assets/branding.ts` 的模块资源 URL 加载，Preview 与 Locode Shell 入口调用 `applyLocodeFavicon` 设置同一文件作为浏览器图标。资源随 Vite 打包，不要求宿主应用在 `public` 目录复制图标。
 
 JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRendererHistory` 转接到 `CanvasRendererDocumentContext`，由应用现有 TabManager 保存。切回仍打开文件恢复匹配正文的历史；关闭和远端替换重新初始化。此扩展不改变页面/Gateway 自有历史，不在 editor-ui 中另建文件状态仓库。

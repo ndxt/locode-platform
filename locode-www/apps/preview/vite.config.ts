@@ -1,3 +1,4 @@
+import { monacoLocalePlugin } from '../../packages/monaco-tools/vite-locale-plugin.mjs';
 import { createLogger, defineConfig } from 'vite';
 import type { Logger, ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -114,6 +115,7 @@ export default defineConfig(({ command, mode }) => ({
     }),
   },
   plugins: [
+    monacoLocalePlugin(),
     locodeSkillsManifestPlugin(),
     react(),
     tailwindcss(),
@@ -190,6 +192,10 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/editor-plugins/admin/src/components/AdminDictionaryView.tsx',
       ),
+      '@shenbi/editor-plugin-admin/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/i18n.ts',
+      ),
       '@shenbi/editor-plugin-admin': path.resolve(
         __dirname,
         '../../packages/editor-plugins/admin/src/index.ts',
@@ -245,6 +251,10 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/monaco-tools/node_modules/sql-formatter',
       ),
+      '@shenbi/editor-plugin-permission/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/i18n.ts',
+      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
@@ -258,6 +268,7 @@ export default defineConfig(({ command, mode }) => ({
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',
       ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      '@shenbi/i18n/core': path.resolve(__dirname, '../../packages/i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
       '@shenbi/editor-ui/context-schema-editor': path.resolve(

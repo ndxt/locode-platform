@@ -1,0 +1,34 @@
+{
+  "加载中": [
+    "action/message#params/level/enum/string:\"loading\"/label"
+  ],
+  "警告": [
+    "action/message#params/level/enum/string:\"warning\"/label",
+    "action/notification#params/level/enum/string:\"warning\"/label",
+    "action/confirm#params/confirmType/enum/string:\"warning\"/label"
+  ],
+  "错误": [
+    "action/message#params/level/enum/string:\"error\"/label",
+    "action/notification#params/level/enum/string:\"error\"/label",
+    "action/confirm#params/confirmType/enum/string:\"error\"/label"
+  ],
+  "响应数据": [
+    "action/fetch#subChains/onFinally/contextInjections/response/description",
+    "action/callGateway#subChains/onSuccess/contextInjections/response/description"
+  ],
+  "错误对象": [
+    "action/fetch#subChains/onFinally/contextInjections/error/description",
+    "action/callGateway#subChains/onError/contextInjections/error/description"
+  ],
+  "成功": [
+    "action/message#params/level/enum/string:\"success\"/label",
+    "action/notification#params/level/enum/string:\"success\"/label",
+    "action/confirm#params/confirmType/enum/string:\"success\"/label"
+  ],
+  "当前元素": [
+    "action/loop#subChains/body/contextInjections/item/description"
+  ],
+  "当前索引": [
+    "action/loop#subChains/body/contextInjections/index/description"
+  ]
+}

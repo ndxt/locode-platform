@@ -6,7 +6,7 @@ import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 export const APP_SETTINGS_WORKBENCH_VIEW_ID = 'settings';
 
 function getSettingsLabel() {
-  return i18n.t('workbench.settings', { ns: 'editorUi', defaultValue: '应用设置' });
+  return i18n.t('workbench.settings', { ns: 'editorUi' });
 }
 
 export const appSettingsPlugin = defineEditorPlugin({
@@ -17,7 +17,9 @@ export const appSettingsPlugin = defineEditorPlugin({
     activityBarItems: [
       {
         id: APP_SETTINGS_WORKBENCH_VIEW_ID,
-        label: getSettingsLabel(),
+        get label() {
+          return getSettingsLabel();
+        },
         icon: Cog,
         order: 10,
         section: 'bottom',
@@ -27,7 +29,10 @@ export const appSettingsPlugin = defineEditorPlugin({
     workbenchViews: [
       {
         id: APP_SETTINGS_WORKBENCH_VIEW_ID,
-        label: getSettingsLabel(),
+        get label() {
+          return getSettingsLabel();
+        },
+        useViewLabelForTab: true,
         icon: Cog,
         order: 10,
         render: (context) => <SettingsWorkbenchView pluginContext={context} />,

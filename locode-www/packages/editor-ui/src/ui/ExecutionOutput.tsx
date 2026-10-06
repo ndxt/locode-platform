@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useMemo } from 'react';
 import { CheckCircle2, Clock, FileCode2, Loader2, XCircle } from 'lucide-react';
 import { inferContextValueSchemaFromValue } from '@shenbi/schema';
@@ -11,6 +12,7 @@ import {
 import { ResizableSplitPane } from './ResizableSplitPane';
 
 export function ExecutionOutput() {
+  useCurrentLocale();
   const {
     lastResult,
     resultTruncated,
@@ -60,7 +62,7 @@ export function ExecutionOutput() {
       {/* Header Info */}
       <div
         role="toolbar"
-        aria-label="调试控制栏"
+        aria-label={i18n.t('shellChrome.execution.controls', { ns: 'editorUi' })}
         className="flex min-h-[40px] items-center gap-3 px-3 py-1.5 bg-bg-panel border-b border-border-ide shrink-0"
       >
         <GatewayDebugRunButton
@@ -81,7 +83,7 @@ export function ExecutionOutput() {
         defaultRightWidth={430}
         minLeftWidth={480}
         minRightWidth={320}
-        resizerLabel="调整运行结果宽度"
+        resizerLabel={i18n.t('shellChrome.execution.resize', { ns: 'editorUi' })}
         className="gateway-debug-output-split overflow-hidden"
       >
         <div className="min-w-0 flex flex-col overflow-hidden">
@@ -90,17 +92,23 @@ export function ExecutionOutput() {
 
         <div
           role="region"
-          aria-label="运行结果"
+          aria-label={i18n.t('shellChrome.execution.result', { ns: 'editorUi' })}
           className="min-w-0 flex flex-col overflow-hidden bg-bg-panel"
         >
           <div className="flex min-h-[40px] shrink-0 items-center gap-2 border-b border-border-ide bg-bg-activity-bar px-3 py-1.5">
             <div className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-secondary">
-              运行结果
+              {i18n.t('shellChrome.execution.result', { ns: 'editorUi' })}
             </div>
             {!lastResult && !isRunning && (
-              <span className="shrink-0 text-[11px] text-text-muted">等待执行</span>
+              <span className="shrink-0 text-[11px] text-text-muted">
+                {i18n.t('shellChrome.execution.waiting', { ns: 'editorUi' })}
+              </span>
             )}
-            {resultTruncated && <div role="status">调试响应已截断，业务响应保持完整。</div>}
+            {resultTruncated && (
+              <div role="status">
+                {i18n.t('shellChrome.execution.truncated', { ns: 'editorUi' })}
+              </div>
+            )}
             {lastResult && (
               <>
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -122,9 +130,9 @@ export function ExecutionOutput() {
             {responseSchema && (
               <button
                 onClick={handleApplyResponseSchema}
-                aria-label="设为 Response 类型"
+                aria-label={i18n.t('shellChrome.execution.setResponse', { ns: 'editorUi' })}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-primary/40 text-primary transition-colors hover:bg-primary/10 hover:border-primary/70"
-                title="把本次返回数据结构写入当前接口 Response 类型"
+                title={i18n.t('shellChrome.execution.setResponseHint', { ns: 'editorUi' })}
               >
                 <FileCode2 size={13} />
               </button>
@@ -132,9 +140,9 @@ export function ExecutionOutput() {
             {lastResult && (
               <button
                 onClick={() => useExecutionStore.getState().clearResult()}
-                aria-label="退出调试视角"
+                aria-label={i18n.t('shellChrome.execution.exit', { ns: 'editorUi' })}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-red-900/40 text-red-500/90 transition-colors hover:bg-red-500/10 hover:border-red-500/60"
-                title="清空执行数据，停止调试轨迹渲染"
+                title={i18n.t('shellChrome.execution.exitHint', { ns: 'editorUi' })}
               >
                 <XCircle size={13} />
               </button>
@@ -145,19 +153,19 @@ export function ExecutionOutput() {
             {isRunning && (
               <div className="flex h-full items-center justify-center text-text-muted animate-pulse">
                 <Loader2 size={18} className="mr-2 animate-spin" />
-                <span>Gateway 模拟执行中...</span>
+                <span>{i18n.t('shellChrome.execution.running', { ns: 'editorUi' })}</span>
               </div>
             )}
 
             {!isRunning && !lastResult && (
               <div className="flex h-full items-center justify-center text-text-muted italic">
-                执行后展示结果...
+                {i18n.t('shellChrome.execution.empty', { ns: 'editorUi' })}
               </div>
             )}
 
             {!isRunning && lastResult && (
               <pre
-                aria-label="返回数据"
+                aria-label={i18n.t('shellChrome.execution.data', { ns: 'editorUi' })}
                 className="h-full min-h-0 overflow-auto rounded border border-white/5 bg-black/20 p-3 font-mono text-[12px] leading-5 text-emerald-400"
               >
                 {JSON.stringify(lastResult.data, null, 2)}

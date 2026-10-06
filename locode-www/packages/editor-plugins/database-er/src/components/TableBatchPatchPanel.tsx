@@ -1,3 +1,4 @@
+import { erText, useErLocale, erFieldTypeLabel, erMessage, useErMessageState } from '../i18n';
 import { useState } from 'react';
 import { Alert, Checkbox, Input, InputNumber, Modal, Select, Table } from 'antd';
 import { DATABASE_FIELD_TYPE_OPTIONS, getDatabaseFieldTypeSizing } from '@shenbi/schema';
@@ -6,30 +7,38 @@ import { normalizeDatabaseIdentifier } from '../table-identity';
 
 export type TableBatchAction = 'tableProps' | 'columnProps' | 'addColumn' | 'deleteColumn';
 export const tableBatchLabels: Record<TableBatchAction, string> = {
-  tableProps: '更改表属性',
-  columnProps: '更改字段属性',
-  addColumn: '添加表字段',
-  deleteColumn: '删除表字段',
+  get tableProps() {
+    return erText('ui.changeTableProperties');
+  },
+  get columnProps() {
+    return erText('ui.changeColumnProperties');
+  },
+  get addColumn() {
+    return erText('ui.addTableColumns');
+  },
+  get deleteColumn() {
+    return erText('ui.deleteTableColumns');
+  },
 };
-const tableFields = [
-  ['tableLabelName', '中文名'],
-  ['tableComment', '说明'],
-  ['accessType', '访问方式'],
-  ['objectTitle', '标题字段'],
-  ['deleteTagField', '软删除字段'],
-  ['checkVersionField', '版本字段'],
-  ['fulltextSearch', '全文检索'],
-  ['writeOptLog', '操作日志'],
+const tableFields = () => [
+  ['tableLabelName', erText('ui.displayName')],
+  ['tableComment', erText('ui.description')],
+  ['accessType', erText('ui.accessMode')],
+  ['objectTitle', erText('ui.titleColumn')],
+  ['deleteTagField', erText('ui.softDeleteColumn')],
+  ['checkVersionField', erText('ui.versionColumn')],
+  ['fulltextSearch', erText('ui.fullTextSearch')],
+  ['writeOptLog', erText('ui.operationLog')],
 ];
-const columnFields = [
-  ['fieldLabelName', '中文名'],
-  ['columnComment', '说明'],
-  ['mandatory', '非空'],
-  ['lazyFetch', '延迟读取'],
-  ['referenceType', '引用类型'],
-  ['referenceData', '引用数据'],
-  ['autoCreateRule', '自动生成规则'],
-  ['autoCreateParam', '自动生成参数'],
+const columnFields = () => [
+  ['fieldLabelName', erText('ui.displayName')],
+  ['columnComment', erText('ui.description')],
+  ['mandatory', erText('ui.notNull')],
+  ['lazyFetch', erText('ui.lazyLoading')],
+  ['referenceType', erText('ui.referenceType')],
+  ['referenceData', erText('ui.referenceData')],
+  ['autoCreateRule', erText('ui.generationRule')],
+  ['autoCreateParam', erText('ui.generationParameters')],
 ];
 export function TableBatchPatchPanel({
   action,
@@ -48,6 +57,7 @@ export function TableBatchPatchPanel({
   onClose(): void;
   onWritten(): Promise<void>;
 }) {
+  useErLocale();
   const metadata = action === 'tableProps' || action === 'columnProps';
   const eligible = rows.filter((row) => (metadata ? row.metadataTableId : row.tableId));
   const [selected, setSelected] = useState(eligible.map((row) => row.key));
@@ -62,21 +72,21 @@ export function TableBatchPatchPanel({
   const [columnScale, setColumnScale] = useState<number | undefined>();
   const sizing = getDatabaseFieldTypeSizing(columnType);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErMessageState('');
   const [result, setResult] = useState<unknown>();
   async function submit() {
     if (busy) return;
     const targets = eligible.filter((row) => selected.includes(row.key));
     if (!targets.length || targets.length > 100) {
-      setError('每批请选择 1 至 100 张表');
+      setError(erMessage('ui.selectBetween1And100TablesPerBatch'));
       return;
     }
     if (action !== 'tableProps' && !columnName.trim()) {
-      setError('请输入字段名');
+      setError(erMessage('ui.enterAColumnName'));
       return;
     }
     if (metadata && !clear && !value) {
-      setError('请输入新值，或明确勾选清空属性');
+      setError(erMessage('ui.enterANewValueOrExplicitlySelectClearProperty'));
       return;
     }
     const props: Record<string, unknown> =
@@ -102,7 +112,7 @@ export function TableBatchPatchPanel({
       try {
         await onWritten();
       } catch (cause) {
-        setError(`修改已成功，但刷新失败：${String(cause)}`);
+        setError(erMessage('ui.changesSucceededButRefreshingFailed', { value1: String(cause) }));
       }
     } catch (cause) {
       setError(String(cause));
@@ -119,7 +129,7 @@ export function TableBatchPatchPanel({
         if (!busy) onClose();
       }}
       onOk={() => void submit()}
-      okText="确认修改"
+      okText={erText('ui.confirmChanges')}
       confirmLoading={busy}
       okButtonProps={{ disabled: !!result || !selected.length }}
     >
@@ -127,15 +137,17 @@ export function TableBatchPatchPanel({
         type="info"
         message={
           metadata
-            ? '仅修改明确选择的正式元数据属性，其余属性保持原值。'
-            : '仅修改草稿；同名字段添加不覆盖，缺失字段删除跳过。'
+            ? erText(
+                'ui.onlySelectedPublishedMetadataPropertiesWillBeChangedOtherPropertiesRetainTheir',
+              )
+            : erText('ui.onlyDraftsAreChangedAddingAnExistingColumnDoesNotOverwriteIt')
         }
       />
       {error && <Alert type="warning" message={error} />}
       {action !== 'tableProps' && (
         <Input
-          aria-label="字段名"
-          placeholder="字段名"
+          aria-label={erText('ui.columnName')}
+          placeholder={erText('ui.columnName')}
           value={columnName}
           onChange={(event) => setColumnName(event.target.value.toUpperCase())}
         />
@@ -143,10 +155,13 @@ export function TableBatchPatchPanel({
       {action === 'addColumn' && (
         <>
           <Select<string>
-            aria-label="字段类型"
+            aria-label={erText('ui.columnType')}
             value={columnType}
             disabled={busy || !!result}
-            options={DATABASE_FIELD_TYPE_OPTIONS}
+            options={DATABASE_FIELD_TYPE_OPTIONS.map(({ value, label }) => ({
+              value,
+              label: erFieldTypeLabel(value) ?? label,
+            }))}
             style={{ width: 180 }}
             onChange={(value) => {
               setColumnType(value);
@@ -155,8 +170,8 @@ export function TableBatchPatchPanel({
             }}
           />
           <InputNumber
-            aria-label="字段长度"
-            placeholder="长度"
+            aria-label={erText('ui.columnLength')}
+            placeholder={erText('ui.length')}
             min={1}
             precision={0}
             disabled={!sizing.length || busy || !!result}
@@ -164,8 +179,8 @@ export function TableBatchPatchPanel({
             onChange={(value) => setColumnLength(value ?? undefined)}
           />
           <InputNumber
-            aria-label="字段小数位"
-            placeholder="小数位"
+            aria-label={erText('ui.columnDecimalPlaces')}
+            placeholder={erText('ui.decimalPlaces')}
             min={0}
             precision={0}
             disabled={!sizing.scale || busy || !!result}
@@ -177,23 +192,23 @@ export function TableBatchPatchPanel({
       {metadata && (
         <>
           <Select
-            aria-label="要修改的属性"
+            aria-label={erText('ui.propertyToChange')}
             value={property}
             onChange={setProperty}
-            options={(action === 'tableProps' ? tableFields : columnFields).map(
+            options={(action === 'tableProps' ? tableFields() : columnFields()).map(
               ([value, label]) => ({ value: value!, label: label! }),
             )}
             style={{ width: 180 }}
           />
           <Input
-            aria-label="属性新值"
+            aria-label={erText('ui.newPropertyValue')}
             disabled={clear}
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            placeholder="新值；布尔属性使用 true / false"
+            placeholder={erText('ui.newValueUseTrueFalseForBooleanProperties')}
           />
           <Checkbox checked={clear} onChange={(event) => setClear(event.target.checked)}>
-            清空此属性
+            {erText('ui.clearThisProperty')}
           </Checkbox>
         </>
       )}
@@ -209,9 +224,9 @@ export function TableBatchPatchPanel({
           getCheckboxProps: () => ({ disabled: busy || !!result }),
         }}
         columns={[
-          { title: '数据库', dataIndex: 'resourceId' },
-          { title: '表', dataIndex: 'tableName' },
-          { title: '说明', dataIndex: 'label' },
+          { title: erText('ui.database'), dataIndex: 'resourceId' },
+          { title: erText('ui.table'), dataIndex: 'tableName' },
+          { title: erText('ui.description'), dataIndex: 'label' },
         ]}
       />
       {result !== undefined && <pre role="status">{JSON.stringify(result, null, 2)}</pre>}

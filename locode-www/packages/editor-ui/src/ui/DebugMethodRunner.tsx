@@ -1,14 +1,10 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { Play, X } from 'lucide-react';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-export function DebugMethodRunner({
-  fileId,
-  onClose,
-}: {
-  fileId: string;
-  onClose: () => void;
-}) {
+export function DebugMethodRunner({ fileId, onClose }: { fileId: string; onClose: () => void }) {
+  useCurrentLocale();
   const fileState = usePageDebugStore((state) => state.files[fileId]);
   const executeMethod = usePageDebugStore((state) => state.executeMethod);
   const methodNames = React.useMemo(
@@ -34,7 +30,7 @@ export function DebugMethodRunner({
 
   const runMethod = React.useCallback(async () => {
     if (!selectedMethod.trim()) {
-      setError('请先选择方法');
+      setError(i18n.t('shellChrome.methodRunner.selectRequired', { ns: 'editorUi' }));
       return;
     }
     let parsedParams: Record<string, any> | undefined = undefined;
@@ -45,11 +41,11 @@ export function DebugMethodRunner({
         if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
           parsedParams = parsed as Record<string, any>;
         } else {
-          setError('参数必须是 JSON 对象');
+          setError(i18n.t('shellChrome.methodRunner.objectRequired', { ns: 'editorUi' }));
           return;
         }
       } catch {
-        setError('参数 JSON 解析失败');
+        setError(i18n.t('shellChrome.methodRunner.invalidParams', { ns: 'editorUi' }));
         return;
       }
     }
@@ -58,22 +54,33 @@ export function DebugMethodRunner({
     setRunning(true);
     try {
       await executeMethod(fileId, selectedMethod, parsedParams);
-      setSuccessText(`已执行 ${selectedMethod}()`);
+      setSuccessText(
+        i18n.t('shellChrome.methodRunner.executed', { ns: 'editorUi', method: selectedMethod }),
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : '执行失败');
+      setError(
+        e instanceof Error
+          ? e.message
+          : i18n.t('shellChrome.methodRunner.failed', { ns: 'editorUi' }),
+      );
     } finally {
       setRunning(false);
     }
   }, [executeMethod, fileId, paramsText, selectedMethod]);
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/35" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/35"
+      onClick={onClose}
+    >
       <div
         className="w-[680px] max-w-[92vw] rounded border border-border-ide bg-bg-panel shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border-ide px-3 py-2">
-          <div className="text-[12px] font-semibold text-text-primary">选择并执行方法</div>
+          <div className="text-[12px] font-semibold text-text-primary">
+            {i18n.t('shellChrome.methodRunner.title', { ns: 'editorUi' })}
+          </div>
           <button
             type="button"
             className="rounded p-1 text-text-secondary hover:bg-hover-bg hover:text-text-primary"
@@ -84,10 +91,14 @@ export function DebugMethodRunner({
         </div>
         <div className="grid grid-cols-[220px_1fr] gap-3 p-3">
           <div className="min-h-[260px] rounded border border-border-ide bg-bg-canvas p-2">
-            <div className="mb-2 text-[11px] font-medium text-text-secondary">方法列表</div>
+            <div className="mb-2 text-[11px] font-medium text-text-secondary">
+              {i18n.t('shellChrome.methodRunner.list', { ns: 'editorUi' })}
+            </div>
             <div className="max-h-[240px] overflow-auto">
               {methodNames.length === 0 ? (
-                <div className="px-1 py-2 text-[11px] text-text-muted">当前页面没有可执行方法</div>
+                <div className="px-1 py-2 text-[11px] text-text-muted">
+                  {i18n.t('shellChrome.methodRunner.empty', { ns: 'editorUi' })}
+                </div>
               ) : (
                 methodNames.map((name) => {
                   const active = selectedMethod === name;
@@ -112,7 +123,7 @@ export function DebugMethodRunner({
           </div>
           <div className="min-h-[260px] rounded border border-border-ide bg-bg-canvas p-2">
             <div className="mb-2 text-[11px] font-medium text-text-secondary">
-              参数 JSON（对象）
+              {i18n.t('shellChrome.methodRunner.params', { ns: 'editorUi' })}
             </div>
             <textarea
               className="h-[200px] w-full resize-none rounded border border-border-ide bg-bg-panel p-2 font-mono text-[11px] text-text-primary outline-none focus:border-primary/60"
@@ -121,14 +132,16 @@ export function DebugMethodRunner({
               placeholder="{}"
             />
             {error ? <div className="mt-2 text-[11px] text-red-400">{error}</div> : null}
-            {successText ? <div className="mt-2 text-[11px] text-emerald-400">{successText}</div> : null}
+            {successText ? (
+              <div className="mt-2 text-[11px] text-emerald-400">{successText}</div>
+            ) : null}
             <div className="mt-3 flex justify-end gap-2">
               <button
                 type="button"
                 className="rounded border border-border-ide px-3 py-1 text-[11px] text-text-secondary hover:bg-hover-bg hover:text-text-primary"
                 onClick={onClose}
               >
-                关闭
+                {i18n.t('shellChrome.methodRunner.close', { ns: 'editorUi' })}
               </button>
               <button
                 type="button"
@@ -139,7 +152,9 @@ export function DebugMethodRunner({
                 }}
               >
                 <Play size={10} />
-                {running ? '执行中...' : '执行方法'}
+                {running
+                  ? i18n.t('shellChrome.methodRunner.running', { ns: 'editorUi' })
+                  : i18n.t('shellChrome.methodRunner.run', { ns: 'editorUi' })}
               </button>
             </div>
           </div>

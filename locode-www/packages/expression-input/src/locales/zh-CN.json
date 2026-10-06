@@ -1,0 +1,16 @@
+{
+  "valuePlaceholder": "输入值或 {{ 引用变量...",
+  "methodPlaceholder": "绑定方法...",
+  "selectReference": "选择要插入的变量引用",
+  "noOptions": "暂无可用选项",
+  "remove": "移除 {{label}}",
+  "category": {
+    "state": "状态",
+    "params": "参数",
+    "computed": "计算属性",
+    "methods": "方法",
+    "ds": "数据源",
+    "gateway": "接口",
+    "page": "页面"
+  }
+}

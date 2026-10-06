@@ -1,26 +1,20 @@
-import type { CSSProperties, ReactNode, RefObject } from 'react'
-import {
-  Bot,
-  FileCode2,
-  GitBranch,
-  HelpCircle,
-  Play,
-  Sparkles,
-  UserCircle,
-} from 'lucide-react'
-import type { ActivityPane, WebUiEventBus } from './protocol.js'
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
+import { Bot, FileCode2, GitBranch, HelpCircle, Play, Sparkles, UserCircle } from 'lucide-react';
+import type { ActivityPane, WebUiEventBus } from './protocol.js';
 
 export interface WorkbenchLayoutProps {
-  layoutRef: RefObject<HTMLElement | null>
-  layoutStyle: CSSProperties
-  resizingPane?: 'sidebar' | 'chat'
-  activeActivity: ActivityPane
-  fileSidebar: ReactNode
-  skillSidebar: ReactNode
-  instructionsSidebar: ReactNode
-  editorPane: ReactNode
-  chatPanel: ReactNode
-  bus: WebUiEventBus
+  layoutRef: RefObject<HTMLElement | null>;
+  layoutStyle: CSSProperties;
+  resizingPane?: 'sidebar' | 'chat';
+  activeActivity: ActivityPane;
+  fileSidebar: ReactNode;
+  skillSidebar: ReactNode;
+  instructionsSidebar: ReactNode;
+  editorPane: ReactNode;
+  chatPanel: ReactNode;
+  bus: WebUiEventBus;
 }
 
 export function WorkbenchLayout({
@@ -35,6 +29,7 @@ export function WorkbenchLayout({
   chatPanel,
   bus,
 }: WorkbenchLayoutProps) {
+  useCurrentLocale();
   return (
     <main
       ref={layoutRef}
@@ -48,40 +43,43 @@ export function WorkbenchLayout({
           ? instructionsSidebar
           : fileSidebar}
       <div
-        aria-label="Resize sidebar"
+        aria-label={i18n.t('workspace.resizeSidebar', { ns: 'agentChat' })}
         className={resizingPane === 'sidebar' ? 'resize-handle active' : 'resize-handle'}
-        onPointerDown={event => bus.publish({ type: 'layout.resize.start', pane: 'sidebar', event })}
+        onPointerDown={(event) =>
+          bus.publish({ type: 'layout.resize.start', pane: 'sidebar', event })
+        }
         role="separator"
-        title="Drag to resize sidebar"
+        title={i18n.t('workspace.resizeSidebarHint', { ns: 'agentChat' })}
       />
       {editorPane}
       <div
-        aria-label="Resize conversation sidebar"
+        aria-label={i18n.t('workspace.resizeChat', { ns: 'agentChat' })}
         className={resizingPane === 'chat' ? 'resize-handle active' : 'resize-handle'}
-        onPointerDown={event => bus.publish({ type: 'layout.resize.start', pane: 'chat', event })}
+        onPointerDown={(event) => bus.publish({ type: 'layout.resize.start', pane: 'chat', event })}
         role="separator"
-        title="Drag to resize conversation sidebar"
+        title={i18n.t('workspace.resizeChatHint', { ns: 'agentChat' })}
       />
       {chatPanel}
     </main>
-  )
+  );
 }
 
 export function ActivityRail({
   activeActivity = 'files',
   bus,
 }: {
-  activeActivity?: ActivityPane
-  bus?: WebUiEventBus
+  activeActivity?: ActivityPane;
+  bus?: WebUiEventBus;
 }) {
+  useCurrentLocale();
   return (
-    <nav className="activity-rail" aria-label="Workspace navigation">
+    <nav className="activity-rail" aria-label={i18n.t('workspace.navigation', { ns: 'agentChat' })}>
       <div className="rail-group">
         <button
           aria-pressed={activeActivity === 'files'}
           className={activeActivity === 'files' ? 'rail-button active' : 'rail-button'}
           onClick={() => bus?.publish({ type: 'activity.select', activity: 'files' })}
-          title="Files"
+          title={i18n.t('workspace.files', { ns: 'agentChat' })}
           type="button"
         >
           <FileCode2 size={20} />
@@ -90,7 +88,7 @@ export function ActivityRail({
           aria-pressed={activeActivity === 'skills'}
           className={activeActivity === 'skills' ? 'rail-button active' : 'rail-button'}
           onClick={() => bus?.publish({ type: 'activity.select', activity: 'skills' })}
-          title="Skills"
+          title={i18n.t('workspace.skills', { ns: 'agentChat' })}
           type="button"
         >
           <Sparkles size={20} />
@@ -104,19 +102,35 @@ export function ActivityRail({
         >
           <Bot size={20} />
         </button>
-        <button className="rail-button" title="Source control" type="button">
+        <button
+          className="rail-button"
+          title={i18n.t('workspace.sourceControl', { ns: 'agentChat' })}
+          type="button"
+        >
           <GitBranch size={20} />
         </button>
-        <button className="rail-button" title="Run" type="button">
+        <button
+          className="rail-button"
+          title={i18n.t('workspace.run', { ns: 'agentChat' })}
+          type="button"
+        >
           <Play size={20} />
         </button>
-        <button className="rail-button" title="Help" type="button">
+        <button
+          className="rail-button"
+          title={i18n.t('workspace.help', { ns: 'agentChat' })}
+          type="button"
+        >
           <HelpCircle size={20} />
         </button>
       </div>
-      <button className="rail-button" title="Status" type="button">
+      <button
+        className="rail-button"
+        title={i18n.t('workspace.status', { ns: 'agentChat' })}
+        type="button"
+      >
         <UserCircle size={20} />
       </button>
     </nav>
-  )
+  );
 }

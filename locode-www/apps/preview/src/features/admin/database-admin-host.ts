@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.resource.database` (数据与服务).
  *
@@ -186,7 +187,13 @@ export function createLocodeDatabaseAdminHostAdapter({
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           if (scope === 'tables') {
             const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
-            if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+            if (!databaseId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('databaseServiceIdMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_DATABASE_COMMAND_IDS.listTables,
               buildTableListQuery(params, record),
@@ -219,7 +226,13 @@ export function createLocodeDatabaseAdminHostAdapter({
         case 'detail': {
           if (scope === 'tables') {
             const tableId = pickString(record, 'tableId');
-            if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+            if (!tableId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+                },
+              };
             const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.detailTable, {
               tableId,
               topUnit,
@@ -227,7 +240,13 @@ export function createLocodeDatabaseAdminHostAdapter({
             return { ok: true, data: result };
           }
           const serviceId = pickString(record, 'serviceId');
-          if (!serviceId) return { ok: false, reason: '缺少主键 serviceId' };
+          if (!serviceId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'serviceId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.detail, {
             serviceId,
             topUnit,
@@ -241,7 +260,13 @@ export function createLocodeDatabaseAdminHostAdapter({
               ? LOCODE_ADMIN_DATABASE_COMMAND_IDS.createTable
               : LOCODE_ADMIN_DATABASE_COMMAND_IDS.create;
           const result = await executeCommand(commandId, { topUnit, ...record });
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'update': {
@@ -250,20 +275,48 @@ export function createLocodeDatabaseAdminHostAdapter({
               ? LOCODE_ADMIN_DATABASE_COMMAND_IDS.updateTable
               : LOCODE_ADMIN_DATABASE_COMMAND_IDS.update;
           const result = await executeCommand(commandId, { topUnit, ...record });
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
           if (scope === 'tables') {
             const tableId = pickString(record, 'tableId');
-            if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+            if (!tableId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+                },
+              };
             await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.deleteTable, { tableId });
-            return { ok: true, reason: '删除成功' };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+            };
           }
           const serviceId = pickString(record, pageModule.layout.primaryKey);
-          if (!serviceId) return { ok: false, reason: '缺少主键 serviceId' };
+          if (!serviceId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'serviceId' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.delete, { serviceId });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         case 'testConnection': {
@@ -271,7 +324,13 @@ export function createLocodeDatabaseAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '测试成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('testPassed');
+            },
+            data: result,
+          };
         }
 
         case 'getSoapNamespace': {
@@ -284,7 +343,13 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'previewTableSql': {
           const tableId = pickString(record, 'tableId');
-          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          if (!tableId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.previewTableSql, {
             topUnit,
             ...record,
@@ -294,7 +359,13 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'queryMetaTables': {
           const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
-          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          if (!databaseId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('databaseServiceIdMissing');
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.queryMetaTables, {
             topUnit,
             databaseId,
@@ -305,7 +376,13 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'reverseSyncDatabase': {
           const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
-          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          if (!databaseId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('databaseServiceIdMissing');
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_DATABASE_COMMAND_IDS.reverseSyncDatabase,
             {
@@ -314,12 +391,24 @@ export function createLocodeDatabaseAdminHostAdapter({
               ...record,
             },
           );
-          return { ok: true, reason: '同步成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('synchronized');
+            },
+            data: result,
+          };
         }
 
         case 'updateTableColumnsFromSql': {
           const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
-          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          if (!databaseId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('databaseServiceIdMissing');
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_DATABASE_COMMAND_IDS.updateTableColumnsFromSql,
             {
@@ -328,7 +417,13 @@ export function createLocodeDatabaseAdminHostAdapter({
               ...record,
             },
           );
-          return { ok: true, reason: '导入成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('imported');
+            },
+            data: result,
+          };
         }
 
         case 'batchUpdateTableAttrs':
@@ -337,7 +432,13 @@ export function createLocodeDatabaseAdminHostAdapter({
         case 'batchUpdateTableField':
         case 'batchRemoveTableField': {
           const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
-          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          if (!databaseId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('databaseServiceIdMissing');
+              },
+            };
           const commandMap = {
             batchUpdateTableAttrs: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchUpdateTableAttrs,
             batchCreateTableColumn: LOCODE_ADMIN_DATABASE_COMMAND_IDS.batchCreateTableColumn,
@@ -350,12 +451,24 @@ export function createLocodeDatabaseAdminHostAdapter({
             databaseId,
             ...record,
           });
-          return { ok: true, reason: '操作成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('operationSucceeded');
+            },
+            data: result,
+          };
         }
 
         case 'getMetaTable': {
           const tableId = pickString(record, 'tableId');
-          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          if (!tableId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.getMetaTable, {
             topUnit,
             tableId,
@@ -366,18 +479,36 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'setMetaTable': {
           const tableId = pickString(record, 'tableId');
-          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          if (!tableId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.setMetaTable, {
             topUnit,
             tableId,
             ...record,
           });
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'listTableFields': {
           const tableId = pickString(record, 'tableId');
-          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          if (!tableId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.listTableFields, {
             topUnit,
             tableId,
@@ -388,7 +519,13 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'listTableRelations': {
           const tableId = pickString(record, 'tableId');
-          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          if (!tableId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_DATABASE_COMMAND_IDS.listTableRelations,
             {
@@ -410,12 +547,24 @@ export function createLocodeDatabaseAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '保存成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: result,
+          };
         }
 
         case 'deleteTableRelation': {
           const relationId = pickString(record, 'relationId');
-          if (!relationId) return { ok: false, reason: '缺少主键 relationId' };
+          if (!relationId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'relationId' });
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_DATABASE_COMMAND_IDS.deleteTableRelation,
             {
@@ -424,12 +573,24 @@ export function createLocodeDatabaseAdminHostAdapter({
               ...record,
             },
           );
-          return { ok: true, reason: '删除成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+            data: result,
+          };
         }
 
         case 'publishTable': {
           const tableId = pickString(record, 'tableId');
-          if (!tableId) return { ok: false, reason: '缺少主键 tableId' };
+          if (!tableId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'tableId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.publishTable, {
             topUnit,
             ...record,
@@ -440,8 +601,20 @@ export function createLocodeDatabaseAdminHostAdapter({
             remainingTables?: number;
           };
           if (request.action === 'publishTable' && state?.status !== 'published')
-            return { ok: false, reason: '发布未核实，请检查执行结果，勿直接重试', data: result };
-          return { ok: true, reason: '发布完成', data: result };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('publicationUnverified');
+              },
+              data: result,
+            };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('releaseCompleted');
+            },
+            data: result,
+          };
         }
 
         case 'revertTables': {
@@ -454,7 +627,13 @@ export function createLocodeDatabaseAdminHostAdapter({
 
         case 'publishDatabase': {
           const databaseId = pickString(record, 'databaseId') || pickString(record, 'serviceId');
-          if (!databaseId) return { ok: false, reason: '缺少资源库 serviceId' };
+          if (!databaseId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('databaseServiceIdMissing');
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.publishDatabase, {
             topUnit,
             databaseId,
@@ -468,15 +647,32 @@ export function createLocodeDatabaseAdminHostAdapter({
           if (state?.remainingTables !== 0)
             return {
               ok: false,
-              reason: `发布完成：成功 ${(state as { successTables?: number }).successTables ?? '?'} 张，失败 ${state.remainingTables ?? '?'} 张，失败表可修复后单独重试`,
+              get reason() {
+                return adminHostText('databasePublishPartial', {
+                  success: (state as { successTables?: number }).successTables ?? '?',
+                  remaining: state.remainingTables ?? '?',
+                });
+              },
               data: result,
             };
-          return { ok: true, reason: '发布完成', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('releaseCompleted');
+            },
+            data: result,
+          };
         }
 
         case 'export': {
           const serviceId = pickString(record, 'serviceId');
-          if (!serviceId) return { ok: false, reason: '缺少主键 serviceId' };
+          if (!serviceId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'serviceId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_DATABASE_COMMAND_IDS.export, {
             serviceId,
           });
@@ -484,7 +680,12 @@ export function createLocodeDatabaseAdminHostAdapter({
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

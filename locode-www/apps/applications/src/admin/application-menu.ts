@@ -1,3 +1,4 @@
+import { applicationsText } from '../i18n';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 
 export interface ApplicationMenuModule {
@@ -59,7 +60,7 @@ function normalizeApplicationMenuModule(item: Record<string, unknown>): Applicat
   const orderInd = item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
   return {
     moduleId: String(item.moduleId ?? item.id ?? ''),
-    moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
+    moduleName: String(item.moduleName ?? item.name ?? applicationsText('unnamedModule')),
     moduleType:
       typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
     preModuleId: undefined,

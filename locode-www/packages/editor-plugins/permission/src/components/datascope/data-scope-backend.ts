@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { permissionText } from '../../i18n';
 /**
  * 数据范围定义（F_OPT_DATA_SCOPE）的后台直连访问：REST 契约对齐
  * document/dde/process/data-scope-power/08-data-scope-config-spec.md 第 2 节。
@@ -30,7 +32,9 @@ async function requestBackend<T>(
       : options,
   );
   if (!result) {
-    throw new Error('当前环境不支持后台接口请求。');
+    throw createDisplayError(() =>
+      permissionText('backendRequestsAreUnavailableInThisEnvironment'),
+    );
   }
   return await result;
 }

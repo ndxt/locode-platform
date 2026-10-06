@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -119,8 +122,8 @@ function normalizeTenant(value: unknown): AdminTenantRow | undefined {
 }
 
 function tenantStatusTag(status: string | undefined) {
-  if (status === 'T') return { text: '正常', color: 'green' };
-  if (status === 'F') return { text: '异常', color: 'red' };
+  if (status === 'T') return { text: adminText('normal'), color: 'green' };
+  if (status === 'F') return { text: adminText('abnormal'), color: 'red' };
   return { text: status || '-', color: 'default' as const };
 }
 
@@ -193,7 +196,7 @@ function createDraftTenant(): AdminTenantDraft {
   return {
     draftId,
     topUnit: '',
-    tenantName: '新建租户',
+    tenantName: adminText('newTenant'),
     tenantStatus: 'T',
     ownUser: '',
     ownerName: '',
@@ -233,6 +236,7 @@ function toTenantFormValues(tenant: AdminTenantDraft | AdminTenantRow): AdminTen
 }
 
 export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewProps) {
+  const locale = useAdminLocale();
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminTenantFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminTenantFilters>(EMPTY_FILTERS);
@@ -251,6 +255,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
   });
   const [draft, setDraft] = useState<AdminTenantDraft | null>(null);
   const [detailForm] = Form.useForm<AdminTenantFormValues>();
+  useLocaleFormErrors(detailForm);
   const loadedRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -263,7 +268,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
 
   const selectedTenant = useMemo(
     () => tenants.find((t) => t.topUnit === selectedId) ?? null,
-    [tenants, selectedId],
+    [locale, tenants, selectedId],
   );
   const activeTenant = draft ?? selectedTenant;
   const isEditing = Boolean(draft);
@@ -314,7 +319,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
           page: { pageNo: nextPagination.current, pageSize: nextPagination.pageSize },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '租户列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadTenants'));
           setTenants([]);
           setTotal(0);
           setSelectedId('');
@@ -334,7 +339,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         setDraft(null);
         listLoadedKeyRef.current = requestKey;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '租户列表读取失败。');
+        notifyError(error instanceof Error ? error.message : adminText('failedToLoadTenants'));
       } finally {
         if (listInFlightKeyRef.current === requestKey) listInFlightKeyRef.current = '';
         setListLoading(false);
@@ -368,7 +373,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
       if (!topUnit) return;
       const result = await invoke('detail', { record: { topUnit } });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '租户详情读取失败。');
+        notifyWarning(result.reason ?? adminText('failedToLoadTenantDetails'));
         return;
       }
       const detail = normalizeTenant(unwrapPayload(result.data));
@@ -450,17 +455,24 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
     try {
       const result = await invoke(draft.isNew ? 'create' : 'update', { record });
       if (!result.ok) {
-        notifyError(result.reason ?? (draft.isNew ? '新建租户失败。' : '修改租户失败。'));
+        notifyError(
+          result.reason ??
+            (draft.isNew
+              ? adminText('failedToCreateNewTenant')
+              : adminText('failedToUpdateTheTenant')),
+        );
         return;
       }
       if (!draft.isNew) {
         const quotaResult = await invoke('configTenantQuota', { record });
         if (!quotaResult.ok) {
-          notifyError(quotaResult.reason ?? '资源配额保存失败。');
+          notifyError(quotaResult.reason ?? adminText('failedToSaveResourceQuotas'));
           return;
         }
       }
-      notifySuccess(result.reason ?? (draft.isNew ? '新建租户成功。' : '修改成功。'));
+      notifySuccess(
+        result.reason ?? (draft.isNew ? adminText('newTenantCreated') : adminText('updated')),
+      );
       setLogoUploadState({ fileList: [], uploading: false });
       setDraft(null);
       if (!draft.isNew) {
@@ -492,11 +504,11 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
           applicationId: 'locode',
         });
         if (!result.ok) {
-          throw new Error(result.reason ?? '上传失败。');
+          throw createDisplayError(() => result.reason ?? adminText('uploadFailed'));
         }
         const nextFile = normalizeUploadFile(result.data, file.name, file);
         if (!nextFile) {
-          throw new Error('上传结果缺少文件信息。');
+          throw createDisplayError(() => adminText('theUploadResultDoesNotContainFileInformation'));
         }
         detailForm.setFieldValue('logoFileId', nextFile.uid);
         setDraft((previous) =>
@@ -512,10 +524,10 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
             : previous,
         );
         setLogoUploadState({ fileList: [nextFile], uploading: false });
-        notifySuccess(result.reason ?? '上传成功。');
+        notifySuccess(result.reason ?? adminText('uploaded'));
       } catch (error) {
         setLogoUploadState((previous) => ({ ...previous, uploading: false }));
-        notifyError(error instanceof Error ? error.message : '上传失败。');
+        notifyError(error instanceof Error ? error.message : adminText('uploadFailed'));
         throw error;
       }
     },
@@ -544,10 +556,10 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
           record: { topUnit: tenant.topUnit },
         });
         if (!result.ok) {
-          notifyError(result.reason ?? '删除失败。');
+          notifyError(result.reason ?? adminText('deleteFailed'));
           return;
         }
-        notifySuccess(result.reason ?? '删除成功。');
+        notifySuccess(result.reason ?? adminText('deleted2'));
         if (tenant.topUnit === selectedId) {
           setDraft(null);
         }
@@ -562,7 +574,9 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
   const tableColumns = useMemo<TableColumnsType<AdminTenantRow>>(
     () => [
       {
-        title: 'Logo',
+        get title() {
+          return adminText('logo');
+        },
         key: 'logo',
         width: 45,
         render: (_, tenant) => (
@@ -580,7 +594,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         ),
       },
       {
-        title: '编码',
+        title: adminText('code'),
         dataIndex: 'topUnit',
         key: 'topUnit',
         width: '26%',
@@ -591,7 +605,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title={getAdminCopyTooltip('租户编码')}>
+              <Tooltip title={getAdminCopyTooltip(adminText('tenantCode'))}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -607,14 +621,14 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         ),
       },
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'tenantName',
         key: 'tenantName',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '状态',
+        title: adminText('status'),
         dataIndex: 'tenantStatus',
         key: 'tenantStatus',
         width: 64,
@@ -624,15 +638,17 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         },
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'actions',
         width: 50,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <span className="admin-table__actions">
-            <Tooltip title="删除租户">
+            <Tooltip title={adminText('deleteTenant')}>
               <Popconfirm
-                title={`确认删除租户「${row.tenantName || row.topUnit || ''}」？`}
+                title={adminText('deleteTenantConfirm', {
+                  name: row.tenantName || row.topUnit || '',
+                })}
                 onConfirm={() => void deleteTenant(row)}
               >
                 <Button
@@ -649,7 +665,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
         ),
       },
     ],
-    [copyTenantCode, deleteTenant],
+    [locale, copyTenantCode, deleteTenant],
   );
 
   return (
@@ -657,9 +673,9 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
       <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>租户列表</span>
+            <span>{adminText('tenantList')}</span>
             <div className="admin-menu-tools">
-              <Tooltip title="新建租户">
+              <Tooltip title={adminText('newTenant')}>
                 <Button size="small" className="admin-icon-button" onClick={openCreate}>
                   <Plus size={14} />
                 </Button>
@@ -671,7 +687,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
             <Input
               allowClear
               size="small"
-              placeholder="请输入租户名称"
+              placeholder={adminText('enterTenantName')}
               value={draftFilters.tenantName}
               onChange={(event) => setDraftFilters({ tenantName: getAdminInputEventValue(event) })}
               onPressEnter={applyFilters}
@@ -683,10 +699,10 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                 icon={<Search size={14} />}
                 onClick={applyFilters}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -710,7 +726,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                 pagination={paginationConfig}
                 tableLayout="fixed"
                 scroll={{ y: '100%' }}
-                locale={{ emptyText: listLoading ? '正在加载...' : '暂无租户。' }}
+                locale={{ emptyText: listLoading ? adminText('loading') : adminText('noTenants') }}
                 rowClassName={(record) =>
                   !draft && record.topUnit === selectedId ? 'admin-table__row--selected' : ''
                 }
@@ -730,12 +746,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
             {activeTenant ? (
               <div className="admin-detail-summary__headline">
                 <span className="admin-detail-summary__title">
-                  {activeTenant.tenantName || '未命名租户'}
+                  {activeTenant.tenantName || adminText('unnamedTenant')}
                 </span>
                 <div className="admin-detail-summary__tools">
                   {isEditing ? (
                     <>
-                      <Tooltip title="保存">
+                      <Tooltip title={adminText('save')}>
                         <Button
                           size="small"
                           className="admin-icon-button"
@@ -745,7 +761,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                           <Check size={14} />
                         </Button>
                       </Tooltip>
-                      <Tooltip title="取消编辑">
+                      <Tooltip title={adminText('cancelEditing')}>
                         <Button
                           size="small"
                           className="admin-icon-button admin-icon-button--danger"
@@ -758,7 +774,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     </>
                   ) : (
                     <>
-                      <Tooltip title="修改租户">
+                      <Tooltip title={adminText('editTenant')}>
                         <Button size="small" className="admin-icon-button" onClick={openEdit}>
                           <Pencil size={14} />
                         </Button>
@@ -768,7 +784,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                 </div>
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">暂无选中租户</span>
+              <span className="admin-detail-summary__empty">{adminText('noTenantSelected')}</span>
             )}
           </div>
 
@@ -806,36 +822,39 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         onRemove={isEditing ? removeLogo : undefined}
                         variant="image"
                         maxSizeMb={5}
-                        triggerLabel="上传 Logo"
+                        triggerLabel={adminText('uploadLogo')}
                       />
                     </Form.Item>
                   ) : null}
                   <div className="admin-form__grid__cols__3">
-                    <Form.Item label="编码">
+                    <Form.Item label={adminText('code')}>
                       <Input
                         size="small"
                         className="admin-form__control admin-form__control--input admin-form__control--readonly"
-                        value={activeTenant.topUnit || (isEditing ? '保存后生成' : '-')}
+                        value={
+                          activeTenant.topUnit ||
+                          (isEditing ? adminText('generatedAfterSaving') : '-')
+                        }
                         readOnly
                       />
                     </Form.Item>
                     <Form.Item
                       name="tenantName"
-                      label="名称"
-                      rules={[{ required: true, message: '请输入租户名称' }]}
+                      label={adminText('name')}
+                      rules={[{ required: true, message: adminText('enterTenantName') }]}
                     >
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入租户名称"
+                        placeholder={adminText('enterTenantName')}
                         readOnly={!isEditing}
                       />
                     </Form.Item>
                     {isEditing ? (
                       <Form.Item
                         name="ownUser"
-                        label="归属人"
-                        rules={[{ required: true, message: '请选择归属人' }]}
+                        label={adminText('owner')}
+                        rules={[{ required: true, message: adminText('selectAnOwner') }]}
                       >
                         <AdminUsersBlock
                           pageModule={pageModule}
@@ -845,7 +864,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                         />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="归属人">
+                      <Form.Item label={adminText('owner')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -856,8 +875,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     )}
                     <Form.Item
                       name="appNumberLimit"
-                      label="应用数量"
-                      rules={isEditing ? [{ required: true, message: '请输入应用数量限制' }] : []}
+                      label={adminText('applicationCount')}
+                      rules={
+                        isEditing
+                          ? [{ required: true, message: adminText('enterTheApplicationLimit') }]
+                          : []
+                      }
                     >
                       {isEditing ? (
                         <InputNumber
@@ -876,8 +899,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     </Form.Item>
                     <Form.Item
                       name="serviceNumberLimit"
-                      label="数据库数量"
-                      rules={isEditing ? [{ required: true, message: '请输入数据库数量限制' }] : []}
+                      label={adminText('databases')}
+                      rules={
+                        isEditing
+                          ? [{ required: true, message: adminText('enterTheDatabaseLimit') }]
+                          : []
+                      }
                     >
                       {isEditing ? (
                         <InputNumber
@@ -899,8 +926,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     </Form.Item>
                     <Form.Item
                       name="userNumberLimit"
-                      label="用户数量"
-                      rules={isEditing ? [{ required: true, message: '请输入用户数量限制' }] : []}
+                      label={adminText('userCount')}
+                      rules={
+                        isEditing
+                          ? [{ required: true, message: adminText('enterTheUserLimit') }]
+                          : []
+                      }
                     >
                       {isEditing ? (
                         <InputNumber
@@ -919,8 +950,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     </Form.Item>
                     <Form.Item
                       name="unitNumberLimit"
-                      label="机构数量"
-                      rules={isEditing ? [{ required: true, message: '请输入机构数量限制' }] : []}
+                      label={adminText('organizationCount')}
+                      rules={
+                        isEditing
+                          ? [{ required: true, message: adminText('enterTheOrganizationLimit') }]
+                          : []
+                      }
                     >
                       {isEditing ? (
                         <InputNumber
@@ -939,8 +974,12 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                     </Form.Item>
                     <Form.Item
                       name="fileSpaceLimit"
-                      label="文件空间"
-                      rules={isEditing ? [{ required: true, message: '请输入文件空间限制' }] : []}
+                      label={adminText('fileStorage')}
+                      rules={
+                        isEditing
+                          ? [{ required: true, message: adminText('enterTheFileStorageLimit') }]
+                          : []
+                      }
                     >
                       {isEditing ? (
                         <InputNumber
@@ -958,10 +997,10 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
                       )}
                     </Form.Item>
                   </div>
-                  <Form.Item name="tenantDesc" label="描述">
+                  <Form.Item name="tenantDesc" label={adminText('description')}>
                     <Input.TextArea
                       className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
-                      placeholder="请输入描述"
+                      placeholder={adminText('enterADescription')}
                       rows={3}
                       readOnly={!isEditing}
                       autoSize={{ minRows: 3, maxRows: 6 }}
@@ -971,7 +1010,7 @@ export function AdminTenantView({ pageModule, pluginContext }: AdminTenantViewPr
               </Form>
             </div>
           ) : (
-            <div className="admin-empty">请选择左侧租户。</div>
+            <div className="admin-empty">{adminText('selectATenantOnTheLeft')}</div>
           )}
         </div>
       </ResizableSplitPane>

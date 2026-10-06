@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import type { TablePaginationConfig } from 'antd';
 import { useMemo, type ReactNode } from 'react';
 import type { AdminPaginatedBlockProps } from '../types';
@@ -10,6 +11,7 @@ export function AdminPaginatedBlock({
   onPageChange,
   children,
 }: AdminPaginatedBlockProps) {
+  const locale = useAdminLocale();
   const pagination = useMemo<TablePaginationConfig>(
     () => ({
       current: paginationState.current,
@@ -17,7 +19,8 @@ export function AdminPaginatedBlock({
       total,
       showSizeChanger: true,
       pageSizeOptions: DEFAULT_PAGE_SIZE_OPTIONS,
-      showTotal: (count, range) => `${range[0]}-${range[1]} / 共${count}条`,
+      showTotal: (count, range) =>
+        adminText('paginationTotal', { start: range[0], end: range[1], count: count }),
       onChange: (current, pageSize) => {
         onPageChange({
           current,
@@ -25,7 +28,7 @@ export function AdminPaginatedBlock({
         });
       },
     }),
-    [onPageChange, paginationState.current, paginationState.pageSize, total],
+    [locale, onPageChange, paginationState.current, paginationState.pageSize, total],
   );
 
   return <div className="admin-paginated-block">{children(pagination)}</div>;

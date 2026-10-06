@@ -1,3 +1,5 @@
+import { useTranslation } from '@shenbi/i18n';
+import './i18n';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Modal } from 'antd';
@@ -11,6 +13,7 @@ import type {
 function renderTrigger(
   trigger: VditorDialogProps['trigger'],
   props: VditorDialogTriggerRenderProps,
+  placeholder: string,
 ): ReactNode {
   if (typeof trigger === 'function') {
     return trigger(props);
@@ -23,7 +26,7 @@ function renderTrigger(
         readOnly
         disabled={props.disabled}
         rows={3}
-        placeholder="点击打开 Markdown 编辑器"
+        placeholder={placeholder}
         onClick={props.openDialog}
       />
     )
@@ -40,7 +43,7 @@ export function VditorDialog({
   disabled = false,
   trigger,
   showTrigger = true,
-  title = 'Markdown 编辑器',
+  title,
   readonly,
   readOnly,
   className,
@@ -56,6 +59,7 @@ export function VditorDialog({
   onConfirm,
   onCancel,
 }: VditorDialogProps) {
+  const { t } = useTranslation('vditorTools');
   const resolvedReadOnly = readOnly ?? readonly ?? false;
   const controlledValue = value !== undefined;
   const [internalValue, setInternalValue] = useState(defaultValue);
@@ -116,12 +120,16 @@ export function VditorDialog({
   };
 
   const triggerNode = showTrigger
-    ? renderTrigger(trigger, {
-        value: currentValue,
-        disabled,
-        readOnly: resolvedReadOnly,
-        openDialog: handleOpen,
-      })
+    ? renderTrigger(
+        trigger,
+        {
+          value: currentValue,
+          disabled,
+          readOnly: resolvedReadOnly,
+          openDialog: handleOpen,
+        },
+        t('editor.open'),
+      )
     : null;
 
   return (
@@ -131,7 +139,7 @@ export function VditorDialog({
         mask={{ blur: true, closable: false }}
         width={width}
         centered
-        title={title}
+        title={title ?? t('editor.title')}
         open={visible}
         confirmLoading={confirming}
         onOk={() => void handleConfirm()}
@@ -140,7 +148,7 @@ export function VditorDialog({
         footer={
           <div className="vditor-tools-dialog-footer">
             <Button disabled={confirming} onClick={handleCancel}>
-              取消
+              {t('editor.cancel')}
             </Button>
             <Button
               type="primary"
@@ -148,7 +156,7 @@ export function VditorDialog({
               loading={confirming}
               onClick={() => void handleConfirm()}
             >
-              确定
+              {t('editor.confirm')}
             </Button>
           </div>
         }

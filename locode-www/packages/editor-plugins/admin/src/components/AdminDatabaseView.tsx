@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Alert,
@@ -110,26 +113,91 @@ const EMPTY_TABLE_FILTERS: AdminDatabaseTableFilters = {
 const DEFAULT_TABLE_DESIGNER_DDL_TYPE = 'MySQL';
 
 const SERVICE_TYPE_OPTIONS = [
-  { value: 'D', label: '关系型数据库' },
-  { value: 'H', label: 'Restful服务' },
-  { value: 'F', label: 'FTP服务' },
+  {
+    value: 'D',
+    get label() {
+      return adminText('relationalDatabase');
+    },
+  },
+  {
+    value: 'H',
+    get label() {
+      return adminText('restService');
+    },
+  },
+  {
+    value: 'F',
+    get label() {
+      return adminText('ftpService');
+    },
+  },
   { value: 'M', label: 'MongoDb' },
   { value: 'R', label: 'Redis' },
   { value: 'E', label: 'ES' },
   { value: 'K', label: 'Kafka' },
-  { value: 'L', label: '邮件服务' },
-  { value: 'I', label: 'IM服务' },
+  {
+    value: 'L',
+    get label() {
+      return adminText('mailService');
+    },
+  },
+  {
+    value: 'I',
+    get label() {
+      return adminText('imService');
+    },
+  },
 ];
 
 const DATABASE_EXT_PROP_OPTIONS = [
-  { value: 'schema', label: 'schema' },
-  { value: 'soapNameSpace', label: 'soapNameSpace' },
-  { value: 'leakDetectionThreshold', label: 'leakDetectionThreshold' },
-  { value: 'maxLifetime', label: 'maxLifetime' },
-  { value: 'idleTimeout', label: 'idleTimeout' },
-  { value: 'validationTimeout', label: 'validationTimeout' },
-  { value: 'testWhileIdle', label: 'testWhileIdle' },
-  { value: 'validationQuery', label: 'validationQuery' },
+  {
+    value: 'schema',
+    get label() {
+      return adminText('databaseSchema');
+    },
+  },
+  {
+    value: 'soapNameSpace',
+    get label() {
+      return adminText('soapNamespace');
+    },
+  },
+  {
+    value: 'leakDetectionThreshold',
+    get label() {
+      return adminText('leakDetectionThreshold');
+    },
+  },
+  {
+    value: 'maxLifetime',
+    get label() {
+      return adminText('connectionMaxLifetime');
+    },
+  },
+  {
+    value: 'idleTimeout',
+    get label() {
+      return adminText('connectionIdleTimeout');
+    },
+  },
+  {
+    value: 'validationTimeout',
+    get label() {
+      return adminText('connectionValidationTimeout');
+    },
+  },
+  {
+    value: 'testWhileIdle',
+    get label() {
+      return adminText('testWhileIdle');
+    },
+  },
+  {
+    value: 'validationQuery',
+    get label() {
+      return adminText('validationQuery');
+    },
+  },
 ];
 
 const URL_RESOURCE_TYPE_OPTIONS = [
@@ -147,7 +215,14 @@ const URL_RESOURCE_TYPE_OPTIONS = [
     pattern: 'jdbc:postgresql://%s:%s/%s',
   },
   { value: 'ORACLE', label: 'ORACLE', defaultPort: '1521', pattern: 'jdbc:oracle:thin:@%s:%s:%s' },
-  { value: 'DM', label: '达梦', defaultPort: '5236', pattern: 'jdbc:dm://%s:%s/%s' },
+  {
+    value: 'DM',
+    get label() {
+      return adminText('dmDatabase');
+    },
+    defaultPort: '5236',
+    pattern: 'jdbc:dm://%s:%s/%s',
+  },
   {
     value: 'SQLServer',
     label: 'SQLServer',
@@ -168,67 +243,249 @@ const URL_RESOURCE_TYPE_OPTIONS = [
   },
   {
     value: 'kingbase',
-    label: '人大金仓',
+    get label() {
+      return adminText('kingbase');
+    },
     defaultPort: '54321',
     pattern: 'jdbc:kingbase8://%s:%s/%s',
   },
 ] as const;
 
 const TABLE_TYPE_OPTIONS = [
-  { value: 'T', label: '表' },
-  { value: 'V', label: '视图' },
+  {
+    value: 'T',
+    get label() {
+      return adminText('table');
+    },
+  },
+  {
+    value: 'V',
+    get label() {
+      return adminText('view');
+    },
+  },
 ];
 
 const TABLE_STATUS_OPTIONS = [
-  { value: 'N', label: '新建' },
-  { value: 'W', label: '待发布' },
-  { value: 'S', label: '已发布' },
+  {
+    value: 'N',
+    get label() {
+      return adminText('new');
+    },
+  },
+  {
+    value: 'W',
+    get label() {
+      return adminText('pendingRelease');
+    },
+  },
+  {
+    value: 'S',
+    get label() {
+      return adminText('released');
+    },
+  },
 ];
 
 const INDEX_TYPE_OPTIONS = [
-  { value: 'NORMAL', label: 'NORMAL' },
-  { value: 'UNIQUE', label: 'UNIQUE' },
-  { value: 'BITMAP', label: 'BITMAP' },
-  { value: 'HASH', label: 'HASH' },
-  { value: 'FULLTEXT', label: 'FULLTEXT' },
-  { value: 'RTREE', label: 'RTREE' },
-  { value: 'SPATIAL', label: 'SPATIAL' },
+  {
+    value: 'NORMAL',
+    get label() {
+      return adminText('indexNormal');
+    },
+  },
+  {
+    value: 'UNIQUE',
+    get label() {
+      return adminText('indexUnique');
+    },
+  },
+  {
+    value: 'BITMAP',
+    get label() {
+      return adminText('indexBitmap');
+    },
+  },
+  {
+    value: 'HASH',
+    get label() {
+      return adminText('indexHash');
+    },
+  },
+  {
+    value: 'FULLTEXT',
+    get label() {
+      return adminText('indexFulltext');
+    },
+  },
+  {
+    value: 'RTREE',
+    get label() {
+      return adminText('indexRtree');
+    },
+  },
+  {
+    value: 'SPATIAL',
+    get label() {
+      return adminText('indexSpatial');
+    },
+  },
 ];
 
 const AUTO_RULE_TYPE_OPTIONS = [
-  { value: 'N', label: '无' },
-  { value: 'C', label: '常量' },
-  { value: 'F', label: '表达式' },
-  { value: 'U', label: 'uuid' },
-  { value: 'S', label: 'sequence' },
-  { value: 'A', label: '自增ID' },
-  { value: 'O', label: '子表顺序号' },
-  { value: 'W', label: '雪花算法' },
+  {
+    value: 'N',
+    get label() {
+      return adminText('none2');
+    },
+  },
+  {
+    value: 'C',
+    get label() {
+      return adminText('constant');
+    },
+  },
+  {
+    value: 'F',
+    get label() {
+      return adminText('expression');
+    },
+  },
+  {
+    value: 'U',
+    get label() {
+      return adminText('uuidRule');
+    },
+  },
+  {
+    value: 'S',
+    get label() {
+      return adminText('sequenceRule');
+    },
+  },
+  {
+    value: 'A',
+    get label() {
+      return adminText('autoIncrementId');
+    },
+  },
+  {
+    value: 'O',
+    get label() {
+      return adminText('childTableSequence');
+    },
+  },
+  {
+    value: 'W',
+    get label() {
+      return adminText('snowflakeAlgorithm');
+    },
+  },
 ];
 
 const AUTO_CREATE_CONDITION_OPTIONS = [
-  { value: 'N', label: '空时生成' },
-  { value: 'A', label: '总是生成' },
+  {
+    value: 'N',
+    get label() {
+      return adminText('generateWhenEmpty');
+    },
+  },
+  {
+    value: 'A',
+    get label() {
+      return adminText('alwaysGenerate');
+    },
+  },
 ];
 
 const SENSITIVE_TYPE_OPTIONS = [
-  { value: 'none', label: '无' },
-  { value: 'chineseName', label: '姓名' },
-  { value: 'idCard', label: '身份证号' },
-  { value: 'phone', label: '电话' },
-  { value: 'address', label: '地址' },
-  { value: 'email', label: '邮箱' },
-  { value: 'bankCard', label: '银行卡号' },
-  { value: 'account', label: '虚拟账号（id）' },
-  { value: 'password', label: '密码' },
+  {
+    value: 'none',
+    get label() {
+      return adminText('none2');
+    },
+  },
+  {
+    value: 'chineseName',
+    get label() {
+      return adminText('userName');
+    },
+  },
+  {
+    value: 'idCard',
+    get label() {
+      return adminText('nationalIdNumber');
+    },
+  },
+  {
+    value: 'phone',
+    get label() {
+      return adminText('telephone');
+    },
+  },
+  {
+    value: 'address',
+    get label() {
+      return adminText('address');
+    },
+  },
+  {
+    value: 'email',
+    get label() {
+      return adminText('email');
+    },
+  },
+  {
+    value: 'bankCard',
+    get label() {
+      return adminText('bankCardNumber');
+    },
+  },
+  {
+    value: 'account',
+    get label() {
+      return adminText('virtualAccountId');
+    },
+  },
+  {
+    value: 'password',
+    get label() {
+      return adminText('password');
+    },
+  },
 ];
 
 const QUOTE_TYPE_OPTIONS = [
-  { value: '0', label: '无' },
-  { value: '1', label: '数据字典' },
-  { value: '2', label: 'JSON表达式' },
-  { value: '3', label: 'SQL语句' },
-  { value: '4', label: '多选数据字典' },
+  {
+    value: '0',
+    get label() {
+      return adminText('none2');
+    },
+  },
+  {
+    value: '1',
+    get label() {
+      return adminText('dictionary');
+    },
+  },
+  {
+    value: '2',
+    get label() {
+      return adminText('jsonExpression');
+    },
+  },
+  {
+    value: '3',
+    get label() {
+      return adminText('sqlStatement');
+    },
+  },
+  {
+    value: '4',
+    get label() {
+      return adminText('multiSelectDataDictionary');
+    },
+  },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -458,16 +715,16 @@ function formatServiceType(value?: string): string {
 }
 
 function formatTableType(value?: string): string {
-  if (value === 'T') return '表';
-  if (value === 'V') return '视图';
+  if (value === 'T') return adminText('table');
+  if (value === 'V') return adminText('view');
   return value || '-';
 }
 
 function formatPublishStatus(value?: string): { text: string; color: string } {
-  if (value === 'N') return { text: '新建', color: 'green' };
-  if (value === 'W') return { text: '待发布', color: 'orange' };
-  if (value === 'S') return { text: '已发布', color: 'blue' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'N') return { text: adminText('new'), color: 'green' };
+  if (value === 'W') return { text: adminText('pendingRelease'), color: 'orange' };
+  if (value === 'S') return { text: adminText('released'), color: 'blue' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function buildDatabaseValues(row?: AdminDatabaseRow | null): AdminDatabaseFormValues {
@@ -811,6 +1068,7 @@ function openDownloadUrl(value: unknown): void {
 }
 
 function SortableColumnRow({ children, ...props }: SortableTableRowProps) {
+  const locale = useAdminLocale();
   const rowKey = props['data-row-key'];
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: rowKey,
@@ -857,6 +1115,7 @@ export function AdminDatabaseView({
   disabledServiceIds = [],
   onSelectionChange,
 }: AdminDatabaseViewProps) {
+  const locale = useAdminLocale();
   const { message, modal } = App.useApp();
   const [rows, setRows] = useState<AdminDatabaseRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -936,12 +1195,19 @@ export function AdminDatabaseView({
     { label: string; value: string }[]
   >([]);
   const [databaseForm] = Form.useForm<Record<string, AdminDatabaseFormValues>>();
+  useLocaleFormErrors(databaseForm);
   const [rollbackForm] = Form.useForm<AdminDatabaseRollbackFormValues>();
+  useLocaleFormErrors(rollbackForm);
   const [tableDesignerForm] = Form.useForm<AdminDatabaseTableFormValues>();
+  useLocaleFormErrors(tableDesignerForm);
   const [batchAttrForm] = Form.useForm<AdminDatabaseBatchTableAttrFormValues>();
+  useLocaleFormErrors(batchAttrForm);
   const [batchFieldCreateForm] = Form.useForm<AdminDatabaseBatchTableFieldFormValues>();
+  useLocaleFormErrors(batchFieldCreateForm);
   const [batchFieldUpdateForm] = Form.useForm<AdminDatabaseBatchTableFieldFormValues>();
+  useLocaleFormErrors(batchFieldUpdateForm);
   const [batchFieldRemoveForm] = Form.useForm<{ columnName: string }>();
+  useLocaleFormErrors(batchFieldRemoveForm);
   const [validationRuleOptions, setValidationRuleOptions] = useState<DefaultOptionType[]>([]);
   const [validationRules, setValidationRules] = useState<AdminValidationRuleRow[]>([]);
   const [urlBuilderOpen, setUrlBuilderOpen] = useState(false);
@@ -952,6 +1218,7 @@ export function AdminDatabaseView({
     address: string;
     port: string;
   }>();
+  useLocaleFormErrors(urlBuilderForm);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const listInFlightKeyRef = useRef('');
@@ -974,11 +1241,11 @@ export function AdminDatabaseView({
 
   const validationRulePageModule = useMemo(
     () => getAdminPageModule('admin.resource.validationRule') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
   const dictionaryPageModule = useMemo(
     () => getAdminPageModule('admin.resource.dictionary') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
 
   const loadValidationRules = useCallback(async () => {
@@ -992,7 +1259,7 @@ export function AdminDatabaseView({
       },
     );
     if (!result.ok) {
-      void message.warning(result.reason ?? '校验规则读取失败。');
+      void message.warning(result.reason ?? adminText('failedToLoadValidationRules'));
       return;
     }
     const rows = extractRows(result.data)
@@ -1019,7 +1286,7 @@ export function AdminDatabaseView({
     );
     if (!result.ok) {
       setFieldTypeLabels({});
-      void message.warning(result.reason ?? '字段类型读取失败。');
+      void message.warning(result.reason ?? adminText('failedToLoadFieldTypes'));
       return;
     }
     const labels = normalizeDictionaryOptions(result.data).reduce<Record<string, string>>(
@@ -1060,16 +1327,16 @@ export function AdminDatabaseView({
 
   const filteredRollbackTableOptions = useMemo(
     () => rollbackTableOptions.filter((item) => item.tableType === rollbackType),
-    [rollbackTableOptions, rollbackType],
+    [locale, rollbackTableOptions, rollbackType],
   );
 
   const selectedTableIds = useMemo(
     () => buildSelectedTableIds(selectedTableRows),
-    [selectedTableRows],
+    [locale, selectedTableRows],
   );
   const disabledServiceIdSet = useMemo(
     () => new Set(disabledServiceIds.filter(Boolean)),
-    [disabledServiceIds],
+    [locale, disabledServiceIds],
   );
 
   const batchAutoCreateRule = Form.useWatch('autoCreateRule', batchFieldUpdateForm) ?? '';
@@ -1082,11 +1349,11 @@ export function AdminDatabaseView({
 
   const selectedBatchRule = useMemo(
     () => validationRules.find((item) => item.ruleId === batchCheckRuleId),
-    [batchCheckRuleId, validationRules],
+    [locale, batchCheckRuleId, validationRules],
   );
   const batchRuleParams = useMemo(
     () => parseRuleParamDefinitions(selectedBatchRule?.ruleParamDesc),
-    [selectedBatchRule?.ruleParamDesc],
+    [locale, selectedBatchRule?.ruleParamDesc],
   );
   const tableDesignerDdlTypeOptions = useMemo(
     () =>
@@ -1094,7 +1361,7 @@ export function AdminDatabaseView({
         value: item.value,
         label: item.label,
       })),
-    [],
+    [locale],
   );
   const relationChildTableOptions = useMemo(
     () =>
@@ -1106,7 +1373,7 @@ export function AdminDatabaseView({
             ? `${item.tableName}（${item.tableLabelName || item.tableName}）`
             : item.tableLabelName || item.tableId,
         })),
-    [relationTable?.tableId, tableRows],
+    [locale, relationTable?.tableId, tableRows],
   );
 
   const resetTableDesignerDdlPreview = useCallback(() => {
@@ -1140,8 +1407,8 @@ export function AdminDatabaseView({
     if (!result.ok) {
       setTableDesignerDdlPreview(null);
       setTableDesignerDdlLoading(false);
-      setTableDesignerDdlError(result.reason ?? 'DDL 预览读取失败。');
-      void message.error(result.reason ?? 'DDL 预览读取失败。');
+      setTableDesignerDdlError(result.reason ?? adminText('failedToLoadDdlPreview'));
+      void message.error(result.reason ?? adminText('failedToLoadDdlPreview'));
       return;
     }
     setTableDesignerDdlPreview(String(unwrapPayload(result.data) ?? ''));
@@ -1214,7 +1481,7 @@ export function AdminDatabaseView({
         if (!result.ok) {
           setRows([]);
           setTotal(0);
-          void message.warning(result.reason ?? '数据与服务读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadDataAndServices'));
           return;
         }
         const nextRows = normalizeDatabases(result.data);
@@ -1259,7 +1526,7 @@ export function AdminDatabaseView({
         if (!result.ok) {
           setTableRows([]);
           setTableTotal(0);
-          void message.warning(result.reason ?? '元数据表读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadMetadataTables'));
           return;
         }
         const nextRows = normalizeTables(result.data);
@@ -1327,10 +1594,10 @@ export function AdminDatabaseView({
         record,
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '资源库保存失败。');
+        void message.error(result.reason ?? adminText('failedToSaveTheResource'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       const savedRow =
         normalizeDatabase(unwrapPayload(result.data)) ?? normalizeDatabase(record) ?? row;
       cancelDatabaseEdit();
@@ -1344,10 +1611,10 @@ export function AdminDatabaseView({
     async (row: AdminDatabaseRow) => {
       const result = await invoke('delete', { record: row });
       if (!result.ok) {
-        void message.error(result.reason ?? '删除失败。');
+        void message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      void message.success(result.reason ?? '删除成功');
+      void message.success(result.reason ?? adminText('deleted'));
       if (activeDatabase?.key === row.key) {
         setActiveDatabase(null);
       }
@@ -1364,10 +1631,10 @@ export function AdminDatabaseView({
         : row;
       const result = await invoke('testConnection', { record });
       if (!result.ok) {
-        void message.error(result.reason ?? '测试失败。');
+        void message.error(result.reason ?? adminText('testFailed'));
         return;
       }
-      void message.success(result.reason ?? '测试成功');
+      void message.success(result.reason ?? adminText('testPassed'));
     },
     [databaseForm, editingKey, invoke, message],
   );
@@ -1378,7 +1645,7 @@ export function AdminDatabaseView({
       const serviceUrl = values?.serviceUrl || row.serviceUrl || '';
       const result = await invoke('getSoapNamespace', { record: { serviceUrl, url: serviceUrl } });
       if (!result.ok) {
-        void message.error(result.reason ?? '获取 SOAP 命名空间失败。');
+        void message.error(result.reason ?? adminText('failedToGetTheSoapNamespace'));
         return;
       }
       const namespace = String(unwrapPayload(result.data) ?? '');
@@ -1393,7 +1660,7 @@ export function AdminDatabaseView({
             )
           : [...extProps, { key: 'soapNameSpace', value: namespace }],
       );
-      void message.success('SOAP 命名空间已写入扩展属性');
+      void message.success(adminText('soapNamespaceAddedToExtendedProperties'));
     },
     [databaseForm, invoke, message],
   );
@@ -1440,7 +1707,7 @@ export function AdminDatabaseView({
   const selectedDatabase = useMemo(() => {
     if (!activeDatabase) return null;
     return rows.find((row) => row.key === activeDatabase.key) ?? activeDatabase;
-  }, [activeDatabase, rows]);
+  }, [locale, activeDatabase, rows]);
 
   const isCreatingDatabase = editingKey === NEW_DATABASE_KEY;
   const currentDatabase = isCreatingDatabase
@@ -1488,7 +1755,7 @@ export function AdminDatabaseView({
     async (row: AdminDatabaseRow) => {
       const result = await invoke('export', { record: row });
       if (!result.ok) {
-        void message.error(result.reason ?? '导出失败。');
+        void message.error(result.reason ?? adminText('exportFailed'));
         return;
       }
       openDownloadUrl(result.data);
@@ -1546,11 +1813,11 @@ export function AdminDatabaseView({
             }),
           ]);
           if (!detailResult.ok) {
-            void message.error(detailResult.reason ?? '表详情读取失败。');
+            void message.error(detailResult.reason ?? adminText('failedToLoadTableDetails'));
             return;
           }
           if (!fieldResult.ok) {
-            void message.error(fieldResult.reason ?? '字段读取失败。');
+            void message.error(fieldResult.reason ?? adminText('failedToLoadFields'));
             return;
           }
           const detail = isRecord(unwrapPayload(detailResult.data))
@@ -1574,7 +1841,7 @@ export function AdminDatabaseView({
           record: { tableId: row.tableId },
         });
         if (!result.ok) {
-          void message.error(result.reason ?? '表详情读取失败。');
+          void message.error(result.reason ?? adminText('failedToLoadTableDetails'));
           return;
         }
         const detail = isRecord(unwrapPayload(result.data))
@@ -1652,11 +1919,15 @@ export function AdminDatabaseView({
 
   const renderSelectedTableNote = useCallback((rows: AdminDatabaseTableRow[]) => {
     if (!rows.length) {
-      return <div className="admin-database-page-form__note">目标范围：当前资源库全部表</div>;
+      return (
+        <div className="admin-database-page-form__note">
+          {adminText('targetAllTablesInTheCurrentResource')}
+        </div>
+      );
     }
     return (
       <div className="admin-database-page-form__note">
-        <label>已选表：</label>
+        <label>{adminText('selectedTables')}</label>
         <div>
           {rows.map((item) => {
             const tableName = item.tableName || item.tableLabelName || '-';
@@ -1746,7 +2017,7 @@ export function AdminDatabaseView({
       if (!activeDatabase?.serviceId) return;
       const nextSqlValue = String(sqlValue ?? tableSqlValue);
       if (!nextSqlValue.trim()) {
-        void message.error('请输入 SQL。');
+        void message.error(adminText('enterSql'));
         return;
       }
       setTableSqlImportLoading(true);
@@ -1761,7 +2032,7 @@ export function AdminDatabaseView({
           },
         });
         if (!result.ok) {
-          void message.error(result.reason ?? 'SQL 导入失败。');
+          void message.error(result.reason ?? adminText('sqlImportFailed'));
           return;
         }
         const payload = unwrapPayload(result.data);
@@ -1771,7 +2042,7 @@ export function AdminDatabaseView({
         setTableDesignerIndexes(normalizeIndexes(metadataJson?.indexes));
         setTableSqlImportOpen(false);
         setTableSqlValue('');
-        void message.success(result.reason ?? '导入成功');
+        void message.success(result.reason ?? adminText('imported'));
       } finally {
         setTableSqlImportLoading(false);
       }
@@ -1788,7 +2059,7 @@ export function AdminDatabaseView({
       (item) => item.columnName.trim() && item.fieldLabelName.trim(),
     );
     if (!isEditing && !validColumns.length) {
-      void message.error('表字段不能为空。');
+      void message.error(adminText('tableFieldsCannotBeEmpty'));
       return;
     }
     setTableDesignerSubmitting(true);
@@ -1801,10 +2072,10 @@ export function AdminDatabaseView({
           },
         });
         if (!result.ok) {
-          void message.error(result.reason ?? '表保存失败。');
+          void message.error(result.reason ?? adminText('failedToSaveTheTable'));
           return;
         }
-        void message.success(result.reason ?? '保存成功');
+        void message.success(result.reason ?? adminText('saved'));
         setTableDesignerOpen(false);
         setTableDesignerMode('create');
         setTableDesignerSource(null);
@@ -1826,10 +2097,10 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '表保存失败。');
+        void message.error(result.reason ?? adminText('failedToSaveTheTable'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       setTableDesignerOpen(false);
       setTableDesignerMode('create');
       setTableDesignerSource(null);
@@ -1859,7 +2130,7 @@ export function AdminDatabaseView({
   const buildBatchFilter = useCallback(() => {
     if (!activeDatabase?.serviceId) return null;
     if (!selectedTableIds.length) {
-      void message.warning('请先选择需要修改的表');
+      void message.warning(adminText('selectTheTablesToUpdateFirst'));
       return null;
     }
     return {
@@ -1881,7 +2152,7 @@ export function AdminDatabaseView({
         .map(([key, value]) => [key, value === '' || value === undefined ? null : value]),
     );
     if (!Object.keys(props).length) {
-      void message.error('请至少输入一项。');
+      void message.error(adminText('enterAtLeastOneValue'));
       return;
     }
     setBatchSubmitting(true);
@@ -1893,10 +2164,10 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '批量修改表属性失败。');
+        void message.error(result.reason ?? adminText('failedToUpdateTablePropertiesInBulk'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       setBatchAttrOpen(false);
       batchAttrForm.resetFields();
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
@@ -1927,10 +2198,10 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '批量新增字段失败。');
+        void message.error(result.reason ?? adminText('failedToAddFieldsInBulk'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       setBatchFieldCreateOpen(false);
       batchFieldCreateForm.resetFields();
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
@@ -1999,11 +2270,14 @@ export function AdminDatabaseView({
             });
       if (!result.ok) {
         void message.error(
-          result.reason ?? (fieldUpdateSource ? '修改字段失败。' : '批量修改字段失败。'),
+          result.reason ??
+            (fieldUpdateSource
+              ? adminText('failedToUpdateTheField')
+              : adminText('failedToUpdateFieldsInBulk')),
         );
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       setBatchFieldUpdateOpen(false);
       setFieldUpdateSource(null);
       batchFieldUpdateForm.resetFields();
@@ -2050,10 +2324,10 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '批量删除字段失败。');
+        void message.error(result.reason ?? adminText('failedToDeleteFieldsInBulk'));
         return;
       }
-      void message.success(result.reason ?? '删除成功');
+      void message.success(result.reason ?? adminText('deleted'));
       setBatchFieldRemoveOpen(false);
       batchFieldRemoveForm.resetFields();
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
@@ -2076,7 +2350,7 @@ export function AdminDatabaseView({
       if (!tableId) return [];
       const result = await invoke('listTableFields', { record: { tableId } });
       if (!result.ok) {
-        throw new Error(result.reason ?? '字段读取失败。');
+        throw createDisplayError(() => result.reason ?? adminText('failedToLoadFields'));
       }
       return extractRows(result.data)
         .map((row) => {
@@ -2112,14 +2386,16 @@ export function AdminDatabaseView({
         ]);
         if (!relationResult.ok) {
           setRelationRows([]);
-          void message.error(relationResult.reason ?? '关联关系读取失败。');
+          void message.error(relationResult.reason ?? adminText('failedToLoadTableRelations'));
           return;
         }
         setRelationRows(normalizeRelationRows(relationResult.data));
         setRelationParentFieldOptions(parentFieldOptions);
       } catch (error) {
         setRelationRows([]);
-        void message.error(error instanceof Error ? error.message : '关联关系读取失败。');
+        void message.error(
+          error instanceof Error ? error.message : adminText('failedToLoadTableRelations'),
+        );
       } finally {
         setRelationLoading(false);
       }
@@ -2130,7 +2406,7 @@ export function AdminDatabaseView({
   const startCreateRelation = useCallback(async () => {
     if (!relationTable?.tableId) return;
     if (relationEditingKey) {
-      void message.warning('请先保存或取消当前正在编辑的关系。');
+      void message.warning(adminText('saveOrCancelTheRelationYouAreEditingFirst'));
       return;
     }
     const key = '__new_relation__';
@@ -2158,7 +2434,7 @@ export function AdminDatabaseView({
   const startEditRelation = useCallback(
     async (row: AdminDatabaseRelationRow) => {
       if (relationEditingKey && relationEditingKey !== row.key) {
-        void message.warning('请先保存或取消当前正在编辑的关系。');
+        void message.warning(adminText('saveOrCancelTheRelationYouAreEditingFirst'));
         return;
       }
       setRelationEditingKey(row.key);
@@ -2185,7 +2461,9 @@ export function AdminDatabaseView({
         }
       } catch (error) {
         setRelationChildFieldOptions([]);
-        void message.error(error instanceof Error ? error.message : '子表字段读取失败。');
+        void message.error(
+          error instanceof Error ? error.message : adminText('failedToLoadChildTableFields'),
+        );
       } finally {
         setRelationEditorLoading(false);
       }
@@ -2214,7 +2492,9 @@ export function AdminDatabaseView({
       try {
         setRelationChildFieldOptions(await loadTableFieldOptions(tableId));
       } catch (error) {
-        void message.error(error instanceof Error ? error.message : '子表字段读取失败。');
+        void message.error(
+          error instanceof Error ? error.message : adminText('failedToLoadChildTableFields'),
+        );
       }
     },
     [loadTableFieldOptions, message, relationChildTableOptions],
@@ -2261,32 +2541,32 @@ export function AdminDatabaseView({
     if (!relationTable?.tableId || !relationEditingKey) return;
     const currentRow = relationRows.find((item) => item.key === relationEditingKey);
     if (!currentRow?.relationName.trim()) {
-      void message.error('请输入关系名称。');
+      void message.error(adminText('enterARelationName'));
       return;
     }
     if (!currentRow.childTableId) {
-      void message.error('请选择子表。');
+      void message.error(adminText('selectAChildTable'));
       return;
     }
     const validRelationMapRows = relationMapRows.filter(
       (item) => item.parentColumn.length > 0 || item.childColumn.length > 0,
     );
     if (!validRelationMapRows.length) {
-      void message.error('请至少配置一条字段映射。');
+      void message.error(adminText('configureAtLeastOneFieldMapping'));
       return;
     }
     const hasInvalidRow = validRelationMapRows.some(
       (item) => item.parentColumn.length === 0 || item.childColumn.length === 0,
     );
     if (hasInvalidRow) {
-      void message.error('字段映射存在未填写项。');
+      void message.error(adminText('someFieldMappingsAreIncomplete'));
       return;
     }
     const hasUnmatchedCount = validRelationMapRows.some(
       (item) => item.parentColumn.length !== item.childColumn.length,
     );
     if (hasUnmatchedCount) {
-      void message.error('父表字段与子表字段数量需要一一对应。');
+      void message.error(adminText('parentAndChildFieldsMustHaveAOneToOneMapping'));
       return;
     }
     const duplicateKeys = new Set<string>();
@@ -2297,7 +2577,7 @@ export function AdminDatabaseView({
       return false;
     });
     if (hasDuplicate) {
-      void message.error('字段映射存在重复项。');
+      void message.error(adminText('fieldMappingsContainDuplicates'));
       return;
     }
     const relationDetail = buildRelationDetailPayload(validRelationMapRows);
@@ -2323,10 +2603,10 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '保存失败。');
+        void message.error(result.reason ?? adminText('saveFailed'));
         return;
       }
-      void message.success(result.reason ?? '保存成功');
+      void message.success(result.reason ?? adminText('saved'));
       setRelationEditingKey('');
       setRelationEditingSnapshot(null);
       setRelationMapRows([]);
@@ -2353,10 +2633,10 @@ export function AdminDatabaseView({
         record: { relationId: row.relationId },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '删除失败。');
+        void message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      void message.success(result.reason ?? '删除成功');
+      void message.success(result.reason ?? adminText('deleted'));
       if (relationTable) {
         await openRelationManager(relationTable);
       }
@@ -2369,10 +2649,10 @@ export function AdminDatabaseView({
       if (!activeDatabase) return;
       const result = await invoke('delete', { scope: 'tables', record: row });
       if (!result.ok) {
-        void message.error(result.reason ?? '删除失败。');
+        void message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      void message.success(result.reason ?? '删除成功');
+      void message.success(result.reason ?? adminText('deleted'));
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
     },
     [activeDatabase, invoke, loadTables, message, tableFilters, tablePagination],
@@ -2390,7 +2670,7 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? 'SQL 预览读取失败。');
+        void message.error(result.reason ?? adminText('failedToLoadSqlPreview'));
         return;
       }
       setPublishingTable(row);
@@ -2401,7 +2681,7 @@ export function AdminDatabaseView({
         metadataAfter?: unknown;
       };
       if (!preview?.fingerprint || !Array.isArray(preview.sql)) {
-        void message.error('发布预览不完整，请刷新后重试');
+        void message.error(adminText('theReleasePreviewIsIncompleteRefreshAndTryAgain'));
         return;
       }
       setPublishFingerprint(preview.fingerprint);
@@ -2422,10 +2702,10 @@ export function AdminDatabaseView({
         record: { ...row, fingerprint: publishFingerprint },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '发布失败。');
+        void message.error(result.reason ?? adminText('releaseFailed'));
         return;
       }
-      void message.success(result.reason ?? '发布成功');
+      void message.success(result.reason ?? adminText('releasedSuccessfully'));
       setPublishPreviewOpen(false);
       setPublishingTable(null);
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
@@ -2459,7 +2739,7 @@ export function AdminDatabaseView({
       });
       if (!result.ok) {
         setRollbackTableOptions([]);
-        void message.error(result.reason ?? '库表读取失败。');
+        void message.error(result.reason ?? adminText('failedToLoadDatabaseTables'));
         return;
       }
       setRollbackTableOptions(normalizeReverseTableOptions(result.data));
@@ -2489,10 +2769,10 @@ export function AdminDatabaseView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '同步失败。');
+        void message.error(result.reason ?? adminText('synchronizationFailed'));
         return;
       }
-      void message.success(result.reason ?? '同步成功');
+      void message.success(result.reason ?? adminText('synchronized'));
       setRollbackOpen(false);
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
     } finally {
@@ -2502,7 +2782,7 @@ export function AdminDatabaseView({
 
   const revertSelectedTables = useCallback(async () => {
     if (!activeDatabase?.serviceId || !selectedTableIds.length || selectedTableIds.length > 100) {
-      void message.warning('请选择 1 至 100 张表');
+      void message.warning(adminText('select1To100Tables'));
       return;
     }
     const result = await invoke('revertTables', {
@@ -2514,7 +2794,7 @@ export function AdminDatabaseView({
       },
     });
     if (!result.ok) {
-      void message.error(result.reason ?? '撤销预览失败');
+      void message.error(result.reason ?? adminText('failedToPreviewDraftRestoration'));
       return;
     }
     const preview = unwrapPayload(result.data) as Array<{
@@ -2522,16 +2802,23 @@ export function AdminDatabaseView({
       fingerprint?: string;
     }>;
     if (!Array.isArray(preview)) {
-      void message.error('撤销预览不完整');
+      void message.error(adminText('draftRestorationPreviewIsIncomplete'));
       return;
     }
     const targets = preview.filter((target) => target.canRevert && target.fingerprint);
     modal.confirm({
-      title: `恢复 ${targets.length} 张表的草稿（跳过 ${preview.length - targets.length} 张）`,
+      title: adminText('restoreTableDraftsTitle', {
+        count: targets.length,
+        skipped: preview.length - targets.length,
+      }),
       width: 800,
       content: (
         <>
-          <p>仅恢复草稿，不执行 DDL。缺少正式基线或只有草稿的新建表保留。</p>
+          <p>
+            {adminText(
+              'onlyRestoreDraftsDoNotRunDdlTablesWithoutAReleasedBaselineAndNewDraftOnlyTablesAreKep',
+            )}
+          </p>
           <pre style={{ maxHeight: 400, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
             {JSON.stringify(preview, null, 2)}
           </pre>
@@ -2541,10 +2828,10 @@ export function AdminDatabaseView({
       onOk: async () => {
         const written = await invoke('revertTables', { record: { targets, execute: true } });
         if (!written.ok) {
-          void message.error(written.reason ?? '撤销失败');
+          void message.error(written.reason ?? adminText('draftRestorationFailed'));
           throw new Error(written.reason);
         }
-        void message.success('草稿恢复完成');
+        void message.success(adminText('draftsRestored'));
         await loadTables(activeDatabase, tableFilters, tablePagination, true);
       },
     });
@@ -2561,11 +2848,11 @@ export function AdminDatabaseView({
 
   const publishDatabase = useCallback(async () => {
     if (!activeDatabase?.serviceId || !selectedTableIds.length) {
-      void message.warning('请先选择要发布的表');
+      void message.warning(adminText('selectTheTablesToReleaseFirst'));
       return;
     }
     if (selectedTableIds.length > 100) {
-      void message.warning('每批最多 100 张表');
+      void message.warning(adminText('eachBatchSupportsUpTo100Tables'));
       return;
     }
     const targets: Array<{ draftTableId: string; fingerprint: string }> = [];
@@ -2574,14 +2861,14 @@ export function AdminDatabaseView({
       const result = await invoke('previewTableSql', { record: { tableId, intent: 'publish' } });
       const preview = unwrapPayload(result.data) as { fingerprint?: string; sql?: string[] };
       if (!result.ok || !preview?.fingerprint) {
-        void message.error(result.reason ?? '发布预览失败');
+        void message.error(result.reason ?? adminText('failedToPreviewTheRelease'));
         return;
       }
       targets.push({ draftTableId: tableId, fingerprint: preview.fingerprint });
       previews.push(preview);
     }
     modal.confirm({
-      title: `确认发布所选 ${targets.length} 张表`,
+      title: adminText('publishSelectedTablesConfirm', { count: targets.length }),
       width: 800,
       content: (
         <pre style={{ maxHeight: 420, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
@@ -2593,10 +2880,10 @@ export function AdminDatabaseView({
           record: { serviceId: activeDatabase.serviceId, targets },
         });
         if (!result.ok) {
-          void message.error(result.reason ?? '发布未完成，请核对结果');
+          void message.error(result.reason ?? adminText('theReleaseIsIncompleteCheckTheResults'));
           throw new Error(result.reason);
         }
-        void message.success('发布完成');
+        void message.success(adminText('releaseCompleted'));
         await loadTables(activeDatabase, tableFilters, tablePagination, true);
       },
     });
@@ -2614,19 +2901,19 @@ export function AdminDatabaseView({
   const databaseColumns = useMemo<TableColumnsType<AdminDatabaseRow>>(
     () => [
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'serviceName',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'serviceType',
         ellipsis: true,
         render: (value) => formatServiceType(String(value || '')),
       },
       {
-        title: '时间',
+        title: adminText('time'),
         dataIndex: 'createTime',
         ellipsis: true,
         render: (value) => value || '-',
@@ -2634,13 +2921,13 @@ export function AdminDatabaseView({
       ...(!isReadOnly
         ? [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'operation',
               width: 90,
               className: 'admin-table__actions-cell',
               render: (_: unknown, row: AdminDatabaseRow) => (
                 <span className="admin-table__actions">
-                  <Tooltip title="编辑资源库">
+                  <Tooltip title={adminText('editResource')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -2651,7 +2938,7 @@ export function AdminDatabaseView({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title="导出">
+                  <Tooltip title={adminText('export')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -2662,10 +2949,12 @@ export function AdminDatabaseView({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title="删除资源库">
+                  <Tooltip title={adminText('deleteResource')}>
                     <span onClick={(event) => event.stopPropagation()}>
                       <Popconfirm
-                        title={`删除资源库（${row.serviceName || row.serviceId}）？`}
+                        title={adminText('deleteDatabaseConfirm', {
+                          name: row.serviceName || row.serviceId,
+                        })}
                         onConfirm={() => void deleteDatabase(row)}
                       >
                         <Button
@@ -2683,26 +2972,31 @@ export function AdminDatabaseView({
           ]
         : []),
     ],
-    [deleteDatabase, exportDatabase, isReadOnly, startEditDatabase],
+    [locale, deleteDatabase, exportDatabase, isReadOnly, startEditDatabase],
   );
 
   const metadataColumns = useMemo<TableColumnsType<AdminDatabaseTableRow>>(
     () => [
-      { title: '表名', dataIndex: 'tableName', ellipsis: true, render: (value) => value || '-' },
       {
-        title: '中文名',
+        title: adminText('tableName'),
+        dataIndex: 'tableName',
+        ellipsis: true,
+        render: (value) => value || '-',
+      },
+      {
+        title: adminText('chineseName'),
         dataIndex: 'tableLabelName',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'tableType',
         ellipsis: true,
         render: (value) => formatTableType(String(value || '')),
       },
       {
-        title: '状态',
+        title: adminText('status'),
         dataIndex: 'publishStatus',
         ellipsis: true,
         render: (value) => {
@@ -2710,21 +3004,26 @@ export function AdminDatabaseView({
           return <Tag color={status.color}>{status.text}</Tag>;
         },
       },
-      { title: '描述', dataIndex: 'tableComment', ellipsis: true, render: (value) => value || '-' },
       {
-        title: '修改日期',
+        title: adminText('description'),
+        dataIndex: 'tableComment',
+        ellipsis: true,
+        render: (value) => value || '-',
+      },
+      {
+        title: adminText('modifiedAt'),
         dataIndex: 'lastUpdateTime',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '修改人',
+        title: adminText('modifiedBy'),
         dataIndex: 'lastUpdator',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         fixed: 'right',
         ellipsis: true,
@@ -2732,7 +3031,7 @@ export function AdminDatabaseView({
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <span className="admin-table__actions">
-            <Tooltip title="修改表">
+            <Tooltip title={adminText('editTable')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -2741,7 +3040,7 @@ export function AdminDatabaseView({
                 onClick={() => void startEditTable(row)}
               />
             </Tooltip>
-            <Tooltip title="重构表">
+            <Tooltip title={adminText('refactorTable')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -2750,7 +3049,7 @@ export function AdminDatabaseView({
                 onClick={() => void startRebuildTable(row)}
               />
             </Tooltip>
-            <Tooltip title="关联关系">
+            <Tooltip title={adminText('tableRelations')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -2759,7 +3058,7 @@ export function AdminDatabaseView({
                 onClick={() => void openRelationManager(row)}
               />
             </Tooltip>
-            <Tooltip title="发布表">
+            <Tooltip title={adminText('publishTable')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -2770,9 +3069,11 @@ export function AdminDatabaseView({
                 onClick={() => void publishTable(row)}
               />
             </Tooltip>
-            <Tooltip title="删除表">
+            <Tooltip title={adminText('deleteTable')}>
               <Popconfirm
-                title={`删除表（${row.tableLabelName || row.tableName}）？`}
+                title={adminText('deleteTableConfirm', {
+                  name: row.tableLabelName || row.tableName,
+                })}
                 onConfirm={() => void deleteTable(row)}
               >
                 <Button
@@ -2789,6 +3090,7 @@ export function AdminDatabaseView({
       },
     ],
     [
+      locale,
       deleteTable,
       metadataActionDisabled,
       openRelationManager,
@@ -2808,7 +3110,7 @@ export function AdminDatabaseView({
         render: () => null,
       },
       {
-        title: '中文名',
+        title: adminText('chineseName'),
         dataIndex: 'fieldLabelName',
         ellipsis: true,
         render: (value, row) => (
@@ -2822,7 +3124,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '字段名',
+        title: adminText('fieldName'),
         dataIndex: 'columnName',
         ellipsis: true,
         render: (value, row) => (
@@ -2836,7 +3138,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'fieldType',
         ellipsis: true,
         render: (value, row) => (
@@ -2850,7 +3152,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '长度',
+        title: adminText('length'),
         dataIndex: 'maxLength',
         ellipsis: true,
         render: (value, row) => (
@@ -2866,7 +3168,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '精度',
+        title: adminText('precision'),
         dataIndex: 'scale',
         ellipsis: true,
         render: (value, row) => (
@@ -2882,7 +3184,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '必填',
+        title: adminText('required'),
         dataIndex: 'mandatory',
         ellipsis: true,
         align: 'center',
@@ -2896,7 +3198,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '主键',
+        title: adminText('primaryKey'),
         dataIndex: 'primaryKey',
         ellipsis: true,
         align: 'center',
@@ -2914,7 +3216,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'columnComment',
         ellipsis: true,
         render: (value, row) => (
@@ -2928,13 +3230,13 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         ellipsis: true,
         width: 50,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
-          <Tooltip title="删除字段">
+          <Tooltip title={adminText('deleteField')}>
             <Button
               size="small"
               danger
@@ -2946,43 +3248,43 @@ export function AdminDatabaseView({
         ),
       },
     ],
-    [pluginContext, removeDesignerColumn, updateDesignerColumn],
+    [locale, pluginContext, removeDesignerColumn, updateDesignerColumn],
   );
 
   const editTableColumnColumns = useMemo<TableColumnsType<AdminDatabaseColumnRow>>(
     () => [
       {
-        title: '字段名',
+        title: adminText('fieldName'),
         dataIndex: 'columnName',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '中文名',
+        title: adminText('chineseName'),
         dataIndex: 'fieldLabelName',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'fieldType',
         ellipsis: true,
         render: (value) => getFieldTypeLabel(fieldTypeLabels, value) ?? value ?? '-',
       },
       {
-        title: '长度',
+        title: adminText('length'),
         dataIndex: 'maxLength',
         ellipsis: true,
         render: (value) => value ?? '-',
       },
       {
-        title: '精度',
+        title: adminText('precision'),
         dataIndex: 'scale',
         ellipsis: true,
         render: (value) => value ?? '-',
       },
       {
-        title: '必填',
+        title: adminText('required'),
         dataIndex: 'mandatory',
         ellipsis: true,
         align: 'center',
@@ -2996,7 +3298,7 @@ export function AdminDatabaseView({
           ),
       },
       {
-        title: '主键',
+        title: adminText('primaryKey'),
         dataIndex: 'primaryKey',
         ellipsis: true,
         align: 'center',
@@ -3010,19 +3312,19 @@ export function AdminDatabaseView({
           ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'columnComment',
         ellipsis: true,
         render: (value) => value || '-',
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         ellipsis: true,
         width: 50,
         className: 'admin-table__actions-cell',
         render: (_: unknown, row: AdminDatabaseColumnRow) => (
-          <Tooltip title="修改字段">
+          <Tooltip title={adminText('editField')}>
             <Button
               size="small"
               className="admin-icon-button"
@@ -3033,13 +3335,13 @@ export function AdminDatabaseView({
         ),
       } satisfies TableColumnsType<AdminDatabaseColumnRow>[number],
     ],
-    [fieldTypeLabels, openSingleFieldUpdate],
+    [locale, fieldTypeLabels, openSingleFieldUpdate],
   );
 
   const relationColumns = useMemo<TableColumnsType<AdminDatabaseRelationRow>>(
     () => [
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'relationName',
         ellipsis: true,
         render: (value, row) => {
@@ -3066,7 +3368,7 @@ export function AdminDatabaseView({
         },
       },
       {
-        title: '父/子表',
+        title: adminText('parentChildTable'),
         dataIndex: 'childTable',
         ellipsis: true,
         render: (value, row) => {
@@ -3077,9 +3379,13 @@ export function AdminDatabaseView({
                 onClick={(event) => event.stopPropagation()}
                 style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
               >
-                <div>{`父表：${row.parentTable || row.parentTableId || '-'}`}</div>
+                <div>
+                  {adminText('parentTableLabel', {
+                    name: row.parentTable || row.parentTableId || '-',
+                  })}
+                </div>
                 <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span>子表：</span>
+                  <span>{adminText('childTable')}</span>
                   <Select
                     size="small"
                     value={row.childTableId || undefined}
@@ -3098,14 +3404,18 @@ export function AdminDatabaseView({
           }
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div>{`父表：${row.parentTable || row.parentTableId || '-'}`}</div>
-              <div>{`子表：${value || row.childTableId || '-'}`}</div>
+              <div>
+                {adminText('parentTableLabel', {
+                  name: row.parentTable || row.parentTableId || '-',
+                })}
+              </div>
+              <div>{adminText('childTableLabel', { name: value || row.childTableId || '-' })}</div>
             </div>
           );
         },
       },
       {
-        title: '映射',
+        title: adminText('mapping'),
         dataIndex: 'relationDetail',
         ellipsis: true,
         render: (value, row) => {
@@ -3156,7 +3466,7 @@ export function AdminDatabaseView({
         },
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'relationComment',
         ellipsis: true,
         render: (value, row) => {
@@ -3183,7 +3493,7 @@ export function AdminDatabaseView({
         },
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         ellipsis: true,
         width: 70,
@@ -3196,7 +3506,7 @@ export function AdminDatabaseView({
             <span className="admin-table__actions">
               {isEditing ? (
                 <>
-                  <Tooltip title="保存关系">
+                  <Tooltip title={adminText('saveRelation')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -3208,7 +3518,7 @@ export function AdminDatabaseView({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title="取消编辑">
+                  <Tooltip title={adminText('cancelEditing')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -3223,7 +3533,7 @@ export function AdminDatabaseView({
                 </>
               ) : (
                 <>
-                  <Tooltip title="修改关系">
+                  <Tooltip title={adminText('editRelationship')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -3235,9 +3545,11 @@ export function AdminDatabaseView({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title="删除关系">
+                  <Tooltip title={adminText('deleteRelationship')}>
                     <Popconfirm
-                      title={`删除关系（${row.relationName || row.relationId}）？`}
+                      title={adminText('deleteRelationshipConfirm', {
+                        name: row.relationName || row.relationId,
+                      })}
                       onConfirm={() => void deleteRelation(row)}
                     >
                       <Button
@@ -3257,6 +3569,7 @@ export function AdminDatabaseView({
       } satisfies TableColumnsType<AdminDatabaseRelationRow>[number],
     ],
     [
+      locale,
       cancelRelationEdit,
       changeRelationChildTable,
       deleteRelation,
@@ -3275,7 +3588,7 @@ export function AdminDatabaseView({
   const designerIndexColumns = useMemo<TableColumnsType<AdminDatabaseIndexRow>>(
     () => [
       {
-        title: '索引名',
+        title: adminText('indexName'),
         dataIndex: 'indexName',
         ellipsis: true,
         render: (value, row) => (
@@ -3289,7 +3602,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '索引字段',
+        title: adminText('indexFields'),
         dataIndex: 'indexFields',
         ellipsis: true,
         render: (value, row) => (
@@ -3312,14 +3625,14 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'indexType',
         ellipsis: true,
         render: (value, row) => (
           <Select
             size="small"
             value={value}
-            options={INDEX_TYPE_OPTIONS}
+            options={INDEX_TYPE_OPTIONS.map((option) => ({ ...option }))}
             popupMatchSelectWidth={false}
             showSearch
             optionFilterProp="label"
@@ -3328,7 +3641,7 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'indexComment',
         ellipsis: true,
         render: (value, row) => (
@@ -3342,13 +3655,13 @@ export function AdminDatabaseView({
         ),
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         ellipsis: true,
         width: 50,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
-          <Tooltip title="删除索引">
+          <Tooltip title={adminText('deleteIndex')}>
             <Button
               size="small"
               danger
@@ -3360,7 +3673,7 @@ export function AdminDatabaseView({
         ),
       },
     ],
-    [removeDesignerIndex, tableDesignerColumns, updateDesignerIndex],
+    [locale, removeDesignerIndex, tableDesignerColumns, updateDesignerIndex],
   );
 
   useEffect(() => {
@@ -3408,10 +3721,10 @@ export function AdminDatabaseView({
   const listPanel = (
     <div className="admin-catalog-list">
       <div className="admin-section-title">
-        <span>数据与服务</span>
+        <span>{adminText('database')}</span>
         {isReadOnly ? null : (
           <div className="admin-menu-tools">
-            <Tooltip title="新增资源库">
+            <Tooltip title={adminText('addResource')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -3426,7 +3739,7 @@ export function AdminDatabaseView({
         <Input
           allowClear
           size="small"
-          placeholder="按名称搜索"
+          placeholder={adminText('searchName')}
           value={filtersDraft.serviceName}
           onChange={(event) =>
             setFiltersDraft((previous) => ({
@@ -3439,8 +3752,8 @@ export function AdminDatabaseView({
         <Select
           allowClear
           size="small"
-          placeholder="类型"
-          options={SERVICE_TYPE_OPTIONS}
+          placeholder={adminText('type')}
+          options={SERVICE_TYPE_OPTIONS.map((option) => ({ ...option }))}
           value={filtersDraft.serviceType || undefined}
           popupMatchSelectWidth={false}
           onChange={(value) =>
@@ -3455,7 +3768,7 @@ export function AdminDatabaseView({
             icon={<Search size={14} />}
             onClick={applyFilters}
           >
-            搜索
+            {adminText('search')}
           </Button>
           <Button
             size="small"
@@ -3463,7 +3776,7 @@ export function AdminDatabaseView({
             icon={<RotateCcw size={14} />}
             onClick={resetFilters}
           >
-            重置
+            {adminText('reset')}
           </Button>
         </div>
       </div>
@@ -3514,7 +3827,7 @@ export function AdminDatabaseView({
             loading={loading}
             pagination={paginationConfig}
             scroll={{ y: 'calc(100vh - 220px)' }}
-            locale={{ emptyText: loading ? '正在加载...' : '暂无数据与服务。' }}
+            locale={{ emptyText: loading ? adminText('loading') : adminText('noDataOrServices') }}
           />
         )}
       </AdminPaginatedBlock>
@@ -3533,8 +3846,10 @@ export function AdminDatabaseView({
               {selectedDatabase ? (
                 <div className="admin-detail-summary__line">
                   <span className="admin-detail-summary__title">
-                    元数据：
-                    {selectedDatabase.serviceName || selectedDatabase.serviceId || '未命名资源库'}
+                    {adminText('metadata')}
+                    {selectedDatabase.serviceName ||
+                      selectedDatabase.serviceId ||
+                      adminText('unnamedResource')}
                   </span>
                   {selectedDatabase.serviceDesc ? (
                     <span className="admin-detail-summary__description">
@@ -3542,7 +3857,7 @@ export function AdminDatabaseView({
                     </span>
                   ) : null}
                   <div className="admin-detail-summary__tools">
-                    <Tooltip title="新建表">
+                    <Tooltip title={adminText('newTable')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -3551,7 +3866,7 @@ export function AdminDatabaseView({
                         onClick={startCreateTable}
                       />
                     </Tooltip>
-                    <Tooltip title="批量新增字段">
+                    <Tooltip title={adminText('addFieldsInBulk')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -3560,7 +3875,7 @@ export function AdminDatabaseView({
                         onClick={() => setBatchFieldCreateOpen(true)}
                       />
                     </Tooltip>
-                    <Tooltip title="批量修改字段">
+                    <Tooltip title={adminText('editFieldsInBulk')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -3573,7 +3888,7 @@ export function AdminDatabaseView({
                         }}
                       />
                     </Tooltip>
-                    <Tooltip title="批量修改表属性">
+                    <Tooltip title={adminText('editTablePropertiesInBulk')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -3587,9 +3902,9 @@ export function AdminDatabaseView({
                       disabled={metadataActionDisabled || !selectedTableIds.length}
                       onClick={() => void revertSelectedTables()}
                     >
-                      撤销变更
+                      {adminText('revertChanges')}
                     </Button>
-                    <Tooltip title="预览并发布所选表">
+                    <Tooltip title={adminText('previewAndReleaseSelectedTables')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -3598,7 +3913,7 @@ export function AdminDatabaseView({
                         disabled={metadataActionDisabled || !selectedTableIds.length}
                       />
                     </Tooltip>
-                    <Tooltip title="反向工程">
+                    <Tooltip title={adminText('reverseEngineer')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -3607,7 +3922,7 @@ export function AdminDatabaseView({
                         onClick={() => void openRollback()}
                       />
                     </Tooltip>
-                    <Tooltip title="批量删除字段">
+                    <Tooltip title={adminText('deleteFieldsInBulk')}>
                       <Button
                         size="small"
                         danger
@@ -3620,7 +3935,9 @@ export function AdminDatabaseView({
                   </div>
                 </div>
               ) : (
-                <span className="admin-detail-summary__empty">请选择左侧资源库。</span>
+                <span className="admin-detail-summary__empty">
+                  {adminText('selectAResourceOnTheLeft')}
+                </span>
               )}
             </div>
 
@@ -3630,7 +3947,7 @@ export function AdminDatabaseView({
                   <Input
                     allowClear
                     size="small"
-                    placeholder="按表名或中文名搜索"
+                    placeholder={adminText('searchByTableNameOrChineseName')}
                     value={tableFiltersDraft.likeTableNameOrLabel}
                     disabled={metadataActionDisabled}
                     onChange={(event) =>
@@ -3644,8 +3961,8 @@ export function AdminDatabaseView({
                   <Select
                     allowClear
                     size="small"
-                    placeholder="类型"
-                    options={TABLE_TYPE_OPTIONS}
+                    placeholder={adminText('type')}
+                    options={TABLE_TYPE_OPTIONS.map((option) => ({ ...option }))}
                     value={tableFiltersDraft.tableType || undefined}
                     disabled={metadataActionDisabled}
                     onChange={(value) =>
@@ -3655,8 +3972,8 @@ export function AdminDatabaseView({
                   <Select
                     allowClear
                     size="small"
-                    placeholder="状态"
-                    options={TABLE_STATUS_OPTIONS}
+                    placeholder={adminText('status')}
+                    options={TABLE_STATUS_OPTIONS.map((option) => ({ ...option }))}
                     value={tableFiltersDraft.publishStatus || undefined}
                     disabled={metadataActionDisabled}
                     onChange={(value) =>
@@ -3675,7 +3992,7 @@ export function AdminDatabaseView({
                       disabled={metadataActionDisabled}
                       onClick={applyTableFilters}
                     >
-                      搜索
+                      {adminText('search')}
                     </Button>
                     <Button
                       size="small"
@@ -3684,7 +4001,7 @@ export function AdminDatabaseView({
                       disabled={metadataActionDisabled}
                       onClick={resetTableFilters}
                     >
-                      重置
+                      {adminText('reset')}
                     </Button>
                   </div>
                 </div>
@@ -3693,7 +4010,7 @@ export function AdminDatabaseView({
                   total={tableTotal}
                   onPageChange={(nextPagination) => {
                     if (metadataActionDisabled) {
-                      void message.warning('请先保存或取消当前编辑。');
+                      void message.warning(adminText('saveOrCancelTheCurrentEditFirst'));
                       return;
                     }
                     setTablePagination(nextPagination);
@@ -3725,23 +4042,27 @@ export function AdminDatabaseView({
                         pagination={paginationConfig}
                         tableLayout="fixed"
                         scroll={{ y: '100%' }}
-                        locale={{ emptyText: tableLoading ? '正在加载...' : '暂无元数据表。' }}
+                        locale={{
+                          emptyText: tableLoading
+                            ? adminText('loading')
+                            : adminText('noMetadataTables'),
+                        }}
                       />
                     ) : (
-                      <Empty description="请先选择资源库" />
+                      <Empty description={adminText('selectAResourceFirst')} />
                     )
                   }
                 </AdminPaginatedBlock>
               </div>
             ) : (
-              <div className="admin-empty">暂无资源库。</div>
+              <div className="admin-empty">{adminText('noResources')}</div>
             )}
           </section>
         </ResizableSplitPane>
       )}
 
       <Modal
-        title={isCreatingDatabase ? '新建资源库' : '编辑资源库'}
+        title={isCreatingDatabase ? adminText('newResource') : adminText('editResource')}
         open={Boolean(editingKey)}
         centered
         width={700}
@@ -3756,19 +4077,19 @@ export function AdminDatabaseView({
                   disabled={!currentDatabase}
                   onClick={() => currentDatabase && void testDatabase(currentDatabase)}
                 >
-                  连接测试
+                  {adminText('testConnection')}
                 </Button>,
               ]
             : []),
           <Button key="cancel" onClick={cancelDatabaseEdit}>
-            取消
+            {adminText('cancel')}
           </Button>,
           <Button
             key="submit"
             type="primary"
             onClick={() => currentDatabase && void saveDatabase(currentDatabase)}
           >
-            确定
+            {adminText('confirm')}
           </Button>,
         ]}
       >
@@ -3780,24 +4101,24 @@ export function AdminDatabaseView({
           >
             <Form.Item
               name={[currentDatabaseKey, 'serviceType']}
-              label="类型"
-              rules={[{ required: true, message: '请选择类型' }]}
+              label={adminText('type')}
+              rules={[{ required: true, message: adminText('selectAType') }]}
             >
               <Select
                 className="admin-form__control admin-form__control--select"
-                options={SERVICE_TYPE_OPTIONS}
+                options={SERVICE_TYPE_OPTIONS.map((option) => ({ ...option }))}
                 popupMatchSelectWidth={false}
-                placeholder="请选择类型"
+                placeholder={adminText('selectAType')}
               />
             </Form.Item>
             <Form.Item
               name={[currentDatabaseKey, 'serviceName']}
-              label="名称"
-              rules={[{ required: true, message: '请输入名称' }]}
+              label={adminText('name')}
+              rules={[{ required: true, message: adminText('enterAName') }]}
             >
               <Input
                 className="admin-form__control admin-form__control--input"
-                placeholder="请输入名称"
+                placeholder={adminText('enterAName')}
               />
             </Form.Item>
             <Form.Item
@@ -3805,11 +4126,11 @@ export function AdminDatabaseView({
               label="URL"
               labelCol={{ span: 2 }}
               className="admin-modal-form__span-2"
-              rules={[{ required: true, message: '请输入 URL' }]}
+              rules={[{ required: true, message: adminText('enterAUrl') }]}
             >
               <Input
                 className="admin-form__control admin-form__control--input"
-                placeholder="请输入 URL"
+                placeholder={adminText('enterAUrl')}
                 suffix={
                   currentDatabaseType === 'D' ? (
                     <Button
@@ -3817,7 +4138,7 @@ export function AdminDatabaseView({
                       size="small"
                       onClick={() => openUrlBuilder(currentDatabase)}
                     >
-                      配置URL
+                      {adminText('configureUrl')}
                     </Button>
                   ) : currentDatabaseType === 'H' ? (
                     <Button
@@ -3825,34 +4146,34 @@ export function AdminDatabaseView({
                       size="small"
                       onClick={() => currentDatabase && void fetchSoapNamespace(currentDatabase)}
                     >
-                      设置为SOAP服务
+                      {adminText('useAsASoapService')}
                     </Button>
                   ) : null
                 }
               />
             </Form.Item>
-            <Form.Item name={[currentDatabaseKey, 'username']} label="用户">
+            <Form.Item name={[currentDatabaseKey, 'username']} label={adminText('user')}>
               <Input
                 className="admin-form__control admin-form__control--input"
-                placeholder="请输入用户"
+                placeholder={adminText('enterAUser')}
               />
             </Form.Item>
-            <Form.Item name={[currentDatabaseKey, 'password']} label="密码">
+            <Form.Item name={[currentDatabaseKey, 'password']} label={adminText('password')}>
               <Input.Password
                 className="admin-form__control admin-form__control--input"
-                placeholder="请输入密码"
+                placeholder={adminText('enterAPassword')}
               />
             </Form.Item>
             <Form.Item
               name={[currentDatabaseKey, 'serviceDesc']}
-              label="描述"
+              label={adminText('description')}
               labelCol={{ span: 2 }}
               className="admin-modal-form__span-2"
             >
               <Input.TextArea
                 className="admin-form__control admin-form__control--textarea"
                 rows={3}
-                placeholder="请输入描述"
+                placeholder={adminText('enterADescription')}
               />
             </Form.Item>
             <div className="admin-form__params admin-modal-form__span-2">
@@ -3860,7 +4181,7 @@ export function AdminDatabaseView({
                 {(fields, { add, remove }) => (
                   <>
                     <div className="admin-form__params-header">
-                      <span>扩展属性</span>
+                      <span>{adminText('extendedProperties')}</span>
                       <Button
                         size="small"
                         type="text"
@@ -3876,15 +4197,15 @@ export function AdminDatabaseView({
                             <Select
                               className="admin-form__control admin-form__control--select"
                               allowClear
-                              options={DATABASE_EXT_PROP_OPTIONS}
+                              options={DATABASE_EXT_PROP_OPTIONS.map((option) => ({ ...option }))}
                               popupMatchSelectWidth={false}
-                              placeholder="请选择属性"
+                              placeholder={adminText('selectAProperty')}
                             />
                           </Form.Item>
                           <Form.Item name={[field.name, 'value']} noStyle>
                             <Input
                               className="admin-form__control admin-form__control--input"
-                              placeholder="请输入属性值"
+                              placeholder={adminText('enterAPropertyValue')}
                             />
                           </Form.Item>
                           <Button
@@ -3906,7 +4227,9 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle(tableDesignerMode === 'rebuild' ? '重构表' : '新建表')}
+        title={buildMetadataModalTitle(
+          tableDesignerMode === 'rebuild' ? adminText('refactorTable') : adminText('newTable'),
+        )}
         open={tableDesignerOpen && tableDesignerMode !== 'edit'}
         centered
         width="90vw"
@@ -3935,19 +4258,19 @@ export function AdminDatabaseView({
             </Form.Item>
             <Form.Item
               name="tableLabelName"
-              label="中文名"
-              rules={[{ required: true, message: '请输入中文名' }]}
+              label={adminText('chineseName')}
+              rules={[{ required: true, message: adminText('enterAChineseName') }]}
             >
               <Input />
             </Form.Item>
             <Form.Item
               name="tableName"
-              label="表名"
-              rules={[{ required: true, message: '请输入表名' }]}
+              label={adminText('tableName')}
+              rules={[{ required: true, message: adminText('enterATableName') }]}
             >
               <Input />
             </Form.Item>
-            <Form.Item name="tableComment" label="描述">
+            <Form.Item name="tableComment" label={adminText('description')}>
               <Input.TextArea rows={5} />
             </Form.Item>
           </Form>
@@ -3956,7 +4279,7 @@ export function AdminDatabaseView({
             tabBarExtraContent={
               tableDesignerTab === 'fields' ? (
                 <div className="admin-menu-tools">
-                  <Tooltip title="新增字段">
+                  <Tooltip title={adminText('addField')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -3972,7 +4295,7 @@ export function AdminDatabaseView({
                         setTableSqlValue('');
                       }
                     }}
-                    title="从SQL导入字段"
+                    title={adminText('importFieldsFromSql')}
                     value={tableSqlValue}
                     language="sql"
                     onChange={setTableSqlValue}
@@ -3980,7 +4303,7 @@ export function AdminDatabaseView({
                       await importDesignerColumnsFromSql(value);
                     }}
                     trigger={({ openDialog }) => (
-                      <Tooltip title="从SQL导入字段">
+                      <Tooltip title={adminText('importFieldsFromSql')}>
                         <Button
                           size="small"
                           className="admin-icon-button"
@@ -3994,7 +4317,7 @@ export function AdminDatabaseView({
                 </div>
               ) : tableDesignerTab === 'indexes' ? (
                 <div className="admin-menu-tools">
-                  <Tooltip title="新增索引">
+                  <Tooltip title={adminText('addIndex')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -4009,7 +4332,7 @@ export function AdminDatabaseView({
             items={[
               {
                 key: 'fields',
-                label: '字段明细',
+                label: adminText('fieldDetails'),
                 children: (
                   <DndContext
                     sensors={columnDragSensors}
@@ -4030,7 +4353,11 @@ export function AdminDatabaseView({
                         pagination={false}
                         tableLayout="fixed"
                         components={{ body: { row: SortableColumnRow } }}
-                        locale={{ emptyText: tableDesignerLoading ? '正在加载...' : '暂无字段。' }}
+                        locale={{
+                          emptyText: tableDesignerLoading
+                            ? adminText('loading')
+                            : adminText('noFields'),
+                        }}
                       />
                     </SortableContext>
                   </DndContext>
@@ -4038,7 +4365,7 @@ export function AdminDatabaseView({
               },
               {
                 key: 'indexes',
-                label: '索引',
+                label: adminText('indexes'),
                 children: (
                   <Table<AdminDatabaseIndexRow>
                     className="admin-table--compact"
@@ -4048,7 +4375,7 @@ export function AdminDatabaseView({
                     dataSource={tableDesignerIndexes}
                     pagination={false}
                     tableLayout="fixed"
-                    locale={{ emptyText: '暂无索引。' }}
+                    locale={{ emptyText: adminText('noIndexes') }}
                   />
                 ),
               },
@@ -4060,7 +4387,7 @@ export function AdminDatabaseView({
                   <>
                     <Alert
                       type="info"
-                      message="SQL 预览基于已保存的草稿，未保存的修改不包含在内。"
+                      message={adminText('sqlPreviewUsesSavedDraftsAndExcludesUnsavedChanges')}
                       style={{ marginBottom: 10 }}
                     />
                     <Radio.Group
@@ -4071,11 +4398,14 @@ export function AdminDatabaseView({
                       onChange={(event) => setTableDesignerDdlType(getAdminInputEventValue(event))}
                     />
                     {tableDesignerDdlLoading ? (
-                      <Alert type="info" message="正在读取 SQL 预览…" />
+                      <Alert type="info" message={adminText('loadingSqlPreview')} />
                     ) : tableDesignerDdlError ? (
                       <Alert type="error" message={tableDesignerDdlError} />
                     ) : tableDesignerDdlPreview === '' ? (
-                      <Alert type="info" message="当前没有待发布 SQL，无结构变更。" />
+                      <Alert
+                        type="info"
+                        message={adminText('noSqlIsPendingReleaseThereAreNoStructuralChanges')}
+                      />
                     ) : tableDesignerDdlPreview !== null ? (
                       <MonacoContent
                         value={tableDesignerDdlPreview}
@@ -4093,7 +4423,7 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle('编辑表')}
+        title={buildMetadataModalTitle(adminText('editTableLabel'))}
         open={tableDesignerOpen && tableDesignerMode === 'edit'}
         centered
         width="90vw"
@@ -4122,31 +4452,39 @@ export function AdminDatabaseView({
             </Form.Item>
             <Form.Item
               name="tableName"
-              label="表名"
-              rules={[{ required: true, message: '请输入表名' }]}
+              label={adminText('tableName')}
+              rules={[{ required: true, message: adminText('enterATableName') }]}
             >
               <Input readOnly />
             </Form.Item>
             <Form.Item
               name="tableLabelName"
-              label="中文名"
-              rules={[{ required: true, message: '请输入中文名' }]}
+              label={adminText('chineseName')}
+              rules={[{ required: true, message: adminText('enterAChineseName') }]}
             >
               <Input />
             </Form.Item>
-            <Form.Item name="deleteTagField" label="逻辑删除标识">
+            <Form.Item name="deleteTagField" label={adminText('softDeleteMarker')}>
               <Input />
             </Form.Item>
-            <Form.Item name="checkVersionField" label="更新版本标识">
+            <Form.Item name="checkVersionField" label={adminText('versionUpdateMarker')}>
               <Input />
             </Form.Item>
-            <Form.Item name="fulltextSearch" label="全文检索" valuePropName="checked">
+            <Form.Item
+              name="fulltextSearch"
+              label={adminText('fullTextSearch')}
+              valuePropName="checked"
+            >
               <Switch />
             </Form.Item>
-            <Form.Item name="writeOptLog" label="操作日志" valuePropName="checked">
+            <Form.Item
+              name="writeOptLog"
+              label={adminText('operationLogs')}
+              valuePropName="checked"
+            >
               <Switch />
             </Form.Item>
-            <Form.Item name="tableComment" label="描述">
+            <Form.Item name="tableComment" label={adminText('description')}>
               <Input.TextArea rows={3} />
             </Form.Item>
           </Form>
@@ -4159,13 +4497,15 @@ export function AdminDatabaseView({
             loading={tableDesignerLoading}
             pagination={false}
             tableLayout="fixed"
-            locale={{ emptyText: tableDesignerLoading ? '正在加载...' : '暂无字段。' }}
+            locale={{
+              emptyText: tableDesignerLoading ? adminText('loading') : adminText('noFields'),
+            }}
           />
         </ResizableSplitPane>
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle('批量修改表属性')}
+        title={buildMetadataModalTitle(adminText('editTablePropertiesInBulk'))}
         open={batchAttrOpen}
         centered
         mask={{ closable: false }}
@@ -4178,17 +4518,17 @@ export function AdminDatabaseView({
       >
         {renderSelectedTableNote(selectedTableRows)}
         <Form form={batchAttrForm} labelCol={{ span: 5 }} className="admin-modal-form">
-          <Form.Item name="deleteTagField" label="逻辑删除标识">
+          <Form.Item name="deleteTagField" label={adminText('softDeleteMarker')}>
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
-          <Form.Item name="checkVersionField" label="更新版本标识">
+          <Form.Item name="checkVersionField" label={adminText('versionUpdateMarker')}>
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle('批量新增表字段')}
+        title={buildMetadataModalTitle(adminText('addTableFieldsInBulk'))}
         open={batchFieldCreateOpen}
         centered
         width={600}
@@ -4209,55 +4549,55 @@ export function AdminDatabaseView({
         >
           <Form.Item
             name="fieldLabelName"
-            label="名称"
-            rules={[{ required: true, message: '请输入名称' }]}
+            label={adminText('name')}
+            rules={[{ required: true, message: adminText('enterAName') }]}
           >
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
           <Form.Item
             name="columnName"
-            label="代码"
-            rules={[{ required: true, message: '请输入代码' }]}
+            label={adminText('codeLabel')}
+            rules={[{ required: true, message: adminText('enterACode') }]}
           >
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
           <Form.Item
             name="fieldType"
-            label="类型"
-            rules={[{ required: true, message: '请选择类型' }]}
+            label={adminText('type')}
+            rules={[{ required: true, message: adminText('selectAType') }]}
           >
             <AdminDictsBlock pluginContext={pluginContext} catalogCode="fieldType" />
           </Form.Item>
-          <Form.Item name="columnLength" label="长度">
+          <Form.Item name="columnLength" label={adminText('length')}>
             <InputNumber
               className="admin-form__control admin-form__control--number"
               min={1}
               style={{ width: '100%' }}
             />
           </Form.Item>
-          <Form.Item name="scale" label="精度">
+          <Form.Item name="scale" label={adminText('precision')}>
             <InputNumber
               className="admin-form__control admin-form__control--number"
               min={1}
               style={{ width: '100%' }}
             />
           </Form.Item>
-          <Form.Item name="columnOrder" label="排序">
+          <Form.Item name="columnOrder" label={adminText('order')}>
             <InputNumber
               className="admin-form__control admin-form__control--number"
               min={1}
               style={{ width: '100%' }}
             />
           </Form.Item>
-          <Form.Item name="mandatory" label="必填" valuePropName="checked">
+          <Form.Item name="mandatory" label={adminText('required')} valuePropName="checked">
             <Switch disabled={batchCreatePrimaryKey} />
           </Form.Item>
-          <Form.Item name="primaryKey" label="主键" valuePropName="checked">
+          <Form.Item name="primaryKey" label={adminText('primaryKey')} valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item
             name="columnComment"
-            label="描述"
+            label={adminText('description')}
             labelCol={{ span: 2 }}
             className="admin-modal-form__span-2"
           >
@@ -4270,7 +4610,9 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle(fieldUpdateSource ? '修改表字段' : '批量修改表字段')}
+        title={buildMetadataModalTitle(
+          fieldUpdateSource ? adminText('editTableField') : adminText('editTableFieldsInBulk'),
+        )}
         open={batchFieldUpdateOpen}
         centered
         width={700}
@@ -4291,8 +4633,8 @@ export function AdminDatabaseView({
         >
           <Form.Item
             name="columnName"
-            label="代码"
-            rules={[{ required: true, message: '请输入代码' }]}
+            label={adminText('codeLabel')}
+            rules={[{ required: true, message: adminText('enterACode') }]}
           >
             <Input
               className="admin-form__control admin-form__control--input"
@@ -4303,24 +4645,24 @@ export function AdminDatabaseView({
             <>
               <Form.Item
                 name="fieldLabelName"
-                label="中文名"
-                rules={[{ required: true, message: '请输入中文名' }]}
+                label={adminText('chineseName')}
+                rules={[{ required: true, message: adminText('enterAChineseName') }]}
               >
                 <Input className="admin-form__control admin-form__control--input" />
               </Form.Item>
               <Form.Item
                 name="fieldType"
-                label="类型"
-                rules={[{ required: true, message: '请选择类型' }]}
+                label={adminText('type')}
+                rules={[{ required: true, message: adminText('selectAType') }]}
               >
                 <AdminDictsBlock pluginContext={pluginContext} catalogCode="fieldType" />
               </Form.Item>
             </>
           ) : null}
-          <Form.Item name="autoCreateRule" label="生成规则">
+          <Form.Item name="autoCreateRule" label={adminText('generationRule')}>
             <Select
               className="admin-form__control admin-form__control--select"
-              options={AUTO_RULE_TYPE_OPTIONS}
+              options={AUTO_RULE_TYPE_OPTIONS.map((option) => ({ ...option }))}
               allowClear
               showSearch
               optionFilterProp="label"
@@ -4332,16 +4674,16 @@ export function AdminDatabaseView({
               }}
             />
           </Form.Item>
-          <Form.Item name="autoCreateCondition" label="生成条件">
+          <Form.Item name="autoCreateCondition" label={adminText('generationCondition')}>
             <Select
               className="admin-form__control admin-form__control--select"
-              options={AUTO_CREATE_CONDITION_OPTIONS}
+              options={AUTO_CREATE_CONDITION_OPTIONS.map((option) => ({ ...option }))}
               allowClear
               showSearch
               optionFilterProp="label"
             />
           </Form.Item>
-          <Form.Item name="autoCreateParam" label="生成参数">
+          <Form.Item name="autoCreateParam" label={adminText('generationParameters')}>
             {batchAutoCreateRule === 'F' ? (
               <ExpressionDialog
                 value={String(batchFieldUpdateForm.getFieldValue('autoCreateParam') ?? '')}
@@ -4361,16 +4703,16 @@ export function AdminDatabaseView({
               <Input className="admin-form__control admin-form__control--input" />
             )}
           </Form.Item>
-          <Form.Item name="sensitiveType" label="脱敏操作">
+          <Form.Item name="sensitiveType" label={adminText('maskingOperation')}>
             <Select
               className="admin-form__control admin-form__control--select"
-              options={SENSITIVE_TYPE_OPTIONS}
+              options={SENSITIVE_TYPE_OPTIONS.map((option) => ({ ...option }))}
               allowClear
               showSearch
               optionFilterProp="label"
             />
           </Form.Item>
-          <Form.Item name="checkRuleId" label="校验规则">
+          <Form.Item name="checkRuleId" label={adminText('validationRule')}>
             <Select
               className="admin-form__control admin-form__control--select"
               options={validationRuleOptions}
@@ -4385,10 +4727,10 @@ export function AdminDatabaseView({
               <Input className="admin-form__control admin-form__control--input" />
             </Form.Item>
           ))}
-          <Form.Item name="referenceType" label="引用类型">
+          <Form.Item name="referenceType" label={adminText('referenceType')}>
             <Select
               className="admin-form__control admin-form__control--select"
-              options={QUOTE_TYPE_OPTIONS}
+              options={QUOTE_TYPE_OPTIONS.map((option) => ({ ...option }))}
               allowClear
               showSearch
               optionFilterProp="label"
@@ -4396,7 +4738,9 @@ export function AdminDatabaseView({
           </Form.Item>
           <Form.Item
             name="referenceData"
-            label={batchReferenceType === '1' ? '关联数据' : '引用数据'}
+            label={
+              batchReferenceType === '1' ? adminText('relatedData') : adminText('referenceData')
+            }
           >
             {batchReferenceType === '1' ? (
               <AdminDictListBlock pluginContext={pluginContext} />
@@ -4404,7 +4748,7 @@ export function AdminDatabaseView({
               <MonacoDialog
                 value={String(batchFieldUpdateForm.getFieldValue('referenceData') ?? '')}
                 language={getReferenceDataLanguage(batchReferenceType)}
-                title="引用数据"
+                title={adminText('referenceData')}
                 onConfirm={(value) => {
                   batchFieldUpdateForm.setFieldValue('referenceData', value);
                 }}
@@ -4419,15 +4763,15 @@ export function AdminDatabaseView({
               />
             )}
           </Form.Item>
-          <Form.Item name="lazyFetch" label="延迟加载" valuePropName="checked">
+          <Form.Item name="lazyFetch" label={adminText('lazyLoading')} valuePropName="checked">
             <Switch />
           </Form.Item>
-          <Form.Item name="mandatory" label="必填" valuePropName="checked">
+          <Form.Item name="mandatory" label={adminText('required')} valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item
             name="columnComment"
-            label="描述"
+            label={adminText('description')}
             labelCol={{ span: 3 }}
             className="admin-modal-form__span-2"
           >
@@ -4440,7 +4784,7 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle('批量删除表字段')}
+        title={buildMetadataModalTitle(adminText('deleteTableFieldsInBulk'))}
         open={batchFieldRemoveOpen}
         centered
         mask={{ closable: false }}
@@ -4456,8 +4800,8 @@ export function AdminDatabaseView({
         <Form form={batchFieldRemoveForm} className="admin-modal-form">
           <Form.Item
             name="columnName"
-            label="代码"
-            rules={[{ required: true, message: '请输入字段代码' }]}
+            label={adminText('codeLabel')}
+            rules={[{ required: true, message: adminText('enterAFieldCode') }]}
           >
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
@@ -4465,13 +4809,13 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title="配置URL"
+        title={adminText('configureUrl')}
         open={urlBuilderOpen}
         centered
         width={400}
         mask={{ closable: false }}
-        okText="写入"
-        cancelText="取消"
+        okText={adminText('write')}
+        cancelText={adminText('cancel')}
         onOk={() => void submitUrlBuilder()}
         onCancel={() => {
           setUrlBuilderOpen(false);
@@ -4481,8 +4825,8 @@ export function AdminDatabaseView({
         <Form form={urlBuilderForm} className="admin-modal-form">
           <Form.Item
             name="resourceType"
-            label="类型"
-            rules={[{ required: true, message: '请选择类型' }]}
+            label={adminText('type')}
+            rules={[{ required: true, message: adminText('selectAType') }]}
           >
             <Select
               className="admin-form__control admin-form__control--select"
@@ -4501,24 +4845,32 @@ export function AdminDatabaseView({
               }}
             />
           </Form.Item>
-          <Form.Item name="name" label="名称" rules={[{ required: true, message: '请输入名称' }]}>
+          <Form.Item
+            name="name"
+            label={adminText('name')}
+            rules={[{ required: true, message: adminText('enterAName') }]}
+          >
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
           <Form.Item
             name="address"
-            label="地址"
-            rules={[{ required: true, message: '请输入地址' }]}
+            label={adminText('address')}
+            rules={[{ required: true, message: adminText('enterAnAddress') }]}
           >
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
-          <Form.Item name="port" label="端口" rules={[{ required: true, message: '请输入端口' }]}>
+          <Form.Item
+            name="port"
+            label={adminText('port')}
+            rules={[{ required: true, message: adminText('enterAPort') }]}
+          >
             <Input className="admin-form__control admin-form__control--input" />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title={`${buildMetadataModalTitle('关联关系')}（${relationTable?.tableName || relationTable?.tableLabelName || '-'}）`}
+        title={`${buildMetadataModalTitle(adminText('tableRelations'))}（${relationTable?.tableName || relationTable?.tableLabelName || '-'}）`}
         open={relationOpen}
         centered
         width={1300}
@@ -4539,7 +4891,7 @@ export function AdminDatabaseView({
         <div className="admin-section-title">
           <span></span>
           <div className="admin-menu-tools">
-            <Tooltip title="新增关系">
+            <Tooltip title={adminText('addRelationship')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -4559,18 +4911,23 @@ export function AdminDatabaseView({
           loading={relationLoading}
           pagination={false}
           tableLayout="fixed"
-          locale={{ emptyText: relationLoading ? '正在加载...' : '暂无关联关系。' }}
+          locale={{
+            emptyText: relationLoading ? adminText('loading') : adminText('noTableRelations'),
+          }}
         />
       </Modal>
 
       <Modal
-        title={`发布表 ${publishingTable?.tableName || ''}（${publishingTable?.tableLabelName || ''}）`}
+        title={adminText('publishTableTitle', {
+          name: publishingTable?.tableName || '',
+          label: publishingTable?.tableLabelName || '',
+        })}
         open={publishPreviewOpen}
         width={800}
         centered
         mask={{ closable: false }}
-        okText="发布"
-        cancelText="取消"
+        okText={adminText('release')}
+        cancelText={adminText('cancel')}
         confirmLoading={publishSqlLoading}
         onOk={() => {
           if (!publishingTable) return;
@@ -4591,12 +4948,12 @@ export function AdminDatabaseView({
       </Modal>
 
       <Modal
-        title={buildMetadataModalTitle('反向工程')}
+        title={buildMetadataModalTitle(adminText('reverseEngineer'))}
         open={rollbackOpen}
         centered
         mask={{ closable: false }}
-        okText="同步"
-        cancelText="取消"
+        okText={adminText('synchronize')}
+        cancelText={adminText('cancel')}
         confirmLoading={rollbackSubmitting}
         onOk={() => void submitRollback()}
         onCancel={() => {
@@ -4617,13 +4974,13 @@ export function AdminDatabaseView({
         >
           <Form.Item
             name="tableMode"
-            label="同步范围"
-            rules={[{ required: true, message: '请选择同步范围' }]}
+            label={adminText('synchronizationScope')}
+            rules={[{ required: true, message: adminText('selectSynchronizationScope') }]}
           >
             <Radio.Group
               options={[
-                { value: '1', label: '全部表' },
-                { value: '2', label: '指定表' },
+                { value: '1', label: adminText('allTables') },
+                { value: '2', label: adminText('selectedTables2') },
               ]}
             />
           </Form.Item>
@@ -4633,18 +4990,18 @@ export function AdminDatabaseView({
                 <>
                   <Form.Item
                     name="tableType"
-                    label="表类型"
-                    rules={[{ required: true, message: '请选择表类型' }]}
+                    label={adminText('tableType')}
+                    rules={[{ required: true, message: adminText('selectTableType') }]}
                   >
-                    <Radio.Group options={TABLE_TYPE_OPTIONS} />
+                    <Radio.Group options={TABLE_TYPE_OPTIONS.map((option) => ({ ...option }))} />
                   </Form.Item>
                   <Form.Item
                     name="tableNames"
-                    label="数据表"
+                    label={adminText('dataTable')}
                     rules={[
                       {
                         required: true,
-                        message: '请选择至少一个数据表',
+                        message: adminText('selectAtLeastOneDataTable'),
                       },
                     ]}
                   >
@@ -4658,7 +5015,7 @@ export function AdminDatabaseView({
                         value: item.value,
                         label: item.label,
                       }))}
-                      placeholder="请选择数据表"
+                      placeholder={adminText('selectDataTables')}
                     />
                   </Form.Item>
                 </>
@@ -4667,7 +5024,7 @@ export function AdminDatabaseView({
           </Form.Item>
         </Form>
         {rollbackLoading ? (
-          <div className="admin-database-page-form__note">正在读取库表...</div>
+          <div className="admin-database-page-form__note">{adminText('loadingDatabaseTables')}</div>
         ) : null}
       </Modal>
     </section>

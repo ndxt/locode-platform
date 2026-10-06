@@ -3,6 +3,8 @@
 // ---------------------------------------------------------------------------
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import {
   ReactFlow,
   type OnNodesChange,
@@ -316,6 +318,7 @@ export function GatewayCanvas({
   onDocumentMetaChange,
   initialViewport,
 }: GatewayCanvasProps) {
+  const locale = useCurrentLocale();
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<GatewayNode, GatewayEdge> | null>(null);
   const nodesRef = useRef(nodes);
@@ -744,7 +747,7 @@ export function GatewayCanvas({
   }, [configPanelNodeId, selectedConfigNode]);
 
   const effectivePan = isSpacePressed || activeTool === 'pan';
-  const gatewayAssetGroups = useMemo(() => buildGatewayPaletteAssets(), []);
+  const gatewayAssetGroups = useMemo(() => buildGatewayPaletteAssets(locale), [locale]);
   const configPanelVariableOptions = useMemo(() => {
     if (!selectedConfigNode) {
       return undefined;
@@ -782,6 +785,7 @@ export function GatewayCanvas({
       status: 'available' as const,
     }));
   }, [
+    locale,
     documentContextSchema,
     documentId,
     documentName,
@@ -921,7 +925,7 @@ export function GatewayCanvas({
     () => [
       {
         id: 'auto-layout',
-        title: '自动布局',
+        title: gatewayText('canvas.autoLayout'),
         icon: layoutDirection === 'horizontal' ? <ArrowRight size={14} /> : <ArrowDown size={14} />,
         disabled: readOnly || nodes.length === 0,
         onClick: handleAutoLayoutClick,
@@ -933,7 +937,7 @@ export function GatewayCanvas({
       },
       {
         id: 'fit-graph',
-        title: 'Fit Graph (Shift+1)',
+        title: gatewayText('canvas.fitGraph'),
         icon: <Focus size={14} />,
         onClick: () => {
           reactFlowInstance.current?.fitView({
@@ -945,7 +949,7 @@ export function GatewayCanvas({
       },
       {
         id: 'focus-selected',
-        title: 'Focus Selected Nodes (Shift+3)',
+        title: gatewayText('canvas.focusSelected'),
         icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
         disabled: selectedNodes.length === 0,
         onClick: () => {
@@ -962,6 +966,7 @@ export function GatewayCanvas({
       },
     ],
     [
+      locale,
       handleAutoLayoutClick,
       handleAutoLayoutContextMenu,
       handleAutoLayoutPointerDown,
@@ -1600,7 +1605,10 @@ export function GatewayCanvas({
       if (target instanceof Node && autoLayoutMenuRef.current?.contains(target)) {
         return;
       }
-      if (target instanceof HTMLElement && target.closest('button[title="自动布局"]')) {
+      if (
+        target instanceof HTMLElement &&
+        target.closest('button')?.title === gatewayText('canvas.autoLayout')
+      ) {
         return;
       }
       setAutoLayoutMenuOpen(false);
@@ -1764,7 +1772,7 @@ export function GatewayCanvas({
             ref={autoLayoutMenuRef}
             className="gateway-auto-layout-menu nopan"
             role="menu"
-            aria-label="自动布局方向"
+            aria-label={gatewayText('canvas.autoLayoutDirection')}
             onPointerDown={(event) => event.stopPropagation()}
           >
             <button
@@ -1776,7 +1784,7 @@ export function GatewayCanvas({
               onClick={() => handleAutoLayout('horizontal')}
             >
               <ArrowRight size={14} />
-              <span>横向布局</span>
+              <span>{gatewayText('canvas.horizontal')}</span>
             </button>
             <button
               type="button"
@@ -1787,7 +1795,7 @@ export function GatewayCanvas({
               onClick={() => handleAutoLayout('vertical')}
             >
               <ArrowDown size={14} />
-              <span>纵向布局</span>
+              <span>{gatewayText('canvas.vertical')}</span>
             </button>
           </div>
         ) : null}

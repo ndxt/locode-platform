@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { createPortal } from 'react-dom';
 export interface ContextMenuItem {
@@ -23,6 +24,7 @@ export function ContextMenuOverlay({
   onClose,
   onRunCommand,
 }: ContextMenuOverlayProps) {
+  useCurrentLocale();
   React.useEffect(() => {
     if (!open) {
       return;
@@ -69,7 +71,7 @@ export function ContextMenuOverlay({
     >
       <div
         role="menu"
-        aria-label="Canvas Context Menu"
+        aria-label={i18n.t('shellChrome.contextMenu.title', { ns: 'editorUi' })}
         className="fixed min-w-[180px] overflow-hidden rounded border border-border-ide bg-bg-panel py-1 text-[13px] shadow-2xl"
         style={{ left: position.x, top: position.y }}
         onClick={(event) => {

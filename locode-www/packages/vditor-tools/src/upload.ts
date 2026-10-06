@@ -1,3 +1,4 @@
+import { vditorText } from './i18n';
 import { message } from 'antd';
 import type { LocodeVditorUploadOptions, VditorUploadFile, VditorUploadResult } from './types';
 
@@ -95,10 +96,15 @@ function validateUploadFiles(files: File[], options: LocodeVditorUploadOptions):
   const allowedMimeTypes = options.allowedMimeTypes?.filter(Boolean) ?? [];
   for (const file of files) {
     if (options.maxFileSize && file.size > options.maxFileSize) {
-      throw new Error(`${file.name} 超过 ${Math.ceil(options.maxFileSize / 1024 / 1024)}MB 限制。`);
+      throw new Error(
+        vditorText('upload.tooLarge', {
+          name: file.name,
+          size: Math.ceil(options.maxFileSize / 1024 / 1024),
+        }),
+      );
     }
     if (allowedMimeTypes.length > 0 && !allowedMimeTypes.includes(file.type)) {
-      throw new Error(`${file.name} 的文件类型不受支持。`);
+      throw new Error(vditorText('upload.unsupportedType', { name: file.name }));
     }
   }
 }
@@ -236,7 +242,7 @@ export function normalizeVditorUploadResponse(
     return map;
   }, {});
 
-  const errorMessage = rawErrorMessage || '上传失败，后台未返回文件地址。';
+  const errorMessage = rawErrorMessage || vditorText('upload.missingUrl');
 
   return JSON.stringify({
     msg: Object.keys(succMap).length > 0 ? '' : errorMessage,
@@ -287,7 +293,8 @@ async function uploadOneFile(
   const raw = (await response.json()) as VditorUploadResult;
 
   if (!response.ok) {
-    const errorMessage = getUploadErrorMessage(raw) || `上传失败：${response.status}`;
+    const errorMessage =
+      getUploadErrorMessage(raw) || vditorText('upload.failedStatus', { status: response.status });
     throw new Error(errorMessage);
   }
 
@@ -353,7 +360,7 @@ export function createLocodeVditorUpload(
 
         const markdown = buildUploadedMarkdown(parsedResponse);
         if (!markdown) {
-          const errorMessage = '上传失败，后台未返回文件地址。';
+          const errorMessage = vditorText('upload.missingUrl');
           notifyUploadError(errorMessage, options, raw);
           return null;
         }
@@ -361,7 +368,7 @@ export function createLocodeVditorUpload(
         insertUploadedContent?.(markdown);
         return null;
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : '上传失败。';
+        const errorMessage = error instanceof Error ? error.message : vditorText('upload.failed');
         notifyUploadError(errorMessage, options);
         return null;
       }

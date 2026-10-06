@@ -1,3 +1,5 @@
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { FileExplorer } from '@shenbi/editor-plugin-files';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
@@ -54,9 +56,18 @@ function CaseCountMeta({
   stats: TestCaseStats;
   isRunning?: boolean | undefined;
 }) {
+  useCurrentLocale();
   return (
     <span
-      title={`通过 ${stats.passed}，失败 ${stats.failed}，跳过 ${stats.skipped}，未执行 ${stats.notRun}，启用 ${stats.enabled}，总数 ${stats.total}`}
+      title={i18n.t('counts.tooltip', {
+        ns: 'pluginTestCenter',
+        passed: stats.passed,
+        failed: stats.failed,
+        skipped: stats.skipped,
+        notRun: stats.notRun,
+        enabled: stats.enabled,
+        total: stats.total,
+      })}
       className={`test-center-case-count-meta${isRunning ? ' is-running' : ''}`}
     >
       {isRunning ? (
@@ -66,7 +77,9 @@ function CaseCountMeta({
             className="test-center-case-count-meta__spinner"
             aria-hidden="true"
           />
-          <span className="test-center-case-count-meta__running-text">正在执行</span>
+          <span className="test-center-case-count-meta__running-text">
+            {i18n.t('status.executing', { ns: 'pluginTestCenter' })}
+          </span>
         </>
       ) : null}
       {stats.passed}/{stats.total}
@@ -114,6 +127,7 @@ function areStringArraysEqual(left: string[], right: string[]) {
 }
 
 export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
+  useCurrentLocale();
   const pluginContext = context.environment.pluginContext;
   const state = useTestCenterState(store);
   const openedGlobalTargetRef = React.useRef<string | undefined>(undefined);
@@ -204,8 +218,23 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   const displayedPassed = shouldShowRunSnapshot ? globalRun.passed : globalStats.passed;
   const displayedEnabled = shouldShowRunSnapshot ? globalRun.total : globalStats.enabled;
   const globalRunTitle = shouldShowRunSnapshot
-    ? `本次执行：总数 ${globalRun.total}，完成 ${globalRun.completed}，通过 ${globalRun.passed}，失败 ${globalRun.failed}，跳过 ${globalRun.skipped}`
-    : `总数 ${globalStats.total}，启用 ${globalStats.enabled}，通过 ${globalStats.passed}，失败 ${globalStats.failed}，跳过 ${globalStats.skipped}，未执行 ${globalStats.notRun}`;
+    ? i18n.t('counts.run', {
+        ns: 'pluginTestCenter',
+        total: globalRun.total,
+        completed: globalRun.completed,
+        passed: globalRun.passed,
+        failed: globalRun.failed,
+        skipped: globalRun.skipped,
+      })
+    : i18n.t('counts.overall', {
+        ns: 'pluginTestCenter',
+        total: globalStats.total,
+        enabled: globalStats.enabled,
+        passed: globalStats.passed,
+        failed: globalStats.failed,
+        skipped: globalStats.skipped,
+        notRun: globalStats.notRun,
+      });
   const currentTarget = globalRun.currentTargetId
     ? state.targets.find((item) => item.id === globalRun.currentTargetId)
     : undefined;
@@ -279,8 +308,8 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
           <button
             type="button"
             className="test-center-global-runbar__icon-button"
-            title="暂停"
-            aria-label="暂停总体执行"
+            title={i18n.t('actions.pause', { ns: 'pluginTestCenter' })}
+            aria-label={i18n.t('actions.pauseAll', { ns: 'pluginTestCenter' })}
             disabled={globalRun.status === 'stopping'}
             onClick={pauseGlobalRun}
           >
@@ -289,8 +318,8 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
           <button
             type="button"
             className="test-center-global-runbar__icon-button is-stop"
-            title="停止"
-            aria-label="停止总体执行"
+            title={i18n.t('actions.stop', { ns: 'pluginTestCenter' })}
+            aria-label={i18n.t('actions.stopAll', { ns: 'pluginTestCenter' })}
             onClick={stopGlobalRun}
           >
             <Square size={13} />
@@ -301,8 +330,16 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
           <button
             type="button"
             className="test-center-global-runbar__icon-button"
-            title={isGlobalRunPaused ? '继续' : '全部执行'}
-            aria-label={isGlobalRunPaused ? '继续总体执行' : '全部执行测试用例'}
+            title={
+              isGlobalRunPaused
+                ? i18n.t('actions.resume', { ns: 'pluginTestCenter' })
+                : i18n.t('actions.runAll', { ns: 'pluginTestCenter' })
+            }
+            aria-label={
+              isGlobalRunPaused
+                ? i18n.t('actions.resumeAll', { ns: 'pluginTestCenter' })
+                : i18n.t('actions.runAllCases', { ns: 'pluginTestCenter' })
+            }
             disabled={!isGlobalRunPaused && !canStartGlobalRun}
             onClick={handlePrimaryGlobalRun}
           >
@@ -312,8 +349,8 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
             <button
               type="button"
               className="test-center-global-runbar__icon-button is-stop"
-              title="停止"
-              aria-label="停止总体执行"
+              title={i18n.t('actions.stop', { ns: 'pluginTestCenter' })}
+              aria-label={i18n.t('actions.stopAll', { ns: 'pluginTestCenter' })}
               onClick={stopGlobalRun}
             >
               <Square size={13} />
@@ -341,7 +378,11 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
       activeFileId={state.selectedTargetId}
       readOnly
       visibleFileTypes={TEST_CENTER_FILE_TYPES}
-      emptyText={state.loadingTargets ? '正在读取 VFS 文件...' : '没有可测试的页面或接口文件'}
+      emptyText={
+        state.loadingTargets
+          ? i18n.t('loading.files', { ns: 'pluginTestCenter' })
+          : i18n.t('empty.targets', { ns: 'pluginTestCenter' })
+      }
       renderNodeMeta={renderNodeMeta}
       toolbarExtra={toolbarExtra}
       onVisibleFileOrderChange={handleVisibleFileOrderChange}

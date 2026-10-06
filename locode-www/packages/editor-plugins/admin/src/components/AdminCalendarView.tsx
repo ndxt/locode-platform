@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Badge,
@@ -28,10 +30,30 @@ import type {
 import '../styles/admin-view.css';
 
 const DAY_TYPE_OPTIONS = [
-  { value: 'C', label: '正常上班' },
-  { value: 'D', label: '正常休息' },
-  { value: 'B', label: '周末调班' },
-  { value: 'A', label: '工作日放假' },
+  {
+    value: 'C',
+    get label() {
+      return adminText('normalWorkingDay');
+    },
+  },
+  {
+    value: 'D',
+    get label() {
+      return adminText('normalDayOff');
+    },
+  },
+  {
+    value: 'B',
+    get label() {
+      return adminText('weekendWorkingDay');
+    },
+  },
+  {
+    value: 'A',
+    get label() {
+      return adminText('weekdayHoliday');
+    },
+  },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -100,7 +122,9 @@ function SetFlagModal({
   onClose: () => void;
   onSubmit: (values: AdminCalendarFlagFormValues) => Promise<boolean>;
 }) {
+  const locale = useAdminLocale();
   const [form] = Form.useForm<AdminCalendarFlagFormValues>();
+  useLocaleFormErrors(form);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -135,7 +159,7 @@ function SetFlagModal({
 
   return (
     <Modal
-      title="新增记录"
+      title={adminText('addRecord')}
       open={open}
       width={400}
       confirmLoading={saving}
@@ -144,18 +168,25 @@ function SetFlagModal({
       destroyOnHidden
     >
       <Form form={form} layout="vertical" className="admin-modal-form">
-        <Form.Item name="workDate" label="日期">
+        <Form.Item name="workDate" label={adminText('date')}>
           <Input readOnly className="admin-form__control admin-form__control--readonly" />
         </Form.Item>
-        <Form.Item name="dayType" label="类型" rules={[{ required: true, message: '请选择类型' }]}>
-          <Select options={DAY_TYPE_OPTIONS} placeholder="请选择类型" />
+        <Form.Item
+          name="dayType"
+          label={adminText('type')}
+          rules={[{ required: true, message: adminText('selectAType') }]}
+        >
+          <Select
+            options={DAY_TYPE_OPTIONS.map((option) => ({ ...option }))}
+            placeholder={adminText('selectAType')}
+          />
         </Form.Item>
         <Form.Item
           name="workDayDesc"
-          label="描述"
-          rules={[{ required: true, message: '请输入描述' }]}
+          label={adminText('description')}
+          rules={[{ required: true, message: adminText('enterADescription') }]}
         >
-          <Input.TextArea rows={3} placeholder="请输入描述" />
+          <Input.TextArea rows={3} placeholder={adminText('enterADescription')} />
         </Form.Item>
       </Form>
     </Modal>
@@ -167,6 +198,7 @@ export function AdminCalendarView({
   pageModule,
   pluginContext,
 }: AdminCalendarViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [currentMonth, setCurrentMonth] = useState(() => dayjs());
   const [selectedDate, setSelectedDate] = useState(() => dayjs());
@@ -227,7 +259,7 @@ export function AdminCalendarView({
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '日历数据读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadCalendarData'));
           setFlags([]);
           return;
         }
@@ -258,10 +290,10 @@ export function AdminCalendarView({
         workDay: current.format('YYYY-MM-DD'),
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '删除标记失败。');
+        notifyWarning(result.reason ?? adminText('failedToDeleteTheCalendarMarker'));
         return;
       }
-      notifySuccess('删除成功。');
+      notifySuccess(adminText('deleted2'));
       void loadMonth(currentMonth, true);
     },
     [getFlag, invoke, notifySuccess, notifyWarning, loadMonth, currentMonth],
@@ -274,10 +306,10 @@ export function AdminCalendarView({
         workDate: values.workDate,
       });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '保存标记失败。');
+        notifyWarning(result.reason ?? adminText('failedToSaveTheCalendarMarker'));
         return false;
       }
-      notifySuccess('保存成功。');
+      notifySuccess(adminText('saved2'));
       void loadMonth(currentMonth, true);
       return true;
     },
@@ -304,7 +336,7 @@ export function AdminCalendarView({
       type: flag ? formatDayTypeLabel(flag.dayType) : undefined,
       desc: flag?.workDayDesc,
     };
-  }, [flags, selectedDate]);
+  }, [locale, flags, selectedDate]);
 
   const openFlagModal = useCallback((current: AdminCalendarDayjs) => {
     setFlagTarget(current);
@@ -317,11 +349,11 @@ export function AdminCalendarView({
       const day = normalDayType(current);
 
       const menuItems = data
-        ? [{ key: 'remove', label: '删除标记' }]
+        ? [{ key: 'remove', label: adminText('deleteMarker') }]
         : [
             {
               key: 'flag',
-              label: '标记',
+              label: adminText('mark'),
             },
           ];
 
@@ -339,7 +371,13 @@ export function AdminCalendarView({
           <div className="admin-calendar-view__cell">
             <b>{current.month() + 1}</b>
             <div className="admin-calendar-view__cell-header">
-              <Badge size="small" status={day.status} text={day.dayType} />
+              <Badge
+                size="small"
+                status={day.status}
+                text={
+                  day.dayType === '休' ? adminText('normalDayOff') : adminText('normalWorkingDay')
+                }
+              />
               <span>{current.date()}</span>
             </div>
             {data ? (
@@ -354,7 +392,7 @@ export function AdminCalendarView({
         </Dropdown>
       );
     },
-    [getFlag, handleRemoveFlag, openFlagModal],
+    [locale, getFlag, handleRemoveFlag, openFlagModal],
   );
 
   const handleWheel = useCallback(
@@ -383,7 +421,7 @@ export function AdminCalendarView({
               value={value}
               allowClear={false}
               inputReadOnly
-              format={type === 'month' ? 'YYYY年M月' : 'YYYY年'}
+              format={type === 'month' ? adminText('mmmmYyyy') : adminText('yyyy')}
               onChange={(nextValue) => {
                 if (!nextValue) return;
                 onChange(nextValue);
@@ -397,8 +435,8 @@ export function AdminCalendarView({
                 onTypeChange(getAdminInputEventValue(event) as 'month' | 'year');
               }}
             >
-              <Radio.Button value="month">月</Radio.Button>
-              <Radio.Button value="year">年</Radio.Button>
+              <Radio.Button value="month">{adminText('monthLabel')}</Radio.Button>
+              <Radio.Button value="year">{adminText('yearLabel')}</Radio.Button>
             </Radio.Group>
           </div>
         </div>
@@ -412,7 +450,7 @@ export function AdminCalendarView({
       <ResizableSplitPane defaultLeftWidth={980}>
         <div className="admin-detail-panel admin-calendar-page__calendar-panel">
           <div className="admin-section-title">
-            <span>企业日历</span>
+            <span>{adminText('systemCalendar')}</span>
           </div>
 
           <div className="admin-calendar-page__calendar">
@@ -432,7 +470,7 @@ export function AdminCalendarView({
 
         <div className="admin-detail-panel admin-calendar-page__info-panel">
           <div className="admin-detail-summary">
-            <span className="admin-detail-summary__title">日期详情</span>
+            <span className="admin-detail-summary__title">{adminText('dateDetails')}</span>
           </div>
 
           <div className="admin-detail-content admin-calendar-page__info-content">
@@ -443,19 +481,19 @@ export function AdminCalendarView({
               items={[
                 {
                   key: 'date',
-                  label: '日期',
+                  label: adminText('date'),
                   span: 1,
                   children: selectedDateInfo.date,
                 },
                 {
                   key: 'type',
-                  label: '类型',
+                  label: adminText('type'),
                   span: 1,
                   children: selectedDateInfo.type ?? '-',
                 },
                 {
                   key: 'desc',
-                  label: '描述',
+                  label: adminText('description'),
                   span: 1,
                   children: selectedDateInfo.desc ?? '-',
                 },

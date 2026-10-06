@@ -1,3 +1,4 @@
+import { shellText } from './i18n';
 import { resourceReferenceHeaders, type RuntimeResourceScope } from './resource-reference';
 import type { PageSchema, PageSurface } from '@shenbi/schema';
 import type {
@@ -208,7 +209,7 @@ export async function loadLocodeRuntimePageDetail(
   return loadLocodeRuntimePageDetailFromEndpoint(
     pageId,
     `/page/info/definition/${pageId}`,
-    '页面不存在或尚未发布',
+    shellText('messages.thePageDoesNotExistOrHasNotBeenPublished'),
     client,
     scope,
   );
@@ -222,7 +223,7 @@ export async function loadLocodeRuntimePageDraftDetail(
   return loadLocodeRuntimePageDetailFromEndpoint(
     pageId,
     `/page/info/draft/${pageId}`,
-    '页面草稿不存在或已删除',
+    shellText('messages.thePageDraftDoesNotExistOrWasDeleted'),
     client,
     scope,
   );

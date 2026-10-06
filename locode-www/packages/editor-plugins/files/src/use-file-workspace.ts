@@ -1,12 +1,10 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PrimaryPanelContribution, SidebarTabContribution } from '@shenbi/editor-plugin-api';
-import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import { i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import { getEditorCoreDisplayMessage } from '@shenbi/editor-core';
 import type { FilePanelFileItem } from './FilePanel';
 import { FilePanel } from './FilePanel';
-import {
-  createFilesSidebarTab,
-  type CreateFilesSidebarTabOptions,
-} from './sidebar-tab';
+import { createFilesSidebarTab, type CreateFilesSidebarTabOptions } from './sidebar-tab';
 import './i18n';
 
 export type EditorMode = 'shell' | 'scenarios';
@@ -30,16 +28,20 @@ export interface UseFileWorkspaceOptions {
   commands: FileCommandExecutor;
   onError?: (message: string) => void;
   promptFileName?: (defaultName: string) => string | null | Promise<string | null>;
-  documentState?: {
-    isDirty: boolean;
-    canUndo: boolean;
-    canRedo: boolean;
-  } | undefined;
-  documentActions?: {
-    save: () => void | Promise<void>;
-    undo: () => void | Promise<void>;
-    redo: () => void | Promise<void>;
-  } | undefined;
+  documentState?:
+    | {
+        isDirty: boolean;
+        canUndo: boolean;
+        canRedo: boolean;
+      }
+    | undefined;
+  documentActions?:
+    | {
+        save: () => void | Promise<void>;
+        undo: () => void | Promise<void>;
+        redo: () => void | Promise<void>;
+      }
+    | undefined;
 }
 
 export interface UseFileWorkspaceResult {
@@ -65,13 +67,15 @@ type FileStatusState =
   | { kind: 'idle' }
   | { kind: 'saved'; fileId: string }
   | { kind: 'opened'; fileId: string }
-  | { kind: 'error'; translationKey: string; message?: string };
+  | { kind: 'error'; translationKey: string; message?: string | (() => string) };
 
 function getErrorMessage(error: unknown): string {
+  const displayMessage = getEditorCoreDisplayMessage(error);
+  if (displayMessage !== undefined) return displayMessage;
   if (error instanceof Error && error.message) {
     return error.message;
   }
-  return 'unknown error';
+  return String(i18n.t('status.unknownError', { ns: 'pluginFiles' }));
 }
 
 function normalizeFileMetadataList(value: unknown): FilePanelFileItem[] {
@@ -79,11 +83,13 @@ function normalizeFileMetadataList(value: unknown): FilePanelFileItem[] {
     return [];
   }
   return value.filter((item): item is FilePanelFileItem => {
-    return Boolean(item)
-      && typeof item === 'object'
-      && typeof (item as { id?: unknown }).id === 'string'
-      && typeof (item as { name?: unknown }).name === 'string'
-      && typeof (item as { updatedAt?: unknown }).updatedAt === 'number';
+    return (
+      Boolean(item) &&
+      typeof item === 'object' &&
+      typeof (item as { id?: unknown }).id === 'string' &&
+      typeof (item as { name?: unknown }).name === 'string' &&
+      typeof (item as { updatedAt?: unknown }).updatedAt === 'number'
+    );
   });
 }
 
@@ -102,7 +108,8 @@ function isEditableHotkeyTarget(target: EventTarget | null): boolean {
 }
 
 export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorkspaceResult {
-  const { mode, snapshot, commands, onError, promptFileName, documentState, documentActions } = options;
+  const { mode, snapshot, commands, onError, promptFileName, documentState, documentActions } =
+    options;
   const [storedFiles, setStoredFiles] = useState<FilePanelFileItem[]>([]);
   const [statusState, setStatusState] = useState<FileStatusState>({ kind: 'idle' });
   const { t } = useTranslation('pluginFiles');
@@ -141,21 +148,31 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     if (statusState.kind === 'opened') {
       return t('status.opened', { fileId: statusState.fileId });
     }
-    return t(statusState.translationKey, { message: statusState.message ?? '' });
+    return t(statusState.translationKey, {
+      message:
+        typeof statusState.message === 'function'
+          ? statusState.message()
+          : (statusState.message ?? ''),
+    });
   }, [currentLocale, statusState, t]);
 
   const reportError = useCallback((translationKey: string, error: unknown) => {
     const nextStatus: FileStatusState = {
       kind: 'error',
       translationKey,
-      message: getErrorMessage(error),
+      message: () => getErrorMessage(error),
     };
     setStatusState(nextStatus);
-    onErrorRef.current?.(t(nextStatus.translationKey, { message: nextStatus.message }));
-  }, [t]);
+    onErrorRef.current?.(
+      String(
+        i18n.t(nextStatus.translationKey, { ns: 'pluginFiles', message: getErrorMessage(error) }),
+      ),
+    );
+  }, []);
 
   const refreshFiles = useCallback(() => {
-    void commandsRef.current.execute('file.listSchemas')
+    void commandsRef.current
+      .execute('file.listSchemas')
       .then((listResult) => {
         const files = normalizeFileMetadataList(listResult);
         const sorted = [...files].sort((left, right) => right.updatedAt - left.updatedAt);
@@ -168,7 +185,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
 
   const requestSaveAs = useCallback(async () => {
     const defaultName = snapshotRef.current.schemaName?.trim() || 'new-page';
-    const nextName = await promptFileNameRef.current?.(defaultName) ?? null;
+    const nextName = (await promptFileNameRef.current?.(defaultName)) ?? null;
     if (!nextName || !nextName.trim()) {
       return;
     }
@@ -185,16 +202,20 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     }
   }, [refreshFiles, reportError]);
 
-  const handleOpenFile = useCallback((fileId: string) => {
-    void commandsRef.current.execute('file.openSchema', { fileId })
-      .then(() => {
-        setStatusState({ kind: 'opened', fileId });
-        refreshFiles();
-      })
-      .catch((error) => {
-        reportError('status.openFailed', error);
-      });
-  }, [refreshFiles, reportError]);
+  const handleOpenFile = useCallback(
+    (fileId: string) => {
+      void commandsRef.current
+        .execute('file.openSchema', { fileId })
+        .then(() => {
+          setStatusState({ kind: 'opened', fileId });
+          refreshFiles();
+        })
+        .catch((error) => {
+          reportError('status.openFailed', error);
+        });
+    },
+    [refreshFiles, reportError],
+  );
 
   const handleSave = useCallback(async () => {
     if (mode === 'shell') {
@@ -352,7 +373,6 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
       return undefined;
     }
     return createFilesSidebarTab({
-      label: t('title'),
       files: storedFiles,
       activeFileId,
       status: fileStatus,
@@ -378,7 +398,6 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
       return undefined;
     }
     return {
-      label: t('title'),
       files: storedFiles,
       activeFileId,
       status: fileStatus,
@@ -405,17 +424,20 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     }
     return {
       id: 'files',
-      label: t('title'),
+      get label() {
+        return i18n.t('title', { ns: 'pluginFiles' });
+      },
       order: 35,
-      render: () => createElement(FilePanel, {
-        files: filesSidebarTabOptions.files,
-        activeFileId: filesSidebarTabOptions.activeFileId,
-        status: filesSidebarTabOptions.status,
-        onOpenFile: filesSidebarTabOptions.onOpenFile,
-        onSaveFile: filesSidebarTabOptions.onSaveFile,
-        onSaveAsFile: filesSidebarTabOptions.onSaveAsFile,
-        onRefresh: filesSidebarTabOptions.onRefresh,
-      }),
+      render: () =>
+        createElement(FilePanel, {
+          files: filesSidebarTabOptions.files,
+          activeFileId: filesSidebarTabOptions.activeFileId,
+          status: filesSidebarTabOptions.status,
+          onOpenFile: filesSidebarTabOptions.onOpenFile,
+          onSaveFile: filesSidebarTabOptions.onSaveFile,
+          onSaveAsFile: filesSidebarTabOptions.onSaveAsFile,
+          onRefresh: filesSidebarTabOptions.onRefresh,
+        }),
     };
   }, [filesSidebarTabOptions, mode, t]);
 

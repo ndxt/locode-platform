@@ -1,3 +1,5 @@
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, FileText, RefreshCw, Table2, Trash2 } from 'lucide-react';
 import {
@@ -22,24 +24,72 @@ import { type AiUsageStore, type AiUsageStoreSnapshot, useAiUsageStore } from '.
 import type { AiUsageLogRecord } from './types';
 
 const RANGE_PRESETS: Array<{ value: AiUsageRangePreset; label: string }> = [
-  { value: 'today', label: '今日' },
-  { value: 'yesterday', label: '昨日' },
-  { value: 'last7Days', label: '近7天' },
-  { value: 'last30Days', label: '近30天' },
-  { value: 'thisMonth', label: '本月' },
-  { value: 'lastMonth', label: '上月' },
-  { value: 'custom', label: '自定义' },
+  {
+    value: 'today',
+    get label() {
+      return i18n.t('range.today', { ns: 'pluginAiUsage' });
+    },
+  },
+  {
+    value: 'yesterday',
+    get label() {
+      return i18n.t('range.yesterday', { ns: 'pluginAiUsage' });
+    },
+  },
+  {
+    value: 'last7Days',
+    get label() {
+      return i18n.t('range.last7Days', { ns: 'pluginAiUsage' });
+    },
+  },
+  {
+    value: 'last30Days',
+    get label() {
+      return i18n.t('range.last30Days', { ns: 'pluginAiUsage' });
+    },
+  },
+  {
+    value: 'thisMonth',
+    get label() {
+      return i18n.t('range.thisMonth', { ns: 'pluginAiUsage' });
+    },
+  },
+  {
+    value: 'lastMonth',
+    get label() {
+      return i18n.t('range.lastMonth', { ns: 'pluginAiUsage' });
+    },
+  },
+  {
+    value: 'custom',
+    get label() {
+      return i18n.t('range.custom', { ns: 'pluginAiUsage' });
+    },
+  },
 ];
 
 const PAGE_SIZE = 20;
 const CHART_COLORS = ['#2f7bf6', '#31b77a', '#f5a524', '#8b5cf6', '#64748b', '#ef4444'];
 const USAGE_TABS = [
-  { id: 'stats', label: '请求统计', icon: BarChart3 },
-  { id: 'details', label: '请求明细', icon: Table2 },
+  {
+    id: 'stats',
+    get label() {
+      return i18n.t('tabs.statistics', { ns: 'pluginAiUsage' });
+    },
+    icon: BarChart3,
+  },
+  {
+    id: 'details',
+    get label() {
+      return i18n.t('tabs.details', { ns: 'pluginAiUsage' });
+    },
+    icon: Table2,
+  },
 ] as const;
 type AiUsageTab = (typeof USAGE_TABS)[number]['id'];
 
 export function AiUsageStatsView({ store }: { store: AiUsageStore }): React.ReactElement {
+  useCurrentLocale();
   const snapshot = useAiUsageStore(store);
   const [activeTab, setActiveTab] = useState<AiUsageTab>('stats');
   const filteredRecords = useMemo(
@@ -64,7 +114,11 @@ export function AiUsageStatsView({ store }: { store: AiUsageStore }): React.Reac
   return (
     <AiUsagePageFrame store={store} snapshot={snapshot} filteredRecords={filteredRecords}>
       <AiUsageFilters store={store} snapshot={snapshot} />
-      <div className="ai-usage-page__tabs" role="tablist" aria-label="AI 使用统计内容">
+      <div
+        className="ai-usage-page__tabs"
+        role="tablist"
+        aria-label={i18n.t('aria.content', { ns: 'pluginAiUsage' })}
+      >
         {USAGE_TABS.map((tab, index) => {
           const Icon = tab.icon;
           return (
@@ -129,13 +183,19 @@ function AiUsageFilters({
   store: AiUsageStore;
   snapshot: AiUsageStoreSnapshot;
 }): React.ReactElement {
+  useCurrentLocale();
   const { filters, records, loading } = snapshot;
   const filterOptions = useMemo(() => buildAiUsageFilterOptions(records), [records]);
 
   return (
-    <section className="ai-usage-page__filters" aria-label="AI 使用统计筛选">
+    <section
+      className="ai-usage-page__filters"
+      aria-label={i18n.t('aria.filters', { ns: 'pluginAiUsage' })}
+    >
       <div className="ai-usage-page__range-filter">
-        <span className="ai-usage-page__filter-label">时间范围</span>
+        <span className="ai-usage-page__filter-label">
+          {i18n.t('filters.timeRange', { ns: 'pluginAiUsage' })}
+        </span>
         <div className="ai-usage-page__presets">
           {RANGE_PRESETS.map((preset) => (
             <button
@@ -151,7 +211,7 @@ function AiUsageFilters({
         <div className="ai-usage-page__date-range">
           <input
             type="date"
-            aria-label="开始日期"
+            aria-label={i18n.t('filters.startDate', { ns: 'pluginAiUsage' })}
             value={filters.startDate}
             onChange={(event) =>
               store.setFilters((current) => ({
@@ -161,10 +221,10 @@ function AiUsageFilters({
               }))
             }
           />
-          <span>至</span>
+          <span>{i18n.t('filters.to', { ns: 'pluginAiUsage' })}</span>
           <input
             type="date"
-            aria-label="结束日期"
+            aria-label={i18n.t('filters.endDate', { ns: 'pluginAiUsage' })}
             value={filters.endDate}
             onChange={(event) =>
               store.setFilters((current) => ({
@@ -178,14 +238,14 @@ function AiUsageFilters({
       </div>
       <div className="ai-usage-page__filter-fields">
         <label>
-          模型供应商
+          {i18n.t('filters.provider', { ns: 'pluginAiUsage' })}
           <select
             value={filters.provider}
             onChange={(event) =>
               store.setFilters((current) => ({ ...current, provider: event.target.value }))
             }
           >
-            <option value="">全部供应商</option>
+            <option value="">{i18n.t('filters.allProviders', { ns: 'pluginAiUsage' })}</option>
             {filterOptions.providers.map((provider) => (
               <option key={provider} value={provider}>
                 {provider}
@@ -194,14 +254,14 @@ function AiUsageFilters({
           </select>
         </label>
         <label>
-          模型名称
+          {i18n.t('filters.model', { ns: 'pluginAiUsage' })}
           <select
             value={filters.model}
             onChange={(event) =>
               store.setFilters((current) => ({ ...current, model: event.target.value }))
             }
           >
-            <option value="">全部模型</option>
+            <option value="">{i18n.t('filters.allModels', { ns: 'pluginAiUsage' })}</option>
             {filterOptions.models.map((model) => (
               <option key={model} value={model}>
                 {model}
@@ -210,14 +270,14 @@ function AiUsageFilters({
           </select>
         </label>
         <label>
-          请求状态
+          {i18n.t('filters.status', { ns: 'pluginAiUsage' })}
           <select
             value={filters.status}
             onChange={(event) =>
               store.setFilters((current) => ({ ...current, status: event.target.value }))
             }
           >
-            <option value="">全部状态</option>
+            <option value="">{i18n.t('filters.allStatuses', { ns: 'pluginAiUsage' })}</option>
             {filterOptions.statuses.map((status) => (
               <option key={status} value={status}>
                 {statusText(status)}
@@ -226,14 +286,14 @@ function AiUsageFilters({
           </select>
         </label>
         <label>
-          倍率
+          {i18n.t('fields.multiplier', { ns: 'pluginAiUsage' })}
           <select
             value={filters.multiplier}
             onChange={(event) =>
               store.setFilters((current) => ({ ...current, multiplier: event.target.value }))
             }
           >
-            <option value="">全部倍率</option>
+            <option value="">{i18n.t('filters.allMultipliers', { ns: 'pluginAiUsage' })}</option>
             {filterOptions.multipliers.map((multiplier) => (
               <option key={multiplier} value={multiplier}>
                 {formatMultiplier(multiplier)}x
@@ -243,7 +303,7 @@ function AiUsageFilters({
         </label>
         <div className="ai-usage-page__filter-actions">
           <button type="button" onClick={() => store.resetFilters()}>
-            重置
+            {i18n.t('actions.reset', { ns: 'pluginAiUsage' })}
           </button>
           <button
             type="button"
@@ -251,7 +311,7 @@ function AiUsageFilters({
             disabled={loading}
             onClick={() => void store.loadRecords({ force: true })}
           >
-            查询
+            {i18n.t('actions.query', { ns: 'pluginAiUsage' })}
           </button>
         </div>
       </div>
@@ -270,6 +330,7 @@ function AiUsagePageFrame({
   filteredRecords: AiUsageLogRecord[];
   children: React.ReactNode;
 }): React.ReactElement {
+  useCurrentLocale();
   const exportCsv = () => {
     const csv = `\uFEFF${aiRequestLogsToCsv(filteredRecords)}`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -289,7 +350,7 @@ function AiUsagePageFrame({
     if (ids.length === 0) {
       return;
     }
-    const ok = window.confirm(`确定删除当前筛选的 ${ids.length} 条 AI 请求日志？此操作不可恢复。`);
+    const ok = window.confirm(i18n.t('delete.confirm', { ns: 'pluginAiUsage', count: ids.length }));
     if (!ok) {
       return;
     }
@@ -305,43 +366,55 @@ function AiUsagePageFrame({
     <div className="ai-usage-page">
       <header className="ai-usage-page__header">
         <div>
-          <h2>AI 使用统计</h2>
-          <p>查看各供应商、模型的请求用量、费用和明细</p>
+          <h2>{i18n.t('title', { ns: 'pluginAiUsage' })}</h2>
+          <p>{i18n.t('description', { ns: 'pluginAiUsage' })}</p>
         </div>
         <div className="ai-usage-page__header-actions">
           <button
             type="button"
             onClick={() => void store.loadRecords({ force: true })}
             disabled={snapshot.loading}
-            title="刷新"
+            title={i18n.t('refresh', { ns: 'common' })}
           >
             <RefreshCw size={14} />
-            刷新
+            {i18n.t('refresh', { ns: 'common' })}
           </button>
           <button type="button" onClick={exportCsv} disabled={filteredRecords.length === 0}>
             <Download size={14} />
-            导出
+            {i18n.t('actions.export', { ns: 'pluginAiUsage' })}
           </button>
           <button
             type="button"
             className="is-danger"
             onClick={handleDeleteLogs}
             disabled={deleteDisabled}
-            title={snapshot.canDeleteLogs ? '删除当前筛选日志' : '当前数据源不支持删除日志'}
+            title={
+              snapshot.canDeleteLogs
+                ? i18n.t('delete.filtered', { ns: 'pluginAiUsage' })
+                : i18n.t('delete.unsupported', { ns: 'pluginAiUsage' })
+            }
           >
             <Trash2 size={14} />
-            删除日志
+            {i18n.t('delete.action', { ns: 'pluginAiUsage' })}
           </button>
-          <span>{snapshot.updatedAt ? `数据更新时间：${snapshot.updatedAt}` : '暂无更新时间'}</span>
+          <span>
+            {snapshot.updatedAt
+              ? i18n.t('updatedAt', { ns: 'pluginAiUsage', time: snapshot.updatedAt })
+              : i18n.t('empty.updatedAt', { ns: 'pluginAiUsage' })}
+          </span>
         </div>
       </header>
 
       {snapshot.error ? <div className="ai-usage-page__error">{snapshot.error}</div> : null}
       {snapshot.loading ? (
-        <div className="ai-usage-page__loading">正在读取 AI 使用日志...</div>
+        <div className="ai-usage-page__loading">
+          {i18n.t('loading.records', { ns: 'pluginAiUsage' })}
+        </div>
       ) : null}
       {snapshot.deleting ? (
-        <div className="ai-usage-page__loading">正在删除 AI 使用日志...</div>
+        <div className="ai-usage-page__loading">
+          {i18n.t('loading.deleting', { ns: 'pluginAiUsage' })}
+        </div>
       ) : null}
       {children}
     </div>
@@ -353,44 +426,64 @@ function StatsContent({
 }: {
   dashboard: ReturnType<typeof buildAiUsageDashboard>;
 }): React.ReactElement {
+  useCurrentLocale();
   const { totals } = dashboard;
   return (
     <>
       <div className="ai-usage-page__cards">
-        <MetricCard title="总请求数" value={formatNumber(totals.requestCount)} suffix="次" />
-        <MetricCard title="总输入 Tokens" value={formatNumber(totals.inputTokens)} />
-        <MetricCard title="总输出 Tokens" value={formatNumber(totals.outputTokens)} />
-        <MetricCard title="总 In-Cache Tokens" value={formatNumber(totals.inputCacheTokens)} />
-        <MetricCard title="总 Credits" value={formatCredits(totals.credits)} />
         <MetricCard
-          title="总费用"
+          title={i18n.t('totals.requests', { ns: 'pluginAiUsage' })}
+          value={formatNumber(totals.requestCount)}
+          suffix={i18n.t('units.requests', { ns: 'pluginAiUsage' })}
+        />
+        <MetricCard
+          title={i18n.t('totals.inputTokens', { ns: 'pluginAiUsage' })}
+          value={formatNumber(totals.inputTokens)}
+        />
+        <MetricCard
+          title={i18n.t('totals.outputTokens', { ns: 'pluginAiUsage' })}
+          value={formatNumber(totals.outputTokens)}
+        />
+        <MetricCard
+          title={i18n.t('totals.cachedTokens', { ns: 'pluginAiUsage' })}
+          value={formatNumber(totals.inputCacheTokens)}
+        />
+        <MetricCard
+          title={i18n.t('totals.credits', { ns: 'pluginAiUsage' })}
+          value={formatCredits(totals.credits)}
+        />
+        <MetricCard
+          title={i18n.t('totals.cost', { ns: 'pluginAiUsage' })}
           value={totals.costRecordCount > 0 ? formatCost(totals.totalCost, totals.currency) : '-'}
         />
         <MetricCard
-          title="非缓存输入费用"
+          title={i18n.t('cost.input', { ns: 'pluginAiUsage' })}
           value={
             totals.costRecordCount > 0 ? formatCost(totals.inputMissCost, totals.currency) : '-'
           }
         />
         <MetricCard
-          title="缓存输入费用"
+          title={i18n.t('cost.cachedInput', { ns: 'pluginAiUsage' })}
           value={
             totals.costRecordCount > 0 ? formatCost(totals.inputCacheCost, totals.currency) : '-'
           }
         />
         <MetricCard
-          title="输出费用"
+          title={i18n.t('cost.output', { ns: 'pluginAiUsage' })}
           value={totals.costRecordCount > 0 ? formatCost(totals.outputCost, totals.currency) : '-'}
         />
-        <MetricCard title="成功率" value={formatPercent(totals.successRate)} />
+        <MetricCard
+          title={i18n.t('totals.successRate', { ns: 'pluginAiUsage' })}
+          value={formatPercent(totals.successRate)}
+        />
       </div>
       <div className="ai-usage-page__charts">
         <section className="ai-usage-page__chart-panel ai-usage-page__chart-panel--donut">
-          <h3>各模型请求数占比</h3>
+          <h3>{i18n.t('charts.modelShare', { ns: 'pluginAiUsage' })}</h3>
           <DonutChart slices={dashboard.modelSlices} total={totals.requestCount} />
         </section>
         <section className="ai-usage-page__chart-panel ai-usage-page__chart-panel--trend">
-          <h3>按时间趋势（每日）</h3>
+          <h3>{i18n.t('charts.dailyTrend', { ns: 'pluginAiUsage' })}</h3>
           <TrendChart points={dashboard.trend} />
         </section>
       </div>
@@ -407,6 +500,7 @@ function MetricCard({
   value: string;
   suffix?: string;
 }): React.ReactElement {
+  useCurrentLocale();
   return (
     <div className="ai-usage-page__metric-card">
       <span>{title}</span>
@@ -425,7 +519,14 @@ function DonutChart({
   slices: ReturnType<typeof buildAiUsageDashboard>['modelSlices'];
   total: number;
 }): React.ReactElement {
-  if (total === 0) return <EmptyChart text="暂无请求数据" icon={<FileText size={18} />} />;
+  useCurrentLocale();
+  if (total === 0)
+    return (
+      <EmptyChart
+        text={i18n.t('empty.requests', { ns: 'pluginAiUsage' })}
+        icon={<FileText size={18} />}
+      />
+    );
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
@@ -456,7 +557,7 @@ function DonutChart({
           );
         })}
         <text x="70" y="66" textAnchor="middle" className="ai-usage-page__donut-label">
-          总请求数
+          {i18n.t('totals.requests', { ns: 'pluginAiUsage' })}
         </text>
         <text x="70" y="86" textAnchor="middle" className="ai-usage-page__donut-value">
           {formatNumber(total)}
@@ -482,25 +583,35 @@ function TrendChart({
 }: {
   points: ReturnType<typeof buildAiUsageDashboard>['trend'];
 }): React.ReactElement {
-  if (points.length === 0) return <EmptyChart text="暂无趋势数据" icon={<BarChart3 size={18} />} />;
+  useCurrentLocale();
+  if (points.length === 0)
+    return (
+      <EmptyChart
+        text={i18n.t('empty.trend', { ns: 'pluginAiUsage' })}
+        icon={<BarChart3 size={18} />}
+      />
+    );
   const maxValue = Math.max(
     1,
     ...points.flatMap((point) => [point.requestCount, point.inputTokens, point.outputTokens]),
   );
   return (
     <div className="ai-usage-page__trend-wrap">
-      <div className="ai-usage-page__trend-legend" aria-label="趋势图图例">
+      <div
+        className="ai-usage-page__trend-legend"
+        aria-label={i18n.t('aria.legend', { ns: 'pluginAiUsage' })}
+      >
         <span>
           <i className="is-requests" />
-          请求数
+          {i18n.t('fields.requests', { ns: 'pluginAiUsage' })}
         </span>
         <span>
           <i className="is-input" />
-          输入 Tokens
+          {i18n.t('fields.inputTokens', { ns: 'pluginAiUsage' })}
         </span>
         <span>
           <i className="is-output" />
-          输出 Tokens
+          {i18n.t('fields.outputTokens', { ns: 'pluginAiUsage' })}
         </span>
       </div>
       <div className="ai-usage-page__trend">
@@ -527,6 +638,7 @@ function TrendChart({
 }
 
 function EmptyChart({ text, icon }: { text: string; icon?: React.ReactNode }): React.ReactElement {
+  useCurrentLocale();
   return (
     <div className="ai-usage-page__empty-chart">
       {icon}
@@ -548,38 +660,39 @@ function DetailsContent({
   totalPages: number;
   onPageChange: (page: number) => void;
 }): React.ReactElement {
+  useCurrentLocale();
   return (
     <section className="ai-usage-page__details">
       <div className="ai-usage-page__table-wrap">
         <table>
           <thead>
             <tr>
-              <th>时间</th>
-              <th>供应商</th>
-              <th>模型</th>
-              <th>首字事件时间(s)</th>
-              <th>总时间(s)</th>
-              <th>是否流式</th>
-              <th>输入 Tokens</th>
-              <th>非缓存输入 Tokens</th>
-              <th>输出 Tokens</th>
-              <th>In-Cache Tokens</th>
-              <th>非缓存输入费用</th>
-              <th>缓存输入费用</th>
-              <th>输出费用</th>
-              <th>总费用</th>
-              <th>计费模型</th>
-              <th>生成时间(s)</th>
-              <th>状态</th>
-              <th>倍率</th>
-              <th>Credits</th>
+              <th>{i18n.t('fields.time', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.provider', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.model', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.firstTokenTime', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.totalTime', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.streaming', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.inputTokens', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.uncachedInputTokens', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.outputTokens', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.cachedTokens', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('cost.input', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('cost.cachedInput', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('cost.output', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('totals.cost', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.billingModel', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.generationTime', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.status', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.multiplier', { ns: 'pluginAiUsage' })}</th>
+              <th>{i18n.t('fields.credits', { ns: 'pluginAiUsage' })}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={19} className="ai-usage-page__empty-cell">
-                  暂无请求明细
+                  {i18n.t('empty.details', { ns: 'pluginAiUsage' })}
                 </td>
               </tr>
             ) : (
@@ -592,7 +705,9 @@ function DetailsContent({
                   <td>{secondsValue(row.durationMs)}</td>
                   <td>
                     <span className={row.streamed ? 'is-yes' : 'is-no'}>
-                      {row.streamed ? '是' : '否'}
+                      {row.streamed
+                        ? i18n.t('values.yes', { ns: 'pluginAiUsage' })
+                        : i18n.t('values.no', { ns: 'pluginAiUsage' })}
                     </span>
                   </td>
                   <td>{formatNumber(row.inputTokens)}</td>
@@ -623,15 +738,15 @@ function DetailsContent({
         </table>
       </div>
       <footer className="ai-usage-page__pagination">
-        <span>共 {formatNumber(total)} 条</span>
+        <span>{i18n.t('pagination.total', { ns: 'pluginAiUsage', count: total })}</span>
         <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-          上一页
+          {i18n.t('pagination.previous', { ns: 'pluginAiUsage' })}
         </button>
         <strong>
           {page} / {totalPages}
         </strong>
         <button type="button" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
-          下一页
+          {i18n.t('pagination.next', { ns: 'pluginAiUsage' })}
         </button>
       </footer>
     </section>
@@ -640,5 +755,5 @@ function DetailsContent({
 
 function modelLabel(provider: string | undefined, model: string | undefined): string {
   if (provider && model) return `${provider} / ${model}`;
-  return model ?? provider ?? '未知模型';
+  return model ?? provider ?? i18n.t('values.unknownModel', { ns: 'pluginAiUsage' });
 }

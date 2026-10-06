@@ -1,3 +1,9 @@
+import {
+  createEditorCoreDisplayError,
+  copyEditorCoreDisplayMessage,
+  getEditorCoreDisplayMessage,
+  withEditorCoreDisplayMessage,
+} from './i18n';
 import { createRootContainerPageSchema, type PageSchema, type SchemaNode } from '@shenbi/schema';
 import { CommandManager } from './command';
 import { DocumentSessionManager } from './document-session';
@@ -148,7 +154,11 @@ function readRemoteFileRecoveryRequest(
     );
   }
   if (args.projectId !== undefined && args.projectId !== projectId) {
-    throw new Error('File recovery workspace has changed; inspect the current workspace again');
+    throw createEditorCoreDisplayError(
+      'File recovery workspace has changed; inspect the current workspace again',
+      'recovery.workspaceChanged',
+      {},
+    );
   }
   const identities = new Set<string>();
   const targets = args.targets.map((target) => {
@@ -697,7 +707,9 @@ function createVFSFileStorageAdapter(
     async write(fileId, schema) {
       const existingNode = await vfs.getNode(projectId, fileId);
       if (!existingNode || existingNode.type !== 'file') {
-        throw new Error(`File not found: ${fileId}`);
+        throw createEditorCoreDisplayError(`File not found: ${fileId}`, 'fs.fileNotFound', {
+          fileId: fileId,
+        });
       }
       await vfs.writeFile(projectId, fileId, schema);
     },
@@ -1161,7 +1173,11 @@ function registerBuiltinCommands(
       const fileIdFromArgs = extractOptionalFileIdFromArgs(args);
       const fileId = fileIdFromArgs ?? currentState.getCurrentFileId();
       if (!fileId) {
-        throw new Error('file.saveSchema requires current file, please open or saveAs first');
+        throw createEditorCoreDisplayError(
+          'file.saveSchema requires current file, please open or saveAs first',
+          'save.currentFileRequired',
+          {},
+        );
       }
       await fileStorage.write(fileId, currentState.getSchema());
       updateCurrentFileId(currentState, fileId);
@@ -1189,7 +1205,11 @@ function registerBuiltinCommands(
     async execute(currentState, args) {
       const name = extractFileNameFromArgs(args);
       if (!fileStorage.saveAs) {
-        throw new Error('saveAs is not supported by current adapter');
+        throw createEditorCoreDisplayError(
+          'saveAs is not supported by current adapter',
+          'save.saveAsUnsupported',
+          {},
+        );
       }
       const fileId = await fileStorage.saveAs(name, currentState.getSchema());
       updateCurrentFileId(currentState, fileId);
@@ -1206,7 +1226,11 @@ function registerBuiltinCommands(
     async execute(currentState, args) {
       const fileId = extractFileIdFromArgs(args);
       if (!fileStorage.delete) {
-        throw new Error('delete is not supported by current adapter');
+        throw createEditorCoreDisplayError(
+          'delete is not supported by current adapter',
+          'fs.deleteUnsupported',
+          {},
+        );
       }
       await fileStorage.delete(fileId);
       if (currentState.getCurrentFileId() === fileId) {
@@ -1382,7 +1406,13 @@ function registerVFSCommands(
     });
     const missingFailures = requestedNodeIds
       .filter((nodeId) => !nodeById.has(nodeId))
-      .map((nodeId) => ({ nodeId, message: `Node not found: ${nodeId}` }));
+      .map((nodeId) =>
+        withEditorCoreDisplayMessage(
+          { nodeId, message: `Node not found: ${nodeId}` },
+          'fs.nodeNotFound',
+          { nodeId },
+        ),
+      );
     const existingRootNodeIds = rootNodeIds.filter((nodeId) => nodeById.has(nodeId));
 
     const affectedNodeIds = new Set<string>();
@@ -1433,10 +1463,15 @@ function registerVFSCommands(
             deletedNodeIds.push(nodeId);
           }
         } catch (error) {
-          failures.push({
-            nodeId,
-            message: error instanceof Error ? error.message : String(error),
-          });
+          failures.push(
+            copyEditorCoreDisplayMessage(
+              {
+                nodeId,
+                message: error instanceof Error ? error.message : String(error),
+              },
+              error,
+            ),
+          );
         }
       }
       result = { deletedNodeIds: [...new Set(deletedNodeIds)], failures };
@@ -1577,7 +1612,17 @@ function registerVFSCommands(
         ...(args.suppressTreeChanged === true ? { suppressTreeChanged: true } : {}),
       });
       if (result.failures.length > 0) {
-        throw new Error(result.failures.map((failure) => failure.message).join('; '));
+        throw createEditorCoreDisplayError(
+          result.failures.map((failure) => failure.message).join('; '),
+          'fs.deleteFailed',
+          {
+            get details() {
+              return result.failures
+                .map((failure) => getEditorCoreDisplayMessage(failure) ?? failure.message)
+                .join('; ');
+            },
+          },
+        );
       }
       return result;
     },
@@ -1637,7 +1682,7 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!vfs.copy) {
-        throw new Error('VFS copy is not supported');
+        throw createEditorCoreDisplayError('VFS copy is not supported', 'fs.copyUnsupported', {});
       }
       if (!isRecord(args) || typeof args.nodeId !== 'string') {
         throw new Error('fs.copy expects args: { nodeId, targetParentId, newName? }');
@@ -1675,7 +1720,11 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!vfs.syncSharedFileTree) {
-        throw new Error('VFS shared file tree sync is not supported');
+        throw createEditorCoreDisplayError(
+          'VFS shared file tree sync is not supported',
+          'fs.sharedSyncUnsupported',
+          {},
+        );
       }
       const mode = readSharedFileTreeSyncMode(args);
       const result = await vfs.syncSharedFileTree(projectId, mode);
@@ -1690,7 +1739,11 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!vfs.recoverRemoteFiles) {
-        throw new Error('VFS remote file recovery is not supported');
+        throw createEditorCoreDisplayError(
+          'VFS remote file recovery is not supported',
+          'fs.recoveryUnsupported',
+          {},
+        );
       }
       const request = readRemoteFileRecoveryRequest(args, projectId);
       const result = await vfs.recoverRemoteFiles(projectId, request);
@@ -1742,7 +1795,11 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!vfs.restoreRecycleFiles) {
-        throw new Error('VFS recycle bin is not supported');
+        throw createEditorCoreDisplayError(
+          'VFS recycle bin is not supported',
+          'fs.recycleBinUnsupported',
+          {},
+        );
       }
       const targets = readRecycleTargets(args, 'fs.restoreRecycleFiles');
       await vfs.restoreRecycleFiles(projectId, targets);
@@ -1757,7 +1814,11 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!vfs.deleteRecycleFiles) {
-        throw new Error('VFS recycle bin is not supported');
+        throw createEditorCoreDisplayError(
+          'VFS recycle bin is not supported',
+          'fs.recycleBinUnsupported',
+          {},
+        );
       }
       const targets = readRecycleTargets(args, 'fs.deleteRecycleFiles');
       await vfs.deleteRecycleFiles(projectId, targets);
@@ -1772,7 +1833,11 @@ function registerVFSCommands(
     recordHistory: false,
     async execute() {
       if (!vfs.clearRecycleBin) {
-        throw new Error('VFS recycle bin is not supported');
+        throw createEditorCoreDisplayError(
+          'VFS recycle bin is not supported',
+          'fs.recycleBinUnsupported',
+          {},
+        );
       }
       await vfs.clearRecycleBin(projectId);
       eventBus.emit('fs:recycleChanged', undefined);
@@ -1833,8 +1898,15 @@ function registerTabCommands(
   const externalConflict = (fileId: string): Error & { code: string; fileId: string } => {
     const message =
       '此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。';
-    eventBus.emit('file:externalConflict', { fileId, message });
-    return Object.assign(new Error(message), { code: 'WORKSPACE_SESSION_STALE', fileId });
+    const error = Object.assign(createEditorCoreDisplayError(message, 'save.externalConflict'), {
+      code: 'WORKSPACE_SESSION_STALE',
+      fileId,
+    });
+    eventBus.emit(
+      'file:externalConflict',
+      copyEditorCoreDisplayMessage({ fileId, message }, error),
+    );
+    return error;
   };
   const releaseClosedFile = (fileId: string): void => {
     loads.delete(fileId);
@@ -1900,7 +1972,11 @@ function registerTabCommands(
     }
     const session = getSessionSnapshot(tab.fileId);
     if (!session) {
-      throw new Error(`Document session not found: ${tab.fileId}`);
+      throw createEditorCoreDisplayError(
+        `Document session not found: ${tab.fileId}`,
+        'fs.sessionNotFound',
+        { fileId: tab.fileId },
+      );
     }
 
     // Restore per-tab history snapshot if available
@@ -2093,7 +2169,12 @@ function registerTabCommands(
         if (!preview) pendingLoad.preview = false;
         return pendingLoad.promise;
       }
-      if (!vfs || !projectId) throw new Error('VFS not configured, cannot open tab');
+      if (!vfs || !projectId)
+        throw createEditorCoreDisplayError(
+          'VFS not configured, cannot open tab',
+          'fs.openUnavailable',
+          {},
+        );
 
       const input = isRecord(args) ? args : {};
       if (typeof input.resolveFile === 'function') {
@@ -2121,7 +2202,12 @@ function registerTabCommands(
           if (!alive() || (!existingTab && load.activate && load.version !== activationVersion))
             return;
           const shouldActivate = load.activate && load.version === activationVersion;
-          if (!node) throw new Error(`File node not found: ${fileId}`);
+          if (!node)
+            throw createEditorCoreDisplayError(
+              `File node not found: ${fileId}`,
+              'fs.fileNotFound',
+              { fileId: fileId },
+            );
           if (shouldActivate && !existingTab) {
             const currentTab = tabManager.getActiveTab();
             if (currentTab) syncEditorStateToTab(currentTab, currentState);
@@ -2162,7 +2248,12 @@ function registerTabCommands(
           if (!alive()) return;
           const targetNode = await vfs.getNode(projectId, targetId);
           if (!alive()) return;
-          if (!targetNode) throw new Error(`File node not found: ${targetId}`);
+          if (!targetNode)
+            throw createEditorCoreDisplayError(
+              `File node not found: ${targetId}`,
+              'fs.fileNotFound',
+              { fileId: targetId },
+            );
           const fileType = targetNode.fileType ?? 'page';
           validateFileContent(fileType, content);
           const session =
@@ -2532,7 +2623,11 @@ function registerTabCommands(
         return { reloaded: false, reason: 'not-open' };
       }
       if (!vfs || !projectId) {
-        throw new Error('VFS not configured, cannot reload tab');
+        throw createEditorCoreDisplayError(
+          'VFS not configured, cannot reload tab',
+          'fs.reloadUnavailable',
+          {},
+        );
       }
       const initialSession = sessions.getSession(fileId);
       const initialRevision = initialSession?.revision;
@@ -2554,7 +2649,9 @@ function registerTabCommands(
           externalConflict(fileId);
           return { reloaded: false, reason: 'external-conflict' };
         }
-        throw new Error(`File node not found: ${fileId}`);
+        throw createEditorCoreDisplayError(`File node not found: ${fileId}`, 'fs.fileNotFound', {
+          fileId: fileId,
+        });
       }
       const fileType = node.fileType ?? existingTab.fileType ?? 'page';
       const content = suppliedContent ?? (await vfs.readFile(projectId, fileId));
@@ -2733,12 +2830,20 @@ function registerTabCommands(
     }
 
     if (!vfs || !projectId) {
-      throw new Error('VFS not configured, cannot save tab');
+      throw createEditorCoreDisplayError(
+        'VFS not configured, cannot save tab',
+        'fs.saveUnavailable',
+        {},
+      );
     }
 
     const session = getSessionSnapshot(tab.fileId);
     if (!session) {
-      throw new Error(`Document session not found: ${tab.fileId}`);
+      throw createEditorCoreDisplayError(
+        `Document session not found: ${tab.fileId}`,
+        'fs.sessionNotFound',
+        { fileId: tab.fileId },
+      );
     }
 
     const isActiveTab = tabManager.getActiveTabId() === tab.fileId;
@@ -2837,7 +2942,7 @@ function registerTabCommands(
     async execute(currentState, args) {
       const activeTab = tabManager.getActiveTab();
       if (!activeTab) {
-        throw new Error('No active tab to save');
+        throw createEditorCoreDisplayError('No active tab to save', 'save.noActiveTab', {});
       }
       if (!isFileTabState(activeTab)) {
         return { saved: false };

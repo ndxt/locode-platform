@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "antd": "^6.3.0",
-    "vditor": "^3.11.2"
+    "vditor": "^3.11.2",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

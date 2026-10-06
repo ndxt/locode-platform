@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { createContext, useContext } from 'react';
 import { CodexMcpSetupButton, type CodexMcpStatus } from '@shenbi/editor-ui';
 
@@ -13,6 +14,7 @@ export const CodexMcpSetupControlContext = createContext<CodexMcpSetupControlSta
 );
 
 function CodexMcpSetupControl() {
+  usePreviewLocale();
   const control = useContext(CodexMcpSetupControlContext);
   if (!control?.enabled) return null;
 

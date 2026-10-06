@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -102,19 +105,23 @@ function readStoredViewMode(): AdminApplicationViewMode {
 const APPLICATION_VIEW_MODE_OPTIONS = [
   {
     value: 'list',
-    icon: (
-      <Tooltip title="列表视图">
-        <List size={14} />
-      </Tooltip>
-    ),
+    get icon() {
+      return (
+        <Tooltip title={adminText('listView')}>
+          <List size={14} />
+        </Tooltip>
+      );
+    },
   },
   {
     value: 'card',
-    icon: (
-      <Tooltip title="卡片视图">
-        <LayoutGrid size={14} />
-      </Tooltip>
-    ),
+    get icon() {
+      return (
+        <Tooltip title={adminText('cardView')}>
+          <LayoutGrid size={14} />
+        </Tooltip>
+      );
+    },
   },
 ];
 
@@ -273,6 +280,7 @@ export function AdminApplicationView({
   pluginContext,
   runtimeContext,
 }: AdminApplicationViewProps) {
+  const locale = useAdminLocale();
   const { message: messageApi } = App.useApp();
   const [draftFilters, setDraftFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminApplicationFilters>(EMPTY_FILTERS);
@@ -312,6 +320,7 @@ export function AdminApplicationView({
     uploading: false,
   });
   const [createForm] = Form.useForm<AdminApplicationFormValues>();
+  useLocaleFormErrors(createForm);
   const applicationsLoadedRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -324,19 +333,22 @@ export function AdminApplicationView({
 
   const selectedApp = useMemo(
     () => applications.find((item) => item.applicationId === selectedId) ?? null,
-    [applications, selectedId],
+    [locale, applications, selectedId],
   );
   const selectedAppName = selectedApp?.appName || selectedApp?.applicationId || '';
   const canViewApplicationDetails = useMemo(
     () => canViewAdminApplicationDetail(runtimeContext?.tenantRole, runtimeContext?.isSystemAdmin),
-    [runtimeContext?.isSystemAdmin, runtimeContext?.tenantRole],
+    [locale, runtimeContext?.isSystemAdmin, runtimeContext?.tenantRole],
   );
   const canDeleteApplication = useMemo(
     () => canDeleteAdminApplication(runtimeContext?.tenantRole, runtimeContext?.isSystemAdmin),
-    [runtimeContext?.isSystemAdmin, runtimeContext?.tenantRole],
+    [locale, runtimeContext?.isSystemAdmin, runtimeContext?.tenantRole],
   );
-  const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), []);
-  const dictionaryPageModule = useMemo(() => getAdminPageModule('admin.resource.dictionary'), []);
+  const databasePageModule = useMemo(() => getAdminPageModule('admin.resource.database'), [locale]);
+  const dictionaryPageModule = useMemo(
+    () => getAdminPageModule('admin.resource.dictionary'),
+    [locale],
+  );
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
     return await invokeAdminHostAction(
@@ -371,15 +383,17 @@ export function AdminApplicationView({
         ]);
         const version = unwrapPayload(state.data);
         if (!state.ok || !isRecord(version) || version.applicationId !== app.applicationId)
-          throw new Error('项目资源版本上下文读取失败');
+          throw createDisplayError(() => adminText('failedToLoadTheProjectResourceVersionContext'));
         projectWriteHeaders(version.generation);
         setResourceBaseline({
           applicationId: app.applicationId,
           generation: String(version.generation),
         });
 
-        if (!services.ok) notifyWarning(services.reason ?? '资源配置读取失败。');
-        if (!dictionaries.ok) notifyWarning(dictionaries.reason ?? '字典配置读取失败。');
+        if (!services.ok)
+          notifyWarning(services.reason ?? adminText('failedToLoadResourceConfiguration'));
+        if (!dictionaries.ok)
+          notifyWarning(dictionaries.reason ?? adminText('failedToLoadDictionaryConfiguration'));
 
         setServiceRows(
           extractRows(services.data)
@@ -402,7 +416,9 @@ export function AdminApplicationView({
           projectManager: nextManagerCode,
         });
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '资源分配读取失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToLoadResourceAssignments'),
+        );
       } finally {
         setResourceLoading(false);
       }
@@ -437,7 +453,7 @@ export function AdminApplicationView({
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '应用列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadApplications'));
           setApplications([]);
           setTotal(0);
           setSelectedId('');
@@ -460,7 +476,7 @@ export function AdminApplicationView({
         });
         listLoadedKeyRef.current = requestKey;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '应用列表读取失败。');
+        notifyError(error instanceof Error ? error.message : adminText('failedToLoadApplications'));
       } finally {
         if (listInFlightKeyRef.current === requestKey) {
           listInFlightKeyRef.current = '';
@@ -524,17 +540,17 @@ export function AdminApplicationView({
         applicationId: selectedApp.applicationId,
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '删除影响信息读取失败。');
+        notifyError(result.reason ?? adminText('failedToLoadDeletionImpact'));
         return;
       }
       const preview = normalizeApplicationDeletionPreview(result.data, selectedApp);
       if (!preview || preview.applicationId !== selectedApp.applicationId) {
-        notifyError('删除影响信息不完整，请刷新后重试。');
+        notifyError(adminText('deletionImpactIsIncompleteRefreshAndTryAgain'));
         return;
       }
       setDeletePreview(preview);
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '删除影响信息读取失败。');
+      notifyError(error instanceof Error ? error.message : adminText('failedToLoadDeletionImpact'));
     } finally {
       setDeletePreviewLoading(false);
     }
@@ -557,10 +573,10 @@ export function AdminApplicationView({
         confirmAppName: deleteConfirmAppName,
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '删除应用失败。');
+        notifyError(result.reason ?? adminText('failedToDeleteTheApplication'));
         return;
       }
-      notifySuccess(result.reason ?? '应用已删除。');
+      notifySuccess(result.reason ?? adminText('applicationDeleted'));
       resetDeleteModal();
       setSelectedId('');
       setServiceRows([]);
@@ -568,7 +584,9 @@ export function AdminApplicationView({
       setManagerDraft(null);
       await loadApplications(filters, pagination, true);
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '删除应用失败。');
+      notifyError(
+        error instanceof Error ? error.message : adminText('failedToDeleteTheApplication'),
+      );
     } finally {
       setDeleteSaving(false);
     }
@@ -598,7 +616,7 @@ export function AdminApplicationView({
     try {
       const result = await invoke('create', { record });
       if (!result.ok) {
-        notifyError(result.reason ?? '新建应用失败。');
+        notifyError(result.reason ?? adminText('failedToCreateTheApplication'));
         return;
       }
       if (createLocalDatabase) {
@@ -611,17 +629,19 @@ export function AdminApplicationView({
               applicationId,
               expectedGeneration: isRecord(version) ? version.generation : undefined,
             })
-          : { ok: false, reason: '缺少应用 ID' };
+          : { ok: false, reason: adminText('applicationIdIsMissing') };
         if (!localDatabaseResult.ok) {
           resetCreateModal();
           await loadApplications(filters, pagination, true);
           notifyWarning(
-            `应用已创建，但本地数据库创建或关联失败：${localDatabaseResult.reason ?? '未知错误。'}`,
+            adminText('applicationDatabaseSetupFailed', {
+              reason: localDatabaseResult.reason ?? adminText('unknownError'),
+            }),
           );
           return;
         }
       }
-      notifySuccess(result.reason ?? '新建应用成功。');
+      notifySuccess(result.reason ?? adminText('applicationCreated'));
       resetCreateModal();
       await loadApplications(filters, pagination, true);
     } finally {
@@ -655,11 +675,11 @@ export function AdminApplicationView({
       if (!result.ok) {
         const actionLabel =
           action === 'preview'
-            ? '应用运行地址'
+            ? adminText('applicationUrl')
             : action === 'openIde'
-              ? 'IDE 地址'
-              : '帮助文档地址';
-        notifyWarning(result.reason ?? `${actionLabel}获取失败。`);
+              ? adminText('ideUrl')
+              : adminText('helpUrl');
+        notifyWarning(result.reason ?? adminText('failedToGetLabel', { label: actionLabel }));
         return;
       }
       const payload = unwrapPayload(result.data);
@@ -667,11 +687,11 @@ export function AdminApplicationView({
       if (!url) {
         const actionLabel =
           action === 'preview'
-            ? '应用运行地址'
+            ? adminText('applicationUrl')
             : action === 'openIde'
-              ? 'IDE 地址'
-              : '帮助文档地址';
-        notifyWarning(`${actionLabel}为空。`);
+              ? adminText('ideUrl')
+              : adminText('helpUrl');
+        notifyWarning(adminText('emptyLabel', { label: actionLabel }));
         return;
       }
       window.open(url, '_blank');
@@ -709,7 +729,9 @@ export function AdminApplicationView({
   const applicationTableColumns = useMemo<TableColumnsType<AdminApplicationRow>>(
     () => [
       {
-        title: 'Logo',
+        get title() {
+          return adminText('logo');
+        },
         key: 'logo',
         width: 50,
         render: (_, application) => (
@@ -727,7 +749,7 @@ export function AdminApplicationView({
         ),
       },
       {
-        title: '应用ID',
+        title: adminText('applicationId'),
         dataIndex: 'applicationId',
         key: 'applicationId',
         ellipsis: true,
@@ -737,7 +759,7 @@ export function AdminApplicationView({
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title={getAdminCopyTooltip('应用ID')}>
+              <Tooltip title={getAdminCopyTooltip(adminText('applicationId'))}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -754,7 +776,7 @@ export function AdminApplicationView({
         ),
       },
       {
-        title: '应用名称',
+        title: adminText('applicationName'),
         dataIndex: 'appName',
         key: 'appName',
         width: 260,
@@ -764,7 +786,7 @@ export function AdminApplicationView({
         render: (_, application) => {
           const name = application.appName || application.applicationId || '-';
           return (
-            <Tooltip title="运行">
+            <Tooltip title={adminText('run')}>
               <Button
                 type="link"
                 size="small"
@@ -780,34 +802,34 @@ export function AdminApplicationView({
         },
       },
       {
-        title: '项目经理',
+        title: adminText('projectManager'),
         key: 'projectManagerName',
         ellipsis: true,
         render: (_, application) =>
           application.projectManagerName || application.managerName || '-',
       },
       {
-        title: '创建人',
+        title: adminText('createdBy'),
         dataIndex: 'creatorName',
         key: 'creatorName',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '创建时间',
+        title: adminText('createdAt'),
         dataIndex: 'createTime',
         key: 'createTime',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'actions',
         width: 70,
         className: 'admin-table__actions-cell',
         render: (_, application) => (
           <span className="admin-table__actions">
-            <Tooltip title="进入 IDE">
+            <Tooltip title={adminText('openIde')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -819,7 +841,7 @@ export function AdminApplicationView({
                 <ExternalLink size={14} />
               </Button>
             </Tooltip>
-            <Tooltip title="帮助文档">
+            <Tooltip title={adminText('help')}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -835,12 +857,12 @@ export function AdminApplicationView({
         ),
       },
     ],
-    [copyApplicationId, openApplicationUrl],
+    [locale, copyApplicationId, openApplicationUrl],
   );
 
   const saveManager = useCallback(async () => {
     if (!selectedApp || !managerDraft?.projectManager.trim()) {
-      notifyWarning('请选择项目经理。');
+      notifyWarning(adminText('selectAProjectManager'));
       return;
     }
     setResourceSaving(true);
@@ -850,10 +872,10 @@ export function AdminApplicationView({
         newManagerId: managerDraft.projectManager.trim(),
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '更换项目经理失败。');
+        notifyError(result.reason ?? adminText('failedToChangeTheProjectManager'));
         return;
       }
-      notifySuccess(result.reason ?? '更换成功。');
+      notifySuccess(result.reason ?? adminText('changed'));
       await loadApplications(filters, pagination, true);
     } finally {
       setResourceSaving(false);
@@ -880,18 +902,18 @@ export function AdminApplicationView({
           applicationId: 'locode',
         });
         if (!result.ok) {
-          throw new Error(result.reason ?? '上传失败。');
+          throw createDisplayError(() => result.reason ?? adminText('uploadFailed'));
         }
         const nextFile = normalizeUploadFile(result.data, file.name);
         if (!nextFile) {
-          throw new Error('上传结果缺少文件信息。');
+          throw createDisplayError(() => adminText('theUploadResultDoesNotContainFileInformation'));
         }
         createForm.setFieldValue('logoFileId', nextFile.uid);
         setLogoUploadState({ fileList: [nextFile], uploading: false });
-        notifySuccess(result.reason ?? '上传成功。');
+        notifySuccess(result.reason ?? adminText('uploaded'));
       } catch (error) {
         setLogoUploadState((previous) => ({ ...previous, uploading: false }));
-        notifyError(error instanceof Error ? error.message : '上传失败。');
+        notifyError(error instanceof Error ? error.message : adminText('uploadFailed'));
         throw error;
       }
     },
@@ -901,7 +923,7 @@ export function AdminApplicationView({
   const openPull = useCallback(
     (type: AdminApplicationPullResourceType) => {
       if (!selectedApp) {
-        notifyWarning('请先选择应用。');
+        notifyWarning(adminText('selectAnApplicationFirst'));
         return;
       }
       setPullType(type);
@@ -914,7 +936,7 @@ export function AdminApplicationView({
 
   const createLocalDatabaseForSelectedApp = useCallback(async () => {
     if (!selectedApp) {
-      notifyWarning('请先选择应用。');
+      notifyWarning(adminText('selectAnApplicationFirst'));
       return;
     }
     setLocalDatabaseCreating(true);
@@ -927,10 +949,10 @@ export function AdminApplicationView({
             : undefined,
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '应用本地数据库创建失败。');
+        notifyError(result.reason ?? adminText('failedToCreateTheApplicationDatabase'));
         return;
       }
-      notifySuccess(result.reason ?? '应用本地数据库创建成功。');
+      notifySuccess(result.reason ?? adminText('applicationDatabaseCreated'));
       if (canViewApplicationDetails) {
         await loadResources(selectedApp);
       }
@@ -954,7 +976,9 @@ export function AdminApplicationView({
         ? selectedPullDatabases.map((item) => item.serviceId).filter(Boolean)
         : selectedPullDictionary.map((item) => item.catalogCode).filter(Boolean);
     if (resourceIds.length === 0) {
-      notifyWarning(pullType === 'database' ? '请选择资源。' : '请选择字典。');
+      notifyWarning(
+        pullType === 'database' ? adminText('selectResources2') : adminText('selectDictionaries2'),
+      );
       return;
     }
     setResourceSaving(true);
@@ -971,11 +995,11 @@ export function AdminApplicationView({
               : undefined,
         });
         if (!result.ok) {
-          notifyError(result.reason ?? '引入失败。');
+          notifyError(result.reason ?? adminText('failedToAddTheAssociation'));
           return;
         }
       }
-      notifySuccess(`成功引入 ${resourceIds.length} 项。`);
+      notifySuccess(adminText('resourcesAssociated', { count: resourceIds.length }));
       setPullOpen(false);
       setSelectedPullDatabases([]);
       setSelectedPullDictionary([]);
@@ -1003,7 +1027,7 @@ export function AdminApplicationView({
       if (!selectedApp) return;
       const resourceId = getApplicationResourceId(row, type);
       if (!selectedApp.applicationId || !resourceId) {
-        notifyWarning('缺少资源关联信息。');
+        notifyWarning(adminText('resourceAssociationInformationIsMissing'));
         return;
       }
       setResourceSaving(true);
@@ -1022,10 +1046,10 @@ export function AdminApplicationView({
           },
         });
         if (!result.ok) {
-          notifyError(result.reason ?? '解除关联失败。');
+          notifyError(result.reason ?? adminText('failedToRemoveTheAssociation'));
           return;
         }
-        notifySuccess(result.reason ?? '解除成功。');
+        notifySuccess(result.reason ?? adminText('associationRemoved'));
         if (canViewApplicationDetails) {
           await loadResources(selectedApp);
         }
@@ -1047,43 +1071,45 @@ export function AdminApplicationView({
   const dictionaryTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
     () => [
       {
-        title: '编码',
+        title: adminText('code'),
         dataIndex: 'catalogCode',
         key: 'catalogCode',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'catalogName',
         key: 'catalogName',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'catalogDesc',
         key: 'catalogDesc',
         ellipsis: true,
         render: (value: string) => value || '-',
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'actions',
-        width: 50,
+        width: 84,
         className: 'admin-table__actions-cell',
         render: (_, row) => (
           <span className="admin-table__actions">
-            <Tooltip title="解除关联">
+            <Tooltip title={adminText('removeAssociation')}>
               <span
                 onClick={(event) => {
                   event.stopPropagation();
                 }}
               >
                 <Popconfirm
-                  title={`解除字典关联（${row.catalogName || row.catalogCode || row.resourceId || '-'}）？`}
-                  okText="解除"
-                  cancelText="取消"
+                  title={adminText('removeDictionaryAssociationWithDetails', {
+                    name: row.catalogName || row.catalogCode || row.resourceId || '-',
+                  })}
+                  okText={adminText('remove')}
+                  cancelText={adminText('cancel')}
                   onConfirm={(event) => {
                     event?.stopPropagation();
                     void removeDispense(row, 'dictionary');
@@ -1092,7 +1118,7 @@ export function AdminApplicationView({
                   <Button
                     size="small"
                     danger
-                    aria-label="解除字典关联"
+                    aria-label={adminText('removeDictionaryAssociation')}
                     className="admin-icon-button admin-icon-button--danger"
                   >
                     <Link2Off size={14} />
@@ -1104,26 +1130,26 @@ export function AdminApplicationView({
         ),
       },
     ],
-    [removeDispense],
+    [locale, removeDispense],
   );
 
   const listPanel = (
     <div className="admin-catalog-list">
       <div className="admin-section-title">
         <div className="admin-section-title__main">
-          <span>应用列表</span>
+          <span>{adminText('applicationList')}</span>
           <Checkbox
             checked={filters.involved}
             onChange={(event) => toggleInvolved(event.target.checked)}
           >
-            我参与的
+            {adminText('myParticipation')}
           </Checkbox>
         </div>
         <div className="admin-menu-tools">
-          <Tooltip title="新建应用">
+          <Tooltip title={adminText('newApplication')}>
             <Button
               size="small"
-              aria-label="新建应用"
+              aria-label={adminText('newApplication')}
               className="admin-icon-button"
               onClick={() => {
                 createForm.resetFields();
@@ -1141,7 +1167,7 @@ export function AdminApplicationView({
         <Input
           allowClear
           size="small"
-          placeholder="请输入应用名称"
+          placeholder={adminText('enterApplicationName')}
           value={draftFilters.appName}
           onChange={(event) =>
             setDraftFilters((previous) => ({
@@ -1153,16 +1179,16 @@ export function AdminApplicationView({
         />
         <div className="admin-params__actions">
           <Button size="small" type="primary" icon={<Search size={14} />} onClick={applyFilters}>
-            搜索
+            {adminText('search')}
           </Button>
           <Button size="small" icon={<RefreshCw size={14} />} onClick={resetFilters}>
-            重置
+            {adminText('reset')}
           </Button>
           <Segmented
             size="small"
             className="admin-view-mode-segmented"
             value={viewMode}
-            options={APPLICATION_VIEW_MODE_OPTIONS}
+            options={APPLICATION_VIEW_MODE_OPTIONS.map((option) => ({ ...option }))}
             onChange={(value) => setViewMode(value === 'card' ? 'card' : 'list')}
           />
         </div>
@@ -1192,7 +1218,7 @@ export function AdminApplicationView({
                         }`}
                         onClick={() => setSelectedId(application.applicationId)}
                       >
-                        <Tooltip title={application.applicationDesc || '暂无描述'}>
+                        <Tooltip title={application.applicationDesc || adminText('noDescription')}>
                           <div className="admin-app-card__main">
                             <div
                               className={`admin-app-card__banner${
@@ -1222,10 +1248,10 @@ export function AdminApplicationView({
                           </div>
                         </Tooltip>
                         <div className="admin-app-card__actions">
-                          <Tooltip title="运行预览">
+                          <Tooltip title={adminText('previewApplication')}>
                             <Button
                               size="small"
-                              aria-label="运行预览"
+                              aria-label={adminText('previewApplication')}
                               className="admin-icon-button"
                               onClick={(event) => {
                                 event.stopPropagation();
@@ -1235,10 +1261,10 @@ export function AdminApplicationView({
                               <Play size={14} />
                             </Button>
                           </Tooltip>
-                          <Tooltip title="进入 IDE">
+                          <Tooltip title={adminText('openIde')}>
                             <Button
                               size="small"
-                              aria-label="进入 IDE"
+                              aria-label={adminText('openIde')}
                               className="admin-icon-button"
                               onClick={(event) => {
                                 event.stopPropagation();
@@ -1254,7 +1280,7 @@ export function AdminApplicationView({
                   </div>
                 ) : (
                   <div className="admin-app-card-view__empty">
-                    {listLoading ? '正在加载...' : '没有匹配的应用。'}
+                    {listLoading ? adminText('loading') : adminText('noMatchingApplications')}
                   </div>
                 )}
               </Spin>
@@ -1272,7 +1298,7 @@ export function AdminApplicationView({
               tableLayout="fixed"
               scroll={{ y: '100%' }}
               locale={{
-                emptyText: listLoading ? '正在加载...' : '没有匹配的应用。',
+                emptyText: listLoading ? adminText('loading') : adminText('noMatchingApplications'),
               }}
               rowClassName={(record) =>
                 record.applicationId === selectedId ? 'admin-table__row--selected' : ''
@@ -1292,12 +1318,14 @@ export function AdminApplicationView({
       <div className="admin-detail-summary">
         {selectedApp ? (
           <div className="admin-detail-summary__line">
-            <span className="admin-detail-summary__title">{selectedAppName || '未命名应用'}</span>
+            <span className="admin-detail-summary__title">
+              {selectedAppName || adminText('unnamedApplication')}
+            </span>
             <div className="admin-detail-summary__actions">
               <AdminUsersBlock
                 size="small"
                 className="admin-detail-summary__manager"
-                placeholder="请选择项目经理"
+                placeholder={adminText('selectAProjectManager2')}
                 allowClear={false}
                 popupMatchSelectWidth={false}
                 value={managerDraft?.projectManager ?? ''}
@@ -1312,7 +1340,7 @@ export function AdminApplicationView({
                   }))
                 }
               />
-              <Tooltip title="更换项目经理">
+              <Tooltip title={adminText('changeProjectManager')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1325,7 +1353,7 @@ export function AdminApplicationView({
             </div>
           </div>
         ) : (
-          <span className="admin-detail-summary__empty">暂无选中应用</span>
+          <span className="admin-detail-summary__empty">{adminText('noApplicationSelected')}</span>
         )}
       </div>
 
@@ -1346,12 +1374,12 @@ export function AdminApplicationView({
 
           <div className="app-resource-section">
             <div className="app-resource-section__header">
-              <span>字典配置</span>
+              <span>{adminText('dictionaryConfiguration')}</span>
               <div className="app-resource-section__actions">
-                <Tooltip title="引入字典">
+                <Tooltip title={adminText('addDictionaryAssociation')}>
                   <Button
                     size="small"
-                    aria-label="引入字典"
+                    aria-label={adminText('addDictionaryAssociation')}
                     className="admin-icon-button"
                     disabled={resourceSaving || resourceLoading}
                     onClick={() => void openPull('dictionary')}
@@ -1372,7 +1400,9 @@ export function AdminApplicationView({
               tableLayout="fixed"
               scroll={{ y: '100%' }}
               locale={{
-                emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联字典。',
+                emptyText: resourceLoading
+                  ? adminText('loading')
+                  : adminText('thisApplicationHasNoAssociatedDictionaries'),
               }}
             />
           </div>
@@ -1380,8 +1410,12 @@ export function AdminApplicationView({
           {canDeleteApplication ? (
             <div className="app-resource-danger-zone">
               <div className="app-resource-danger-zone__description">
-                <strong>危险操作</strong>
-                <span>删除后应用将停用，且应用角色与用户授权会被移除。</span>
+                <strong>{adminText('dangerousOperations')}</strong>
+                <span>
+                  {adminText(
+                    'deletingThisApplicationDisablesItAndRemovesItsRolesAndUserAuthorizations',
+                  )}
+                </span>
               </div>
               <Button
                 danger
@@ -1390,13 +1424,13 @@ export function AdminApplicationView({
                 disabled={resourceLoading || deletePreviewLoading || deleteSaving}
                 onClick={() => void openDeleteModal()}
               >
-                删除应用
+                {adminText('deleteApplication')}
               </Button>
             </div>
           ) : null}
         </div>
       ) : (
-        <div className="admin-empty">请选择左侧应用。</div>
+        <div className="admin-empty">{adminText('selectAnApplicationOnTheLeft')}</div>
       )}
     </div>
   );
@@ -1416,7 +1450,7 @@ export function AdminApplicationView({
       )}
 
       <Modal
-        title="新建应用"
+        title={adminText('newApplication')}
         open={createOpen}
         centered
         mask={{ closable: false }}
@@ -1429,16 +1463,16 @@ export function AdminApplicationView({
       >
         <Form form={createForm} labelCol={{ span: 5 }} className="admin-modal-form">
           <Form.Item
-            label="应用名称"
+            label={adminText('applicationName')}
             name="appName"
-            rules={[{ required: true, message: '请输入应用名称' }]}
+            rules={[{ required: true, message: adminText('enterApplicationName') }]}
           >
             <Input />
           </Form.Item>
           <Form.Item
-            label="项目经理"
+            label={adminText('projectManager')}
             name="projectManager"
-            rules={[{ required: true, message: '请选择项目经理' }]}
+            rules={[{ required: true, message: adminText('selectAProjectManager2') }]}
           >
             <AdminUsersBlock
               pageModule={pageModule}
@@ -1448,7 +1482,7 @@ export function AdminApplicationView({
               popupMatchSelectWidth={false}
             />
           </Form.Item>
-          <Form.Item label="指定应用 ID:" name="applicationId" rules={[{ max: 16 }]}>
+          <Form.Item label={adminText('applicationId2')} name="applicationId" rules={[{ max: 16 }]}>
             <Input maxLength={16} />
           </Form.Item>
           <Form.Item
@@ -1457,9 +1491,13 @@ export function AdminApplicationView({
             initialValue={false}
             wrapperCol={{ offset: 5 }}
           >
-            <Checkbox>同时创建应用本地数据库</Checkbox>
+            <Checkbox>{adminText('alsoCreateAnApplicationDatabase')}</Checkbox>
           </Form.Item>
-          <Form.Item label="Logo:" name="logoFileId" className="admin-modal-form__upload">
+          <Form.Item
+            label={adminText('logoCaption')}
+            name="logoFileId"
+            className="admin-modal-form__upload"
+          >
             <AdminUploadBlock
               fileList={logoUploadState.fileList}
               uploading={logoUploadState.uploading}
@@ -1476,12 +1514,14 @@ export function AdminApplicationView({
       </Modal>
 
       <Modal
-        title={`删除应用${deletePreview?.appName ? `：${deletePreview.appName}` : ''}`}
+        title={adminText('deleteApplicationTitle', {
+          suffix: deletePreview?.appName ? `：${deletePreview.appName}` : '',
+        })}
         open={deleteOpen}
         centered
         mask={{ closable: false }}
         destroyOnHidden
-        okText="确认删除应用"
+        okText={adminText('confirmApplicationDeletion')}
         okButtonProps={{ danger: true, disabled: !deleteConfirmationMatches }}
         confirmLoading={deleteSaving}
         cancelButtonProps={{ disabled: deleteSaving }}
@@ -1492,32 +1532,45 @@ export function AdminApplicationView({
       >
         <div className="app-delete-confirmation">
           {deletePreviewLoading ? (
-            <div className="admin-empty">正在读取删除影响信息...</div>
+            <div className="admin-empty">{adminText('loadingDeletionImpact')}</div>
           ) : deletePreview ? (
             <>
               <div className="app-delete-confirmation__warning">
-                <strong>该操作不可通过页面撤销</strong>
+                <strong>{adminText('thisActionCannotBeUndoneFromThisPage')}</strong>
                 <span>
-                  应用将从列表和运行入口停用；应用角色、角色权限和用户角色关系会被移除。
-                  模块、页面、API、工作流、项目成员及资源关联数据暂予保留。
+                  {adminText(
+                    'theApplicationWillBeDisabledInListsAndRuntimeEntriesItsRolesRolePermissionsAndUserRol',
+                  )}
                 </span>
               </div>
 
               <div className="app-delete-confirmation__identity">
-                <span>应用 ID：{deletePreview.applicationId}</span>
-                <span>应用名称：{deletePreview.appName}</span>
-                <span>所属租户：{deletePreview.topUnit || '-'}</span>
+                <span>
+                  {adminText('applicationIdLabel')}
+                  {deletePreview.applicationId}
+                </span>
+                <span>
+                  {adminText('applicationName2')}
+                  {deletePreview.appName}
+                </span>
+                <span>
+                  {adminText('tenant2')}
+                  {deletePreview.topUnit || '-'}
+                </span>
               </div>
 
               <div className="app-delete-confirmation__statistics">
-                <span>模块 {deletePreview.moduleCount}</span>
-                <span>页面 {deletePreview.pageCount}</span>
+                <span>{adminText('moduleCountLabel', { count: deletePreview.moduleCount })}</span>
+                <span>{adminText('pageCountLabel', { count: deletePreview.pageCount })}</span>
                 <span>API {deletePreview.apiCount}</span>
-                <span>工作流 {deletePreview.flowCount}</span>
+                <span>{adminText('workflowCountLabel', { count: deletePreview.flowCount })}</span>
               </div>
 
               <label className="app-delete-confirmation__field">
-                <span>输入应用 ID“{deletePreview.applicationId}”</span>
+                <span>
+                  {adminText('enterApplicationId')}
+                  {deletePreview.applicationId}”
+                </span>
                 <Input
                   value={deleteConfirmApplicationId}
                   {...(deleteConfirmApplicationId &&
@@ -1529,7 +1582,10 @@ export function AdminApplicationView({
               </label>
 
               <label className="app-delete-confirmation__field">
-                <span>输入应用名称“{deletePreview.appName}”</span>
+                <span>
+                  {adminText('enterApplicationName2')}
+                  {deletePreview.appName}”
+                </span>
                 <Input
                   value={deleteConfirmAppName}
                   {...(deleteConfirmAppName && deleteConfirmAppName !== deletePreview.appName
@@ -1543,18 +1599,20 @@ export function AdminApplicationView({
                 checked={deleteRiskAccepted}
                 onChange={(event) => setDeleteRiskAccepted(event.target.checked)}
               >
-                我已核对上述影响，确认删除该应用
+                {adminText('iHaveReviewedTheImpactAndConfirmDeletionOfThisApplication')}
               </Checkbox>
             </>
           ) : (
-            <div className="admin-empty">删除影响信息读取失败，请关闭后重试。</div>
+            <div className="admin-empty">
+              {adminText('failedToLoadDeletionImpactCloseAndTryAgain')}
+            </div>
           )}
         </div>
       </Modal>
 
       <Modal
         centered
-        title={`${pullType === 'database' ? '引入资源' : '引入字典'}${selectedAppName ? `：${selectedAppName}` : ''}`}
+        title={`${pullType === 'database' ? adminText('associateResource') : adminText('addDictionaryAssociation')}${selectedAppName ? `：${selectedAppName}` : ''}`}
         open={pullOpen}
         mask={{ closable: false }}
         width="90vw"
@@ -1584,7 +1642,7 @@ export function AdminApplicationView({
                       onClick={() => void submitPull()}
                       style={{ width: 80 }}
                     >
-                      引入
+                      {adminText('addAssociation')}
                     </Button>
                   }
                   selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
@@ -1610,7 +1668,7 @@ export function AdminApplicationView({
                       onClick={() => void submitPull()}
                       style={{ width: 80 }}
                     >
-                      引入
+                      {adminText('addAssociation')}
                     </Button>
                   }
                   selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}

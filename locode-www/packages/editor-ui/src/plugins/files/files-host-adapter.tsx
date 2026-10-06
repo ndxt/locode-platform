@@ -1,3 +1,4 @@
+import { i18n, useTranslation } from '@shenbi/i18n';
 import {
   defineEditorPlugin,
   type EditorPluginManifest,
@@ -252,21 +253,22 @@ function WorkspaceSyncBadge({
 }: {
   status: NonNullable<FileExplorerProps['tree'][number]['syncStatus']>;
 }) {
+  const { t } = useTranslation('editorUi');
   const config =
     status === 'clean'
-      ? { title: '已同步到后台', color: '#16a34a', Icon: Cloud }
+      ? { title: t('fileBadges.clean'), color: '#16a34a', Icon: Cloud }
       : status === 'metadata-only'
-        ? { title: '内容将在首次打开时下载', color: '#64748b', Icon: Cloud }
+        ? { title: t('fileBadges.metadataOnly'), color: '#64748b', Icon: Cloud }
         : status === 'syncing'
-          ? { title: '正在同步到后台', color: '#2563eb', Icon: LoaderCircle }
+          ? { title: t('fileBadges.syncing'), color: '#2563eb', Icon: LoaderCircle }
           : status === 'conflict' || status === 'error'
             ? {
-                title: status === 'conflict' ? '存在同步冲突' : '同步失败，可稍后重试',
+                title: status === 'conflict' ? t('fileBadges.conflict') : t('fileBadges.error'),
                 color: '#dc2626',
                 Icon: AlertTriangle,
               }
             : {
-                title: status === 'recovery' ? '待恢复文件' : '本地修改等待同步',
+                title: status === 'recovery' ? t('fileBadges.recovery') : t('fileBadges.pending'),
                 color: '#d97706',
                 Icon: Cloud,
               };
@@ -282,10 +284,11 @@ function WorkspaceSyncBadge({
 }
 
 function SwaggerFileBadge() {
+  const { t } = useTranslation('editorUi');
   return (
     <span
-      title="已生成 Swagger 文档"
-      aria-label="已生成 Swagger 文档"
+      title={t('fileBadges.swagger')}
+      aria-label={t('fileBadges.swagger')}
       style={{
         display: 'inline-flex',
         width: 14,
@@ -322,48 +325,57 @@ function HostFileExplorer({
   );
 }
 
-export function createFilesHostPlugin({
-  hostAdapter,
-  hostAdapterRef,
-  ...options
-}: CreateFilesHostPluginOptions): EditorPluginManifest {
-  return createFilesPlugin({
-    ...options,
-    renderPrimaryPanel: (context) => {
-      const adapter = hostAdapterRef ? hostAdapterRef.current : hostAdapter;
-      const backend = context?.environment?.pluginContext?.backend;
-      return (
-        <HostFileExplorer
-          key={backend?.applicationId}
-          explorerProps={adapter.explorerProps}
-          backend={backend}
-        />
-      );
-    },
-  });
+export function createFilesHostPlugin(options: CreateFilesHostPluginOptions): EditorPluginManifest {
+  const { hostAdapter, hostAdapterRef } = options;
+  const renderPrimaryPanel: CreateFilesPluginOptions['renderPrimaryPanel'] = (context) => {
+    const adapter = hostAdapterRef ? hostAdapterRef.current : hostAdapter;
+    const backend = context?.environment?.pluginContext?.backend;
+    return (
+      <HostFileExplorer
+        key={backend?.applicationId}
+        explorerProps={adapter.explorerProps}
+        backend={backend}
+      />
+    );
+  };
+  return createFilesPlugin(
+    Object.defineProperties(
+      {},
+      {
+        ...Object.getOwnPropertyDescriptors(options),
+        ...Object.getOwnPropertyDescriptors({ renderPrimaryPanel }),
+      },
+    ) as CreateFilesPluginOptions,
+  );
 }
 
-export function createFilesHostCommandsPlugin({
-  hostAdapter,
-  hostAdapterRef,
-  title,
-  category,
-  commandId = 'files.closeActiveTab',
-  shortcutId = 'files.closeActiveTab.shortcut',
-  keybinding = 'Ctrl+W',
-  when = 'editorFocused && !inputFocused',
-  pluginId = 'shenbi.plugin.files.commands',
-  pluginName = 'Files Commands',
-}: CreateFilesHostCommandsPluginOptions): EditorPluginManifest {
+export function createFilesHostCommandsPlugin(
+  options: CreateFilesHostCommandsPluginOptions,
+): EditorPluginManifest {
+  const {
+    hostAdapter,
+    hostAdapterRef,
+    commandId = 'files.closeActiveTab',
+    shortcutId = 'files.closeActiveTab.shortcut',
+    keybinding = 'Ctrl+W',
+    when = 'editorFocused && !inputFocused',
+    pluginId = 'shenbi.plugin.files.commands',
+  } = options;
   return defineEditorPlugin({
     id: pluginId,
-    name: pluginName,
+    get name() {
+      return options.pluginName ?? i18n.t('hostCommands.filesCommandsName', { ns: 'editorUi' });
+    },
     contributes: {
       commands: [
         {
           id: commandId,
-          title,
-          category,
+          get title() {
+            return options.title;
+          },
+          get category() {
+            return options.category;
+          },
           execute: () => {
             const adapter = hostAdapterRef ? hostAdapterRef.current : hostAdapter;
             adapter.closeActiveFile();

@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 import type {
   DocumentNode,
   DocumentsAccess,
@@ -20,12 +22,14 @@ async function invoke<T>(
   options?: DocumentsBackendRequestOptions,
 ): Promise<T> {
   if (!request) {
-    throw new Error('当前环境缺少文档后台接口。');
+    throw createDisplayError(() => i18n.t('errors.backendMissing', { ns: 'pluginDocuments' }));
   }
   const payload = await request<unknown>(path, options);
   if (isRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
     if (payload.code !== 0) {
-      throw new Error(optionalString(payload.message) ?? '文档后台接口调用失败。');
+      throw new Error(
+        optionalString(payload.message) ?? i18n.t('errors.backendCall', { ns: 'pluginDocuments' }),
+      );
     }
     return payload.data as T;
   }
@@ -59,12 +63,12 @@ function documentNode(value: unknown, applicationId: string): DocumentNode | und
 
 function documentTree(value: unknown, applicationId: string): DocumentNode[] {
   if (!Array.isArray(value)) {
-    throw new Error('文档后台返回了无效的目录。');
+    throw createDisplayError(() => i18n.t('errors.invalidTree', { ns: 'pluginDocuments' }));
   }
   return value.map((record) => {
     const node = documentNode(record, applicationId);
     if (!node || !isRecord(record)) {
-      throw new Error('文档后台返回了无效的文档信息。');
+      throw createDisplayError(() => i18n.t('errors.invalidDocument', { ns: 'pluginDocuments' }));
     }
     return {
       ...node,
@@ -89,7 +93,10 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
   const topUnit = options.topUnit?.trim() ?? '';
 
   const loadDocumentById = async (docId: string): Promise<DocumentNode | undefined> => {
-    const normalizedDocId = requiredString(docId, '请选择文档。');
+    const normalizedDocId = requiredString(
+      docId,
+      i18n.t('errors.selectDocument', { ns: 'pluginDocuments' }),
+    );
     const payload = await invoke<unknown>(
       request,
       `/pm/help/${encodeURIComponent(normalizedDocId)}`,
@@ -99,14 +106,17 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
     }
     const node = documentNode(payload, applicationId);
     if (!node) {
-      throw new Error('文档后台返回了无效的文档信息。');
+      throw createDisplayError(() => i18n.t('errors.invalidDocument', { ns: 'pluginDocuments' }));
     }
     return node;
   };
 
   const mutationScope = (recordApplicationId?: string) => ({
-    applicationId: requiredString(recordApplicationId ?? applicationId, '缺少文档所属应用。'),
-    topUnit: requiredString(topUnit, '缺少文档所属租户，请重新加载页面。'),
+    applicationId: requiredString(
+      recordApplicationId ?? applicationId,
+      i18n.t('errors.applicationMissing', { ns: 'pluginDocuments' }),
+    ),
+    topUnit: requiredString(topUnit, i18n.t('errors.tenantMissing', { ns: 'pluginDocuments' })),
   });
 
   return {
@@ -135,7 +145,10 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
         method: 'POST',
         body: {
           ...scope,
-          docTitle: requiredString(record.name, '请输入文档标题。'),
+          docTitle: requiredString(
+            record.name,
+            i18n.t('errors.titleMissing', { ns: 'pluginDocuments' }),
+          ),
           parentDocId: optionalString(record.parentId) ?? null,
           docFile: record.content ?? '',
         },
@@ -143,7 +156,7 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
       const created = documentNode(payload, scope.applicationId);
       if (!created) {
         // A title is not unique. Never infer a successful create from another tree node's title.
-        throw new Error('新建文档未返回文档信息，请刷新目录确认结果。');
+        throw createDisplayError(() => i18n.t('errors.createResponse', { ns: 'pluginDocuments' }));
       }
       return created;
     },
@@ -153,14 +166,23 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
         method: 'PUT',
         body: {
           ...scope,
-          docId: requiredString(record.id, '请选择文档。'),
-          docTitle: requiredString(record.name, '请输入文档标题。'),
+          docId: requiredString(
+            record.id,
+            i18n.t('errors.selectDocument', { ns: 'pluginDocuments' }),
+          ),
+          docTitle: requiredString(
+            record.name,
+            i18n.t('errors.titleMissing', { ns: 'pluginDocuments' }),
+          ),
         },
       });
       return loadDocumentById(record.id);
     },
     async updateContent(record: { id: string; content: string }) {
-      const docId = requiredString(record.id, '请选择文档。');
+      const docId = requiredString(
+        record.id,
+        i18n.t('errors.selectDocument', { ns: 'pluginDocuments' }),
+      );
       await invoke<unknown>(request, '/pm/help/content', {
         method: 'PUT',
         query: { docId },
@@ -177,7 +199,10 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
       await invoke<unknown>(request, '/pm/help/move', {
         method: 'PUT',
         query: {
-          docId: requiredString(record.id, '请选择文档。'),
+          docId: requiredString(
+            record.id,
+            i18n.t('errors.selectDocument', { ns: 'pluginDocuments' }),
+          ),
           newParentDocId: optionalString(record.parentId) ?? '',
           ...(typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
             ? { docOrder: record.sortOrder }
@@ -188,7 +213,7 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
     async deleteDocument(docId: string) {
       await invoke<unknown>(
         request,
-        `/pm/help/${encodeURIComponent(requiredString(docId, '请选择文档。'))}`,
+        `/pm/help/${encodeURIComponent(requiredString(docId, i18n.t('errors.selectDocument', { ns: 'pluginDocuments' })))}`,
         { method: 'DELETE' },
       );
     },
@@ -201,15 +226,21 @@ export async function loadDocumentsAccess(
   applicationId: string,
   authenticated: boolean,
 ): Promise<DocumentsAccess> {
-  const normalizedApplicationId = requiredString(applicationId, '缺少文档所属应用。');
+  const normalizedApplicationId = requiredString(
+    applicationId,
+    i18n.t('errors.applicationMissing', { ns: 'pluginDocuments' }),
+  );
   const application = await invoke<unknown>(
     request,
     `/app/info/${encodeURIComponent(normalizedApplicationId)}`,
   );
   if (!isRecord(application)) {
-    throw new Error('无法读取文档所属应用。');
+    throw createDisplayError(() => i18n.t('errors.applicationRead', { ns: 'pluginDocuments' }));
   }
-  const topUnit = requiredString(application.topUnit, '无法确定文档所属租户。');
+  const topUnit = requiredString(
+    application.topUnit,
+    i18n.t('errors.tenantUnknown', { ns: 'pluginDocuments' }),
+  );
   const applicationName = optionalString(application.appName);
   let editable = false;
   if (authenticated) {

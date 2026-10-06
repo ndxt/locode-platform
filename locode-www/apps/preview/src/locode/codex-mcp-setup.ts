@@ -1,3 +1,4 @@
+import { previewText } from '../frontend-i18n';
 import locodeMcpPackage from '../../../../packages/locode-mcp/package.json';
 import locodeSkillsPackage from '../../../../packages/locode-skills/package.json';
 import locodeMcpRelease from '../../../../packages/locode-mcp/release.json';
@@ -608,7 +609,7 @@ export const getLocodeMcpSetupMissingFields = getCodexMcpSetupMissingFields;
 export function maskCodexMcpToken(token?: string | undefined): string {
   const normalized = normalizeText(token);
   if (!normalized) {
-    return '未读取';
+    return previewText('notRead');
   }
   if (normalized.length <= 8) {
     return `${normalized.slice(0, 1)}***${normalized.slice(-1)}`;

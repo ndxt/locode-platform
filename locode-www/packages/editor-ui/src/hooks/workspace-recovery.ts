@@ -1,3 +1,4 @@
+import { i18n, createDisplayError } from '@shenbi/i18n/core';
 import type {
   DocumentSession,
   FileContent,
@@ -45,7 +46,9 @@ export async function recoverWorkspaceFile(options: {
 }): Promise<boolean> {
   const { vfs, projectId, fileId, resolution, editor } = options;
   if (!vfs.inspectSyncRecovery || !vfs.resolveFileConflict) {
-    throw new Error('当前工作区不支持安全恢复，请更新编辑器后重试');
+    throw createDisplayError(() =>
+      i18n.t('workspace.recovery.errors.unsupportedUpdate', { ns: 'editorUi' }),
+    );
   }
   options.assertScope();
   const preview = await vfs.inspectSyncRecovery(projectId, fileId);
@@ -53,10 +56,11 @@ export async function recoverWorkspaceFile(options: {
   if (resolution === 'accept-deletion') {
     if (!preview.deletion?.allowed || preview.unknownOperationIds.length)
       throw Object.assign(
-        new Error(
+        createDisplayError(() =>
           preview.unknownOperationIds.length
-            ? '有提交结果尚未确认，请先重试同步核对原请求结果'
-            : (preview.deletion?.reason ?? '尚未核实远端删除状态，请刷新比较后处理'),
+            ? i18n.t('workspace.recovery.errors.unconfirmed', { ns: 'editorUi' })
+            : (preview.deletion?.reason ??
+              i18n.t('workspace.recovery.errors.deletionUnverified', { ns: 'editorUi' })),
         ),
         {
           code: 'WORKSPACE_BATCH_SKIPPED',
@@ -80,41 +84,71 @@ export async function recoverWorkspaceFile(options: {
         preview.remoteRevisions?.[canonicalRemoteId(owner)]?.exists === true
       )
         continue;
-      throw Object.assign(new Error(`远端草稿不存在（${id}），已保留本地内容，请单独核对`), {
-        code: 'WORKSPACE_BATCH_SKIPPED',
-      });
+      throw Object.assign(
+        createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.remoteMissing', { ns: 'editorUi', id: id }),
+        ),
+        {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        },
+      );
     }
   }
   const checkBatch = () => {
     if (resolution === 'accept-deletion') {
       options.assertSafe?.(preview.affectedFileIds);
       if (preview.affectedFileIds.some((id) => editor.sessions?.getSession(id)?.dirty))
-        throw Object.assign(new Error('文件有未保存修改，请完成或撤销修改后再清理'), {
-          code: 'WORKSPACE_BATCH_SKIPPED',
-        });
+        throw Object.assign(
+          createDisplayError(() =>
+            i18n.t('workspace.recovery.errors.dirtyCleanup', { ns: 'editorUi' }),
+          ),
+          {
+            code: 'WORKSPACE_BATCH_SKIPPED',
+          },
+        );
     }
     if (!options.batch) return;
     if (preview.unknownOperationIds.length)
-      throw Object.assign(new Error('有提交结果尚未确认，请先重试同步核对原请求结果'), {
-        code: 'WORKSPACE_BATCH_SKIPPED',
-      });
+      throw Object.assign(
+        createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.unconfirmed', { ns: 'editorUi' }),
+        ),
+        {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        },
+      );
     if (preview.affectedFileIds.some((id) => !options.batch!.confirmedFileIds.includes(id)))
-      throw Object.assign(new Error('涉及未勾选的关联文件，请单独比较处理'), {
-        code: 'WORKSPACE_BATCH_SKIPPED',
-      });
+      throw Object.assign(
+        createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.relatedUnchecked', { ns: 'editorUi' }),
+        ),
+        {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        },
+      );
     if (preview.affectedFileIds.some((id) => editor.sessions?.getSession(id)?.dirty))
-      throw Object.assign(new Error('文件有未保存修改，请单独比较处理'), {
-        code: 'WORKSPACE_BATCH_SKIPPED',
-      });
+      throw Object.assign(
+        createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.dirtyCompare', { ns: 'editorUi' }),
+        ),
+        {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        },
+      );
     if (
       options.batch.expectedLocalRevisions &&
       preview.affectedFileIds.some(
         (id) => preview.expectedLocalRevisions[id] !== options.batch!.expectedLocalRevisions![id],
       )
     )
-      throw Object.assign(new Error('文件版本已变化，请刷新比较后处理'), {
-        code: 'WORKSPACE_BATCH_SKIPPED',
-      });
+      throw Object.assign(
+        createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.versionChanged', { ns: 'editorUi' }),
+        ),
+        {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        },
+      );
     options.batch.assertSafe(preview.affectedFileIds);
   };
   checkBatch();
@@ -151,14 +185,18 @@ export async function recoverWorkspaceFile(options: {
   options.assertScope();
   const choice =
     resolution === 'keep-local'
-      ? '保留本地并同步到后台'
+      ? i18n.t('workspace.recovery.keepLocal', { ns: 'editorUi' })
       : resolution === 'accept-deletion'
-        ? '清理已从远端目录移除的本地残留记录（不删除后台数据库）'
-        : '接受远端并更新编辑器';
+        ? i18n.t('workspace.recovery.cleanLocal', { ns: 'editorUi' })
+        : i18n.t('workspace.recovery.acceptRemote', { ns: 'editorUi' });
   if (
     !options.batch &&
     !(await options.confirm(
-      `${choice}？将先保存现有本地内容、元数据、远端内容及可用基线；没有本地正文的文件仅备份已有信息。\n涉及文件：${affectedNames.join('、')}`,
+      i18n.t('workspace.recovery.confirmSingle', {
+        ns: 'editorUi',
+        choice,
+        names: affectedNames.join(', '),
+      }),
     ))
   )
     return false;
@@ -172,7 +210,9 @@ export async function recoverWorkspaceFile(options: {
         current?.revision !== capture?.revision ||
         current?.dirty !== capture?.dirty
       ) {
-        throw new Error('处理期间文件又有修改，已保留新内容，请重新比较并选择');
+        throw createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.changedDuringRecovery', { ns: 'editorUi' }),
+        );
       }
     }
   };
@@ -205,14 +245,18 @@ export async function recoverWorkspaceFile(options: {
         (current !== capture?.session ||
           (current.dirty && (current.revision !== capture?.revision || !capture?.dirty)))
       ) {
-        throw new Error('同步已处理，期间的新编辑仍已保留，请检查后保存');
+        throw createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
+        );
       }
       const sessionRevision = current?.revision;
       const sessionDirty = current?.dirty;
       const node = await vfs.getNode(projectId, id);
       options.assertScope();
       if (editor.sessions?.getSession(id) !== current)
-        throw new Error('文件已重新打开，已保留当前会话，请重新检查恢复结果');
+        throw createDisplayError(() =>
+          i18n.t('workspace.recovery.errors.reopened', { ns: 'editorUi' }),
+        );
       if (current) {
         const result = (await editor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
           fileId: id,
@@ -222,7 +266,9 @@ export async function recoverWorkspaceFile(options: {
           expectedSessionDirty: sessionDirty,
         })) as { reloaded?: boolean; reason?: string } | undefined;
         if (result?.reason === 'session-changed')
-          throw new Error('同步已处理，期间的新编辑仍已保留，请检查后保存');
+          throw createDisplayError(() =>
+            i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
+          );
       }
     }
     if (pendingError) throw pendingError;
@@ -247,7 +293,10 @@ export async function recoverWorkspaceFiles(
   },
 ): Promise<WorkspaceRecoveryBatchResult> {
   const result: WorkspaceRecoveryBatchResult = { resolvedFileIds: [], skipped: [], failed: [] };
-  if (!options.vfs.inspectSyncRecovery) throw new Error('当前工作区不支持安全恢复');
+  if (!options.vfs.inspectSyncRecovery)
+    throw createDisplayError(() =>
+      i18n.t('workspace.recovery.errors.unsupported', { ns: 'editorUi' }),
+    );
   const previews = new Map<string, WorkspaceSyncRecoveryPreview>();
   const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
   for (const fileId of new Set(options.fileIds)) {
@@ -258,7 +307,12 @@ export async function recoverWorkspaceFiles(
       previews.set(fileId, preview);
     } catch (error) {
       options.assertScope();
-      result.skipped.push({ fileId, reason: describe(error) });
+      result.skipped.push({
+        fileId,
+        get reason() {
+          return describe(error);
+        },
+      });
     }
   }
   const affectedIds = [...new Set([...previews.values()].flatMap((item) => item.affectedFileIds))];
@@ -280,13 +334,18 @@ export async function recoverWorkspaceFiles(
   options.assertScope();
   const choice =
     options.resolution === 'keep-local'
-      ? '保留本地并同步'
+      ? i18n.t('workspace.recovery.keepLocalBatch', { ns: 'editorUi' })
       : options.resolution === 'accept-deletion'
-        ? '清理所选已从远端目录移除的本地残留记录（不删除后台数据库）'
-        : '采用远端草稿';
+        ? i18n.t('workspace.recovery.cleanLocalBatch', { ns: 'editorUi' })
+        : i18n.t('workspace.recovery.acceptRemoteBatch', { ns: 'editorUi' });
   if (
     !(await options.confirm(
-      `${choice}？涉及以下 ${names.length} 个文件（含同一事务的关联文件）：\n${names.join('、')}\n将备份已有内容和元数据。正在编辑、生成、保存、版本变化或提交结果未知的文件会跳过，并显示原因；不会自动发布。`,
+      i18n.t('workspace.recovery.confirmBatch', {
+        ns: 'editorUi',
+        choice,
+        count: names.length,
+        names: names.join(', '),
+      }),
     ))
   )
     return { ...result, cancelled: true };
@@ -302,9 +361,14 @@ export async function recoverWorkspaceFiles(
         current?.revision !== captured?.revision ||
         current?.dirty !== captured?.dirty
       )
-        throw Object.assign(new Error('确认后编辑器内容已变化，请重新比较'), {
-          code: 'WORKSPACE_BATCH_SKIPPED',
-        });
+        throw Object.assign(
+          createDisplayError(() =>
+            i18n.t('workspace.recovery.errors.changedAfterConfirm', { ns: 'editorUi' }),
+          ),
+          {
+            code: 'WORKSPACE_BATCH_SKIPPED',
+          },
+        );
     }
   };
   for (const [fileId, preview] of previews) {
@@ -333,7 +397,12 @@ export async function recoverWorkspaceFiles(
           'WORKSPACE_RECOVERY_LOCAL_CHANGED',
           'WORKSPACE_RECOVERY_REMOTE_CHANGED',
         ].includes(String(error.code));
-      (skipped ? result.skipped : result.failed).push({ fileId, reason: describe(error) });
+      (skipped ? result.skipped : result.failed).push({
+        fileId,
+        get reason() {
+          return describe(error);
+        },
+      });
       // An applied recovery may still await remote confirmation; never replay its scope.
       if (error && typeof error === 'object' && 'applied' in error && error.applied === true)
         for (const id of preview.affectedFileIds) handled.add(id);

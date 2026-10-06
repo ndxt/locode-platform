@@ -1,3 +1,5 @@
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import {
   defineEditorPlugin,
@@ -12,22 +14,35 @@ const SHADOW_DOC_META: Record<
   { badge: string; title: string; description: string }
 > = {
   page: {
-    badge: 'Page',
-    title: '页面 Shadow Docs',
-    description:
-      '这是页面 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
+    get badge() {
+      return i18n.t('page.badge', { ns: 'pluginShadowDocs' });
+    },
+    get title() {
+      return i18n.t('page.title', { ns: 'pluginShadowDocs' });
+    },
+    get description() {
+      return i18n.t('page.description', { ns: 'pluginShadowDocs' });
+    },
   },
   api: {
     badge: 'API',
-    title: '接口 Shadow Docs',
-    description:
-      '这是接口 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
+    get title() {
+      return i18n.t('api.title', { ns: 'pluginShadowDocs' });
+    },
+    get description() {
+      return i18n.t('api.description', { ns: 'pluginShadowDocs' });
+    },
   },
   model: {
-    badge: 'Model',
-    title: '数据模型 Shadow Docs',
-    description:
-      '这是数据模型 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。',
+    get badge() {
+      return i18n.t('model.badge', { ns: 'pluginShadowDocs' });
+    },
+    get title() {
+      return i18n.t('model.title', { ns: 'pluginShadowDocs' });
+    },
+    get description() {
+      return i18n.t('model.description', { ns: 'pluginShadowDocs' });
+    },
   },
 };
 
@@ -55,7 +70,7 @@ export function isShadowDocMatch(context: CanvasRendererMatchContext): boolean {
 
 function formatPreviewContent(content: object | string | undefined): string {
   if (content === undefined) {
-    return '// 暂无可预览内容';
+    return i18n.t('empty.preview', { ns: 'pluginShadowDocs' });
   }
   if (typeof content === 'string') {
     return content;
@@ -63,7 +78,7 @@ function formatPreviewContent(content: object | string | undefined): string {
   try {
     return JSON.stringify(content, null, 2);
   } catch {
-    return '// 无法格式化当前内容';
+    return i18n.t('errors.format', { ns: 'pluginShadowDocs' });
   }
 }
 
@@ -81,13 +96,15 @@ function getDisplayFileName(file: FileContributionContext): string {
 function ShadowDocsViewer({
   kind,
   fileName,
-  preview,
+  content,
 }: {
   kind: ShadowDocKind;
   fileName: string;
-  preview: string;
+  content: object | string | undefined;
 }) {
+  useCurrentLocale();
   const meta = SHADOW_DOC_META[kind];
+  const preview = formatPreviewContent(content);
 
   return (
     <div
@@ -145,7 +162,7 @@ function ShadowDocsViewer({
             textTransform: 'uppercase',
           }}
         >
-          JSON Preview
+          {i18n.t('preview.title', { ns: 'pluginShadowDocs' })}
         </div>
         <pre
           style={{
@@ -175,7 +192,9 @@ function ShadowDocsViewer({
 export function createShadowDocsViewerPlugin() {
   return defineEditorPlugin({
     id: 'shenbi.plugin.shadow-docs-viewer',
-    name: 'Shadow Docs 查看器',
+    get name() {
+      return i18n.t('pluginName', { ns: 'pluginShadowDocs' });
+    },
     contributes: {
       canvasRenderers: [
         {
@@ -192,7 +211,7 @@ export function createShadowDocsViewerPlugin() {
               <ShadowDocsViewer
                 kind={kind}
                 fileName={getDisplayFileName(context.file)}
-                preview={formatPreviewContent(context.content)}
+                content={context.content}
               />
             );
           },

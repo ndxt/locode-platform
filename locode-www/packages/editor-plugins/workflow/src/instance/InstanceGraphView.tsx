@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText, WorkflowUiError, workflowErrorText } from '../i18n';
 import { Button } from 'antd';
 import { FileDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps) {
+  const locale = useCurrentLocale();
   const flowCode = useMemo(() => (tab.params?.flowCode as string | undefined) ?? '', [tab.params]);
   const flowInstId = useMemo(
     () => (tab.params?.flowInstId as string | undefined) ?? '',
@@ -47,7 +50,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const [selectedElement, setSelectedElement] = useState<Selection>({ kind: 'document' });
   const [instanceDocument, setInstanceDocument] = useState<FlowDocumentSchema | null>(null);
   const [instanceDetail, setInstanceDetail] = useState<FlowInstanceDetail | undefined>();
-  const [instanceLoadError, setInstanceLoadError] = useState<string | undefined>();
+  const [instanceLoadError, setInstanceLoadError] = useState<Error | undefined>();
   const [instanceRefreshVersion, setInstanceRefreshVersion] = useState(0);
   const pluginContextRef = useRef(pluginContext);
   const nodesRef = useRef<FlowCanvasNode[]>([]);
@@ -120,7 +123,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     } catch (error) {
       if (loadGenRef.current !== gen) return;
       setInstanceLoadError(
-        error instanceof Error ? error.message : 'Instance graph failed to load',
+        error instanceof Error ? error : new WorkflowUiError('instanceGraphView.loadFailed'),
       );
     }
   }, [applyInstanceGraphResult, flowCode, flowInstId]);
@@ -161,7 +164,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     } catch (error) {
       if (loadGenRef.current !== gen) return;
       setInstanceLoadError(
-        error instanceof Error ? error.message : 'Instance graph failed to load',
+        error instanceof Error ? error : new WorkflowUiError('instanceGraphView.loadFailed'),
       );
     }
   }, [flowCode, flowInstId, loadInstanceGraph]);
@@ -180,7 +183,11 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
 
   useEffect(() => {
     if (!flowInstId?.trim()) {
-      setInstanceLoadError('请通过 flowInstId 指定流程实例代码');
+      setInstanceLoadError(
+        new WorkflowUiError(
+          'instanceGraphView.InstanceGraphView.specifyTheWorkflowInstanceIdUsingFlowinstid',
+        ),
+      );
       return;
     }
 
@@ -233,11 +240,11 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       flowInstId,
       instanceDetail,
       document: instanceDocument ?? undefined,
-      nodes: nodesRef.current,
-      edges: edgesRef.current,
+      nodes,
+      edges,
     });
     downloadFlowJsonFile(payload, getExportFileName());
-  }, [flowInstId, getExportFileName, instanceDetail, instanceDocument]);
+  }, [edges, flowInstId, getExportFileName, instanceDetail, instanceDocument, nodes]);
 
   useEffect(() => {
     tab.document?.updateContent(
@@ -253,7 +260,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
 
   const handleExportFlowImage = useCallback(async () => {
     if (!exportImageRef.current) {
-      throw new Error('Instance canvas is not ready');
+      throw new WorkflowUiError('instanceGraphView.canvasNotReady');
     }
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
@@ -329,7 +336,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   if (instanceLoadError) {
     return (
       <div className="flow-instance-error" role="alert">
-        {instanceLoadError}
+        {workflowErrorText(instanceLoadError, 'instanceGraphView.loadFailed')}
       </div>
     );
   }
@@ -342,7 +349,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
         disabled={!instanceDocument}
         onClick={handleExportFlowJson}
       >
-        下载实例 JSON
+        {workflowText('instanceGraphView.InstanceGraphView.downloadInstanceJson')}
       </Button>
       <InstanceCanvas
         nodes={nodes}

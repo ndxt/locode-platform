@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import {
   Activity,
@@ -147,6 +148,7 @@ export function DebugStateInspector({
   readLiveStateJson,
   runtimeIdentity,
 }: DebugStateInspectorProps) {
+  useCurrentLocale();
   const [editMode, setEditMode] = React.useState(false);
   const editRuntimeRef = React.useRef(runtimeIdentity);
   const [editDraft, setEditDraft] = React.useState('');
@@ -198,7 +200,7 @@ export function DebugStateInspector({
 
   const handleApply = () => {
     if (editRuntimeRef.current !== runtimeIdentity) {
-      setEditError('运行实例已切换，请重新读取状态');
+      setEditError(i18n.t('shellChrome.debugState.runtimeChanged', { ns: 'editorUi' }));
       return;
     }
     const result = onApplyState(editDraft);
@@ -221,7 +223,7 @@ export function DebugStateInspector({
   if (!snapshot) {
     return (
       <div className="flex flex-1 items-center justify-center p-4 text-[11px] text-text-muted">
-        No state available.
+        {i18n.t('shellChrome.debugState.empty', { ns: 'editorUi' })}
       </div>
     );
   }
@@ -240,13 +242,13 @@ export function DebugStateInspector({
             <button
               onClick={onReturnToLive}
               className="group flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-primary/20"
-              title="Return to Live State"
+              title={i18n.t('shellChrome.debugState.returnLive', { ns: 'editorUi' })}
             >
               <ArrowLeft size={14} className="text-primary" />
             </button>
             <div className="min-w-0 flex-1">
               <div className="text-[10px] uppercase tracking-wide text-primary font-bold">
-                Historical Snapshot
+                {i18n.t('shellChrome.debugState.historical', { ns: 'editorUi' })}
               </div>
               <div className="truncate text-[11px] text-text-secondary">{historyLabel}</div>
             </div>
@@ -255,11 +257,11 @@ export function DebugStateInspector({
           <>
             <div className="flex-1">
               <div className="text-[10px] uppercase tracking-wide text-text-muted font-bold">
-                Live State
+                {i18n.t('shellChrome.debugState.live', { ns: 'editorUi' })}
               </div>
               <div className="text-[11px] text-emerald-400 flex items-center gap-1">
                 <span className="h-1 w-1 rounded-full bg-emerald-400 animate-pulse" />
-                Synchronized
+                {i18n.t('shellChrome.debugState.synced', { ns: 'editorUi' })}
               </div>
             </div>
             {!editMode && (
@@ -267,7 +269,7 @@ export function DebugStateInspector({
                 type="button"
                 onClick={handleEnterEdit}
                 className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-text-muted transition-colors hover:bg-hover-bg hover:text-text-primary"
-                title="Edit State JSON"
+                title={i18n.t('shellChrome.debugState.edit', { ns: 'editorUi' })}
               >
                 <Pencil size={10} />
               </button>
@@ -293,7 +295,7 @@ export function DebugStateInspector({
                 onClick={handleApply}
                 className="flex items-center gap-1 rounded bg-primary/20 px-2.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-primary/30"
               >
-                Apply
+                {i18n.t('shellChrome.debugState.apply', { ns: 'editorUi' })}
               </button>
               <button
                 type="button"
@@ -301,7 +303,7 @@ export function DebugStateInspector({
                 className="flex items-center gap-1 rounded border border-border-ide px-2.5 py-1 text-[11px] text-text-secondary transition-colors hover:bg-hover-bg"
               >
                 <RotateCcw size={10} />
-                Cancel
+                {i18n.t('shellChrome.debugState.cancel', { ns: 'editorUi' })}
               </button>
             </div>
           </div>
@@ -309,7 +311,7 @@ export function DebugStateInspector({
           <div className="py-2">
             {/* Sections */}
             <div className="mb-2 px-3 flex items-center gap-2 text-[10px] font-bold text-text-muted uppercase">
-              <Activity size={10} /> State
+              <Activity size={10} /> {i18n.t('shellChrome.debugState.state', { ns: 'editorUi' })}
             </div>
             {Object.entries(snapshot.state).map(([key, value]) => (
               <TreeNode
@@ -325,7 +327,7 @@ export function DebugStateInspector({
             {hasComputed && (
               <>
                 <div className="mt-4 mb-2 px-3 flex items-center gap-2 text-[10px] font-bold text-text-muted uppercase border-t border-border-ide/50 pt-3">
-                  <Zap size={10} /> Computed
+                  <Zap size={10} /> {i18n.t('shellChrome.debugState.computed', { ns: 'editorUi' })}
                 </div>
                 {Object.entries(snapshot.computed).map(([key, value]) => (
                   <TreeNode key={key} name={key} value={value} depth={0} path={`computed.${key}`} />
@@ -336,7 +338,8 @@ export function DebugStateInspector({
             {hasDS && (
               <>
                 <div className="mt-4 mb-2 px-3 flex items-center gap-2 text-[10px] font-bold text-text-muted uppercase border-t border-border-ide/50 pt-3">
-                  <Database size={10} /> DataSources
+                  <Database size={10} />{' '}
+                  {i18n.t('shellChrome.debugState.sources', { ns: 'editorUi' })}
                 </div>
                 {Object.entries(snapshot.dataSources).map(([key, value]) => (
                   <TreeNode key={key} name={key} value={value} depth={0} path={`ds.${key}`} />

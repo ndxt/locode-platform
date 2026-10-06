@@ -1,4 +1,9 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRefreshWorkflowFormErrors } from '../form-locale';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
+import { i18n } from '@shenbi/i18n/core';
+import { getFlowNodePresentation } from '../node-presentation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent } from 'react';
 import {
   App,
@@ -85,19 +90,51 @@ const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
 };
 
 const TASK_ASSIGNED_OPTIONS = [
-  { value: 'D', label: '通过（岗位角色）自动匹配' },
-  { value: 'S', label: '静态待办（userCode）' },
+  {
+    value: 'D',
+    get label() {
+      return workflowText(
+        'instanceOutlinePanel.TASK_ASSIGNED_OPTIONS.label.automaticallyMatchByPostRole',
+      );
+    },
+  },
+  {
+    value: 'S',
+    get label() {
+      return workflowText('instanceOutlinePanel.TASK_ASSIGNED_OPTIONS.label.staticTaskUsercode');
+    },
+  },
 ];
 
 const OUTLINE_NODE_STATE_LABELS: Record<string, string> = {
-  N: '正常',
-  B: '已退回',
-  C: '完成',
-  F: '被强制结束',
-  P: '暂停',
-  W: '等待子流程返回',
-  S: '等待前置节点完成',
-  T: '同步节点，等待消息触发',
+  get N() {
+    return workflowText('instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.N.normal');
+  },
+  get B() {
+    return workflowText('instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.B.returned');
+  },
+  get C() {
+    return workflowText('instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.C.complete');
+  },
+  get F() {
+    return workflowText('instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.F.forciblyEnded');
+  },
+  get P() {
+    return workflowText('instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.P.paused');
+  },
+  get W() {
+    return workflowText('instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.W.waitingForChildWorkflow');
+  },
+  get S() {
+    return workflowText(
+      'instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.S.waitingForPrecedingNodes',
+    );
+  },
+  get T() {
+    return workflowText(
+      'instanceOutlinePanel.OUTLINE_NODE_STATE_LABELS.T.synchronizationNodeWaitingForAnEvent',
+    );
+  },
 };
 
 function getString(value: unknown): string {
@@ -175,7 +212,7 @@ function getDocumentNodeLabel(node: {
   return (
     getTrimmedString(node.properties.nodeName) ||
     getTrimmedString(node.properties.label) ||
-    definition.label
+    getFlowNodePresentation(definition).label
   );
 }
 
@@ -189,7 +226,7 @@ function formatTime(value: unknown): string {
   }
   const date = value instanceof Date ? value : new Date(value as string | number);
   if (!Number.isNaN(date.getTime())) {
-    return date.toLocaleString();
+    return date.toLocaleString(i18n.resolvedLanguage);
   }
   return getTrimmedString(value);
 }
@@ -351,7 +388,7 @@ function buildOutlineItems(
         nodeId: node.id,
         nodeType: node.type,
         label: documentLabel,
-        typeLabel: definition.label,
+        typeLabel: getFlowNodePresentation(definition).label,
         runtimeState: runtimeNode?.data.instance?.state,
         documentNode: node,
       });
@@ -365,7 +402,10 @@ function buildOutlineItems(
         nodeId: node.id,
         nodeType: node.type,
         label: getRecordNodeName(record) || documentLabel,
-        typeLabel: nodeRecords.length > 1 ? `${definition.label} #${index + 1}` : definition.label,
+        typeLabel:
+          nodeRecords.length > 1
+            ? `${getFlowNodePresentation(definition).label} #${index + 1}`
+            : getFlowNodePresentation(definition).label,
         runtimeState: runtimeNode?.data.instance?.state,
         record,
         documentNode: node,
@@ -384,7 +424,9 @@ function buildOutlineItems(
       nodeId,
       nodeType: 'commonly',
       label: getRecordNodeName(record) || nodeId,
-      typeLabel: '运行节点',
+      get typeLabel() {
+        return workflowText('instanceOutlinePanel.buildOutlineItems.typeLabel.runNode');
+      },
       record,
       missingRuntime: true,
     });
@@ -394,10 +436,11 @@ function buildOutlineItems(
 }
 
 function InstanceStateTag({ value }: { value?: string | undefined }) {
+  const locale = useCurrentLocale();
   const option = getFlowInstanceNodeStateOption(value);
   const label = option
     ? (OUTLINE_NODE_STATE_LABELS[option.value] ?? option.label)
-    : getFlowInstanceNodeStateLabel(value, '未运行');
+    : getFlowInstanceNodeStateLabel(value, workflowText('instanceOutlinePanel.label.notRun'));
   return (
     <Tag
       className="flow-outline__state-tag"
@@ -416,25 +459,29 @@ function InstanceNodeStateModal({
   onCancel,
   onSubmitted,
 }: InstanceNodeStateModalProps) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<InstanceNodeStateDraft>();
+  useRefreshWorkflowFormErrors(form);
   const [submitting, setSubmitting] = useState(false);
 
   const handleOk = useCallback(async () => {
     if (!pluginContext || !record) {
-      message.error('当前宿主未提供节点操作能力');
+      message.error(
+        workflowText('instanceOutlinePanel.handleOk.theCurrentHostDoesNotProvideNodeOperations'),
+      );
       return;
     }
     const payload = buildNodeOperationPayload(record);
     if (!payload) {
-      message.error('节点实例代码不能为空');
+      message.error(workflowText('instanceOutlinePanel.handleOk.nodeInstanceIdCannotBeEmpty'));
       return;
     }
     try {
       const values = await form.validateFields();
       const newState = getTrimmedString(values.newState);
       if (!newState) {
-        message.error('请选择节点新状态');
+        message.error(workflowText('instanceOutlinePanel.handleOk.selectANewNodeState'));
         return;
       }
       setSubmitting(true);
@@ -442,14 +489,18 @@ function InstanceNodeStateModal({
         ...payload,
         newState,
       });
-      message.success('节点状态已更新');
+      message.success(workflowText('instanceOutlinePanel.handleOk.nodeStateUpdated'));
       await onSubmitted();
       onCancel();
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) {
         return;
       }
-      message.error(error instanceof Error ? error.message : '节点状态更新失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceOutlinePanel.handleOk.nodeStateUpdateFailed'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -458,7 +509,7 @@ function InstanceNodeStateModal({
   return (
     <Modal
       mask={{ blur: true, closable: false }}
-      title="修改节点状态"
+      title={workflowText('instanceOutlinePanel.InstanceNodeStateModal.title.changeNodeState')}
       open={open}
       centered
       confirmLoading={submitting}
@@ -473,16 +524,32 @@ function InstanceNodeStateModal({
         labelCol={{ span: 4 }}
         initialValues={{ newState: getRecordNodeState(record) || undefined }}
       >
-        <Form.Item label="节点名称">
-          <span>{getRecordNodeName(record) || '未命名节点'}</span>
+        <Form.Item
+          label={workflowText('instanceOutlinePanel.InstanceNodeStateModal.label.nodeName')}
+        >
+          <span>
+            {getRecordNodeName(record) ||
+              workflowText('instanceOutlinePanel.InstanceNodeStateModal.unnamedNode')}
+          </span>
         </Form.Item>
-        <Form.Item label="当前状态">
+        <Form.Item
+          label={workflowText('instanceOutlinePanel.InstanceNodeStateModal.label.currentState')}
+        >
           <InstanceStateTag value={getRecordNodeState(record)} />
         </Form.Item>
         <Form.Item
           name="newState"
-          label="新状态"
-          rules={[{ required: true, message: '请选择节点新状态' }]}
+          label={workflowText('instanceOutlinePanel.InstanceNodeStateModal.label.newState')}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return workflowText(
+                  'instanceOutlinePanel.InstanceNodeStateModal.rules.message.selectANewNodeState',
+                );
+              },
+            },
+          ]}
         >
           <Select
             options={FLOW_INSTANCE_NODE_STATE_OPTIONS.filter(
@@ -517,8 +584,10 @@ function InstanceNodeTaskMoveModal({
   onCancel,
   onSubmitted,
 }: InstanceNodeTaskMoveModalProps) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<InstanceNodeTaskMoveDraft>();
+  useRefreshWorkflowFormErrors(form);
   const [operatorOptions, setOperatorOptions] = useState<FlowInstanceNodeOperator[]>([]);
   const [operatorsLoading, setOperatorsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -567,7 +636,13 @@ function InstanceNodeTaskMoveModal({
       .catch((error) => {
         if (!cancelled) {
           setOperatorOptions([]);
-          message.error(error instanceof Error ? error.message : '节点办理人加载失败');
+          message.error(
+            error instanceof Error
+              ? error.message
+              : workflowText(
+                  'instanceOutlinePanel.InstanceNodeTaskMoveModal.failedToLoadNodeOperators',
+                ),
+          );
         }
       })
       .finally(() => {
@@ -582,19 +657,21 @@ function InstanceNodeTaskMoveModal({
 
   const handleOk = useCallback(async () => {
     if (!pluginContext || !record || !applicationId) {
-      message.error('当前宿主未提供节点操作能力');
+      message.error(
+        workflowText('instanceOutlinePanel.handleOk.theCurrentHostDoesNotProvideNodeOperations'),
+      );
       return;
     }
     const payload = buildNodeOperationPayload(record);
     if (!payload) {
-      message.error('节点实例代码不能为空');
+      message.error(workflowText('instanceOutlinePanel.handleOk.nodeInstanceIdCannotBeEmpty'));
       return;
     }
     try {
       const values = await form.validateFields();
       const toUser = getTrimmedString(values.toUser);
       if (!toUser) {
-        message.error('请选择目标办理人');
+        message.error(workflowText('instanceOutlinePanel.handleOk.selectATargetOperator'));
         return;
       }
       setSubmitting(true);
@@ -620,14 +697,18 @@ function InstanceNodeTaskMoveModal({
           ? { moveDesc: getTrimmedString(values.moveDesc) }
           : {}),
       });
-      message.success('办理人已调整');
+      message.success(workflowText('instanceOutlinePanel.handleOk.operatorChanged'));
       await onSubmitted();
       onCancel();
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) {
         return;
       }
-      message.error(error instanceof Error ? error.message : '办理人调整失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceOutlinePanel.handleOk.operatorChangeFailed'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -636,7 +717,7 @@ function InstanceNodeTaskMoveModal({
   return (
     <Modal
       mask={{ blur: true, closable: false }}
-      title="修改节点"
+      title={workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.title.modifyNode')}
       open={open}
       centered
       confirmLoading={submitting}
@@ -648,10 +729,12 @@ function InstanceNodeTaskMoveModal({
     >
       <div className="flow-outline__modal-hint">
         {operatorsLoading
-          ? '正在加载当前办理人…'
+          ? workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.loadingCurrentOperators')
           : operatorText
-            ? `当前办理人：${operatorText}`
-            : '暂无当前办理人信息'}
+            ? workflowText('instanceOutlinePanel.currentOperators', { operators: operatorText })
+            : workflowText(
+                'instanceOutlinePanel.InstanceNodeTaskMoveModal.noCurrentOperatorInformation',
+              )}
       </div>
       <Form
         form={form}
@@ -665,16 +748,31 @@ function InstanceNodeTaskMoveModal({
           moveDesc: '',
         }}
       >
-        <Form.Item label="节点名称">
-          <span>{getRecordNodeName(record) || '未命名节点'}</span>
+        <Form.Item
+          label={workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.label.nodeName')}
+        >
+          <span>
+            {getRecordNodeName(record) ||
+              workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.unnamedNode')}
+          </span>
         </Form.Item>
-        <Form.Item label="当前状态">
+        <Form.Item
+          label={workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.label.currentState')}
+        >
           <InstanceStateTag value={getRecordNodeState(record)} />
         </Form.Item>
-        <Form.Item name="taskAssigned" label="分配类型">
+        <Form.Item
+          name="taskAssigned"
+          label={workflowText(
+            'instanceOutlinePanel.InstanceNodeTaskMoveModal.label.assignmentType',
+          )}
+        >
           <Select allowClear options={TASK_ASSIGNED_OPTIONS} />
         </Form.Item>
-        <Form.Item name="unitCode" label="所属机构">
+        <Form.Item
+          name="unitCode"
+          label={workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.label.organization')}
+        >
           <TreeSelect
             showSearch
             allowClear
@@ -684,20 +782,42 @@ function InstanceNodeTaskMoveModal({
             fieldNames={{ value: 'value', label: 'label', children: 'children' }}
           />
         </Form.Item>
-        <Form.Item name="roleType" label="角色类别">
+        <Form.Item
+          name="roleType"
+          label={workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.label.roleType')}
+        >
           <Select allowClear options={effectiveRoleTypeOptions} />
         </Form.Item>
-        <Form.Item name="roleCode" label="角色代码">
+        <Form.Item
+          name="roleCode"
+          label={workflowText('instanceOutlinePanel.InstanceNodeTaskMoveModal.label.roleCode')}
+        >
           <Input allowClear />
         </Form.Item>
         <Form.Item
           name="toUser"
-          label="目标人员"
-          rules={[{ required: true, message: '请选择目标人员' }]}
+          label={workflowText(
+            'instanceOutlinePanel.InstanceNodeTaskMoveModal.label.targetPersonnel',
+          )}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return workflowText(
+                  'instanceOutlinePanel.InstanceNodeTaskMoveModal.rules.message.selectTargetPersonnel',
+                );
+              },
+            },
+          ]}
         >
           <Select showSearch allowClear optionFilterProp="label" options={userSelectOptions} />
         </Form.Item>
-        <Form.Item name="moveDesc" label="调整说明">
+        <Form.Item
+          name="moveDesc"
+          label={workflowText(
+            'instanceOutlinePanel.InstanceNodeTaskMoveModal.label.changeDescription',
+          )}
+        >
           <Input.TextArea rows={3} maxLength={200} showCount />
         </Form.Item>
       </Form>
@@ -714,8 +834,10 @@ function InstanceNodeSubmitModal({
   onCancel,
   onSubmitted,
 }: InstanceNodeSubmitModalProps) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<InstanceNodeSubmitDraft>();
+  useRefreshWorkflowFormErrors(form);
   const [submitting, setSubmitting] = useState(false);
   const unitTree = useMemo<NonNullable<TreeSelectProps['treeData']>>(
     () => buildUnitTree(unitOptions) as NonNullable<TreeSelectProps['treeData']>,
@@ -728,19 +850,21 @@ function InstanceNodeSubmitModal({
 
   const handleOk = useCallback(async () => {
     if (!pluginContext || !record) {
-      message.error('当前宿主未提供节点操作能力');
+      message.error(
+        workflowText('instanceOutlinePanel.handleOk.theCurrentHostDoesNotProvideNodeOperations'),
+      );
       return;
     }
     const payload = buildNodeOperationPayload(record);
     if (!payload) {
-      message.error('节点实例代码不能为空');
+      message.error(workflowText('instanceOutlinePanel.handleOk.nodeInstanceIdCannotBeEmpty'));
       return;
     }
     try {
       const values = await form.validateFields();
       const userCode = getTrimmedString(values.userCode);
       if (!userCode) {
-        message.error('请选择提交人员');
+        message.error(workflowText('instanceOutlinePanel.handleOk.selectASubmittingUser'));
         return;
       }
       setSubmitting(true);
@@ -755,14 +879,18 @@ function InstanceNodeSubmitModal({
         flowRoleUsers: values.flowRoleUsers ?? {},
         flowOrganizes: values.flowOrganizes ?? {},
       });
-      message.success('节点已提交');
+      message.success(workflowText('instanceOutlinePanel.handleOk.nodeSubmitted'));
       await onSubmitted();
       onCancel();
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) {
         return;
       }
-      message.error(error instanceof Error ? error.message : '节点提交失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceOutlinePanel.handleOk.nodeSubmissionFailed'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -771,7 +899,7 @@ function InstanceNodeSubmitModal({
   return (
     <Modal
       mask={{ blur: true, closable: false }}
-      title="调试流程"
+      title={workflowText('instanceOutlinePanel.InstanceNodeSubmitModal.title.debugWorkflow')}
       open={open}
       centered
       confirmLoading={submitting}
@@ -791,12 +919,24 @@ function InstanceNodeSubmitModal({
       >
         <Form.Item
           name="userCode"
-          label="提交人员"
-          rules={[{ required: true, message: '请选择提交人员' }]}
+          label={workflowText('instanceOutlinePanel.InstanceNodeSubmitModal.label.submittingUser')}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return workflowText(
+                  'instanceOutlinePanel.InstanceNodeSubmitModal.rules.message.selectASubmittingUser',
+                );
+              },
+            },
+          ]}
         >
           <Select showSearch allowClear optionFilterProp="label" options={userSelectOptions} />
         </Form.Item>
-        <Form.Item name="unitCode" label="所属机构">
+        <Form.Item
+          name="unitCode"
+          label={workflowText('instanceOutlinePanel.InstanceNodeSubmitModal.label.organization')}
+        >
           <TreeSelect
             showSearch
             allowClear
@@ -812,6 +952,7 @@ function InstanceNodeSubmitModal({
 }
 
 export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const inspectorState = useFlowInspectorState();
   const fileId = context.file?.id ?? inspectorState.fileId;
@@ -843,7 +984,11 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
       }
       const opened = await openNodeTaskPage(pluginContext, record);
       if (!opened) {
-        message.warning('该节点未绑定业务页面或页面无法打开');
+        message.warning(
+          workflowText(
+            'instanceOutlinePanel.handleOpenTaskPage.thisNodeHasNoBusinessPageBindingOr',
+          ),
+        );
       }
     },
     [message, pluginContext],
@@ -870,7 +1015,10 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
       if (requestSeqRef.current !== requestSeq) {
         return;
       }
-      const nextMessage = error instanceof Error ? error.message : '节点实例加载失败';
+      const nextMessage =
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceOutlinePanel.nextMessage.failedToLoadNodeInstances');
       setNodeRecords([]);
       setLoadError(nextMessage);
       message.error(nextMessage);
@@ -898,10 +1046,18 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
         await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.resetNodeTimer, {
           nodeInstId,
         });
-        message.success('已重触发计时，等待下轮调度重试');
+        message.success(
+          workflowText(
+            'instanceOutlinePanel.handleResetNodeTimer.timerRetriggeredWaitingForTheNextScheduledRetry',
+          ),
+        );
         loadNodeRecords();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '重触发失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceOutlinePanel.handleResetNodeTimer.retriggerFailed'),
+        );
       } finally {
         setOperatingKey('');
       }
@@ -979,7 +1135,7 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
 
   const outlineItems = useMemo(
     () => buildOutlineItems(document, nodeRecords, runtimeNodes),
-    [document, nodeRecords, runtimeNodes],
+    [document, nodeRecords, runtimeNodes, locale],
   );
 
   const handleRowActivate = useCallback(
@@ -1003,12 +1159,18 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   const handleRollback = useCallback(
     async (record: FlowInstanceNodeRecord) => {
       if (!pluginContext) {
-        message.error('当前宿主未提供节点操作能力');
+        message.error(
+          workflowText(
+            'instanceOutlinePanel.handleRollback.theCurrentHostDoesNotProvideNodeOperations',
+          ),
+        );
         return;
       }
       const payload = buildNodeOperationPayload(record, flowInstId);
       if (!payload) {
-        message.error('节点实例代码不能为空');
+        message.error(
+          workflowText('instanceOutlinePanel.handleRollback.nodeInstanceIdCannotBeEmpty'),
+        );
         return;
       }
       const key = `rollback:${payload.nodeInstId}`;
@@ -1018,10 +1180,14 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
           ...payload,
           managerUserCode: hostContext.userCode || getRecordUserCode(record),
         });
-        message.success('节点已退回');
+        message.success(workflowText('instanceOutlinePanel.handleRollback.nodeReturned'));
         await handleOperationSubmitted();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '节点退回失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceOutlinePanel.handleRollback.nodeReturnFailed'),
+        );
       } finally {
         setOperatingKey('');
       }
@@ -1032,12 +1198,16 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   const handleReset = useCallback(
     async (record: FlowInstanceNodeRecord) => {
       if (!pluginContext) {
-        message.error('当前宿主未提供节点操作能力');
+        message.error(
+          workflowText(
+            'instanceOutlinePanel.handleReset.theCurrentHostDoesNotProvideNodeOperations',
+          ),
+        );
         return;
       }
       const payload = buildNodeOperationPayload(record, flowInstId);
       if (!payload) {
-        message.error('节点实例代码不能为空');
+        message.error(workflowText('instanceOutlinePanel.handleReset.nodeInstanceIdCannotBeEmpty'));
         return;
       }
       const key = `reset:${payload.nodeInstId}`;
@@ -1048,10 +1218,14 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
           FLOW_HOST_COMMAND_IDS.resetInstanceNode,
           payload,
         );
-        message.success('节点已重新运行');
+        message.success(workflowText('instanceOutlinePanel.handleReset.nodeRerun'));
         await handleOperationSubmitted();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '节点重新运行失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceOutlinePanel.handleReset.nodeRerunFailed'),
+        );
       } finally {
         setOperatingKey('');
       }
@@ -1062,7 +1236,11 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
   if (!document && !nodeRecords.length) {
     return (
       <div className="flow-outline">
-        <div className="flow-outline__empty">打开流程实例后显示节点大纲</div>
+        <div className="flow-outline__empty">
+          {workflowText(
+            'instanceOutlinePanel.InstanceOutlinePanel.openAWorkflowInstanceToViewItsNode',
+          )}
+        </div>
       </div>
     );
   }
@@ -1071,9 +1249,13 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
     <>
       <div className="flow-outline">
         <div className="flow-outline__header">
-          <div className="flow-outline__section-title">实例大纲</div>
+          <div className="flow-outline__section-title">
+            {workflowText('instanceOutlinePanel.InstanceOutlinePanel.instanceOutline')}
+          </div>
           <TooltipButton
-            label="刷新节点实例"
+            label={workflowText(
+              'instanceOutlinePanel.InstanceOutlinePanel.label.refreshNodeInstances',
+            )}
             className="flow-outline__refresh"
             disabled={loading || lookupLoading}
             onClick={() => void loadNodeRecords()}
@@ -1122,12 +1304,22 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                         <span className="flow-outline__label">{item.label}</span>
                         <span className="flow-outline__type">
                           {item.typeLabel}
-                          {meta ? ` · ${meta}` : record ? '' : ' · 未产生实例'}
+                          {meta
+                            ? ` · ${meta}`
+                            : record
+                              ? ''
+                              : workflowText(
+                                  'instanceOutlinePanel.InstanceOutlinePanel.noInstanceCreated',
+                                )}
                         </span>
                       </span>
                       <InstanceStateTag value={displayState} />
                       {item.missingRuntime ? (
-                        <Tooltip title="运行节点未匹配到当前流程设计">
+                        <Tooltip
+                          title={workflowText(
+                            'instanceOutlinePanel.InstanceOutlinePanel.title.runningNodesDoNotMatchTheCurrentWorkflow',
+                          )}
+                        >
                           <CircleAlert className="flow-outline__warning" size={13} />
                         </Tooltip>
                       ) : null}
@@ -1138,7 +1330,9 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                           <>
                             {extractNodePageBinding(record) ? (
                               <TooltipButton
-                                label="办理页面"
+                                label={workflowText(
+                                  'instanceOutlinePanel.InstanceOutlinePanel.label.taskPage',
+                                )}
                                 className="flow-outline__action"
                                 onClick={() => void handleOpenTaskPage(record)}
                               >
@@ -1146,14 +1340,18 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                               </TooltipButton>
                             ) : null}
                             <Popconfirm
-                              title={`确认退回「${item.label}」？`}
+                              title={workflowText('instanceOutlinePanel.confirmReturnNode', {
+                                name: item.label,
+                              })}
                               placement="left"
                               okButtonProps={{ danger: true, size: 'small' }}
                               cancelButtonProps={{ size: 'small' }}
                               onConfirm={() => handleRollback(record)}
                             >
                               <TooltipButton
-                                label="退回"
+                                label={workflowText(
+                                  'instanceOutlinePanel.InstanceOutlinePanel.label.return',
+                                )}
                                 className="flow-outline__action"
                                 disabled={operatingKey === `rollback:${nodeInstId}`}
                               >
@@ -1161,21 +1359,27 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                               </TooltipButton>
                             </Popconfirm>
                             <TooltipButton
-                              label="修改"
+                              label={workflowText(
+                                'instanceOutlinePanel.InstanceOutlinePanel.label.modify',
+                              )}
                               className="flow-outline__action"
                               onClick={() => setMoveRecord(record)}
                             >
                               <Edit3 size={13} />
                             </TooltipButton>
                             <TooltipButton
-                              label="调试"
+                              label={workflowText(
+                                'instanceOutlinePanel.InstanceOutlinePanel.label.debug',
+                              )}
                               className="flow-outline__action flow-outline__action--danger"
                               onClick={() => setSubmitRecord(record)}
                             >
                               <Send size={13} />
                             </TooltipButton>
                             <TooltipButton
-                              label="修改状态"
+                              label={workflowText(
+                                'instanceOutlinePanel.InstanceOutlinePanel.label.changeState',
+                              )}
                               className="flow-outline__action"
                               onClick={() => setStateRecord(record)}
                             >
@@ -1185,7 +1389,9 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                         ) : (
                           <>
                             <TooltipButton
-                              label="修改状态"
+                              label={workflowText(
+                                'instanceOutlinePanel.InstanceOutlinePanel.label.changeState',
+                              )}
                               className="flow-outline__action"
                               onClick={() => setStateRecord(record)}
                             >
@@ -1193,14 +1399,18 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                             </TooltipButton>
                             {isExpiredTimerNode(record) ? (
                               <Popconfirm
-                                title={`确认重触发「${item.label}」的超时处理？计时状态将置回 T 并重新扫描`}
+                                title={workflowText('instanceOutlinePanel.confirmRetrigger', {
+                                  name: item.label,
+                                })}
                                 placement="left"
                                 okButtonProps={{ size: 'small' }}
                                 cancelButtonProps={{ size: 'small' }}
                                 onConfirm={() => void handleResetNodeTimer(record)}
                               >
                                 <TooltipButton
-                                  label="重触发计时"
+                                  label={workflowText(
+                                    'instanceOutlinePanel.InstanceOutlinePanel.label.retriggerTimer',
+                                  )}
                                   className="flow-outline__action"
                                   disabled={operatingKey === `resetTimer:${nodeInstId}`}
                                 >
@@ -1209,14 +1419,18 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
                               </Popconfirm>
                             ) : null}
                             <Popconfirm
-                              title={`确认重新运行「${item.label}」？`}
+                              title={workflowText('instanceOutlinePanel.confirmRerunNode', {
+                                name: item.label,
+                              })}
                               placement="left"
                               okButtonProps={{ size: 'small' }}
                               cancelButtonProps={{ size: 'small' }}
                               onConfirm={() => handleReset(record)}
                             >
                               <TooltipButton
-                                label="重新运行"
+                                label={workflowText(
+                                  'instanceOutlinePanel.InstanceOutlinePanel.label.rerun',
+                                )}
                                 className="flow-outline__action"
                                 disabled={operatingKey === `reset:${nodeInstId}`}
                               >
@@ -1232,7 +1446,9 @@ export function InstanceOutlinePanel({ context }: InstanceOutlinePanelProps) {
               })}
             </div>
           ) : (
-            <div className="flow-outline__empty">暂无节点实例</div>
+            <div className="flow-outline__empty">
+              {workflowText('instanceOutlinePanel.InstanceOutlinePanel.noNodeInstances')}
+            </div>
           )}
         </Spin>
       </div>

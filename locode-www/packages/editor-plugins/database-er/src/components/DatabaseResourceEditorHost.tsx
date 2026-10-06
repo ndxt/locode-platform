@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -95,6 +96,7 @@ export function resetDatabaseResourceEditorStateForTests() {
 }
 
 export function DatabaseResourceEditorHost() {
+  useErLocale();
   const [request, setRequest] = useState<PendingResourceEditorRequest | null>(pendingRequest);
   const [preparedEditor, setPreparedEditor] = useState<{
     request: PendingResourceEditorRequest;
@@ -160,7 +162,7 @@ export function DatabaseResourceEditorHost() {
 
     const resourceId = payload.resourceId?.trim();
     if (!resourceId) {
-      context.notifications?.warning?.('缺少数据库资源 ID，无法打开编辑器。');
+      context.notifications?.warning?.(erText('ui.databaseResourceIDIsMissingCannotOpenTheEditor'));
       finish(request, { saved: false });
       return undefined;
     }
@@ -175,7 +177,7 @@ export function DatabaseResourceEditorHost() {
           return;
         }
         if (!detail) {
-          context.notifications?.warning?.('数据库资源详情读取失败。');
+          context.notifications?.warning?.(erText('ui.failedToLoadDatabaseResourceDetails'));
           finish(request, { saved: false });
           return;
         }
@@ -185,7 +187,9 @@ export function DatabaseResourceEditorHost() {
           return;
         }
         context.notifications?.error?.(
-          error instanceof Error && error.message ? error.message : '数据库资源详情读取失败。',
+          error instanceof Error && error.message
+            ? error.message
+            : erText('ui.failedToLoadDatabaseResourceDetails'),
         );
         finish(request, { saved: false });
       }
@@ -229,11 +233,13 @@ export function DatabaseResourceEditorHost() {
             return;
           }
           if (!created) {
-            context.notifications?.error?.('数据库资源创建失败。');
+            context.notifications?.error?.(erText('ui.failedToCreateTheDatabaseResource'));
             return;
           }
 
-          context.notifications?.success?.(`已创建数据库资源「${created.serviceName}」。`);
+          context.notifications?.success?.(
+            erText('ui.databaseResourceCreated', { value1: created.serviceName }),
+          );
 
           // Open the freshly created database so the ER canvas has content.
           try {
@@ -252,7 +258,9 @@ export function DatabaseResourceEditorHost() {
                 context.notifications?.warning?.(warning);
               }
             } else {
-              context.notifications?.warning?.('未找到数据库资源对应的内部草稿。');
+              context.notifications?.warning?.(
+                erText('ui.noInternalDraftWasFoundForThisDatabaseResource'),
+              );
             }
           } catch (error) {
             if (requestRef.current !== current || pendingRequest !== current) {
@@ -260,8 +268,8 @@ export function DatabaseResourceEditorHost() {
             }
             context.notifications?.warning?.(
               error instanceof Error && error.message
-                ? `数据库资源打开失败：${error.message}`
-                : '数据库资源打开失败。',
+                ? erText('ui.failedToOpenDatabaseResource', { value1: error.message })
+                : erText('ui.failedToOpenTheDatabaseResource'),
             );
           }
 
@@ -280,7 +288,9 @@ export function DatabaseResourceEditorHost() {
             return;
           }
           context.notifications?.error?.(
-            error instanceof Error && error.message ? error.message : '数据库资源创建失败。',
+            error instanceof Error && error.message
+              ? error.message
+              : erText('ui.failedToCreateTheDatabaseResource'),
           );
         }
         return;
@@ -297,7 +307,7 @@ export function DatabaseResourceEditorHost() {
         }
 
         if (!updatedResource) {
-          context.notifications?.error?.('数据库资源更新失败。');
+          context.notifications?.error?.(erText('ui.failedToUpdateTheDatabaseResource'));
           return;
         }
 
@@ -330,7 +340,9 @@ export function DatabaseResourceEditorHost() {
           }
         }
 
-        context.notifications?.success?.(`已更新数据库资源「${updatedResource.serviceName}」。`);
+        context.notifications?.success?.(
+          erText('ui.databaseResourceUpdated', { value1: updatedResource.serviceName }),
+        );
         finish(current, { saved: true, resource: updatedResource });
       } catch (error) {
         if (
@@ -340,7 +352,9 @@ export function DatabaseResourceEditorHost() {
         ) {
           return;
         }
-        context.notifications?.error?.(error.message || '数据库资源更新失败。');
+        context.notifications?.error?.(
+          error.message || erText('ui.failedToUpdateTheDatabaseResource'),
+        );
       }
     },
     [request, editorState, finish],

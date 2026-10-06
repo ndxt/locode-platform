@@ -1,3 +1,4 @@
+import { applicationsText } from '../i18n';
 import {
   getAccessToken,
   resolveLocodeApiPrefix,
@@ -82,7 +83,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function extractErrorMessage(payload: unknown): string {
   if (!isRecord(payload)) {
-    return '文件接口调用失败';
+    return applicationsText('theFileAPIRequestFailed');
   }
   if (typeof payload.message === 'string' && payload.message.trim()) {
     return payload.message.trim();
@@ -91,7 +92,7 @@ function extractErrorMessage(payload: unknown): string {
   if (typeof data?.originMessage === 'string' && data.originMessage.trim()) {
     return data.originMessage.trim();
   }
-  return '文件接口调用失败';
+  return applicationsText('theFileAPIRequestFailed');
 }
 
 function normalizeResponseCode(code: unknown): number | undefined {
@@ -133,7 +134,9 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
   }
   if (!response.ok) {
     throw new Error(
-      isRecord(payload) ? extractErrorMessage(payload) : `请求失败：${response.status}`,
+      isRecord(payload)
+        ? extractErrorMessage(payload)
+        : applicationsText('requestFailedStatus', { value0: response.status }),
     );
   }
   return unwrapResponse<T>(payload);
@@ -185,7 +188,7 @@ function normalizeUploadedFile(payload: unknown, fallback: FileUploadMeta): Loco
   const record = isRecord(payload) ? payload : {};
   const fileId = typeof record.fileId === 'string' && record.fileId ? record.fileId : undefined;
   if (!fileId) {
-    throw new Error('上传接口未返回 fileId');
+    throw new Error(applicationsText('theUploadAPIDidNotReturnFileId'));
   }
   return {
     ...record,

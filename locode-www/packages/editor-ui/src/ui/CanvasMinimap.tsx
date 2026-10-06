@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 
 export interface MinimapBounds {
@@ -69,6 +70,7 @@ export function CanvasMinimap({
   height = 72,
   onViewportChange,
 }: CanvasMinimapProps) {
+  useCurrentLocale();
   const safeBoundsWidth = clampDimension(model.bounds.width, 1);
   const safeBoundsHeight = clampDimension(model.bounds.height, 1);
   const padding = Math.max(safeBoundsWidth, safeBoundsHeight) * 0.3;
@@ -171,10 +173,14 @@ export function CanvasMinimap({
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label="Canvas minimap"
+      aria-label={i18n.t('shellChrome.minimap.title', { ns: 'editorUi' })}
       data-testid="canvas-minimap"
     >
-      <title>{onViewportChange ? '点击定位，按住拖动画布' : '画布概览'}</title>
+      <title>
+        {onViewportChange
+          ? i18n.t('shellChrome.minimap.navigate', { ns: 'editorUi' })
+          : i18n.t('shellChrome.minimap.overview', { ns: 'editorUi' })}
+      </title>
       {projectedItems.map((item) => (
         <rect
           key={item.id}

@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText } from './i18n';
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Alert, Button, Checkbox } from 'antd';
 import { Plus, Settings2, TableProperties, Trash2 } from 'lucide-react';
@@ -34,6 +36,7 @@ export function PropertyDrawer({
   onAdd: () => void;
   registerCommit: (commit: () => void) => () => void;
 }) {
+  useCurrentLocale();
   const grid = useRef<DataGridHandle>(null);
   const pending = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => registerCommit(() => pending.current?.()), [registerCommit]);
@@ -60,26 +63,32 @@ export function PropertyDrawer({
   const columns: Column<PropertyRow>[] = [
     {
       key: 'id',
-      name: '字段 ID',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.fieldId');
+      },
       width: 140,
       frozen: true,
       renderCell: ({ row }) => label(row.id),
     },
     {
       key: 'displayName',
-      name: '名称',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.name');
+      },
       width: 150,
       editable: !readOnly,
       renderEditCell: renderTextEditor,
     },
     {
       key: 'type',
-      name: '类型',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.type');
+      },
       width: 110,
       editable: !readOnly,
       renderEditCell: ({ row, onRowChange, onClose }) => (
         <select
-          aria-label="字段类型"
+          aria-label={ontologyText('propertyDrawer.columns.renderEditCell.aria-label.fieldType')}
           autoFocus
           value={label(row.type)}
           onChange={(event) => onRowChange({ ...row, type: event.target.value }, true)}
@@ -93,11 +102,13 @@ export function PropertyDrawer({
     },
     {
       key: 'required',
-      name: '必填',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.required');
+      },
       width: 56,
       renderCell: ({ row }) => (
         <Checkbox
-          aria-label={`${label(row.id)} 必填`}
+          aria-label={ontologyText('fields.requiredAria', { id: label(row.id) })}
           disabled={readOnly}
           checked={row.required === true}
           onChange={(event) => patch(row, { required: event.target.checked })}
@@ -106,11 +117,13 @@ export function PropertyDrawer({
     },
     {
       key: 'key',
-      name: '主键',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.primaryKey');
+      },
       width: 56,
       renderCell: ({ row }) => (
         <Checkbox
-          aria-label={`${label(row.id)} 主键`}
+          aria-label={ontologyText('fields.primaryKeyAria', { id: label(row.id) })}
           disabled={readOnly}
           checked={keys.includes(row.id)}
           onChange={(event) =>
@@ -128,15 +141,27 @@ export function PropertyDrawer({
         />
       ),
     },
-    { key: 'unit', name: '单位', width: 80, editable: !readOnly, renderEditCell: renderTextEditor },
+    {
+      key: 'unit',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.unit');
+      },
+      width: 80,
+      editable: !readOnly,
+      renderEditCell: renderTextEditor,
+    },
     {
       key: 'scale',
-      name: '精度',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.precision');
+      },
       width: 70,
       editable: (row) => !readOnly && ['number', 'money', 'integer'].includes(label(row.type)),
       renderEditCell: ({ row, onRowChange }) => (
         <input
-          aria-label="字段精度"
+          aria-label={ontologyText(
+            'propertyDrawer.columns.renderEditCell.aria-label.fieldPrecision',
+          )}
           autoFocus
           type="number"
           min={0}
@@ -161,19 +186,23 @@ export function PropertyDrawer({
     },
     {
       key: 'description',
-      name: '说明',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.description');
+      },
       width: 220,
       editable: !readOnly,
       renderEditCell: renderTextEditor,
     },
     {
       key: 'config',
-      name: '配置',
+      get name() {
+        return ontologyText('propertyDrawer.columns.name.settings');
+      },
       width: 90,
       renderCell: ({ row }) => (
         <>
           <Button
-            aria-label={`配置字段 ${label(row.id)}`}
+            aria-label={ontologyText('fields.configureAria', { id: label(row.id) })}
             size="small"
             type="text"
             icon={<Settings2 size={14} />}
@@ -191,7 +220,7 @@ export function PropertyDrawer({
             type="text"
             danger
             disabled={readOnly}
-            aria-label={`删除字段 ${label(row.id)}`}
+            aria-label={ontologyText('fields.deleteAria', { id: label(row.id) })}
             icon={<Trash2 size={13} />}
             onClick={() =>
               onDialog({ kind: 'delete-property', object: objectIndex, property: row[rowIndex] })
@@ -202,25 +231,33 @@ export function PropertyDrawer({
     },
   ];
   return (
-    <section className="ontology-fields-panel ontology-ui" aria-label="字段编辑面板">
+    <section
+      className="ontology-fields-panel ontology-ui"
+      aria-label={ontologyText('propertyDrawer.PropertyDrawer.aria-label.fieldEditorPanel')}
+    >
       <div className="ontology-fields-heading">
         <TableProperties size={16} />
         <strong>{label(object.displayName) || label(object.id)}</strong>
         <span className="ontology-muted">
-          {label(object.id)} · {properties.length} 个字段
+          {label(object.id)} · {properties.length}{' '}
+          {ontologyText('propertyDrawer.PropertyDrawer.fields')}
         </span>
         <Button size="small" disabled={readOnly} icon={<Plus size={14} />} onClick={onAdd}>
-          新增字段
+          {ontologyText('propertyDrawer.PropertyDrawer.addField')}
         </Button>
       </div>
       {object.properties !== undefined &&
       (!Array.isArray(object.properties) || !object.properties.every(record)) ? (
-        <p role="alert">属性格式不正确，请在高级 JSON 中修正；原文已保留。</p>
+        <p role="alert">
+          {ontologyText(
+            'propertyDrawer.PropertyDrawer.invalidPropertyFormatCorrectItInAdvancedJson',
+          )}
+        </p>
       ) : (
         <DataGrid
           ref={grid}
           className="ontology-field-grid"
-          aria-label="对象字段"
+          aria-label={ontologyText('propertyDrawer.PropertyDrawer.aria-label.objectFields')}
           columns={columns.map((column) =>
             !column.renderEditCell
               ? column
@@ -273,14 +310,16 @@ export function PropertyDrawer({
           icon={<Plus size={13} />}
           onClick={onAdd}
         >
-          {properties.length ? '继续新增字段' : '添加第一个字段'}
+          {properties.length
+            ? ontologyText('propertyDrawer.PropertyDrawer.continueAddingFields')
+            : ontologyText('propertyDrawer.PropertyDrawer.addTheFirstField')}
         </Button>
       )}
       {properties.some((property) => propertyPrecisionError(property)) && (
         <Alert
           type="warning"
           showIcon
-          title="字段精度待修正"
+          title={ontologyText('propertyDrawer.PropertyDrawer.title.fieldPrecisionNeedsCorrection')}
           description={properties
             .filter((property) => propertyPrecisionError(property))
             .map((property) => `${label(property.id)}：${propertyPrecisionError(property)}`)
@@ -288,8 +327,14 @@ export function PropertyDrawer({
         />
       )}
       <div className="ontology-drawer-footer">
-        {readOnly ? '当前模型只读' : '单击单元格编辑，Enter 确认，Esc 取消；修改随文件一起保存。'}
-        <span>主键与必填分别维护</span>
+        {readOnly
+          ? ontologyText('propertyDrawer.PropertyDrawer.thisModelIsReadOnly')
+          : ontologyText('propertyDrawer.PropertyDrawer.clickACellToEditEnterConfirmsEsc')}
+        <span>
+          {ontologyText(
+            'propertyDrawer.PropertyDrawer.maintainPrimaryKeyAndRequiredSettingsSeparately',
+          )}
+        </span>
       </div>
     </section>
   );
@@ -304,6 +349,7 @@ function CellCommitBridge({
   pending: React.RefObject<(() => void) | undefined>;
   children: React.ReactNode;
 }) {
+  useCurrentLocale();
   useLayoutEffect(() => {
     pending.current = commit;
     return () => {

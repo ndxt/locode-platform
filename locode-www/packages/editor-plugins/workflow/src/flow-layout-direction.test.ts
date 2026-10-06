@@ -65,7 +65,8 @@ describe('mixed-size flow layout direction', () => {
     expect(instance.nodes.every((node) => node.data.layoutDirection === 'horizontal')).toBe(true);
     const saved = flowGraphToDocument({ ...document, ...graph });
     expect(saved.layout).toEqual(document.layout);
-    expect(saved.attrs).toEqual(document.attrs);
+    expect(saved.attrs).toEqual({ ...document.attrs, flowName: document.name });
+    expect(document.attrs.flowName).toBe('x');
   });
   it.each(['horizontal', 'vertical'] as const)(
     'lays out overlapping nodes forward in %s layout',

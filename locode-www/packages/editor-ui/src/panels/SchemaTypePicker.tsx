@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React from 'react';
 import {
   Ban,
@@ -46,10 +48,38 @@ const optionGroupMeta: Record<
     description: string;
   }
 > = {
-  basic: { title: '基础类型', description: '文本、数值、布尔、空值等基础值。' },
-  complex: { title: '复杂类型', description: '对象和数组结构。' },
-  reference: { title: '引用类型', description: '元数据、接口和页面内类型。' },
-  component: { title: '组件类型', description: '面向组件状态的常用结构。' },
+  basic: {
+    get title() {
+      return i18n.t('contextUi.groups.basic', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.groups.basicDescription', { ns: 'editorUi' });
+    },
+  },
+  complex: {
+    get title() {
+      return i18n.t('contextUi.groups.complex', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.groups.complexDescription', { ns: 'editorUi' });
+    },
+  },
+  reference: {
+    get title() {
+      return i18n.t('contextUi.groups.reference', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.groups.referenceDescription', { ns: 'editorUi' });
+    },
+  },
+  component: {
+    get title() {
+      return i18n.t('contextUi.groups.component', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.groups.componentDescription', { ns: 'editorUi' });
+    },
+  },
 } as const;
 
 type SchemaTypeCatalogGroup = 'basic' | 'complex' | 'component' | 'reference';
@@ -171,9 +201,12 @@ function getTypeIcon(value: ContextSchemaTypeValue, className = 'h-3.5 w-3.5') {
 }
 
 function TableDataStructurePreview() {
+  useCurrentLocale();
   return (
     <div className="mt-3 border-t border-border-ide/60 pt-3">
-      <div className="mb-2 text-[10px] font-medium text-text-secondary">数据结构</div>
+      <div className="mb-2 text-[10px] font-medium text-text-secondary">
+        {i18n.t('contextUi.types.structure', { ns: 'editorUi' })}
+      </div>
       <div className="space-y-1.5 font-mono text-[10px] leading-4">
         <div className="flex items-center gap-2">
           <ToggleLeft className="h-3 w-3 text-primary" />
@@ -219,7 +252,7 @@ function TableDataStructurePreview() {
         </div>
       </div>
       <div className="mt-2 rounded bg-bg-panel px-2 py-1 text-[10px] text-text-secondary">
-        默认值将自动填充 loading、objList、pageDesc 和 selectedKeys。
+        {i18n.t('contextUi.help.tableDefault', { ns: 'editorUi' })}
       </div>
     </div>
   );
@@ -229,7 +262,7 @@ export function SchemaTypePickerTrigger({
   value,
   schema,
   open = false,
-  placeholder = '选择类型',
+  placeholder = i18n.t('contextUi.select.type', { ns: 'editorUi' }),
   onClick,
   testId,
   className,
@@ -242,6 +275,7 @@ export function SchemaTypePickerTrigger({
   testId?: string | undefined;
   className?: string | undefined;
 }) {
+  useCurrentLocale();
   const summary = getSchemaTypeTriggerSummary(schema, value);
   const hasValue = Boolean(schema) || Boolean(value);
 
@@ -292,7 +326,7 @@ export function SchemaTypePickerPopover({
   onClose,
   onApply,
   testIdPrefix = 'schema-type-picker',
-  applyLabel = '应用',
+  applyLabel = i18n.t('contextUi.actions.apply', { ns: 'editorUi' }),
   className,
 }: {
   title: string;
@@ -311,6 +345,7 @@ export function SchemaTypePickerPopover({
   applyLabel?: string | undefined;
   className?: string | undefined;
 }) {
+  useCurrentLocale();
   const [recentSchemas, setRecentSchemas] = React.useState<ContextValueSchema[]>(() =>
     readRecentSchemas(),
   );
@@ -362,14 +397,16 @@ export function SchemaTypePickerPopover({
       <div className="flex items-start justify-between gap-3 border-b border-border-ide/70 px-3 py-3">
         <div className="min-w-0">
           <div className="truncate text-[12px] font-medium text-text-primary">{title}</div>
-          <div className="mt-0.5 text-[10px] text-text-secondary">选择类型后再应用到当前节点</div>
+          <div className="mt-0.5 text-[10px] text-text-secondary">
+            {i18n.t('contextUi.select.beforeApply', { ns: 'editorUi' })}
+          </div>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
         >
-          取消
+          {i18n.t('cancel', { ns: 'common' })}
         </button>
       </div>
 
@@ -472,7 +509,7 @@ export function SchemaTypePickerPopover({
             <div className="mb-3 flex flex-col gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/30 px-2 py-2">
               <div className="flex items-center gap-1.5 text-[10px] font-medium text-text-secondary">
                 <Clock3 size={11} />
-                最近使用
+                {i18n.t('contextUi.select.recent', { ns: 'editorUi' })}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {recentSchemas.map((recent, index) => (
@@ -512,14 +549,17 @@ export function SchemaTypePickerPopover({
               />
               {pendingReferenceSchema?.typeRef ? (
                 <div className="rounded bg-bg-panel/80 px-2 py-1 text-[10px] text-text-secondary">
-                  当前来源：{getContextTypeRefKindLabel(pendingReferenceSchema.typeRef)} ·{' '}
+                  {i18n.t('contextUi.select.currentSource', { ns: 'editorUi' })}
+                  {getContextTypeRefKindLabel(pendingReferenceSchema.typeRef)} ·{' '}
                   {pendingReferenceSchema.typeRef.label ?? pendingReferenceSchema.typeRef.id}
                 </div>
               ) : null}
             </div>
           ) : (
             <div className="rounded border border-border-ide/70 bg-bg-sidebar/25 p-3">
-              <div className="text-[10px] font-medium text-text-secondary">当前将设置为</div>
+              <div className="text-[10px] font-medium text-text-secondary">
+                {i18n.t('contextUi.select.currentType', { ns: 'editorUi' })}
+              </div>
               <div className="mt-2 flex items-center gap-2">
                 {getTypeIcon(typeValue, 'h-4 w-4')}
                 <span className="text-[12px] font-medium text-text-primary">
@@ -536,7 +576,9 @@ export function SchemaTypePickerPopover({
 
           {typeValue === 'array' ? (
             <div className="mt-3 rounded border border-border-ide/70 bg-bg-sidebar/30 p-2">
-              <div className="mb-2 text-[10px] font-medium text-text-secondary">配置数组项类型</div>
+              <div className="mb-2 text-[10px] font-medium text-text-secondary">
+                {i18n.t('contextUi.select.arrayItemType', { ns: 'editorUi' })}
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {ARRAY_ITEM_TYPE_OPTIONS.map((kind) => {
                   const selected = (pendingArrayItemSchema?.kind ?? 'any') === kind;
@@ -560,14 +602,15 @@ export function SchemaTypePickerPopover({
                 })}
               </div>
               <div className="mt-2 text-[10px] text-text-secondary">
-                当前数组项：{getArrayItemLabel(pendingArrayItemSchema)}
+                {i18n.t('contextUi.select.currentItem', { ns: 'editorUi' })}
+                {getArrayItemLabel(pendingArrayItemSchema)}
               </div>
             </div>
           ) : null}
 
           {typeValue === 'object' ? (
             <div className="mt-3 rounded border border-emerald-500/20 bg-emerald-500/5 px-2 py-2 text-[10px] leading-4 text-text-secondary">
-              对象类型会在结构树中继续编辑字段，字段数据仍写入现有 properties。
+              {i18n.t('contextUi.help.objectEditing', { ns: 'editorUi' })}
             </div>
           ) : null}
         </div>
@@ -579,7 +622,7 @@ export function SchemaTypePickerPopover({
           onClick={onClose}
           className="min-w-[88px] rounded border border-border-ide bg-bg-panel px-3 py-1.5 text-[11px] text-text-secondary hover:bg-bg-sidebar hover:text-text-primary"
         >
-          取消
+          {i18n.t('cancel', { ns: 'common' })}
         </button>
         <button
           type="button"

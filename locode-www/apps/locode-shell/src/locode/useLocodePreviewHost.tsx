@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { shellText, shellError } from './i18n';
 import { resolveAgentApiPath } from '@local/claude-code-agent-locode-bridge';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-activity';
@@ -571,9 +573,11 @@ export function useLocodePreviewHost({
   const [tenantOptions, setTenantOptions] = useState<LocodeTenantOption[]>([]);
   const [selectedTopUnit, setSelectedTopUnit] = useState<string | undefined>(undefined);
   const [resolvedTenantRole, setResolvedTenantRole] = useState<string | undefined>(undefined);
-  const [resolvedTenantRoleName, setResolvedTenantRoleName] = useState<string | undefined>(
-    undefined,
-  );
+  const [resolvedTenantRoleInfo, setResolvedTenantRoleInfo] =
+    useState<Awaited<ReturnType<typeof resolveLocodeTenantRole>>>(undefined);
+  useCurrentLocale();
+  const resolvedTenantRoleName =
+    resolvedTenantRoleInfo?.roleName ?? resolvedTenantRoleInfo?.roleCode;
   const [hydratedLocalApplications, setHydratedLocalApplications] = useState<
     LocodeApplicationListItem[]
   >([]);
@@ -799,7 +803,7 @@ export function useLocodePreviewHost({
     const userCode = auth.state.user?.userCode?.trim();
     if (!topUnit || !userCode || auth.state.status !== 'authenticated') {
       setResolvedTenantRole(undefined);
-      setResolvedTenantRoleName(undefined);
+      setResolvedTenantRoleInfo(undefined);
       return;
     }
     let cancelled = false;
@@ -809,14 +813,14 @@ export function useLocodePreviewHost({
           return;
         }
         setResolvedTenantRole(roleInfo?.roleCode);
-        setResolvedTenantRoleName(roleInfo?.roleName ?? roleInfo?.roleCode);
+        setResolvedTenantRoleInfo(roleInfo);
       })
       .catch(() => {
         if (cancelled) {
           return;
         }
         setResolvedTenantRole(undefined);
-        setResolvedTenantRoleName(undefined);
+        setResolvedTenantRoleInfo(undefined);
       });
     return () => {
       cancelled = true;
@@ -877,7 +881,9 @@ export function useLocodePreviewHost({
         }) ?? tenants[0]?.topUnit;
 
       if (appSetResult.status === 'rejected' || tenantsResult.status === 'rejected') {
-        notifyWarning('租户偏好或租户列表加载失败，已使用当前登录租户继续');
+        notifyWarning(
+          shellText('messages.failedToLoadTenantPreferencesOrTheTenantListContinuingWithThe'),
+        );
       }
 
       setTenantOptions(tenants);
@@ -921,7 +927,7 @@ export function useLocodePreviewHost({
           });
         })
         .catch(() => {
-          notifyWarning('租户列表加载失败。');
+          notifyWarning(shellText('messages.failedToLoadTheTenantList'));
         });
     };
     window.addEventListener('locode:tenant-list-changed', refreshTenantOptions);
@@ -950,8 +956,10 @@ export function useLocodePreviewHost({
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
-            ? `租户偏好保存失败：${error.message}`
-            : '租户偏好保存失败',
+            ? shellText('messages.failedToSaveTenantPreferencesParameter', {
+                value1: error.message,
+              })
+            : shellText('messages.failedToSaveTenantPreferences'),
         );
       }
     },
@@ -982,7 +990,7 @@ export function useLocodePreviewHost({
         if (result.status === 'missing' || !result.project) {
           setBootstrappedApplication(undefined);
           setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
-          notifyWarning('项目不存在或无权限访问');
+          notifyWarning(shellText('messages.theProjectDoesNotExistOrAccessIsDenied'));
           return;
         }
         setBootstrappedApplication(result.application);
@@ -999,8 +1007,8 @@ export function useLocodePreviewHost({
         setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
         notifyWarning(
           error instanceof Error && error.message
-            ? `项目初始化失败：${error.message}`
-            : '项目初始化失败',
+            ? shellText('messages.projectInitializationFailedParameter', { value1: error.message })
+            : shellText('messages.projectInitializationFailed'),
         );
       });
     return () => {
@@ -1305,8 +1313,8 @@ export function useLocodePreviewHost({
           setBackendApplications([]);
           notifyWarning(
             error instanceof Error && error.message
-              ? `后台项目列表加载失败：${error.message}`
-              : '后台项目列表加载失败',
+              ? shellText('messages.failedToLoadTheProjectListParameter', { value1: error.message })
+              : shellText('messages.failedToLoadTheProjectList'),
           );
         }
       })
@@ -1501,7 +1509,7 @@ export function useLocodePreviewHost({
                       notifyWarning(
                         error instanceof Error && error.message
                           ? error.message
-                          : '密码已过期，请重新设置密码',
+                          : shellText('messages.thePasswordExpiredSetANewPassword'),
                       );
                       setPrefilledLoginName(payload.username);
                       setExpiredLoginPayload({
@@ -1517,7 +1525,9 @@ export function useLocodePreviewHost({
                     throw error;
                   }
                   if (!success) {
-                    throw new Error('登录失败，请检查账号信息后重试');
+                    throw shellError(() =>
+                      shellText('messages.loginFailedCheckTheAccountDetailsAndTryAgain'),
+                    );
                   }
                   await redirectToAdminAfterLogin();
                 } finally {

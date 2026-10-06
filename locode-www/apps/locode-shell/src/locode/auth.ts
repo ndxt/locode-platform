@@ -1,3 +1,4 @@
+import { shellText } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocodeShellContext } from './context';
 import {
@@ -244,15 +245,24 @@ function readDevAuthBypass(context: LocodeShellContext | null): LocodeAuthState 
 
 function normalizeUser(payload: unknown): LocodeSessionUser {
   const raw = isRecord(payload) ? payload : {};
-  const displayName =
-    firstString(raw, ['userName', 'displayName', 'name', 'username', 'loginName', 'userCode']) ??
-    '未命名用户';
+  const displayName = firstString(raw, [
+    'userName',
+    'displayName',
+    'name',
+    'username',
+    'loginName',
+    'userCode',
+  ]);
   const loginName =
-    firstString(raw, ['loginName', 'username', 'userCode', 'email', 'phoneNumber']) ?? displayName;
+    firstString(raw, ['loginName', 'username', 'userCode', 'email', 'phoneNumber']) ??
+    displayName ??
+    '未命名用户';
   const userCode = firstString(raw, ['userCode', 'loginName', 'username']);
   const avatarUrl = firstString(raw, ['avatarImage', 'avatarUrl', 'headImage', 'iconUri', 'photo']);
   return {
-    displayName,
+    get displayName() {
+      return displayName ?? shellText('messages.unnamedUser');
+    },
     loginName,
     ...(userCode ? { userCode } : {}),
     ...(avatarUrl ? { avatarUrl } : {}),
@@ -503,7 +513,7 @@ export async function invokeLoginHostAction(
       });
       return { ok: true };
     default:
-      return { ok: false, reason: '无效的 login host action' };
+      return { ok: false, reason: shellText('messages.invalidLoginHostAction') };
   }
 }
 

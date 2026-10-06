@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import { buildPolylinePath, getPolylineLabelPosition } from '../flow-edge-path';
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
 import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
@@ -16,6 +17,7 @@ export function InstanceEdge({
   label,
   data,
 }: InstanceEdgeProps) {
+  const locale = useCurrentLocale();
   const [smoothPath, smoothLabelX, smoothLabelY] = getSmoothStepPath({
     sourceX,
     sourceY,

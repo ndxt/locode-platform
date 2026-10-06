@@ -1,3 +1,4 @@
+import { ontologyText } from './i18n';
 import { label, record, rows, type ModelEntry } from './model-graph';
 
 export function semanticGraph(
@@ -26,7 +27,7 @@ export function semanticGraph(
       object.id === target && label(target) ? [i] : [],
     );
     if (matches.length !== 1) {
-      issues.push(`${label(item.id)} 的对象引用不存在或不唯一`);
+      issues.push(ontologyText('semanticGraph.objectReferenceInvalid', { id: label(item.id) }));
       return [];
     }
     return [
@@ -34,7 +35,10 @@ export function semanticGraph(
         id: `${layer}:${index}:object`,
         source: `objects:${matches[0]}`,
         target: `${layer}:${index}`,
-        label: layer === 'actions' ? '业务动作' : '权限策略',
+        label:
+          layer === 'actions'
+            ? ontologyText('semanticgraph.edges.label.businessActions')
+            : ontologyText('semanticgraph.edges.label.permissionPolicies'),
       },
     ];
   });
@@ -46,7 +50,7 @@ export function semanticGraph(
         item.id === policy && item.object === action.target ? [i] : [],
       );
       if (matches.length !== 1) {
-        issues.push(`动作 ${label(action.id)} 的权限策略不存在、不唯一或对象不匹配`);
+        issues.push(ontologyText('semanticGraph.policyReferenceInvalid', { id: label(action.id) }));
         return;
       }
       nodes.push({
@@ -62,7 +66,9 @@ export function semanticGraph(
         id: `actions:${index}:policy`,
         source: `policies:${matches[0]}`,
         target: `actions:${index}`,
-        label: '约束动作',
+        get label() {
+          return ontologyText('semanticgraph.semanticGraph.label.constrainsAction');
+        },
       });
     });
   }

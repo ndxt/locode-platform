@@ -1,3 +1,5 @@
+import { workflowLayoutIssueText } from './layout-presentation';
+import { workflowText } from './i18n';
 import type { WorkflowLayoutOptions } from '@shenbi/workflow-layout';
 import type { layoutFlowCanvasDocument } from './flow-layout-worker';
 import type { FlowDocumentSchema } from './types';
@@ -16,7 +18,12 @@ export function requestFlowLayout(
 ): Promise<Result> {
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
-      reject(new DOMException('布局已取消', 'AbortError'));
+      reject(
+        new DOMException(
+          workflowText('flowlayoutclient.requestFlowLayout.layoutCancelled'),
+          'AbortError',
+        ),
+      );
       return;
     }
     const worker = new Worker(new URL('./flow-layout-worker.ts', import.meta.url), {
@@ -31,28 +38,51 @@ export function requestFlowLayout(
       cleanup();
       reject(error);
     };
-    const abort = () => fail(new DOMException('布局已取消', 'AbortError'));
+    const abort = () =>
+      fail(new DOMException(workflowText('flowlayoutclient.abort.layoutCancelled'), 'AbortError'));
     const timer = setTimeout(
-      () => fail(new Error('布局计算超时，已保留原图；请缩小范围后重试。')),
+      () =>
+        fail(
+          new Error(
+            workflowText('flowlayoutclient.timer.layoutCalculationTimedOutTheOriginalGraphIs'),
+          ),
+        ),
       options.timeoutMs ?? 12000,
     );
     options.signal?.addEventListener('abort', abort, { once: true });
     worker.onmessage = (event: MessageEvent<{ result?: Result; error?: string }>) => {
       if (event.data.error || !event.data.result)
-        fail(new Error(event.data.error ?? '布局没有返回结果'));
+        fail(
+          new Error(
+            event.data.error ??
+              workflowText('flowlayoutclient.requestFlowLayout.layoutReturnedNoResult'),
+          ),
+        );
       else {
         const blocking = !options.routeOnly
           ? event.data.result.quality.issues?.find((issue) => issue.severity === 'error')
           : undefined;
         if (blocking && event.data.result.status !== 'blocked') {
-          fail(new Error(`布局未应用：${blocking.message}。已保留原图。`));
+          fail(
+            new Error(
+              workflowText('flow-layout-client.layoutBlocked', {
+                detail: workflowLayoutIssueText(blocking),
+              }),
+            ),
+          );
           return;
         }
         cleanup();
         resolve(event.data.result);
       }
     };
-    worker.onerror = (event) => fail(new Error(event.message || '布局计算失败'));
+    worker.onerror = (event) =>
+      fail(
+        new Error(
+          event.message ||
+            workflowText('flowlayoutclient.requestFlowLayout.layoutCalculationFailed'),
+        ),
+      );
     worker.postMessage({ document, routeOnly: options.routeOnly, options: options.layoutOptions });
   });
 }

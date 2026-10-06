@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.system.user` (用户管理).
  *
@@ -141,11 +142,17 @@ function buildPendingUsersQuery(input: AdminListCommandParams): Record<string, u
   };
 }
 
-function buildUserUnitsQuery(input: { topUnit: string; userCode: string }): Record<string, unknown> {
+function buildUserUnitsQuery(input: {
+  topUnit: string;
+  userCode: string;
+}): Record<string, unknown> {
   return { topUnit: input.topUnit, userCode: input.userCode };
 }
 
-function buildUserRolesQuery(input: { topUnit: string; userCode: string }): Record<string, unknown> {
+function buildUserRolesQuery(input: {
+  topUnit: string;
+  userCode: string;
+}): Record<string, unknown> {
   return { topUnit: input.topUnit, userCode: input.userCode };
 }
 
@@ -182,7 +189,13 @@ export function createLocodeUserAdminHostAdapter({
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const userCode = pickString(record, 'userCode');
-            if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+            if (!userCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('userCodeMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_USER_COMMAND_IDS.listUserUnits,
               buildUserUnitsQuery({ topUnit, userCode }),
@@ -195,7 +208,13 @@ export function createLocodeUserAdminHostAdapter({
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const userCode = pickString(record, 'userCode');
-            if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+            if (!userCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('userCodeMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_USER_COMMAND_IDS.listUserRoles,
               buildUserRolesQuery({ topUnit, userCode }),
@@ -246,7 +265,13 @@ export function createLocodeUserAdminHostAdapter({
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const userCode = pickString(body, 'userCode');
-          if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+          if (!userCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'userCode' });
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.detail, {
             topUnit,
             userCode,
@@ -277,7 +302,13 @@ export function createLocodeUserAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'update': {
@@ -293,53 +324,118 @@ export function createLocodeUserAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
           if (scope === 'pendingUsers') {
             const userCode = pickString(record, 'userCode');
-            if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+            if (!userCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userCode' });
+                },
+              };
             const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.cancelInvite, {
               topUnit,
               ...record,
             });
-            return { ok: true, reason: '撤销成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminHostText('revoked');
+              },
+              data: payload,
+            };
           }
           if (scope === 'userUnits') {
             const userUnitId = pickString(record, 'userUnitId');
-            if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
+            if (!userUnitId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userUnitId' });
+                },
+              };
             const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.deleteUserUnit, {
               userUnitId,
             });
-            return { ok: true, reason: '删除成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+              data: payload,
+            };
           }
           if (scope === 'userRoles') {
             const userCode = pickString(record, 'userCode');
             const roleCode = pickString(record, 'roleCode');
-            if (!userCode || !roleCode) return { ok: false, reason: '缺少主键 userCode / roleCode' };
+            if (!userCode || !roleCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userCode / roleCode' });
+                },
+              };
             const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.deleteUserRole, {
               userCode,
               roleCode,
             });
-            return { ok: true, reason: '删除成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+              data: payload,
+            };
           }
           const userCode = pickString(record, pageModule.layout.primaryKey);
-          if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+          if (!userCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'userCode' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.delete, { topUnit, userCode });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         case 'changeUserPassword': {
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const userCode = pickString(record, 'userCode');
-          if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+          if (!userCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('userCodeMissing');
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.changeUserPassword, {
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '密码已重置', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('passwordReset');
+            },
+            data: payload,
+          };
         }
 
         case 'acceptUserApply': {
@@ -349,7 +445,13 @@ export function createLocodeUserAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '已同意', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('accepted');
+            },
+            data: payload,
+          };
         }
 
         case 'rejectUserApply': {
@@ -359,11 +461,22 @@ export function createLocodeUserAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '已拒绝', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('rejected2');
+            },
+            data: payload,
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

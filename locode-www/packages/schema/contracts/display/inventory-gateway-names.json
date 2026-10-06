@@ -1,0 +1,596 @@
+[
+  {
+    "id": "gateway/Gateway.Start",
+    "kind": "start",
+    "text": "开始",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.End",
+    "kind": "end",
+    "text": "返回结果",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SqlQuery",
+    "kind": "sql-query",
+    "text": "SQL 查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Branch",
+    "kind": "branch",
+    "text": "条件分支",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.LoopStart",
+    "kind": "loop-start",
+    "text": "开始循环",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.LoopEnd",
+    "kind": "loop-end",
+    "text": "结束循环",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.LoopBreak",
+    "kind": "loop-break",
+    "text": "跳出循环",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.LoopContinue",
+    "kind": "loop-continue",
+    "text": "继续循环",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Query",
+    "kind": "query",
+    "text": "元数据查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Update",
+    "kind": "update",
+    "text": "元数据更新",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SqlRun",
+    "kind": "sql-run",
+    "text": "SQL 执行",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SqlAnalyze",
+    "kind": "sql-analyze",
+    "text": "SQL 分析",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SchemaInspect",
+    "kind": "schema-inspect",
+    "text": "结构探查",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.RecordMatch",
+    "kind": "record-match",
+    "text": "记录匹配",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.JobContext",
+    "kind": "job-context",
+    "text": "作业上下文",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.JobSubmit",
+    "kind": "job-submit",
+    "text": "提交作业",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.JobDependency",
+    "kind": "job-dependency",
+    "text": "作业依赖",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.JobRunQuery",
+    "kind": "job-run-query",
+    "text": "查询作业运行",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.JobRunControl",
+    "kind": "job-run-control",
+    "text": "控制作业运行",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SqlWrite",
+    "kind": "sql-write",
+    "text": "SQL 写入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Commit",
+    "kind": "commit",
+    "text": "事务提交",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Http",
+    "kind": "http",
+    "text": "HTTP 请求",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.HtmlParse",
+    "kind": "htmlParse",
+    "text": "html文件解析",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.CallModule",
+    "kind": "call-module",
+    "text": "调用模块",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.DefineData",
+    "kind": "define-data",
+    "text": "定义数据",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Map",
+    "kind": "map",
+    "text": "字段映射",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Filter",
+    "kind": "filter",
+    "text": "数据筛选",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Append",
+    "kind": "append",
+    "text": "添加字段",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Desensitize",
+    "kind": "desensitize",
+    "text": "数据脱敏",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Assignment",
+    "kind": "assignment",
+    "text": "数据赋值",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Check",
+    "kind": "check",
+    "text": "数据校验",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Stat",
+    "kind": "stat",
+    "text": "分组统计",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.InterLine",
+    "kind": "inter-line",
+    "text": "跨行计算",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.CrossTable",
+    "kind": "cross-table",
+    "text": "交叉制表",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Sort",
+    "kind": "sort",
+    "text": "数据排序",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SortAsTree",
+    "kind": "sort-as-tree",
+    "text": "树形排序",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ToTree",
+    "kind": "to-tree",
+    "text": "生成树形",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Join",
+    "kind": "join",
+    "text": "数据关联",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Union",
+    "kind": "union",
+    "text": "数据合并",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Intersect",
+    "kind": "intersect",
+    "text": "数据交集",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Minus",
+    "kind": "minus",
+    "text": "数据差集",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Compare",
+    "kind": "compare",
+    "text": "数据比较",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Script",
+    "kind": "script",
+    "text": "JS 脚本",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Encrypt",
+    "kind": "encrypt",
+    "text": "数据加密",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Decipher",
+    "kind": "decipher",
+    "text": "数据解密",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Signature",
+    "kind": "signature",
+    "text": "数字签名",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.EsQuery",
+    "kind": "es-query",
+    "text": "ES 查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.EsWrite",
+    "kind": "es-write",
+    "text": "ES 写入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.RedisRead",
+    "kind": "redis-read",
+    "text": "Redis 读取",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.RedisWrite",
+    "kind": "redis-write",
+    "text": "Redis 写入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ExcelIn",
+    "kind": "excel-in",
+    "text": "Excel 输入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ExcelOut",
+    "kind": "excel-out",
+    "text": "Excel 输出",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Zip",
+    "kind": "zip",
+    "text": "压缩/解压",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Report",
+    "kind": "report",
+    "text": "报表",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.MarkShade",
+    "kind": "mark-shade",
+    "text": "标记 shading",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.QrCode",
+    "kind": "qr-code",
+    "text": "二维码",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FileLoad",
+    "kind": "file-load",
+    "text": "文件加载",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FileSave",
+    "kind": "file-save",
+    "text": "文件保存",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FileDelete",
+    "kind": "file-delete",
+    "text": "文件删除",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FileAuth",
+    "kind": "file-auth",
+    "text": "文件鉴权",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ChartImage",
+    "kind": "chart-image",
+    "text": "图表图片",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ToPdf",
+    "kind": "to-pdf",
+    "text": "转 PDF",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FtpUpload",
+    "kind": "ftp-upload",
+    "text": "FTP 上传",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FtpDownload",
+    "kind": "ftp-download",
+    "text": "FTP 下载",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FileCheck",
+    "kind": "file-check",
+    "text": "文件检查",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FileMerge",
+    "kind": "file-merge",
+    "text": "文件合并",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.CsvRead",
+    "kind": "csv-read",
+    "text": "CSV 读取",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.CsvWrite",
+    "kind": "csv-write",
+    "text": "CSV 写入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ObjRead",
+    "kind": "obj-read",
+    "text": "对象读取",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.ObjWrite",
+    "kind": "obj-write",
+    "text": "对象写入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SqliteOut",
+    "kind": "sqlite-out",
+    "text": "SQLite 输出",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SqliteIn",
+    "kind": "sqlite-in",
+    "text": "SQLite 输入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.CreateFlow",
+    "kind": "create-flow",
+    "text": "创建流程",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SubmitFlow",
+    "kind": "submit-flow",
+    "text": "提交流程",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.TaskList",
+    "kind": "task-list",
+    "text": "任务列表",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.TaskManager",
+    "kind": "task-manager",
+    "text": "任务管理",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowRuntime",
+    "kind": "flow-runtime",
+    "text": "流程运行时",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowStatus",
+    "kind": "flow-status",
+    "text": "流程状态",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowDispatch",
+    "kind": "flow-dispatch",
+    "text": "流程分发",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowScript",
+    "kind": "flow-script",
+    "text": "流程脚本",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowQuery",
+    "kind": "flow-query",
+    "text": "流程查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowStats",
+    "kind": "flow-stats",
+    "text": "流程统计",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.FlowView",
+    "kind": "view-flow",
+    "text": "流程查看",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UnitFilter",
+    "kind": "unit-filter",
+    "text": "单位筛选",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UserFilter",
+    "kind": "user-filter",
+    "text": "用户筛选",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UserManager",
+    "kind": "user-manager",
+    "text": "用户管理",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UnitManager",
+    "kind": "unit-manager",
+    "text": "单位管理",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UserRoleM",
+    "kind": "user-role-m",
+    "text": "用户角色管理",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UserUnitM",
+    "kind": "user-unit-m",
+    "text": "用户单位管理",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UserRoleQ",
+    "kind": "user-role-q",
+    "text": "用户角色查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.BasicDataMigration",
+    "kind": "basic-data-migration",
+    "text": "基础数据迁移",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.UserUnitQ",
+    "kind": "user-unit-q",
+    "text": "用户单位查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Dictionary",
+    "kind": "dictionary",
+    "text": "字典",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.Notice",
+    "kind": "notice",
+    "text": "通知",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.LogWrite",
+    "kind": "log-write",
+    "text": "日志写入",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.LogQuery",
+    "kind": "log-query",
+    "text": "日志查询",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SerialNumber",
+    "kind": "serial-number",
+    "text": "流水号",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.SessionData",
+    "kind": "session-data",
+    "text": "会话数据",
+    "path": "displayNameKey"
+  },
+  {
+    "id": "gateway/Gateway.WorkCalendar",
+    "kind": "work-calendar",
+    "text": "工作日历",
+    "path": "displayNameKey"
+  }
+]

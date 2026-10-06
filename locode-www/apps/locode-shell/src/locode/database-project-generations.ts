@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type { LocodeApiClient, LocodeRequestOptions } from './client';
 
 type GenerationMap = Readonly<Record<string, string>>;
@@ -30,9 +31,14 @@ function counter(value: unknown): value is string {
   );
 }
 function failure(): never {
-  throw Object.assign(new Error('共享数据库缺少原项目编辑基线，请重新打开资源后操作'), {
-    code: 'PROJECT_GENERATION_REQUIRED',
-  });
+  throw Object.assign(
+    shellError(() =>
+      shellText('messages.theSharedDatabaseHasNoOriginalProjectBaselineReopenTheResource'),
+    ),
+    {
+      code: 'PROJECT_GENERATION_REQUIRED',
+    },
+  );
 }
 
 export function freezeDatabaseProjectEpoch(client: LocodeApiClient): void {
@@ -63,15 +69,25 @@ export async function captureDatabaseProjectGenerations(
       Object.entries(generations).some(([id, generation]) => !id || !counter(generation))
     )
       failure();
-    if (states.get(client) !== current) throw new Error('资源工作区已替换，请重新打开资源');
+    if (states.get(client) !== current)
+      throw shellError(() =>
+        shellText('messages.theResourceWorkspaceWasReplacedReopenTheResource'),
+      );
     if (
       current.activeProject &&
       Object.hasOwn(generations, current.activeProject.applicationId) &&
       generations[current.activeProject.applicationId] !== current.activeProject.generation
     )
-      throw Object.assign(new Error('共享资源与当前编辑器的原项目代数不一致，请重新载入工作区'), {
-        code: 'PROJECT_GENERATION_CHANGED',
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText(
+            'messages.theSharedResourceGenerationDiffersFromTheEditorBaselineReloadTheWorkspace',
+          ),
+        ),
+        {
+          code: 'PROJECT_GENERATION_CHANGED',
+        },
+      );
     current.services.set(serviceId, Object.freeze({ ...generations } as Record<string, string>));
   })().finally(() => current.pending.delete(serviceId));
   current.pending.set(serviceId, load);
@@ -190,9 +206,14 @@ export function databaseProjectWriteHeaders(
     if (!baseline) failure();
     for (const [id, generation] of Object.entries(baseline)) {
       if (generations[id] !== undefined && generations[id] !== generation)
-        throw Object.assign(new Error('共享资源编辑基线不一致，请重新打开工作区'), {
-          code: 'PROJECT_GENERATION_CHANGED',
-        });
+        throw Object.assign(
+          shellError(() =>
+            shellText('messages.theSharedResourceBaselineHasChangedReopenTheWorkspace'),
+          ),
+          {
+            code: 'PROJECT_GENERATION_CHANGED',
+          },
+        );
       generations[id] = generation;
     }
   }

@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import React from 'react';
 import { Bot } from 'lucide-react';
 import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
@@ -46,19 +47,25 @@ export function createLocodeAgentPlugin(
 ): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'local.claude-code-agent.locode',
-    name: 'Locode AI Agents',
+    get name() {
+      return i18n.t('bridge.pluginName', { ns: 'agentChat' });
+    },
     contributes: {
       auxiliaryPanels: [
         {
           id: 'locode-ai-agents',
-          label: 'AI Agents',
+          get label() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
           order: 10,
           defaultOpen: true,
           defaultWidth: 420,
           floatable: true,
           titleBarButton: {
             icon: Bot,
-            title: 'AI Agents',
+            get title() {
+              return i18n.t('bridge.title', { ns: 'agentChat' });
+            },
           },
           render: (pluginContext) => (
             <LocodeAgentPanel options={options} pluginContext={pluginContext} />
@@ -68,16 +75,28 @@ export function createLocodeAgentPlugin(
       commands: [
         {
           id: 'locode.aiAgents.focus',
-          title: 'Focus AI Agents',
-          category: 'AI Agents',
-          description: 'Open the AI Agents assistant panel.',
+          get title() {
+            return i18n.t('bridge.commands.focus', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.focusDescription', { ns: 'agentChat' });
+          },
           execute: () => undefined,
         },
         {
           id: 'locode.aiAgents.compose',
-          title: 'Compose In AI Agents',
-          category: 'AI Agents',
-          description: 'Prefill the AI Agents composer without sending the message.',
+          get title() {
+            return i18n.t('bridge.commands.compose', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.composeDescription', { ns: 'agentChat' });
+          },
           execute: (_context, payload) => {
             const record =
               payload && typeof payload === 'object' && !Array.isArray(payload)
@@ -105,44 +124,80 @@ export function createLocodeAgentPlugin(
         },
         {
           id: 'locode.aiAgents.debug.open',
-          title: '打开 Agent 调试',
-          category: 'AI Agents',
-          description: '打开当前项目的 Agent Trace 调试视图。',
+          get title() {
+            return i18n.t('bridge.commands.debugOpen', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.debugOpenDescription', { ns: 'agentChat' });
+          },
           execute: () => dispatchLocodeAgentDebugCommand('open'),
         },
         {
           id: 'locode.aiAgents.debug.toggleCapture',
-          title: '切换 Trace 捕获',
-          category: 'AI Agents',
-          description: '在关闭与元数据捕获之间切换。',
+          get title() {
+            return i18n.t('bridge.commands.capture', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.captureDescription', { ns: 'agentChat' });
+          },
           execute: () => dispatchLocodeAgentDebugCommand('toggle-capture'),
         },
         {
           id: 'locode.aiAgents.debug.toggleDetailed',
-          title: '切换 Trace 详细模式',
-          category: 'AI Agents',
-          description: '详细模式会保留成功请求的脱敏输入输出。',
+          get title() {
+            return i18n.t('bridge.commands.detailed', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.detailedDescription', { ns: 'agentChat' });
+          },
           execute: () => dispatchLocodeAgentDebugCommand('toggle-detailed'),
         },
         {
           id: 'locode.aiAgents.debug.export',
-          title: '导出 Agent Trace',
-          category: 'AI Agents',
-          description: '导出当前 Trace 的本地调试包。',
+          get title() {
+            return i18n.t('bridge.commands.export', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.exportDescription', { ns: 'agentChat' });
+          },
           execute: () => dispatchLocodeAgentDebugCommand('export'),
         },
         {
           id: 'locode.aiAgents.debug.clear',
-          title: '清理本地 Agent Trace',
-          category: 'AI Agents',
-          description: '清理当前项目保存的 Agent Trace。',
+          get title() {
+            return i18n.t('bridge.commands.clear', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.clearDescription', { ns: 'agentChat' });
+          },
           execute: () => dispatchLocodeAgentDebugCommand('clear'),
         },
         {
           id: 'locode.aiAgents.debug.toggleConsole',
-          title: '切换 Agent Trace Console 镜像',
-          category: 'AI Agents',
-          description: '将结构化 Trace 同步输出到浏览器 Console。',
+          get title() {
+            return i18n.t('bridge.commands.console', { ns: 'agentChat' });
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return i18n.t('bridge.commands.consoleDescription', { ns: 'agentChat' });
+          },
           execute: () => dispatchLocodeAgentDebugCommand('toggle-console'),
         },
       ],

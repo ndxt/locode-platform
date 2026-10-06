@@ -1,4 +1,5 @@
 export { adminPlugin, createAdminPlugin } from './plugin';
+export { adminText } from './i18n';
 export * from './admin-host';
 export * from './admin-host-adapter';
 export * from './admin-page-modules';

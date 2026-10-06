@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import { GripVertical } from 'lucide-react';
 import type { CSSProperties, DragEvent, ReactNode } from 'react';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -162,7 +163,7 @@ export function AdminTableTreeBlock<T>({
   columns,
   dataSource,
   disabled = false,
-  emptyText = '暂无数据',
+  emptyText = adminText('none'),
   getKey,
   getParentKey,
   getSortValue,
@@ -174,6 +175,7 @@ export function AdminTableTreeBlock<T>({
   setParentKey,
   setSortValue,
 }: AdminTableTreeBlockProps<T>) {
+  const locale = useAdminLocale();
   const [draggingKey, setDraggingKey] = useState('');
   const [dragTarget, setDragTarget] = useState<{
     key: string;
@@ -181,17 +183,17 @@ export function AdminTableTreeBlock<T>({
   } | null>(null);
   const draggingKeyRef = useRef('');
 
-  const gridTemplateColumns = useMemo(() => getGridTemplate(columns), [columns]);
+  const gridTemplateColumns = useMemo(() => getGridTemplate(columns), [locale, columns]);
   const bodyStyle = useMemo<CSSProperties>(
     () => ({
       maxHeight: scroll?.y,
     }),
-    [scroll?.y],
+    [locale, scroll?.y],
   );
 
   const tableRows = useMemo(
     () => buildTableTreeRows(dataSource, isTree, getKey, getParentKey, getSortValue),
-    [dataSource, getKey, getParentKey, getSortValue, isTree],
+    [locale, dataSource, getKey, getParentKey, getSortValue, isTree],
   );
 
   const clearDragState = useCallback(() => {
@@ -303,7 +305,9 @@ export function AdminTableTreeBlock<T>({
         ))}
       </div>
       <div className="admin-table-tree-block__body" style={bodyStyle}>
-        {loading ? <div className="admin-table-tree-block__empty">正在加载...</div> : null}
+        {loading ? (
+          <div className="admin-table-tree-block__empty">{adminText('loading')}</div>
+        ) : null}
         {!loading && tableRows.length === 0 ? (
           <div className="admin-table-tree-block__empty">{emptyText}</div>
         ) : null}
@@ -378,6 +382,7 @@ export function AdminTableTreeBlock<T>({
 }
 
 export function AdminTableTreeDragHandle({ depth = 0 }: AdminTableTreeDragHandleProps) {
+  const locale = useAdminLocale();
   return (
     <span className="admin-table-tree-block__drag-handle" style={{ paddingLeft: depth * 18 }}>
       <GripVertical size={14} />
@@ -386,6 +391,7 @@ export function AdminTableTreeDragHandle({ depth = 0 }: AdminTableTreeDragHandle
 }
 
 export function AdminTableTreeIndent({ children, depth }: AdminTableTreeIndentProps) {
+  const locale = useAdminLocale();
   return (
     <span className="admin-table-tree-block__indent" style={{ paddingLeft: depth * 18 }}>
       {children}

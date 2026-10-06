@@ -1,3 +1,5 @@
+import { useCurrentLocale, useDisplayMessageState } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Database, FileInput, FileOutput, FileText, Search } from 'lucide-react';
 import type {
@@ -173,6 +175,7 @@ export function ContextSchemaTypeSelect({
   className: string;
   onClick?: React.MouseEventHandler<HTMLSelectElement> | undefined;
 }) {
+  useCurrentLocale();
   return (
     <select
       data-testid={testId}
@@ -203,39 +206,40 @@ function ContextGatewaySchemaPicker({
   onSchemaChange: (schema: ContextValueSchema | null) => void;
   testIdPrefix: string;
 }) {
+  useCurrentLocale();
   const [selectedGatewayId, setSelectedGatewayId] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useDisplayMessageState();
   const gatewayOptions = useMemo(() => normalizeGatewayOptions(pluginContext), [pluginContext]);
 
   useEffect(() => {
     if (!selectedGatewayId) {
-      setError(null);
+      setError('');
       onSchemaChange(null);
       return undefined;
     }
     if (!executeCommand) {
-      setError('当前宿主命令服务不可用');
+      setError(() => i18n.t('contextUi.errors.commandsUnavailable', { ns: 'editorUi' }));
       onSchemaChange(null);
       return undefined;
     }
 
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setError('');
     void Promise.resolve(
       executeCommand('locode.schema.resolveGatewaySchema', { fileId: selectedGatewayId }),
     )
       .then((result) => {
         if (cancelled) return;
         if (!isGatewaySchemaResult(result)) {
-          setError('接口 Schema 无效');
+          setError(() => i18n.t('contextUi.errors.apiSchemaInvalid', { ns: 'editorUi' }));
           onSchemaChange(null);
           return;
         }
         const nextSchema = createGatewayTypeSchema(result, selectedGatewayId, mode);
         if (!nextSchema) {
-          setError('接口 Schema 无有效返回类型');
+          setError(() => i18n.t('contextUi.errors.apiResponseMissing', { ns: 'editorUi' }));
           onSchemaChange(null);
           return;
         }
@@ -243,7 +247,7 @@ function ContextGatewaySchemaPicker({
       })
       .catch(() => {
         if (cancelled) return;
-        setError('接口 Schema 加载失败');
+        setError(() => i18n.t('contextUi.errors.apiSchemaLoad', { ns: 'editorUi' }));
         onSchemaChange(null);
       })
       .finally(() => {
@@ -265,7 +269,11 @@ function ContextGatewaySchemaPicker({
         onChange={(event) => setSelectedGatewayId(event.target.value)}
         className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
       >
-        <option value="">{loading ? '加载接口 Schema 中...' : '选择 Gateway 接口'}</option>
+        <option value="">
+          {loading
+            ? i18n.t('contextUi.loading.apiSchema', { ns: 'editorUi' })
+            : i18n.t('contextUi.select.api', { ns: 'editorUi' })}
+        </option>
         {gatewayOptions.map((option) => (
           <option
             key={String(option.value)}
@@ -278,7 +286,7 @@ function ContextGatewaySchemaPicker({
       </select>
       {!loading && gatewayOptions.length === 0 ? (
         <div className="rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-4 text-center text-[11px] text-text-secondary/70">
-          暂无可用 Gateway 接口
+          {i18n.t('contextUi.empty.apis', { ns: 'editorUi' })}
         </div>
       ) : null}
       {error ? <div className="text-[10px] text-danger">{error}</div> : null}
@@ -289,7 +297,7 @@ function ContextGatewaySchemaPicker({
 interface PageTypeOption {
   id: string;
   label: string;
-  group: '页面参数' | '页面状态' | '方法入参' | '方法返回';
+  group: string;
   summary: string;
   schema: ContextValueSchema;
 }
@@ -322,7 +330,9 @@ function buildPageTypeOptions(pageSchema: PageSchema | undefined): PageTypeOptio
     options.push({
       id: `page-param:${name}`,
       label: name,
-      group: '页面参数',
+      get group() {
+        return i18n.t('contextUi.sources.params', { ns: 'editorUi' });
+      },
       summary: schema.kind,
       schema,
     });
@@ -336,7 +346,9 @@ function buildPageTypeOptions(pageSchema: PageSchema | undefined): PageTypeOptio
     options.push({
       id: `page-state:${name}`,
       label: name,
-      group: '页面状态',
+      get group() {
+        return i18n.t('contextUi.sources.state', { ns: 'editorUi' });
+      },
       summary: schema.kind,
       schema,
     });
@@ -349,7 +361,9 @@ function buildPageTypeOptions(pageSchema: PageSchema | undefined): PageTypeOptio
       options.push({
         id: `method-param:${label}`,
         label,
-        group: '方法入参',
+        get group() {
+          return i18n.t('contextUi.sources.methodInput', { ns: 'editorUi' });
+        },
         summary: schema.kind,
         schema,
       });
@@ -360,7 +374,9 @@ function buildPageTypeOptions(pageSchema: PageSchema | undefined): PageTypeOptio
       options.push({
         id: `method-return:${label}`,
         label,
-        group: '方法返回',
+        get group() {
+          return i18n.t('contextUi.sources.methodReturn', { ns: 'editorUi' });
+        },
         summary: schema.kind,
         schema,
       });
@@ -383,8 +399,10 @@ function ContextPageSchemaPicker({
   fieldListClassName: string;
   compact?: boolean | undefined;
 }) {
+  useCurrentLocale();
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
+  const locale = useCurrentLocale();
   const pageTypeOptions = useMemo(() => buildPageTypeOptions(pageSchema), [pageSchema]);
   const visibleOptions = useMemo(() => {
     const lowered = query.trim().toLowerCase();
@@ -396,7 +414,7 @@ function ContextPageSchemaPicker({
         option.label.toLowerCase().includes(lowered) ||
         option.group.toLowerCase().includes(lowered),
     );
-  }, [pageTypeOptions, query]);
+  }, [pageTypeOptions, query, locale]);
 
   useEffect(() => {
     const option = pageTypeOptions.find((item) => item.id === selectedId);
@@ -411,7 +429,7 @@ function ContextPageSchemaPicker({
           data-testid={`${testIdPrefix}-page-type-search`}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索页面类型"
+          placeholder={i18n.t('contextUi.search.pageType', { ns: 'editorUi' })}
           className="h-[24px] min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-text-muted"
         />
       </div>
@@ -452,7 +470,7 @@ function ContextPageSchemaPicker({
           ))
         ) : (
           <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
-            暂无可用页面类型
+            {i18n.t('contextUi.empty.pageTypes', { ns: 'editorUi' })}
           </div>
         )}
       </div>
@@ -474,26 +492,42 @@ export const CONTEXT_TYPE_PICKER_CATEGORIES: Array<{
 }> = [
   {
     value: 'metadata-table',
-    label: '元数据',
-    description: '数据库表结构',
+    get label() {
+      return i18n.t('contextUi.sources.metadata', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.sources.database', { ns: 'editorUi' });
+    },
     icon: <Database size={12} />,
   },
   {
     value: 'gateway-input',
-    label: '接口入参',
-    description: 'Gateway 请求',
+    get label() {
+      return i18n.t('contextUi.sources.apiInput', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.sources.gatewayRequest', { ns: 'editorUi' });
+    },
     icon: <FileInput size={12} />,
   },
   {
     value: 'gateway-output',
-    label: '接口返回',
-    description: 'Gateway 响应',
+    get label() {
+      return i18n.t('contextUi.sources.apiReturn', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.sources.gatewayResponse', { ns: 'editorUi' });
+    },
     icon: <FileOutput size={12} />,
   },
   {
     value: 'page-type',
-    label: '页面类型',
-    description: '当前页面 Schema',
+    get label() {
+      return i18n.t('contextUi.sources.pageType', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.sources.currentPage', { ns: 'editorUi' });
+    },
     icon: <FileText size={12} />,
   },
 ];
@@ -523,6 +557,7 @@ export function ContextTypePicker({
   hideCategoryNav?: boolean | undefined;
   compact?: boolean | undefined;
 }) {
+  useCurrentLocale();
   const [category, setCategory] = useState<ContextTypePickerCategory>('metadata-table');
   const selectedCategory = controlledCategory ?? category;
   const hasMountedRef = useRef(false);
@@ -659,7 +694,7 @@ export function ContextSchemaTypeDialog({
   onClose,
   onApply,
   testIdPrefix = 'context-type-dialog',
-  applyLabel = '应用',
+  applyLabel = i18n.t('contextUi.actions.apply', { ns: 'editorUi' }),
   variant = 'overlay',
 }: {
   title: string;
@@ -675,6 +710,7 @@ export function ContextSchemaTypeDialog({
   applyLabel?: string | undefined;
   variant?: 'overlay' | 'inline' | undefined;
 }) {
+  useCurrentLocale();
   const applyDisabled = typeValue === METADATA_OBJECT_TYPE_VALUE && !pendingMetadataSchema;
   const overlay = variant === 'overlay';
 
@@ -697,18 +733,22 @@ export function ContextSchemaTypeDialog({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-[12px] font-medium text-text-primary">{title}</div>
-            <div className="mt-0.5 text-[10px] text-text-secondary">选择类型后再应用到当前节点</div>
+            <div className="mt-0.5 text-[10px] text-text-secondary">
+              {i18n.t('contextUi.select.beforeApply', { ns: 'editorUi' })}
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
           >
-            取消
+            {i18n.t('cancel', { ns: 'common' })}
           </button>
         </div>
         <div className="flex min-h-0 flex-col gap-1.5">
-          <label className="text-[10px] font-medium text-text-secondary">类型类别</label>
+          <label className="text-[10px] font-medium text-text-secondary">
+            {i18n.t('contextUi.fields.category', { ns: 'editorUi' })}
+          </label>
           <ContextSchemaTypeSelect
             testId={`${testIdPrefix}-type`}
             value={typeValue}
@@ -732,7 +772,7 @@ export function ContextSchemaTypeDialog({
                 : 'rounded bg-bg-sidebar/30 px-2 py-3 text-[11px] text-text-secondary'
             }
           >
-            将当前节点设置为{' '}
+            {i18n.t('contextUi.select.setCurrent', { ns: 'editorUi' })}{' '}
             {CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label}
           </div>
         )}
@@ -748,7 +788,7 @@ export function ContextSchemaTypeDialog({
             onClick={onClose}
             className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
           >
-            取消
+            {i18n.t('cancel', { ns: 'common' })}
           </button>
           <button
             type="button"
@@ -781,13 +821,14 @@ export function ContextMetadataSchemaPicker({
   fieldListClassName?: string | undefined;
   compact?: boolean | undefined;
 }) {
+  useCurrentLocale();
   const [tableOptions, setTableOptions] = useState<ContractCommandEnumOption[]>([]);
   const [tableOptionsLoading, setTableOptionsLoading] = useState(false);
-  const [tableOptionsError, setTableOptionsError] = useState<string | null>(null);
+  const [tableOptionsError, setTableOptionsError] = useDisplayMessageState();
   const [selectedTableId, setSelectedTableId] = useState('');
   const [metadataSchema, setMetadataSchema] = useState<ContextValueSchema | null>(null);
   const [metadataSchemaLoading, setMetadataSchemaLoading] = useState(false);
-  const [metadataSchemaError, setMetadataSchemaError] = useState<string | null>(null);
+  const [metadataSchemaError, setMetadataSchemaError] = useDisplayMessageState();
   const [selectedFieldKeys, setSelectedFieldKeys] = useState<Set<string>>(() => new Set());
   const [fieldSearch, setFieldSearch] = useState('');
 
@@ -822,14 +863,16 @@ export function ContextMetadataSchemaPicker({
   useEffect(() => {
     if (!executeCommand) {
       setTableOptions([]);
-      setTableOptionsError('当前宿主命令服务不可用');
+      setTableOptionsError(() =>
+        i18n.t('contextUi.errors.commandsUnavailable', { ns: 'editorUi' }),
+      );
       onSchemaChange(null);
       return undefined;
     }
 
     let cancelled = false;
     setTableOptionsLoading(true);
-    setTableOptionsError(null);
+    setTableOptionsError('');
     void Promise.resolve(executeCommand('locode.database.listMetadataTableOptions', undefined))
       .then((result) => {
         if (cancelled) return;
@@ -838,7 +881,7 @@ export function ContextMetadataSchemaPicker({
       .catch(() => {
         if (cancelled) return;
         setTableOptions([]);
-        setTableOptionsError('元数据表加载失败');
+        setTableOptionsError(() => i18n.t('contextUi.errors.tableLoad', { ns: 'editorUi' }));
       })
       .finally(() => {
         if (!cancelled) {
@@ -854,14 +897,16 @@ export function ContextMetadataSchemaPicker({
   useEffect(() => {
     if (!selectedTableId) {
       setMetadataSchema(null);
-      setMetadataSchemaError(null);
+      setMetadataSchemaError('');
       setSelectedFieldKeys(new Set());
       onSchemaChange(null);
       return undefined;
     }
     if (!executeCommand) {
       setMetadataSchema(null);
-      setMetadataSchemaError('当前宿主命令服务不可用');
+      setMetadataSchemaError(() =>
+        i18n.t('contextUi.errors.commandsUnavailable', { ns: 'editorUi' }),
+      );
       setSelectedFieldKeys(new Set());
       onSchemaChange(null);
       return undefined;
@@ -869,7 +914,7 @@ export function ContextMetadataSchemaPicker({
 
     let cancelled = false;
     setMetadataSchemaLoading(true);
-    setMetadataSchemaError(null);
+    setMetadataSchemaError('');
     setMetadataSchema(null);
     setSelectedFieldKeys(new Set());
     onSchemaChange(null);
@@ -891,7 +936,9 @@ export function ContextMetadataSchemaPicker({
         } else {
           setMetadataSchema(null);
           setSelectedFieldKeys(new Set());
-          setMetadataSchemaError('元数据表 Schema 无效');
+          setMetadataSchemaError(() =>
+            i18n.t('contextUi.errors.tableSchemaInvalid', { ns: 'editorUi' }),
+          );
           onSchemaChange(null);
         }
       })
@@ -899,7 +946,7 @@ export function ContextMetadataSchemaPicker({
         if (cancelled) return;
         setMetadataSchema(null);
         setSelectedFieldKeys(new Set());
-        setMetadataSchemaError('元数据字段加载失败');
+        setMetadataSchemaError(() => i18n.t('contextUi.errors.fieldLoad', { ns: 'editorUi' }));
         onSchemaChange(null);
       })
       .finally(() => {
@@ -921,7 +968,11 @@ export function ContextMetadataSchemaPicker({
         onChange={(event) => setSelectedTableId(event.target.value)}
         className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
       >
-        <option value="">{tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}</option>
+        <option value="">
+          {tableOptionsLoading
+            ? i18n.t('contextUi.loading.tables', { ns: 'editorUi' })
+            : i18n.t('contextUi.select.table', { ns: 'editorUi' })}
+        </option>
         {tableOptions.map((option) => (
           <option
             key={String(option.value)}
@@ -937,7 +988,7 @@ export function ContextMetadataSchemaPicker({
       ) : null}
       {!tableOptionsLoading && !tableOptionsError && tableOptions.length === 0 ? (
         <div className="rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-4 text-center text-[11px] text-text-secondary/70">
-          暂无可用元数据表
+          {i18n.t('contextUi.empty.tables', { ns: 'editorUi' })}
         </div>
       ) : null}
       {metadataSchemaError ? (
@@ -958,7 +1009,7 @@ export function ContextMetadataSchemaPicker({
               data-testid={`${testIdPrefix}-search`}
               value={fieldSearch}
               onChange={(event) => setFieldSearch(event.target.value)}
-              placeholder="搜索字段"
+              placeholder={i18n.t('contextUi.search.fields', { ns: 'editorUi' })}
               className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] outline-none focus:border-primary"
             />
             <button
@@ -969,7 +1020,7 @@ export function ContextMetadataSchemaPicker({
               }
               className="h-[24px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
             >
-              全选
+              {i18n.t('contextUi.actions.selectAll', { ns: 'editorUi' })}
             </button>
             <button
               type="button"
@@ -977,11 +1028,12 @@ export function ContextMetadataSchemaPicker({
               onClick={() => setSelectedFieldKeys(new Set())}
               className="h-[24px] rounded px-1.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
             >
-              清空
+              {i18n.t('contextUi.actions.clear', { ns: 'editorUi' })}
             </button>
           </div>
           <div className="text-[10px] text-text-secondary/70">
-            已选 {selectedFieldKeys.size} / {metadataFields.length}
+            {i18n.t('contextUi.select.selected', { ns: 'editorUi' })}
+            {selectedFieldKeys.size} / {metadataFields.length}
           </div>
           <div
             className={[
@@ -993,7 +1045,7 @@ export function ContextMetadataSchemaPicker({
           >
             {metadataSchemaLoading ? (
               <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
-                加载字段中...
+                {i18n.t('contextUi.loading.fields', { ns: 'editorUi' })}
               </div>
             ) : visibleMetadataFields.length > 0 ? (
               visibleMetadataFields.map((field) => (
@@ -1027,7 +1079,9 @@ export function ContextMetadataSchemaPicker({
                         {field.schema.kind}
                       </span>
                       {field.required ? (
-                        <span className="shrink-0 text-[10px] text-danger">必填</span>
+                        <span className="shrink-0 text-[10px] text-danger">
+                          {i18n.t('contextUi.fields.required', { ns: 'editorUi' })}
+                        </span>
                       ) : null}
                     </span>
                     {field.label || field.description ? (
@@ -1040,7 +1094,7 @@ export function ContextMetadataSchemaPicker({
               ))
             ) : (
               <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
-                暂无可选字段
+                {i18n.t('contextUi.empty.selectableFields', { ns: 'editorUi' })}
               </div>
             )}
           </div>

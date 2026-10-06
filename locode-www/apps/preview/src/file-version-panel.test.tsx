@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BottomPanelTabRenderContext } from '@shenbi/editor-plugin-api';
+import { changeLanguage } from '@shenbi/i18n';
 import type { PageSchema } from '@shenbi/schema';
 import type { FlowDocumentSchema } from '@shenbi/editor-plugin-workflow';
 import type { GatewayDocumentSchema } from '@shenbi/editor-plugin-gateway';
@@ -218,9 +219,45 @@ afterEach(async () => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  await changeLanguage('zh-CN');
 });
 
 describe('single object version panel', () => {
+  it('refreshes fixed labels and an open replacement review without loading or applying again', async () => {
+    await changeLanguage('zh-CN');
+    const plugin = createProjectVersionPlugin();
+    const bottomTab = plugin.contributes!.bottomPanelTabs![0]!;
+    const workbenchView = plugin.contributes!.workbenchViews![0]!;
+    const renderView = workbenchView.render;
+    const { context, execute } = host({
+      markdown: { historical: '# 来源中文正文', current: '# 当前未保存正文' },
+    });
+    render(<FileVersionPanel context={context} />);
+    const restore = await screen.findByRole('button', { name: '恢复选择版本' });
+    await waitFor(() => expect(restore).toBeEnabled());
+    fireEvent.click(restore);
+    await screen.findByRole('button', { name: '确认替换工作副本' });
+    const callsBeforeLocale = execute.mock.calls.length;
+
+    await act(async () => changeLanguage('en-US'));
+
+    expect(bottomTab.label).toBe('Version management');
+    expect(workbenchView.label).toBe('Versions and releases');
+    expect(workbenchView.render).toBe(renderView);
+    expect(screen.getByRole('button', { name: 'Replace working copy' })).toBeEnabled();
+    expect(screen.getByText('Replace the current object: 需求.md')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `Git commit ${latest} will replace the latest content, including unsaved changes.`,
+      ),
+    ).toBeInTheDocument();
+    expect(execute).toHaveBeenCalledTimes(callsBeforeLocale);
+    expect(execute.mock.calls.some(([command]) => command === IDS.replace)).toBe(false);
+    expect(context.file).toMatchObject({ name: '需求.md', isDirty: true });
+    fireEvent.click(screen.getByRole('tab', { name: 'Content to adopt' }));
+    expect(screen.getByText('# 来源中文正文')).toBeInTheDocument();
+  });
+
   it('contributes the permanent version tab for every file type', () => {
     const contribution = createProjectVersionPlugin().contributes?.bottomPanelTabs?.[0];
     expect(contribution).toMatchObject({
@@ -755,8 +792,8 @@ describe('single object version panel', () => {
     expect(screen.queryByTitle('更多操作')).toBeNull();
     expect(screen.queryByTitle(/运行接口|执行接口/)).toBeNull();
     expect(view.container.querySelector('.gateway-node__handle-plus')).toBeNull();
-    fireEvent.click(screen.getByTitle('Hand Tool (H)'));
-    fireEvent.click(screen.getByTitle('Zoom In'));
+    fireEvent.click(screen.getByTitle('抓手工具（H）'));
+    fireEvent.click(screen.getByTitle('放大'));
     expect(fetcher).not.toHaveBeenCalled();
     expect(JSON.stringify(document)).toBe(before);
     view.unmount();
@@ -923,9 +960,9 @@ describe('single object version panel', () => {
     expect(
       screen.queryByRole('button', { name: /删除阶段|拖拽调整阶段|保存|运行流程/ }),
     ).toBeNull();
-    fireEvent.click(screen.getByTitle('Hand Tool (H)'));
+    fireEvent.click(screen.getByTitle('抓手工具（H）'));
     expect(view.container.querySelector('.flow-canvas--pan')).not.toBeNull();
-    fireEvent.click(screen.getByTitle('Zoom In'));
+    fireEvent.click(screen.getByTitle('放大'));
     expect(fetcher).not.toHaveBeenCalled();
     expect(JSON.stringify(document)).toBe(before);
     view.unmount();

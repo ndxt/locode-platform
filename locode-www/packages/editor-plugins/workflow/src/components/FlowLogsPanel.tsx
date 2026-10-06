@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText, workflowErrorText, WorkflowUiError } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Tabs, Spin, Empty } from 'antd';
 import type { InspectorTabRenderContext, PluginContext } from '@shenbi/editor-plugin-api';
@@ -13,23 +15,24 @@ import type {
   FlowLogTabKey,
 } from '../types';
 
-function formatDate(value: unknown): string {
-  if (value instanceof Date) return value.toLocaleString();
-  if (typeof value === 'number') return new Date(value).toLocaleString();
+function formatDate(value: unknown, locale: string): string {
+  if (value instanceof Date) return value.toLocaleString(locale);
+  if (typeof value === 'number') return new Date(value).toLocaleString(locale);
   if (typeof value === 'string' && value.trim()) {
     const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return new Date(parsed).toLocaleString();
+    if (Number.isFinite(parsed)) return new Date(parsed).toLocaleString(locale);
     return value.trim();
   }
   return '-';
 }
 
 function LogItemRow({ entry }: { entry: FlowLogEntry }) {
+  const locale = useCurrentLocale();
   const userName = typeof entry.userName === 'string' ? entry.userName.trim() : '';
   const userCode = typeof entry.userCode === 'string' ? entry.userCode.trim() : '';
   const creator = userName || userCode || '-';
   const logDesc = typeof entry.logDesc === 'string' ? entry.logDesc.trim() : '';
-  const time = formatDate(entry.createTime);
+  const time = formatDate(entry.createTime, locale);
 
   return (
     <div
@@ -110,7 +113,9 @@ function executeCachedLogRequest(
 }
 
 function useLogFetch(pluginContext: PluginContext | undefined, request: FlowLogRequest) {
-  const [state, setState] = useState<FlowLogState>({
+  const [state, setState] = useState<
+    Omit<FlowLogState, 'error'> & { error?: Error | string | undefined }
+  >({
     entries: [],
     loading: false,
     error: undefined,
@@ -140,7 +145,10 @@ function useLogFetch(pluginContext: PluginContext | undefined, request: FlowLogR
           setState({
             entries: [],
             loading: false,
-            error: e instanceof Error ? e.message : '加载失败',
+            error:
+              e instanceof Error
+                ? e
+                : new WorkflowUiError('flowLogsPanel.useLogFetch.error.loadingFailed'),
           });
         }
       });
@@ -154,6 +162,7 @@ function useLogFetch(pluginContext: PluginContext | undefined, request: FlowLogR
 }
 
 export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext }) {
+  const locale = useCurrentLocale();
   const pluginContext = context.environment?.pluginContext;
   const inspectorState = useFlowInspectorState();
   const flowInstId = inspectorState.flowInstId;
@@ -166,7 +175,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
         label: (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
             <ListChecks size={12} />
-            流程
+            {workflowText('flowLogsPanel.tabItems.label.workflow')}
           </span>
         ),
         key: 'flow',
@@ -175,7 +184,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
         label: (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
             <AlertTriangle size={12} />
-            预警
+            {workflowText('flowLogsPanel.tabItems.label.warnings')}
           </span>
         ),
         key: 'warning',
@@ -184,7 +193,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
         label: (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
             <CircleDot size={12} />
-            节点
+            {workflowText('flowLogsPanel.tabItems.label.nodes')}
           </span>
         ),
         key: 'node',
@@ -193,13 +202,13 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
         label: (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
             <Users size={12} />
-            用户
+            {workflowText('flowLogsPanel.tabItems.label.users')}
           </span>
         ),
         key: 'user',
       },
     ],
-    [],
+    [locale],
   );
 
   const selectedNode = inspectorState.selectedNode;
@@ -234,7 +243,11 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
           return {
             enabled: false,
             cacheKey: `node:${normalizedFlowInstId}:unselected`,
-            placeholder: '请选择画布节点查看节点操作日志',
+            get placeholder() {
+              return workflowText(
+                'flowLogsPanel.logRequest.placeholder.selectACanvasNodeToViewItsOperation',
+              );
+            },
           };
         }
         if (!normalizedNodeInstId) {
@@ -253,7 +266,11 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
           return {
             enabled: false,
             cacheKey: `user:${normalizedFlowInstId}:unselected`,
-            placeholder: '请选择画布节点查看用户操作日志',
+            get placeholder() {
+              return workflowText(
+                'flowLogsPanel.logRequest.placeholder.selectACanvasNodeToViewItsUser',
+              );
+            },
           };
         }
         if (!normalizedUserCode) {
@@ -271,7 +288,7 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
       default:
         return { enabled: false, cacheKey: 'unknown' };
     }
-  }, [activeTab, applicationId, flowInstId, hasSelectedNode, nodeInstId, userCode]);
+  }, [activeTab, applicationId, flowInstId, hasSelectedNode, nodeInstId, userCode, locale]);
 
   const logs = useLogFetch(pluginContext, logRequest);
 
@@ -286,7 +303,13 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
     if (logs.error) {
       return (
         <div style={{ padding: 16 }}>
-          <Empty description={logs.error} image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty
+            description={workflowErrorText(
+              logs.error,
+              'flowLogsPanel.useLogFetch.error.loadingFailed',
+            )}
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
         </div>
       );
     }
@@ -299,15 +322,26 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
     }
     if (logs.entries.length === 0) {
       const emptyTexts: Record<string, string> = {
-        flow: '暂无流程操作日志',
-        warning: '暂无预警日志',
-        node: '暂无节点操作日志',
-        user: '暂无用户操作日志',
+        get flow() {
+          return workflowText('flowLogsPanel.emptyTexts.flow.noWorkflowOperationLogs');
+        },
+        get warning() {
+          return workflowText('flowLogsPanel.emptyTexts.warning.noWarningLogs');
+        },
+        get node() {
+          return workflowText('flowLogsPanel.emptyTexts.node.noNodeOperationLogs');
+        },
+        get user() {
+          return workflowText('flowLogsPanel.emptyTexts.user.noUserOperationLogs');
+        },
       };
       return (
         <div style={{ padding: 16 }}>
           <Empty
-            description={emptyTexts[activeTab] ?? '暂无数据'}
+            description={
+              emptyTexts[activeTab] ??
+              workflowText('flowLogsPanel.renderContent.description.noData')
+            }
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         </div>
@@ -323,7 +357,12 @@ export function FlowLogsPanel({ context }: { context: InspectorTabRenderContext 
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
         <Tabs size="small" items={tabItems} tabBarStyle={{ padding: '0 8px', marginBottom: 0 }} />
         <div style={{ padding: 16 }}>
-          <Empty description="未关联流程实例" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+          <Empty
+            description={workflowText(
+              'flowLogsPanel.FlowLogsPanel.description.noLinkedWorkflowInstance',
+            )}
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
         </div>
       </div>
     );

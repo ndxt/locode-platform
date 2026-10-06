@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Form, Input, message } from 'antd';
 import {
@@ -16,18 +19,21 @@ export interface LocodeSetPassDialogProps {
   onReturnToLogin: (options?: { loginName?: string }) => void;
 }
 
-function validateSetPasswordRule(value: unknown, label = '新密码'): Promise<void> {
+function validateSetPasswordRule(
+  value: unknown,
+  label = previewText('newPassword'),
+): Promise<void> {
   const text = String(value ?? '').trim();
   if (!text) {
     return Promise.resolve();
   }
   const valid =
-    /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()\-_=+\[\]{};:'",.<>?/\\|~]).{8,}$/.test(
-      text,
-    );
+    /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()\-_=+\[\]{};:'",.<>?/\\|~]).{8,}$/.test(text);
   return valid
     ? Promise.resolve()
-    : Promise.reject(new Error(`${label}至少为8位，包含数字、大小写字母、特殊字符`));
+    : Promise.reject(
+        createDisplayError(() => previewText('passwordRequirements', { label: label })),
+      );
 }
 
 export function LocodeSetPassDialog({
@@ -38,7 +44,9 @@ export function LocodeSetPassDialog({
   onSuccess,
   onReturnToLogin,
 }: LocodeSetPassDialogProps) {
+  usePreviewLocale();
   const [form] = Form.useForm();
+  useLocaleFormErrors(form);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
   const [captchaUrl, setCaptchaUrl] = useState<string>();
@@ -76,9 +84,9 @@ export function LocodeSetPassDialog({
         checkCode: String(values.checkCode ?? ''),
       });
       if (!result.ok) {
-        throw new Error(result.reason ?? '修改失败，请重试');
+        throw new Error(result.reason ?? previewText('updateFailed'));
       }
-      message.success('密码已变更，请重新登录');
+      message.success(previewText('passwordChangedSignInAgain'));
       form.resetFields();
       onSuccess({ loginName: initialUsername });
     } catch (error: any) {
@@ -87,7 +95,7 @@ export function LocodeSetPassDialog({
       }
       void refreshCaptcha();
       setSubmitError(
-        error instanceof Error && error.message ? error.message : '修改失败，请重试',
+        error instanceof Error && error.message ? error.message : previewText('updateFailedRetry'),
       );
     } finally {
       setSubmitting(false);
@@ -95,7 +103,10 @@ export function LocodeSetPassDialog({
   };
 
   return (
-    <LocodeAuthDialogShell title="修改密码" error={submitError ?? noticeMessage}>
+    <LocodeAuthDialogShell
+      title={previewText('changePassword')}
+      error={submitError ?? noticeMessage}
+    >
       <Form
         key={`${String(open)}-${initialUsername}`}
         form={form}
@@ -103,71 +114,95 @@ export function LocodeSetPassDialog({
         requiredMark={false}
         onFinish={() => void handleSubmit()}
       >
-        <Form.Item label={buildFieldLabel('登录名')}>
+        <Form.Item label={buildFieldLabel(previewText('loginName'))}>
           <Input value={initialUsername} disabled style={{ border: 'none' }} />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('旧密码')}
+          label={buildFieldLabel(previewText('currentPassword'))}
           name="password"
-          rules={[{ required: true, message: '请输入旧密码' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourCurrentPassword');
+              },
+            },
+          ]}
         >
           <Input.Password
-            placeholder="请输入旧密码"
+            placeholder={previewText('enterYourCurrentPassword')}
             autoComplete="current-password"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('新密码')}
+          label={buildFieldLabel(previewText('newPassword'))}
           name="newPassword"
           rules={[
-            { required: true, message: '请输入新密码' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterANewPassword');
+              },
+            },
             {
               validator: async (_, value) => {
-                await validateSetPasswordRule(value, '新密码');
+                await validateSetPasswordRule(value, previewText('newPassword'));
               },
             },
           ]}
         >
           <Input.Password
-            placeholder="请输入新密码"
+            placeholder={previewText('enterANewPassword')}
             autoComplete="new-password"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('确认密码')}
+          label={buildFieldLabel(previewText('confirmPassword'))}
           name="password2"
           dependencies={['newPassword']}
           rules={[
-            { required: true, message: '请再次输入新密码' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterTheNewPasswordAgain');
+              },
+            },
             ({ getFieldValue }) => ({
               validator(_, value) {
                 if (!value || getFieldValue('newPassword') === value) {
                   return Promise.resolve();
                 }
-                return Promise.reject(new Error('密码不一致'));
+                return Promise.reject(createDisplayError(() => previewText('passwordsDoNotMatch')));
               },
             }),
           ]}
         >
           <Input.Password
-            placeholder="请再次输入新密码"
+            placeholder={previewText('enterTheNewPasswordAgain')}
             autoComplete="new-password"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('验证码')}
+          label={buildFieldLabel(previewText('verificationCode'))}
           name="checkCode"
-          rules={[{ required: true, message: '请输入验证码' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('locodeLoginDialogEnterTheVerificationCode');
+              },
+            },
+          ]}
         >
           <Input
-            placeholder="请输入验证码"
+            placeholder={previewText('locodeLoginDialogEnterTheVerificationCode')}
             autoComplete="off"
             className="locode-login-input"
             suffix={
@@ -188,7 +223,7 @@ export function LocodeSetPassDialog({
             loading={submitting}
             className="locode-login-button"
           >
-            确认修改
+            {previewText('confirmChanges')}
           </Button>
           <Button
             type="default"
@@ -196,7 +231,7 @@ export function LocodeSetPassDialog({
             onClick={() => onReturnToLogin({ loginName: initialUsername })}
             className="locode-login-button locode-login-button--secondary"
           >
-            返回登录
+            {previewText('backToSignIn')}
           </Button>
         </div>
       </Form>

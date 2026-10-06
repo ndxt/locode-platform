@@ -1,8 +1,8 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { changeLanguage } from '@shenbi/i18n';
+import { changeLanguage, i18n } from '@shenbi/i18n';
 import { AppShell } from './AppShell';
 import {
   LocodeCacheWorkspacePersistenceAdapter,
@@ -70,6 +70,45 @@ function createMultiAuxiliaryPanelPlugin() {
 }
 
 describe('AppShell persistence', () => {
+  it('ignores a previous workspace locale when its preferences arrive after switching workspaces', async () => {
+    let resolvePreviousPreferences!: (value: { locale: string }) => void;
+    const previousPreferences = new Promise((resolve) => {
+      resolvePreviousPreferences = resolve;
+    });
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockImplementation((workspaceId, namespace) => {
+        if (namespace !== WORKSPACE_PREFERENCES_NAMESPACE) return Promise.resolve(undefined);
+        return workspaceId === 'previous-workspace'
+          ? previousPreferences
+          : Promise.resolve({ locale: 'zh-CN' });
+      }),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const view = render(
+      <AppShell workspaceId="previous-workspace" persistenceAdapter={adapter}>
+        <div />
+      </AppShell>,
+    );
+    view.rerender(
+      <AppShell workspaceId="current-workspace" persistenceAdapter={adapter}>
+        <div />
+      </AppShell>,
+    );
+    await waitFor(() => expect(i18n.language).toBe('zh-CN'));
+    await act(async () => {
+      resolvePreviousPreferences({ locale: 'en-US' });
+      await previousPreferences;
+    });
+    expect(i18n.language).toBe('zh-CN');
+    expect(adapter.setJSON).not.toHaveBeenCalledWith(
+      'previous-workspace',
+      'preferences',
+      'workbench',
+      expect.anything(),
+    );
+  });
+
   beforeEach(async () => {
     window.localStorage.clear();
     document.documentElement.className = '';

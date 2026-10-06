@@ -309,7 +309,7 @@ describe('recoverWorkspaceFile', () => {
       return true;
     });
     await expect(recoverWorkspaceFile(f.options)).rejects.toThrow('scope switched');
-    expect(f.options.confirm).toHaveBeenCalledWith(expect.stringContaining('草稿、草稿'));
+    expect(f.options.confirm).toHaveBeenCalledWith(expect.stringContaining('草稿, 草稿'));
     expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
   });
 });

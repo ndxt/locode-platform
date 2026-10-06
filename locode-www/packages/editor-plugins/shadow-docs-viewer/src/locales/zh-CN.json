@@ -1,0 +1,14 @@
+{
+  "page.title": "页面 Shadow Docs",
+  "page.description": "这是页面 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。",
+  "api.title": "接口 Shadow Docs",
+  "api.description": "这是接口 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。",
+  "model.title": "数据模型 Shadow Docs",
+  "model.description": "这是数据模型 shadow docs，目前没有专用可视化编辑器，可先查看 JSON 内容或在对应编辑器中继续调整。",
+  "empty.preview": "// 暂无可预览内容",
+  "errors.format": "// 无法格式化当前内容",
+  "pluginName": "Shadow Docs 查看器",
+  "preview.title": "JSON 预览",
+  "page.badge": "页面",
+  "model.badge": "模型"
+}

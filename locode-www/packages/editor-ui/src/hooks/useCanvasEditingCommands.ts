@@ -1,3 +1,5 @@
+import { i18n } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
 import {
   useCallback,
   useEffect,
@@ -205,6 +207,7 @@ export function useCanvasEditingCommands({
   const canMoveSelectedNodeDown = Boolean(
     selectedNodePosition && selectedNodePosition.index < selectedNodeSiblingCount - 1,
   );
+  const locale = useCurrentLocale();
   // Build breadcrumb: scope prefix + normal ancestor chain
   const rawBreadcrumbItems = useMemo(
     () => getAncestorChain(treeNodes, selectedNodeId),
@@ -213,14 +216,17 @@ export function useCanvasEditingCommands({
   const breadcrumbItems = useMemo(() => {
     if (subviewScope.scopeStack.length === 0) return rawBreadcrumbItems;
     const scopePrefix = [
-      { id: '__subview_root__', label: '🏠 主页面' },
+      {
+        id: '__subview_root__',
+        label: i18n.t('shellChrome.breadcrumb.mainPage', { ns: 'editorUi' }),
+      },
       ...subviewScope.scopeStack.map((scope) => ({
         id: `__subview_scope__${scope.treeId}`,
         label: `${scope.type}: ${scope.label}`,
       })),
     ];
     return [...scopePrefix, ...rawBreadcrumbItems];
-  }, [rawBreadcrumbItems, subviewScope.scopeStack]);
+  }, [rawBreadcrumbItems, subviewScope.scopeStack, locale]);
 
   const {
     handlePatchProps,

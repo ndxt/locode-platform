@@ -361,8 +361,8 @@ export function WorkspaceSearchPalette({
 
   const activeFilterEntry = FILTERABLE_TYPES.find((entry) => entry.key === filterKey);
   const activeFilterLabel = activeFilterEntry
-    ? tFiles(activeFilterEntry.labelKey, activeFilterEntry.labelZh)
-    : tFiles('filter.all', '全部');
+    ? tFiles(activeFilterEntry.labelKey)
+    : tFiles('filter.all');
 
   return (
     <div
@@ -545,7 +545,7 @@ export function WorkspaceSearchPalette({
                         <Check size={13} className="text-primary" />
                       ) : null}
                     </span>
-                    <span>{tFiles('filter.all', '全部')}</span>
+                    <span>{tFiles('filter.all')}</span>
                   </button>
                   {FILTERABLE_TYPES.map((entry) => (
                     <button
@@ -566,7 +566,7 @@ export function WorkspaceSearchPalette({
                         ) : null}
                       </span>
                       <entry.icon size={16} style={{ color: entry.color, flexShrink: 0 }} />
-                      <span>{tFiles(entry.labelKey, entry.labelZh)}</span>
+                      <span>{tFiles(entry.labelKey)}</span>
                     </button>
                   ))}
                 </div>

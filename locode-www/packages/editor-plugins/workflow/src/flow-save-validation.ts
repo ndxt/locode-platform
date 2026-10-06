@@ -1,14 +1,17 @@
+import { workflowText } from './i18n';
 import { collectFlowTopologyIssues } from '@shenbi/schema';
 import type { FlowDocumentSchema } from './types';
 import { collectFlowBranchRouteIssues, normalizeFlowBranchRoutes } from './flow-branch-routes';
 import { collectFlowGroupRouteIssues } from './flow-groups';
 import { collectApproveExitCodeIssues } from './flow-approve-macro';
 
-export const FLOW_ONLY_START_END_SAVE_MESSAGE =
-  '画布中只有开始和结束节点，请至少添加一个业务节点。';
+export const FLOW_ONLY_START_END_SAVE_MESSAGE = workflowText(
+  'flowsavevalidation.FLOW_ONLY_START_END_SAVE_MESSAGE.theCanvasHasOnlyStartAndEndNodes',
+);
 
-export const FLOW_CREATE_INSTANCE_CONTEXT_MESSAGE =
-  '创建流程实例时需要办件角色和流程阶段，请在上下文中补充缺失配置。';
+export const FLOW_CREATE_INSTANCE_CONTEXT_MESSAGE = workflowText(
+  'flowsavevalidation.FLOW_CREATE_INSTANCE_CONTEXT_MESSAGE.creatingAWorkflowInstanceRequiresWorkTeamRoles',
+);
 
 export function hasOnlyStartAndEndNodes(
   document: Pick<FlowDocumentSchema, 'nodes'> | undefined,

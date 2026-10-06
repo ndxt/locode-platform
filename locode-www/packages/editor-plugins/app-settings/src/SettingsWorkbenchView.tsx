@@ -1,3 +1,7 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import React from 'react';
 import { readApplicationImConfig, type ApplicationImPlacement } from '@shenbi/im/config';
 import { mergeSettingsConfiguration, type SettingsConfiguration } from './settings-configuration';
@@ -40,10 +44,8 @@ import {
 import { APP_SETTINGS_APPLICATION_COMMAND_IDS } from './settings-workbench-commands';
 import { GitSettingsSection } from './GitSettingsSection';
 import './style.css';
-
 const { TextArea } = Input;
 const { Dragger } = Upload;
-
 type SettingsFormValues = {
   imEnabled: boolean;
   imPlacement: ApplicationImPlacement;
@@ -63,7 +65,6 @@ type SettingsFormValues = {
   useRoute: boolean;
   routeCode: string;
 };
-
 type SettingsViewState = SettingsFormValues & {
   configuration?: SettingsConfiguration;
   projectRevision: string;
@@ -71,7 +72,6 @@ type SettingsViewState = SettingsFormValues & {
   topUnit: string;
   logoPreviewUrl: string;
 };
-
 type SettingsScriptItem = {
   enabledField: 'useCss' | 'useJs' | 'useRoute';
   codeField: 'cssCode' | 'jsCode' | 'routeCode';
@@ -79,25 +79,23 @@ type SettingsScriptItem = {
   codeTitle: string;
   language: 'css' | 'typescript';
 };
-
 type HostUrlAction = 'preview' | 'openIde';
-
 type ProjectMember = {
   userCode: string;
   userName: string;
   roleCode: string;
   authDesc: string;
 };
-
-type ProjectMemberUserOption = { label: string; value: string };
-
+type ProjectMemberUserOption = {
+  label: string;
+  value: string;
+};
 const PROJECT_MEMBER_COMMAND_IDS = {
   listMembers: 'locode.projectMembers.list',
   addMember: 'locode.projectMembers.add',
   removeMember: 'locode.projectMembers.remove',
   listUsers: 'locode.admin.user.list',
 } as const;
-
 const DEFAULT_FORM_VALUES: SettingsFormValues = {
   imEnabled: false,
   imPlacement: 'right-bottom',
@@ -117,57 +115,89 @@ const DEFAULT_FORM_VALUES: SettingsFormValues = {
   useRoute: false,
   routeCode: '',
 };
-
 const SCRIPT_ITEMS: SettingsScriptItem[] = [
   {
     enabledField: 'useCss',
     codeField: 'cssCode',
-    label: '样式脚本',
-    codeTitle: '编辑样式脚本',
+    get label() {
+      return i18n.t('settings.cssScript', { ns: 'pluginAppSettings' });
+    },
+    get codeTitle() {
+      return i18n.t('settings.editCssScript', { ns: 'pluginAppSettings' });
+    },
     language: 'css',
   },
   {
     enabledField: 'useJs',
     codeField: 'jsCode',
-    label: 'JS脚本',
-    codeTitle: '编辑 JS 脚本',
+    get label() {
+      return i18n.t('settings.jsScript', { ns: 'pluginAppSettings' });
+    },
+    get codeTitle() {
+      return i18n.t('settings.editJsScript', { ns: 'pluginAppSettings' });
+    },
     language: 'typescript',
   },
   {
     enabledField: 'useRoute',
     codeField: 'routeCode',
-    label: '路由脚本',
-    codeTitle: '编辑路由脚本',
+    get label() {
+      return i18n.t('settings.routeScript', { ns: 'pluginAppSettings' });
+    },
+    get codeTitle() {
+      return i18n.t('settings.editRouteScript', { ns: 'pluginAppSettings' });
+    },
     language: 'typescript',
   },
 ];
-
-const LOG_LEVEL_OPTIONS: Array<{ value: SettingsFormValues['logLevel']; label: string }> = [
-  { value: '0', label: '默认' },
+const LOG_LEVEL_OPTIONS: Array<{
+  value: SettingsFormValues['logLevel'];
+  label: string;
+}> = [
+  {
+    value: '0',
+    get label() {
+      return i18n.t('settings.default', { ns: 'pluginAppSettings' });
+    },
+  },
   { value: '1', label: 'ERROR' },
   { value: '3', label: 'INFO' },
   { value: '7', label: 'DEBUG' },
 ];
-
 const I18N_OPTIONS = [
   { value: 'zh_CN', label: '简体中文' },
   { value: 'zh_TW', label: '繁體中文' },
   { value: 'en_US', label: 'English' },
 ];
-
 const DEFAULT_LOGIN_PAGE_OPTIONS = [
-  { value: '', label: '无需登录' },
-  { value: 'default', label: '通用登录页' },
+  {
+    value: '',
+    get label() {
+      return i18n.t('settings.noLogin', { ns: 'pluginAppSettings' });
+    },
+  },
+  {
+    value: 'default',
+    get label() {
+      return i18n.t('settings.defaultLoginPage', { ns: 'pluginAppSettings' });
+    },
+  },
 ];
-
 const SETTINGS_DETAIL_CACHE_TTL_MS = 1500;
 const settingsDetailInflight = new Map<string, Promise<unknown>>();
-const settingsDetailCache = new Map<string, { expiresAt: number; value: unknown }>();
-
+const settingsDetailCache = new Map<
+  string,
+  {
+    expiresAt: number;
+    value: unknown;
+  }
+>();
 async function loadCachedSettingsDetail(
   applicationId: string,
   loader: () => Promise<unknown>,
-  options?: { force?: boolean },
+  options?: {
+    force?: boolean;
+  },
 ): Promise<unknown> {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) {
@@ -199,7 +229,6 @@ async function loadCachedSettingsDetail(
   settingsDetailInflight.set(normalizedApplicationId, request);
   return await request;
 }
-
 function invalidateCachedSettingsDetail(applicationId: string): void {
   const normalizedApplicationId = applicationId.trim();
   if (!normalizedApplicationId) {
@@ -208,8 +237,13 @@ function invalidateCachedSettingsDetail(applicationId: string): void {
   settingsDetailInflight.delete(normalizedApplicationId);
   settingsDetailCache.delete(normalizedApplicationId);
 }
-
-function dedupeSelectOptions(options: Array<{ value: string; label: string; disabled?: boolean }>) {
+function dedupeSelectOptions(
+  options: Array<{
+    value: string;
+    label: string;
+    disabled?: boolean;
+  }>,
+) {
   const seen = new Set<string>();
   return options.filter((option) => {
     if (seen.has(option.value)) {
@@ -219,16 +253,13 @@ function dedupeSelectOptions(options: Array<{ value: string; label: string; disa
     return true;
   });
 }
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
-
 function pickString(record: Record<string, unknown>, key: string): string {
   const value = record[key];
   return typeof value === 'string' ? value : value == null ? '' : String(value);
 }
-
 function extractRows(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter(isRecord);
   if (!isRecord(value)) return [];
@@ -237,7 +268,6 @@ function extractRows(value: unknown): Record<string, unknown>[] {
   }
   return [];
 }
-
 function parseObjectField(value: unknown): Record<string, unknown> {
   if (typeof value === 'string' && value.trim()) {
     try {
@@ -249,7 +279,6 @@ function parseObjectField(value: unknown): Record<string, unknown> {
   }
   return isRecord(value) ? value : {};
 }
-
 function parseBoolean(value: unknown, fallback = false): boolean {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
@@ -261,24 +290,26 @@ function parseBoolean(value: unknown, fallback = false): boolean {
   }
   return fallback;
 }
-
 function normalizeLogLevel(value: unknown): SettingsFormValues['logLevel'] {
   const rawValue = typeof value === 'string' ? value : value == null ? '' : String(value);
   return rawValue === '1' || rawValue === '3' || rawValue === '7' ? rawValue : '0';
 }
-
 function buildLogoPreviewUrl(logoFileId: string): string {
   const normalizedFileId = logoFileId.trim();
   return normalizedFileId
     ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(normalizedFileId)}`
     : '';
 }
-
 function resolveLocodeApiPrefix(): string {
-  const env = (import.meta as ImportMeta & { env?: { PROD?: boolean } }).env;
+  const env = (
+    import.meta as ImportMeta & {
+      env?: {
+        PROD?: boolean;
+      };
+    }
+  ).env;
   return env?.PROD ? '/locode2/api' : '/apis/locode';
 }
-
 function normalizeSettingsState(
   source: unknown,
   fallbackApplicationId = '',
@@ -318,7 +349,6 @@ function normalizeSettingsState(
     routeCode: pickString(setup, 'routeCode'),
   };
 }
-
 function buildSavePayload(
   values: SettingsFormValues,
   topUnit: string,
@@ -327,7 +357,7 @@ function buildSavePayload(
   original?: SettingsConfiguration,
 ): Record<string, unknown> {
   if (!/^\d+$/.test(projectRevision)) {
-    throw new Error('缺少项目修订，请重新读取应用设置');
+    throw createDisplayError(() => i18n.t('settings.revisionMissing', { ns: 'pluginAppSettings' }));
   }
   const baseData = {
     applicationId: values.applicationId,
@@ -360,13 +390,11 @@ function buildSavePayload(
     ),
   };
 }
-
 function extractHostUrl(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!isRecord(value)) return '';
   return pickString(value, 'url');
 }
-
 function IconButton({
   label,
   icon: Icon,
@@ -380,6 +408,7 @@ function IconButton({
   disabled?: boolean | undefined;
   onClick?: (() => void) | undefined;
 }) {
+  useCurrentLocale();
   const buttonProps: Partial<{
     danger: boolean;
     disabled: boolean;
@@ -388,7 +417,6 @@ function IconButton({
   if (danger !== undefined) buttonProps.danger = danger;
   if (disabled !== undefined) buttonProps.disabled = disabled;
   if (onClick !== undefined) buttonProps.onClick = onClick;
-
   return (
     <Tooltip title={label}>
       <Button aria-label={label} className="settings-icon-button" {...buttonProps}>
@@ -397,7 +425,6 @@ function IconButton({
     </Tooltip>
   );
 }
-
 function LogoUploadDropzone({
   previewUrl,
   uploading,
@@ -407,6 +434,7 @@ function LogoUploadDropzone({
   uploading: boolean;
   onUpload: (file: File) => void;
 }) {
+  useCurrentLocale();
   return (
     <Dragger
       accept=".jpg,.jpeg,.png,.svg"
@@ -421,7 +449,7 @@ function LogoUploadDropzone({
     >
       {previewUrl ? (
         <img
-          alt="应用 Logo"
+          alt={i18n.t('settings.applicationLogo', { ns: 'pluginAppSettings' })}
           className="settings-upload__preview"
           src={previewUrl}
           onError={(event) => {
@@ -431,15 +459,22 @@ function LogoUploadDropzone({
       ) : (
         <CloudUpload size={30} />
       )}
-      <div className="settings-upload__title">{uploading ? '上传中...' : '上传 Logo'}</div>
-      <div className="settings-upload__hint">建议尺寸 192 x 192px</div>
+      <div className="settings-upload__title">
+        {uploading
+          ? i18n.t('settings.uploading', { ns: 'pluginAppSettings' })
+          : i18n.t('settings.uploadLogo', { ns: 'pluginAppSettings' })}
+      </div>
+      <div className="settings-upload__hint">
+        {i18n.t('settings.logoSizeHint', { ns: 'pluginAppSettings' })}
+      </div>
     </Dragger>
   );
 }
-
 export function SettingsWorkbenchView({ pluginContext }: { pluginContext: PluginContext }) {
+  useCurrentLocale();
   const { message: messageApi } = App.useApp();
   const [form] = Form.useForm<SettingsFormValues>();
+  useLocaleFormErrors(form);
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
@@ -470,7 +505,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const logoPreviewUrl =
     settingsState?.logoPreviewUrl || buildLogoPreviewUrl(formValues.logoFileId);
   const working = loading || saving || uploadingLogo;
-
   const notifySuccess = React.useCallback(
     (message: string) => {
       if (feedbackAccess.notifications?.success) {
@@ -481,7 +515,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     },
     [feedbackAccess, messageApi],
   );
-
   const notifyWarning = React.useCallback(
     (message: string) => {
       if (feedbackAccess.notifications?.warning) {
@@ -492,7 +525,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     },
     [feedbackAccess, messageApi],
   );
-
   const notifyError = React.useCallback(
     (message: string) => {
       if (feedbackAccess.notifications?.error) {
@@ -503,7 +535,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     },
     [feedbackAccess, messageApi],
   );
-
   const confirmAction = React.useCallback(
     async (message: string) => {
       if (feedbackAccess.dialogs?.confirm) {
@@ -513,17 +544,17 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     },
     [feedbackAccess],
   );
-
   const executeHostCommand = React.useCallback(
     async <T,>(commandId: string, payload?: Record<string, unknown>): Promise<T> => {
       if (!commandAccess.canExecute()) {
-        throw new Error('宿主命令不可用');
+        throw createDisplayError(() =>
+          i18n.t('feedback.hostCommandUnavailable', { ns: 'pluginAppSettings' }),
+        );
       }
       return (await commandAccess.execute(commandId, payload)) as T;
     },
     [commandAccess],
   );
-
   const loadProjectMembers = React.useCallback(async () => {
     if (!applicationId) {
       setProjectMembers([]);
@@ -543,16 +574,18 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         })),
       );
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '项目组员加载失败');
+      notifyError(
+        error instanceof Error
+          ? error.message
+          : i18n.t('settings.membersLoadFailed', { ns: 'pluginAppSettings' }),
+      );
     } finally {
       setProjectMembersLoading(false);
     }
   }, [applicationId, executeHostCommand, notifyError]);
-
   React.useEffect(() => {
     void loadProjectMembers();
   }, [loadProjectMembers]);
-
   React.useEffect(() => {
     const currentTopUnit = pluginContext.backend?.topUnit;
     if (!currentTopUnit) return;
@@ -575,10 +608,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         );
       })
       .catch((error: unknown) =>
-        notifyError(error instanceof Error ? error.message : '可选成员加载失败'),
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : i18n.t('settings.memberOptionsLoadFailed', { ns: 'pluginAppSettings' }),
+        ),
       );
   }, [executeHostCommand, notifyError, pluginContext.backend?.topUnit, projectMembers]);
-
   const handleAddProjectMember = React.useCallback(async () => {
     if (!applicationId || !selectedProjectMemberUserCode) return;
     setProjectMembersSubmitting(true);
@@ -589,10 +625,14 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         roleCode: 'developer',
       });
       setSelectedProjectMemberUserCode(undefined);
-      notifySuccess('添加成功');
+      notifySuccess(i18n.t('feedback.added', { ns: 'pluginAppSettings' }));
       await loadProjectMembers();
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '添加失败');
+      notifyError(
+        error instanceof Error
+          ? error.message
+          : i18n.t('feedback.addFailed', { ns: 'pluginAppSettings' }),
+      );
     } finally {
       setProjectMembersSubmitting(false);
     }
@@ -604,7 +644,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     notifySuccess,
     selectedProjectMemberUserCode,
   ]);
-
   const handleRemoveProjectMember = React.useCallback(
     async (userCode: string) => {
       if (!applicationId) return;
@@ -614,17 +653,20 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           applicationId,
           userCode,
         });
-        notifySuccess('移除成功');
+        notifySuccess(i18n.t('feedback.removed', { ns: 'pluginAppSettings' }));
         await loadProjectMembers();
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '移除失败');
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : i18n.t('feedback.removeFailed', { ns: 'pluginAppSettings' }),
+        );
       } finally {
         setProjectMembersSubmitting(false);
       }
     },
     [applicationId, executeHostCommand, loadProjectMembers, notifyError, notifySuccess],
   );
-
   const loadSettings = React.useCallback(
     async (options?: { force?: boolean }) => {
       const sequence = ++settingsLoadSequence.current;
@@ -646,13 +688,19 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         if (sequence !== settingsLoadSequence.current) return;
         const normalized = normalizeSettingsState(result, applicationId, fallbackTopUnit);
         if (normalized.applicationId !== applicationId) {
-          throw new Error('应用设置与当前项目不一致，请重新读取');
+          throw createDisplayError(() =>
+            i18n.t('settings.projectMismatch', { ns: 'pluginAppSettings' }),
+          );
         }
         setSettingsState(normalized);
         form.setFieldsValue(normalized);
       } catch (error) {
         if (sequence === settingsLoadSequence.current) {
-          notifyError(error instanceof Error ? error.message : '应用设置读取失败');
+          notifyError(
+            error instanceof Error
+              ? error.message
+              : i18n.t('settings.loadFailed', { ns: 'pluginAppSettings' }),
+          );
         }
       } finally {
         if (sequence === settingsLoadSequence.current) setLoading(false);
@@ -660,14 +708,12 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     },
     [applicationId, executeHostCommand, fallbackTopUnit, form, notifyError],
   );
-
   React.useEffect(() => {
     void loadSettings();
     return () => {
       settingsLoadSequence.current += 1;
     };
   }, [loadSettings]);
-
   const [, refreshLoginPageOptions] = React.useState(0);
   const loginPageOptions = (() => {
     const currentValue = formValues.loginPage.trim();
@@ -687,44 +733,52 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             label,
           };
         })
-        .filter((option): option is { value: string; label: string } => Boolean(option))
+        .filter(
+          (
+            option,
+          ): option is {
+            value: string;
+            label: string;
+          } => Boolean(option),
+        )
         .sort((left, right) => left.label.localeCompare(right.label, 'zh-CN')) ?? [];
-    const nextOptions: Array<{ value: string; label: string; disabled?: boolean }> = [
-      ...DEFAULT_LOGIN_PAGE_OPTIONS,
-      ...pageOptions,
-    ];
+    const nextOptions: Array<{
+      value: string;
+      label: string;
+      disabled?: boolean;
+    }> = [...DEFAULT_LOGIN_PAGE_OPTIONS, ...pageOptions];
     if (currentValue && !nextOptions.some((item) => item.value === currentValue)) {
       nextOptions.push({
         value: currentValue,
-        label: `${currentValue}（绑定无效，请重新选择）`,
+        get label() {
+          return i18n.t('settings.invalidBinding', { ns: 'pluginAppSettings', name: currentValue });
+        },
         disabled: true,
       });
     }
     return dedupeSelectOptions(nextOptions);
   })();
-
   const copyApplicationId = React.useCallback(async () => {
     const currentApplicationId = form.getFieldValue('applicationId') || applicationId;
     if (!currentApplicationId) {
-      notifyWarning('当前应用 ID 为空');
+      notifyWarning(i18n.t('settings.applicationIdEmpty', { ns: 'pluginAppSettings' }));
       return;
     }
     if (!navigator.clipboard?.writeText) {
-      notifyWarning('当前环境不支持剪贴板');
+      notifyWarning(i18n.t('settings.clipboardUnavailable', { ns: 'pluginAppSettings' }));
       return;
     }
     try {
       await navigator.clipboard.writeText(currentApplicationId);
-      notifySuccess('已复制应用 ID');
+      notifySuccess(i18n.t('settings.idCopied', { ns: 'pluginAppSettings' }));
     } catch {
-      notifyError('复制失败');
+      notifyError(i18n.t('feedback.copyFailed', { ns: 'pluginAppSettings' }));
     }
   }, [applicationId, form, notifyError, notifySuccess, notifyWarning]);
-
   const openHostUrl = React.useCallback(
     async (action: HostUrlAction) => {
       if (!applicationId) {
-        notifyWarning('缺少应用 ID');
+        notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
         return;
       }
       try {
@@ -734,17 +788,24 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         );
         const url = extractHostUrl(result).trim();
         if (!url) {
-          notifyWarning(action === 'preview' ? '应用运行地址为空' : 'IDE 地址为空');
+          notifyWarning(
+            action === 'preview'
+              ? i18n.t('settings.runtimeUrlEmpty', { ns: 'pluginAppSettings' })
+              : i18n.t('settings.ideUrlEmpty', { ns: 'pluginAppSettings' }),
+          );
           return;
         }
         window.open(url, '_blank', 'noopener,noreferrer');
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '地址获取失败');
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : i18n.t('settings.urlFailed', { ns: 'pluginAppSettings' }),
+        );
       }
     },
     [applicationId, executeHostCommand, notifyError, notifyWarning, topUnit],
   );
-
   const handleSave = React.useCallback(async () => {
     try {
       const values = await form.validateFields();
@@ -754,11 +815,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         applicationId,
       };
       if (!nextValues.applicationId) {
-        notifyWarning('缺少应用 ID');
+        notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
         return;
       }
       if (settingsState?.applicationId !== applicationId) {
-        throw new Error('应用设置尚未读取，请重新读取后保存');
+        throw createDisplayError(() =>
+          i18n.t('settings.readBeforeSave', { ns: 'pluginAppSettings' }),
+        );
       }
       setSaving(true);
       await executeHostCommand(
@@ -773,7 +836,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       );
       invalidateCachedSettingsDetail(nextValues.applicationId);
       if (activeApplicationId.current !== applicationId) return;
-      notifySuccess('保存成功');
+      notifySuccess(i18n.t('feedback.saved', { ns: 'pluginAppSettings' }));
       await loadSettings({ force: true });
     } catch (error) {
       if (error instanceof Error && error.message) {
@@ -795,15 +858,16 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     settingsState?.projectRevision,
     topUnit,
   ]);
-
   const handleDelete = React.useCallback(async () => {
     const currentApplicationId = form.getFieldValue('applicationId') || applicationId;
     const currentAppName = form.getFieldValue('appName') || currentApplicationId;
     if (!currentApplicationId) {
-      notifyWarning('缺少应用 ID');
+      notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
       return;
     }
-    const confirmed = await confirmAction(`确定删除应用“${currentAppName}”吗？删除后无法恢复。`);
+    const confirmed = await confirmAction(
+      i18n.t('settings.confirmDelete', { ns: 'pluginAppSettings', name: currentAppName }),
+    );
     if (!confirmed) {
       return;
     }
@@ -812,13 +876,19 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       await executeHostCommand(APP_SETTINGS_APPLICATION_COMMAND_IDS.remove, {
         applicationId: currentApplicationId,
       });
-      notifySuccess('删除成功');
+      notifySuccess(i18n.t('feedback.deleted', { ns: 'pluginAppSettings' }));
       await commandAccess.execute('workbench.openView', {
         viewId: 'admin.myApplications',
-        label: '我的应用',
+        get label() {
+          return i18n.t('settings.myApplications', { ns: 'pluginAppSettings' });
+        },
       });
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '删除失败');
+      notifyError(
+        error instanceof Error
+          ? error.message
+          : i18n.t('feedback.deleteFailed', { ns: 'pluginAppSettings' }),
+      );
     } finally {
       setSaving(false);
     }
@@ -832,11 +902,10 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     notifySuccess,
     notifyWarning,
   ]);
-
   const handleLogoUpload = React.useCallback(
     async (file: File) => {
       if (!applicationId) {
-        notifyWarning('缺少应用 ID');
+        notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
         return;
       }
       setUploadingLogo(true);
@@ -853,7 +922,9 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         const payload = isRecord(result) ? result : {};
         const logoFileId = pickString(payload, 'fileId').trim();
         if (!logoFileId) {
-          throw new Error('上传结果缺少文件 ID');
+          throw createDisplayError(() =>
+            i18n.t('settings.uploadFileIdMissing', { ns: 'pluginAppSettings' }),
+          );
         }
         const previewUrl =
           pickString(payload, 'previewUrl').trim() || buildLogoPreviewUrl(logoFileId);
@@ -868,9 +939,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             logoPreviewUrl: previewUrl,
           };
         });
-        notifySuccess('上传成功');
+        notifySuccess(i18n.t('feedback.uploaded', { ns: 'pluginAppSettings' }));
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '上传失败');
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : i18n.t('feedback.uploadFailed', { ns: 'pluginAppSettings' }),
+        );
       } finally {
         setUploadingLogo(false);
       }
@@ -886,35 +961,33 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       topUnit,
     ],
   );
-
   if (!applicationId) {
     return (
       <div className="settings-workbench">
-        <Empty description="缺少应用上下文" />
+        <Empty description={i18n.t('settings.contextMissing', { ns: 'pluginAppSettings' })} />
       </div>
     );
   }
-
   return (
     <ResizableSplitPane
       className="settings-workbench"
       defaultLeftWidth={320}
       minLeftWidth={260}
       minRightWidth={560}
-      resizerLabel="调整项目组员和设置项区域宽度"
+      resizerLabel={i18n.t('settings.resizeAreas', { ns: 'pluginAppSettings' })}
     >
       <aside className="settings-members-pane">
         <header className="settings-members-pane__header">
           <h2 className="settings-section-title">
             <UsersRound size={18} color="#1668dc" />
-            <span>项目组员</span>
+            <span>{i18n.t('settings.projectMembers', { ns: 'pluginAppSettings' })}</span>
           </h2>
         </header>
         <div className="settings-members-pane__toolbar">
           <Select
             allowClear
             showSearch
-            placeholder="选择成员"
+            placeholder={i18n.t('settings.selectMember', { ns: 'pluginAppSettings' })}
             value={selectedProjectMemberUserCode}
             options={projectMemberUserOptions}
             optionFilterProp="label"
@@ -927,7 +1000,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             disabled={!selectedProjectMemberUserCode}
             onClick={() => void handleAddProjectMember()}
           >
-            添加
+            {i18n.t('settings.add', { ns: 'pluginAppSettings' })}
           </Button>
         </div>
         {projectMembersLoading ? (
@@ -935,7 +1008,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             <Spin />
           </div>
         ) : projectMembers.length === 0 ? (
-          <Empty description="暂无项目组员" />
+          <Empty description={i18n.t('settings.noMembers', { ns: 'pluginAppSettings' })} />
         ) : (
           <div className="settings-members-pane__list">
             {projectMembers.map((member, index) => {
@@ -964,13 +1037,18 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                     </div>
                   </div>
                   {isManager ? (
-                    <Tag color="gold">管理员</Tag>
+                    <Tag color="gold">
+                      {i18n.t('settings.administrator', { ns: 'pluginAppSettings' })}
+                    </Tag>
                   ) : (
-                    <Tooltip title="移除成员">
+                    <Tooltip title={i18n.t('settings.removeMember', { ns: 'pluginAppSettings' })}>
                       <Popconfirm
-                        title={`确认移除成员 ${name} 吗？`}
-                        okText="移除"
-                        cancelText="取消"
+                        title={i18n.t('settings.confirmRemoveMember', {
+                          ns: 'pluginAppSettings',
+                          name: name,
+                        })}
+                        okText={i18n.t('settings.remove', { ns: 'pluginAppSettings' })}
+                        cancelText={i18n.t('cancel', { ns: 'common' })}
                         okButtonProps={{ danger: true, loading: projectMembersSubmitting }}
                         onConfirm={() => handleRemoveProjectMember(member.userCode)}
                       >
@@ -996,18 +1074,18 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           <div className="settings-basic-form__header">
             <h2 className="settings-section-title">
               <Info size={18} color="#1668dc" />
-              <span>基本信息</span>
+              <span>{i18n.t('settings.basicInformation', { ns: 'pluginAppSettings' })}</span>
             </h2>
             <div className="settings-basic-form__header-actions">
               <Button
                 type="primary"
-                aria-label="保存应用设置"
+                aria-label={i18n.t('settings.saveApplication', { ns: 'pluginAppSettings' })}
                 className="settings-save-button"
                 loading={saving || loading}
                 onClick={() => void handleSave()}
               >
                 <Save size={14} />
-                保存
+                {i18n.t('save', { ns: 'common' })}
               </Button>
               <Button
                 danger
@@ -1017,7 +1095,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 onClick={() => void handleDelete()}
               >
                 <Trash2 size={14} />
-                删除
+                {i18n.t('delete', { ns: 'common' })}
               </Button>
             </div>
           </div>
@@ -1038,12 +1116,15 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           <div className="settings-basic-grid">
             <section className="settings-basic-section">
               <div className="settings-basic-fields settings-basic-fields--3-col">
-                <Form.Item label="应用ID" name="applicationId">
+                <Form.Item
+                  label={i18n.t('settings.applicationId', { ns: 'pluginAppSettings' })}
+                  name="applicationId"
+                >
                   <Input
                     readOnly
                     suffix={
                       <IconButton
-                        label="复制应用ID"
+                        label={i18n.t('settings.copyApplicationId', { ns: 'pluginAppSettings' })}
                         icon={Copy}
                         disabled={working}
                         onClick={() => void copyApplicationId()}
@@ -1052,14 +1133,29 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                   />
                 </Form.Item>
                 <Form.Item
-                  label="应用名称"
+                  label={i18n.t('settings.applicationName', { ns: 'pluginAppSettings' })}
                   name="appName"
-                  rules={[{ required: true, message: '请输入应用名称' }]}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return i18n.t('settings.enterApplicationName', { ns: 'pluginAppSettings' });
+                      },
+                    },
+                  ]}
                 >
                   <Input />
                 </Form.Item>
-                <Form.Item label="国际化" name="i18n">
-                  <Select aria-label="国际化" options={I18N_OPTIONS} />
+                <Form.Item
+                  label={i18n.t('settings.internationalization', { ns: 'pluginAppSettings' })}
+                  name="i18n"
+                >
+                  <Select
+                    aria-label={i18n.t('settings.internationalization', {
+                      ns: 'pluginAppSettings',
+                    })}
+                    options={I18N_OPTIONS}
+                  />
                 </Form.Item>
                 <Form.Item label="Logo">
                   <LogoUploadDropzone
@@ -1070,7 +1166,10 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                     }}
                   />
                 </Form.Item>
-                <Form.Item label="描述" name="applicationDesc">
+                <Form.Item
+                  label={i18n.t('settings.description', { ns: 'pluginAppSettings' })}
+                  name="applicationDesc"
+                >
                   <TextArea rows={4} />
                 </Form.Item>
               </div>
@@ -1079,14 +1178,20 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             <section className="settings-basic-section">
               <h3 className="settings-section-title">
                 <Shield size={18} color="#1668dc" />
-                <span>访问与运行</span>
+                <span>{i18n.t('settings.accessAndRuntime', { ns: 'pluginAppSettings' })}</span>
               </h3>
               <div className="settings-basic-fields settings-basic-fields--3-col">
-                <Form.Item label="日志级别" name="logLevel">
-                  <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
+                <Form.Item
+                  label={i18n.t('settings.logLevel', { ns: 'pluginAppSettings' })}
+                  name="logLevel"
+                >
+                  <Select
+                    aria-label={i18n.t('settings.logLevel', { ns: 'pluginAppSettings' })}
+                    options={LOG_LEVEL_OPTIONS}
+                  />
                 </Form.Item>
                 <Form.Item
-                  label="登录页"
+                  label={i18n.t('settings.loginPage', { ns: 'pluginAppSettings' })}
                   name="loginPage"
                   rules={[
                     {
@@ -1096,13 +1201,17 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                           (option) => !option.disabled && option.value === value,
                         )
                           ? Promise.resolve()
-                          : Promise.reject(new Error('登录页绑定无效，请重新选择已同步的页面。')),
+                          : Promise.reject(
+                              createDisplayError(() =>
+                                i18n.t('settings.invalidLoginBinding', { ns: 'pluginAppSettings' }),
+                              ),
+                            ),
                     },
                   ]}
                 >
                   <Select
                     showSearch
-                    aria-label="登录页"
+                    aria-label={i18n.t('settings.loginPage', { ns: 'pluginAppSettings' })}
                     optionFilterProp="label"
                     options={loginPageOptions}
                     onOpenChange={(open) => {
@@ -1112,36 +1221,55 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                   />
                 </Form.Item>
                 <Form.Item
-                  label="限制登录权限"
+                  label={i18n.t('settings.restrictLogin', { ns: 'pluginAppSettings' })}
                   name="powerLimit"
                   valuePropName="checked"
-                  extra="需要显式配置权限的用户才能访问"
+                  extra={i18n.t('settings.restrictLoginHelp', { ns: 'pluginAppSettings' })}
                 >
                   <Switch />
                 </Form.Item>
                 <Form.Item
-                  label="禁用心跳"
+                  label={i18n.t('settings.disableHeartbeat', { ns: 'pluginAppSettings' })}
                   name="heartbeat"
                   valuePropName="checked"
-                  extra="需要刷新页面生效"
+                  extra={i18n.t('settings.refreshToApply', { ns: 'pluginAppSettings' })}
                 >
                   <Switch />
                 </Form.Item>
                 <Form.Item
-                  label="启用即时通讯"
+                  label={i18n.t('settings.enableIm', { ns: 'pluginAppSettings' })}
                   name="imEnabled"
                   valuePropName="checked"
-                  extra="登录用户可在应用内聊天并接收消息提醒，保存后刷新应用生效"
+                  extra={i18n.t('settings.imHelp', { ns: 'pluginAppSettings' })}
                 >
-                  <Switch aria-label="启用即时通讯" />
+                  <Switch aria-label={i18n.t('settings.enableIm', { ns: 'pluginAppSettings' })} />
                 </Form.Item>
-                <Form.Item label="入口位置" name="imPlacement" hidden={!formValues.imEnabled}>
+                <Form.Item
+                  label={i18n.t('settings.imPlacement', { ns: 'pluginAppSettings' })}
+                  name="imPlacement"
+                  hidden={!formValues.imEnabled}
+                >
                   <Select
-                    aria-label="即时通讯入口位置"
+                    aria-label={i18n.t('settings.imPlacementInput', { ns: 'pluginAppSettings' })}
                     options={[
-                      { value: 'right-bottom', label: '右下角' },
-                      { value: 'left-bottom', label: '左下角' },
-                      { value: 'header', label: '顶部栏' },
+                      {
+                        value: 'right-bottom',
+                        get label() {
+                          return i18n.t('settings.bottomRight', { ns: 'pluginAppSettings' });
+                        },
+                      },
+                      {
+                        value: 'left-bottom',
+                        get label() {
+                          return i18n.t('settings.bottomLeft', { ns: 'pluginAppSettings' });
+                        },
+                      },
+                      {
+                        value: 'header',
+                        get label() {
+                          return i18n.t('settings.header', { ns: 'pluginAppSettings' });
+                        },
+                      },
                     ]}
                   />
                 </Form.Item>
@@ -1151,7 +1279,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
             <section className="settings-basic-section">
               <h3 className="settings-section-title">
                 <Code2 size={18} color="#1668dc" />
-                <span>扩展脚本</span>
+                <span>{i18n.t('settings.extensionScripts', { ns: 'pluginAppSettings' })}</span>
               </h3>
               <div className="settings-basic-fields settings-basic-fields--3-col">
                 {SCRIPT_ITEMS.map((script) => {
@@ -1173,7 +1301,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                             form.setFieldValue(script.codeField, nextValue);
                           }}
                           trigger={({ disabled, openDialog }) => (
-                            <Tooltip title={disabled ? '启用后可编辑' : script.codeTitle}>
+                            <Tooltip
+                              title={
+                                disabled
+                                  ? i18n.t('settings.enableToEdit', { ns: 'pluginAppSettings' })
+                                  : script.codeTitle
+                              }
+                            >
                               <Button
                                 aria-label={script.codeTitle}
                                 className="settings-icon-button"

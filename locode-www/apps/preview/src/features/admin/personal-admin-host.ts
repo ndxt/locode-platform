@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.personalSettings` (个人设置).
  *
@@ -155,7 +156,13 @@ export function createLocodePersonalAdminHostAdapter({
             topUnit,
             userCode,
           });
-          return { ok: true, reason: '上传成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('uploaded');
+            },
+            data: result,
+          };
         }
 
         case 'loadVerifyCaptcha': {
@@ -186,7 +193,13 @@ export function createLocodePersonalAdminHostAdapter({
             topUnit,
             userCode,
           });
-          return { ok: true, reason: '保存成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: result,
+          };
         }
 
         case 'blankOutAccount': {
@@ -195,7 +208,13 @@ export function createLocodePersonalAdminHostAdapter({
             topUnit,
             userCode,
           });
-          return { ok: true, reason: '账号已注销', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('accountCanceled');
+            },
+            data: result,
+          };
         }
 
         case 'loginInfos': {
@@ -214,17 +233,20 @@ export function createLocodePersonalAdminHostAdapter({
             topUnit,
             userCode,
           });
-          return { ok: true, reason: '操作成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('operationSucceeded');
+            },
+            data: result,
+          };
         }
 
         case 'canCreateTenant': {
-          const result = await executeCommand(
-            LOCODE_ADMIN_PERSONAL_COMMAND_IDS.canCreateTenant,
-            {
-              topUnit,
-              userCode,
-            },
-          );
+          const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.canCreateTenant, {
+            topUnit,
+            userCode,
+          });
           return { ok: true, data: result };
         }
 
@@ -257,7 +279,12 @@ export function createLocodePersonalAdminHostAdapter({
         case 'detail': {
           const targetTopUnit = pickString(getRequestRecord(request.params), 'topUnit');
           if (!targetTopUnit) {
-            return { ok: false, reason: '缺少租户代码。' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('tenantCodeMissing');
+              },
+            };
           }
           const [tenant, stat] = await Promise.all([
             executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.get, { topUnit: targetTopUnit }),
@@ -271,7 +298,13 @@ export function createLocodePersonalAdminHostAdapter({
             LOCODE_ADMIN_PERSONAL_COMMAND_IDS.createTenant,
             getRequestRecord(request.params),
           );
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'update': {
@@ -279,7 +312,13 @@ export function createLocodePersonalAdminHostAdapter({
             LOCODE_ADMIN_TENANT_COMMAND_IDS.update,
             getRequestRecord(request.params),
           );
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'configTenantQuota': {
@@ -287,7 +326,13 @@ export function createLocodePersonalAdminHostAdapter({
             LOCODE_ADMIN_TENANT_COMMAND_IDS.configQuota,
             getRequestRecord(request.params),
           );
-          return { ok: true, reason: '保存成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: result,
+          };
         }
 
         case 'transferTenantOwner': {
@@ -295,7 +340,13 @@ export function createLocodePersonalAdminHostAdapter({
             LOCODE_ADMIN_TENANT_COMMAND_IDS.transferOwner,
             getRequestRecord(request.params),
           );
-          return { ok: true, reason: '转让成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('transferred');
+            },
+            data: result,
+          };
         }
 
         case 'blankOutTenant': {
@@ -303,7 +354,13 @@ export function createLocodePersonalAdminHostAdapter({
             LOCODE_ADMIN_TENANT_COMMAND_IDS.delete,
             getRequestRecord(request.params),
           );
-          return { ok: true, reason: '注销成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('canceled');
+            },
+            data: result,
+          };
         }
 
         case 'listUserOptions': {
@@ -322,12 +379,23 @@ export function createLocodePersonalAdminHostAdapter({
         case 'quitTenant': {
           const targetTopUnit = pickString(getRequestRecord(request.params), 'topUnit');
           if (!targetTopUnit) {
-            return { ok: false, reason: '缺少要退出的租户代码。' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('exitTenantCodeMissing');
+              },
+            };
           }
           const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.quitTenant, {
             topUnit: targetTopUnit,
           });
-          return { ok: true, reason: '操作成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('operationSucceeded');
+            },
+            data: result,
+          };
         }
 
         case 'acceptTenant':
@@ -336,13 +404,24 @@ export function createLocodePersonalAdminHostAdapter({
           const targetTopUnit = pickString(params, 'topUnit');
           const targetUserCode = pickString(params, 'userCode') ?? userCode;
           if (!targetTopUnit) {
-            return { ok: false, reason: '缺少待处理的租户代码。' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('pendingTenantCodeMissing');
+              },
+            };
           }
           const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS[request.action], {
             topUnit: targetTopUnit,
             ...(targetUserCode ? { userCode: targetUserCode } : {}),
           });
-          return { ok: true, reason: '操作成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('operationSucceeded');
+            },
+            data: result,
+          };
         }
 
         case 'cancelJoinTenant': {
@@ -350,20 +429,36 @@ export function createLocodePersonalAdminHostAdapter({
           const targetTopUnit = pickString(params, 'topUnit');
           const targetUserCode = pickString(params, 'userCode') ?? userCode;
           if (!targetTopUnit) {
-            return { ok: false, reason: '缺少待撤销申请的租户代码。' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('withdrawTenantCodeMissing');
+              },
+            };
           }
           const result = await executeCommand(LOCODE_ADMIN_PERSONAL_COMMAND_IDS.cancelJoinTenant, {
             topUnit: targetTopUnit,
             ...(targetUserCode ? { userCode: targetUserCode } : {}),
           });
-          return { ok: true, reason: '操作成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('operationSucceeded');
+            },
+            data: result,
+          };
         }
 
         case 'applyJoinTenant': {
           const params = getRequestRecord(request.params);
           const targetTopUnit = pickString(params, 'topUnit');
           if (!targetTopUnit) {
-            return { ok: false, reason: '缺少要申请加入的租户代码。' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('joinTenantCodeMissing');
+              },
+            };
           }
           const payload = { ...params };
           delete payload.userCode;
@@ -372,11 +467,22 @@ export function createLocodePersonalAdminHostAdapter({
             LOCODE_ADMIN_PERSONAL_COMMAND_IDS.applyJoinTenant,
             payload,
           );
-          return { ok: true, reason: '操作成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('operationSucceeded');
+            },
+            data: result,
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

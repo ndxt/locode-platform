@@ -1,5 +1,8 @@
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import zhCN from 'antd/locale/zh_CN';
+import mobileZhCN from 'antd-mobile/es/locales/zh-CN';
+import mobileEnUS from 'antd-mobile/es/locales/en-US';
 import MobileConfigProvider from 'antd-mobile/es/components/config-provider';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { resolvePageSchemaSurface, type PageSchema, type PageSurface } from '@shenbi/schema';
@@ -111,6 +114,7 @@ function RuntimePageViewContent({
   onBackResult,
   onRouteResultConsumed,
 }: RuntimePageViewProps) {
+  const locale = useCurrentLocale();
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const location = useLocation();
@@ -178,8 +182,8 @@ function RuntimePageViewContent({
         params: Record<string, string>;
       }) => {
         if (target.applicationId !== applicationId || !/^[A-Za-z0-9_-]{1,128}$/.test(target.pageId))
-          throw new Error('页面不属于当前应用');
-        if (!router.push) throw new Error('当前运行环境不支持页面跳转');
+          throw new Error(applicationsText('thePageDoesNotBelongToThe'));
+        if (!router.push) throw new Error(applicationsText('theCurrentRuntimeDoesNotSupportPage'));
         router.push({ pageId: target.pageId, applicationId, params: target.params });
       },
       fetcher: agentRuntimeFetcher ?? defaultAgentRuntimeFetcher,
@@ -230,7 +234,9 @@ function RuntimePageViewContent({
       {messageContextHolder}
       {notificationContextHolder}
       {runtimeSurface === 'mobile' ? (
-        <MobileConfigProvider>{pageElement}</MobileConfigProvider>
+        <MobileConfigProvider locale={locale === 'zh-CN' ? mobileZhCN : mobileEnUS}>
+          {pageElement}
+        </MobileConfigProvider>
       ) : (
         pageElement
       )}
@@ -239,6 +245,7 @@ function RuntimePageViewContent({
 }
 
 export function RuntimePageView(props: RuntimePageViewProps) {
+  useCurrentLocale();
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const getPopupContainer = useCallback(
     (triggerNode?: HTMLElement) => {
@@ -248,7 +255,7 @@ export function RuntimePageView(props: RuntimePageViewProps) {
   );
 
   return (
-    <ConfigProvider getPopupContainer={getPopupContainer} locale={zhCN} theme={noMotionTheme}>
+    <ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
       <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
         <RuntimePageViewContent {...props} />
       </AntdApp>

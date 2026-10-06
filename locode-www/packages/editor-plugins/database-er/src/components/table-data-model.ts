@@ -1,3 +1,4 @@
+import { erText } from '../i18n';
 import type { ColumnDef } from '../types';
 
 export type TableDataRow = Record<string, unknown>;
@@ -114,7 +115,8 @@ export function tableDataColumnError(columns: readonly ColumnDef[]): string | un
   const seen = new Set<string>();
   for (const column of columns) {
     const key = tableDataFieldKey(column);
-    if (!key || seen.has(key.toLowerCase())) return '字段属性名重复或缺失，请先修正表元数据。';
+    if (!key || seen.has(key.toLowerCase()))
+      return erText('ui.columnPropertyNamesAreMissingOrDuplicatedCorrectTheTableMetadataFirst');
     seen.add(key.toLowerCase());
   }
   return undefined;
@@ -127,7 +129,12 @@ export function tableDataPrimaryKey(
   const invalid = tableDataColumnError(columns);
   if (invalid) return { error: invalid };
   const keyColumns = columns.filter((column) => column.isPrimaryKey);
-  if (!keyColumns.length) return { error: '此表没有主键，无法安全定位记录进行编辑或删除。' };
+  if (!keyColumns.length)
+    return {
+      get error() {
+        return erText('ui.thisTableHasNoPrimaryKeyRecordsCannotBeSafelyIdentifiedFor');
+      },
+    };
   const keys: TableDataPrimaryKey = {};
   for (const column of keyColumns) {
     const resolved = resolveTableDataValue(column, row);
@@ -140,7 +147,13 @@ export function tableDataPrimaryKey(
       !['string', 'number', 'boolean'].includes(typeof value) ||
       (typeof value === 'number' && (!Number.isFinite(value) || !Number.isSafeInteger(value)))
     ) {
-      return { error: `主键 ${tableDataFieldKey(column)} 缺失、含糊或无法精确表示，请刷新核对。` };
+      return {
+        get error() {
+          return erText('ui.primaryKeyIsMissingAmbiguousOrCannotBeRepresentedPreciselyRefreshAnd', {
+            value1: tableDataFieldKey(column),
+          });
+        },
+      };
     }
     keys[tableDataFieldKey(column)] = value as string | number | boolean;
   }
@@ -149,7 +162,7 @@ export function tableDataPrimaryKey(
 
 export function formatTableDataValue(value: unknown): string {
   if (value === null) return 'NULL';
-  if (value === undefined) return '未返回';
+  if (value === undefined) return erText('ui.notReturned');
   if (typeof value === 'object') return JSON.stringify(value, null, 2);
   return String(value);
 }
@@ -189,19 +202,34 @@ function parseTableDataField(column: ColumnDef, text: string): { value?: unknown
     const normalized = text.trim();
     const pattern = kind === 'integer' ? /^[+-]?\d+$/ : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
     if (!pattern.test(normalized))
-      return { error: kind === 'integer' ? '请输入整数' : '请输入有效数字（不使用科学计数法）' };
+      return {
+        get error() {
+          return kind === 'integer'
+            ? erText('ui.enterAnInteger')
+            : erText('ui.enterAValidNumberWithoutScientificNotation');
+        },
+      };
     if (
       kind === 'decimal' &&
       column.scale !== undefined &&
       (normalized.split('.')[1]?.length ?? 0) > column.scale
     ) {
-      return { error: `小数位不能超过 ${column.scale} 位` };
+      return {
+        get error() {
+          return erText('ui.atMostDecimalPlacesAreAllowed', { value1: column.scale });
+        },
+      };
     }
     // JSON numbers lose BIGINT/DECIMAL precision; the host/backend accepts decimal strings.
     return { value: normalized };
   }
   if (kind === 'boolean') {
-    if (text !== 'true' && text !== 'false') return { error: '请选择是或否' };
+    if (text !== 'true' && text !== 'false')
+      return {
+        get error() {
+          return erText('ui.selectYesOrNo');
+        },
+      };
     return { value: text === 'true' };
   }
   if (kind === 'json') {
@@ -210,26 +238,51 @@ function parseTableDataField(column: ColumnDef, text: string): { value?: unknown
       JSON.parse(text);
       return { value: text };
     } catch {
-      return { error: '请输入有效的 JSON' };
+      return {
+        get error() {
+          return erText('ui.enterValidJSON');
+        },
+      };
     }
   }
   if (kind === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(text))
-    return { error: '请输入日期，格式 YYYY-MM-DD' };
+    return {
+      get error() {
+        return erText('ui.enterADateInYYYYMMDDFormat');
+      },
+    };
   if (kind === 'time' && !/^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(text))
-    return { error: '请输入时间，格式 HH:mm:ss' };
+    return {
+      get error() {
+        return erText('ui.enterATimeInHHMmSsFormat');
+      },
+    };
   if (
     kind === 'datetime' &&
     !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.test(text)
   ) {
-    return { error: '请输入日期时间，格式 YYYY-MM-DD HH:mm:ss' };
+    return {
+      get error() {
+        return erText('ui.enterADateAndTimeInYYYYMMDDHHMmSs');
+      },
+    };
   }
   if (kind === 'datetime') {
     const normalized = text.replace('T', ' ');
     return { value: normalized.length === 16 ? `${normalized}:00` : normalized };
   }
-  if (kind === 'binary') return { error: '二进制字段暂不支持编辑' };
+  if (kind === 'binary')
+    return {
+      get error() {
+        return erText('ui.binaryColumnsCannotBeEdited');
+      },
+    };
   if (kind === 'text' && column.length && [...text].length > column.length)
-    return { error: `内容不能超过 ${column.length} 个字符` };
+    return {
+      get error() {
+        return erText('ui.contentCannotExceedCharacters', { value1: column.length });
+      },
+    };
   return { value: text };
 }
 
@@ -257,20 +310,39 @@ export function buildTableDataValues(
     if (original && field.mode === initial[key]?.mode && field.text === initial[key]?.text)
       continue;
     if (field.mode === 'default') {
-      if (!original && tableDataRequired(column)) errors[key] = '此字段必填';
+      if (!original && tableDataRequired(column))
+        Object.defineProperty(errors, key, {
+          enumerable: true,
+          configurable: true,
+          get: () => erText('ui.thisFieldIsRequired'),
+        });
       continue;
     }
     if (field.mode === 'null') {
-      if (column.notNull || column.isPrimaryKey) errors[key] = '此字段不能为空';
+      if (column.notNull || column.isPrimaryKey)
+        Object.defineProperty(errors, key, {
+          enumerable: true,
+          configurable: true,
+          get: () => erText('ui.thisFieldCannotBeEmpty'),
+        });
       else values[key] = null;
       continue;
     }
     if (!original && tableDataRequired(column) && field.text === '') {
-      errors[key] = '此字段必填';
+      Object.defineProperty(errors, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => erText('ui.thisFieldIsRequired'),
+      });
       continue;
     }
     const parsed = parseTableDataField(column, field.text);
-    if (parsed.error) errors[key] = parsed.error;
+    if (parsed.error)
+      Object.defineProperty(errors, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => parsed.error,
+      });
     else values[key] = parsed.value;
   }
   return { values, errors };

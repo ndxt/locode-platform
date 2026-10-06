@@ -1,3 +1,4 @@
+import { erText } from './i18n';
 import { compareDatabaseSchemas } from './compare';
 import { useDatabaseErStore } from './store';
 import type { DatabaseResourceDraftOpenResult, DatabaseResourceSummary } from './types';
@@ -63,7 +64,7 @@ export function applyResourceDraftResultToStore(
   }
 
   if (result.scanError) {
-    return `物理表读取失败，可稍后重试：${result.scanError}`;
+    return erText('ui.failedToLoadPhysicalTablesRetryLater', { value1: result.scanError });
   }
 
   return undefined;

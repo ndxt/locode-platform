@@ -1,3 +1,5 @@
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Bar, Column, Line } from '@ant-design/charts';
 import type { ApiTrendPoint, IssueStats, TopApiItem } from './types';
 import { formatTrendBucket } from './stats-format';
@@ -9,17 +11,19 @@ const DANGER_COLOR = '#ef4444';
 const GREEN_COLOR = '#31b77a';
 const ORANGE_COLOR = '#f59e0b';
 
-const TREND_COLORS: Record<string, string> = {
-  成功: GREEN_COLOR,
-  失败: DANGER_COLOR,
-  新建: GREEN_COLOR,
-  关闭: ORANGE_COLOR,
-};
+function trendColors(): Record<string, string> {
+  return {
+    [i18n.t('status.success', { ns: 'pluginProjectStats' })]: GREEN_COLOR,
+    [i18n.t('status.failed', { ns: 'pluginProjectStats' })]: DANGER_COLOR,
+    [i18n.t('issues.created', { ns: 'pluginProjectStats' })]: GREEN_COLOR,
+    [i18n.t('issues.closed', { ns: 'pluginProjectStats' })]: ORANGE_COLOR,
+  };
+}
 
 function trendColor(datum: { type: string } | Array<{ type: string }>) {
   // 面积/折线的样式回调收到整个系列数组，点图回调收到单个数据点。
   const point = Array.isArray(datum) ? datum[0] : datum;
-  return (point && TREND_COLORS[point.type]) ?? PRIMARY_COLOR;
+  return (point && trendColors()[point.type]) ?? PRIMARY_COLOR;
 }
 
 const trendArea = {
@@ -44,9 +48,18 @@ const trendPoint = {
 
 /** 折线保留时间趋势，显式数据点兼容只有一个时间桶的情况。 */
 export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
+  useCurrentLocale();
   const data = trend.flatMap((point) => [
-    { time: formatTrendBucket(point.runBeginTime), type: '成功', value: point.successPieces ?? 0 },
-    { time: formatTrendBucket(point.runBeginTime), type: '失败', value: point.errorPieces ?? 0 },
+    {
+      time: formatTrendBucket(point.runBeginTime),
+      type: i18n.t('status.success', { ns: 'pluginProjectStats' }),
+      value: point.successPieces ?? 0,
+    },
+    {
+      time: formatTrendBucket(point.runBeginTime),
+      type: i18n.t('status.failed', { ns: 'pluginProjectStats' }),
+      value: point.errorPieces ?? 0,
+    },
   ]);
   return (
     <Line
@@ -55,7 +68,13 @@ export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
       yField="value"
       colorField="type"
       scale={{
-        color: { domain: ['成功', '失败'], range: [GREEN_COLOR, DANGER_COLOR] },
+        color: {
+          domain: [
+            i18n.t('status.success', { ns: 'pluginProjectStats' }),
+            i18n.t('status.failed', { ns: 'pluginProjectStats' }),
+          ],
+          range: [GREEN_COLOR, DANGER_COLOR],
+        },
         y: { domainMin: 0 },
       }}
       shapeField="smooth"
@@ -73,6 +92,7 @@ export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
 
 /** 同一接口的调用与失败次数分组并排，以细圆角纵向柱对比。 */
 export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; failed: TopApiItem[] }) {
+  useCurrentLocale();
   const data = buildTopApiData(active, failed);
   const names = new Map(data.map((item) => [item.apiId, item.name]));
   return (
@@ -84,7 +104,13 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
       group={{ padding: 0.08 }}
       style={{ maxWidth: 22, radius: 5, fillOpacity: 0.85 }}
       scale={{
-        color: { domain: ['调用次数', '失败调用次数'], range: [PRIMARY_COLOR, DANGER_COLOR] },
+        color: {
+          domain: [
+            i18n.t('api.calls', { ns: 'pluginProjectStats' }),
+            i18n.t('api.failedCalls', { ns: 'pluginProjectStats' }),
+          ],
+          range: [PRIMARY_COLOR, DANGER_COLOR],
+        },
         x: {
           domain: [...names.keys()],
           paddingInner: names.size === 1 ? 0.75 : 0.35,
@@ -98,10 +124,10 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
       tooltip={{
         title: 'name',
         items: [
-          { field: 'apiId', name: '接口 ID' },
-          { field: 'type', name: '统计类型' },
-          { field: 'value', name: '次数' },
-          { field: 'rank', name: '榜内排名' },
+          { field: 'apiId', name: i18n.t('api.id', { ns: 'pluginProjectStats' }) },
+          { field: 'type', name: i18n.t('api.statType', { ns: 'pluginProjectStats' }) },
+          { field: 'value', name: i18n.t('units.count', { ns: 'pluginProjectStats' }) },
+          { field: 'rank', name: i18n.t('api.rank', { ns: 'pluginProjectStats' }) },
         ],
       }}
       axis={{
@@ -115,7 +141,7 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
             return name.length > 8 ? `${name.slice(0, 8)}…` : name;
           },
         },
-        y: { title: '次数' },
+        y: { title: i18n.t('units.count', { ns: 'pluginProjectStats' }) },
       }}
     />
   );
@@ -123,9 +149,18 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
 
 /** Issues 新建/关闭趋势：双线折线。 */
 export function IssueTrendChart({ stats }: { stats: IssueStats }) {
+  useCurrentLocale();
   const data = stats.trend.flatMap((item) => [
-    { date: item.date.slice(5), type: '新建', value: item.created },
-    { date: item.date.slice(5), type: '关闭', value: item.closed },
+    {
+      date: item.date.slice(5),
+      type: i18n.t('issues.created', { ns: 'pluginProjectStats' }),
+      value: item.created,
+    },
+    {
+      date: item.date.slice(5),
+      type: i18n.t('issues.closed', { ns: 'pluginProjectStats' }),
+      value: item.closed,
+    },
   ]);
   return (
     <Line
@@ -138,7 +173,13 @@ export function IssueTrendChart({ stats }: { stats: IssueStats }) {
       point={trendPoint}
       style={{ lineWidth: 2 }}
       scale={{
-        color: { domain: ['新建', '关闭'], range: [GREEN_COLOR, ORANGE_COLOR] },
+        color: {
+          domain: [
+            i18n.t('issues.created', { ns: 'pluginProjectStats' }),
+            i18n.t('issues.closed', { ns: 'pluginProjectStats' }),
+          ],
+          range: [GREEN_COLOR, ORANGE_COLOR],
+        },
         y: { domainMin: 0 },
       }}
       autoFit
@@ -159,6 +200,7 @@ export function IssueDistributionChart({
     nameMap: Record<string, string>;
   }>;
 }) {
+  useCurrentLocale();
   const rows = groups.flatMap(({ type, data, nameMap }) =>
     [...data]
       .sort((a, b) => b.value - a.value)
@@ -176,10 +218,21 @@ export function IssueDistributionChart({
       xField="id"
       yField="value"
       colorField="type"
-      scale={{ color: { domain: ['类型', '优先级'], range: [PRIMARY_COLOR, '#7c3aed'] } }}
+      scale={{
+        color: {
+          domain: [
+            i18n.t('issues.type', { ns: 'pluginProjectStats' }),
+            i18n.t('issues.priority', { ns: 'pluginProjectStats' }),
+          ],
+          range: [PRIMARY_COLOR, '#7c3aed'],
+        },
+      }}
       legend={{ color: { position: 'top' } }}
       label={{ text: 'value', position: 'right' }}
-      tooltip={{ title: 'label', items: [{ field: 'value', name: '任务数' }] }}
+      tooltip={{
+        title: 'label',
+        items: [{ field: 'value', name: i18n.t('issues.taskCount', { ns: 'pluginProjectStats' }) }],
+      }}
       height={Math.max(240, rows.length * 32 + 60)}
       paddingTop={30}
       axis={{
@@ -188,7 +241,7 @@ export function IssueDistributionChart({
           labelAutoRotate: false,
           labelFormatter: (id: string) => labels.get(id) ?? id,
         },
-        y: { title: '任务数（条）' },
+        y: { title: i18n.t('issues.taskCountAxis', { ns: 'pluginProjectStats' }) },
       }}
     />
   );

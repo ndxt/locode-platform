@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { useState } from 'react';
 import { Button, Checkbox, Form, Input, message } from 'antd';
 import {
@@ -28,7 +31,9 @@ export function LocodeRegisterDialog({
   onRefreshVerifyCaptcha,
   onReturnToLogin,
 }: LocodeRegisterDialogProps) {
+  usePreviewLocale();
   const [form] = Form.useForm();
+  useLocaleFormErrors(form);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
 
@@ -44,21 +49,25 @@ export function LocodeRegisterDialog({
         verifyCode: String(values.verifyCode ?? ''),
         password: String(values.password ?? ''),
       });
-      message.success('注册成功，请登录');
+      message.success(previewText('registrationSuccessfulSignIn'));
       form.resetFields();
       onReturnToLogin({ loginName: String(values.loginName ?? '') });
     } catch (error: any) {
       if (error?.errorFields) {
         return;
       }
-      setSubmitError(error instanceof Error && error.message ? error.message : '注册失败，请重试');
+      setSubmitError(
+        error instanceof Error && error.message
+          ? error.message
+          : previewText('registrationFailedRetry'),
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <LocodeAuthDialogShell title="注册账号" error={submitError}>
+    <LocodeAuthDialogShell title={previewText('register')} error={submitError}>
       <Form
         key={String(open)}
         form={form}
@@ -68,18 +77,34 @@ export function LocodeRegisterDialog({
         onFinish={() => void handleSubmit()}
       >
         <Form.Item
-          label={buildFieldLabel('姓名')}
+          label={buildFieldLabel(previewText('name'))}
           name="userName"
-          rules={[{ required: true, message: '请输入姓名' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourName');
+              },
+            },
+          ]}
         >
-          <Input placeholder="请输入姓名" autoComplete="name" className="locode-login-input" />
+          <Input
+            placeholder={previewText('enterYourName')}
+            autoComplete="name"
+            className="locode-login-input"
+          />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('登录名')}
+          label={buildFieldLabel(previewText('loginName'))}
           name="loginName"
           rules={[
-            { required: true, message: '请输入登录名' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourLoginName');
+              },
+            },
             {
               validator: async (_, value) => {
                 await validateLoginNameRule(value);
@@ -88,17 +113,22 @@ export function LocodeRegisterDialog({
           ]}
         >
           <Input
-            placeholder="请输入登录名"
+            placeholder={previewText('enterYourLoginName')}
             autoComplete="username"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('手机号/邮箱')}
+          label={buildFieldLabel(previewText('mobileEmail'))}
           name="loginCode"
           rules={[
-            { required: true, message: '请输入手机号或邮箱' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourMobileNumberOrEmail');
+              },
+            },
             {
               validator: async (_, value) => {
                 await validateLoginCodeRule(value);
@@ -107,23 +137,30 @@ export function LocodeRegisterDialog({
           ]}
         >
           <Input
-            placeholder="请输入手机号或邮箱"
+            placeholder={previewText('enterYourMobileNumberOrEmail')}
             autoComplete="email"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('验证码')}
+          label={buildFieldLabel(previewText('verificationCode'))}
           name="verifyCode"
-          rules={[{ required: true, message: '请输入验证码' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('locodeLoginDialogEnterTheVerificationCode');
+              },
+            },
+          ]}
         >
           <Input
-            placeholder="请输入验证码"
+            placeholder={previewText('locodeLoginDialogEnterTheVerificationCode')}
             className="locode-login-input"
             suffix={
               <LocodeVerifyCodeSuffix
-                title="注册账号"
+                title={previewText('register')}
                 verifyType="R"
                 getLoginCode={() => String(form.getFieldValue('loginCode') ?? '')}
                 onValidateBeforeOpen={async () => await form.validateFields(['loginCode'])}
@@ -135,10 +172,15 @@ export function LocodeRegisterDialog({
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('密码')}
+          label={buildFieldLabel(previewText('password'))}
           name="password"
           rules={[
-            { required: true, message: '请输入密码' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourPassword');
+              },
+            },
             {
               validator: async (_, value) => {
                 await validatePasswordRule(value);
@@ -147,30 +189,37 @@ export function LocodeRegisterDialog({
           ]}
         >
           <Input.Password
-            placeholder="请输入密码"
+            placeholder={previewText('enterYourPassword')}
             autoComplete="new-password"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('确认密码')}
+          label={buildFieldLabel(previewText('confirmPassword'))}
           name="password2"
           dependencies={['password']}
           rules={[
-            { required: true, message: '请再次输入密码' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourPasswordAgain');
+              },
+            },
             ({ getFieldValue }) => ({
               validator(_, value) {
                 if (!value || getFieldValue('password') === value) {
                   return Promise.resolve();
                 }
-                return Promise.reject(new Error('两次密码输入不一致'));
+                return Promise.reject(
+                  createDisplayError(() => previewText('thePasswordsDoNotMatch')),
+                );
               },
             }),
           ]}
         >
           <Input.Password
-            placeholder="请再次输入密码"
+            placeholder={previewText('enterYourPasswordAgain')}
             autoComplete="new-password"
             className="locode-login-input"
           />
@@ -185,20 +234,24 @@ export function LocodeRegisterDialog({
                 if (value) {
                   return Promise.resolve();
                 }
-                return Promise.reject(new Error('请先同意用户使用协议'));
+                return Promise.reject(
+                  createDisplayError(() => previewText('acceptTheUserAgreementFirst')),
+                );
               },
             },
           ]}
           className="locode-login-form-item--checkbox"
         >
           <Checkbox className="locode-login-checkbox">
-            同意
+            {previewText('accept')}
             <button
               type="button"
-              onClick={() => window.open(LOCODE_USER_AGREEMENT_URL, '_blank', 'noopener,noreferrer')}
+              onClick={() =>
+                window.open(LOCODE_USER_AGREEMENT_URL, '_blank', 'noopener,noreferrer')
+              }
               className="locode-login-link locode-login-link--agreement"
             >
-              用户使用协议
+              {previewText('userAgreement')}
             </button>
           </Checkbox>
         </Form.Item>
@@ -211,7 +264,7 @@ export function LocodeRegisterDialog({
             loading={submitting}
             className="locode-login-button"
           >
-            完成注册
+            {previewText('completeRegistration')}
           </Button>
           <Button
             type="default"
@@ -219,7 +272,7 @@ export function LocodeRegisterDialog({
             onClick={() => onReturnToLogin()}
             className="locode-login-button locode-login-button--secondary"
           >
-            返回登录
+            {previewText('backToSignIn')}
           </Button>
         </div>
       </Form>

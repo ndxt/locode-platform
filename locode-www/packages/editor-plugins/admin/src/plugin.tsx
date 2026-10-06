@@ -1,3 +1,4 @@
+import { adminText } from './i18n';
 import { defineEditorPlugin, type WorkbenchViewContribution } from '@shenbi/editor-plugin-api';
 import { LayoutGrid, UserRoundCog } from 'lucide-react';
 import { parseAdminHostInvokeRequest } from './admin-host';
@@ -38,7 +39,10 @@ function createAdminWorkbenchViewContribution(
     id: pageModule.viewId,
     modeId: 'admin',
     order,
-    label: pageModule.label,
+    get label() {
+      return getAdminPageModule(pageModule.viewId)?.label ?? pageModule.label;
+    },
+    useViewLabelForTab: true,
     ...(item?.icon ? { icon: item.icon } : {}),
     render: (context) => (
       <AdminWorkbenchView
@@ -90,21 +94,27 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
           modeId: 'admin',
           order: 1,
           active: true,
-          label: '我的应用',
+          get label() {
+            return adminText('myApplications');
+          },
           icon: LayoutGrid,
           section: 'main',
           target: {
             type: 'workbenchMode',
             modeId: 'admin',
             viewId: ADMIN_MY_APPLICATIONS_VIEW_ID,
-            label: '我的应用',
+            get label() {
+              return adminText('myApplications');
+            },
           },
         },
         ...visibleNavigationGroups.map((group, index) => ({
           id: `admin.group.${group.id}`,
           modeId: 'admin',
           order: getAdminGroupActivityOrder(group.id, index),
-          label: group.label,
+          get label() {
+            return group.label;
+          },
           icon: group.icon,
           section: 'main' as const,
           relatedViewIds: group.items.map((item) => item.id),
@@ -112,21 +122,27 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             type: 'workbenchMode' as const,
             modeId: 'admin',
             viewId: group.items[0]?.id ?? ADMIN_DEFAULT_VIEW_ID,
-            label: group.items[0]?.label ?? group.label,
+            get label() {
+              return group.items[0]?.label ?? group.label;
+            },
           },
         })),
         {
           id: 'admin.personalSettings',
           modeId: 'admin',
           order: 13,
-          label: '个人设置',
+          get label() {
+            return adminText('personalSettings');
+          },
           icon: UserRoundCog,
           section: 'main',
           target: {
             type: 'workbenchMode',
             modeId: 'admin',
             viewId: ADMIN_PERSONAL_SETTINGS_VIEW_ID,
-            label: '个人设置',
+            get label() {
+              return adminText('personalSettings');
+            },
           },
         },
       ],
@@ -134,9 +150,15 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
       commands: [
         {
           id: 'admin.openView',
-          title: 'Open Admin View',
-          category: 'Admin',
-          description: 'Open an admin workspace view by id.',
+          get title() {
+            return adminText('openAdminView');
+          },
+          get category() {
+            return adminText('adminCategory');
+          },
+          get description() {
+            return adminText('openAdminViewDescription');
+          },
           execute: (context, payload) => {
             const record =
               payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
@@ -155,7 +177,8 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
               return {
                 opened: false,
                 reason:
-                  getAdminViewPermissionDenialReason(pageModule.viewId) ?? '您暂无权限访问该页面',
+                  getAdminViewPermissionDenialReason(pageModule.viewId) ??
+                  adminText('accessDenied'),
               };
             }
             const adminViewId = pageModule.viewId as AdminViewId;
@@ -168,10 +191,15 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
         },
         {
           id: 'admin.invoke',
-          title: 'Invoke Admin Host Action',
-          category: 'Admin',
-          description:
-            'Bridge admin pages to IDE host commands. Business handlers are provided by host adapters.',
+          get title() {
+            return adminText('invokeAdminHostAction');
+          },
+          get category() {
+            return adminText('adminCategory');
+          },
+          get description() {
+            return adminText('invokeAdminHostActionDescription');
+          },
           execute: (_context, payload) => {
             const parsed = parseAdminHostInvokeRequest(payload);
             if (!parsed.ok) {

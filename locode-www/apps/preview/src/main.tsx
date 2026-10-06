@@ -1,11 +1,12 @@
+import { previewText, usePreviewLocale } from './frontend-i18n';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfigProvider } from 'antd';
-import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
 import './im/style.css';
-import { useAntdLocale } from '@shenbi/i18n';
+import { useAntdLocale, useCurrentLocale } from '@shenbi/i18n';
+import { useEffect } from 'react';
 import { applyLocodeFavicon } from '@shenbi/editor-ui';
 import { App } from './App';
 import { bootstrapWorkspaceLocale } from './bootstrap-locale';
@@ -23,12 +24,18 @@ if (!container) {
 const rootContainer = container;
 
 function Root() {
+  usePreviewLocale();
   const antdLocale = useAntdLocale();
+  const locale = useCurrentLocale();
   const antdTheme = useWorkbenchAntdTheme();
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   return (
     <StrictMode>
-      <ConfigProvider locale={antdLocale ?? zhCN} theme={antdTheme}>
+      <ConfigProvider locale={antdLocale} theme={antdTheme}>
         <App />
       </ConfigProvider>
     </StrictMode>
@@ -39,7 +46,7 @@ async function start() {
   try {
     await bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search));
   } catch {
-    // Fall back to browser locale if workspace preferences are unavailable.
+    // bootstrapWorkspaceLocale restores the default Chinese UI on read failure.
   }
 
   createRoot(rootContainer).render(<Root />);

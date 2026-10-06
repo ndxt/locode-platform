@@ -1,3 +1,4 @@
+import { ontologyText, OntologyUiError } from './i18n';
 import { isSemanticId, label, record, rows, type ModelEntry } from './model-graph';
 
 export function selectedDefinitions(
@@ -21,11 +22,15 @@ export function selectedDefinitions(
   for (const target of targets) {
     const [collection, index] = target.split(':');
     if (!collection || !['objects', 'links', 'actions', 'policies'].includes(collection))
-      throw new Error('请选择对象、关系、动作或权限');
+      throw new OntologyUiError(
+        'modelselection.selectedDefinitions.selectAnObjectRelationActionOrPermission',
+      );
     result[collection] ??= [];
     const entries = model[collection];
     if (!Array.isArray(entries) || !entries.every(record) || !record(entries[Number(index)]))
-      throw new Error('集合格式不正确，请通过 JSON 修正');
+      throw new OntologyUiError(
+        'modelselection.selectedDefinitions.invalidCollectionFormatCorrectItInJson',
+      );
     (result[collection] as ModelEntry[]).push(entries[Number(index)]!);
   }
   return result;
@@ -89,14 +94,27 @@ export function deleteDefinitions(model: ModelEntry, targets: string[]) {
   selectedDefinitions(model, targets, false);
   const hits = definitionReferences(model, targets);
   if (hits.length)
-    throw new Error(
-      `仍可能存在引用：${hits.map((hit) => `${hit.path}（${hit.kind === 'reference' ? '明确引用' : '文本命中，需核对'}：${hit.id}）`).join('；')}；未删除任何内容`,
-    );
+    throw new OntologyUiError('modelSelection.referencesRemain', {
+      references: hits
+        .map((hit) =>
+          ontologyText('modelSelection.referenceHit', {
+            path: hit.path,
+            kind: ontologyText(
+              hit.kind === 'reference'
+                ? 'modelSelection.explicitReference'
+                : 'modelSelection.textMatch',
+            ),
+            id: hit.id,
+          }),
+        )
+        .join('; '),
+    });
   const next = { ...model };
   for (const collection of ['objects', 'links', 'actions', 'policies']) {
     const entries = model[collection];
     if (entries !== undefined) {
-      if (!Array.isArray(entries) || !entries.every(record)) throw new Error('集合格式不正确');
+      if (!Array.isArray(entries) || !entries.every(record))
+        throw new OntologyUiError('modelselection.deleteDefinitions.invalidCollectionFormat');
       next[collection] = entries.filter((_, index) => !targets.includes(`${collection}:${index}`));
     }
   }
@@ -166,14 +184,19 @@ export function referenceCollection(path: string): string {
 export function renameDefinition(model: ModelEntry, target: string, id: string) {
   const [collection, index] = target.split(':');
   if (!collection || !['objects', 'links', 'actions', 'policies'].includes(collection))
-    throw new Error('不支持此元素的 ID 修改');
+    throw new OntologyUiError(
+      'modelselection.renameDefinition.changingThisElementSIdIsNotSupported',
+    );
   const old = rows(model[collection])[Number(index)];
-  if (!old || !isSemanticId(id)) throw new Error('请填写有效的语义 ID');
+  if (!old || !isSemanticId(id))
+    throw new OntologyUiError('modelselection.renameDefinition.enterAValidSemanticId');
   if (rows(model[collection]).some((entry, i) => i !== Number(index) && entry.id === id))
-    throw new Error('ID 已存在');
+    throw new OntologyUiError('modelselection.renameDefinition.theIdAlreadyExists');
   if (id === old.id) return model;
   if (definitionReferences(model, [target]).some((hit) => hit.kind === 'text'))
-    throw new Error('存在需要人工核对的文本命中，请先处理后再修改 ID');
+    throw new OntologyUiError(
+      'modelselection.renameDefinition.textMatchesRequireManualReviewResolveThemBefore',
+    );
   const walk = (value: unknown, path: string, key?: string): unknown => {
     if (value === old.id && referenceCollection(path) === collection) return id;
     if (Array.isArray(value)) return value.map((entry, i) => walk(entry, `${path}[${i}]`, key));
@@ -220,7 +243,9 @@ export function pasteDefinitions(model: ModelEntry, source: string) {
     !record(pasted) ||
     Object.keys(pasted).some((key) => !['objects', 'links', 'actions', 'policies'].includes(key))
   )
-    throw new Error('请提供对象、关系、动作或权限的定义片段');
+    throw new OntologyUiError(
+      'modelselection.pasteDefinitions.provideADefinitionFragmentForObjectsRelationsActions',
+    );
   const next = { ...model };
   for (const collection of ['objects', 'links', 'actions', 'policies']) {
     const incoming = pasted[collection] ?? [];
@@ -231,11 +256,15 @@ export function pasteDefinitions(model: ModelEntry, source: string) {
       !Array.isArray(existing) ||
       !existing.every(record)
     )
-      throw new Error('对象或关系集合格式不正确');
+      throw new OntologyUiError(
+        'modelselection.pasteDefinitions.invalidObjectOrRelationCollectionFormat',
+      );
     const ids = new Set(existing.map((entry) => entry.id));
     for (const entry of incoming) {
       if (!isSemanticId(entry.id) || ids.has(entry.id))
-        throw new Error('请为粘贴元素填写新的、无重复的语义 ID，并核对关系端点');
+        throw new OntologyUiError(
+          'modelselection.pasteDefinitions.enterNewUniqueSemanticIdsForPastedElements',
+        );
       ids.add(entry.id);
     }
     next[collection] = [...existing, ...incoming];
@@ -247,7 +276,9 @@ export function pasteDefinitions(model: ModelEntry, source: string) {
         (id) => label(id) && objects.filter((object) => object.id === id).length === 1,
       )
     )
-      throw new Error('粘贴关系端点不存在或不唯一');
+      throw new OntologyUiError(
+        'modelselection.pasteDefinitions.aPastedRelationEndpointIsMissingOrAmbiguous',
+      );
   }
   return next;
 }
@@ -263,7 +294,11 @@ export function propertyReferences(
     return [
       {
         path: `$.objects[${objectIndex}].properties[${propertyIndex}].id`,
-        value: '字段 ID 缺失，请先修正原文',
+        get value() {
+          return ontologyText(
+            'modelselection.propertyReferences.value.theFieldIdIsMissingCorrectTheSource',
+          );
+        },
         id: '',
         kind: 'text',
         target: 'json',
@@ -295,11 +330,14 @@ export function propertyReferences(
 }
 export function deleteProperty(model: ModelEntry, objectIndex: number, propertyIndex: number) {
   const hits = propertyReferences(model, objectIndex, propertyIndex);
-  if (hits.length) throw new Error(`请先处理字段引用：${hits.map((hit) => hit.path).join('；')}`);
+  if (hits.length)
+    throw new OntologyUiError('modelSelection.fieldReferences', {
+      paths: hits.map((hit) => hit.path).join('；'),
+    });
   const objects = rows(model.objects);
   const object = objects[objectIndex];
   if (!object || !Array.isArray(object.properties) || !object.properties.every(record))
-    throw new Error('属性集合格式不正确');
+    throw new OntologyUiError('modelselection.deleteProperty.invalidPropertyCollectionFormat');
   const properties = object.properties;
   return {
     ...model,

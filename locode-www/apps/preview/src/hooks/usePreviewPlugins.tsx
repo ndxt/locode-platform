@@ -48,8 +48,6 @@ import type {
 interface UsePreviewPluginsOptions {
   workspaceProjectId?: string | undefined;
   appMode: import('../preview-types').AppMode;
-  previewT: (...args: any[]) => string;
-  filesT: (...args: any[]) => string;
   executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
   vfs: VirtualFileSystemAdapter;
   project: PreviewProjectState;
@@ -88,8 +86,6 @@ function createRefProxy<T extends object>(ref: { current: T }): T {
 export function usePreviewPlugins({
   workspaceProjectId,
   appMode,
-  previewT,
-  filesT,
   executeAppCommand,
   vfs,
   project,
@@ -313,10 +309,6 @@ export function usePreviewPlugins({
       commands: {
         executeAppCommand,
       },
-      translations: {
-        previewT,
-        filesT,
-      },
       featureFlags: {
         shellMode: appMode === 'shell',
       },
@@ -339,8 +331,6 @@ export function usePreviewPlugins({
     testCenterInstance,
     appMode,
     executeAppCommand,
-    filesT,
-    previewT,
     workspaceEvents,
     locode?.applicationId,
     locode?.topUnit,

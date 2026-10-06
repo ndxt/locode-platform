@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { Button, DatePicker, Input, Popconfirm, Select, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Check, Trash2, X } from 'lucide-react';
@@ -59,6 +60,7 @@ function formatGrantDate(value: string, emptyText: string) {
 
 export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTabProps>(
   function RoleBasicInfoTab({ memberGrants, users, memberEditing, onMemberGrantsChange }, ref) {
+    const locale = usePermissionLocale();
     const [currentPage, setCurrentPage] = useState(1);
     const [pendingMember, setPendingMember] = useState<PendingMemberDraft | null>(null);
     const memberGrantMap = useMemo(
@@ -142,7 +144,9 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
     const memberColumns = useMemo<ColumnsType<MemberTableRow>>(
       () => [
         {
-          title: '姓名',
+          get title() {
+            return permissionText('name');
+          },
           key: 'userName',
           ellipsis: true,
           render: (_, row) =>
@@ -151,7 +155,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
                 showSearch
                 size="small"
                 value={pendingMember?.userId || undefined}
-                placeholder="选择用户"
+                placeholder={permissionText('selectUsers')}
                 popupMatchSelectWidth={false}
                 optionFilterProp="label"
                 style={{ width: '100%' }}
@@ -167,7 +171,9 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
             ),
         },
         {
-          title: '登录名',
+          get title() {
+            return permissionText('loginName');
+          },
           key: 'account',
           ellipsis: true,
           render: (_, row) => (
@@ -177,7 +183,9 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
           ),
         },
         {
-          title: '代码',
+          get title() {
+            return permissionText('code');
+          },
           key: 'code',
           ellipsis: true,
           render: (_, row) => (
@@ -187,7 +195,9 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
           ),
         },
         {
-          title: '生效日期',
+          get title() {
+            return permissionText('effectiveDate');
+          },
           key: 'effectiveAt',
           ellipsis: true,
           render: (_, row) =>
@@ -209,12 +219,14 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
               />
             ) : (
               <span className="permission-role-member-list__date">
-                {formatGrantDate(row.grant.effectiveAt, '立即生效')}
+                {formatGrantDate(row.grant.effectiveAt, permissionText('effectiveImmediately'))}
               </span>
             ),
         },
         {
-          title: '描述',
+          get title() {
+            return permissionText('RoleBasicInfoTabDescription');
+          },
           key: 'description',
           ellipsis: true,
           render: (_, row) =>
@@ -222,7 +234,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
               <Input
                 size="small"
                 value={pendingMember?.description ?? ''}
-                placeholder="请输入描述"
+                placeholder={permissionText('enterDescription')}
                 onChange={(event) =>
                   setPendingMember((previous) =>
                     previous ? { ...previous, description: event.target.value } : previous,
@@ -236,7 +248,9 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
             ),
         },
         {
-          title: '操作',
+          get title() {
+            return permissionText('actions');
+          },
           key: 'actions',
           width: 70,
           render: (_, row) => {
@@ -246,22 +260,22 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
             if (row.rowType === 'pending') {
               return (
                 <span className="permission-role-member-list__actions">
-                  <Tooltip title="保存成员">
+                  <Tooltip title={permissionText('saveMembers')}>
                     <Button
                       size="small"
                       className="permission-action--success"
                       icon={<Check size={13} />}
-                      aria-label="保存成员"
+                      aria-label={permissionText('saveMembers')}
                       disabled={!pendingMember?.userId}
                       onClick={savePendingMember}
                     />
                   </Tooltip>
-                  <Tooltip title="取消新增">
+                  <Tooltip title={permissionText('cancelAddition')}>
                     <Button
                       size="small"
                       className="permission-action--danger"
                       icon={<X size={13} />}
-                      aria-label="取消新增"
+                      aria-label={permissionText('cancelAddition')}
                       onClick={cancelAddMember}
                     />
                   </Tooltip>
@@ -269,18 +283,18 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
               );
             }
             return (
-              <Tooltip title="删除成员">
+              <Tooltip title={permissionText('removeMember')}>
                 <Popconfirm
-                  title={`确认删除成员“${row.user.name}”吗？`}
-                  okText="删除"
-                  cancelText="取消"
+                  title={permissionText('deleteMemberConfirm', { name: row.user.name })}
+                  okText={permissionText('common.delete')}
+                  cancelText={permissionText('common.cancel')}
                   onConfirm={() => unlinkMember(row.user.id)}
                 >
                   <Button
                     size="small"
                     className="permission-role-member-list__delete permission-action--danger"
                     icon={<Trash2 size={13} />}
-                    aria-label="删除成员"
+                    aria-label={permissionText('removeMember')}
                   />
                 </Popconfirm>
               </Tooltip>
@@ -296,6 +310,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
         savePendingMember,
         userOptions,
         unlinkMember,
+        locale,
       ],
     );
 
@@ -307,14 +322,14 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
         columns={memberColumns}
         dataSource={memberTableRows}
         scroll={{ y: '100%' }}
-        locale={{ emptyText: '暂无已关联成员' }}
+        locale={{ emptyText: permissionText('noAssociatedMembers') }}
         pagination={{
           current: safePage,
           pageSize: USER_PAGE_SIZE,
           total: memberTableRows.length,
           showSizeChanger: false,
           size: 'small',
-          showTotal: (total) => `共 ${total} 人`,
+          showTotal: (total) => permissionText('memberTotal', { count: total }),
           onChange: (page) => setCurrentPage(page),
         }}
       />

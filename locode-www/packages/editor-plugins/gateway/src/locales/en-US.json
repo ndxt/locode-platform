@@ -1,0 +1,210 @@
+{
+  "plugin": {
+    "name": "API workflow editor",
+    "components": "Components",
+    "outline": "Outline",
+    "context": "Context",
+    "resolveSchema": "Resolve Gateway Schema",
+    "schemaCategory": "Schema",
+    "resolveSchemaDescription": "Resolve Gateway input and output schema for cross-file diagnostics."
+  },
+  "node": {
+    "replace": "Replace node",
+    "copy": "Copy",
+    "delete": "Delete",
+    "about": "About",
+    "run": "Run this step",
+    "more": "More actions",
+    "unknown": "Unknown node",
+    "errors": "{{count}} errors",
+    "else": "Otherwise"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "palette": {
+    "loop": "Loop",
+    "loopDescription": "Loop controls for starting, ending, breaking and continuing loops.",
+    "groups": {
+      "endpoints": "Entry / Exit",
+      "flow": "Flow control",
+      "database": "Database",
+      "data-proc": "Data processing",
+      "es-redis": "ES / Redis",
+      "file": "Files",
+      "workflow": "Workflow",
+      "system": "System",
+      "analysis": "Data analysis",
+      "http-module": "HTTP / Modules"
+    }
+  },
+  "canvas": {
+    "autoLayout": "Auto layout",
+    "autoLayoutDirection": "Auto layout direction",
+    "horizontal": "Horizontal layout",
+    "vertical": "Vertical layout",
+    "fitGraph": "Fit Graph (Shift+1)",
+    "focusSelected": "Focus Selected Nodes (Shift+3)"
+  },
+  "definition": {
+    "readOnlyView": "Read-only API definition",
+    "readOnlyProperties": "Read-only API properties",
+    "properties": "Read-only properties"
+  },
+  "outline": {
+    "empty": "No outline is available.",
+    "execution": "Execution outline",
+    "loopReference": "Return to {{label}}",
+    "mergeReference": "Merge into {{label}}",
+    "loopHint": "Loop return edge",
+    "mergeHint": "Reuse an expanded node",
+    "orphans": "Disconnected nodes",
+    "orphansHint": "These nodes are outside the main execution chain"
+  },
+  "debug": {
+    "unsupportedType": "Remote debugging is unavailable for API type {{type}}.",
+    "uploadUnsupported": "File upload debugging is unavailable in the remote protocol.",
+    "invalidDocument": "The API document format is invalid",
+    "console": "Test console: {{method}} {{path}}",
+    "startStepSession": "Start a step debugging session",
+    "step": "Step",
+    "nextTitle": "Execute the next step",
+    "next": "Next",
+    "continueTitle": "Continue execution",
+    "continue": "Continue",
+    "stopTitle": "Stop the debugging session",
+    "stop": "Stop"
+  },
+  "context": {
+    "params": "API parameters",
+    "paramsSubtitle": "Editable request parameter schema",
+    "addParam": "Add API parameter",
+    "emptyParams": "No API parameters.",
+    "deleteParam": "Delete API parameter",
+    "paramName": "Parameter name",
+    "defaultValue": "Default value",
+    "selectGlobalType": "Select global type",
+    "empty": "No context is available.",
+    "fixed": "Fixed context",
+    "connected": "Connected node context",
+    "emptyConnected": "No node context can be inferred on the main chain.",
+    "disconnected": "Disconnected node context",
+    "defaultParams": "__request_params / Default parameters",
+    "session": "Session information",
+    "request": "Request context",
+    "runtime": "Runtime context",
+    "reserved": {
+      "__request_body": "Request body",
+      "__request_file": "Uploaded file",
+      "__request_params": "Request parameters",
+      "__request_url_params": "URL parameters",
+      "__request_cookies": "Request cookies",
+      "__request_headers": "Request headers",
+      "__queue_message": "Queue message",
+      "__module_params": "Sub-route parameters",
+      "__session_user": "Session user",
+      "__session_login": "Login information",
+      "__last_return": "Previous node response",
+      "__last_error": "Previous error response"
+    },
+    "reservedUnavailable": "This API type does not provide {{root}} ({{label}})"
+  },
+  "meta": {
+    "title": "API settings",
+    "fileId": "File ID",
+    "copied": "Copied",
+    "copyFileId": "Copy file ID",
+    "commonModule": "Common module (default)",
+    "selectModule": "Select a module",
+    "invalidModules": "The module list format is invalid",
+    "duplicateModule": "Duplicate module identifiers",
+    "duplicateCommonModule": "The application has multiple common modules",
+    "loadModuleFailed": "Failed to load modules. Reopen API settings.",
+    "taskTypes": {
+      "G": "GET Request",
+      "P": "POST Request",
+      "U": "PUT Request",
+      "D": "DELETE Request",
+      "T": "Timer Task",
+      "M": "Message Trigger",
+      "S": "Sub Route"
+    },
+    "logLevels": {
+      "error": "Error",
+      "info": "Info",
+      "debug": "Debug"
+    },
+    "bodyTypes": {
+      "object": "Object",
+      "file": "File"
+    },
+    "help": {
+      "moduleId": "Owning module",
+      "taskType": "API type",
+      "optDesc": "API description",
+      "exitWhenError": "Stop execution immediately after an error",
+      "logLevel": "Log level: 1=ERROR, 3=INFO, 7=DEBUG",
+      "apiTag": "API tag",
+      "fakeData": "Stub data, as JSON or a string",
+      "taskCron": "Cron expression for a scheduled task",
+      "jobUpstreamDeps": "Upstream job IDs, separated by commas (DAG dependencies)",
+      "jobBusinessDateExpr": "Business date expression, for example T-1",
+      "jobRetryCount": "Retry count after a failure (0 disables retries)",
+      "jobRetryIntervalSeconds": "Retry interval in seconds (default 300)",
+      "jobTimeoutSeconds": "Job timeout in seconds (<=0 means unlimited)",
+      "jobAlertTargets": "Alert targets, separated by commas (user/role codes)",
+      "routeUrl": "API route URL",
+      "requestBodyType": "Request body type"
+    }
+  },
+  "edge": {
+    "insert": "Insert a node on this edge"
+  },
+  "diagnostics": {
+    "selectionMissing": "The selected data is missing or unavailable. Select another value.",
+    "optionsEmpty": "No data is available. Select another value.",
+    "documentIdMismatch": "API document id ({{documentId}}) differs from its actual fileId ({{fileId}}). Page calls must use the actual fileId.",
+    "taskTypeRequired": "API type is not configured",
+    "routeRequired": "HTTP APIs require a route URL",
+    "bodyTypeRequired": "HTTP APIs require a request body type",
+    "nonNegativeInteger": "{{label}} must be a non-negative integer",
+    "nonNegativeNumber": "{{label}} must be a non-negative number",
+    "requiredConfig": "{{label}} is missing required configuration: {{field}}",
+    "edgeNodeMissing": "Edge {{edgeId}} points to a node that does not exist",
+    "selfLoop": "{{label}} contains an invalid self-loop",
+    "edgePortMissing": "Edge {{edgeId}} uses a port that does not exist",
+    "edgeTypeMismatch": "The port types on the edge from {{source}} to {{target}} are incompatible",
+    "multipleInputEdges": "The input port of {{label}} accepts only one upstream edge",
+    "inputTypeMismatch": "{{label}} has an invalid {{field}} type: {{reason}}",
+    "incompatibleType": "Incompatible types",
+    "row": "Row {{index}}{{key}}",
+    "mapping": "field mapping {{field}}",
+    "rowField": "{{field}} in row {{index}}",
+    "returnReferenceWithPrefix": "{{label}} {{prefix}} references a return data source that does not exist: {{reference}}",
+    "returnReference": "{{label}} references a return data source that does not exist: {{reference}}",
+    "contextReferenceMissing": "{{label}} references a context field that does not exist: {{reference}}",
+    "fileReferenceMissing": "{{label}} references a file variable that does not exist: {{reference}}",
+    "fieldReferenceWithPrefix": "{{label}} {{prefix}} references a field that does not exist: {{reference}}",
+    "validationFieldMissing": "Validation rules in {{label}} reference a field that does not exist: {{field}}",
+    "jsonParseFailed": "The JSON data in {{label}} cannot be parsed. Context inference will use a permissive object.",
+    "unavailableContextWithPrefix": "{{label}} {{prefix}} references context unavailable for this API type: {{reference}}. {{reason}}",
+    "unavailableContext": "{{label}} references context unavailable for this API type: {{reference}}. {{reason}}",
+    "fields": {
+      "retryCount": "Retry count",
+      "retryInterval": "Retry interval in seconds",
+      "timeout": "Timeout in seconds",
+      "sourceDataset": "Source dataset",
+      "updateData": "Data to update"
+    },
+    "nullability": "{{path}}: A nullable value cannot be assigned to a non-nullable target",
+    "customType": "{{path}}: Custom type {{actual}} is not assignable to {{expected}}",
+    "requiredProperty": "{{path}}: A required property is missing",
+    "typeKinds": "{{path}}: Expected {{expected}} but received {{actual}}",
+    "enumMismatch": "{{path}}: Enum values are outside the target value set"
+  },
+  "errors": {
+    "unknownNodeKind": "Unknown gateway node kind: {{kind}}"
+  }
+}

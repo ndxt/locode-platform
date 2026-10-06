@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from 'antd';
 import type { TableProps } from 'antd';
@@ -44,7 +45,7 @@ const ResizableHeaderCell = React.forwardRef<HTMLTableCellElement, HeaderCellPro
           <div
             className="er-data-table__resize-handle"
             role="separator"
-            aria-label={resizeLabel ?? '调整列宽'}
+            aria-label={resizeLabel ?? erText('ui.resizeColumn')}
             onMouseDown={onResizeStart}
           >
             <span className="er-data-table__resize-handle-line" />
@@ -182,7 +183,9 @@ function mapColumnsWithResize<RecordType extends object>(
             ? {
                 isResizable: true,
                 onResizeStart: onResizeStart(columnKey, resolvedWidth),
-                resizeLabel: `调整列宽：${columnTitleText(column.title) || columnKey}`,
+                resizeLabel: erText('ui.resizeColumn2', {
+                  value1: columnTitleText(column.title) || columnKey,
+                }),
               }
             : {}),
         };
@@ -201,6 +204,7 @@ export function ErDataTable<RecordType extends object>({
   size = 'small',
   ...tableProps
 }: ErDataTableProps<RecordType>) {
+  useErLocale();
   const resizeStateRef = useRef<ResizeState | null>(null);
   const [columnWidths, setColumnWidths] = useState<ColumnWidthMap>(() =>
     collectColumnWidths(columns ?? []),

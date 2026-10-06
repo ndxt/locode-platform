@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapters for `admin.resource.validationRule` (校验规则) and `admin.resource.permissionExpression` (权限表达式).
  *
@@ -25,7 +26,6 @@ import {
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -238,7 +238,13 @@ export function createLocodeRuleAdminHostAdapter({
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.create, body);
           clearListCaches(ruleListCache, ruleListInflight);
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'detail': {
@@ -246,7 +252,13 @@ export function createLocodeRuleAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             pageModule.layout.primaryKey,
           );
-          if (!ruleId) return { ok: false, reason: '缺少主键 ruleId' };
+          if (!ruleId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'ruleId' });
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.detail, { ruleId });
           return { ok: true, data: result };
         }
@@ -255,7 +267,13 @@ export function createLocodeRuleAdminHostAdapter({
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.update, body);
           clearListCaches(ruleListCache, ruleListInflight);
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
@@ -263,14 +281,30 @@ export function createLocodeRuleAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             pageModule.layout.primaryKey,
           );
-          if (!ruleId) return { ok: false, reason: '缺少主键 ruleId' };
+          if (!ruleId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'ruleId' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_RULE_COMMAND_IDS.delete, { ruleId });
           clearListCaches(ruleListCache, ruleListInflight);
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });
@@ -303,14 +337,26 @@ export function createLocodeFormulaAdminHostAdapter({
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.create, body);
           clearListCaches(formulaListCache, formulaListInflight);
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'update': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.update, body);
           clearListCaches(formulaListCache, formulaListInflight);
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
@@ -318,14 +364,30 @@ export function createLocodeFormulaAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             pageModule.layout.primaryKey,
           );
-          if (!formulaCode) return { ok: false, reason: '缺少主键 formulaCode' };
+          if (!formulaCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'formulaCode' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_FORMULA_COMMAND_IDS.delete, { formulaCode });
           clearListCaches(formulaListCache, formulaListInflight);
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

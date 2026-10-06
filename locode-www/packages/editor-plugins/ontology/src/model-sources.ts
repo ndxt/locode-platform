@@ -1,3 +1,4 @@
+import { ontologyText, OntologyUiError } from './i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { label, record, rows, type ModelEntry } from './model-graph';
@@ -10,7 +11,7 @@ export interface ModelSource {
 }
 const parse = (value: unknown) => {
   const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
-  if (!record(parsed)) throw new Error('模型正文不是 JSON 对象');
+  if (!record(parsed)) throw new OntologyUiError('modelsources.parse.theModelBodyIsNotAJsonObject');
   return parsed;
 };
 const canonical = (value: unknown): string =>
@@ -29,13 +30,17 @@ export async function loadModelSources(
   const filesystem = context ? getPluginStorageAccess(context).filesystem : undefined;
   const local = {
     fileId,
-    name: '当前文件',
+    get name() {
+      return ontologyText('modelsources.local.name.currentFile');
+    },
     group: label(current['x-ontology-group']),
     definition: current,
   };
   if (backend && label(scope.moduleId)) {
     if (scope.applicationId !== backend.applicationId || scope.topUnit !== backend.topUnit)
-      throw new Error('模型作用域与后台不一致，无法完整检查模块引用');
+      throw new OntologyUiError(
+        'modelsources.loadModelSources.theModelScopeDiffersFromTheBackendModule',
+      );
     const suffix = `${encodeURIComponent(backend.applicationId!)}/${encodeURIComponent(label(scope.moduleId))}`;
     const before = await backend.request(`/app/ontology/draft/revisions/${suffix}`);
     const workspace = await backend.request<unknown>(
@@ -47,14 +52,16 @@ export async function loadModelSources(
       !Array.isArray(workspace.fileTree.nodes) ||
       typeof workspace.revision !== 'string'
     )
-      throw new Error('文件索引不完整，无法核对跨文件引用');
+      throw new OntologyUiError(
+        'modelsources.loadModelSources.theFileIndexIsIncompleteCrossFileReferences',
+      );
     const nodes = rows(workspace.fileTree.nodes).filter(
       (node) => node.fileType === 'ontology' && !node.deletedAt,
     );
     const sources = await Promise.all(
       nodes.map(async (node): Promise<ModelSource | undefined> => {
         if (!label(node.remoteId) || !label(node.id))
-          throw new Error('模型文件缺少后台 ID，无法核对完整引用范围');
+          throw new OntologyUiError('modelsources.sources.theModelFileHasNoBackendIdThe');
         const definition = parse(
           await backend.request(`/app/document/${encodeURIComponent(label(node.remoteId))}`),
         );
@@ -83,17 +90,24 @@ export async function loadModelSources(
       !record(workspaceAfter) ||
       workspaceAfter.revision !== workspace.revision
     )
-      throw new Error('读取期间模块文件已变化，请重新核对');
+      throw new OntologyUiError(
+        'modelsources.loadModelSources.moduleFilesChangedWhileLoadingReviewAgain',
+      );
     const groups = result.map((source) => source.group);
     if (
       groups.length !== new Set(groups).size ||
       Object.keys(before).some((group) => !groups.includes(group))
     )
-      throw new Error('未读取到全部分组文件，暂不能进行重命名或删除');
+      throw new OntologyUiError(
+        'modelsources.loadModelSources.notAllGroupFilesWereLoadedRenamingAnd',
+      );
     return [...result.filter((source) => source.fileId !== fileId), local];
   }
   if (!filesystem?.listTree) {
-    if (label(scope.moduleId)) throw new Error('当前无法读取完整模块文件，请恢复连接后重试');
+    if (label(scope.moduleId))
+      throw new OntologyUiError(
+        'modelsources.loadModelSources.theCompleteModuleFilesCannotBeReadRestore',
+      );
     return [local];
   }
   const tree = await filesystem.listTree();

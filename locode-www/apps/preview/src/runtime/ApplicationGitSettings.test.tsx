@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { changeLanguage } from '@shenbi/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -44,10 +45,11 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  await changeLanguage('zh-CN');
 });
 
 function createHost() {
@@ -120,6 +122,62 @@ async function chooseCredential(label: string) {
 }
 
 describe('application Git settings', () => {
+  it('keeps unsaved configuration and Token input when labels switch languages', async () => {
+    await changeLanguage('zh-CN');
+    const { context, execute } = createHost();
+    await mount(context);
+    await chooseCredential('设置/替换 Token');
+    const token = screen.getByLabelText('Git 新 Token');
+    const branch = screen.getByRole('textbox', { name: 'Git 开发分支' });
+    fireEvent.change(token, { target: { value: 'unsubmitted-token' } });
+    fireEvent.change(branch, { target: { value: '我的开发分支' } });
+    const readCount = execute.mock.calls.filter(
+      ([command]) => command === APP_SETTINGS_GIT_COMMAND_IDS.readConfig,
+    ).length;
+
+    await act(async () => changeLanguage('en-US'));
+
+    expect(screen.getByLabelText('New Git Token')).toBe(token);
+    expect(token).toHaveValue('unsubmitted-token');
+    expect(screen.getByRole('textbox', { name: 'Git development branch' })).toBe(branch);
+    expect(branch).toHaveValue('我的开发分支');
+    expect(screen.getByText('Unsaved changes. Save Git configuration first.')).toBeVisible();
+    expect(
+      execute.mock.calls.filter(([command]) => command === APP_SETTINGS_GIT_COMMAND_IDS.readConfig),
+    ).toHaveLength(readCount);
+    expect(
+      execute.mock.calls.some(([command]) => command === APP_SETTINGS_GIT_COMMAND_IDS.saveConfig),
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Git configuration' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        APP_SETTINGS_GIT_COMMAND_IDS.saveConfig,
+        expect.objectContaining({
+          developmentBranch: '我的开发分支',
+          token: 'unsubmitted-token',
+          credentialAction: 'REPLACE',
+          expectedConfigRevision: CONFIGURATION.configRevision,
+        }),
+      ),
+    );
+  });
+
+  it('updates diagnostic chrome while preserving the backend diagnostic message', async () => {
+    const { context } = createHost();
+    await mount(context);
+    fireEvent.click(screen.getByRole('button', { name: '检测 Git 连接' }));
+    await screen.findByText('仓库可读取');
+    await act(async () => changeLanguage('en-US'));
+    expect(screen.getByText('Repository readable')).toBeVisible();
+    expect(screen.getByText('读取成功')).toBeVisible();
+    expect(
+      screen.getByText(
+        'Write permission is unverified; it will be checked on the first controlled save.',
+      ),
+    ).toBeVisible();
+  });
+
   it('shows a normal failed-read diagnostic without claiming write access', async () => {
     const { context, execute } = createHost();
     execute.mockImplementation(async (command) => {

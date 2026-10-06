@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -111,7 +113,7 @@ function normalizeRole(
     appName:
       pickString(value, 'appName').trim() ||
       appMap.get(applicationId) ||
-      (applicationId === TENANT_ROLE_APPLICATION_ID ? '租户角色' : applicationId),
+      (applicationId === TENANT_ROLE_APPLICATION_ID ? adminText('tenantRoles') : applicationId),
     roleDesc: pickString(value, 'roleDesc').trim(),
     roleType: pickString(value, 'roleType').trim(),
     raw: { ...value },
@@ -214,10 +216,10 @@ function getRoleOperationDisabledReason(
   editingRoleKey: string,
 ): string | null {
   if (editingRoleKey && editingRoleKey !== row.key) {
-    return '请先完成当前角色的编辑。';
+    return adminText('finishEditingTheCurrentRoleFirst');
   }
   if (isRoleLocked(row)) {
-    return '系统内置角色，暂不支持操作。';
+    return adminText('builtInSystemRolesCannotBeModified');
   }
   return null;
 }
@@ -296,12 +298,13 @@ export function AdminAuthorizationView({
   pluginContext,
   runtimeContext,
 }: AdminAuthorizationViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const topUnit = runtimeContext?.topUnit;
   const [filters, setFilters] = useState<AdminAuthorizationFilters>(INITIAL_FILTERS);
   const [filtersDraft, setFiltersDraft] = useState<AdminAuthorizationFilters>(INITIAL_FILTERS);
   const [appOptions, setAppOptions] = useState<AdminAuthorizationAppOption[]>([
-    { value: TENANT_ROLE_APPLICATION_ID, label: '租户角色' },
+    { value: TENANT_ROLE_APPLICATION_ID, label: adminText('tenantRoles') },
   ]);
   const [userOptions, setUserOptions] = useState<AdminUserOption[]>([]);
   const [roles, setRoles] = useState<AdminAuthorizationRoleRow[]>([]);
@@ -323,23 +326,23 @@ export function AdminAuthorizationView({
   const [permissionLoading, setPermissionLoading] = useState(false);
   const cacheScope = useMemo(
     () => getAuthorizationCacheScope(pluginContext, pageModule),
-    [pageModule, pluginContext],
+    [locale, pageModule, pluginContext],
   );
 
   const appMap = useMemo(
     () => new Map(appOptions.map((item) => [item.value, item.label])),
-    [appOptions],
+    [locale, appOptions],
   );
   const appMapRef = useRef(appMap);
   const roleCreateGenerations = useRef<Record<string, string | undefined>>({});
   const userOptionMap = useMemo(
     () => new Map(userOptions.map((item) => [item.value, item])),
-    [userOptions],
+    [locale, userOptions],
   );
 
   const selectedRole = useMemo(
     () => roles.find((item) => item.roleCode === selectedRoleCode) ?? null,
-    [roles, selectedRoleCode],
+    [locale, roles, selectedRoleCode],
   );
 
   const roleRows = useMemo(
@@ -360,7 +363,7 @@ export function AdminAuthorizationView({
             ...roles,
           ]
         : roles,
-    [editingRoleKey, roles],
+    [locale, editingRoleKey, roles],
   );
 
   const roleUserRows = useMemo(
@@ -380,7 +383,7 @@ export function AdminAuthorizationView({
             ...roleUsers,
           ]
         : roleUsers,
-    [editingRoleUserKey, roleUsers],
+    [locale, editingRoleUserKey, roleUsers],
   );
 
   const loadApplicationOptions = useCallback(async () => {
@@ -397,7 +400,7 @@ export function AdminAuthorizationView({
             },
           );
           if (!result.ok) {
-            throw new Error(result.reason ?? '应用列表读取失败。');
+            throw createDisplayError(() => result.reason ?? adminText('failedToLoadApplications'));
           }
           return (
             await Promise.all(
@@ -427,11 +430,13 @@ export function AdminAuthorizationView({
         },
       );
       setAppOptions([
-        { value: TENANT_ROLE_APPLICATION_ID, label: '租户角色' },
+        { value: TENANT_ROLE_APPLICATION_ID, label: adminText('tenantRoles') },
         ...nextOptions.filter((item) => item.value !== TENANT_ROLE_APPLICATION_ID),
       ]);
     } catch (error) {
-      void message.warning(error instanceof Error ? error.message : '应用列表读取失败。');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('failedToLoadApplications'),
+      );
     }
   }, [cacheScope, message, pageModule, pluginContext, topUnit]);
 
@@ -444,7 +449,7 @@ export function AdminAuthorizationView({
             page: { pageNo: 1, pageSize: -1 },
           });
           if (!result.ok) {
-            throw new Error(result.reason ?? '用户列表读取失败。');
+            throw createDisplayError(() => result.reason ?? adminText('failedToLoadUsers'));
           }
           const options: AdminUserOption[] = [];
           for (const row of extractRows(result.data)) {
@@ -461,7 +466,7 @@ export function AdminAuthorizationView({
       );
       setUserOptions(nextOptions);
     } catch (error) {
-      void message.warning(error instanceof Error ? error.message : '用户列表读取失败。');
+      void message.warning(error instanceof Error ? error.message : adminText('failedToLoadUsers'));
     }
   }, [cacheScope, message, pageModule, pluginContext, topUnit]);
 
@@ -483,7 +488,7 @@ export function AdminAuthorizationView({
             page: { pageNo: 1, pageSize: -1 },
           });
           if (!result.ok) {
-            throw new Error(result.reason ?? '角色列表读取失败。');
+            throw createDisplayError(() => result.reason ?? adminText('failedToLoadRoles'));
           }
           return await Promise.all(
             extractRows(result.data).map(async (row) => {
@@ -519,7 +524,7 @@ export function AdminAuthorizationView({
       } catch (error) {
         setRoles([]);
         setSelectedRoleCode('');
-        void message.error(error instanceof Error ? error.message : '角色列表读取失败。');
+        void message.error(error instanceof Error ? error.message : adminText('failedToLoadRoles'));
       } finally {
         setLoading(false);
       }
@@ -540,7 +545,7 @@ export function AdminAuthorizationView({
         });
         if (!result.ok) {
           setRoleUsers([]);
-          void message.warning(result.reason ?? '角色用户读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadRoleMembers'));
           return;
         }
         setRoleUsers(normalizeRoleUsers(result.data));
@@ -563,7 +568,9 @@ export function AdminAuthorizationView({
             'listPermissionTree',
           );
           if (!result.ok) {
-            throw new Error(result.reason ?? '业务权限树读取失败。');
+            throw createDisplayError(
+              () => result.reason ?? adminText('failedToLoadTheBusinessPermissionTree'),
+            );
           }
           return normalizePermissionTree(
             result.data,
@@ -574,7 +581,9 @@ export function AdminAuthorizationView({
       setPermissionTree(nextTree);
     } catch (error) {
       setPermissionTree([]);
-      void message.warning(error instanceof Error ? error.message : '业务权限树读取失败。');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('failedToLoadTheBusinessPermissionTree'),
+      );
     } finally {
       setPermissionLoading(false);
     }
@@ -591,7 +600,7 @@ export function AdminAuthorizationView({
       });
       if (!result.ok) {
         setCheckedPermissionKeys([]);
-        void message.warning(result.reason ?? '角色权限读取失败。');
+        void message.warning(result.reason ?? adminText('failedToLoadRolePermissions'));
         return;
       }
       const ids = extractRows(result.data)
@@ -636,7 +645,7 @@ export function AdminAuthorizationView({
 
   const decoratedPermissionTree = useMemo(
     () => markPermissionParents(permissionTree, new Set(checkedPermissionKeys.map(String))),
-    [checkedPermissionKeys, permissionTree],
+    [locale, checkedPermissionKeys, permissionTree],
   );
 
   const updateRoleUserDraft = useCallback(
@@ -710,7 +719,7 @@ export function AdminAuthorizationView({
       const values = roleDrafts[row.key];
       if (!values) return;
       if (!values.roleName.trim()) {
-        void message.warning('请填写角色名称、所属应用。');
+        void message.warning(adminText('enterTheRoleNameAndApplication'));
         return;
       }
       const action = row.key === NEW_ROLE_KEY ? 'create' : 'update';
@@ -718,12 +727,12 @@ export function AdminAuthorizationView({
         record: buildRolePayload(values, row.key === NEW_ROLE_KEY ? null : row),
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '角色保存失败。');
+        void message.error(result.reason ?? adminText('failedToSaveTheRole'));
         return;
       }
       setRoleDrafts({});
       setEditingRoleKey('');
-      void message.success(result.reason ?? '保存成功。');
+      void message.success(result.reason ?? adminText('saved2'));
       const savedRole = unwrapPayload(result.data);
       setSelectedRoleCode(
         (isRecord(savedRole) ? pickString(savedRole, 'roleCode') : '') || values.roleCode.trim(),
@@ -744,10 +753,10 @@ export function AdminAuthorizationView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '角色删除失败。');
+        void message.error(result.reason ?? adminText('failedToDeleteTheRole'));
         return;
       }
-      void message.success(result.reason ?? '删除成功。');
+      void message.success(result.reason ?? adminText('deleted2'));
       await loadRoles(filters, false, { forceReload: true });
     },
     [filters, loadRoles, message, pageModule, pluginContext],
@@ -769,11 +778,11 @@ export function AdminAuthorizationView({
       if (!selectedRole) return;
       const values = roleUserDrafts[row.key];
       if (!values?.userCode.trim()) {
-        void message.warning('请选择用户。');
+        void message.warning(adminText('selectUsers2'));
         return;
       }
       if (!values.obtainDate.trim() || !values.secedeDate.trim()) {
-        void message.warning('请选择生效日期。');
+        void message.warning(adminText('selectAnEffectiveDate'));
         return;
       }
       const result = await invokeAdminHostAction(pluginContext, pageModule, 'addRoleUser', {
@@ -789,12 +798,12 @@ export function AdminAuthorizationView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '角色用户保存失败。');
+        void message.error(result.reason ?? adminText('failedToSaveRoleMembers'));
         return;
       }
       setRoleUserDrafts({});
       setEditingRoleUserKey('');
-      void message.success(result.reason ?? '保存成功。');
+      void message.success(result.reason ?? adminText('saved2'));
       await loadRoleUsers(selectedRole.roleCode);
     },
     [loadRoleUsers, message, pageModule, pluginContext, roleUserDrafts, selectedRole],
@@ -810,10 +819,10 @@ export function AdminAuthorizationView({
         },
       });
       if (!result.ok) {
-        void message.error(result.reason ?? '角色用户删除失败。');
+        void message.error(result.reason ?? adminText('failedToRemoveRoleMembers'));
         return;
       }
-      void message.success(result.reason ?? '删除成功。');
+      void message.success(result.reason ?? adminText('deleted2'));
       await loadRoleUsers(selectedRole.roleCode);
     },
     [loadRoleUsers, message, pageModule, pluginContext, selectedRole],
@@ -834,10 +843,10 @@ export function AdminAuthorizationView({
         },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '权限设置失败。');
+        void message.warning(result.reason ?? adminText('failedToSetPermissions'));
         return;
       }
-      void message.success(result.reason ?? '设置成功。');
+      void message.success(result.reason ?? adminText('permissionsUpdated'));
       await loadCheckedPermissions(selectedRole.roleCode);
     },
     [loadCheckedPermissions, message, pageModule, pluginContext, selectedRole],
@@ -846,7 +855,7 @@ export function AdminAuthorizationView({
   const roleColumns = useMemo<TableColumnsType<AdminAuthorizationRoleRow>>(
     () => [
       {
-        title: '角色编码',
+        title: adminText('roleCode'),
         dataIndex: 'roleCode',
         ellipsis: true,
         render: (value, row) => {
@@ -869,7 +878,7 @@ export function AdminAuthorizationView({
                 {value || '-'}
               </span>
               {value ? (
-                <Tooltip title={getAdminCopyTooltip('角色编码')}>
+                <Tooltip title={getAdminCopyTooltip(adminText('roleCode'))}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -886,7 +895,7 @@ export function AdminAuthorizationView({
         },
       },
       {
-        title: '角色名称',
+        title: adminText('roleName'),
         dataIndex: 'roleName',
         ellipsis: true,
         render: (value, row) =>
@@ -903,7 +912,7 @@ export function AdminAuthorizationView({
           ),
       },
       {
-        title: '所属应用',
+        title: adminText('application'),
         dataIndex: 'applicationId',
         ellipsis: true,
         render: (_value, row) =>
@@ -911,7 +920,7 @@ export function AdminAuthorizationView({
             <Select
               size="small"
               value={roleDrafts[row.key]?.applicationId || null}
-              placeholder="请选择所属应用"
+              placeholder={adminText('selectAnApplication')}
               popupMatchSelectWidth={false}
               options={appOptions}
               onChange={(value) => updateRoleDraft(row, { applicationId: String(value ?? '') })}
@@ -921,7 +930,7 @@ export function AdminAuthorizationView({
           ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'roleDesc',
         ellipsis: true,
         render: (value, row) =>
@@ -938,7 +947,7 @@ export function AdminAuthorizationView({
           ),
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         width: 70,
         className: 'admin-table__actions-cell',
@@ -949,7 +958,7 @@ export function AdminAuthorizationView({
             <div className="admin-table__actions">
               {isEditing ? (
                 <>
-                  <Tooltip title="保存角色">
+                  <Tooltip title={adminText('saveRole')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -957,7 +966,7 @@ export function AdminAuthorizationView({
                       onClick={() => void saveRole(row)}
                     />
                   </Tooltip>
-                  <Tooltip title="取消编辑">
+                  <Tooltip title={adminText('cancelEditing')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -968,7 +977,7 @@ export function AdminAuthorizationView({
                 </>
               ) : (
                 <>
-                  <Tooltip title={disabledReason ?? '编辑角色'}>
+                  <Tooltip title={disabledReason ?? adminText('editRole')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -977,9 +986,9 @@ export function AdminAuthorizationView({
                       onClick={() => startEditRole(row)}
                     />
                   </Tooltip>
-                  <Tooltip title={disabledReason ?? '删除角色'}>
+                  <Tooltip title={disabledReason ?? adminText('deleteRole')}>
                     <Popconfirm
-                      title={`删除角色（${row.roleName || row.roleCode}）？`}
+                      title={adminText('deleteRoleConfirm', { name: row.roleName || row.roleCode })}
                       onConfirm={() => void deleteRole(row)}
                     >
                       <Button
@@ -999,6 +1008,7 @@ export function AdminAuthorizationView({
       },
     ],
     [
+      locale,
       appOptions,
       cancelRoleEdit,
       deleteRole,
@@ -1013,7 +1023,7 @@ export function AdminAuthorizationView({
   const roleUserColumns = useMemo<TableColumnsType<AdminAuthorizationRoleUserRow>>(
     () => [
       {
-        title: '姓名',
+        title: adminText('userName'),
         dataIndex: 'userName',
         ellipsis: true,
         render: (value, row) =>
@@ -1036,7 +1046,7 @@ export function AdminAuthorizationView({
           ),
       },
       {
-        title: '登录名',
+        title: adminText('loginName'),
         dataIndex: 'loginName',
         ellipsis: true,
         render: (value, row) =>
@@ -1045,7 +1055,7 @@ export function AdminAuthorizationView({
             : value || '-',
       },
       {
-        title: '代码',
+        title: adminText('codeLabel'),
         dataIndex: 'userCode',
         ellipsis: true,
         render: (value, row) =>
@@ -1054,7 +1064,7 @@ export function AdminAuthorizationView({
             : value || '-',
       },
       {
-        title: '生效日期',
+        title: adminText('effectiveDate'),
         key: 'dateRange',
         ellipsis: true,
         render: (_, row) =>
@@ -1086,7 +1096,7 @@ export function AdminAuthorizationView({
           ),
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'changeDesc',
         ellipsis: true,
         render: (value, row) =>
@@ -1106,14 +1116,14 @@ export function AdminAuthorizationView({
           ),
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         width: 70,
         className: 'admin-table__actions-cell',
         render: (_, row) =>
           editingRoleUserKey === row.key ? (
             <div className="admin-table__actions">
-              <Tooltip title="保存">
+              <Tooltip title={adminText('save')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1121,7 +1131,7 @@ export function AdminAuthorizationView({
                   onClick={() => void saveRoleUser(row)}
                 />
               </Tooltip>
-              <Tooltip title="取消">
+              <Tooltip title={adminText('cancel')}>
                 <Button
                   size="small"
                   className="admin-icon-button admin-icon-button--danger"
@@ -1131,9 +1141,9 @@ export function AdminAuthorizationView({
               </Tooltip>
             </div>
           ) : editingRoleUserKey ? null : (
-            <Tooltip title="移除用户">
+            <Tooltip title={adminText('removeUser')}>
               <Popconfirm
-                title={`从角色中移除用户（${row.userName || row.userCode}）？`}
+                title={adminText('removeRoleUserConfirm', { name: row.userName || row.userCode })}
                 onConfirm={() => void deleteRoleUser(row)}
               >
                 <Button
@@ -1148,6 +1158,7 @@ export function AdminAuthorizationView({
       },
     ],
     [
+      locale,
       cancelRoleUserEdit,
       deleteRoleUser,
       editingRoleUserKey,
@@ -1164,7 +1175,7 @@ export function AdminAuthorizationView({
   const relationExtra = selectedRole ? (
     <div className="admin-menu-tools">
       {activeTab === 'users' ? (
-        <Tooltip title="新增角色用户">
+        <Tooltip title={adminText('addRoleUser')}>
           <Button
             size="small"
             className="admin-icon-button"
@@ -1191,9 +1202,9 @@ export function AdminAuthorizationView({
       <ResizableSplitPane defaultLeftWidth={600}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>授权管理</span>
+            <span>{adminText('authorization')}</span>
             <div className="admin-menu-tools">
-              <Tooltip title="新增角色">
+              <Tooltip title={adminText('addRole')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1211,7 +1222,7 @@ export function AdminAuthorizationView({
               allowClear
               size="small"
               value={filtersDraft.roleName}
-              placeholder="请输入角色名称"
+              placeholder={adminText('enterRoleName')}
               onChange={(event) =>
                 setFiltersDraft((current) => ({
                   ...current,
@@ -1224,7 +1235,7 @@ export function AdminAuthorizationView({
               allowClear
               size="small"
               value={filtersDraft.applicationId || null}
-              placeholder="请选择所属应用"
+              placeholder={adminText('selectAnApplication')}
               popupMatchSelectWidth={false}
               options={appOptions}
               onChange={(value) =>
@@ -1241,10 +1252,10 @@ export function AdminAuthorizationView({
                 icon={<Search size={14} />}
                 onClick={applyFilters}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button size="small" onClick={resetFilters}>
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -1284,7 +1295,9 @@ export function AdminAuthorizationView({
                 ) : null}
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧角色。</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('selectARoleOnTheLeft')}
+              </span>
             )}
           </div>
 
@@ -1296,7 +1309,7 @@ export function AdminAuthorizationView({
               items={[
                 {
                   key: 'users',
-                  label: '角色用户',
+                  label: adminText('roleUsers'),
                   children: selectedRole ? (
                     <Table<AdminAuthorizationRoleUserRow>
                       className="admin-table--compact"
@@ -1313,7 +1326,7 @@ export function AdminAuthorizationView({
                 },
                 {
                   key: 'powers',
-                  label: '业务权限',
+                  label: adminText('businessPermissions'),
                   children: selectedRole ? (
                     <Spin spinning={permissionLoading}>
                       <Tree

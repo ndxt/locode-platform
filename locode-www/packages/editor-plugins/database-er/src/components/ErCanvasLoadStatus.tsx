@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import React from 'react';
 import { AlertCircle, Database, LoaderCircle, RotateCw } from 'lucide-react';
 import '../styles/er-canvas-load-status.css';
@@ -20,6 +21,7 @@ export function ErCanvasLoadStatus({
   empty,
   onRetry,
 }: ErCanvasLoadStatusProps) {
+  useErLocale();
   if (hasContent && !error) return null;
   if (!loading && !error && !empty) return null;
   return (
@@ -38,13 +40,17 @@ export function ErCanvasLoadStatus({
           <Database size={22} aria-hidden="true" />
         )}
         <strong>
-          {loading ? '正在加载数据库结构' : error ? '数据库结构加载失败' : '此数据库暂无表'}
+          {loading
+            ? erText('ui.loadingDatabaseStructure2')
+            : error
+              ? erText('ui.failedToLoadDatabaseStructure')
+              : erText('ui.thisDatabaseHasNoTablesYet')}
         </strong>
         <span className="er-canvas-load-status__detail">{loading ? name : error || name}</span>
         {error && !loading ? (
           <button type="button" className="er-canvas-load-status__retry" onClick={onRetry}>
             <RotateCw size={14} aria-hidden="true" />
-            重试
+            {erText('ui.retry')}
           </button>
         ) : null}
       </div>

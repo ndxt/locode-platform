@@ -1,11 +1,12 @@
 import type { GatewayNodeContract } from '@shenbi/schema';
-import { gatewayContractByKind } from '@shenbi/schema';
+import { gatewayContractByKind, resolveContractPresentation } from '@shenbi/schema';
+import { i18n, type SupportedLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import type { PaletteAsset, PaletteAssetGroup } from '@shenbi/editor-ui';
 import type { GatewayNodeKind } from '../types';
 import { getContractInputs, getContractOutputs } from '../types';
 
 type GatewayGroupConfig = {
-  name: string;
   assets: PaletteAsset[];
 };
 
@@ -19,7 +20,6 @@ const LOOP_CHILD_KINDS: GatewayNodeKind[] = [
 function buildGatewayNodeAsset(
   contract: GatewayNodeContract,
   groupId: string,
-  groupName: string,
   overrides: Partial<PaletteAsset> = {},
 ): PaletteAsset {
   const kind = contract.kind ?? contract.nodeType;
@@ -39,7 +39,7 @@ function buildGatewayNodeAsset(
     color: contract.color,
     sourceType: 'gateway-node',
     groupId,
-    groupName,
+    groupName: groupId,
     dragPayload: {
       kind: 'gateway-node',
       type: kind,
@@ -66,19 +66,18 @@ function buildGatewayNodeAsset(
   };
 }
 
-function buildLoopGroupAsset(groupId: string, groupName: string): PaletteAsset {
+function buildLoopGroupAsset(groupId: string): PaletteAsset {
   const loopContract = gatewayContractByKind['loop-start']!;
 
   return {
     id: 'loop-group',
     type: 'loop-start',
-    name: '循环',
-    description: '循环控制节点集合，包含开始、结束、跳出和继续循环。',
+    name: 'loop-group',
     icon: loopContract.icon,
     color: loopContract.color,
     sourceType: 'gateway-node',
     groupId,
-    groupName,
+    groupName: groupId,
     dragPayload: {
       kind: 'gateway-node',
       type: 'loop-start',
@@ -98,7 +97,7 @@ function buildLoopGroupAsset(groupId: string, groupName: string): PaletteAsset {
       'edge-insert': true,
     },
     children: LOOP_CHILD_KINDS.map((kind) =>
-      buildGatewayNodeAsset(gatewayContractByKind[kind]!, groupId, groupName),
+      buildGatewayNodeAsset(gatewayContractByKind[kind]!, groupId),
     ),
     extra: {
       bridgeable: false,
@@ -112,9 +111,8 @@ const endContract = gatewayContractByKind['end']!;
 
 const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
   endpoints: {
-    name: '入口 / 出口',
     assets: [
-      buildGatewayNodeAsset(startContract, 'endpoints', '入口 / 出口', {
+      buildGatewayNodeAsset(startContract, 'endpoints', {
         draggable: false,
         insertable: false,
         visibility: {
@@ -123,143 +121,157 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
           'edge-insert': false,
         },
       }),
-      buildGatewayNodeAsset(endContract, 'endpoints', '入口 / 出口'),
+      buildGatewayNodeAsset(endContract, 'endpoints'),
     ],
   },
   flow: {
-    name: '流程控制',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['branch']!, 'flow', '流程控制'),
-      buildLoopGroupAsset('flow', '流程控制'),
+      buildGatewayNodeAsset(gatewayContractByKind['branch']!, 'flow'),
+      buildLoopGroupAsset('flow'),
     ],
   },
   database: {
-    name: '数据库',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['sql-query']!, 'database', '数据库'),
-      buildGatewayNodeAsset(gatewayContractByKind['query']!, 'database', '数据库'),
-      buildGatewayNodeAsset(gatewayContractByKind['update']!, 'database', '数据库'),
-      buildGatewayNodeAsset(gatewayContractByKind['sql-run']!, 'database', '数据库'),
-      buildGatewayNodeAsset(gatewayContractByKind['sql-write']!, 'database', '数据库'),
-      buildGatewayNodeAsset(gatewayContractByKind['commit']!, 'database', '数据库'),
+      buildGatewayNodeAsset(gatewayContractByKind['sql-query']!, 'database'),
+      buildGatewayNodeAsset(gatewayContractByKind['query']!, 'database'),
+      buildGatewayNodeAsset(gatewayContractByKind['update']!, 'database'),
+      buildGatewayNodeAsset(gatewayContractByKind['sql-run']!, 'database'),
+      buildGatewayNodeAsset(gatewayContractByKind['sql-write']!, 'database'),
+      buildGatewayNodeAsset(gatewayContractByKind['commit']!, 'database'),
     ],
   },
   analysis: {
-    name: '数据分析',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['schema-inspect']!, 'analysis', '数据分析'),
-      buildGatewayNodeAsset(gatewayContractByKind['sql-analyze']!, 'analysis', '数据分析'),
-      buildGatewayNodeAsset(gatewayContractByKind['record-match']!, 'analysis', '数据分析'),
+      buildGatewayNodeAsset(gatewayContractByKind['schema-inspect']!, 'analysis'),
+      buildGatewayNodeAsset(gatewayContractByKind['sql-analyze']!, 'analysis'),
+      buildGatewayNodeAsset(gatewayContractByKind['record-match']!, 'analysis'),
     ],
   },
   'http-module': {
-    name: 'HTTP / 模块',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['http']!, 'http-module', 'HTTP / 模块'),
-      buildGatewayNodeAsset(gatewayContractByKind['call-module']!, 'http-module', 'HTTP / 模块'),
+      buildGatewayNodeAsset(gatewayContractByKind['http']!, 'http-module'),
+      buildGatewayNodeAsset(gatewayContractByKind['call-module']!, 'http-module'),
     ],
   },
   'data-proc': {
-    name: '数据处理',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['define-data']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['map']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['filter']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['append']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['desensitize']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['assignment']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['check']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['stat']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['inter-line']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['cross-table']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['sort']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['sort-as-tree']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['to-tree']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['join']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['union']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['intersect']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['minus']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['compare']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['script']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['encrypt']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['decipher']!, 'data-proc', '数据处理'),
-      buildGatewayNodeAsset(gatewayContractByKind['signature']!, 'data-proc', '数据处理'),
+      buildGatewayNodeAsset(gatewayContractByKind['define-data']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['map']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['filter']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['append']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['desensitize']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['assignment']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['check']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['stat']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['inter-line']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['cross-table']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['sort']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['sort-as-tree']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['to-tree']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['join']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['union']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['intersect']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['minus']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['compare']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['script']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['encrypt']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['decipher']!, 'data-proc'),
+      buildGatewayNodeAsset(gatewayContractByKind['signature']!, 'data-proc'),
     ],
   },
   'es-redis': {
-    name: 'ES / Redis',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['es-query']!, 'es-redis', 'ES / Redis'),
-      buildGatewayNodeAsset(gatewayContractByKind['es-write']!, 'es-redis', 'ES / Redis'),
-      buildGatewayNodeAsset(gatewayContractByKind['redis-read']!, 'es-redis', 'ES / Redis'),
-      buildGatewayNodeAsset(gatewayContractByKind['redis-write']!, 'es-redis', 'ES / Redis'),
+      buildGatewayNodeAsset(gatewayContractByKind['es-query']!, 'es-redis'),
+      buildGatewayNodeAsset(gatewayContractByKind['es-write']!, 'es-redis'),
+      buildGatewayNodeAsset(gatewayContractByKind['redis-read']!, 'es-redis'),
+      buildGatewayNodeAsset(gatewayContractByKind['redis-write']!, 'es-redis'),
     ],
   },
   file: {
-    name: '文件',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['excel-in']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['excel-out']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['zip']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['report']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['mark-shade']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['qr-code']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['file-load']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['file-save']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['file-delete']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['file-auth']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['chart-image']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['to-pdf']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['ftp-upload']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['ftp-download']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['file-check']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['file-merge']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['csv-read']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['csv-write']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['obj-read']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['obj-write']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['sqlite-out']!, 'file', '文件'),
-      buildGatewayNodeAsset(gatewayContractByKind['sqlite-in']!, 'file', '文件'),
+      buildGatewayNodeAsset(gatewayContractByKind['excel-in']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['excel-out']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['zip']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['report']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['mark-shade']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['qr-code']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['file-load']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['file-save']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['file-delete']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['file-auth']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['chart-image']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['to-pdf']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['ftp-upload']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['ftp-download']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['file-check']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['file-merge']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['csv-read']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['csv-write']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['obj-read']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['obj-write']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['sqlite-out']!, 'file'),
+      buildGatewayNodeAsset(gatewayContractByKind['sqlite-in']!, 'file'),
     ],
   },
   workflow: {
-    name: '工作流',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['create-flow']!, 'workflow', '工作流'),
-      buildGatewayNodeAsset(gatewayContractByKind['submit-flow']!, 'workflow', '工作流'),
-      buildGatewayNodeAsset(gatewayContractByKind['task-list']!, 'workflow', '工作流'),
-      buildGatewayNodeAsset(gatewayContractByKind['task-manager']!, 'workflow', '工作流'),
-      buildGatewayNodeAsset(gatewayContractByKind['flow-runtime']!, 'workflow', '工作流'),
-      buildGatewayNodeAsset(gatewayContractByKind['flow-status']!, 'workflow', '工作流'),
-      buildGatewayNodeAsset(gatewayContractByKind['flow-dispatch']!, 'workflow', '工作流'),
+      buildGatewayNodeAsset(gatewayContractByKind['create-flow']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['submit-flow']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['task-list']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['task-manager']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['flow-runtime']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['flow-status']!, 'workflow'),
+      buildGatewayNodeAsset(gatewayContractByKind['flow-dispatch']!, 'workflow'),
     ],
   },
   system: {
-    name: '系统',
     assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['unit-filter']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['user-filter']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['user-manager']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['unit-manager']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['user-role-m']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['user-unit-m']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['user-role-q']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['user-unit-q']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['dictionary']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['notice']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['log-write']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['log-query']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['serial-number']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['session-data']!, 'system', '系统'),
-      buildGatewayNodeAsset(gatewayContractByKind['work-calendar']!, 'system', '系统'),
+      buildGatewayNodeAsset(gatewayContractByKind['unit-filter']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['user-filter']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['user-manager']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['unit-manager']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['user-role-m']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['user-unit-m']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['user-role-q']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['user-unit-q']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['dictionary']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['notice']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['log-write']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['log-query']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['serial-number']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['session-data']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['work-calendar']!, 'system'),
     ],
   },
 };
 
-export function buildGatewayPaletteAssets(): PaletteAssetGroup[] {
+export function buildGatewayPaletteAssets(
+  locale: SupportedLocale = i18n.language === 'en-US' ? 'en-US' : 'zh-CN',
+): PaletteAssetGroup[] {
+  const presentAsset = (asset: PaletteAsset, groupId: string): PaletteAsset => {
+    const contract = gatewayContractByKind[asset.type as GatewayNodeKind];
+    const display = contract ? resolveContractPresentation(contract, locale, 'gateway') : undefined;
+    return {
+      ...asset,
+      name:
+        asset.id === 'loop-group'
+          ? gatewayText('palette.loop', { lng: locale })
+          : (display?.displayNameKey ?? asset.name),
+      description:
+        asset.id === 'loop-group'
+          ? gatewayText('palette.loopDescription', { lng: locale })
+          : (display?.description ?? asset.description),
+      groupName: gatewayText(`palette.groups.${groupId}`, { lng: locale }),
+      ...(asset.children
+        ? { children: asset.children.map((child) => presentAsset(child, groupId)) }
+        : {}),
+      // The source payload contains canonical generated content. Display captions never enter JSON.
+      dragPayload: asset.dragPayload,
+    };
+  };
   return Object.entries(GATEWAY_GROUPS).map(([groupId, group]) => ({
     id: groupId,
-    name: group.name,
-    assets: group.assets,
+    name: gatewayText(`palette.groups.${groupId}`, { lng: locale }),
+    assets: group.assets.map((asset) => presentAsset(asset, groupId)),
   }));
 }

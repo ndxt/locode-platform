@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import type { AiUsageLogRecord, AiUsageLogStatus } from './types';
 
 export type AiUsageRangePreset =
@@ -211,7 +212,7 @@ export function buildAiUsageDashboard(records: readonly AiUsageLogRecord[]): AiU
       firstTokenLatencies.push(record.firstTokenLatencyMs);
     }
 
-    const modelKey = record.model ?? '未知模型';
+    const modelKey = record.model ?? i18n.t('values.unknownModel', { ns: 'pluginAiUsage' });
     const slice = modelMap.get(modelKey) ?? {
       key: modelKey,
       ...(record.model ? { model: record.model } : {}),
@@ -284,25 +285,25 @@ export function sortAiRequestDetails(records: readonly AiUsageLogRecord[]): AiUs
 export function aiRequestLogsToCsv(records: readonly AiUsageLogRecord[]): string {
   const rows = [
     [
-      '时间',
-      '供应商',
-      '模型',
-      '首字事件时间(s)',
-      '总时间(s)',
-      '是否流式',
-      '输入 Tokens',
-      '非缓存输入 Tokens',
-      '输出 Tokens',
+      i18n.t('fields.time', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.provider', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.model', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.firstTokenTime', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.totalTime', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.streaming', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.inputTokens', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.uncachedInputTokens', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.outputTokens', { ns: 'pluginAiUsage' }),
       'In-Cache Tokens',
-      '非缓存输入费用',
-      '缓存输入费用',
-      '输出费用',
-      '总费用',
-      '币种',
-      '计费模型',
-      '生成时间(s)',
-      '状态',
-      '倍率',
+      i18n.t('cost.input', { ns: 'pluginAiUsage' }),
+      i18n.t('cost.cachedInput', { ns: 'pluginAiUsage' }),
+      i18n.t('cost.output', { ns: 'pluginAiUsage' }),
+      i18n.t('totals.cost', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.currency', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.billingModel', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.generationTime', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.status', { ns: 'pluginAiUsage' }),
+      i18n.t('fields.multiplier', { ns: 'pluginAiUsage' }),
       'Credits',
     ],
     ...sortAiRequestDetails(records).map((record) => [
@@ -311,7 +312,9 @@ export function aiRequestLogsToCsv(records: readonly AiUsageLogRecord[]): string
       record.model ?? '',
       secondsValue(record.firstTokenLatencyMs),
       secondsValue(record.durationMs),
-      record.streamed ? '是' : '否',
+      record.streamed
+        ? i18n.t('values.yes', { ns: 'pluginAiUsage' })
+        : i18n.t('values.no', { ns: 'pluginAiUsage' }),
       String(record.inputTokens),
       String(inputMissTokensForRecord(record)),
       String(record.outputTokens),
@@ -335,9 +338,9 @@ export function aiRequestLogsToCsv(records: readonly AiUsageLogRecord[]): string
 }
 
 export function statusText(status: AiUsageLogStatus): string {
-  if (status === 'success') return '成功';
-  if (status === 'error') return '失败';
-  return '中断';
+  if (status === 'success') return i18n.t('status.success', { ns: 'pluginAiUsage' });
+  if (status === 'error') return i18n.t('status.failed', { ns: 'pluginAiUsage' });
+  return i18n.t('status.interrupted', { ns: 'pluginAiUsage' });
 }
 
 export function formatDateTime(value: string): string {

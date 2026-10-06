@@ -18,7 +18,8 @@
     "@shenbi/editor-ui": "workspace:*",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
-    "react-data-grid": "7.0.0-beta.59"
+    "react-data-grid": "7.0.0-beta.59",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

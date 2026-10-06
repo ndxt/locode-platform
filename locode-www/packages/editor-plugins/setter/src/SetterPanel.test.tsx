@@ -1001,7 +1001,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(screen.getByLabelText('loading')).toHaveTextContent('state.loading');
     expect(screen.queryByRole('switch', { name: 'loading' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '加载中-reset' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('重置 button', { name: '加载中' })).not.toBeInTheDocument();
   });
 
   it('按 contract.props 数组顺序渲染，条件隐藏后不重排剩余字段', () => {
@@ -2019,7 +2019,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText('类型-reset'));
+    fireEvent.click(screen.getByLabelText('重置 类型'));
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'default' });
   });
 
@@ -2601,7 +2601,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('returnData 值类型')).toHaveValue('constant');
 
     const input = screen.getByLabelText('returnData');
     fireEvent.change(input, { target: { value: 'result.changed' } });
@@ -2641,7 +2641,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('pageNo 值类型')).toHaveValue('constant');
     const input = screen.getByLabelText('pageNo') as HTMLInputElement;
     expect(input.type).toBe('number');
     expect(input).toHaveValue(1);
@@ -2706,7 +2706,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('pageNo-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('pageNo 值类型'), {
       target: { value: 'template' },
     });
 
@@ -2717,12 +2717,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    fireEvent.change(screen.getByLabelText('pageNo-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('pageNo 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('pageNo 值类型')).toHaveValue('variable');
     });
 
     fireEvent.focus(screen.getByLabelText('pageNo'));
@@ -2778,7 +2778,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByLabelText('sort-typed-kind')).toHaveValue('template');
+    expect(screen.getByLabelText('sort 值类型')).toHaveValue('template');
     expect(screen.getByLabelText('sort').closest('.expression-editor')).toHaveClass(
       'expression-editor--expand-on-focus',
     );
@@ -2818,7 +2818,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('template');
+    expect(screen.getByLabelText('returnData 值类型')).toHaveValue('template');
 
     rerender(
       <SetterPanel
@@ -2846,7 +2846,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+    expect(screen.getByLabelText('returnData 值类型')).toHaveValue('variable');
     fireEvent.focus(screen.getByLabelText('returnData'));
 
     await waitFor(() => {
@@ -2912,7 +2912,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('returnData 值类型'), {
       target: { value: 'template' },
     });
 
@@ -2923,12 +2923,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('returnData 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('returnData 值类型')).toHaveValue('variable');
     });
 
     fireEvent.focus(screen.getByLabelText('returnData'));
@@ -2997,7 +2997,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('body 值类型'), {
       target: { value: 'variable-template' },
     });
 
@@ -3008,12 +3008,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('body 值类型'), {
       target: { value: 'json-string' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('body-typed-kind')).toHaveValue('json-string');
+      expect(screen.getByLabelText('body 值类型')).toHaveValue('json-string');
     });
 
     const jsonTextarea = screen.getByLabelText('body');
@@ -3027,7 +3027,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    fireEvent.change(screen.getByLabelText('body-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('body 值类型'), {
       target: { value: 'json-string-template' },
     });
 
@@ -3093,12 +3093,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('returnData 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('returnData 值类型')).toHaveValue('variable');
     });
 
     onPatchProps.mockClear();
@@ -3285,7 +3285,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const editor = screen.getByLabelText('props json');
+    const editor = screen.getByLabelText('属性 JSON');
     fireEvent.change(editor, {
       target: {
         value: JSON.stringify({ type: 'primary', loading: true }),
@@ -3314,7 +3314,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const editor = screen.getByLabelText('props json');
+    const editor = screen.getByLabelText('属性 JSON');
     fireEvent.change(editor, { target: { value: '[]' } });
     fireEvent.blur(editor);
 
@@ -3361,7 +3361,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByText('逻辑条件')).toBeInTheDocument();
     expect(screen.queryByLabelText('logic json')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '打开 JSON 视图' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('props json')).toHaveValue(
+    expect(screen.getByLabelText('属性 JSON')).toHaveValue(
       JSON.stringify({ type: 'default' }, null, 2),
     );
     expect(screen.getByLabelText('if').textContent ?? '').toContain('state.visible');
@@ -3392,7 +3392,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(screen.queryByText('当前节点')).not.toBeInTheDocument();
     expect(screen.queryByText('逻辑条件')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('props json')).toHaveValue(
+    expect(screen.getByLabelText('属性 JSON')).toHaveValue(
       JSON.stringify({ type: 'default' }, null, 2),
     );
   });
@@ -4042,7 +4042,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const editor = screen.getByLabelText('props json');
+    const editor = screen.getByLabelText('属性 JSON');
     fireEvent.change(editor, {
       target: {
         value: JSON.stringify({
@@ -4492,7 +4492,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    expect(screen.getByLabelText('fileData-file-kind')).toHaveValue('fileId');
+    expect(screen.getByLabelText('fileData 文件值类型')).toHaveValue('fileId');
 
     const input = screen.getByRole('textbox', { name: 'fileData' }) as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'file-002' } });
@@ -4502,12 +4502,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
       fileData: { __type__: 'fileId', value: 'file-002' },
     });
 
-    fireEvent.change(screen.getByLabelText('fileData-file-kind'), {
+    fireEvent.change(screen.getByLabelText('fileData 文件值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('fileData-file-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('fileData 文件值类型')).toHaveValue('variable');
     });
 
     fireEvent.focus(screen.getByLabelText('fileData'));
@@ -4670,7 +4670,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const file = new File(['template'], '新模板.docx', {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
-    fireEvent.change(screen.getByLabelText('templateFile-upload'), {
+    fireEvent.change(screen.getByLabelText('上传 templateFile'), {
       target: { files: [file] },
     });
 
@@ -4737,11 +4737,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('list-as-map');
+    expect(screen.getByLabelText('queryParams 值类型')).toHaveValue('list-as-map');
     const queryParamKeyInput = screen.getByRole('textbox', { name: 'queryParams-0-key' });
     fireEvent.mouseEnter(queryParamKeyInput.closest('.group')!);
     expect(queryParamKeyInput).toHaveValue('orderId');
-    expect(screen.getByLabelText('queryParams-0-typed-kind')).toHaveValue('template');
+    expect(screen.getByLabelText('queryParams 第 1 项 值类型')).toHaveValue('template');
   });
 
   it('typedValue 的 list-as-map 模式兼容旧 mapTable 对象值回显', () => {
@@ -4780,7 +4780,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     expect(screen.getByLabelText('desensitizeFields-0-value')).toHaveValue('phone');
-    expect(screen.getByLabelText('desensitizeFields-typed-kind')).toHaveValue('list-as-map');
+    expect(screen.getByLabelText('desensitizeFields 值类型')).toHaveValue('list-as-map');
   });
 
   it('typedValue 的 queryParams 顶层可直接切到 variable 并按 variable 结构回写', async () => {
@@ -4854,12 +4854,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('queryParams-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('queryParams 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('queryParams 值类型')).toHaveValue('variable');
     });
 
     fireEvent.focus(screen.getByLabelText('queryParams'));
@@ -4917,13 +4917,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增 fieldMap' }));
     expect(screen.getByText('字段名')).toBeInTheDocument();
     expect(screen.getByText('计算表达式')).toBeInTheDocument();
     fireEvent.mouseEnter(
       screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!,
     );
-    expect(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' })).toHaveValue('constant');
+    expect(screen.getByRole('combobox', { name: 'fieldMap 第 1 项 值类型' })).toHaveValue(
+      'constant',
+    );
     fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), {
       target: { value: 'statusText' },
     });
@@ -4935,7 +4937,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       fieldMap: { statusText: '=state.label' },
     });
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap 第 1 项 值类型' }), {
       target: { value: 'variable' },
     });
 
@@ -4948,10 +4950,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-remove-0' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除 fieldMap 第 1 项' }));
 
-    expect(screen.getByRole('button', { name: 'fieldMap-confirm-remove-0' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'fieldMap-cancel-remove-0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认删除 fieldMap 第 1 项' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '取消删除 fieldMap 第 1 项' })).toBeInTheDocument();
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: {
         statusText: {
@@ -4961,13 +4963,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-cancel-remove-0' }));
+    fireEvent.click(screen.getByRole('button', { name: '取消删除 fieldMap 第 1 项' }));
     expect(
-      screen.queryByRole('button', { name: 'fieldMap-confirm-remove-0' }),
+      screen.queryByRole('button', { name: '确认删除 fieldMap 第 1 项' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-remove-0' }));
-    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-confirm-remove-0' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除 fieldMap 第 1 项' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除 fieldMap 第 1 项' }));
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: {},
@@ -5019,7 +5021,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增 fieldMap' }));
     expect(screen.getByText('字段名')).toBeInTheDocument();
     expect(screen.getByText('字段值')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), {
@@ -5036,7 +5038,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.mouseEnter(
       screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!,
     );
-    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap 第 1 项 值类型' }), {
       target: { value: 'template' },
     });
 
@@ -5095,7 +5097,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'runParams-add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增 runParams' }));
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       runParams: {
@@ -5108,7 +5110,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.mouseEnter(
       screen.getByRole('textbox', { name: 'runParams-0-key' }).closest('.group')!,
     );
-    expect(screen.getByRole('combobox', { name: 'runParams-0-value-kind' })).toHaveValue(
+    expect(screen.getByRole('combobox', { name: 'runParams 第 1 项 值类型' })).toHaveValue(
       'variable',
     );
   });
@@ -5153,7 +5155,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'ruleRefTableMate-0' }), {
       target: { value: 'T_DEMO' },
     });
@@ -5249,7 +5251,7 @@ describe('SetterPanel/Events watchers', () => {
     fireEvent.focus(input);
 
     await waitFor(() => {
-      expect(screen.getByText('METHODS')).toBeInTheDocument();
+      expect(screen.getByText('方法')).toBeInTheDocument();
       expect(screen.getByText('query()')).toBeInTheDocument();
     });
   });
@@ -5273,7 +5275,7 @@ describe('SetterPanel/Events watchers', () => {
 
     render(<Host />);
 
-    const removeButton = screen.getByLabelText('remove query()');
+    const removeButton = screen.getByLabelText('移除 query()');
     fireEvent.click(removeButton);
 
     await waitFor(() => {
@@ -5339,7 +5341,7 @@ describe('SetterPanel/Events watchers', () => {
     const chip = screen.getByText('missingMethod()').closest('.var-select__tag');
     expect(chip).toHaveClass('var-select__tag--missing');
 
-    fireEvent.click(screen.getByLabelText('remove missingMethod()'));
+    fireEvent.click(screen.getByLabelText('移除 missingMethod()'));
 
     await waitFor(() => {
       expect(screen.queryByText('missingMethod()')).toBeNull();

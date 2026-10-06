@@ -56,11 +56,11 @@ export const useBackgroundTaskStore = create<BackgroundTaskState>((set) => ({
     set((state) => {
       clearDismissTimer(task.taskId);
       const previous = state.tasks[task.taskId];
-      const nextTask: BackgroundTask = {
-        ...previous,
-        ...task,
-        updatedAt: task.updatedAt ?? Date.now(),
-      };
+      const nextTask = Object.defineProperties(
+        Object.defineProperties({}, previous ? Object.getOwnPropertyDescriptors(previous) : {}),
+        Object.getOwnPropertyDescriptors(task),
+      ) as BackgroundTask;
+      nextTask.updatedAt = task.updatedAt ?? Date.now();
       if (nextTask.status === 'success' || nextTask.status === 'error') {
         const completedAt = nextTask.completedAt ?? Date.now();
         nextTask.completedAt = completedAt;

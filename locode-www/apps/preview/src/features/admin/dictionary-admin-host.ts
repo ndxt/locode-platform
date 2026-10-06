@@ -132,16 +132,6 @@ function buildDictionaryListParams(
   };
 }
 
-function formatCatalogType(value: unknown): string {
-  if (value === 'L') {
-    return '列表';
-  }
-  if (value === 'T') {
-    return '树型';
-  }
-  return typeof value === 'string' ? value : '';
-}
-
 function normalizeCatalogRow(value: unknown): LocodeAdminDictionaryCatalogRow | undefined {
   if (!isRecord(value)) {
     return undefined;
@@ -156,7 +146,7 @@ function normalizeCatalogRow(value: unknown): LocodeAdminDictionaryCatalogRow | 
     id: catalogCode ?? catalogName ?? String(value.id ?? ''),
     catalogCode: catalogCode ?? '',
     catalogName: catalogName ?? '',
-    catalogType: formatCatalogType(value.catalogType),
+    catalogType: typeof value.catalogType === 'string' ? value.catalogType : '',
     ...(typeof value.catalogDesc === 'string' ? { catalogDesc: value.catalogDesc } : {}),
     ...(typeof value.lastUpdateTime === 'string' ? { lastUpdateTime: value.lastUpdateTime } : {}),
   };

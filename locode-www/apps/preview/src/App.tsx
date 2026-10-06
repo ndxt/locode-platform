@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText } from './frontend-i18n';
 import { readWorkspaceConflictComparison } from './workspace-conflict-comparison';
 import { WorkspaceRecoveryPanel } from './components/WorkspaceRecoveryPanel';
 import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
@@ -286,7 +288,13 @@ const EMPTY_MCP_ACTIVITY_SNAPSHOT: McpActivityControllerSnapshot = {
 };
 
 export function readNavigationOutcome(value: unknown): McpActivityNavigationResult {
-  if (!isPlainRecord(value)) return { outcome: 'failed', message: '设计器未返回打开结果' };
+  if (!isPlainRecord(value))
+    return {
+      outcome: 'failed',
+      get message() {
+        return previewText('theDesignerDidNotReturnAnOpenResult');
+      },
+    };
   if (value.opened === true || value.revealed === true) return { outcome: 'opened' };
   const reason = typeof value.reason === 'string' ? value.reason : 'not-found';
   return {
@@ -296,7 +304,7 @@ export function readNavigationOutcome(value: unknown): McpActivityNavigationResu
         : reason === 'dirty' || reason === 'conflict'
           ? 'conflict'
           : 'failed',
-    message: reason === 'dirty' ? '本地未保存内容已保留' : reason,
+    message: reason === 'dirty' ? previewText('unsavedLocalContentHasBeenPreserved') : reason,
   };
 }
 
@@ -469,9 +477,9 @@ async function readBrowserFileBytes(file: File): Promise<Uint8Array> {
         resolve(new Uint8Array(reader.result));
         return;
       }
-      reject(new Error('FileReader did not return an ArrayBuffer'));
+      reject(createDisplayError(() => previewText('fileReaderBuffer')));
     };
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
+    reader.onerror = () => reject(reader.error ?? createDisplayError(() => previewText('fileReadFailed')));
     reader.readAsArrayBuffer(file);
   });
 }
@@ -857,7 +865,9 @@ function PreviewShellAppContent({
       return {
         viewId: 'issues.detail',
         instanceId: params.get('issueTaskId')!,
-        label: 'Issue 详情',
+        get label() {
+          return previewText('taskDetails');
+        },
         preview: false,
         params: { taskId: params.get('issueTaskId')! },
       };
@@ -870,7 +880,9 @@ function PreviewShellAppContent({
     return {
       viewId: 'issues.compose',
       instanceId: 'new',
-      label: '新建 Issue',
+      get label() {
+        return previewText('newTask');
+      },
       preview: false,
       params: {
         issueTemplateId:
@@ -891,7 +903,12 @@ function PreviewShellAppContent({
   const initialWorkbenchView = useMemo(
     () =>
       isExplicitAdminEntry
-        ? { viewId: 'admin.myApplications', label: '我的应用' }
+        ? {
+            viewId: 'admin.myApplications',
+            get label() {
+              return previewText('myApplications');
+            },
+          }
         : initialIssueWorkbenchView,
     [initialIssueWorkbenchView, isExplicitAdminEntry],
   );
@@ -1054,7 +1071,7 @@ function PreviewShellAppContent({
     });
     const opened = window.open(runtimeUrl, '_blank');
     if (!opened) {
-      void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+      void messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
     }
   }, [messageApi, previewApplicationId, previewTopUnit]);
   const handleOpenTenantWorkbench = useCallback(() => {
@@ -1095,8 +1112,10 @@ function PreviewShellAppContent({
 
   useEffect(() => {
     const displayName = browserTitleName?.trim();
-    document.title = displayName ? `${displayName} - 乐扣智能平台` : '乐扣智能平台';
-  }, [browserTitleName]);
+    document.title = displayName
+      ? previewText('platformBrowserTitle', { name: displayName })
+      : previewText('locodePlatform');
+  }, [browserTitleName, currentLocale]);
   const vfs = useMemo<VirtualFileSystemAdapter>(
     () => vfsAdapter ?? new IndexedDBFileSystemAdapter(),
     [vfsAdapter],
@@ -1162,7 +1181,7 @@ function PreviewShellAppContent({
       execute: (commandId: string, payload?: unknown): Promise<unknown> => {
         const executor = appCommandExecutorRef.current;
         if (!executor) {
-          return Promise.reject(new Error(`Command not found: ${commandId}`));
+          return Promise.reject(createDisplayError(() => previewText('commandMissing', { id: commandId })));
         }
         return executor(commandId, payload);
       },
@@ -1383,10 +1402,17 @@ function PreviewShellAppContent({
   );
   const savePublicationFile = useCallback(
     async (fileId: string) => {
-      if (workspaceState.notifyGenerationLock()) throw new Error('页面生成中，请完成后再发布');
+      if (workspaceState.notifyGenerationLock())
+        throw createDisplayError(() =>
+          previewText('thePageIsBeingGeneratedWaitForCompletionBeforePublishing'),
+        );
       const tab = tabManager.getTab(fileId);
-      if (!tab || !isFileTabState(tab)) throw new Error('待保存页面已关闭，请重新打开后重试');
-      if (isFileTabUnavailable(tab)) throw new Error('文件内容尚未加载完成，请加载成功后发布。');
+      if (!tab || !isFileTabState(tab))
+        throw createDisplayError(() => previewText('thePageToSaveWasClosedReopenItAndRetry'));
+      if (isFileTabUnavailable(tab))
+        throw createDisplayError(() =>
+          previewText('fileContentHasNotFinishedLoadingLoadItSuccessfullyBeforePublishing'),
+        );
       if (tabManager.getActiveTabId() === fileId && !isPageSchemaFileType(tab.fileType)) {
         await activeRendererDispatchRef.current?.save();
       }
@@ -1409,7 +1435,7 @@ function PreviewShellAppContent({
         fileId,
         source: 'external',
       })) as { saved?: boolean } | undefined;
-      if (!result?.saved) throw new Error('草稿未保存成功');
+      if (!result?.saved) throw createDisplayError(() => previewText('theDraftCouldNotBeSaved'));
     },
     [fileEditor, tabManager, workspaceState.notifyGenerationLock],
   );
@@ -1447,13 +1473,13 @@ function PreviewShellAppContent({
       const results = await publication.publish(targets);
       const failures = results.filter((result) => result.phase === 'failed');
       if (failures.length) {
-        messageApi.error(`${failures.length} 项发布失败，请在发布中心查看详情`);
+        messageApi.error(previewText('publicationFailureCount', { count: failures.length }));
         publication.setOpen(true);
       } else if (results.length) {
         messageApi.success(
           results.some((result) => result.phase === 'success')
-            ? '发布完成'
-            : '所选内容已是最新版本',
+            ? previewText('published')
+            : previewText('theSelectedContentIsAlreadyUpToDate'),
         );
       }
     },
@@ -1464,7 +1490,7 @@ function PreviewShellAppContent({
       // Reserve the window during the user gesture; slow saves must not trigger popup blockers.
       const opened = window.open('about:blank', '_blank');
       if (!opened) {
-        messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
         return;
       }
       opened.opener = null;
@@ -1484,7 +1510,7 @@ function PreviewShellAppContent({
         });
       } catch (error) {
         opened.close();
-        messageApi.error(error instanceof Error ? error.message : '页面预览失败');
+        messageApi.error(error instanceof Error ? error.message : previewText('pagePreviewFailed'));
       }
     },
     [publication, locodeDatabaseHost, runtimeProjectId, messageApi],
@@ -1495,7 +1521,9 @@ function PreviewShellAppContent({
       if (appMode !== 'shell' || !runtimeProjectId) return undefined;
       const refreshRemoteFileTree = getRemoteFileTreeRefresh(vfs);
       if (!refreshRemoteFileTree && options.requireRemote) {
-        throw new Error('当前工作区不支持远端增量同步');
+        throw createDisplayError(() =>
+          previewText('thisWorkspaceDoesNotSupportIncrementalRemoteSynchronization'),
+        );
       }
       const refreshResult = refreshRemoteFileTree
         ? await refreshRemoteFileTree(runtimeProjectId)
@@ -1597,7 +1625,12 @@ function PreviewShellAppContent({
     openedInitialFileRef.current = true;
     void fileEditor.commands
       .execute('tab.open', { fileId: autoOpenFileId, preview: false })
-      .catch(() => void messageApi.warning('链接指定的资源不存在或暂时无法打开'));
+      .catch(
+        () =>
+          void messageApi.warning(
+            previewText('theLinkedResourceDoesNotExistOrCannotBeOpenedRightNow'),
+          ),
+      );
   }, [
     autoOpenFileId,
     fileEditor.commands,
@@ -1719,13 +1752,15 @@ function PreviewShellAppContent({
   const handleOpenRuntimePage = useCallback(
     async (file: FileTabState) => {
       if (!isRuntimePreviewableFileType(file.fileType)) {
-        void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
+        void messageApi.warning(
+          previewText('onlyPCMobileAndReactPageFilesCanBeOpenedInTheRuntime'),
+        );
         return;
       }
       if (publicationEnabled) {
         const target = publication.targets.find((item) => item.fileId === file.fileId);
         if (target) void openPublicationPage(target, true);
-        else void messageApi.warning('页面信息正在加载，请稍后再试');
+        else void messageApi.warning(previewText('pageInformationIsLoadingTryAgainShortly'));
         return;
       }
 
@@ -1739,7 +1774,11 @@ function PreviewShellAppContent({
           requireRemote: true,
         });
       } catch (error) {
-        void messageApi.warning(error instanceof Error ? error.message : '资源尚未同步或不存在');
+        void messageApi.warning(
+          error instanceof Error
+            ? error.message
+            : previewText('theResourceHasNotBeenSynchronizedOrDoesNotExist'),
+        );
         return;
       }
       if (runtimeWorkspaceRef.current !== workspaceGeneration) return;
@@ -1757,7 +1796,7 @@ function PreviewShellAppContent({
       });
       const opened = window.open(runtimeUrl, '_blank');
       if (!opened) {
-        void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        void messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
       }
     },
     [
@@ -1784,7 +1823,9 @@ function PreviewShellAppContent({
         !fileType ||
         !isRuntimePreviewableFileType(fileType as import('@shenbi/editor-core').FileType)
       ) {
-        void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
+        void messageApi.warning(
+          previewText('onlyPCMobileAndReactPageFilesCanBeOpenedInTheRuntime'),
+        );
         return { opened: false, reason: 'unsupported-file-type' };
       }
       const workspaceGeneration = runtimeWorkspaceRef.current;
@@ -1797,7 +1838,11 @@ function PreviewShellAppContent({
           requireRemote: true,
         });
       } catch (error) {
-        void messageApi.warning(error instanceof Error ? error.message : '资源尚未同步或不存在');
+        void messageApi.warning(
+          error instanceof Error
+            ? error.message
+            : previewText('theResourceHasNotBeenSynchronizedOrDoesNotExist'),
+        );
         return { opened: false, reason: 'unresolved-resource' };
       }
       if (runtimeWorkspaceRef.current !== workspaceGeneration) return;
@@ -1820,7 +1865,7 @@ function PreviewShellAppContent({
       });
       const openedWindow = window.open(runtimeUrl, '_blank');
       if (!openedWindow) {
-        void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        void messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
         return { opened: false, reason: 'popup-blocked' };
       }
       return { opened: true, url: runtimeUrl };
@@ -1830,7 +1875,9 @@ function PreviewShellAppContent({
 
   const handleOpenSwaggerDocs = useCallback(() => {
     if (!runtimeProjectId) {
-      void messageApi.warning('当前项目缺少应用 ID，无法打开 Swagger 文档');
+      void messageApi.warning(
+        previewText('theCurrentProjectHasNoApplicationIDSwaggerDocumentationCannotBeOpened'),
+      );
       return;
     }
     const token = getAccessToken();
@@ -1840,7 +1887,7 @@ function PreviewShellAppContent({
     });
     const opened = window.open(swaggerUrl, '_blank');
     if (!opened) {
-      void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+      void messageApi.warning(previewText('theBrowserBlockedTheNewWindowAllowPopUpsAndRetry'));
     }
   }, [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId]);
 
@@ -1886,7 +1933,7 @@ function PreviewShellAppContent({
       });
       const content = await vfs.readFile(runtimeProjectId, identity.nodeId);
       if (!content) {
-        throw new Error(`File not found: ${fileId}`);
+        throw createDisplayError(() => previewText('fileMissing', { id: fileId }));
       }
       return content as PageSchema;
     },
@@ -1991,7 +2038,8 @@ function PreviewShellAppContent({
     const client = new LocodeApiClient();
     if (runtimeProjectId)
       bindDatabaseProjectGeneration(client, runtimeProjectId, () => {
-        if (!vfs.captureProjectGeneration) throw new Error('项目版本上下文尚未加载');
+        if (!vfs.captureProjectGeneration)
+          throw createDisplayError(() => previewText('theProjectVersionContextHasNotLoaded'));
         return vfs.captureProjectGeneration(runtimeProjectId);
       });
     return client;
@@ -2026,7 +2074,8 @@ function PreviewShellAppContent({
     () =>
       locodeDatabaseApiClient
         ? new LocodeFlowModuleApi(locodeDatabaseApiClient, () => {
-            if (!vfs.captureProjectGeneration) throw new Error('项目版本上下文尚未加载');
+            if (!vfs.captureProjectGeneration)
+              throw createDisplayError(() => previewText('theProjectVersionContextHasNotLoaded'));
             return vfs.captureProjectGeneration(runtimeProjectId);
           })
         : undefined,
@@ -2251,7 +2300,9 @@ function PreviewShellAppContent({
       if (!file) return undefined;
       const tab = tabManager.getActiveTab();
       if (!isFileTabState(tab) || isFileTabUnavailable(tab))
-        throw new Error('当前文件正文正在加载，请稍后读取当前版本');
+        throw createDisplayError(() =>
+          previewText('fileContentIsLoadingReadTheCurrentVersionAgainShortly'),
+        );
       const renderer = activeRendererDispatchRef.current;
       const document = isPageSchemaFileType(tab.fileType)
         ? fileEditor.state.getSnapshot().currentFileId === tab.fileId
@@ -2260,14 +2311,19 @@ function PreviewShellAppContent({
         : renderer?.fileId === tab.fileId
           ? renderer.getWorkingDocument()
           : undefined;
-      if (document === undefined) throw new Error('当前编辑器正在切换，请稍后重新读取版本');
+      if (document === undefined)
+        throw createDisplayError(() =>
+          previewText('theActiveEditorIsChangingReadTheVersionAgainShortly'),
+        );
       return {
         ...file,
         document,
         readOnlyReason: fileVersionWriteGateRef.current.locked
-          ? fileVersionWriteGateRef.current.reason || '当前工作区已冻结，请完成恢复核对后再替换'
+          ? fileVersionWriteGateRef.current.reason || previewText('frozenWorkspace')
           : tab.readOnlyReason ||
-            (tab.isGenerating ? '当前文件正在生成，请等待完成后再替换' : undefined),
+            (tab.isGenerating
+              ? previewText('theFileIsBeingGeneratedWaitForCompletionBeforeReplacingIt')
+              : undefined),
       };
     };
     return createFileVersionCommandBindings({
@@ -2277,11 +2333,15 @@ function PreviewShellAppContent({
       getActiveDocument,
       getActiveFile,
       resolveFileIdentity: async (fileId) => {
-        if (!runtimeProjectId || !isCurrentScope()) throw new Error('当前项目已切换');
+        if (!runtimeProjectId || !isCurrentScope())
+          throw createDisplayError(() => previewText('theCurrentProjectHasChanged'));
         const node = await vfs.getNode(runtimeProjectId, fileId);
-        if (node?.type !== 'file') throw new Error('当前文件不存在');
+        if (node?.type !== 'file')
+          throw createDisplayError(() => previewText('theCurrentFileDoesNotExist'));
         if (!node.remoteId && (node.remoteNodeRevision || node.remoteContentRevision)) {
-          throw new Error('后台已登记文件缺少原生身份，请先核对工作区');
+          throw createDisplayError(() =>
+            previewText('theRegisteredBackendFileHasNoNativeIdentityReviewTheWorkspaceFirst'),
+          );
         }
         return {
           ...(node.remoteId ? { nativeId: node.remoteId } : {}),
@@ -2291,14 +2351,17 @@ function PreviewShellAppContent({
       replaceDocument: async (fileId, expectedDocument, content) => {
         const current = getActiveDocument();
         if (current?.fileId !== fileId || JSON.stringify(current.document) !== expectedDocument) {
-          throw new Error('当前文件或正文已变化，请重新查看并确认');
+          throw createDisplayError(() =>
+            previewText('theFileOrItsContentHasChangedReviewAndConfirmAgain'),
+          );
         }
         if (current.readOnlyReason) throw new Error(current.readOnlyReason);
         if (isPageSchemaFileType(current.fileType)) {
           await fileEditor.commands.execute('schema.replace', { schema: content });
         } else {
           const renderer = activeRendererDispatchRef.current;
-          if (renderer?.fileId !== fileId) throw new Error('当前编辑器已切换');
+          if (renderer?.fileId !== fileId)
+            throw createDisplayError(() => previewText('theActiveEditorHasChanged'));
           renderer.replaceWorkingDocument(content);
           await fileEditor.commands.execute('tab.syncState', {
             fileId,
@@ -2386,7 +2449,9 @@ function PreviewShellAppContent({
     commandHandlers: {
       'workspace.refreshRemote': async () => {
         if (appMode !== 'shell' || !runtimeProjectId)
-          throw new Error('当前模式不支持远端工作区同步');
+          throw createDisplayError(() =>
+            previewText('thisModeDoesNotSupportRemoteWorkspaceSynchronization'),
+          );
         await synchronizeExternalWorkspace({ requireRemote: true });
         return { refreshed: true };
       },
@@ -2691,7 +2756,8 @@ function PreviewShellAppContent({
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             captureProjectGeneration: () => {
-              if (!vfs.captureProjectGeneration) throw new Error('项目版本上下文尚未加载');
+              if (!vfs.captureProjectGeneration)
+                throw createDisplayError(() => previewText('theProjectVersionContextHasNotLoaded'));
               return vfs.captureProjectGeneration(runtimeProjectId);
             },
             request: <T,>(
@@ -2808,7 +2874,7 @@ function PreviewShellAppContent({
             fileId,
             operationId: record.operationId,
             targetId: target.targetId,
-            message: storedTarget.message ?? 'MCP 已更新远端内容，本地未保存修改仍被保留',
+            message: storedTarget.message ?? previewText('mcpDirtyPreserved'),
           },
         ];
       }),
@@ -2835,7 +2901,9 @@ function PreviewShellAppContent({
           params: comparison,
         });
       } catch (error) {
-        void messageApi.error(error instanceof Error ? error.message : '冲突比较失败');
+        void messageApi.error(
+          error instanceof Error ? error.message : previewText('conflictComparisonFailed'),
+        );
       }
     },
     [mcpActivityController, messageApi],
@@ -2879,7 +2947,9 @@ function PreviewShellAppContent({
           if (revisionReached && (await hasActivityWorkspaceTargets(activity))) return;
           await new Promise((resolve) => window.setTimeout(resolve, 200));
         } while (Date.now() < deadline);
-        throw new Error('最新资源尚未出现在工作区，请从 MCP 活动中稍后重试');
+        throw createDisplayError(() =>
+          previewText('theLatestResourceIsNotInTheWorkspaceYetRetryLaterFromMCPActivity'),
+        );
       },
       navigateTarget: async (target, options) => {
         const commandExecutor = mcpActivityController.executeCommand;
@@ -2892,14 +2962,16 @@ function PreviewShellAppContent({
         if (dirtyTab) {
           return {
             outcome: 'conflict',
-            message: `${dirtyTab.fileName} 有未保存修改，已保留本地内容`,
+            message: previewText('dirtyFilePreserved', { name: dirtyTab.fileName }),
           };
         }
 
         if (target.kind === 'menu') {
           const result = await commandExecutor('workbench.openView', {
             viewId: 'permission.menu',
-            label: '业务模块',
+            get label() {
+              return previewText('businessModules');
+            },
             preview: false,
             activate: options.activate,
             params: {
@@ -2912,7 +2984,12 @@ function PreviewShellAppContent({
             await commandExecutor('workbench.openPrimaryPanel', { panelId: 'dictionary' });
           }
           return isPlainRecord(result) && result.opened === false
-            ? { outcome: 'failed', message: '菜单工作台打开失败' }
+            ? {
+                outcome: 'failed',
+                get message() {
+                  return previewText('theMenuWorkbenchCouldNotBeOpened');
+                },
+              }
             : { outcome: options.activate ? 'opened' : 'background' };
         }
 
@@ -2931,7 +3008,11 @@ function PreviewShellAppContent({
               if (existing?.isDirty) {
                 return {
                   outcome: 'conflict',
-                  message: '远端资源已删除，本地未保存内容仍保留',
+                  get message() {
+                    return previewText(
+                      'theRemoteResourceWasDeletedUnsavedLocalContentHasBeenPreserved',
+                    );
+                  },
                 };
               }
               if (existing) {
@@ -2947,7 +3028,7 @@ function PreviewShellAppContent({
             if (resolvedDirtyTab) {
               return {
                 outcome: 'conflict',
-                message: `${resolvedDirtyTab.fileName} 有未保存修改，已保留本地内容`,
+                message: previewText('dirtyFilePreserved', { name: resolvedDirtyTab.fileName }),
               };
             }
             const useAutomaticPreview =
@@ -2982,7 +3063,12 @@ function PreviewShellAppContent({
             if (options.activate) {
               await commandExecutor('workbench.openPrimaryPanel', { panelId: 'files' });
             }
-            return { outcome: 'not-found', message: '文件树已刷新，但未找到目标节点' };
+            return {
+              outcome: 'not-found',
+              get message() {
+                return previewText('theFileTreeWasRefreshedButTheTargetNodeWasNotFound');
+              },
+            };
           }
 
           if (options.activate) {
@@ -3021,7 +3107,7 @@ function PreviewShellAppContent({
           await commandExecutor('workbench.openView', {
             viewId: 'test-center',
             instanceId: target.fileId,
-            label: `${target.label ?? target.fileId} · 用例`,
+            label: previewText('testTabLabel', { name: target.label ?? target.fileId }),
             preview: false,
             activate: options.activate,
             params: {
@@ -3044,7 +3130,13 @@ function PreviewShellAppContent({
           const dirty = documentTabsRef.current.find(
             (tab) => isFileTabState(tab) && tab.fileId === change.fileId && tab.isDirty,
           );
-          if (dirty) return { outcome: 'conflict', message: '本地未保存内容已保留' };
+          if (dirty)
+            return {
+              outcome: 'conflict',
+              get message() {
+                return previewText('unsavedLocalContentHasBeenPreserved');
+              },
+            };
           const result = await commandExecutor('engine.openResource', {
             fileId: change.fileId,
             path: change.path,
@@ -3066,7 +3158,12 @@ function PreviewShellAppContent({
         };
         const navigationPlan = planMcpWorkspaceNodeNavigation(nodes, workspaceTarget);
         if (navigationPlan.kind === 'not-found') {
-          return { outcome: 'not-found', message: '文件树已刷新，但未找到目标节点' };
+          return {
+            outcome: 'not-found',
+            get message() {
+              return previewText('theFileTreeWasRefreshedButTheTargetNodeWasNotFound');
+            },
+          };
         }
         if (options.activate) {
           const revealNode =
@@ -3091,12 +3188,15 @@ function PreviewShellAppContent({
             scope.projectId !== runtimeProjectId ||
             scope.vfs !== vfs
           )
-            throw new Error('工作区已切换，请重新比较冲突');
+            throw createDisplayError(() =>
+              previewText('theWorkspaceHasChangedCompareTheConflictAgain'),
+            );
         };
         assertScope();
         const fileId = await resolveActivityFileId(target);
         assertScope();
-        if (!fileId) throw new Error('无法解析冲突资源');
+        if (!fileId)
+          throw createDisplayError(() => previewText('theConflictingResourceCouldNotBeParsed'));
         if (target.kind === 'database') {
           const resourceList = (await mcpActivityController.executeCommand(
             'locode.database.listResources',
@@ -3119,7 +3219,9 @@ function PreviewShellAppContent({
             ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
           });
           return {
-            title: '数据库 ER 差异',
+            get title() {
+              return previewText('databaseERDifferences');
+            },
             handled: true,
             language: 'json',
             local: '',
@@ -3141,13 +3243,17 @@ function PreviewShellAppContent({
         const serialize = (value: FileContent) =>
           typeof value === 'string' ? value : JSON.stringify(value, null, 2);
         return {
-          title: `${node?.name ?? fileId} · MCP 变更比较`,
-          localLabel: '本地未保存',
-          remoteLabel: 'MCP 远端版本',
+          title: previewText('mcpComparisonTitle', { name: node?.name ?? fileId }),
+          get localLabel() {
+            return previewText('unsavedLocally');
+          },
+          get remoteLabel() {
+            return previewText('mCPRemoteVersion');
+          },
           language:
             typeof local === 'string' && node?.fileType === 'react-page' ? 'typescript' : 'json',
-          local: local === undefined ? '本地正文不存在' : serialize(local),
-          remote: remote === undefined ? '远端文件已删除' : serialize(remote),
+          local: local === undefined ? previewText('localContentDoesNotExist') : serialize(local),
+          remote: remote === undefined ? previewText('theRemoteFileWasDeleted') : serialize(remote),
         };
       },
       resolveConflict: async (target, resolution) => {
@@ -3158,12 +3264,20 @@ function PreviewShellAppContent({
             scope.projectId !== runtimeProjectId ||
             scope.vfs !== vfs
           )
-            throw new Error('工作区已切换，请重新比较冲突');
+            throw createDisplayError(() =>
+              previewText('theWorkspaceHasChangedCompareTheConflictAgain'),
+            );
         };
         assertScope();
         const fileId = await resolveActivityFileId(target);
         assertScope();
-        if (!fileId) return { outcome: 'not-found', message: '无法解析冲突资源' };
+        if (!fileId)
+          return {
+            outcome: 'not-found',
+            get message() {
+              return previewText('theConflictingResourceCouldNotBeParsed');
+            },
+          };
         if (target.kind !== 'database') {
           const resolved = await handleResolveFileConflict(
             fileId,
@@ -3177,18 +3291,36 @@ function PreviewShellAppContent({
                 outcome: 'opened',
                 message:
                   resolution === 'keep-local'
-                    ? '已保留本地并确认后台草稿'
-                    : '已接受远端，本地版本已备份',
+                    ? previewText('localContentWasKeptAndTheBackendDraftWasConfirmed')
+                    : previewText('theRemoteVersionWasAcceptedTheLocalVersionWasBackedUp'),
               }
-            : { outcome: 'conflict', message: '已取消处理冲突' };
+            : {
+                outcome: 'conflict',
+                get message() {
+                  return previewText('conflictResolutionWasCanceled');
+                },
+              };
         }
         if (resolution === 'keep-local')
-          return { outcome: 'conflict', message: '数据库结构请在 ER 差异面板中处理' };
+          return {
+            outcome: 'conflict',
+            get message() {
+              return previewText('resolveDatabaseStructureDifferencesInTheERDifferencesPanel');
+            },
+          };
         const confirmed = await dialogConfirm(
-          '接受远端版本会丢弃当前未保存修改，且无法撤销。确定继续吗？',
+          previewText(
+            'acceptingTheRemoteVersionWillDiscardUnsavedChangesAndCannotBeUndoneContinue',
+          ),
         );
         assertScope();
-        if (!confirmed) return { outcome: 'conflict', message: '已取消接受远端版本' };
+        if (!confirmed)
+          return {
+            outcome: 'conflict',
+            get message() {
+              return previewText('acceptingTheRemoteVersionWasCanceled');
+            },
+          };
         if (target.kind === 'database') {
           const resourceList = (await mcpActivityController.executeCommand(
             'locode.database.listResources',
@@ -3218,9 +3350,19 @@ function PreviewShellAppContent({
             activate: true,
             ...('focus' in target && target.focus ? { focusTarget: target.focus } : {}),
           });
-          return { outcome: 'opened', message: '已接受数据库远端结构' };
+          return {
+            outcome: 'opened',
+            get message() {
+              return previewText('theRemoteDatabaseStructureWasAccepted');
+            },
+          };
         }
-        return { outcome: 'failed', message: '不支持的资源类型' };
+        return {
+          outcome: 'failed',
+          get message() {
+            return previewText('unsupportedResourceType');
+          },
+        };
       },
       notify: (level, message) => {
         void messageApi[level](message);
@@ -3248,7 +3390,9 @@ function PreviewShellAppContent({
     void mcpActivityController
       .ingest(externalMcpActivityBatch.activities)
       .catch((error) => {
-        void messageApi.error(error instanceof Error ? error.message : 'MCP 活动处理失败');
+        void messageApi.error(
+          error instanceof Error ? error.message : previewText('mCPActivityProcessingFailed'),
+        );
       })
       .finally(() => {
         if (!cancelled) acknowledgeMcpActivityBatch?.(externalMcpActivityBatch.batchId);
@@ -3313,7 +3457,9 @@ function PreviewShellAppContent({
         void pluginContext.commands?.execute('workbench.openView', {
           viewId: 'issues.compose',
           instanceId: 'new',
-          label: '新建 Issue',
+          get label() {
+            return previewText('newTask');
+          },
           preview: false,
           params: {
             issueTemplateId: 'bug',
@@ -3330,7 +3476,9 @@ function PreviewShellAppContent({
         void pluginContext.commands?.execute('workbench.openView', {
           viewId: 'issues.detail',
           instanceId: event.data.taskId,
-          label: 'Issue 详情',
+          get label() {
+            return previewText('taskDetails');
+          },
           preview: false,
           params: { taskId: event.data.taskId },
         });
@@ -3388,7 +3536,9 @@ function PreviewShellAppContent({
 
   const handleClearLocalDatabases = useCallback(async () => {
     const ok = await dialogConfirm(
-      '确认清除本地数据库？这会删除所有本地 IndexedDB 项目数据和项目注册表，且不可恢复。确认后页面会自动刷新。',
+      previewText(
+        'clearTheLocalDatabaseThisPermanentlyDeletesAllLocalIndexedDBProjectDataAndTheProjectRegistryThePageWillRefreshAfterConfirmation',
+      ),
     );
     if (!ok) {
       return;
@@ -3405,7 +3555,7 @@ function PreviewShellAppContent({
       ),
     );
     await clearAllPreviewIndexedDatabases(knownProjectIds);
-    messageApi.success('本地数据库已清除，正在刷新页面');
+    messageApi.success(previewText('theLocalDatabaseWasClearedRefreshingThePage'));
     window.setTimeout(() => {
       window.location.href = window.location.pathname;
     }, 300);
@@ -3429,8 +3579,6 @@ function PreviewShellAppContent({
       : undefined,
     workspaceProjectId,
     appMode,
-    previewT: previewT as (...args: any[]) => string,
-    filesT: filesT as (...args: any[]) => string,
     vfs,
     locode: stableLocodeDatabaseHost,
     executeAppCommand,
@@ -3588,7 +3736,9 @@ function PreviewShellAppContent({
                     )
                     .catch((error) => {
                       void messageApi.error(
-                        error instanceof Error ? error.message : '保留本地内容失败',
+                        error instanceof Error
+                          ? error.message
+                          : previewText('failedToKeepLocalContent'),
                       );
                     });
                 },
@@ -3601,7 +3751,9 @@ function PreviewShellAppContent({
                     )
                     .catch((error) => {
                       void messageApi.error(
-                        error instanceof Error ? error.message : '接受远端内容失败',
+                        error instanceof Error
+                          ? error.message
+                          : previewText('failedToAcceptRemoteContent'),
                       );
                     });
                 },
@@ -3697,7 +3849,7 @@ function PreviewShellAppContent({
           <>
             {previewApplicationId ? (
               <TooltipButton
-                label="预览应用"
+                label={previewText('previewApplication')}
                 onClick={handlePreviewApplication}
                 className="inline-flex h-7 w-7 items-center justify-center rounded border-0 bg-transparent p-1.5 text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
               >
@@ -3760,7 +3912,9 @@ function PreviewShellAppContent({
                     void publication
                       .saveDraft(activePublicationTarget)
                       .catch((error) =>
-                        messageApi.error(error instanceof Error ? error.message : '保存失败'),
+                        messageApi.error(
+                          error instanceof Error ? error.message : previewText('saveFailed'),
+                        ),
                       );
                 }}
                 onPreview={() => {
@@ -4132,14 +4286,14 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
             size="large"
             description={
               auth.state.status === 'checking'
-                ? '正在校验乐扣登录状态...'
+                ? previewText('checkingLocodeLoginStatus')
                 : auth.state.status === 'authenticated'
                   ? projectBootstrap.status === 'ready'
                     ? projectBootstrap.projectId && !previewShellProps.vfsAdapter
-                      ? '正在初始化本地工作区...'
-                      : '正在加载租户应用...'
-                    : '正在初始化项目...'
-                  : '请先登录乐扣后台...'
+                      ? previewText('initializingTheLocalWorkspace')
+                      : previewText('loadingTenantApplications')
+                    : previewText('initializingTheProject')
+                  : previewText('signInToLocodeFirst')
             }
           />
         </div>

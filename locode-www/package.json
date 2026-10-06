@@ -17,6 +17,8 @@
     "format:check": "prettier --check .",
     "lint:plugin-context-boundaries": "node scripts/check-plugin-context-boundaries.mjs",
     "test:plugin-context-boundaries": "node --test scripts/check-plugin-context-boundaries.test.mjs",
+    "i18n:check": "node scripts/check-i18n-resources.mjs && node scripts/check-ui-i18n.mjs",
+    "test:i18n-checks": "node --test scripts/check-i18n-resources.test.mjs scripts/check-ui-i18n.test.mjs",
     "check:react-singleton": "node scripts/check-react-singleton.mjs",
     "build": "pnpm -r run build",
     "build:cloud": "node scripts/build-cloud.mjs",

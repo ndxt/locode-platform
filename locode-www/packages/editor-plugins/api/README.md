@@ -10,6 +10,10 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 ## 这个包负责什么
 
+平台固定展示文案的 `label / title / category / description` 仍使用 `string` 协议。插件在贡献对象上声明原生 getter，并在 getter 内使用拥有该文案的 namespace/key 读取当前翻译；宿主按当前语言刷新展示，聚合时必须保留贡献对象及 getter，不能通过对象展开提前固定翻译值。语言切换不重建插件，不触发 activate/cleanup，也不重置编辑正文、dirty、历史或业务 store。
+
+`workbenchViews.useViewLabelForTab: true` 仅用于固定的平台标签：宿主将实时 `view.label` 投影到顶部标签文字，不写回 TabManager 的 `fileName`。文件名、用户输入的名称和业务实例标题默认显示原文；拥有这些标题的 view 不设置该标识。当前打开 workbench 的命令接收 `label / params / instanceId`，没有 `getTitle` 协议；需要拼接参数的动态平台标题应由对应插件另行明确贡献，不能由宿主猜测或批量翻译业务数据。
+
 - `PluginContext`
 - `PluginContributes`
 - `EditorPluginManifest`
@@ -178,3 +182,5 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 `{ nodeId, remoteId?, runtimeId, fileType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成
 运行链接。纯本地宿主允许返回本地身份。流程等插件通过该命令跨越运行边界，不直接读取
 宿主 VFS。`engine.openResource` 可反向定位已有工件 ID，最终仍以节点 ID 打开编辑标签。
+
+`workbenchViews.getTabLabel(tab)` explicitly projects fixed platform text alongside user-provided names (for example, a test target name followed by the localized “Tests” suffix). The host reads this only for tab display. The stored `fileName`, parameters, document, dirty state, and history remain unchanged. Use `useViewLabelForTab` for a fully fixed title; omit both when the stored business title should be displayed as written.

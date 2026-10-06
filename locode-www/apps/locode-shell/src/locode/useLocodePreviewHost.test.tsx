@@ -1,3 +1,4 @@
+import { changeLanguage } from '@shenbi/i18n/core';
 /** @vitest-environment jsdom */
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -1188,6 +1189,15 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect(host.result.previewShellProps.resolvedTenantRole).toBe('tenantOwner');
       expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户拥有者');
     });
+    await act(async () => {
+      await changeLanguage('en-US');
+    });
+    expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户拥有者'); // Backend-provided caption remains verbatim.
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await changeLanguage('zh-CN');
+    });
+    expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户拥有者');
 
     await act(async () => {
       await host.result.previewShellProps.onSelectTenant('tenant-2');
@@ -1199,7 +1209,14 @@ describe('useLocodePreviewHost topUnit resolution', () => {
       expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('租户管理员');
     });
 
+    await act(async () => {
+      await changeLanguage('en-US');
+    });
+    expect(host.result.previewShellProps.resolvedTenantRoleName).toBe('Tenant administrator');
     expect(mocks.request).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await changeLanguage('zh-CN');
+    });
 
     await host.unmount();
 

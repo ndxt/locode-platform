@@ -1,3 +1,4 @@
+import { erText } from './i18n';
 import { resourceDocument } from './resource-partitions';
 import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import { mapBackendDatabaseTypeToDatabaseType } from './resource-adapters';
@@ -35,7 +36,6 @@ import type {
   PhysicalDriftResult,
   PhysicalDriftStatus,
   PhysicalTableSnapshot,
-  RemoteColumnSnapshot,
   RemoteDatabaseSnapshot,
   RemoteTableSnapshot,
   SchemaSource,
@@ -1414,7 +1414,7 @@ function formatSemanticColumnType(
       ? `${typeLabel}(${displayTypeParts.args.join(',')})`
       : typeLabel;
   }
-  return sanitizeDisplayText(formatColumnTypeForDisplay(column)) ?? '空';
+  return sanitizeDisplayText(formatColumnTypeForDisplay(column)) ?? erText('ui.empty');
 }
 
 function buildDisplayColumnType(
@@ -1449,8 +1449,8 @@ function buildDisplayColumnType(
     return formatSemanticColumnType(metadataColumn, fieldTypeLabels);
   }
   return physicalColumn
-    ? (sanitizeDisplayText(formatColumnTypeForDisplay(physicalColumn)) ?? '空')
-    : '空';
+    ? (sanitizeDisplayText(formatColumnTypeForDisplay(physicalColumn)) ?? erText('ui.empty'))
+    : erText('ui.empty');
 }
 
 function buildDisplayColumnName(
@@ -1736,7 +1736,7 @@ function buildPushPreview(compareTables: TableCompareState[]): string[] {
       continue;
     }
     if (table.compareKind === 'draft_only') {
-      lines.push(`[发布] 新增表 ${table.tableName}`);
+      lines.push(erText('ui.publishAddTable', { value1: table.tableName }));
       continue;
     }
     if (table.compareKind !== 'different' && table.compareKind !== 'delete_intent') {
@@ -1744,15 +1744,28 @@ function buildPushPreview(compareTables: TableCompareState[]): string[] {
     }
     for (const key of table.changedFields ?? [])
       lines.push(
-        `[发布] ${table.tableName} 修改${{ indexes: '索引定义', viewSql: '视图 SQL', tableType: '表类型' }[key]}`,
+        erText('ui.publishChange', {
+          value1: table.tableName,
+          value2: {
+            indexes: erText('ui.indexDefinitions'),
+            viewSql: erText('ui.viewSQL'),
+            tableType: erText('ui.tableType'),
+          }[key],
+        }),
       );
     for (const column of table.columns) {
       if (column.compareKind === 'draft_only') {
-        lines.push(`[发布] ${table.tableName} 新增字段 ${column.columnName}`);
+        lines.push(
+          erText('ui.publishAddColumn', { value1: table.tableName, value2: column.columnName }),
+        );
       } else if (column.compareKind === 'different') {
-        lines.push(`[发布] ${table.tableName} 修改字段 ${column.columnName}`);
+        lines.push(
+          erText('ui.publishChangeColumn', { value1: table.tableName, value2: column.columnName }),
+        );
       } else if (column.compareKind === 'delete_intent') {
-        lines.push(`[发布] ${table.tableName} 删除字段 ${column.columnName}`);
+        lines.push(
+          erText('ui.publishDeleteColumn', { value1: table.tableName, value2: column.columnName }),
+        );
       }
     }
   }
@@ -1766,7 +1779,7 @@ function buildPullPreview(compareTables: TableCompareState[]): string[] {
       continue;
     }
     if (table.compareKind === 'metadata_only') {
-      lines.push(`[同步] 拉取远端表 ${table.tableName}`);
+      lines.push(erText('ui.syncRetrieveRemoteTable', { value1: table.tableName }));
       continue;
     }
     if (table.compareKind !== 'different') {
@@ -1774,13 +1787,24 @@ function buildPullPreview(compareTables: TableCompareState[]): string[] {
     }
     for (const key of table.changedFields ?? [])
       lines.push(
-        `[同步] ${table.tableName} 恢复${{ indexes: '索引定义', viewSql: '视图 SQL', tableType: '表类型' }[key]}`,
+        erText('ui.syncRestore', {
+          value1: table.tableName,
+          value2: {
+            indexes: erText('ui.indexDefinitions'),
+            viewSql: erText('ui.viewSQL'),
+            tableType: erText('ui.tableType'),
+          }[key],
+        }),
       );
     for (const column of table.columns) {
       if (column.compareKind === 'metadata_only') {
-        lines.push(`[同步] ${table.tableName} 拉取字段 ${column.columnName}`);
+        lines.push(
+          erText('ui.syncRetrieveColumn', { value1: table.tableName, value2: column.columnName }),
+        );
       } else if (column.compareKind === 'different') {
-        lines.push(`[同步] ${table.tableName} 覆盖字段 ${column.columnName}`);
+        lines.push(
+          erText('ui.syncOverwriteColumn', { value1: table.tableName, value2: column.columnName }),
+        );
       }
     }
   }

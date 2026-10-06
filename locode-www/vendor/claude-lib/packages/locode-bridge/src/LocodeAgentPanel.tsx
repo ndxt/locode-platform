@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AgentTraceLevel,
@@ -306,6 +308,7 @@ export interface LocodeAgentPanelProps {
 }
 
 export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelProps) {
+  useCurrentLocale();
   const bus = useMemo(() => createWebUiEventBus(), []);
   const stageRepository = useMemo(() => new IndexedDbStageRepository(), []);
   const projectId = options.getProjectId();
@@ -3104,7 +3107,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   if (!projectId) {
     return (
-      <AgentPanelPlaceholder title="AI Agents" detail="Open or create a Locode project first." />
+      <AgentPanelPlaceholder
+        title={i18n.t('bridge.title', { ns: 'agentChat' })}
+        detail={i18n.t('bridge.projectRequired', { ns: 'agentChat' })}
+      />
     );
   }
 
@@ -3176,7 +3182,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           statusItems: [
             descriptorForAgentEngine(activeEngineId).label,
             options.getProjectName?.() ?? projectId,
-            `${workspaceFiles.length} files`,
+            i18n.t('bridge.fileCount', { ns: 'agentChat', count: workspaceFiles.length }),
             latestContextUsage ? (formatContextUsage(latestContextUsage).split('\n')[1] ?? '') : '',
           ].filter(Boolean),
           contextUsage,
@@ -3211,6 +3217,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 }
 
 function AgentPanelPlaceholder({ title, detail }: { title: string; detail: string }) {
+  useCurrentLocale();
   return (
     <div className="locode-agent-panel locode-agent-panel--placeholder">
       <div>

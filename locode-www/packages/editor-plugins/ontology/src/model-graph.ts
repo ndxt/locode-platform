@@ -1,3 +1,4 @@
+import { ontologyText } from './i18n';
 export type ModelEntry = Record<string, unknown>;
 export const record = (value: unknown): value is ModelEntry =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -7,10 +8,18 @@ export const label = (value: unknown): string => (typeof value === 'string' ? va
 export const isSemanticId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z][a-zA-Z0-9._-]*$/.test(value);
 export const cardinalityNames: Record<string, string> = {
-  'one-to-one': '一对一',
-  'one-to-many': '一对多',
-  'many-to-one': '多对一',
-  'many-to-many': '多对多',
+  get 'one-to-one'() {
+    return ontologyText('modelgraph.cardinalityNames.one-to-one.oneToOne');
+  },
+  get 'one-to-many'() {
+    return ontologyText('modelgraph.cardinalityNames.one-to-many.oneToMany');
+  },
+  get 'many-to-one'() {
+    return ontologyText('modelgraph.cardinalityNames.many-to-one.manyToOne');
+  },
+  get 'many-to-many'() {
+    return ontologyText('modelgraph.cardinalityNames.many-to-many.manyToMany');
+  },
 };
 export const cardinalities = Object.keys(cardinalityNames);
 
@@ -23,7 +32,7 @@ export function modelGraph(value: ModelEntry) {
     return {
       objects: [],
       edges: [],
-      issues: [`集合格式不正确：${invalid.join('、')}；请通过 JSON 修正，原文已保留。`],
+      issues: [ontologyText('modelGraph.invalidCollections', { collections: invalid.join('、') })],
     };
   const objects = rows(value.objects);
   const issues: string[] = [];
@@ -31,13 +40,22 @@ export function modelGraph(value: ModelEntry) {
   objects.forEach((object, index) => {
     const id = label(object.id);
     identities.set(id, [...(identities.get(id) ?? []), index]);
-    if (!id || identities.get(id)!.length > 1) issues.push(`对象 ID 缺失或重复：${id || '未填写'}`);
+    if (!id || identities.get(id)!.length > 1)
+      issues.push(
+        ontologyText('modelGraph.objectIdentityInvalid', {
+          id: id || ontologyText('modelGraph.missingId'),
+        }),
+      );
   });
   const edges = rows(value.links).flatMap((link, index) => {
     const from = identities.get(label(link.from));
     const to = identities.get(label(link.to));
     if (!label(link.from) || !label(link.to) || from?.length !== 1 || to?.length !== 1) {
-      issues.push(`关系 ${label(link.displayName) || label(link.id)} 的端点不存在或不唯一`);
+      issues.push(
+        ontologyText('modelGraph.invalidRelationEndpoints', {
+          name: label(link.displayName) || label(link.id),
+        }),
+      );
       return [];
     }
     return [
@@ -45,7 +63,10 @@ export function modelGraph(value: ModelEntry) {
         id: `links:${index}`,
         source: `objects:${from[0]}`,
         target: `objects:${to[0]}`,
-        label: `${label(link.displayName) || label(link.id)} · ${label(link.cardinality) || '基数待确认'}`,
+        label: ontologyText('modelGraph.edgeLabel', {
+          name: label(link.displayName) || label(link.id),
+          cardinality: label(link.cardinality) || ontologyText('modelGraph.pendingCardinality'),
+        }),
       },
     ];
   });

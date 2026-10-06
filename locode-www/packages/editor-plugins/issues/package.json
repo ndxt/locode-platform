@@ -18,7 +18,8 @@
     "@shenbi/vditor-tools": "workspace:*",
     "antd": "^6.3.0",
     "dayjs": "^1.11.19",
-    "lucide-react": "^0.575.0"
+    "lucide-react": "^0.575.0",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { useState } from 'react';
 import { Checkbox } from 'antd';
 import { ChevronDown, ChevronRight, Folder, Menu, PlugZap } from 'lucide-react';
@@ -40,7 +41,7 @@ export function GrantMatrixTable({
   grantMap,
   emptyText,
   onChange,
-  resourceLabel = '接口',
+  resourceLabel = permissionText('aPI'),
   apiGrantMap,
   expandedModuleIds,
   onToggleModule,
@@ -48,6 +49,7 @@ export function GrantMatrixTable({
   disabledRoleIds,
   onApiChange,
 }: GrantMatrixTableProps) {
+  const locale = usePermissionLocale();
   const [collapsedDirectories, setCollapsedDirectories] = useState(() => new Set<string>());
   if (rows.length === 0) {
     return <div className="permission-role-empty">{emptyText}</div>;
@@ -70,7 +72,7 @@ export function GrantMatrixTable({
           </div>
           {roles.length === 0 ? (
             <div className="permission-grant-matrix__cell permission-grant-matrix__cell--header permission-grant-matrix__role-header">
-              暂无角色
+              {permissionText('noRoles')}
             </div>
           ) : (
             roles.map((role) => (
@@ -110,7 +112,17 @@ export function GrantMatrixTable({
                     <button
                       type="button"
                       className="permission-menu-table__expand"
-                      aria-label={`${row.kind === 'menu' ? (expandedModuleIds?.has(row.id) ? '折叠' : '展开') : collapsedDirectories.has(row.id) ? '展开' : '折叠'}${row.label}的接口`}
+                      aria-label={permissionText('toggleApisForModule', {
+                        action:
+                          row.kind === 'menu'
+                            ? expandedModuleIds?.has(row.id)
+                              ? permissionText('collapse')
+                              : permissionText('expand')
+                            : collapsedDirectories.has(row.id)
+                              ? permissionText('expand')
+                              : permissionText('collapse'),
+                        name: row.label,
+                      })}
                       aria-expanded={
                         row.kind === 'menu'
                           ? Boolean(expandedModuleIds?.has(row.id))
@@ -142,7 +154,7 @@ export function GrantMatrixTable({
                 </div>
                 {roles.length === 0 ? (
                   <div className="permission-grant-matrix__cell permission-grant-matrix__checkbox permission-grant-matrix__empty-cell">
-                    请先选择角色
+                    {permissionText('selectARoleFirst')}
                   </div>
                 ) : (
                   roles.map((role) => {

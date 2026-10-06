@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 export const PROJECT_VERSION_COMMANDS = {
   status: 'locode.projectVersion.status',
   history: 'locode.projectVersion.history',
@@ -24,29 +26,28 @@ export const PROJECT_VERSION_COMMANDS = {
   dismiss: 'locode.projectVersion.dismiss',
   reloadWorkspace: 'locode.projectVersion.reloadWorkspace',
 } as const;
-
 export type VersionRecord = Record<string, unknown>;
 export type VersionSelection = {
   mode: 'ALL' | 'SELECTED';
   nodeIds: string[];
-  objectKeys: { kind: string; portableKey: string }[];
+  objectKeys: {
+    kind: string;
+    portableKey: string;
+  }[];
 };
-
 export function versionRecord(value: unknown): VersionRecord {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('版本服务返回的数据格式错误');
+    throw createDisplayError(() => i18n.t('version.invalidResponse', { ns: 'pluginAppSettings' }));
   return value as VersionRecord;
 }
-
 export function versionRows(value: unknown): VersionRecord[] {
-  if (!Array.isArray(value)) throw new Error('版本服务返回的列表格式错误');
+  if (!Array.isArray(value))
+    throw createDisplayError(() => i18n.t('version.invalidList', { ns: 'pluginAppSettings' }));
   return value.map(versionRecord);
 }
-
 export function versionString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
-
 /** Resolve native diagnostic keys back to the uploaded package's portable confirmation keys. */
 export function versionImportUpdateKeys(
   source: VersionRecord,

@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
 import { Input } from 'antd';
 import React, { useEffect, useRef } from 'react';
 import { record } from './model-graph';
@@ -57,6 +58,7 @@ export function FreeInput({
   ...rest
 }: FreeTextBaseProps &
   Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange' | 'defaultValue'>) {
+  useCurrentLocale();
   const node = useRef<FieldElement | null>(null);
   useExternalValueSync(node, value);
   return (
@@ -77,6 +79,7 @@ export function FreeTextArea({
   ...rest
 }: FreeTextBaseProps &
   Omit<React.ComponentProps<typeof Input.TextArea>, 'value' | 'onChange' | 'defaultValue'>) {
+  useCurrentLocale();
   const node = useRef<FieldElement | null>(null);
   useExternalValueSync(node, value);
   return (

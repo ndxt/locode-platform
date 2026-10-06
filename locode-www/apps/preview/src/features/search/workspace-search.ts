@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText } from '../../frontend-i18n';
 import {
   fileContentToSearchText,
   isFileTabState,
@@ -126,7 +128,7 @@ export async function searchPreviewWorkspaceContent(
       complete: true,
     };
   }
-  if (!vfs.searchWorkspace) throw new Error('当前工作区未提供全文检索能力');
+  if (!vfs.searchWorkspace) throw createDisplayError(() => previewText('thisWorkspaceDoesNotProvideFullTextSearch'));
 
   const workingContents: Record<string, FileContent> = Object.create(null);
   for (const fileId of fileIds) {

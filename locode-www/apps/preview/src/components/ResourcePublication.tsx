@@ -1,3 +1,5 @@
+import { previewText, usePreviewLocale } from '../frontend-i18n';
+import { i18n, Trans } from '@shenbi/i18n';
 import {
   Alert,
   Button,
@@ -25,19 +27,41 @@ import {
 } from '../../../locode-shell/src/locode/resource-publication';
 
 export const publicationLabels: Record<ResourcePublicationState, string> = {
-  unpublished: '未发布',
-  published: '已发布',
-  modified: '待发布更新',
-  unknown: '状态未知',
+  get unpublished() {
+    return previewText('unpublished');
+  },
+  get published() {
+    return previewText('resourcePublicationPublished');
+  },
+  get modified() {
+    return previewText('updatesToPublish');
+  },
+  get unknown() {
+    return previewText('unknownStatus');
+  },
 };
 const phaseLabels: Record<ResourcePublicationResult['phase'], string> = {
-  queued: '等待处理',
-  saving: '保存草稿中',
-  syncing: '等待后台同步',
-  publishing: '发布中',
-  success: '已发布',
-  skipped: '已是最新版本',
-  failed: '失败',
+  get queued() {
+    return previewText('queued');
+  },
+  get saving() {
+    return previewText('savingDraft');
+  },
+  get syncing() {
+    return previewText('waitingForBackendSynchronization');
+  },
+  get publishing() {
+    return previewText('publishing');
+  },
+  get success() {
+    return previewText('resourcePublicationPublished');
+  },
+  get skipped() {
+    return previewText('alreadyUpToDate');
+  },
+  get failed() {
+    return previewText('failed');
+  },
 };
 
 const publicationIconButtonClass =
@@ -54,20 +78,32 @@ export function ResourcePublicationBadge({
   compact?: boolean | undefined;
   onRefresh?: (() => void) | undefined;
 }) {
+  usePreviewLocale();
   const state = target?.status?.status ?? 'unknown';
   const unsynced = hasUnsyncedResourceContent(target);
   const text = !target?.status
-    ? '发布状态待确认'
+    ? previewText('publicationStatusPendingConfirmation')
     : state === 'published' && (dirty || unsynced)
-      ? '正式版已发布'
+      ? previewText('releasePublished')
       : publicationLabels[state];
   const showPublishedIcon = compact && state === 'published' && !dirty && !unsynced;
-  const draftLabel = target?.syncIssue ? '草稿待恢复' : '草稿未同步';
-  const detail = `${text}${dirty ? ' · 本地未保存' : unsynced ? ` · ${draftLabel}` : ''}`;
+  const draftLabel = target?.syncIssue
+    ? previewText('draftNeedsRecovery')
+    : previewText('draftNotSynchronized');
+  const detail = previewText('publicationStatusDetail', {
+    status: text,
+    detail: dirty ? previewText('localDirtySuffix') : unsynced ? ` · ${draftLabel}` : '',
+  });
   return (
     <span
       className="inline-flex items-center gap-1 text-[11px]"
-      title={`${detail}；${target?.syncIssue?.message ?? target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}`}
+      title={previewText('publicationStatusTooltip', {
+        status: detail,
+        reason:
+          target?.syncIssue?.message ??
+          target?.status?.message ??
+          previewText('publicationSyncStatusIndependent'),
+      })}
     >
       <span
         style={{
@@ -80,8 +116,14 @@ export function ResourcePublicationBadge({
         }}
       >
         {showPublishedIcon ? (
-          <svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="已发布">
-            <title>已发布</title>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            role="img"
+            aria-label={previewText('resourcePublicationPublished')}
+          >
+            <title>{previewText('resourcePublicationPublished')}</title>
             <path
               d="m3.2 7 2.4 2.4 5.2-5"
               fill="none"
@@ -95,11 +137,15 @@ export function ResourcePublicationBadge({
           text
         )}
       </span>
-      {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· {draftLabel}</span> : null}
+      {dirty ? (
+        <span>{previewText('resourcePublicationUnsavedLocally')}</span>
+      ) : unsynced ? (
+        <span>· {draftLabel}</span>
+      ) : null}
       {state === 'unknown' && onRefresh ? (
         <TooltipButton
-          label="刷新"
-          tooltipLabel="刷新发布状态"
+          label={previewText('common.refresh')}
+          tooltipLabel={previewText('refreshPublicationStatus')}
           className="inline-flex items-center justify-center rounded border-0 bg-transparent p-0.5 text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
           onClick={(event) => {
             event.stopPropagation();
@@ -132,19 +178,24 @@ export function ResourcePublicationToolbar({
   onPublish(): void;
   onRefresh(): void;
 }) {
+  usePreviewLocale();
   const unknown = !target?.status || target.status.status === 'unknown';
   const pending =
     target && needsResourcePublication(target, dirty ? new Set(target.relatedFileIds) : new Set());
   const publishLabel = dirty
-    ? '保存并发布'
+    ? previewText('saveAndPublish')
     : target?.status?.status === 'published' && !pending
-      ? '已是最新'
-      : '发布';
+      ? previewText('upToDate')
+      : previewText('publish');
   return (
-    <div className="flex items-center gap-2" role="group" aria-label="发布操作">
+    <div
+      className="flex items-center gap-2"
+      role="group"
+      aria-label={previewText('publicationActions')}
+    >
       <ResourcePublicationBadge target={target} dirty={dirty} onRefresh={onRefresh} />
       <TooltipButton
-        label="保存草稿"
+        label={previewText('saveDraft')}
         className={publicationIconButtonClass}
         disabled={busy || !target}
         onClick={onSave}
@@ -154,8 +205,8 @@ export function ResourcePublicationToolbar({
       {target?.fileType !== 'api' ? (
         <>
           <TooltipButton
-            label="草稿预览"
-            tooltipLabel="草稿预览（自动保存）"
+            label={previewText('previewDraft')}
+            tooltipLabel={previewText('previewDraftAutosave')}
             className={publicationIconButtonClass}
             disabled={busy || !target}
             onClick={onPreview}
@@ -163,13 +214,13 @@ export function ResourcePublicationToolbar({
             <Eye size={15} aria-hidden="true" />
           </TooltipButton>
           <TooltipButton
-            label="查看正式版"
+            label={previewText('viewRelease')}
             tooltipLabel={
               unknown
-                ? '发布状态未知，请刷新后重试'
+                ? previewText('publicationStatusIsUnknownRefreshAndRetry')
                 : !target?.status?.hasPublishedVersion
-                  ? '尚未发布正式版本'
-                  : '查看正式版'
+                  ? previewText('noReleaseHasBeenPublished')
+                  : previewText('viewRelease')
             }
             className={publicationIconButtonClass}
             disabled={busy || unknown || !target?.status?.hasPublishedVersion}
@@ -182,7 +233,11 @@ export function ResourcePublicationToolbar({
       <TooltipButton
         label={publishLabel}
         tooltipLabel={
-          busy ? '正在保存或发布，请稍候' : unknown ? '发布状态未知，请刷新后重试' : publishLabel
+          busy
+            ? previewText('savingOrPublishingPleaseWait')
+            : unknown
+              ? previewText('publicationStatusIsUnknownRefreshAndRetry')
+              : publishLabel
         }
         className={publicationIconButtonClass}
         aria-busy={busy}
@@ -208,11 +263,12 @@ export function PublicationEntry({
   unknown: boolean;
   onClick(): void;
 }) {
-  const label = `发布中心，${count} 项待发布`;
+  usePreviewLocale();
+  const label = previewText('publicationPendingCount', { count: count });
   return (
     <TooltipButton
       label={label}
-      tooltipLabel={unknown ? `${label}；部分状态未知，打开后刷新` : label}
+      tooltipLabel={unknown ? previewText('publicationPendingUnknown', { label: label }) : label}
       className={`${publicationIconButtonClass} publication-entry`}
       onClick={onClick}
       aria-haspopup="dialog"
@@ -223,15 +279,33 @@ export function PublicationEntry({
           {count > 99 ? '99+' : count}
         </span>
       ) : null}
-      {unknown ? <span aria-label="部分状态未知" className="publication-unknown-dot" /> : null}
+      {unknown ? (
+        <span
+          aria-label={previewText('someStatusesAreUnknown')}
+          className="publication-unknown-dot"
+        />
+      ) : null}
     </TooltipButton>
   );
 }
 
-const typeLabels = { page: 'PC 页面', mobile: '移动端', 'react-page': 'React 页面', api: '接口' };
+const typeLabels = {
+  get page() {
+    return previewText('pCPage');
+  },
+  get mobile() {
+    return previewText('mobile');
+  },
+  get 'react-page'() {
+    return previewText('reactPage');
+  },
+  get api() {
+    return previewText('aPI');
+  },
+};
 const failureMessages = (message?: string) => [
   ...new Set(
-    (message || '发布失败，请刷新后重试')
+    (message || previewText('publicationRetryFailure'))
       .split(/[；;\n]/)
       .map((item) => item.trim())
       .filter(Boolean),
@@ -263,6 +337,7 @@ export function ResourcePublicationPanel({
   onPublish(targets: ResourcePublicationTarget[]): void;
   onRecover?: ((fileId?: string) => void) | undefined;
 }) {
+  usePreviewLocale();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [edited, setEdited] = useState(false);
   const [kind, setKind] = useState('all');
@@ -325,34 +400,34 @@ export function ResourcePublicationPanel({
   ).length;
   const syncText = (target: ResourcePublicationTarget) =>
     target.relatedFileIds.some((id) => dirtyIds.has(id))
-      ? '本地未保存'
+      ? previewText('unsavedLocally')
       : target.syncIssue
         ? target.pendingChange === 'metadata'
-          ? '目录待恢复'
-          : '待恢复'
+          ? previewText('directoryNeedsRecovery')
+          : previewText('needsRecovery')
         : target.pendingChange === 'metadata' &&
             !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
           ? target.syncStatus === 'conflict'
-            ? '目录同步冲突'
+            ? previewText('directorySynchronizationConflict')
             : target.syncStatus === 'error'
-              ? '目录同步失败'
-              : '目录待同步'
+              ? previewText('directorySynchronizationFailed')
+              : previewText('directoryPendingSynchronization')
           : target.syncStatus === 'conflict'
-            ? '同步冲突'
+            ? previewText('synchronizationConflict')
             : target.syncStatus === 'error'
-              ? '同步失败'
+              ? previewText('synchronizationFailed')
               : target.syncStatus === 'recovery'
-                ? '待恢复'
+                ? previewText('needsRecovery')
                 : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
-                  ? '已同步'
-                  : '待同步';
+                  ? previewText('synchronized')
+                  : previewText('pendingSynchronization');
   return (
     <>
       <Modal
         title={
           <span className="publication-title">
             <CloudUpload size={19} />
-            发布中心
+            {previewText('publicationCenter')}
           </span>
         }
         open={open}
@@ -365,10 +440,15 @@ export function ResourcePublicationPanel({
         footer={
           <div className="publication-footer">
             <span className="publication-footer-hint">
-              已选 <strong>{selectedTargets.length}</strong> 项 · 发布前自动保存草稿
+              <Trans
+                ns="previewFrontend"
+                i18nKey="selectedPublicationHint"
+                values={{ count: selectedTargets.length }}
+                components={{ count: <strong /> }}
+              />
             </span>
             <Space size={8} wrap>
-              <Button onClick={onClose}>关闭</Button>
+              <Button onClick={onClose}>{previewText('common.close')}</Button>
               {failures.length > 0 ? (
                 <Button
                   danger
@@ -376,7 +456,7 @@ export function ResourcePublicationPanel({
                   onClick={() => onPublish(failures)}
                   icon={<RefreshCw size={14} />}
                 >
-                  重试失败（{failures.length}）
+                  {previewText('retryFailuresCount', { count: failures.length })}
                 </Button>
               ) : null}
               <Button
@@ -387,24 +467,31 @@ export function ResourcePublicationPanel({
                 onClick={() => onPublish(selectedTargets)}
               >
                 {busy
-                  ? `发布中 ${finished}/${completed.length}`
-                  : `发布所选（${selectedTargets.length}）`}
+                  ? previewText('publicationProgress', { done: finished, total: completed.length })
+                  : previewText('publishSelectionCount', { count: selectedTargets.length })}
               </Button>
             </Space>
           </div>
         }
       >
         <p className="publication-description">
-          管理当前应用的页面和接口。保存保留草稿，发布后更新正式版本。
+          {previewText(
+            'managePagesAndAPIsInTheCurrentApplicationSavingPreservesDraftsPublishingUpdatesReleases',
+          )}
         </p>
         <div className="publication-overview">
           <span>
             <i className="publication-dot pending" />
-            待发布 <strong>{pendingCount}</strong>
+            <Trans
+              ns="previewFrontend"
+              i18nKey="toPublishCount"
+              values={{ count: pendingCount }}
+              components={{ count: <strong /> }}
+            />
           </span>
           <span>
             <i className="publication-dot published" />
-            已是最新{' '}
+            {previewText('upToDate')}{' '}
             <strong>
               {
                 targets.filter(
@@ -418,20 +505,27 @@ export function ResourcePublicationPanel({
           {unknownCount > 0 ? (
             <span>
               <i className="publication-dot" />
-              状态未知 <strong>{unknownCount}</strong>
+              <Trans
+                ns="previewFrontend"
+                i18nKey="unknownPublicationCount"
+                values={{ count: unknownCount }}
+                components={{ count: <strong /> }}
+              />
             </span>
           ) : null}
-          <span className="publication-total">共 {targets.length} 项</span>
+          <span className="publication-total">
+            {previewText('publicationResourceTotal', { count: targets.length })}
+          </span>
         </div>
         {error ? (
           <Alert
             type="warning"
             showIcon
-            title="部分发布状态暂时无法获取"
+            title={previewText('somePublicationStatusesAreTemporarilyUnavailable')}
             description={error}
             action={
               <Button size="small" onClick={onRefresh} disabled={busy}>
-                重试
+                {previewText('retry')}
               </Button>
             }
           />
@@ -441,23 +535,38 @@ export function ResourcePublicationPanel({
             value={kind}
             onChange={(value) => setKind(String(value))}
             options={[
-              { label: '全部', value: 'all' },
-              { label: '页面', value: 'page' },
-              { label: '接口', value: 'api' },
+              {
+                get label() {
+                  return previewText('all');
+                },
+                value: 'all',
+              },
+              {
+                get label() {
+                  return previewText('page');
+                },
+                value: 'page',
+              },
+              {
+                get label() {
+                  return previewText('aPI');
+                },
+                value: 'api',
+              },
             ]}
           />
           <div className="publication-filter-actions">
             <Input
-              aria-label="搜索发布资源"
-              placeholder="搜索页面或接口"
+              aria-label={previewText('searchPublicationResources')}
+              placeholder={previewText('searchPagesOrAPIs')}
               allowClear
               prefix={<Search size={14} />}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <Tooltip title="刷新状态">
+            <Tooltip title={previewText('refreshStatus')}>
               <Button
-                aria-label="刷新状态"
+                aria-label={previewText('refreshStatus')}
                 onClick={onRefresh}
                 loading={loading}
                 disabled={busy}
@@ -468,10 +577,17 @@ export function ResourcePublicationPanel({
         </div>
         {completed.length > 0 ? (
           <div className="publication-progress" role="status">
-            成功 {completed.filter((result) => result.phase === 'success').length} · 跳过{' '}
-            {completed.filter((result) => result.phase === 'skipped').length} · 失败{' '}
-            {completed.filter((result) => result.phase === 'failed').length}
-            {busy ? ` · 正在处理 ${finished}/${completed.length}` : ''}
+            {previewText('publicationResults', {
+              success: completed.filter((result) => result.phase === 'success').length,
+              skipped: completed.filter((result) => result.phase === 'skipped').length,
+              failed: completed.filter((result) => result.phase === 'failed').length,
+            })}
+            {busy
+              ? previewText('publicationWorkingProgress', {
+                  done: finished,
+                  total: completed.length,
+                })
+              : ''}
           </div>
         ) : null}
         <Table<ResourcePublicationTarget>
@@ -482,12 +598,16 @@ export function ResourcePublicationPanel({
           tableLayout="fixed"
           pagination={{ pageSize: 20, hideOnSinglePage: true, size: 'small' }}
           scroll={{ x: 990, y: 'min(50vh, 510px)' }}
-          locale={{ emptyText: query ? '没有匹配的页面或接口' : '暂无可发布资源' }}
+          locale={{
+            emptyText: query
+              ? previewText('noMatchingPagesOrAPIs')
+              : previewText('noResourcesToPublish'),
+          }}
           columns={[
             {
               title: (
                 <Checkbox
-                  aria-label="选择当前列表全部资源"
+                  aria-label={previewText('selectAllResourcesInTheCurrentList')}
                   checked={
                     visibleSelectable.length > 0 &&
                     selectedVisible.length === visibleSelectable.length
@@ -513,7 +633,7 @@ export function ResourcePublicationPanel({
               width: 40,
               render: (_, target) => (
                 <Checkbox
-                  aria-label={`选择 ${target.name}`}
+                  aria-label={previewText('selectResource', { name: target.name })}
                   disabled={busy || !target.status || target.status.status === 'unknown'}
                   checked={selected.has(publicationKey(target))}
                   onChange={(event) => {
@@ -528,28 +648,41 @@ export function ResourcePublicationPanel({
                 />
               ),
             },
-            { title: '名称', dataIndex: 'name', width: 250, ellipsis: true },
             {
-              title: '类型',
+              get title() {
+                return previewText('common.name');
+              },
+              dataIndex: 'name',
+              width: 250,
+              ellipsis: true,
+            },
+            {
+              get title() {
+                return previewText('common.type');
+              },
               width: 85,
               render: (_, target) => (
                 <span className="publication-muted">{typeLabels[target.fileType]}</span>
               ),
             },
             {
-              title: '发布状态',
+              get title() {
+                return previewText('publicationStatus');
+              },
               width: 115,
               render: (_, target) => <ResourcePublicationBadge target={target} />,
             },
             {
-              title: '草稿',
+              get title() {
+                return previewText('draft');
+              },
               width: 95,
               render: (_, target) => (
                 <span
                   title={
                     target.syncIssue?.message ??
                     (target.syncStatus === 'metadata-only'
-                      ? '草稿存于后台，打开文件时加载正文'
+                      ? previewText('theDraftIsStoredOnTheBackendContentLoadsWhenTheFileIsOpened')
                       : undefined)
                   }
                 >
@@ -559,28 +692,34 @@ export function ResourcePublicationPanel({
                       type="link"
                       size="small"
                       disabled={busy}
-                      aria-label={`处理 ${target.name} 的同步问题`}
+                      aria-label={previewText('resolveResourceSync', { name: target.name })}
                       onClick={() => onRecover(target.syncIssue!.fileId)}
                     >
-                      处理
+                      {previewText('resolve')}
                     </Button>
                   ) : null}
                 </span>
               ),
             },
             {
-              title: '上次发布',
+              get title() {
+                return previewText('lastPublication');
+              },
               width: 155,
               render: (_, target) => (
                 <span className="publication-time">
                   {target.status?.publishTime
-                    ? new Date(target.status.publishTime).toLocaleString('zh-CN', { hour12: false })
+                    ? new Date(target.status.publishTime).toLocaleString(i18n.language, {
+                        hour12: false,
+                      })
                     : '—'}
                 </span>
               ),
             },
             {
-              title: '本次结果',
+              get title() {
+                return previewText('currentResult');
+              },
               width: 200,
               render: (_, target) => {
                 const result = results[publicationKey(target)];
@@ -602,7 +741,9 @@ export function ResourcePublicationPanel({
                         <Button
                           type="link"
                           size="small"
-                          aria-label={`查看 ${target.name} 的发布详情`}
+                          aria-label={previewText('resourcePublicationDetails', {
+                            name: target.name,
+                          })}
                           onClick={() =>
                             setDetail({
                               name: target.name,
@@ -611,7 +752,7 @@ export function ResourcePublicationPanel({
                             })
                           }
                         >
-                          查看详情
+                          {previewText('viewDetails')}
                         </Button>
                       ) : null}
                     </div>
@@ -630,7 +771,7 @@ export function ResourcePublicationPanel({
         />
       </Modal>
       <Modal
-        title="发布失败详情"
+        title={previewText('publicationFailureDetails')}
         open={Boolean(detail)}
         centered
         width={620}
@@ -644,15 +785,17 @@ export function ResourcePublicationPanel({
                   setDetail(undefined);
                 }}
               >
-                处理同步问题
+                {previewText('resolveSynchronizationIssues')}
               </Button>
             )}
-            <Button onClick={() => setDetail(undefined)}>关闭详情</Button>
+            <Button onClick={() => setDetail(undefined)}>{previewText('closeDetails')}</Button>
           </Space>
         }
       >
         <Typography.Paragraph strong>{detail?.name}</Typography.Paragraph>
-        <Typography.Paragraph type="secondary">请修正以下问题后重试发布。</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">
+          {previewText('fixTheFollowingIssuesBeforePublishingAgain')}
+        </Typography.Paragraph>
         <ul className="publication-error-details">
           {failureMessages(detail?.message).map((item) => (
             <li key={item}>{item}</li>

@@ -107,3 +107,9 @@ API/Gateway 节点属性规范见 [`document/frontpage/Description/setter-condit
 ## 接口归属模块
 
 `GatewayDocumentMeta.moduleId` 表示接口在权限设置中的业务模块归属。配置面板通过 PluginContext backend 读取当前应用模块；空值由后端解析为通用模块。后端草稿的 moduleId 回填此字段，文件目录调整不改变模块归属。
+
+## Platform display locale
+
+The plugin uses the `pluginGateway` namespace and domain-qualified contract presentations for built-in node names, descriptions, ports and setter help. Language changes update palette, canvas controls, inspector, outline, metadata forms and local diagnostics without replacing the plugin, graph document, debug target or history store. Palette display assets keep their canonical drag payloads; diagnostic IDs depend on stable code/anchor/parameters, not rendered messages.
+
+Saved node labels, config descriptions, expressions, dynamic branch names, default document/node seeds, inferred context schema metadata, API parameter identifiers, backend responses and log bodies retain their original values. These may include Chinese in English mode. Locale projection must never write them back to .api.json.

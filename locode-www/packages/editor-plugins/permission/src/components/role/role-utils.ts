@@ -1,8 +1,9 @@
+import { permissionText } from '../../i18n';
 import type { PermissionMenuItem, PermissionRole, PermissionUser } from '../../types';
 
 export const ROLE_STATUS_LABELS: Record<PermissionRole['status'], string> = {
-  enabled: '启用',
-  disabled: '停用',
+  enabled: permissionText('enabled'),
+  disabled: permissionText('disabled'),
 };
 
 export function getUserInitials(name: string): string {

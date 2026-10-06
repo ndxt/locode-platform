@@ -280,7 +280,7 @@ export const ResultCard = memo(function ResultCard({
         <span className="card-main">
           <span>
             {incomplete
-              ? '不完整回答'
+              ? t('timeline.incompleteAnswer')
               : item.isError
                 ? t('timeline.runFailed')
                 : t('timeline.runComplete')}

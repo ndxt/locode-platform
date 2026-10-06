@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React from 'react';
 import { Button, Dropdown, Input, Switch, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
@@ -15,7 +17,15 @@ import type {
   UnitSuggestFieldProps,
 } from '../types';
 
-const FLOW_CUSTOM_FUNCTION_GROUPS = [{ title: '流程接口调用', items: flowExpressionFunctions }];
+const FLOW_CUSTOM_FUNCTION_GROUPS = [
+  {
+    key: 'workflow-api-calls',
+    get title() {
+      return workflowText('flowFields.FLOW_CUSTOM_FUNCTION_GROUPS.title.workflowApiCalls');
+    },
+    items: flowExpressionFunctions,
+  },
+];
 
 const FlowExpressionVariablesContext = React.createContext<ExpressionVariable[]>([]);
 
@@ -26,6 +36,7 @@ export function FlowExpressionVariablesProvider({
   variables: ExpressionVariable[];
   children: React.ReactNode;
 }) {
+  const locale = useCurrentLocale();
   return (
     <FlowExpressionVariablesContext.Provider value={variables}>
       {children}
@@ -44,6 +55,7 @@ export function Field({
   error,
   onChange,
 }: BaseFieldProps) {
+  const locale = useCurrentLocale();
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   const expressionVariables = React.useContext(FlowExpressionVariablesContext);
   const [draftValue, setDraftValue] = React.useState(stringValue);
@@ -58,11 +70,7 @@ export function Field({
   }, [stringValue]);
 
   React.useEffect(() => {
-    if (
-      disabled ||
-      isComposingRef.current ||
-      draftValue === lastCommittedValueRef.current
-    ) {
+    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
@@ -96,7 +104,9 @@ export function Field({
           customFunctionGroups={FLOW_CUSTOM_FUNCTION_GROUPS}
           includeDefaultCheckValue={false}
           variableValueEditable
-          variableValuePlaceholder="请输入"
+          variableValuePlaceholder={workflowText(
+            'flowFields.Field.variableValuePlaceholder.enterAValue',
+          )}
           onChange={(nextValue) => {
             setDraftValue(nextValue);
             if (nextValue !== lastCommittedValueRef.current) {
@@ -165,6 +175,7 @@ export function Field({
 }
 
 export function SwitchField({ label, value, disabled, onChange }: SwitchFieldProps) {
+  const locale = useCurrentLocale();
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">{label}</span>
@@ -189,12 +200,16 @@ export function SelectField({
   showRequiredEmptyOption = true,
   onChange,
 }: SelectFieldProps) {
+  const locale = useCurrentLocale();
   const resolvedOptions = React.useMemo(() => {
     if (!required || !showRequiredEmptyOption || options.some((option) => option.value === '')) {
       return options;
     }
-    return [{ value: '', label: `请选择${label}` }, ...options];
-  }, [label, options, required, showRequiredEmptyOption]);
+    return [
+      { value: '', label: workflowText('flowFields.selectField', { label: label }) },
+      ...options,
+    ];
+  }, [label, options, required, showRequiredEmptyOption, locale]);
 
   return (
     <label className="flow-config__field">
@@ -230,6 +245,7 @@ export function SuggestField({
   required,
   onChange,
 }: SuggestFieldProps) {
+  const locale = useCurrentLocale();
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   const [draftValue, setDraftValue] = React.useState(stringValue);
   const isComposingRef = React.useRef(false);
@@ -243,11 +259,7 @@ export function SuggestField({
   }, [stringValue]);
 
   React.useEffect(() => {
-    if (
-      disabled ||
-      isComposingRef.current ||
-      draftValue === lastCommittedValueRef.current
-    ) {
+    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
@@ -318,7 +330,9 @@ export function SuggestField({
             type="default"
             disabled={Boolean(disabled)}
             className={`flow-config__suggest-trigger${error ? ' flow-config__control--invalid' : ''}`}
-            aria-label="选择内置机构表达式"
+            aria-label={workflowText(
+              'flowFields.SuggestField.aria-label.selectABuiltInOrganizationExpression',
+            )}
             icon={<ChevronDown size={14} />}
           />
         </Dropdown>
@@ -338,6 +352,7 @@ export function UnitSuggestField({
   required,
   onChange,
 }: UnitSuggestFieldProps) {
+  const locale = useCurrentLocale();
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
@@ -376,7 +391,10 @@ export function UnitSuggestField({
           required={required}
           onChange={onChange}
         />
-        <Tooltip title="打开公式编辑器" placement="top">
+        <Tooltip
+          title={workflowText('flowFields.UnitSuggestField.title.openFormulaEditor')}
+          placement="top"
+        >
           <FunctionSquare
             size={14}
             className={`flow-config__unit-suggest-formula-btn${disabled ? ' flow-config__unit-suggest-formula-btn--disabled' : ''}`}

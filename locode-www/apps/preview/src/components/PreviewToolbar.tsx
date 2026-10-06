@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { Figma, FileDown, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import { TooltipButton } from '@shenbi/editor-ui';
 import { useState, type ChangeEvent, type RefObject } from 'react';
@@ -60,6 +61,7 @@ export function PreviewToolbar({
   onUndo,
   onRedo,
 }: PreviewToolbarProps) {
+  usePreviewLocale();
   const saveLabel = isSaving ? previewT('toolbar.saving') : previewT('toolbar.save');
   const [figmaModeMenuOpen, setFigmaModeMenuOpen] = useState(false);
   const [figmaImportMode, setFigmaImportMode] = useState<FigmaImportMode>('pixel');

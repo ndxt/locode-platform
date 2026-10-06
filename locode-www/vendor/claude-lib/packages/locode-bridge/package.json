@@ -26,7 +26,8 @@
     "@shenbi/schema": "workspace:*",
     "lucide-react": "^0.575.0",
     "qrcode": "^1.5.4",
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

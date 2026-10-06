@@ -1,21 +1,47 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText } from './i18n';
 import React from 'react';
 import { label, record, rows, type ModelEntry } from './model-graph';
 
 const names: Record<string, string> = {
-  inferred: '待确认推断',
-  verified: '已核验',
-  stale: '依据已过期',
-  broken: '依据失效',
+  get inferred() {
+    return ontologyText('semanticDetails.names.inferred.inferredAwaitingConfirmation');
+  },
+  get verified() {
+    return ontologyText('semanticDetails.names.verified.verified');
+  },
+  get stale() {
+    return ontologyText('semanticDetails.names.stale.evidenceOutdated');
+  },
+  get broken() {
+    return ontologyText('semanticDetails.names.broken.evidenceInvalid');
+  },
   // Legacy invalid value written before the enum was enforced; kept only so
   // unfixed drafts still render a readable label (ONT-SCH-101).
-  'user-confirmed': '用户确认',
-  'rule-import': '规则导入',
-  'llm-inferred': 'Agent 推断',
-  manual: '手工录入',
-  discover: '发现定义',
-  read: '读取数据',
-  preview: '预检动作',
-  execute: '执行动作',
+  get 'user-confirmed'() {
+    return ontologyText('semanticDetails.names.user-confirmed.userConfirmation');
+  },
+  get 'rule-import'() {
+    return ontologyText('semanticDetails.names.rule-import.ruleImport');
+  },
+  get 'llm-inferred'() {
+    return ontologyText('semanticDetails.names.llm-inferred.agentInference');
+  },
+  get manual() {
+    return ontologyText('semanticDetails.names.manual.manualEntry');
+  },
+  get discover() {
+    return ontologyText('semanticDetails.names.discover.discoverDefinition');
+  },
+  get read() {
+    return ontologyText('semanticDetails.names.read.readData');
+  },
+  get preview() {
+    return ontologyText('semanticDetails.names.preview.previewAction');
+  },
+  get execute() {
+    return ontologyText('semanticDetails.names.execute.executeAction');
+  },
 };
 export const terms = (value: unknown): string =>
   Array.isArray(value) ? value.map(terms).join('、') : (names[label(value)] ?? label(value));
@@ -30,31 +56,54 @@ export function ModelEvidence({
   collection: string;
   id: string;
 }) {
+  useCurrentLocale();
   const provenance = record(model.provenance) ? model.provenance[collection] : undefined;
   const evidence = record(provenance) && record(provenance[id]) ? provenance[id] : undefined;
   return (
-    <section aria-label={`来源与确认 ${id}`} className="border rounded p-2 my-2">
-      <h4>来源与确认</h4>
+    <section
+      aria-label={ontologyText('details.evidenceAria', { id: id })}
+      className="border rounded p-2 my-2"
+    >
+      <h4>{ontologyText('semanticDetails.ModelEvidence.originAndVerification')}</h4>
       {!evidence ? (
-        <p>未记录来源与核验状态</p>
+        <p>
+          {ontologyText('semanticDetails.ModelEvidence.originAndVerificationStatusNotRecorded')}
+        </p>
       ) : (
         <>
           <p>
-            {terms(evidence.source)} · {terms(evidence.status) || '状态未记录'}
+            {terms(evidence.source)} ·{' '}
+            {terms(evidence.status) ||
+              ontologyText('semanticDetails.ModelEvidence.statusNotRecorded')}
           </p>
           {record(evidence.requirementRef) && (
             <p>
-              需求：{label(evidence.requirementRef.docId)} /{' '}
-              {label(evidence.requirementRef.sectionId)}
+              {ontologyText('semanticDetails.ModelEvidence.requirement')}
+              {label(evidence.requirementRef.docId)} / {label(evidence.requirementRef.sectionId)}
               <br />
-              章节版本：{label(evidence.requirementRef.hash) || '未记录'}
+              {ontologyText('semanticDetails.ModelEvidence.sectionRevision')}
+              {label(evidence.requirementRef.hash) ||
+                ontologyText('semanticDetails.ModelEvidence.notRecorded')}
             </p>
           )}
-          {!!evidence.verifiedBy && <p>核验人：{label(evidence.verifiedBy)}</p>}
-          {!!evidence.verifiedAt && <p>核验时间：{label(evidence.verifiedAt)}</p>}
+          {!!evidence.verifiedBy && (
+            <p>
+              {ontologyText('semanticDetails.ModelEvidence.verifiedBy')}
+              {label(evidence.verifiedBy)}
+            </p>
+          )}
+          {!!evidence.verifiedAt && (
+            <p>
+              {ontologyText('semanticDetails.ModelEvidence.verifiedAt')}
+              {label(evidence.verifiedAt)}
+            </p>
+          )}
           {Array.isArray(evidence.assumptions) &&
             evidence.assumptions.map((assumption, index) => (
-              <p key={index}>假设：{label(assumption)}</p>
+              <p key={index}>
+                {ontologyText('semanticDetails.ModelEvidence.assumptions')}
+                {label(assumption)}
+              </p>
             ))}
         </>
       )}
@@ -63,23 +112,35 @@ export function ModelEvidence({
 }
 
 export function ActionDetails({ model, action }: { model: ModelEntry; action: ModelEntry }) {
+  useCurrentLocale();
   const security = record(action.security) ? action.security : {};
   const unbound = !record(action.implementation);
   const implementation = record(action.implementation) ? action.implementation : {};
   return (
-    <article className="border rounded p-2 my-2" aria-label={`动作 ${label(action.id)}`}>
+    <article
+      className="border rounded p-2 my-2"
+      aria-label={ontologyText('details.actionAria', { id: label(action.id) })}
+    >
       <strong>{label(action.displayName) || label(action.id)}</strong>
       <p>{label(action.description)}</p>
-      <p>前置条件：</p>
-      {!rows(action.preconditions).length && <p>未声明前置条件，仍须核对平台实现</p>}
+      <p>{ontologyText('semanticDetails.ActionDetails.preconditions')}</p>
+      {!rows(action.preconditions).length && (
+        <p>
+          {ontologyText(
+            'semanticDetails.ActionDetails.preconditionsNotDeclaredReviewThePlatformImplementation',
+          )}
+        </p>
+      )}
       {rows(action.preconditions).map((condition, index) => (
         <p key={index}>
           {label(condition.message) || label(condition.description)}{' '}
           <code>{label(condition.expression)}</code>
         </p>
       ))}
-      <p>执行效果：</p>
-      {!rows(action.effects).length && <p>未声明效果</p>}
+      <p>{ontologyText('semanticDetails.ActionDetails.effects')}</p>
+      {!rows(action.effects).length && (
+        <p>{ontologyText('semanticDetails.ActionDetails.effectsNotDeclared')}</p>
+      )}
       {rows(action.effects).map((effect, index) => (
         <p key={index}>
           {label(effect.kind)} · {label(effect.property) || label(effect.event)}
@@ -87,13 +148,17 @@ export function ActionDetails({ model, action }: { model: ModelEntry; action: Mo
         </p>
       ))}
       <p>
-        权限策略：{label(security.policy) || '未配置'}；确认要求：
-        {label(security.confirmation) || '未声明'}
+        {ontologyText('semanticDetails.ActionDetails.permissionPolicy')}
+        {label(security.policy) || ontologyText('semanticDetails.ActionDetails.notConfigured')}
+        {ontologyText('semanticDetails.ActionDetails.confirmationRequired')}
+        {label(security.confirmation) || ontologyText('semanticDetails.ActionDetails.notDeclared')}
       </p>
       <p className={unbound ? 'text-red-600' : undefined}>
-        实现：{label(implementation.kind) || '未绑定'}{' '}
+        {ontologyText('semanticDetails.ActionDetails.implementation')}
+        {label(implementation.kind) || ontologyText('semanticDetails.ActionDetails.unbound')}{' '}
         {label(implementation.optApiId) || label(implementation.flowCode)}
-        {unbound && '（模型发布不表示业务可执行）'}
+        {unbound &&
+          ontologyText('semanticDetails.ActionDetails.publishingAModelDoesNotMakeBusinessActions')}
       </p>
       <ModelEvidence model={model} collection="actions" id={label(action.id)} />
     </article>
@@ -101,24 +166,40 @@ export function ActionDetails({ model, action }: { model: ModelEntry; action: Mo
 }
 
 export function PolicyDetails({ policy }: { policy: ModelEntry }) {
+  useCurrentLocale();
   const filter = record(policy.rowFilter) ? policy.rowFilter : undefined;
   return (
-    <article className="border rounded p-2 my-2" aria-label={`权限 ${label(policy.id)}`}>
+    <article
+      className="border rounded p-2 my-2"
+      aria-label={ontologyText('details.policyAria', { id: label(policy.id) })}
+    >
       <strong>{label(policy.id)}</strong>
-      <p>角色：{terms(policy.roles) || '未指定角色，不代表任何角色均可访问'}</p>
-      <p>操作：{terms(policy.operations) || '未声明'}</p>
       <p>
-        条件：<code>{label(policy.condition) || '未声明'}</code>
+        {ontologyText('semanticDetails.PolicyDetails.roles')}
+        {terms(policy.roles) ||
+          ontologyText('semanticDetails.PolicyDetails.noRolesSpecifiedThisDoesNotMeanAll')}
       </p>
       <p>
-        数据范围：
+        {ontologyText('semanticDetails.PolicyDetails.operations')}
+        {terms(policy.operations) || ontologyText('semanticDetails.PolicyDetails.notDeclared')}
+      </p>
+      <p>
+        {ontologyText('semanticDetails.PolicyDetails.condition')}
+        <code>
+          {label(policy.condition) || ontologyText('semanticDetails.PolicyDetails.notDeclared')}
+        </code>
+      </p>
+      <p>
+        {ontologyText('semanticDetails.PolicyDetails.dataScope')}
         {filter
           ? `${label(filter.kind)} · ${label(filter.formulaCode) || label(filter.scopeCode) || label(filter.expression)}`
-          : '未声明，须核对平台授权'}
+          : ontologyText('semanticDetails.PolicyDetails.notDeclaredReviewPlatformAuthorization')}
       </p>
       {rows(policy.propertyRules).map((rule, index) => (
         <p key={index}>
-          属性 {label(rule.property)}：{terms(rule.roles) || '未指定角色'}
+          {ontologyText('semanticDetails.PolicyDetails.property')}
+          {label(rule.property)}：
+          {terms(rule.roles) || ontologyText('semanticDetails.PolicyDetails.noRolesSpecified')}
         </p>
       ))}
     </article>

@@ -1,3 +1,4 @@
+import { permissionText } from '../../i18n';
 /**
  * 数据范围快捷预设模板：按"表名 + 字段名"生成 FILTER_CONDITION 草稿，填入表单后仍可手工编辑。
  * 生成的表达式必须与后端 08 规范（data-scope-power/08-data-scope-config-spec.md）3.2/3.3 节语法一致，
@@ -15,23 +16,39 @@ export interface DataScopePreset {
 export const DATA_SCOPE_PRESETS: DataScopePreset[] = [
   {
     id: 'self',
-    label: '本人',
-    description: '字段值等于当前用户代码',
+    get label() {
+      return permissionText('currentUser');
+    },
+    get description() {
+      return permissionText('fieldEqualsTheCurrentUserCode');
+    },
   },
   {
     id: 'unit',
-    label: '本机构',
-    description: '字段值在用户任职机构集合内',
+    get label() {
+      return permissionText('currentOrganizations');
+    },
+    get description() {
+      return permissionText('fieldBelongsToTheUserSAssignedOrganizations');
+    },
   },
   {
     id: 'unitAndSubUnits',
-    label: '本机构及下级',
-    description: '本机构及其全部下级机构',
+    get label() {
+      return permissionText('currentOrganizationsAndDescendants');
+    },
+    get description() {
+      return permissionText('currentOrganizationsAndAllTheirDescendants');
+    },
   },
   {
     id: 'subUnits',
-    label: '仅下级',
-    description: '全部下级机构（不含本机构）',
+    get label() {
+      return permissionText('descendantsOnly');
+    },
+    get description() {
+      return permissionText('allDescendantOrganizationsExcludingCurrentOrganizations');
+    },
   },
 ];
 

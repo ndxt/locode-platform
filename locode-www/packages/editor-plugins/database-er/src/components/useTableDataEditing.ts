@@ -1,3 +1,4 @@
+import { erText, erMessage, useErMessageState, ErDisplayError } from '../i18n';
 import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
 import { useEffect, useRef, useState } from 'react';
 import type { ColumnDef, DatabaseTableDataReadResult } from '../types';
@@ -70,7 +71,7 @@ export function useTableDataEditing(options: Options) {
   const [saving, setSaving] = useDatabaseEditState(options.editSession, 'dataSaving', false);
   const busy = useRef(false);
   const mounted = useRef(true);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useErMessageState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
   const leaveResolver = useRef<((allow: boolean) => void) | null>(null);
   const [verification, setVerification] = useState<'idle' | 'reading' | 'ready'>('idle');
@@ -166,7 +167,10 @@ export function useTableDataEditing(options: Options) {
       ...(existing?.form ?? initial),
       [cell.field]: cell.value.mode === 'default' && original ? initial[cell.field]! : cell.value,
     };
-    const errors = { ...existing?.errors };
+    const errors: Record<string, string> = Object.defineProperties(
+      {},
+      Object.getOwnPropertyDescriptors(existing?.errors ?? {}),
+    );
     delete errors[cell.field];
     const next = { ...draftsRef.current };
     if (original && !tableDataFormDirty(form, initial) && !existing?.deleted) delete next[cell.id];
@@ -268,7 +272,7 @@ export function useTableDataEditing(options: Options) {
         findRow(first.draft.id) ?? { id: first.draft.id, row: first.draft.original ?? {} },
         field,
       );
-      setNotice('请修正标记的字段后保存。');
+      setNotice(erMessage('ui.correctTheMarkedFieldsBeforeSaving'));
       return false;
     }
     busy.current = true;
@@ -290,17 +294,20 @@ export function useTableDataEditing(options: Options) {
         const keys = draft.original ? tableDataPrimaryKey(columns, draft.original) : undefined;
         let acknowledged: TableDataRow | null;
         if (!draft.original) {
-          if (!options.onCreate) throw new Error('当前宿主未提供新增能力');
+          if (!options.onCreate)
+            throw new ErDisplayError(erMessage('ui.theHostDoesNotSupportRecordCreation'));
           const created = await options.onCreate(built.values);
           acknowledged = { ...built.values, ...created };
         } else if (draft.deleted) {
-          if (!keys?.keys) throw new Error(keys?.error ?? '缺少主键');
-          if (!options.onDelete) throw new Error('当前宿主未提供删除能力');
+          if (!keys?.keys) throw new Error(keys?.error ?? erText('ui.primaryKeyIsMissing'));
+          if (!options.onDelete)
+            throw new ErDisplayError(erMessage('ui.theHostDoesNotSupportRecordDeletion'));
           await options.onDelete(keys.keys);
           acknowledged = null;
         } else {
-          if (!keys?.keys) throw new Error(keys?.error ?? '缺少主键');
-          if (!options.onUpdate) throw new Error('当前宿主未提供编辑能力');
+          if (!keys?.keys) throw new Error(keys?.error ?? erText('ui.primaryKeyIsMissing'));
+          if (!options.onUpdate)
+            throw new ErDisplayError(erMessage('ui.theHostDoesNotSupportRecordEditing'));
           if (Object.keys(built.values).length) await options.onUpdate(keys.keys, built.values);
           acknowledged = { ...draft.original, ...built.values };
         }
@@ -331,14 +338,16 @@ export function useTableDataEditing(options: Options) {
     busy.current = false;
     setSaving(false);
     setNotice(
-      complete ? `已保存 ${successCount} 条修改` : `已保存 ${successCount} 条，剩余修改已保留`,
+      complete
+        ? erMessage('ui.changesSaved', { value1: successCount })
+        : erMessage('ui.changesSavedRemainingChangesArePreserved', { value1: successCount }),
     );
     // Refresh is a read, never part of the mutation try/catch or a reason to replay a write.
     if (mounted.current && successCount && options.onRefresh) {
       try {
         options.onRefresh();
       } catch {
-        setNotice('修改已保存，读取最新数据失败，请刷新核对。');
+        setNotice(erMessage('ui.changesWereSavedButTheLatestDataCouldNotBeLoadedRefresh'));
       }
     }
     return complete;

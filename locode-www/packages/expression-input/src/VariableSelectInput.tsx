@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PageSchema } from '@shenbi/schema';
+import { useTranslation } from '@shenbi/i18n';
+import './i18n';
 import {
   CATEGORY_META,
   extractVariables,
@@ -135,6 +137,7 @@ function buildMissingOption(
 }
 
 export function VariableSelectInput(props: VariableSelectInputProps) {
+  const { t } = useTranslation('expressionInput');
   const {
     mode,
     schema,
@@ -179,11 +182,12 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
   }, [allowedCategories, externalOptions, optionFilter, schema]);
 
   const normalizedOptions = useMemo<NormalizedOption[]>(
-    () => options.map((option) => ({
-      option,
-      value: mapOptionToValue(option),
-      label: mapOptionToLabel(option),
-    })),
+    () =>
+      options.map((option) => ({
+        option,
+        value: mapOptionToValue(option),
+        label: mapOptionToLabel(option),
+      })),
     [mapOptionToLabel, mapOptionToValue, options],
   );
 
@@ -192,11 +196,12 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
     if (!normalizedRawValue) {
       return null;
     }
-    const matched = normalizedOptions.find((entry) => (
-      normalizeLookupValue(entry.value) === normalizedRawValue
-      || normalizeLookupValue(entry.label) === normalizedRawValue
-      || normalizeLookupValue(entry.option.path) === normalizedRawValue
-    ));
+    const matched = normalizedOptions.find(
+      (entry) =>
+        normalizeLookupValue(entry.value) === normalizedRawValue ||
+        normalizeLookupValue(entry.label) === normalizedRawValue ||
+        normalizeLookupValue(entry.option.path) === normalizedRawValue,
+    );
     if (matched) {
       return matched;
     }
@@ -299,17 +304,18 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
         return true;
       }
       return (
-        entry.value.toLowerCase().includes(normalizedQuery)
-        || entry.label.toLowerCase().includes(normalizedQuery)
-        || entry.option.path.toLowerCase().includes(normalizedQuery)
+        entry.value.toLowerCase().includes(normalizedQuery) ||
+        entry.label.toLowerCase().includes(normalizedQuery) ||
+        entry.option.path.toLowerCase().includes(normalizedQuery)
       );
     });
   }, [normalizedOptions, props, query, selectedSet]);
 
   const groupedOptions = useMemo<GroupedOptions>(() => {
-    const order: VariableCategory[] = allowedCategories && allowedCategories.length > 0
-      ? allowedCategories
-      : ['state', 'params', 'methods', 'computed', 'ds'];
+    const order: VariableCategory[] =
+      allowedCategories && allowedCategories.length > 0
+        ? allowedCategories
+        : ['state', 'params', 'methods', 'computed', 'ds'];
     return order
       .map((category) => ({
         category,
@@ -335,15 +341,30 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
       return null;
     }
     return resolveSelection(props.value);
-  }, [props, normalizedOptions, allowMissingSelections, allowedCategories, mapOptionToLabel, mapOptionToValue]);
+  }, [
+    props,
+    normalizedOptions,
+    allowMissingSelections,
+    allowedCategories,
+    mapOptionToLabel,
+    mapOptionToValue,
+  ]);
 
   const selectedMultipleEntries = useMemo(
-    () => (isSingleProps(props)
-      ? []
-      : props.value
-        .map((item) => resolveSelection(item))
-        .filter((entry): entry is NormalizedOption => entry !== null)),
-    [props, normalizedOptions, allowMissingSelections, allowedCategories, mapOptionToLabel, mapOptionToValue],
+    () =>
+      isSingleProps(props)
+        ? []
+        : props.value
+            .map((item) => resolveSelection(item))
+            .filter((entry): entry is NormalizedOption => entry !== null),
+    [
+      props,
+      normalizedOptions,
+      allowMissingSelections,
+      allowedCategories,
+      mapOptionToLabel,
+      mapOptionToValue,
+    ],
   );
 
   const showSingleChip = isSingleProps(props) && !!selectedSingleEntry;
@@ -374,9 +395,9 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
   };
 
   const hasValue = isSingleProps(props) ? Boolean(singleValue.trim()) : props.value.length > 0;
-  const hasMissingSelection = (isSingleProps(props)
+  const hasMissingSelection = isSingleProps(props)
     ? selectedSingleEntry?.option.status === 'missing'
-    : selectedMultipleEntries.some((entry) => entry.option.status === 'missing'));
+    : selectedMultipleEntries.some((entry) => entry.option.status === 'missing');
 
   const rootClassName = [
     'var-select',
@@ -400,7 +421,9 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
       ]
         .filter(Boolean)
         .join(' ')}
-      placeholder={(mode === 'multiple' && selectedValues.length > 0) || showSingleChip ? '' : placeholder}
+      placeholder={
+        (mode === 'multiple' && selectedValues.length > 0) || showSingleChip ? '' : placeholder
+      }
       aria-label={ariaLabel}
       role="combobox"
       aria-autocomplete="list"
@@ -509,7 +532,7 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
                 props.onChange(props.value.filter((current) => current !== entry.value));
               }
             }}
-            aria-label={`remove ${entry.label}`}
+            aria-label={t('remove', { label: entry.label })}
           >
             ×
           </button>
@@ -540,69 +563,70 @@ export function VariableSelectInput(props: VariableSelectInputProps) {
       </div>
       {open && menuRect
         ? createPortal(
-          <div
-            style={{
-              position: 'fixed',
-              left: menuRect.left,
-              top: menuRect.top,
-              width: menuRect.width,
-              zIndex: 10020,
-              transform: menuRect.placement === 'above' ? 'translateY(-100%)' : undefined,
-            }}
-          >
             <div
-              className="var-select__menu"
-              style={{ maxHeight: menuRect.maxHeight }}
+              style={{
+                position: 'fixed',
+                left: menuRect.left,
+                top: menuRect.top,
+                width: menuRect.width,
+                zIndex: 10020,
+                transform: menuRect.placement === 'above' ? 'translateY(-100%)' : undefined,
+              }}
             >
-            {groupedOptions.length > 0 ? (
-              groupedOptions.map((group) => {
-                const meta = CATEGORY_META[group.category];
-                return (
-                  <div key={group.category} className="var-select__group">
-                    <div
-                      className="var-select__group-label"
-                      style={{ '--var-select-color': meta.color } as React.CSSProperties}
-                    >
-                      <span className="var-select__group-icon">{meta.icon}</span>
-                      <span>{meta.label.toUpperCase()}</span>
-                    </div>
-                    {group.items.map((entry) => {
-                      const currentIndex = flatOptions.findIndex((item) => item === entry);
-                      const selected = currentIndex === activeIndex;
-                      return (
-                        <button
-                          key={`${entry.option.path}-${entry.value}`}
-                          type="button"
-                          className={`var-select__menu-item${selected ? ' var-select__menu-item--selected' : ''}`}
+              <div className="var-select__menu" style={{ maxHeight: menuRect.maxHeight }}>
+                {groupedOptions.length > 0 ? (
+                  groupedOptions.map((group) => {
+                    const meta = CATEGORY_META[group.category];
+                    return (
+                      <div key={group.category} className="var-select__group">
+                        <div
+                          className="var-select__group-label"
                           style={{ '--var-select-color': meta.color } as React.CSSProperties}
-                          onMouseEnter={() => setActiveIndex(currentIndex)}
-                          onMouseDown={(event) => {
-                            event.preventDefault();
-                            handleSelect(entry);
-                          }}
                         >
-                          <span className="var-select__menu-item-main">
-                            <span className="var-select__menu-item-name">{entry.label}</span>
-                            {entry.option.path !== entry.label ? (
-                              <span className="var-select__menu-item-path">{entry.option.path}</span>
-                            ) : null}
-                          </span>
-                          {showTypeHint && entry.option.typeHint ? (
-                            <span className="var-select__menu-item-hint">{entry.option.typeHint}</span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="var-select__menu-empty">No available options</div>
-            )}
-            </div>
-          </div>,
-          document.body,
-        )
+                          <span className="var-select__group-icon">{meta.icon}</span>
+                          <span>{t(meta.labelKey).toUpperCase()}</span>
+                        </div>
+                        {group.items.map((entry) => {
+                          const currentIndex = flatOptions.findIndex((item) => item === entry);
+                          const selected = currentIndex === activeIndex;
+                          return (
+                            <button
+                              key={`${entry.option.path}-${entry.value}`}
+                              type="button"
+                              className={`var-select__menu-item${selected ? ' var-select__menu-item--selected' : ''}`}
+                              style={{ '--var-select-color': meta.color } as React.CSSProperties}
+                              onMouseEnter={() => setActiveIndex(currentIndex)}
+                              onMouseDown={(event) => {
+                                event.preventDefault();
+                                handleSelect(entry);
+                              }}
+                            >
+                              <span className="var-select__menu-item-main">
+                                <span className="var-select__menu-item-name">{entry.label}</span>
+                                {entry.option.path !== entry.label ? (
+                                  <span className="var-select__menu-item-path">
+                                    {entry.option.path}
+                                  </span>
+                                ) : null}
+                              </span>
+                              {showTypeHint && entry.option.typeHint ? (
+                                <span className="var-select__menu-item-hint">
+                                  {entry.option.typeHint}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="var-select__menu-empty">{t('noOptions')}</div>
+                )}
+              </div>
+            </div>,
+            document.body,
+          )
         : null}
     </div>
   );

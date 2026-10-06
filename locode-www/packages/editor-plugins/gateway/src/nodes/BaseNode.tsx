@@ -1,8 +1,11 @@
+import { gatewayText } from '../i18n';
 // ---------------------------------------------------------------------------
 // BaseNode — shared node shell component for all gateway nodes
 // ---------------------------------------------------------------------------
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { resolveContractPresentation } from '@shenbi/schema';
 import { Handle, Position, type NodeProps, useUpdateNodeInternals } from '@xyflow/react';
 import { getPresentedFileProjection, useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNodeData, GatewayNodeKind } from '../types';
@@ -109,7 +112,7 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
         }}
       >
         <ArrowLeftRight size={14} />
-        <span>替换节点</span>
+        <span>{gatewayText('node.replace')}</span>
       </button>
 
       <button
@@ -121,7 +124,7 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
         }}
       >
         <Copy size={14} />
-        <span>复制</span>
+        <span>{gatewayText('node.copy')}</span>
         <kbd className="gateway-node__context-menu-shortcut">Ctrl D</kbd>
       </button>
 
@@ -139,14 +142,14 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
         }}
       >
         <Trash2 size={14} />
-        <span>删除</span>
+        <span>{gatewayText('node.delete')}</span>
         <kbd className="gateway-node__context-menu-shortcut">Del</kbd>
       </button>
 
       <div className="gateway-node__context-menu-separator" />
 
       <div className="gateway-node__context-menu-about">
-        <div className="gateway-node__context-menu-about-label">关于</div>
+        <div className="gateway-node__context-menu-about-label">{gatewayText('node.about')}</div>
         <p className="gateway-node__context-menu-about-text">{description}</p>
       </div>
     </div>
@@ -154,6 +157,7 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
 }
 
 export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
+  const locale = useCurrentLocale();
   const {
     onAddNode,
     onNodeMenuAction,
@@ -170,12 +174,20 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const nodeRef = useRef<HTMLDivElement>(null);
   const contract = NODE_CONTRACTS[data.kind as GatewayNodeKind];
+  const presentation = contract
+    ? resolveContractPresentation(contract, locale, 'gateway')
+    : undefined;
   const inputs = contract ? getNodeInputs(data.kind as GatewayNodeKind, data.config, contract) : [];
   const outputs = contract
-    ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract)
+    ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, presentation ?? contract)
     : [];
+  const displayOutputs = outputs.map((port) =>
+    data.kind === 'branch' && port.id === 'else'
+      ? { ...port, label: gatewayText('node.else') }
+      : port,
+  );
   const updateNodeInternals = useUpdateNodeInternals();
-  const displayType = contract?.displayNameKey ?? '';
+  const displayType = presentation?.displayNameKey ?? '';
   const displayName = data.label;
   const showType = Boolean(displayType && displayType !== displayName);
   const displayDescription =
@@ -196,7 +208,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
     id && diagnosticProjection ? diagnosticProjection.nodeFirstMessage[id] : undefined;
 
   if (!contract) {
-    return <div className="gateway-node gateway-node--unknown">Unknown node</div>;
+    return <div className="gateway-node gateway-node--unknown">{gatewayText('node.unknown')}</div>;
   }
 
   const handleMouseDown = () => {
@@ -269,7 +281,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           <button
             type="button"
             className="gateway-node__toolbar-btn"
-            title="运行此步骤"
+            title={gatewayText('node.run')}
             onClick={(e) => {
               e.stopPropagation();
               if (id && onRunToNode) {
@@ -282,7 +294,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
           <button
             type="button"
             className="gateway-node__toolbar-btn"
-            title="更多操作"
+            title={gatewayText('node.more')}
             onClick={(e) => {
               e.stopPropagation();
               setMenuOpen((prev) => !prev);
@@ -297,14 +309,17 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
         <NodeContextMenu
           nodeId={id}
           kind={data.kind as GatewayNodeKind}
-          description={contract.description ?? ''}
+          description={presentation?.description ?? ''}
           onAction={handleMenuAction}
           onClose={() => setMenuOpen(false)}
         />
       ) : null}
 
       {errorCount > 0 ? (
-        <span className="gateway-node__error-badge" aria-label={`${errorCount} errors`}>
+        <span
+          className="gateway-node__error-badge"
+          aria-label={gatewayText('node.errors', { count: errorCount })}
+        >
           {errorCount > 9 ? '9+' : errorCount}
         </span>
       ) : null}
@@ -352,7 +367,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
       {children ? <div className="gateway-node__body">{children}</div> : null}
 
       {/* Output Handles double as quick-add affordances on click. */}
-      {outputs.map((port, index) => {
+      {displayOutputs.map((port, index) => {
         const isSingleOutput = outputs.length === 1;
         const showLabel = outputs.length > 1;
         return (

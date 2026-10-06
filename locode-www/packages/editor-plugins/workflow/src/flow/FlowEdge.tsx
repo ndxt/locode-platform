@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { dedupeEdgePoints, buildPolylinePath, getPolylineLabelPosition } from '../flow-edge-path';
 import { moveFlowEdgeSegment } from '../flow-edge-layout';
 import React, { useEffect, useRef, useState } from 'react';
@@ -27,6 +29,7 @@ export function FlowEdge({
   label,
   data,
 }: FlowEdgeProps) {
+  const locale = useCurrentLocale();
   const { onAddNodeFromEdge, onSelectEdge, onEdgeRouteChange } = useFlowCanvasCallbacks();
   const { screenToFlowPosition } = useReactFlow();
   const [preview, setPreview] = useState<FlowEdgeWaypoint[] | null>(null);
@@ -145,8 +148,10 @@ export function FlowEdge({
                 key={index}
                 type="button"
                 className={`flow-edge__segment-handle nodrag nopan${point.x === previous.x ? ' flow-edge__segment-handle--vertical' : ''}`}
-                aria-label="拖动调整折线，Esc 取消"
-                title="拖动调整折线，Esc 取消"
+                aria-label={workflowText(
+                  'flowEdge.FlowEdge.aria-label.dragToAdjustThePolylineEscToCancel',
+                )}
+                title={workflowText('flowEdge.FlowEdge.title.dragToAdjustThePolylineEscToCancel')}
                 style={{ left: (point.x + previous.x) / 2, top: (point.y + previous.y) / 2 }}
                 onPointerDown={(event) => startSegmentDrag(event, index)}
               />
@@ -206,7 +211,7 @@ export function FlowEdge({
                   onEdgeRouteChange(id, null);
                 }}
               >
-                恢复自动
+                {workflowText('flowEdge.FlowEdge.restoreAutomaticRouting')}
               </button>
             ) : null}
             {hasLabel && (
@@ -222,7 +227,7 @@ export function FlowEdge({
               <button
                 type="button"
                 className="flow-edge__add-button"
-                aria-label="在线路中插入节点"
+                aria-label={workflowText('flowEdge.FlowEdge.aria-label.insertNodeIntoEdge')}
                 onMouseDown={(event) => {
                   event.preventDefault();
                   event.stopPropagation();

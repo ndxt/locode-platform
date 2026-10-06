@@ -20,6 +20,8 @@ import {
   type RangeSelection,
 } from 'lexical';
 import type { PageSchema } from '@shenbi/schema';
+import { useTranslation } from '@shenbi/i18n';
+import './i18n';
 import { ExpressionNode, $createExpressionNode, $isExpressionNode } from './nodes/ExpressionNode';
 import { ExpressionTypeaheadPlugin } from './plugins/ExpressionTypeaheadPlugin';
 import { OnChangePlugin, editorStateToText } from './plugins/OnChangePlugin';
@@ -347,7 +349,7 @@ export function ExpressionInput({
   value,
   onChange,
   schema,
-  placeholder = '输入值或 {{ 引用变量...',
+  placeholder,
   ariaLabel,
   singleLine = true,
   className = '',
@@ -361,6 +363,8 @@ export function ExpressionInput({
   openTypeaheadOnFocus = false,
   keepTypeaheadOpenOnSelect = false,
 }: ExpressionInputProps) {
+  const { t } = useTranslation('expressionInput');
+  const displayPlaceholder = placeholder ?? t('valuePlaceholder');
   const initialConfig = useMemo(
     () => ({
       namespace: 'ExpressionInput',
@@ -394,14 +398,12 @@ export function ExpressionInput({
         <RichTextPlugin
           contentEditable={
             <ContentEditable
-              aria-placeholder={placeholder}
+              aria-placeholder={displayPlaceholder}
               aria-label={ariaLabel}
               onBlur={onBlur}
               onKeyDown={onKeyDown}
               placeholder={
-                <div className="expression-editor__placeholder">
-                  {placeholder}
-                </div>
+                <div className="expression-editor__placeholder">{displayPlaceholder}</div>
               }
               className="expression-editor__editable"
             />
@@ -411,9 +413,7 @@ export function ExpressionInput({
         <OnChangePlugin onChange={onChange} debounceMs={debounceMs} singleLine={singleLine} />
         <ExpressionDeletePlugin />
         <ExpressionTypeaheadPlugin
-          {...(allowedCategories && allowedCategories.length > 0
-            ? { allowedCategories }
-            : {})}
+          {...(allowedCategories && allowedCategories.length > 0 ? { allowedCategories } : {})}
           {...(directTriggerPrefixes && directTriggerPrefixes.length > 0
             ? { directTriggerPrefixes }
             : {})}

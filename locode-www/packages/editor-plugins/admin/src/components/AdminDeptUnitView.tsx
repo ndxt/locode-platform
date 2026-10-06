@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -145,9 +147,9 @@ function serializeUnitStatus(value: boolean | undefined): 'T' | 'F' {
 }
 
 function formatUnitStatus(value?: string): { text: string; color: string } {
-  if (value === 'T') return { text: '启用', color: 'green' };
-  if (value === 'F') return { text: '停用', color: 'red' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'T') return { text: adminText('enabled'), color: 'green' };
+  if (value === 'F') return { text: adminText('disabled'), color: 'red' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function normalizeUnitRow(value: unknown): AdminDeptUnitRow | undefined {
@@ -448,6 +450,7 @@ function UnitTreeTitle({
   onRemove: () => void;
   onCopyCode: (unitCode: string) => void;
 }) {
+  const locale = useAdminLocale();
   const status = formatUnitStatus(node.unitStatus);
   return (
     <div className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}>
@@ -462,7 +465,7 @@ function UnitTreeTitle({
             {node.unitCode || '-'}
           </span>
           {node.unitCode ? (
-            <Tooltip title={getAdminCopyTooltip('编码')}>
+            <Tooltip title={getAdminCopyTooltip(adminText('code'))}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -483,7 +486,7 @@ function UnitTreeTitle({
         className="admin-table__actions admin-tree__actions"
         onClick={(event) => event.stopPropagation()}
       >
-        <Tooltip title="新建子机构">
+        <Tooltip title={adminText('newChildOrganization')}>
           <Button
             size="small"
             className="admin-icon-button"
@@ -491,10 +494,18 @@ function UnitTreeTitle({
             onClick={onAddChild}
           />
         </Tooltip>
-        <Tooltip title={hasChildren ? '请先删除子机构' : '删除机构'}>
+        <Tooltip
+          title={
+            hasChildren
+              ? adminText('deleteChildOrganizationsFirst')
+              : adminText('deleteOrganization')
+          }
+        >
           <span>
             <Popconfirm
-              title={`删除机构（${node.unitName || node.unitCode || '未命名机构'}）？`}
+              title={adminText('deleteOrganizationConfirm', {
+                name: node.unitName || node.unitCode || adminText('unnamedOrganization'),
+              })}
               disabled={hasChildren}
               onConfirm={onRemove}
             >
@@ -514,6 +525,7 @@ function UnitTreeTitle({
 }
 
 export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [treeData, setTreeData] = useState<AdminDeptUnitRow[]>([]);
   const [treeLoading, setTreeLoading] = useState(false);
@@ -533,6 +545,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     Record<string, AdminDeptUnitEditableUserRow>
   >({});
   const [unitForm] = Form.useForm<AdminDeptUnitFormValues>();
+  useLocaleFormErrors(unitForm);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const treeLoadInFlightKeyRef = useRef('');
@@ -561,33 +574,33 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   const selectedUnitView = useMemo(
     () => selectedUnit ?? findUnitByCode(treeData, selectedUnitCode) ?? null,
-    [selectedUnit, selectedUnitCode, treeData],
+    [locale, selectedUnit, selectedUnitCode, treeData],
   );
 
   const activeUnit = unitDraft ?? selectedUnitView;
   const activeUnitStatus = useMemo(
     () => formatUnitStatus(activeUnit?.unitStatus),
-    [activeUnit?.unitStatus],
+    [locale, activeUnit?.unitStatus],
   );
   const currentTopUnit = useMemo(
     () => pickString(activeUnit?.raw, 'topUnit') || pickString(treeData[0]?.raw, 'topUnit') || '',
-    [activeUnit?.raw, treeData],
+    [locale, activeUnit?.raw, treeData],
   );
   const activeUnitFormSourceKey = unitDraft?.draftId ?? selectedUnitView?.id ?? '';
   const activeUnitFormValues = useMemo(
     () => (activeUnit ? buildUnitFormValues(activeUnit, currentTopUnit) : undefined),
-    [activeUnit, currentTopUnit],
+    [locale, activeUnit, currentTopUnit],
   );
   const filteredTree = useMemo(
     () =>
       searchTree(treeData, treeKeyword, {
         keys: ['unitName', 'unitCode', 'depNo', 'unitShortName'],
       }) as AdminDeptUnitRow[],
-    [treeData, treeKeyword],
+    [locale, treeData, treeKeyword],
   );
   const activeEditingUnitUserId = useMemo(
     () => Object.keys(unitUserDrafts)[0] ?? '',
-    [unitUserDrafts],
+    [locale, unitUserDrafts],
   );
   const hasTableDraft = Boolean(activeEditingUnitUserId);
   const hasUnsavedDraft = Boolean(unitDraft || hasTableDraft);
@@ -600,7 +613,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     }
     const draftRow = unitUserDrafts[activeEditingUnitUserId];
     return draftRow ? [draftRow, ...unitUsers] : unitUsers;
-  }, [activeEditingUnitUserId, unitUserDrafts, unitUsers]);
+  }, [locale, activeEditingUnitUserId, unitUserDrafts, unitUsers]);
 
   const unitUserDisabledCodes = useMemo(
     () =>
@@ -609,7 +622,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         .filter(
           (item) => item && item !== (unitUserDrafts[activeEditingUnitUserId]?.userCode ?? ''),
         ),
-    [activeEditingUnitUserId, unitUserDrafts, unitUsers],
+    [locale, activeEditingUnitUserId, unitUserDrafts, unitUsers],
   );
 
   const ensureNoPendingDraft = useCallback(
@@ -639,7 +652,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
       });
       if (!mountedRef.current) return;
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构详情读取失败。');
+        void message.warning(result.reason ?? adminText('failedToLoadOrganizationDetails'));
         setSelectedUnit(
           (fallback as AdminDeptUnitRow | null) ?? findUnitByCode(treeData, unitCode) ?? null,
         );
@@ -692,7 +705,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         if (!result.ok) {
           setUnitUsers([]);
           setUnitUsersTotal(0);
-          void message.warning(result.reason ?? '机构用户读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadOrganizationMembers'));
           return;
         }
         const rows = normalizeUnitUsers(result.data);
@@ -724,7 +737,10 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         setUnitUsersTotal(0);
         return;
       }
-      if (!options?.ignoreDirty && !ensureNoPendingDraft('请先保存或取消当前编辑，再切换机构。')) {
+      if (
+        !options?.ignoreDirty &&
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeSwitchingOrganizations'))
+      ) {
         return;
       }
       const nextRow = findUnitByCode(sourceTree, unitCode) ?? null;
@@ -769,7 +785,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         });
         if (!mountedRef.current) return;
         if (!result.ok) {
-          void message.warning(result.reason ?? '部门机构读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadDepartmentOrganizations'));
           setTreeData([]);
           setSelectedUnitCode('');
           setSelectedUnit(null);
@@ -816,7 +832,11 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   loadTreeRef.current = loadTree;
 
   const reloadTree = useCallback(async () => {
-    if (!ensureNoPendingDraft('请先保存或取消当前编辑，再刷新机构树。')) {
+    if (
+      !ensureNoPendingDraft(
+        adminText('saveOrCancelTheCurrentEditBeforeRefreshingTheOrganizationTree'),
+      )
+    ) {
       return;
     }
     await loadTree(selectedUnitCode, true);
@@ -824,7 +844,9 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   const openCreateUnit = useCallback(
     (parent?: AdminDeptUnitRow | null) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新建机构。')) {
+      if (
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeCreatingAnOrganization'))
+      ) {
         return;
       }
       setRelationTab('basicInfo');
@@ -837,7 +859,9 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   const openEditUnit = useCallback(
     (unit: AdminDeptUnitRow) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再修改机构。')) {
+      if (
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeEditingAnOrganization'))
+      ) {
         return;
       }
       setRelationTab('basicInfo');
@@ -860,7 +884,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     if (!unitDraft || unitSaving) return;
     const values = await unitForm.validateFields();
     if (!currentTopUnit) {
-      void message.warning('缺少 topUnit，暂时无法保存机构。');
+      void message.warning(adminText('topunitIsMissingTheOrganizationCannotBeSaved'));
       return;
     }
     setUnitSaving(true);
@@ -870,7 +894,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         record: payload,
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构保存失败。');
+        void message.warning(result.reason ?? adminText('failedToSaveTheOrganization'));
         return;
       }
       const nextSelectedCode =
@@ -878,7 +902,10 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         unitDraft.unitCode ||
         selectedUnitCode;
       setUnitDraft(null);
-      void message.success(result.reason ?? (unitDraft.isNew ? '机构已新增。' : '机构已更新。'));
+      void message.success(
+        result.reason ??
+          (unitDraft.isNew ? adminText('organizationAdded') : adminText('organizationUpdated')),
+      );
       await loadTree(nextSelectedCode, true);
     } finally {
       setUnitSaving(false);
@@ -897,17 +924,19 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   const removeUnit = useCallback(
     async (unit: AdminDeptUnitRow) => {
       if (!unit.unitCode) return;
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再删除机构。')) {
+      if (
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeDeletingAnOrganization'))
+      ) {
         return;
       }
       const result = await invoke('delete', {
         record: { unitCode: unit.unitCode },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构删除失败。');
+        void message.warning(result.reason ?? adminText('failedToDeleteTheOrganization'));
         return;
       }
-      void message.success(result.reason ?? '机构已删除。');
+      void message.success(result.reason ?? adminText('organizationDeleted'));
       if (selectedUnitCode === unit.unitCode) {
         setSelectedUnitCode('');
         setSelectedUnit(null);
@@ -922,7 +951,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   const handleDrop = useCallback(
     async (info: Parameters<NonNullable<TreeProps<any>['onDrop']>>[0]) => {
       if (hasUnsavedDraft) {
-        void message.warning('请先保存或取消当前编辑，再调整排序。');
+        void message.warning(adminText('saveOrCancelTheCurrentEditBeforeChangingTheOrder'));
         return;
       }
       if (treeKeyword.trim()) {
@@ -970,9 +999,9 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             }),
           ),
         );
-        void message.success('排序已保存。');
+        void message.success(adminText('orderSaved'));
       } catch {
-        void message.warning('排序保存失败，已恢复远端数据。');
+        void message.warning(adminText('failedToSaveTheOrderRemoteDataHasBeenRestored'));
         await loadTree(selectedUnitCode, true);
       }
     },
@@ -1017,10 +1046,12 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   const openCreateUnitUser = useCallback(() => {
     if (!selectedUnitView?.unitCode) {
-      void message.warning('请先选择机构。');
+      void message.warning(adminText('selectAnOrganization'));
       return;
     }
-    if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新增机构用户。')) {
+    if (
+      !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeAddingAnOrganizationMember'))
+    ) {
       return;
     }
     setRelationTab('unitUsers');
@@ -1043,7 +1074,11 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   const openEditUnitUser = useCallback(
     (row: AdminDeptUnitEditableUserRow) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再修改机构用户。')) {
+      if (
+        !ensureNoPendingDraft(
+          adminText('saveOrCancelTheCurrentEditBeforeEditingAnOrganizationMember'),
+        )
+      ) {
         return;
       }
       setRelationTab('unitUsers');
@@ -1084,20 +1119,20 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
   const saveUnitUser = useCallback(
     async (row: AdminDeptUnitEditableUserRow) => {
       if (!selectedUnitView?.unitCode) {
-        void message.warning('请先选择机构。');
+        void message.warning(adminText('selectAnOrganization'));
         return;
       }
       const draft = unitUserDrafts[row.id] ?? row;
       if (!draft.userCode.trim()) {
-        void message.warning('请选择用户。');
+        void message.warning(adminText('selectUsers2'));
         return;
       }
       if (!String(draft.userStation ?? '').trim()) {
-        void message.warning('请选择岗位。');
+        void message.warning(adminText('selectAPosition'));
         return;
       }
       if (!String(draft.userRank ?? '').trim()) {
-        void message.warning('请选择职务。');
+        void message.warning(adminText('selectAJobTitle'));
         return;
       }
       const payload = buildUnitUserPayload(
@@ -1119,12 +1154,15 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         record: payload,
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构用户保存失败。');
+        void message.warning(result.reason ?? adminText('failedToSaveTheOrganizationMember'));
         return;
       }
       setUnitUserDrafts({});
       void message.success(
-        result.reason ?? (draft.userUnitId ? '机构用户已更新。' : '机构用户已新增。'),
+        result.reason ??
+          (draft.userUnitId
+            ? adminText('organizationMemberUpdated')
+            : adminText('organizationMemberAdded')),
       );
       await loadUnitUsers(selectedUnitView.unitCode, unitUserFilters, unitUserPagination, true);
     },
@@ -1148,10 +1186,10 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         record: { userUnitId: row.userUnitId },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构用户删除失败。');
+        void message.warning(result.reason ?? adminText('failedToRemoveTheOrganizationMember'));
         return;
       }
-      void message.success(result.reason ?? '机构用户已删除。');
+      void message.success(result.reason ?? adminText('organizationMemberRemoved'));
       await loadUnitUsers(selectedUnitView.unitCode, unitUserFilters, unitUserPagination, true);
     },
     [
@@ -1206,18 +1244,18 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
   const unitTreeHeaderColumns = useMemo<TableColumnsType<AdminDeptUnitRow>>(
     () => [
-      { title: '机构名称', key: 'unitName' },
-      { title: '编码', key: 'unitCode', width: 100 },
-      { title: '状态', key: 'unitStatus', width: 70 },
-      { title: '操作', key: 'actions', width: 70 },
+      { title: adminText('organizationName'), key: 'unitName' },
+      { title: adminText('code'), key: 'unitCode', width: 100 },
+      { title: adminText('status'), key: 'unitStatus', width: 70 },
+      { title: adminText('operations'), key: 'actions', width: 70 },
     ],
-    [],
+    [locale],
   );
 
   const unitUserColumns = useMemo<TableColumnsType<AdminDeptUnitEditableUserRow>>(
     () => [
       {
-        title: '姓名',
+        title: adminText('userName'),
         dataIndex: 'userName',
         key: 'userName',
         ellipsis: true,
@@ -1247,7 +1285,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '登录名',
+        title: adminText('loginName'),
         dataIndex: 'loginName',
         key: 'loginName',
         ellipsis: true,
@@ -1257,7 +1295,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '岗位',
+        title: adminText('station'),
         dataIndex: 'userStationText',
         key: 'userStationText',
         ellipsis: true,
@@ -1269,7 +1307,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               pluginContext={pluginContext}
               catalogCode="ST"
               value={draft.userStation}
-              placeholder="请选择岗位"
+              placeholder={adminText('selectAPosition2')}
               onChange={(value) => updateUnitUserDraft(row, { userStation: value })}
             />
           ) : (
@@ -1278,7 +1316,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '职务',
+        title: adminText('jobTitle'),
         dataIndex: 'userRankText',
         key: 'userRankText',
         ellipsis: true,
@@ -1290,7 +1328,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               pluginContext={pluginContext}
               catalogCode="RT"
               value={draft.userRank}
-              placeholder="请选择职务"
+              placeholder={adminText('selectAJobTitle2')}
               onChange={(value) => updateUnitUserDraft(row, { userRank: value })}
             />
           ) : (
@@ -1299,7 +1337,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '职级',
+        title: adminText('rank'),
         dataIndex: 'userPostText',
         key: 'userPostText',
         ellipsis: true,
@@ -1311,7 +1349,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               pluginContext={pluginContext}
               catalogCode="PR"
               value={draft.postRank}
-              placeholder="请选择职级"
+              placeholder={adminText('selectARank')}
               onChange={(value) => updateUnitUserDraft(row, { postRank: value })}
             />
           ) : (
@@ -1320,7 +1358,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '关系',
+        title: adminText('relation'),
         dataIndex: 'relTypeText',
         key: 'relTypeText',
         ellipsis: true,
@@ -1332,7 +1370,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               pluginContext={pluginContext}
               catalogCode="RL"
               value={draft.relType}
-              placeholder="请选择关系"
+              placeholder={adminText('selectARelation')}
               onChange={(value) => updateUnitUserDraft(row, { relType: value })}
             />
           ) : (
@@ -1341,7 +1379,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '排序',
+        title: adminText('order'),
         dataIndex: 'userOrder',
         key: 'userOrder',
         align: 'center',
@@ -1363,7 +1401,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'rankMemo',
         key: 'rankMemo',
         ellipsis: true,
@@ -1384,7 +1422,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         },
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'actions',
         width: 70,
         className: 'admin-table__actions-cell',
@@ -1395,7 +1433,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <span className="admin-table__actions">
               {isEditing ? (
                 <>
-                  <Tooltip title="保存机构用户">
+                  <Tooltip title={adminText('saveOrganizationMember')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -1403,7 +1441,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                       onClick={() => void saveUnitUser(row)}
                     />
                   </Tooltip>
-                  <Tooltip title="取消编辑">
+                  <Tooltip title={adminText('cancelEditing')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -1414,7 +1452,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                 </>
               ) : (
                 <>
-                  <Tooltip title="编辑机构用户">
+                  <Tooltip title={adminText('editOrganizationMember')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -1423,9 +1461,11 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                       onClick={() => openEditUnitUser(row)}
                     />
                   </Tooltip>
-                  <Tooltip title="删除机构用户">
+                  <Tooltip title={adminText('removeOrganizationMember')}>
                     <Popconfirm
-                      title={`删除用户（${row.userName || row.userCode || ''}）的机构关系？`}
+                      title={adminText('deleteUserOrganizationLinkConfirm', {
+                        name: row.userName || row.userCode || '',
+                      })}
                       disabled={rowLocked}
                       onConfirm={() => void removeUnitUser(row)}
                     >
@@ -1446,6 +1486,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
       },
     ],
     [
+      locale,
       activeEditingUnitUserId,
       cancelUnitUserDraft,
       openEditUnitUser,
@@ -1466,7 +1507,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
     }
     return (
       <div className="admin-menu-tools">
-        <Tooltip title="新增机构用户">
+        <Tooltip title={adminText('addOrganizationMember')}>
           <Button
             size="small"
             className="admin-icon-button"
@@ -1477,16 +1518,22 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
         </Tooltip>
       </div>
     );
-  }, [hasUnsavedDraft, openCreateUnitUser, relationTabEditingUnit, selectedUnitView?.unitCode]);
+  }, [
+    locale,
+    hasUnsavedDraft,
+    openCreateUnitUser,
+    relationTabEditingUnit,
+    selectedUnitView?.unitCode,
+  ]);
 
   return (
     <section className="admin-page admin-management-page">
       <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>部门机构</span>
+            <span>{adminText('departmentUnit')}</span>
             <div className="admin-menu-tools">
-              <Tooltip title="新建机构">
+              <Tooltip title={adminText('newOrganization')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -1502,7 +1549,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
             <Input
               allowClear
               size="small"
-              placeholder="请输入机构名称或编码"
+              placeholder={adminText('enterOrganizationNameOrCode')}
               value={treeKeyword}
               onChange={(event) => setTreeKeyword(getAdminInputEventValue(event))}
               onPressEnter={() => void reloadTree()}
@@ -1515,7 +1562,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                 disabled={treeLoading}
                 onClick={() => void reloadTree()}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button
                 size="small"
@@ -1526,7 +1573,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   void reloadTree();
                 }}
               >
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -1565,17 +1612,21 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
               <div className="admin-detail-summary__line">
                 <span className="admin-detail-summary__title">
                   {activeUnit.unitName ||
-                    (unitDraft?.isNew ? '新建机构' : activeUnit.unitCode || '未命名机构')}
+                    (unitDraft?.isNew
+                      ? adminText('newOrganization')
+                      : activeUnit.unitCode || adminText('unnamedOrganization'))}
                 </span>
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧机构。</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('selectAnOrganizationOnTheLeft')}
+              </span>
             )}
 
             <div className="admin-detail-summary__tools">
               {unitDraft ? (
                 <>
-                  <Tooltip title="保存机构">
+                  <Tooltip title={adminText('saveOrganization')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -1584,7 +1635,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                       onClick={() => void saveUnitDraft()}
                     />
                   </Tooltip>
-                  <Tooltip title="取消编辑">
+                  <Tooltip title={adminText('cancelEditing')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -1595,7 +1646,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                   </Tooltip>
                 </>
               ) : (
-                <Tooltip title="编辑机构">
+                <Tooltip title={adminText('editOrganization')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1626,18 +1677,20 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                     {unitDraft ? (
                       <Form.Item
                         name="parentUnit"
-                        label="父机构"
-                        rules={[{ required: true, message: '请选择父机构' }]}
+                        label={adminText('parentOrganization')}
+                        rules={[
+                          { required: true, message: adminText('selectAParentOrganization') },
+                        ]}
                       >
                         <AdminUnitsBlock
                           pluginContext={pluginContext}
                           pageModule={pageModule}
-                          placeholder="请选择父机构"
+                          placeholder={adminText('selectAParentOrganization')}
                           disabledValues={activeUnit.unitCode ? [activeUnit.unitCode] : []}
                         />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="父机构">
+                      <Form.Item label={adminText('parentOrganization')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1648,47 +1701,47 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                     )}
                     <Form.Item
                       name="unitName"
-                      label="名称"
-                      rules={[{ required: true, message: '请输入机构名称' }]}
+                      label={adminText('name')}
+                      rules={[{ required: true, message: adminText('enterOrganizationName') }]}
                     >
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入机构名称"
+                        placeholder={adminText('enterOrganizationName')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="depNo" label="编码">
+                    <Form.Item name="depNo" label={adminText('code')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入编码"
+                        placeholder={adminText('enterCode')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitShortName" label="简称">
+                    <Form.Item name="unitShortName" label={adminText('shortName')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入机构简称"
+                        placeholder={adminText('enterOrganizationShortName')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="englishName" label="英文名">
+                    <Form.Item name="englishName" label={adminText('englishName')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入英文名"
+                        placeholder={adminText('enterAnEnglishName')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitOrder" label="排序">
+                    <Form.Item name="unitOrder" label={adminText('order')}>
                       {unitDraft ? (
                         <InputNumber
                           size="small"
                           min={1}
                           className="admin-form__control admin-form__control--number"
-                          placeholder="请输入排序"
+                          placeholder={adminText('enterTheOrder')}
                         />
                       ) : (
                         <Input
@@ -1700,17 +1753,17 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                       )}
                     </Form.Item>
                     {unitDraft ? (
-                      <Form.Item name="unitType" label="类别">
+                      <Form.Item name="unitType" label={adminText('category')}>
                         <AdminDictsBlock
                           size="small"
                           pluginContext={pluginContext}
                           catalogCode="DT"
                           className="admin-form__control admin-form__control--select"
-                          placeholder="请选择类别"
+                          placeholder={adminText('selectACategory')}
                         />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="类别">
+                      <Form.Item label={adminText('category')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -1719,28 +1772,32 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                         />
                       </Form.Item>
                     )}
-                    <Form.Item name="unitTag" label="标签">
+                    <Form.Item name="unitTag" label={adminText('tags')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入标签"
+                        placeholder={adminText('enterTags')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitDesc" label="描述">
+                    <Form.Item name="unitDesc" label={adminText('description')}>
                       <Input.TextArea
                         rows={2}
                         className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入描述"
+                        placeholder={adminText('enterADescription')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
                     {unitDraft ? (
-                      <Form.Item name="unitStatus" label="启用" valuePropName="checked">
+                      <Form.Item
+                        name="unitStatus"
+                        label={adminText('enabled')}
+                        valuePropName="checked"
+                      >
                         <Switch size="small" />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="启用">
+                      <Form.Item label={adminText('enabled')}>
                         <Tag color={activeUnitStatus.color}>{activeUnitStatus.text}</Tag>
                       </Form.Item>
                     )}
@@ -1750,18 +1807,20 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
 
               <div style={{ flex: 'auto' }}>
                 <div className="admin-section-title">
-                  <span>机构用户</span>
+                  <span>{adminText('organizationMembers')}</span>
                   {relationTabExtraContent}
                 </div>
                 {relationTabEditingUnit ? (
-                  <div className="admin-empty">请先保存或取消当前机构编辑，再维护机构用户。</div>
+                  <div className="admin-empty">
+                    {adminText('saveOrCancelTheOrganizationEditBeforeManagingItsMembers')}
+                  </div>
                 ) : (
                   <>
                     <div className="admin-params-list">
                       <Input
                         allowClear
                         size="small"
-                        placeholder="按姓名搜索"
+                        placeholder={adminText('searchUserName')}
                         value={unitUserFiltersDraft.userName}
                         disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                         onChange={(event) =>
@@ -1776,7 +1835,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                           disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                           onClick={applyUnitUserFilters}
                         >
-                          搜索
+                          {adminText('search')}
                         </Button>
                         <Button
                           size="small"
@@ -1784,7 +1843,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                           disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                           onClick={resetUnitUserFilters}
                         >
-                          重置
+                          {adminText('reset')}
                         </Button>
                       </div>
                     </div>
@@ -1815,7 +1874,9 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
                           tableLayout="fixed"
                           scroll={{ y: '100%' }}
                           locale={{
-                            emptyText: unitUsersLoading ? '正在加载...' : '当前机构还没有用户。',
+                            emptyText: unitUsersLoading
+                              ? adminText('loading')
+                              : adminText('thisOrganizationHasNoMembers'),
                           }}
                         />
                       )}

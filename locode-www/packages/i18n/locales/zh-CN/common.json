@@ -15,5 +15,6 @@
   "unsaved": "未保存",
   "noDescription": "暂无详细说明。",
   "search": "搜索",
-  "notFound": "未找到匹配项"
+  "notFound": "未找到匹配项",
+  "edit": "编辑"
 }

@@ -1,3 +1,4 @@
+import { erText, useErLocale, erMessage, useErMessageState, ErDisplayError } from '../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Input, Modal } from 'antd';
 import { assertWorkspaceWritable } from '@shenbi/editor-core';
@@ -22,6 +23,7 @@ type GroupAction =
   | { type: 'rename' | 'delete'; groupId: string; groupName: string };
 
 export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
+  useErLocale();
   const pluginContext = context.environment.pluginContext;
   const fileId = context.file?.id ?? '';
   const hasFileId = fileId.length > 0;
@@ -47,7 +49,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
   const [groupAction, setGroupAction] = useState<GroupAction | null>(null);
   const [groupName, setGroupName] = useState('');
-  const [submitError, setSubmitError] = useState<string>();
+  const [submitError, setSubmitError] = useErMessageState();
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const currentFileRef = useRef(fileId);
@@ -93,7 +95,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
 
   const updateDocument = async (source: DatabaseERDocument, nextDocument: DatabaseERDocument) => {
     if (!hasFileId || !commandAccess?.canExecute()) {
-      throw new Error('当前环境无法保存分组');
+      throw new ErDisplayError(erMessage('ui.savingGroupsIsUnavailableInThisEnvironment'));
     }
     if (nextDocument.protectionScope) {
       assertWorkspaceWritable(nextDocument.protectionScope, fileId);
@@ -107,11 +109,13 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
       isDirty: true,
     })) as { synced?: boolean } | undefined;
     if (result?.synced === false) {
-      throw new Error('设计文件已关闭，无法保存分组');
+      throw new ErDisplayError(erMessage('ui.theDesignFileIsClosedTheGroupCannotBeSaved'));
     }
     if (currentFileRef.current !== fileId) return false;
     if (useDatabaseErStore.getState().documentsByFileId[fileId] !== source) {
-      throw new Error('文件内容已更新，请确认后重试分组修改');
+      throw new ErDisplayError(
+        erMessage('ui.theFileContentChangedVerifyItBeforeRetryingGroupChanges'),
+      );
     }
     setDocument(fileId, nextDocument);
     return true;
@@ -133,7 +137,7 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
       return;
     }
     if (groupAction.type !== 'delete' && !nextName) {
-      setSubmitError('请输入分组名称');
+      setSubmitError(erMessage('ui.enterAGroupName'));
       return;
     }
     savingRef.current = true;
@@ -186,7 +190,13 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
       }
     } catch (error) {
       if (currentFileRef.current === fileId) {
-        setSubmitError(error instanceof Error ? error.message : '分组保存失败，请重试');
+        setSubmitError(
+          error instanceof ErDisplayError
+            ? error.displayMessage
+            : error instanceof Error
+              ? error.message
+              : erMessage('ui.failedToSaveTheGroupPleaseRetry'),
+        );
       }
     } finally {
       savingRef.current = false;
@@ -195,11 +205,11 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
   };
 
   if (!hasFileId) {
-    return <div className="database-group-panel__empty">当前没有激活的数据库文件。</div>;
+    return <div className="database-group-panel__empty">{erText('ui.noDatabaseFileIsActive')}</div>;
   }
 
   if (!document) {
-    return <div className="database-group-panel__empty">正在加载数据库分组...</div>;
+    return <div className="database-group-panel__empty">{erText('ui.loadingDatabaseGroups')}</div>;
   }
 
   return (
@@ -208,12 +218,12 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
         <div className="database-group-panel__section-header">
           <div className="database-group-panel__section-title">
             <FolderTree size={14} />
-            <span>逻辑分组</span>
+            <span>{erText('ui.logicalGroups')}</span>
           </div>
           <button
             type="button"
             className="database-group-panel__icon-button"
-            title="新增分组"
+            title={erText('ui.addGroup')}
             disabled={!canUpdateDocument || isSaving}
             onClick={() => {
               openGroupAction({ type: 'create' });
@@ -227,12 +237,12 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
           <button
             type="button"
             className={`database-group-panel__group-item ${selectedGroup === ALL_DATABASE_GROUP_ID ? 'database-group-panel__group-item--active' : ''}`}
-            title="显示设计文件中的所有表和连线（包含其他分组及未分组的表）"
+            title={erText('ui.showAllTablesAndConnectionsInTheDesignFileIncludingOtherGroups')}
             onClick={() => {
               setSelectedGroup(fileId, ALL_DATABASE_GROUP_ID);
             }}
           >
-            <span>全部</span>
+            <span>{erText('ui.all')}</span>
           </button>
           {document.groups.map((group) => (
             <div
@@ -252,8 +262,8 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                 <button
                   type="button"
                   className="database-group-panel__group-action"
-                  title="重命名分组"
-                  aria-label={`重命名分组「${group.name}」`}
+                  title={erText('ui.renameGroup')}
+                  aria-label={erText('ui.renameGroup2', { value1: group.name })}
                   disabled={!canUpdateDocument || isSaving}
                   onClick={() => {
                     openGroupAction({ type: 'rename', groupId: group.id, groupName: group.name });
@@ -264,8 +274,8 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
                 <button
                   type="button"
                   className="database-group-panel__group-action"
-                  title="删除分组"
-                  aria-label={`删除分组「${group.name}」`}
+                  title={erText('ui.deleteGroup')}
+                  aria-label={erText('ui.deleteGroup2', { value1: group.name })}
                   disabled={!canUpdateDocument || isSaving}
                   onClick={() => {
                     openGroupAction({ type: 'delete', groupId: group.id, groupName: group.name });
@@ -281,14 +291,14 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
       <Modal
         title={
           groupAction?.type === 'create'
-            ? '新增分组'
+            ? erText('ui.addGroup')
             : groupAction?.type === 'rename'
-              ? '重命名分组'
-              : '删除分组'
+              ? erText('ui.renameGroup')
+              : erText('ui.deleteGroup')
         }
         open={Boolean(groupAction)}
-        okText={groupAction?.type === 'delete' ? '删除' : '确定'}
-        cancelText="取消"
+        okText={groupAction?.type === 'delete' ? erText('ui.delete') : erText('ui.confirm2')}
+        cancelText={erText('ui.cancel')}
         confirmLoading={isSaving}
         closable={!isSaving}
         maskClosable={!isSaving}
@@ -305,10 +315,14 @@ export function DatabaseGroupPanel({ context }: DatabaseGroupPanelProps) {
         }}
       >
         {groupAction?.type === 'delete' ? (
-          <p>删除分组「{groupAction.groupName}」仅移除该分组的成员归属，保留表、连线和其他分组。</p>
+          <p>
+            {erText('ui.deleteGroup3')}
+            {groupAction.groupName}
+            {erText('ui.onlyGroupMembershipIsRemovedTablesConnectionsAndOtherGroupsArePreserved')}
+          </p>
         ) : (
           <Input
-            aria-label="分组名称"
+            aria-label={erText('ui.groupName')}
             value={groupName}
             disabled={isSaving}
             autoFocus

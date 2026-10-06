@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import { App, TreeSelect, type TreeSelectProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
@@ -171,10 +173,11 @@ export function AdminUnitsBlock({
   onChange,
   multiple = false,
   disabledValues = [],
-  placeholder = '请选择机构',
+  placeholder = adminText('selectOrganizations'),
   onOpenChange,
   ...props
 }: AdminUnitsBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [rows, setRows] = useState<AdminUnitRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -185,7 +188,7 @@ export function AdminUnitsBlock({
       (Array.isArray(value) ? value : value ? [value] : [])
         .map((item) => item.trim())
         .filter(Boolean),
-    [value],
+    [locale, value],
   );
   const treeSelectValue = multiple ? selectedValues : selectedValues[0];
   const disabledKey = useMemo(
@@ -195,15 +198,15 @@ export function AdminUnitsBlock({
         .filter(Boolean)
         .sort()
         .join('\u0001'),
-    [disabledValues],
+    [locale, disabledValues],
   );
   const requestKey = useMemo(
     () => `${pageModule.hostNamespace}::${disabledKey}`,
-    [disabledKey, pageModule.hostNamespace],
+    [locale, disabledKey, pageModule.hostNamespace],
   );
   const cacheKey = useMemo(
     () => getUnitOptionsCacheKey(pluginContext, pageModule, topUnit),
-    [pageModule, pluginContext, topUnit],
+    [locale, pageModule, pluginContext, topUnit],
   );
 
   const loadUnits = useCallback(async () => {
@@ -218,14 +221,16 @@ export function AdminUnitsBlock({
           page: { pageNo: 1, pageSize: -1 },
         });
         if (!result.ok) {
-          throw new Error(result.reason ?? '机构列表读取失败。');
+          throw createDisplayError(() => result.reason ?? adminText('failedToLoadOrganizations'));
         }
         return normalizeUnits(result.data);
       });
       setRows(cachedRows);
       loadedRef.current = requestKey;
     } catch (error) {
-      void message.warning(error instanceof Error ? error.message : '机构列表读取失败。');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('failedToLoadOrganizations'),
+      );
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -256,7 +261,7 @@ export function AdminUnitsBlock({
       }
     }
     return nextTree;
-  }, [disabledValues, rows, selectedValues]);
+  }, [locale, disabledValues, rows, selectedValues]);
 
   return (
     <TreeSelect<string | string[]>

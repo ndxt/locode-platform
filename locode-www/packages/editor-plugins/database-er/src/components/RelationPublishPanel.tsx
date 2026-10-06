@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Table, Tag } from 'antd';
 import type { MetadataRelationSnapshot } from '../types';
@@ -18,6 +19,7 @@ export function RelationPublishPanel({
   onClose,
   onBusyChange,
 }: RelationPublishPanelProps) {
+  useErLocale();
   const [selected, setSelected] = useState(
     rows.filter((row) => !row.disabledReason).map((row) => row.key),
   );
@@ -51,7 +53,12 @@ export function RelationPublishPanel({
           onPublished(row.key, relation);
           setResults((current) => ({
             ...current,
-            [row.key]: { state: 'success', message: '已发布' },
+            [row.key]: {
+              state: 'success',
+              get message() {
+                return erText('ui.published');
+              },
+            },
           }));
         } catch (cause) {
           if (!mounted.current) return;
@@ -60,11 +67,16 @@ export function RelationPublishPanel({
             ...current,
             [row.key]: {
               state: committed ? 'uncertain' : 'failed',
-              message: committed
-                ? `已提交，待核对；请关闭并刷新状态后再发布。${cause instanceof Error ? cause.message : String(cause)}`
-                : cause instanceof Error
-                  ? cause.message
-                  : String(cause),
+              get message() {
+                return committed
+                  ? erText(
+                      'ui.submittedVerificationIsPendingCloseAndRefreshTheStatusBeforePublishingAgain',
+                      { value1: cause instanceof Error ? cause.message : String(cause) },
+                    )
+                  : cause instanceof Error
+                    ? cause.message
+                    : String(cause);
+              },
             },
           }));
           break;
@@ -89,7 +101,9 @@ export function RelationPublishPanel({
       <Alert
         type="info"
         showIcon
-        message="仅发布同数据库的实线关联；重复发布更新已有关系，不创建重复记录。跨数据库关系保留在设计文档中。"
+        message={erText(
+          'ui.publishSolidLineRelationsWithinTheSameDatabasePublishingAgainUpdatesExisting',
+        )}
       />
       <Table
         rowKey="key"
@@ -107,11 +121,15 @@ export function RelationPublishPanel({
           }),
         }}
         columns={[
-          { title: '关联名称', dataIndex: 'relationName', render: (name) => name || '未命名关联' },
-          { title: '父表', dataIndex: 'parentTableName' },
-          { title: '子表', dataIndex: 'childTableName' },
           {
-            title: '状态',
+            title: erText('ui.relationName'),
+            dataIndex: 'relationName',
+            render: (name) => name || erText('ui.unnamedRelation'),
+          },
+          { title: erText('ui.parentTable'), dataIndex: 'parentTableName' },
+          { title: erText('ui.childTable'), dataIndex: 'childTableName' },
+          {
+            title: erText('ui.status'),
             render: (_, row) =>
               results[row.key] ? (
                 <Tag
@@ -126,16 +144,20 @@ export function RelationPublishPanel({
                   {results[row.key]?.message}
                 </Tag>
               ) : (
-                (row.disabledReason ?? '待发布')
+                (row.disabledReason ?? erText('ui.pendingPublication'))
               ),
           },
         ]}
       />
       <div className="er-table-operations__footer">
-        <span>已选 {selected.length} 条关联</span>
+        <span>
+          {erText('ui.selected')}
+          {selected.length}
+          {erText('ui.relations')}
+        </span>
         <div>
           <Button disabled={busy} onClick={onClose}>
-            关闭
+            {erText('ui.close')}
           </Button>
           <Button
             type="primary"
@@ -143,7 +165,7 @@ export function RelationPublishPanel({
             loading={busy}
             onClick={() => void publish()}
           >
-            发布关联信息
+            {erText('ui.publishRelations')}
           </Button>
         </div>
       </div>

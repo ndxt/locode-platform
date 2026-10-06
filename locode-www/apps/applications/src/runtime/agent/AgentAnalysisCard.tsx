@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { Alert, Table } from 'antd';
 import { useTranslation } from '@shenbi/i18n';
@@ -41,6 +42,7 @@ class ChartFallback extends Component<
 
 /** The model selects only field mappings; this component receives server-derived query values. */
 export function AgentAnalysisCard({ view }: { view: AgentAnalysisView }) {
+  useCurrentLocale();
   const { t } = useTranslation('agentChat');
   return (
     <section aria-label={t('analysis.title')} style={{ maxWidth: '100%', minWidth: 280 }}>

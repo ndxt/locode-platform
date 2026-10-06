@@ -1,3 +1,5 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
+import './i18n';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MonacoContent } from '@shenbi/monaco-tools';
 import { ConfigProvider } from 'antd';
@@ -56,7 +58,15 @@ const REACT_PAGE_MODULE_FILE_ID_PREFIX = 'react-page-module';
 const REACT_PAGE_MODULE_ROOT_SUFFIX = '.modules';
 const REACT_PAGE_IFRAME_THEME = { token: { motion: false } };
 const REACT_PAGE_DEVICE_PRESETS = DEVICE_PRESETS.map((device) =>
-  device.id === DEFAULT_PREVIEW_DEVICE_ID ? { ...device, width: 1920 } : device,
+  device.id === DEFAULT_PREVIEW_DEVICE_ID
+    ? {
+        ...device,
+        get label() {
+          return device.label;
+        },
+        width: 1920,
+      }
+    : device,
 );
 
 function clampNumber(value: number, min: number, max: number): number {
@@ -575,6 +585,7 @@ export function ReactPageEditor({
   document,
   canvasHost,
 }: CanvasRendererRenderContext) {
+  useCurrentLocale();
   const fileKey = file.id ?? file.path ?? file.name ?? 'react-page';
   const monacoModelUri = useMemo(
     () => `file:///locode/react-pages/${encodeURIComponent(fileKey)}.page.tsx`,
@@ -738,7 +749,7 @@ export function ReactPageEditor({
       defaultLeftWidth={520}
       minLeftWidth={420}
       minRightWidth={620}
-      resizerLabel="调整 React Page 代码和画布区域宽度"
+      resizerLabel={i18n.t('resize', { ns: 'pluginReactPage' })}
     >
       <section className="flex min-h-0 min-w-0 flex-col border-r border-border-ide">
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-ide bg-bg-panel px-3">

@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { i18n } from '@shenbi/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ResourcePublicationBadge,
@@ -33,7 +34,8 @@ function target(
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage('zh-CN');
   const computedStyle = window.getComputedStyle;
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => computedStyle(element));
   vi.stubGlobal(
@@ -49,13 +51,51 @@ beforeEach(() => {
     },
   );
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  await i18n.changeLanguage('zh-CN');
 });
 
 describe('page publication controls', () => {
+  it('updates chrome without resetting search or selection or triggering publication', async () => {
+    const onRefresh = vi.fn();
+    const onPublish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[target('业务页面')]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={onRefresh}
+        onPublish={onPublish}
+      />,
+    );
+    const input = screen.getByPlaceholderText('搜索页面或接口');
+    fireEvent.change(input, { target: { value: '业务' } });
+    const selection = screen.getByRole('checkbox', { name: '选择 业务页面' });
+    const checked = (selection as HTMLInputElement).checked;
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(screen.getByPlaceholderText('Search pages or APIs')).toBe(input);
+    expect(input).toHaveValue('业务');
+    expect(screen.getByRole('checkbox', { name: 'Select 业务页面' })).toBe(selection);
+    expect((selection as HTMLInputElement).checked).toBe(checked);
+    expect(screen.getByRole('button', { name: 'Publish Selected (1)' })).toBeEnabled();
+    expect(screen.getByText('业务页面')).toBeInTheDocument();
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(onPublish).not.toHaveBeenCalled();
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
+    expect(screen.getByPlaceholderText('搜索页面或接口')).toBe(input);
+    expect(input).toHaveValue('业务');
+  });
   it('shows unconfirmed publication separately and opens recovery before any publish attempt', async () => {
     const page: ResourcePublicationTarget = {
       ...target('仓库列表查询'),

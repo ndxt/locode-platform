@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import {
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
@@ -35,11 +36,14 @@ export function buildConfirmedDictionaryRefreshPayload(
   const catalogCode = resolveConfirmedDictionaryCatalogCode(event);
   return {
     viewId: LOCODE_DICTIONARY_WORKBENCH_VIEW_ID,
-    label: '数据字典',
+    get label() {
+      return i18n.t('bridge.dictionary', { ns: 'agentChat' });
+    },
     preview: false,
     activate: false,
     params: {
       refreshKey,
+      platformTitle: true,
       ...(catalogCode ? { catalogCode } : {}),
     },
   };

@@ -281,9 +281,33 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-search')).toBeNull();
     expect(container.querySelector('.lucide-maximize')).toBeNull();
     expect(screen.getByRole('button', { name: '打开文档' })).toBeInTheDocument();
-    expect(container.querySelector('.lucide-languages')).toBeNull();
-    expect(screen.getByRole('button', { name: '切换主题' })).toBeInTheDocument();
+    const documents = screen.getByRole('button', { name: '打开文档' });
+    const language = screen.getByRole('button', { name: '语言' });
+    const theme = screen.getByRole('button', { name: '切换主题' });
+    expect(
+      documents.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(language.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll('.lucide-languages')).toHaveLength(1);
   });
+
+  it.each([true, false])(
+    'uses the same language handler with workbench controls: %s',
+    (showWorkbenchControls) => {
+      const onChangeLocale = vi.fn();
+      renderTitleBar({ showWorkbenchControls, onChangeLocale });
+
+      fireEvent.click(screen.getByRole('button', { name: '语言' }));
+      expect(screen.getByRole('button', { name: '简体中文' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'English' }));
+
+      expect(onChangeLocale).toHaveBeenCalledExactlyOnceWith('en-US');
+      expect(screen.queryByText('选择语言')).toBeNull();
+    },
+  );
 
   it.each([
     ['Locode 深色', 'dark'],

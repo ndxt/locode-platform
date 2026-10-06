@@ -1,3 +1,4 @@
+import { MobileUiError } from './i18n';
 import type { LocodeLoginResult, MobileAgentQrPayload, PairingClaimResponse } from './types';
 
 export interface LoginInput {
@@ -18,7 +19,7 @@ export function parseQrPayload(value: string): MobileAgentQrPayload {
     !payload.projectId ||
     !payload.sessionId
   ) {
-    throw new Error('二维码不是有效的 Locode AI 接入码。');
+    throw new MobileUiError('qrInvalid');
   }
   return payload as MobileAgentQrPayload;
 }
@@ -43,7 +44,7 @@ export async function loginWithPassword(
   const token =
     loginToken ?? tokenFromResponse(loginInfo.response) ?? tokenFromPayload(loginInfo.payload);
   if (!token) {
-    throw new Error('登录成功但未取得访问令牌。');
+    throw new MobileUiError('tokenMissing');
   }
   const currentUser = await requestJson(baseUrl, '/sys/auth/currentUser', { token });
   return {
@@ -99,7 +100,9 @@ async function requestJson(
   });
   const payload = await readJson(response);
   if (!response.ok) {
-    throw new Error(errorMessageFromPayload(payload) ?? `请求失败：${response.status}`);
+    const message = errorMessageFromPayload(payload);
+    if (message) throw new Error(message);
+    throw new MobileUiError('requestFailed', { status: response.status });
   }
   const unwrapped = unwrapPayload(payload);
   return { response, payload: unwrapped };
@@ -121,7 +124,9 @@ function unwrapPayload(payload: unknown): unknown {
   }
   const code = Number(payload.code);
   if (Number.isFinite(code) && code !== 0) {
-    throw new Error(errorMessageFromPayload(payload) ?? '后台接口调用失败。');
+    const message = errorMessageFromPayload(payload);
+    if (message) throw new Error(message);
+    throw new MobileUiError('backendRequestFailed');
   }
   return payload.data;
 }

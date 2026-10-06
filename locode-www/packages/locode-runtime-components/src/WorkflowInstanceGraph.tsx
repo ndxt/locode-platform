@@ -1,3 +1,5 @@
+import { runtimeComponentText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useMemo, type CSSProperties } from 'react';
 import Empty from 'antd/es/empty';
 import Tag from 'antd/es/tag';
@@ -112,40 +114,52 @@ const STATE_VIEW: Record<
   { label: string; color: string; border: string; background: string; tagColor?: string }
 > = {
   ready: {
-    label: '未运行',
+    get label() {
+      return runtimeComponentText('notStarted');
+    },
     color: '#667085',
     border: '#d0d5dd',
     background: '#ffffff',
   },
   waiting: {
-    label: '办理中',
+    get label() {
+      return runtimeComponentText('inProgress');
+    },
     color: '#175cd3',
     border: '#84adff',
     background: '#eff4ff',
     tagColor: 'processing',
   },
   complete: {
-    label: '已完成',
+    get label() {
+      return runtimeComponentText('completed');
+    },
     color: '#027a48',
     border: '#6ce9a6',
     background: '#ecfdf3',
     tagColor: 'success',
   },
   suspend: {
-    label: '暂停/退回',
+    get label() {
+      return runtimeComponentText('pausedReturned');
+    },
     color: '#b54708',
     border: '#fec84b',
     background: '#fffaeb',
     tagColor: 'warning',
   },
   skipped: {
-    label: '已跳过',
+    get label() {
+      return runtimeComponentText('skipped');
+    },
     color: '#667085',
     border: '#d0d5dd',
     background: '#f9fafb',
   },
   unknown: {
-    label: '状态未知',
+    get label() {
+      return runtimeComponentText('unknownStatus');
+    },
     color: '#667085',
     border: '#d0d5dd',
     background: '#f9fafb',
@@ -153,31 +167,75 @@ const STATE_VIEW: Record<
 };
 
 const RAW_STATE_LABELS: Record<string, string> = {
-  N: '办理中',
-  B: '已退回',
-  C: '已完成',
-  F: '已强制结束',
-  P: '已暂停',
-  W: '等待子流程',
-  S: '等待前置节点',
-  T: '等待消息',
-  '0': '未运行',
-  '1': '已完成',
-  '-1': '已跳过',
+  get N() {
+    return runtimeComponentText('inProgress');
+  },
+  get B() {
+    return runtimeComponentText('returned');
+  },
+  get C() {
+    return runtimeComponentText('completed');
+  },
+  get F() {
+    return runtimeComponentText('terminated');
+  },
+  get P() {
+    return runtimeComponentText('paused');
+  },
+  get W() {
+    return runtimeComponentText('waitingForASubflow');
+  },
+  get S() {
+    return runtimeComponentText('waitingForPreviousNodes');
+  },
+  get T() {
+    return runtimeComponentText('waitingForAMessage');
+  },
+  get '0'() {
+    return runtimeComponentText('notStarted');
+  },
+  get '1'() {
+    return runtimeComponentText('completed');
+  },
+  get '-1'() {
+    return runtimeComponentText('skipped');
+  },
 };
 
 const DEFAULT_NODE_LABELS: Record<string, string> = {
-  start: '开始',
-  commonly: '审批',
-  auto: '自动处理',
-  child: '子流程',
-  synchro: '同步',
-  end: '结束',
-  branch: '条件分支',
-  parallel: '并行分支',
-  instance: '多实例',
-  converge: '汇聚',
-  youli: '游离',
+  get start() {
+    return runtimeComponentText('start');
+  },
+  get commonly() {
+    return runtimeComponentText('approval');
+  },
+  get auto() {
+    return runtimeComponentText('automaticProcessing');
+  },
+  get child() {
+    return runtimeComponentText('subflow');
+  },
+  get synchro() {
+    return runtimeComponentText('synchronization');
+  },
+  get end() {
+    return runtimeComponentText('end');
+  },
+  get branch() {
+    return runtimeComponentText('conditionalBranch');
+  },
+  get parallel() {
+    return runtimeComponentText('parallelBranch');
+  },
+  get instance() {
+    return runtimeComponentText('multipleInstances');
+  },
+  get converge() {
+    return runtimeComponentText('merge');
+  },
+  get youli() {
+    return runtimeComponentText('detached');
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -280,11 +338,13 @@ export function normalizeWorkflowInstanceGraphData(data: unknown): NormalizedWor
   const envelope = unwrapGatewayData(data);
   if (!envelope) {
     return {
-      name: '流程实例',
+      name: runtimeComponentText('workflowInstance'),
       direction: 'vertical',
       nodes: [],
       edges: [],
-      ...(data == null ? {} : { error: '流程图数据格式无效' }),
+      ...(data == null
+        ? {}
+        : { error: runtimeComponentText('theWorkflowGraphDataFormatIsInvalid') }),
     };
   }
 
@@ -292,11 +352,11 @@ export function normalizeWorkflowInstanceGraphData(data: unknown): NormalizedWor
   const flow = isRecord(flowValue) ? flowValue : undefined;
   if (!flow) {
     return {
-      name: '流程实例',
+      name: runtimeComponentText('workflowInstance'),
       direction: 'vertical',
       nodes: [],
       edges: [],
-      error: '未找到流程定义数据',
+      error: runtimeComponentText('noWorkflowDefinitionDataFound'),
     };
   }
 
@@ -378,11 +438,16 @@ export function normalizeWorkflowInstanceGraphData(data: unknown): NormalizedWor
   });
 
   return {
-    name: readString(flow, ['name', 'flowName']) ?? readString(attrs, ['flowName']) ?? '流程实例',
+    name:
+      readString(flow, ['name', 'flowName']) ??
+      readString(attrs, ['flowName']) ??
+      runtimeComponentText('workflowInstance'),
     direction,
     nodes,
     edges,
-    ...(nodes.length === 0 ? { error: '流程定义中没有可显示的节点' } : {}),
+    ...(nodes.length === 0
+      ? { error: runtimeComponentText('theWorkflowDefinitionHasNoDisplayableNodes') }
+      : {}),
   };
 }
 
@@ -391,6 +456,7 @@ function nodeStateLabel(state: WorkflowInstanceNodeState, rawState?: string) {
 }
 
 function WorkflowInstanceNodeView({ data }: NodeProps<WorkflowCanvasNode>) {
+  useCurrentLocale();
   const stateView = STATE_VIEW[data.state];
   const isHorizontal = data.direction === 'horizontal';
   const targetPosition = isHorizontal ? Position.Left : Position.Top;
@@ -450,12 +516,13 @@ function WorkflowInstanceNodeView({ data }: NodeProps<WorkflowCanvasNode>) {
           ellipsis={{ tooltip: data.operatorNames.join('、') }}
           style={{ display: 'block', fontSize: 11, marginTop: 7, maxWidth: 150 }}
         >
-          办理人：{data.operatorNames.join('、')}
+          {runtimeComponentText('assignee')}
+          {data.operatorNames.join('、')}
         </Typography.Text>
       ) : null}
       {data.instanceCount > 1 ? (
         <span
-          title={`节点办理次数：${data.instanceCount}`}
+          title={runtimeComponentText('nodeExecutionCount', { value0: data.instanceCount })}
           style={{
             position: 'absolute',
             right: -8,
@@ -529,11 +596,12 @@ export function WorkflowInstanceGraph({
   fitView = true,
   showMinimap = false,
   showLegend = true,
-  emptyText = '暂无流程图数据',
+  emptyText = runtimeComponentText('noWorkflowGraphData'),
   className,
   style,
 }: WorkflowInstanceGraphProps) {
-  const graph = useMemo(() => normalizeWorkflowInstanceGraphData(data), [data]);
+  const locale = useCurrentLocale();
+  const graph = useMemo(() => normalizeWorkflowInstanceGraphData(data), [data, locale]);
   const nodes = useMemo(() => toCanvasNodes(graph), [graph]);
   const edges = useMemo(() => toCanvasEdges(graph), [graph]);
   const safeHeight = Number.isFinite(height) ? Math.max(240, height) : 520;
@@ -561,7 +629,7 @@ export function WorkflowInstanceGraph({
   return (
     <div
       className={className}
-      aria-label={`${graph.name}流程实例图`}
+      aria-label={runtimeComponentText('workflowGraphLabel', { value0: graph.name })}
       style={{
         height: safeHeight,
         display: 'flex',

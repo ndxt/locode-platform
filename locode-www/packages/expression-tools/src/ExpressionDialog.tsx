@@ -1,9 +1,8 @@
+import { expressionToolsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Alert, Button, Modal } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import {
-  defaultExpressionCalculate,
-  getExpressionCalculateService,
-} from './calculate-service';
+import { defaultExpressionCalculate, getExpressionCalculateService } from './calculate-service';
 import { ExpressionContent } from './ExpressionContent';
 import type {
   ExpressionContentHandle,
@@ -40,6 +39,7 @@ export function ExpressionDialog({
   onCancel,
   onCalculate,
 }: ExpressionDialogProps) {
+  useCurrentLocale();
   const resolvedReadOnly = readOnly ?? readonly ?? false;
   const controlledValue = value !== undefined;
   const [internalValue, setInternalValue] = useState(defaultValue);
@@ -96,7 +96,8 @@ export function ExpressionDialog({
   };
 
   const handleCalculate = async () => {
-    const calculateFn = onCalculate ?? getExpressionCalculateService() ?? defaultExpressionCalculate;
+    const calculateFn =
+      onCalculate ?? getExpressionCalculateService() ?? defaultExpressionCalculate;
     const draftValue = contentRef.current?.getDraftValue() ?? '';
     const draftVariables = contentRef.current?.getDraftVariables() ?? [];
     setCalculating(true);
@@ -132,7 +133,7 @@ export function ExpressionDialog({
         readOnly
         disabled={disabled}
         rows={3}
-        placeholder="请输入表达式"
+        placeholder={expressionToolsText('enterExpression')}
         className="expression-tools-trigger-textarea"
         onClick={handleOpen}
       />
@@ -149,8 +150,10 @@ export function ExpressionDialog({
         className="expression-tools-modal"
         title={
           <div className="expression-tools__title">
-            <strong>规则表达式</strong>
-            <span>通过函数、变量和运算符快速构建条件表达式</span>
+            <strong>{expressionToolsText('ruleExpression')}</strong>
+            <span>
+              {expressionToolsText('buildConditionalExpressionsUsingFunctionsVariablesAnd')}
+            </span>
           </div>
         }
         open={visible}
@@ -164,14 +167,18 @@ export function ExpressionDialog({
               </div>
             ) : null}
             <div className="expression-tools-modal-footer__buttons">
-              <Button onClick={handleCancel}>取消</Button>
+              <Button onClick={handleCancel}>{expressionToolsText('cancel')}</Button>
               <Button
                 className="expression-tools-footer-calculate"
-                title="当前版本暂不执行计算预览"
+                title={expressionToolsText('calculationPreviewIsNotAvailableInThis')}
                 loading={calculating}
                 onClick={() => void handleCalculate()}
-              >计算</Button>
-              <Button type="primary" loading={confirming} onClick={() => void handleConfirm()}>确定</Button>
+              >
+                {expressionToolsText('calculate')}
+              </Button>
+              <Button type="primary" loading={confirming} onClick={() => void handleConfirm()}>
+                {expressionToolsText('oK')}
+              </Button>
             </div>
           </div>
         }
@@ -192,4 +199,3 @@ export function ExpressionDialog({
     </>
   );
 }
-

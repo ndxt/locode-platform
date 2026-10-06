@@ -1,4 +1,5 @@
-﻿import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
+import { adminHostText } from './i18n';
+import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
 
 function compactRuntimeContext(runtimeContext: AdminHostRuntimeContext) {
   return {
@@ -23,7 +24,12 @@ export function createLocodeAdminHostAdapter(): AdminHostAdapter {
     supports: ({ pageModule }) => pageModule.hostNamespace.startsWith('admin.'),
     invoke: ({ request, pageModule, runtimeContext }) => ({
       ok: false,
-      reason: `locode admin host adapter 已预留：${pageModule.hostNamespace} / ${request.action} 待接真实后台接口`,
+      get reason() {
+        return adminHostText('locodeAdapterReserved', {
+          namespace: pageModule.hostNamespace,
+          action: request.action,
+        });
+      },
       data: {
         viewId: request.viewId,
         action: request.action,

@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import type { ReactNode } from 'react';
 import {
   defineEditorPlugin,
@@ -28,14 +29,24 @@ export function createTestCenterInstance(options: TestCenterOptions = {}): TestC
 
   const plugin = defineEditorPlugin({
     id: options.id ?? 'shenbi.plugin.test-center',
-    name: options.name ?? 'Test Center',
+    get name() {
+      return options.name ?? i18n.t('title', { ns: 'pluginTestCenter' });
+    },
     version: '0.1.0',
     contributes: {
       workbenchViews: [
         {
           id: TEST_CENTER_WORKBENCH_VIEW_ID,
+          getTabLabel: (tab) => {
+            const targetName = tab.params?.targetName;
+            return typeof targetName === 'string' && targetName
+              ? i18n.t('tab.targetCases', { ns: 'pluginTestCenter', name: targetName })
+              : i18n.t('title', { ns: 'pluginTestCenter' });
+          },
           modeId: 'ide',
-          label: '测试中心',
+          get label() {
+            return i18n.t('title', { ns: 'pluginTestCenter' });
+          },
           icon: BugPlay,
           order: options.viewOrder ?? 40,
           render: (context, tab) => (

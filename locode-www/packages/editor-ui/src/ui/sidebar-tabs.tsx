@@ -53,7 +53,9 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
   return [
     {
       id: 'components',
-      label: i18n.t('workbench.components', { ns: 'editorUi' }),
+      get label() {
+        return i18n.t('workbench.components', { ns: 'editorUi' });
+      },
       order: 10,
       render: ({ commands, environment }) => (
         <ComponentPanel
@@ -66,7 +68,9 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
     },
     {
       id: 'outline',
-      label: i18n.t('workbench.outline', { ns: 'editorUi' }),
+      get label() {
+        return i18n.t('workbench.outline', { ns: 'editorUi' });
+      },
       order: 20,
       badgeCount: (context) => getComponentErrorCount(context),
       render: (context) => {
@@ -89,7 +93,9 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
     },
     {
       id: 'subviews',
-      label: i18n.t('workbench.subviews', { ns: 'editorUi', defaultValue: '子视图' }),
+      get label() {
+        return i18n.t('workbench.subviews', { ns: 'editorUi', defaultValue: '子视图' });
+      },
       order: 25,
       render: (context) => {
         const fileId = getProjectionFileId(context);
@@ -115,7 +121,9 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
     },
     {
       id: 'sidebar-data',
-      label: i18n.t('workbench.data', { ns: 'editorUi' }),
+      get label() {
+        return i18n.t('workbench.data', { ns: 'editorUi' });
+      },
       order: 30,
       allowOverflow: true,
       badgeCount: (context) => getContextErrorCount(context),

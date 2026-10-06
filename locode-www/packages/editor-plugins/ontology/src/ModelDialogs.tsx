@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Collapse, Input, InputNumber, Modal, Select } from 'antd';
 import { addModelLink } from './model-link';
@@ -37,15 +39,33 @@ export type ModelDialog =
   | { kind: 'delete'; targets: string[] }
   | { kind: 'lifecycle'; entry: ModelEntry };
 const dialogNames = {
-  rename: '修改语义 ID',
-  object: '新增对象',
-  property: '新增属性',
-  relation: '新增关系',
-  'property-config': '字段配置',
-  paste: '粘贴定义核对',
-  delete: '删除定义',
-  'delete-property': '删除属性',
-  lifecycle: '状态图 · 放大查看',
+  get rename() {
+    return ontologyText('modelDialogs.dialogNames.rename.changeSemanticId');
+  },
+  get object() {
+    return ontologyText('modelDialogs.dialogNames.object.addObject');
+  },
+  get property() {
+    return ontologyText('modelDialogs.dialogNames.property.addProperty');
+  },
+  get relation() {
+    return ontologyText('modelDialogs.dialogNames.relation.addRelation');
+  },
+  get 'property-config'() {
+    return ontologyText('modelDialogs.dialogNames.property-config.fieldSettings');
+  },
+  get paste() {
+    return ontologyText('modelDialogs.dialogNames.paste.reviewPastedDefinitions');
+  },
+  get delete() {
+    return ontologyText('modelDialogs.dialogNames.delete.deleteDefinitions');
+  },
+  get 'delete-property'() {
+    return ontologyText('modelDialogs.dialogNames.delete-property.deleteProperty');
+  },
+  get lifecycle() {
+    return ontologyText('modelDialogs.dialogNames.lifecycle.stateGraphExpandedView');
+  },
 };
 
 /** Dialog draft is deliberately local; only Confirm emits a single canonical document change. */
@@ -70,6 +90,7 @@ export function ModelDialogs({
   loadSources?: (() => Promise<ModelSource[]>) | undefined;
   onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
 }) {
+  useCurrentLocale();
   const mounted = useRef(true);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -115,7 +136,7 @@ export function ModelDialogs({
     return '';
   };
   const [originalTarget] = useState(fingerprint);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error | string>('');
   const [acknowledged, setAcknowledged] = useState(false);
   const [objects, setObjects] = useState<ModelEntry[]>(() =>
     dialog.kind === 'paste'
@@ -142,7 +163,7 @@ export function ModelDialogs({
       : [],
   );
   const [sources, setSources] = useState<ModelSource[]>([]);
-  const [sourceError, setSourceError] = useState('');
+  const [sourceError, setSourceError] = useState<Error | string>('');
   const [sourceLoading, setSourceLoading] = useState(Boolean(loadSources));
   const [submitting, setSubmitting] = useState(false);
   const [sourceRetry, setSourceRetry] = useState(0);
@@ -163,7 +184,14 @@ export function ModelDialogs({
         if (active) setSources(result);
       })
       .catch((cause) => {
-        if (active) setSourceError(cause instanceof Error ? cause.message : '无法读取完整引用范围');
+        if (active)
+          setSourceError(
+            cause instanceof Error
+              ? cause
+              : new OntologyUiError(
+                  'modelDialogs.ModelDialogs.theCompleteReferenceScopeCannotBeRead',
+                ),
+          );
       })
       .finally(() => {
         if (active) setSourceLoading(false);
@@ -228,15 +256,23 @@ export function ModelDialogs({
     if (readOnly || submitting || sourceLoading || sourceError) return;
     setSubmitting(true);
     try {
-      if (fingerprint() !== originalTarget) throw new Error('目标定义已变化，请关闭弹框后重新核对');
+      if (fingerprint() !== originalTarget)
+        throw new OntologyUiError(
+          'modelDialogs.submit.theTargetDefinitionChangedCloseTheDialogAnd',
+        );
       if (guarded && loadSources) {
         const fresh = await loadSources();
         if (!mounted.current) return;
         if (latestStamp.current !== modelStamp)
-          throw new Error('核对期间正文已变化，请重新打开操作');
+          throw new OntologyUiError(
+            'modelDialogs.submit.theBodyChangedDuringReviewReopenTheOperation',
+          );
         const currentHits = collectHits(fresh);
         setSources(fresh);
-        if (currentHits.some(blocks)) throw new Error('仍存在引用或待核对文本，请先处理命中路径');
+        if (currentHits.some(blocks))
+          throw new OntologyUiError(
+            'modelDialogs.submit.referencesOrTextRequiringReviewRemainResolveThe',
+          );
         if (dialog.kind === 'rename') {
           const collection = dialog.target.split(':')[0]!;
           if (
@@ -246,7 +282,7 @@ export function ModelDialogs({
                 rows(source.definition[collection]).some((entry) => entry.id === draft.id),
             )
           )
-            throw new Error('同模块其他文件中已存在此 ID');
+            throw new OntologyUiError('modelDialogs.submit.thisIdAlreadyExistsInAnotherFileIn');
         }
         if (
           dialog.kind === 'paste' &&
@@ -260,7 +296,7 @@ export function ModelDialogs({
               ),
           )
         )
-          throw new Error('粘贴 ID 与模块其他文件冲突');
+          throw new OntologyUiError('modelDialogs.submit.aPastedIdConflictsWithAnotherFileIn');
       }
       let next: object = model;
       switch (dialog.kind) {
@@ -277,7 +313,8 @@ export function ModelDialogs({
           next = addModelLink(model, draft);
           break;
         case 'property-config': {
-          if (!label(draft.displayName).trim()) throw new Error('请填写字段名称');
+          if (!label(draft.displayName).trim())
+            throw new OntologyUiError('modelDialogs.submit.enterAFieldName');
           if (propertyPrecisionError(draft)) throw new Error(propertyPrecisionError(draft));
           if (
             draft.scale !== undefined &&
@@ -286,18 +323,21 @@ export function ModelDialogs({
               Number(draft.scale) > 18 ||
               (draft.type === 'integer' && draft.scale !== 0))
           )
-            throw new Error('精度须为 0–18 的整数，integer 只能为 0');
+            throw new OntologyUiError('modelDialogs.submit.precisionMustBeAnIntegerFrom0To');
           const entry = draft;
           next = patchEntry(model, `objects:${dialog.object}:properties:${dialog.property}`, entry);
           break;
         }
         case 'paste': {
-          if (!acknowledged) throw new Error('请核对 ID、关系端点及扩展原文');
+          if (!acknowledged)
+            throw new OntologyUiError(
+              'modelDialogs.submit.reviewIdsRelationEndpointsAndOriginalExtensions',
+            );
           if (
             objects.some((entry) => !isSemanticId(entry.id) || !label(entry.displayName).trim()) ||
             links.some((entry) => !label(entry.displayName).trim())
           )
-            throw new Error('请填写有效的新 ID 与名称');
+            throw new OntologyUiError('modelDialogs.submit.enterAValidNewIdAndName');
           next = pasteDefinitions(
             model,
             JSON.stringify(remapDefinitions(dialog.fragment, objects, links, actions, policies)),
@@ -316,7 +356,9 @@ export function ModelDialogs({
       onChange(next);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '操作失败');
+      setError(
+        cause instanceof Error ? cause : new OntologyUiError('modelDialogs.submit.operationFailed'),
+      );
     } finally {
       if (mounted.current) setSubmitting(false);
     }
@@ -331,53 +373,70 @@ export function ModelDialogs({
       onCancel={onClose}
       onOk={() => void submit()}
       confirmLoading={submitting}
-      okText={deleting ? '确认删除' : '确认'}
-      cancelText="取消"
+      okText={
+        deleting
+          ? ontologyText('modelDialogs.ModelDialogs.okText.confirmDeletion')
+          : ontologyText('confirm')
+      }
+      cancelText={ontologyText('cancel')}
       keyboard
       maskClosable={false}
       focusTriggerAfterClose
       destroyOnHidden
-      cancelButtonProps={{ 'aria-label': '取消' }}
+      cancelButtonProps={{
+        get 'aria-label'() {
+          return ontologyText('cancel');
+        },
+      }}
       okButtonProps={{
-        'aria-label': deleting ? '确认删除' : '确认',
+        'aria-label': deleting
+          ? ontologyText('modelDialogs.ModelDialogs.okButtonProps.aria-label.confirmDeletion')
+          : ontologyText('confirm'),
         disabled: readOnly || sourceLoading || Boolean(sourceError) || hits.some(blocks),
         danger: deleting,
       }}
-      {...(graphOnly ? { footer: <Button onClick={onClose}>关闭</Button> } : {})}
+      {...(graphOnly ? { footer: <Button onClick={onClose}>{ontologyText('close')}</Button> } : {})}
     >
-      {sourceLoading && <p role="status">正在核对模块文件及引用…</p>}
+      {sourceLoading && (
+        <p role="status">
+          {ontologyText('modelDialogs.ModelDialogs.checkingModuleFilesAndReferences')}
+        </p>
+      )}
       {sourceError && (
         <Alert
           type="error"
-          title={sourceError}
+          title={ontologyErrorText(sourceError)}
           action={
             <Button size="small" onClick={() => setSourceRetry((n) => n + 1)}>
-              重试引用核对
+              {ontologyText('modelDialogs.ModelDialogs.action.retryReferenceCheck')}
             </Button>
           }
         />
       )}
       {dialog.kind === 'rename' && (
         <>
-          {input('新 ID', 'id')}
-          <p>明确的当前文件引用随 ID 一起更新；跨文件引用和文本命中须先处理。</p>
+          {input(ontologyText('modelDialogs.ModelDialogs.newId'), 'id')}
+          <p>
+            {ontologyText('modelDialogs.ModelDialogs.explicitReferencesInThisFileAreUpdatedWith')}
+          </p>
         </>
       )}
-      {error && <Alert type="error" showIcon title={error} />}
+      {error && <Alert type="error" showIcon title={ontologyErrorText(error)} />}
       {'object' in dialog && (
         <p className="ontology-muted">
-          所属对象：{label(rows(model.objects)[dialog.object]?.displayName)}（
+          {ontologyText('modelDialogs.ModelDialogs.ownerObject')}
+          {label(rows(model.objects)[dialog.object]?.displayName)}（
           {label(rows(model.objects)[dialog.object]?.id)}）
         </p>
       )}
       {['object', 'property', 'relation', 'property-config'].includes(dialog.kind) && (
         <>
           {input('ID', 'id', dialog.kind === 'property-config')}
-          {input('名称', 'displayName')}
+          {input(ontologyText('modelDialogs.ModelDialogs.name'), 'displayName')}
           <label className="ontology-control">
-            <span>说明</span>
+            <span>{ontologyText('modelDialogs.ModelDialogs.description')}</span>
             <Input.TextArea
-              aria-label="说明"
+              aria-label={ontologyText('modelDialogs.ModelDialogs.aria-label.description')}
               disabled={readOnly}
               value={label(draft.description)}
               onChange={(event) => patch('description', event.target.value)}
@@ -388,12 +447,24 @@ export function ModelDialogs({
       )}
       {dialog.kind === 'relation' && (
         <>
-          <div className="ontology-muted">方向：起点 → 终点；确认后才创建关系。</div>
+          <div className="ontology-muted">
+            {ontologyText(
+              'modelDialogs.ModelDialogs.directionSourceTargetTheRelationIsCreatedOnly',
+            )}
+          </div>
           {['from', 'to'].map((key, index) => (
             <label className="ontology-control" key={key}>
-              <span>{index === 0 ? '起点对象' : '终点对象'}</span>
+              <span>
+                {index === 0
+                  ? ontologyText('modelDialogs.ModelDialogs.sourceObject')
+                  : ontologyText('modelDialogs.ModelDialogs.targetObject')}
+              </span>
               <Select
-                aria-label={index === 0 ? '起点对象' : '终点对象'}
+                aria-label={
+                  index === 0
+                    ? ontologyText('modelDialogs.ModelDialogs.aria-label.sourceObject')
+                    : ontologyText('modelDialogs.ModelDialogs.aria-label.targetObject')
+                }
                 value={label(draft[key])}
                 options={endpointOptions}
                 onChange={(value) => patch(key, value)}
@@ -401,9 +472,9 @@ export function ModelDialogs({
             </label>
           ))}
           <label className="ontology-control">
-            <span>关系基数</span>
+            <span>{ontologyText('modelDialogs.ModelDialogs.relationCardinality')}</span>
             <Select
-              aria-label="关系基数"
+              aria-label={ontologyText('modelDialogs.ModelDialogs.aria-label.relationCardinality')}
               value={label(draft.cardinality)}
               options={cardinalities.map((value) => ({ value, label: cardinalityNames[value] }))}
               onChange={(value) => patch('cardinality', value)}
@@ -414,9 +485,9 @@ export function ModelDialogs({
       {(dialog.kind === 'property' || dialog.kind === 'property-config') && (
         <>
           <label className="ontology-control">
-            <span>类型</span>
+            <span>{ontologyText('modelDialogs.ModelDialogs.type')}</span>
             <Select
-              aria-label="类型"
+              aria-label={ontologyText('modelDialogs.ModelDialogs.aria-label.type')}
               disabled={readOnly}
               value={label(draft.type)}
               options={[...new Set([...propertyTypes, label(draft.type)])].map((value) => ({
@@ -431,13 +502,13 @@ export function ModelDialogs({
             checked={draft.required === true}
             onChange={(event) => patch('required', event.target.checked)}
           >
-            必填
+            {ontologyText('modelDialogs.ModelDialogs.required')}
           </Checkbox>
-          {input('单位', 'unit')}
+          {input(ontologyText('modelDialogs.ModelDialogs.unit'), 'unit')}
           <label className="ontology-control">
-            <span>小数精度</span>
+            <span>{ontologyText('modelDialogs.ModelDialogs.decimalPrecision')}</span>
             <InputNumber
-              aria-label="小数精度"
+              aria-label={ontologyText('modelDialogs.ModelDialogs.aria-label.decimalPrecision')}
               disabled={readOnly}
               min={0}
               max={draft.type === 'integer' ? 0 : 18}
@@ -452,16 +523,21 @@ export function ModelDialogs({
               }
             />
           </label>
-          {input('枚举引用', 'enumRef')}
+          {input(ontologyText('modelDialogs.ModelDialogs.enumReference'), 'enumRef')}
           <label className="ontology-control">
-            <span>敏感信息</span>
+            <span>{ontologyText('modelDialogs.ModelDialogs.sensitiveInformation')}</span>
             <Select
-              aria-label="敏感信息"
+              aria-label={ontologyText('modelDialogs.ModelDialogs.aria-label.sensitiveInformation')}
               disabled={readOnly}
               value={label(draft.sensitive) || 'none'}
               options={['none', 'mask', 'hide'].map((value) => ({
                 value,
-                label: value === 'none' ? '普通' : value === 'mask' ? '脱敏' : '隐藏',
+                label:
+                  value === 'none'
+                    ? ontologyText('modelDialogs.ModelDialogs.options.label.normal')
+                    : value === 'mask'
+                      ? ontologyText('modelDialogs.ModelDialogs.options.label.masked')
+                      : ontologyText('modelDialogs.ModelDialogs.options.label.hidden'),
               }))}
               onChange={(value) => patch('sensitive', value)}
             />
@@ -471,7 +547,11 @@ export function ModelDialogs({
             items={[
               {
                 key: 'raw',
-                label: '查看字段原文（其他配置保留）',
+                get label() {
+                  return ontologyText(
+                    'modelDialogs.ModelDialogs.items.label.viewFieldSourceOtherSettingsAreRetained',
+                  );
+                },
                 children: (
                   <pre>
                     {JSON.stringify(
@@ -491,14 +571,19 @@ export function ModelDialogs({
           <Alert
             type="info"
             showIcon
-            title="核对新 ID 与关系映射"
-            description="复制对象、关系及显式选中的动作和权限。对象复制不隐式附带动作或权限；已知引用按映射更新，未知扩展保持原文。"
+            title={ontologyText('modelDialogs.ModelDialogs.title.reviewNewIdsAndRelationMapping')}
+            description={ontologyText(
+              'modelDialogs.ModelDialogs.description.copyObjectsRelationsAndExplicitlySelectedActionsAnd',
+            )}
           />
           {objects.map((entry, index) => (
             <div className="ontology-paste-row" key={index}>
-              <span>对象 {label(rows(dialog.fragment.objects)[index]?.id)}</span>
+              <span>
+                {ontologyText('modelDialogs.ModelDialogs.object')}
+                {label(rows(dialog.fragment.objects)[index]?.id)}
+              </span>
               <Input
-                aria-label={`对象 ${index + 1} 新 ID`}
+                aria-label={ontologyText('dialogs.objectNewId', { number: index + 1 })}
                 value={label(entry.id)}
                 onChange={(event) =>
                   setObjects((previous) =>
@@ -509,7 +594,7 @@ export function ModelDialogs({
                 }
               />
               <Input
-                aria-label={`对象 ${index + 1} 名称`}
+                aria-label={ontologyText('dialogs.objectName', { number: index + 1 })}
                 value={label(entry.displayName)}
                 onChange={(event) =>
                   setObjects((previous) =>
@@ -523,10 +608,13 @@ export function ModelDialogs({
           ))}
           {links.map((entry, index) => (
             <div className="ontology-paste-link" key={index}>
-              <strong>关系 {label(rows(dialog.fragment.links)[index]?.id)}</strong>
+              <strong>
+                {ontologyText('modelDialogs.ModelDialogs.relation')}
+                {label(rows(dialog.fragment.links)[index]?.id)}
+              </strong>
               <div className="ontology-paste-row">
                 <Input
-                  aria-label={`关系 ${index + 1} 新 ID`}
+                  aria-label={ontologyText('dialogs.relationNewId', { number: index + 1 })}
                   value={label(entry.id)}
                   onChange={(event) =>
                     setLinks((previous) =>
@@ -537,7 +625,7 @@ export function ModelDialogs({
                   }
                 />
                 <Input
-                  aria-label={`关系 ${index + 1} 名称`}
+                  aria-label={ontologyText('dialogs.relationName', { number: index + 1 })}
                   value={label(entry.displayName)}
                   onChange={(event) =>
                     setLinks((previous) =>
@@ -550,9 +638,16 @@ export function ModelDialogs({
               </div>
               {['from', 'to'].map((endpoint) => (
                 <label className="ontology-control" key={endpoint}>
-                  <span>{endpoint === 'from' ? '起点 →' : '→ 终点'}</span>
+                  <span>
+                    {endpoint === 'from'
+                      ? ontologyText('modelDialogs.ModelDialogs.source')
+                      : ontologyText('modelDialogs.ModelDialogs.target')}
+                  </span>
                   <Select
-                    aria-label={`关系 ${index + 1} ${endpoint}`}
+                    aria-label={ontologyText('dialogs.relationEndpoint', {
+                      number: index + 1,
+                      endpoint: endpoint,
+                    })}
                     value={label(entry[endpoint])}
                     options={[
                       ...rows(dialog.fragment.objects).map((original, i) => ({
@@ -580,8 +675,22 @@ export function ModelDialogs({
           ))}
           {(
             [
-              { key: 'actions', name: '动作', entries: actions, set: setActions },
-              { key: 'policies', name: '权限', entries: policies, set: setPolicies },
+              {
+                key: 'actions',
+                get name() {
+                  return ontologyText('modelDialogs.ModelDialogs.name.action');
+                },
+                entries: actions,
+                set: setActions,
+              },
+              {
+                key: 'policies',
+                get name() {
+                  return ontologyText('modelDialogs.ModelDialogs.name.permission');
+                },
+                entries: policies,
+                set: setPolicies,
+              },
             ] as const
           ).map((group) =>
             group.entries.map((entry, index) => (
@@ -590,9 +699,12 @@ export function ModelDialogs({
                   {group.name} {label(rows(dialog.fragment[group.key])[index]?.id)}
                 </strong>
                 <label className="ontology-control">
-                  <span>新 ID</span>
+                  <span>{ontologyText('modelDialogs.ModelDialogs.newId')}</span>
                   <Input
-                    aria-label={`${group.name} ${index + 1} 新 ID`}
+                    aria-label={ontologyText('dialogs.definitionNewId', {
+                      group: group.name,
+                      number: index + 1,
+                    })}
                     value={label(entry.id)}
                     onChange={(event) =>
                       group.set((old) =>
@@ -605,7 +717,7 @@ export function ModelDialogs({
                 </label>
                 {group.key === 'actions' && (
                   <label className="ontology-control">
-                    <span>名称</span>
+                    <span>{ontologyText('modelDialogs.ModelDialogs.name')}</span>
                     <Input
                       value={label(entry.displayName)}
                       onChange={(event) =>
@@ -619,7 +731,7 @@ export function ModelDialogs({
                   </label>
                 )}
                 <label className="ontology-control">
-                  <span>所属对象</span>
+                  <span>{ontologyText('modelDialogs.ModelDialogs.ownerObject2')}</span>
                   <Select
                     value={label(entry[group.key === 'actions' ? 'target' : 'object'])}
                     options={endpointOptions}
@@ -642,12 +754,20 @@ export function ModelDialogs({
             items={[
               {
                 key: 'source',
-                label: '核对原文及未知扩展',
+                get label() {
+                  return ontologyText(
+                    'modelDialogs.ModelDialogs.items.label.reviewSourceAndUnknownExtensions',
+                  );
+                },
                 children: <pre>{JSON.stringify(dialog.fragment, null, 2)}</pre>,
               },
               {
                 key: 'result',
-                label: '查看映射后的定义',
+                get label() {
+                  return ontologyText(
+                    'modelDialogs.ModelDialogs.items.label.viewMappedDefinitions',
+                  );
+                },
                 children: (
                   <pre>
                     {JSON.stringify(
@@ -664,7 +784,7 @@ export function ModelDialogs({
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
           >
-            已核对新 ID、关系端点和扩展原文
+            {ontologyText('modelDialogs.ModelDialogs.iHaveReviewedNewIdsRelationEndpointsAnd')}
           </Checkbox>
         </>
       )}
@@ -694,28 +814,40 @@ export function ModelDialogs({
           </ul>
           {deleting && (
             <p>
-              将删除 {dialog.kind === 'delete' ? dialog.targets.length : 1}{' '}
-              个选中定义。不会自动级联删除其他关系或规则。
+              {ontologyText('modelDialogs.ModelDialogs.delete')}
+              {dialog.kind === 'delete' ? dialog.targets.length : 1}{' '}
+              {ontologyText(
+                'modelDialogs.ModelDialogs.selectedDefinitionsOtherRelationsAndRulesAreNot',
+              )}
             </p>
           )}
           {hits.length > 0 && (
             <Alert
               type="warning"
               showIcon
-              title={`存在 ${hits.length} 处引用或文本命中${dialog.kind === 'rename' ? '；明确的当前文件引用将一起更新' : '，请先处理'}`}
+              title={ontologyText(
+                dialog.kind === 'rename'
+                  ? 'dialogs.renameReferences'
+                  : 'dialogs.blockingReferences',
+                { count: hits.length },
+              )}
             />
           )}
           <ul className="ontology-reference-list">
             {hits.map((hit, i) => (
               <li key={i}>
-                <strong>{hit.kind === 'reference' ? '明确引用' : '文本命中 · 需人工核对'}</strong>
+                <strong>
+                  {hit.kind === 'reference'
+                    ? ontologyText('modelDialogs.ModelDialogs.explicitReference')
+                    : ontologyText('modelDialogs.ModelDialogs.textMatchManualReviewRequired')}
+                </strong>
                 <code>
                   {hit.fileName ? `${hit.fileName} · ` : ''}
                   {hit.path}
                 </code>
                 <pre>{hit.value}</pre>
                 <Button
-                  aria-label="定位"
+                  aria-label={ontologyText('modelDialogs.ModelDialogs.aria-label.locate')}
                   size="small"
                   onClick={() => {
                     onClose();
@@ -723,7 +855,7 @@ export function ModelDialogs({
                     else onReveal(hit.target ?? 'json');
                   }}
                 >
-                  定位
+                  {ontologyText('modelDialogs.ModelDialogs.locate')}
                 </Button>
               </li>
             ))}

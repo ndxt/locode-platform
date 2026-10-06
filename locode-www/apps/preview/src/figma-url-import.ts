@@ -1,3 +1,4 @@
+import { previewText } from './frontend-i18n';
 import {
   collectFigmaAssetTargets,
   parseFigmaUrl,
@@ -25,8 +26,9 @@ interface FigmaApiRequestOptions {
 }
 
 export class FigmaUrlImportError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string | (() => string)) {
+    super(typeof message === 'function' ? message() : message);
+    if (typeof message === 'function') Object.defineProperty(this, 'message', { get: message });
     this.name = 'FigmaUrlImportError';
   }
 }
@@ -38,11 +40,13 @@ export async function fetchFigmaUrlImportSource({
   fetchImpl = globalThis.fetch,
 }: FigmaUrlImportOptions): Promise<FigmaUrlImportSource> {
   if (typeof fetchImpl !== 'function') {
-    throw new FigmaUrlImportError('当前浏览器不支持直接请求 Figma API。');
+    throw new FigmaUrlImportError(() =>
+      previewText('thisBrowserDoesNotSupportDirectRequestsToTheFigmaAPI'),
+    );
   }
   const normalizedToken = token.trim();
   if (!normalizedToken) {
-    throw new FigmaUrlImportError('请输入具备 file_content:read 权限的 Figma PAT。');
+    throw new FigmaUrlImportError(() => previewText('enterAFigmaPATWithFileContentReadPermission'));
   }
 
   const reference = parseFigmaUrl(url);
@@ -81,7 +85,7 @@ async function discoverDefaultNodeId(
   });
   const nodeId = findFirstImportableNodeId(file);
   if (!nodeId) {
-    throw new FigmaUrlImportError('没有找到可导入的 Figma Frame 或节点。');
+    throw new FigmaUrlImportError(() => previewText('noImportableFigmaFrameOrNodeWasFound'));
   }
   return nodeId;
 }
@@ -199,18 +203,18 @@ async function fetchFigmaJson(path: string, options: FigmaApiRequestOptions): Pr
 
 function buildFigmaApiErrorMessage(response: Response): string {
   if (response.status === 401 || response.status === 403) {
-    return 'Figma token 无效、已过期，或没有目标文件权限。';
+    return previewText('theFigmaTokenIsInvalidExpiredOrLacksPermissionToAccessTheTargetFile');
   }
   if (response.status === 404) {
-    return 'Figma 文件或节点不存在。';
+    return previewText('theFigmaFileOrNodeDoesNotExist');
   }
   if (response.status === 429) {
     const retryAfter = response.headers.get('Retry-After');
     return retryAfter
-      ? `Figma API 请求过于频繁，请在 ${retryAfter} 秒后重试。`
-      : 'Figma API 请求过于频繁，请稍后重试。';
+      ? previewText('figmaRateLimitDelay', { seconds: retryAfter })
+      : previewText('figmaAPIRequestsAreTooFrequentRetryLater');
   }
-  return `Figma API 请求失败，HTTP ${response.status}。`;
+  return previewText('figmaApiHttpFailure', { status: response.status });
 }
 
 async function downloadFigmaAsset(
@@ -219,7 +223,9 @@ async function downloadFigmaAsset(
 ): Promise<{ bytes: Uint8Array; mimeType?: string | undefined }> {
   const response = await fetchImpl(url);
   if (!response.ok) {
-    throw new FigmaUrlImportError(`Figma 资源下载失败，HTTP ${response.status}。`);
+    throw new FigmaUrlImportError(() =>
+      previewText('figmaDownloadHttpFailure', { status: response.status }),
+    );
   }
   const mimeType = response.headers.get('Content-Type')?.split(';')[0]?.trim() || undefined;
   return {

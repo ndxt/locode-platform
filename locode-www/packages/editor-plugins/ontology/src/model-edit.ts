@@ -1,3 +1,4 @@
+import { ontologyText, OntologyUiError } from './i18n';
 import { isSemanticId, label, record, rows, type ModelEntry } from './model-graph';
 
 export const propertyTypes = [
@@ -15,17 +16,17 @@ export const propertyTypes = [
 ];
 export function patchEntry(model: ModelEntry, target: string, patch: ModelEntry): ModelEntry {
   const [collection, rawIndex, child, rawChildIndex] = target.split(':');
-  if (!collection) throw new Error('请选择模型元素');
+  if (!collection) throw new OntologyUiError('modeledit.patchEntry.selectAModelElement');
   const entries = model[collection];
   const index = Number(rawIndex);
   if (!Array.isArray(entries) || !entries.every(record) || !record(entries[index]))
-    throw new Error('集合格式不正确，请通过 JSON 修正');
+    throw new OntologyUiError('modeledit.patchEntry.invalidCollectionFormatCorrectItInJson');
   let next = { ...entries[index], ...patch };
   if (child === 'properties') {
     const properties = entries[index].properties;
     const childIndex = Number(rawChildIndex);
     if (!Array.isArray(properties) || !properties.every(record) || !record(properties[childIndex]))
-      throw new Error('属性集合格式不正确');
+      throw new OntologyUiError('modeledit.patchEntry.invalidPropertyCollectionFormat');
     next = {
       ...entries[index],
       properties: properties.map((entry, i) => (i === childIndex ? { ...entry, ...patch } : entry)),
@@ -40,13 +41,14 @@ export function addDefinition(
   objectIndex?: number,
 ) {
   const owner = collection === 'objects' ? model : rows(model.objects)[objectIndex ?? -1];
-  if (!owner) throw new Error('请选择对象');
+  if (!owner) throw new OntologyUiError('modeledit.addDefinition.selectAnObject');
   const entries = owner[collection] ?? [];
   if (!Array.isArray(entries) || !entries.every(record))
-    throw new Error('集合格式不正确，请通过 JSON 修正');
+    throw new OntologyUiError('modeledit.addDefinition.invalidCollectionFormatCorrectItInJson');
   if (!isSemanticId(entry.id) || !label(entry.displayName).trim())
-    throw new Error('请填写有效 ID 和名称（ID 以小写字母开头）');
-  if (entries.some((item) => item.id === entry.id)) throw new Error('ID 已存在');
+    throw new OntologyUiError('modeledit.addDefinition.enterAValidIdAndNameTheId');
+  if (entries.some((item) => item.id === entry.id))
+    throw new OntologyUiError('modeledit.addDefinition.theIdAlreadyExists');
   const next = [
     ...entries,
     collection === 'objects'
@@ -65,14 +67,26 @@ export function searchModel(model: ModelEntry, query: string) {
     const matches = (entry: ModelEntry) =>
       `${label(entry.id)} ${label(entry.displayName)}`.toLocaleLowerCase().includes(needle);
     return [
-      ...(matches(object) ? [{ target: `objects:${index}`, label: name, kind: '对象' }] : []),
+      ...(matches(object)
+        ? [
+            {
+              target: `objects:${index}`,
+              label: name,
+              get kind() {
+                return ontologyText('modeledit.objects.kind.object');
+              },
+            },
+          ]
+        : []),
       ...rows(object.properties).flatMap((property, pi) =>
         matches(property)
           ? [
               {
                 target: `objects:${index}:properties:${pi}`,
                 label: `${name} / ${label(property.displayName) || label(property.id)}`,
-                kind: '字段',
+                get kind() {
+                  return ontologyText('modeledit.objects.kind.field');
+                },
               },
             ]
           : [],
@@ -89,7 +103,11 @@ export function searchModel(model: ModelEntry, query: string) {
                 target: `${collection}:${index}`,
                 label: label(entry.displayName) || label(entry.id),
                 kind:
-                  collection === 'actions' ? '动作' : collection === 'policies' ? '权限' : '关系',
+                  collection === 'actions'
+                    ? ontologyText('modeledit.searchModel.kind.action')
+                    : collection === 'policies'
+                      ? ontologyText('modeledit.searchModel.kind.permission')
+                      : ontologyText('modeledit.searchModel.kind.relation'),
               },
             ]
           : [],
@@ -107,7 +125,9 @@ export function propertyPrecisionError(property: ModelEntry) {
     Number(property.scale) > 18 ||
     (property.type === 'integer' && property.scale !== 0)
   )
-    return '小数位数与当前类型不一致，请在字段配置中修正；原规则未自动删除。';
+    return ontologyText(
+      'modeledit.propertyPrecisionError.theDecimalPrecisionDoesNotMatchTheCurrent',
+    );
   return '';
 }
 

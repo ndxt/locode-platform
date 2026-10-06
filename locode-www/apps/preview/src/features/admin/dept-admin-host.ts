@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.dept.unit` and `admin.dept.user`.
  *
@@ -221,7 +222,13 @@ export function createLocodeDeptUnitAdminHostAdapter({
             if (!params)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const unitCode = resolveUnitCode(record);
-            if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
+            if (!unitCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('unitCodeMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.listUnitUsers,
               buildDeptUnitUsersQuery(params, record),
@@ -251,12 +258,24 @@ export function createLocodeDeptUnitAdminHostAdapter({
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const unitCode = resolveUnitCode(record);
-          if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
+          if (!unitCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('unitCodeMissing');
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.detail, {
             topUnit,
             unitCode,
           });
-          return { ok: true, reason: '机构详情已读取', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('unitDetailsLoaded');
+            },
+            data: payload,
+          };
         }
 
         case 'listUserOptions': {
@@ -295,7 +314,8 @@ export function createLocodeDeptUnitAdminHostAdapter({
             );
             return {
               ok: true,
-              reason: request.action === 'create' ? '创建成功' : '更新成功',
+              reason:
+                request.action === 'create' ? adminHostText('created') : adminHostText('updated'),
               data: payload,
             };
           }
@@ -313,7 +333,8 @@ export function createLocodeDeptUnitAdminHostAdapter({
           );
           return {
             ok: true,
-            reason: request.action === 'create' ? '创建成功' : '更新成功',
+            reason:
+              request.action === 'create' ? adminHostText('created') : adminHostText('updated'),
             data: payload,
           };
         }
@@ -321,26 +342,55 @@ export function createLocodeDeptUnitAdminHostAdapter({
         case 'delete': {
           if (scope === 'unitUsers') {
             const userUnitId = pickString(record, 'userUnitId');
-            if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
+            if (!userUnitId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userUnitId' });
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.deleteUnitUser,
               {
                 userUnitId,
               },
             );
-            return { ok: true, reason: '删除成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+              data: payload,
+            };
           }
 
           const unitCode = pickString(record, 'unitCode');
-          if (!unitCode) return { ok: false, reason: '缺少主键 unitCode' };
+          if (!unitCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'unitCode' });
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_DEPT_UNIT_COMMAND_IDS.delete, {
             unitCode,
           });
-          return { ok: true, reason: '删除成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+            data: payload,
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });
@@ -367,7 +417,13 @@ export function createLocodeDeptUserAdminHostAdapter({
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const userCode = resolveUserCode(record);
-            if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+            if (!userCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('userCodeMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.listUserUnits,
               buildDeptUserUnitsQuery({ topUnit, userCode }),
@@ -383,7 +439,13 @@ export function createLocodeDeptUserAdminHostAdapter({
             if (!topUnit)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const userCode = resolveUserCode(record);
-            if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+            if (!userCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('userCodeMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.listUserRoles,
               buildDeptUserRolesQuery({ topUnit, userCode }),
@@ -413,12 +475,24 @@ export function createLocodeDeptUserAdminHostAdapter({
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const userCode = resolveUserCode(record);
-          if (!userCode) return { ok: false, reason: '缺少用户编码 userCode' };
+          if (!userCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('userCodeMissing');
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_USER_COMMAND_IDS.detail, {
             topUnit,
             userCode,
           });
-          return { ok: true, reason: '用户详情已读取', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('userDetailsLoaded');
+            },
+            data: payload,
+          };
         }
 
         case 'listUnitOptions': {
@@ -457,7 +531,8 @@ export function createLocodeDeptUserAdminHostAdapter({
             );
             return {
               ok: true,
-              reason: request.action === 'create' ? '创建成功' : '更新成功',
+              reason:
+                request.action === 'create' ? adminHostText('created') : adminHostText('updated'),
               data: payload,
             };
           }
@@ -476,7 +551,8 @@ export function createLocodeDeptUserAdminHostAdapter({
             );
             return {
               ok: true,
-              reason: request.action === 'create' ? '创建成功' : '更新成功',
+              reason:
+                request.action === 'create' ? adminHostText('created') : adminHostText('updated'),
               data: payload,
             };
           }
@@ -494,7 +570,8 @@ export function createLocodeDeptUserAdminHostAdapter({
           );
           return {
             ok: true,
-            reason: request.action === 'create' ? '创建成功' : '更新成功',
+            reason:
+              request.action === 'create' ? adminHostText('created') : adminHostText('updated'),
             data: payload,
           };
         }
@@ -502,21 +579,38 @@ export function createLocodeDeptUserAdminHostAdapter({
         case 'delete': {
           if (scope === 'userUnits') {
             const userUnitId = pickString(record, 'userUnitId');
-            if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
+            if (!userUnitId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userUnitId' });
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserUnit,
               {
                 userUnitId,
               },
             );
-            return { ok: true, reason: '删除成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+              data: payload,
+            };
           }
 
           if (scope === 'userRoles') {
             const userCode = resolveUserCode(record);
             const roleCode = pickString(record, 'roleCode');
             if (!userCode || !roleCode) {
-              return { ok: false, reason: '缺少主键 userCode / roleCode' };
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userCode / roleCode' });
+                },
+              };
             }
             const payload = await executeCommand(
               LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.deleteUserRole,
@@ -525,20 +619,43 @@ export function createLocodeDeptUserAdminHostAdapter({
                 roleCode,
               },
             );
-            return { ok: true, reason: '删除成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+              data: payload,
+            };
           }
 
           const userCode = resolveUserCode(record);
-          if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+          if (!userCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'userCode' });
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_DEPT_USER_COMMAND_IDS.delete, {
             topUnit,
             userCode,
           });
-          return { ok: true, reason: '删除成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+            data: payload,
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

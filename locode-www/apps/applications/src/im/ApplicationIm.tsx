@@ -1,3 +1,5 @@
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import {
   lazy,
   Suspense,
@@ -51,9 +53,9 @@ export interface ApplicationImProps {
 }
 
 export function messageSummary(message: Pick<Message, 'contentType' | 'content'>): string {
-  if (message.contentType === 'image') return '[图片]';
-  if (message.contentType === 'file') return '[文件]';
-  return message.content?.trim().slice(0, 120) || '收到一条新消息';
+  if (message.contentType === 'image') return applicationsText('image');
+  if (message.contentType === 'file') return applicationsText('file');
+  return message.content?.trim().slice(0, 120) || applicationsText('newMessageReceived');
 }
 
 function contactRows(payload: unknown): Member[] {
@@ -78,6 +80,7 @@ const fileUrlResolver = (fileId: string) =>
   `${resolveLocodeApiPrefix()}/file/download/file/${encodeURIComponent(fileId)}`;
 
 export default function ApplicationIm(props: ApplicationImProps) {
+  useCurrentLocale();
   const client = useMemo(() => new LocodeApiClient(), []);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const [notifications, notificationHolder] = notification.useNotification();
@@ -112,13 +115,15 @@ export default function ApplicationIm(props: ApplicationImProps) {
       const nextTarget: ChatTarget = {
         type: message.msgType === 'G' ? 'group' : 'private',
         id,
-        title: message.msgType === 'G' ? '群聊' : message.senderName || id,
+        title: message.msgType === 'G' ? applicationsText('groupChat') : message.senderName || id,
       };
       notifications.open({
         key: getMessageKey(message),
         title:
           message.msgType === 'G'
-            ? `${message.senderName || '群成员'} · 群聊新消息`
+            ? applicationsText('newGroupMessage', {
+                value0: message.senderName || applicationsText('groupMember'),
+              })
             : nextTarget.title,
         description: <span>{messageSummary(message)}</span>,
         icon: <MessageOutlined />,
@@ -177,10 +182,11 @@ function ApplicationImSurface({
   target: ChatTarget | undefined;
   setTarget: React.Dispatch<React.SetStateAction<ChatTarget | undefined>>;
 }) {
+  const locale = useCurrentLocale();
   const { api, connected, totalUnread, conversations, error, refreshConversations } =
     useConnection();
   const { token } = theme.useToken();
-  const [directory, setDirectory] = useState('最近会话');
+  const [directory, setDirectory] = useState('recent');
   const [search, setSearch] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -257,7 +263,7 @@ function ApplicationImSurface({
         setMembers(contacts.value.filter((member) => member.userCode !== currentUserCode));
       if (joinedGroups.status === 'fulfilled') setGroups(joinedGroups.value);
       if (contacts.status === 'rejected' || joinedGroups.status === 'rejected')
-        setDirectoryError('通讯录或群列表加载失败，请重试');
+        setDirectoryError(applicationsText('contactsOrGroupsFailedToLoadPlease'));
       setLoading(false);
     });
     return () => {
@@ -284,7 +290,7 @@ function ApplicationImSurface({
   }, [open]);
 
   const rows = useMemo(() => {
-    if (directory === '通讯录')
+    if (directory === 'contacts')
       return members.map((member) => ({
         key: `C:${member.userCode}`,
         target: {
@@ -295,7 +301,7 @@ function ApplicationImSurface({
         summary: member.userCode,
         unread: 0,
       }));
-    if (directory === '我的群聊')
+    if (directory === 'groups')
       return groups.map((group) => ({
         key: `G:${group.groupId}`,
         target: {
@@ -303,7 +309,7 @@ function ApplicationImSurface({
           id: group.groupId!,
           title: group.groupName || group.groupId!,
         },
-        summary: group.groupNotice || '群聊',
+        summary: group.groupNotice || applicationsText('groupChat'),
         unread: 0,
       }));
     return conversations
@@ -331,7 +337,7 @@ function ApplicationImSurface({
           unread: conversation.unreadCount ?? 0,
         };
       });
-  }, [conversations, directory, groups, members]);
+  }, [conversations, directory, groups, members, locale]);
   const filtered = rows.filter((row) =>
     `${row.target.title} ${row.target.id}`
       .toLocaleLowerCase()
@@ -370,14 +376,24 @@ function ApplicationImSurface({
       style={inHeader ? undefined : { transform: launcherDrag.transform }}
     >
       <Badge count={totalUnread} overflowCount={99} offset={inHeader ? [-2, 12] : [-4, 0]}>
-        <Tooltip title={!inHeader && totalUnread ? `聊天 · ${totalUnread} 条未读` : '聊天'}>
+        <Tooltip
+          title={
+            !inHeader && totalUnread
+              ? applicationsText('unreadChat', { value0: totalUnread })
+              : applicationsText('chat')
+          }
+        >
           <Button
             ref={launcherRef}
             type={inHeader ? 'text' : 'primary'}
             shape={inHeader ? 'default' : 'circle'}
             size={inHeader ? 'middle' : 'large'}
             icon={<MessageOutlined />}
-            aria-label={totalUnread ? `打开聊天，${totalUnread} 条未读` : '打开聊天'}
+            aria-label={
+              totalUnread
+                ? applicationsText('openUnreadChat', { value0: totalUnread })
+                : applicationsText('openChat')
+            }
             aria-expanded={open}
             onPointerDown={launcherDrag.onPointerDown}
             onClickCapture={launcherDrag.onClickCapture}
@@ -431,30 +447,37 @@ function ApplicationImSurface({
                 className="application-im-back"
                 type="text"
                 icon={<ArrowLeftOutlined />}
-                aria-label="返回会话列表"
+                aria-label={applicationsText('backToConversations')}
                 onClick={() => setTarget(undefined)}
               />
             ) : null}
-            <span>聊天</span>
+            <span>{applicationsText('chat')}</span>
             <span className="application-im-connection" role="status">
-              {connected ? '已连接' : '正在重连…'}
+              {connected ? applicationsText('connected') : applicationsText('reconnecting')}
             </span>
           </div>
         }
       >
         <div className="application-im-body">
-          <aside className="application-im-directory" aria-label="聊天目录">
+          <aside
+            className="application-im-directory"
+            aria-label={applicationsText('chatDirectory')}
+          >
             <Segmented
               block
               size="small"
               value={directory}
               onChange={(value) => setDirectory(String(value))}
-              options={['最近会话', '通讯录', '我的群聊']}
+              options={[
+                { value: 'recent', label: applicationsText('recentConversations') },
+                { value: 'contacts', label: applicationsText('contacts') },
+                { value: 'groups', label: applicationsText('myGroups') },
+              ]}
             />
             <div className="application-im-search">
               <Input
-                aria-label="搜索聊天联系人或群聊"
-                placeholder="搜索联系人或群聊"
+                aria-label={applicationsText('searchChatContactsOrGroups')}
+                placeholder={applicationsText('searchContactsOrGroups')}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 allowClear
@@ -462,7 +485,7 @@ function ApplicationImSurface({
               <Button
                 type="text"
                 icon={<ReloadOutlined />}
-                aria-label="刷新聊天列表"
+                aria-label={applicationsText('refreshConversations')}
                 loading={loading}
                 onClick={() => {
                   setReload((value) => value + 1);
@@ -481,10 +504,10 @@ function ApplicationImSurface({
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
                     search
-                      ? '没有匹配的联系人或群聊'
-                      : directory === '最近会话'
-                        ? '暂无会话，从通讯录开始聊天'
-                        : '暂无记录'
+                      ? applicationsText('noMatchingContactsOrGroups')
+                      : directory === 'recent'
+                        ? applicationsText('noConversationsStartAChatFromContacts')
+                        : applicationsText('noRecords')
                   }
                 />
               ) : (
@@ -494,7 +517,9 @@ function ApplicationImSurface({
                     key={row.key}
                     className={`application-im-row${target?.id === row.target.id && target.type === row.target.type ? ' application-im-row--selected' : ''}`}
                     onClick={() => setTarget(row.target)}
-                    aria-label={`打开${row.target.title}的会话`}
+                    aria-label={applicationsText('openConversationWith', {
+                      value0: row.target.title,
+                    })}
                   >
                     <Badge count={row.unread} overflowCount={99}>
                       <Avatar
@@ -515,7 +540,10 @@ function ApplicationImSurface({
               )}
             </div>
           </aside>
-          <section className="application-im-conversation" aria-label="聊天内容">
+          <section
+            className="application-im-conversation"
+            aria-label={applicationsText('chatContent')}
+          >
             {target ? (
               <Suspense fallback={<Spin />}>
                 <ChatPanel
@@ -536,7 +564,7 @@ function ApplicationImSurface({
             ) : (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="选择联系人或群聊，开始会话"
+                description={applicationsText('selectAContactOrGroupToStart')}
               />
             )}
           </section>

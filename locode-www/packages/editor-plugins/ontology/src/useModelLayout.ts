@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { record } from './model-graph';
@@ -45,8 +47,8 @@ export function useModelLayout(
   persistence?: PluginPersistenceService,
   key?: string,
 ) {
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [status, setStatus] = useState<Error | string>('');
+  const [error, setError] = useState<Error | string>('');
   const [loaded, setLoaded] = useState(false);
   const revision = useRef(0);
   const readGesture = useRef(0);
@@ -59,20 +61,25 @@ export function useModelLayout(
     if (!persistence || !key) return;
     const { positions, viewports } = session.get();
     const version = revision.current;
-    if (mounted.current) setStatus('正在保存布局');
+    if (mounted.current) setStatus(new OntologyUiError('useModelLayout.save.savingLayout'));
     queue.current = queue.current
       .catch(() => {})
       .then(() => persistence.setJSON('ontology-layout', key, { version: 2, positions, viewports }))
       .then(() => {
         if (mounted.current && version === revision.current) {
-          setStatus('布局已自动保存');
+          setStatus(new OntologyUiError('useModelLayout.save.layoutSavedAutomatically'));
           setError('');
         }
       })
       .catch((cause) => {
         if (mounted.current) {
           setStatus('');
-          setError(`本机布局保存失败：${cause instanceof Error ? cause.message : '存储不可用'}`);
+          setError(
+            new OntologyUiError('layout.saveFailed', {
+              reason:
+                cause instanceof Error ? cause : new OntologyUiError('layout.storageUnavailable'),
+            }),
+          );
         }
       });
   }, [persistence, key, session]);
@@ -102,7 +109,10 @@ export function useModelLayout(
         if (layout) session.update(layout);
       })
       .catch(() => {
-        if (active) setError('本机布局读取失败；可继续调整并重试保存');
+        if (active)
+          setError(
+            new OntologyUiError('useModelLayout.useModelLayout.failedToLoadTheLocalLayoutAdjustIt'),
+          );
       })
       .finally(() => {
         if (active) setLoaded(true);
@@ -134,5 +144,12 @@ export function useModelLayout(
   const touch = useCallback(() => {
     readGesture.current++;
   }, []);
-  return { changed, touch, save, status, error, loaded };
+  return {
+    changed,
+    touch,
+    save,
+    status: ontologyErrorText(status),
+    error: ontologyErrorText(error),
+    loaded,
+  };
 }

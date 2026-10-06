@@ -47,6 +47,7 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/setter/src/index.ts',
       ),
+      '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/expression-input': path.resolve(
         __dirname,
         '../../packages/expression-input/src/index.ts',
@@ -65,11 +66,16 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',
       ),
+      '@shenbi/editor-plugin-permission/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/i18n.ts',
+      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
       ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      '@shenbi/i18n/core': path.resolve(__dirname, '../../packages/i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
       '@shenbi/editor-ui/context-schema-editor': path.resolve(

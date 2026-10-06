@@ -1,3 +1,4 @@
+import { erText, useErLocale, erMessage, useErMessageState, ErDisplayError } from '../i18n';
 import { normalizeDatabaseIdentifier } from '../table-identity';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, Select } from 'antd';
@@ -29,6 +30,7 @@ export function RelationManager({
   onPublish?: (() => Promise<void>) | undefined;
   publishDisabledReason?: string | undefined;
 }) {
+  useErLocale();
   const [name, setName] = useState(edge.data?.relationName ?? '');
   const [details, setDetails] = useState(() =>
     Object.entries(relationDetails(edge)).map(([parentColumn, childColumn]) => ({
@@ -36,7 +38,7 @@ export function RelationManager({
       childColumn,
     })),
   );
-  const [error, setError] = useState('');
+  const [error, setError] = useErMessageState('');
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -54,11 +56,11 @@ export function RelationManager({
   function save() {
     if (readOnly || locked.current) return;
     if (!name.trim()) {
-      setError('请输入关联名称');
+      setError(erMessage('ui.enterARelationName'));
       return;
     }
     if (!details.length || details.some((detail) => !detail.parentColumn || !detail.childColumn)) {
-      setError('请选择关联两端的字段');
+      setError(erMessage('ui.selectColumnsAtBothEndsOfTheRelation'));
       return;
     }
     if (
@@ -67,7 +69,7 @@ export function RelationManager({
       new Set(details.map((detail) => normalizeDatabaseIdentifier(detail.childColumn))).size !==
         details.length
     ) {
-      setError('同一个字段不能重复映射');
+      setError(erMessage('ui.aColumnCannotBeMappedMoreThanOnce'));
       return;
     }
     try {
@@ -81,7 +83,13 @@ export function RelationManager({
       setPublished(false);
       setError('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(
+        cause instanceof ErDisplayError
+          ? cause.displayMessage
+          : cause instanceof Error
+            ? cause.message
+            : String(cause),
+      );
     }
   }
   const crossDatabase = isCrossDatabaseRelation(edge, [parent, child]);
@@ -106,7 +114,13 @@ export function RelationManager({
     } catch (cause) {
       if (mounted.current) {
         setUncertain((cause as { committed?: boolean })?.committed === true);
-        setError(cause instanceof Error ? cause.message : String(cause));
+        setError(
+          cause instanceof ErDisplayError
+            ? cause.displayMessage
+            : cause instanceof Error
+              ? cause.message
+              : String(cause),
+        );
       }
     } finally {
       locked.current = false;
@@ -116,7 +130,7 @@ export function RelationManager({
   return (
     <EditorDrawer
       className="er-table-drawer"
-      title={`关联：${parent.data.tableName} → ${child.data.tableName}`}
+      title={erText('ui.relation', { value1: parent.data.tableName, value2: child.data.tableName })}
       initialHeight={initialHeight}
       onHeightChange={onHeightChange}
       onClose={() => {
@@ -128,13 +142,13 @@ export function RelationManager({
           label: (
             <>
               <Settings2 size={14} />
-              属性
+              {erText('ui.properties')}
             </>
           ),
         },
       ]}
       activeTab="properties"
-      tabsLabel="关联详情"
+      tabsLabel={erText('ui.relationDetails')}
     >
       <div className="er-properties-panel" style={{ overflow: 'auto', flex: 1 }}>
         <Alert
@@ -142,24 +156,24 @@ export function RelationManager({
           showIcon
           message={
             crossDatabase
-              ? '跨数据库关联以虚线显示，仅保存在设计文档中。'
-              : '同数据库关联以实线显示，属性保存到设计文档，发布时写入关联元数据。'
+              ? erText('ui.crossDatabaseRelationsUseDashedLinesAndAreStoredOnlyInThe')
+              : erText('ui.relationsWithinOneDatabaseUseSolidLinesPropertiesAreSavedInThe')
           }
         />
         <label>
-          关联名称
+          {erText('ui.relationName')}
           <Input
-            aria-label="关联名称"
+            aria-label={erText('ui.relationName')}
             value={name}
             disabled={readOnly || busy}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <div style={{ margin: '12px 0 6px' }}>关联明细列表</div>
+        <div style={{ margin: '12px 0 6px' }}>{erText('ui.relationColumnMappings')}</div>
         {details.map((detail, index) => (
           <div key={index} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
             <Select<string>
-              aria-label={`父表字段 ${index + 1}`}
+              aria-label={erText('ui.parentTableColumn', { value1: index + 1 })}
               style={{ minWidth: 200 }}
               value={detail.parentColumn || ''}
               placeholder={parent.data.tableName}
@@ -176,7 +190,7 @@ export function RelationManager({
             />
             <span>→</span>
             <Select<string>
-              aria-label={`子表字段 ${index + 1}`}
+              aria-label={erText('ui.childTableColumn', { value1: index + 1 })}
               style={{ minWidth: 200 }}
               value={detail.childColumn || ''}
               placeholder={child.data.tableName}
@@ -192,7 +206,7 @@ export function RelationManager({
               }
             />
             <Button
-              aria-label={`删除关联字段 ${index + 1}`}
+              aria-label={erText('ui.deleteRelationColumn', { value1: index + 1 })}
               disabled={readOnly || busy}
               icon={<Trash2 size={14} />}
               onClick={() => setDetails((current) => current.filter((_, row) => row !== index))}
@@ -207,10 +221,10 @@ export function RelationManager({
               setDetails((current) => [...current, { parentColumn: '', childColumn: '' }])
             }
           >
-            添加关联字段
+            {erText('ui.addRelationColumn')}
           </Button>
           <Button type="primary" disabled={readOnly || busy} onClick={save}>
-            保存关联属性
+            {erText('ui.saveRelationProperties')}
           </Button>
           {onPublish && !crossDatabase && (
             <Button
@@ -219,21 +233,25 @@ export function RelationManager({
               icon={<Upload size={14} />}
               onClick={() => void publish()}
             >
-              发布当前关联
+              {erText('ui.publishCurrentRelation')}
             </Button>
           )}
         </div>
         {onPublish && !crossDatabase && (dirty || publishDisabledReason) && (
           <Alert
             type="info"
-            message={dirty ? '关联属性已修改，请先保存后发布。' : publishDisabledReason}
+            message={
+              dirty
+                ? erText('ui.relationPropertiesChangedSaveThemBeforePublishing')
+                : publishDisabledReason
+            }
           />
         )}
-        {published && !dirty && <Alert type="success" message="关联已发布" />}
+        {published && !dirty && <Alert type="success" message={erText('ui.relationPublished')} />}
         {uncertain ? (
           <Alert
             type="warning"
-            message="关联已提交，结果待核对。请关闭面板并刷新状态后再发布。"
+            message={erText('ui.theRelationWasSubmittedButTheResultIsUnconfirmedCloseThePanel')}
             description={error || undefined}
           />
         ) : error ? (

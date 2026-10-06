@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import { useSyncExternalStore } from 'react';
 import {
   applyAiUsagePreset,
@@ -43,6 +44,7 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
     canDeleteLogs: Boolean(dataSource.deleteLogs),
   };
   let pendingLoad: Promise<void> | undefined;
+  let readError: (() => string) | undefined;
   const listeners = new Set<() => void>();
 
   const emit = () => {
@@ -52,6 +54,8 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
   };
 
   const setSnapshot = (next: AiUsageStoreSnapshot) => {
+    const currentError = readError;
+    Object.defineProperty(next, 'error', { enumerable: true, configurable: true, get: () => currentError?.() });
     snapshot = next;
     emit();
   };
@@ -71,6 +75,7 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
       if (pendingLoad) {
         return pendingLoad;
       }
+      readError = undefined;
       setSnapshot({ ...snapshot, loading: true, error: undefined });
       const request = dataSource
         .listLogs()
@@ -85,11 +90,15 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
           });
         })
         .catch((error: unknown) => {
+          readError = () => error instanceof Error ? error.message : i18n.t("errors.load", { ns: "pluginAiUsage" });
           setSnapshot({
             ...snapshot,
             loading: false,
             loaded: true,
-            error: error instanceof Error ? error.message : '读取 AI 使用日志失败',
+            error:
+              error instanceof Error
+                ? error.message
+                : i18n.t('errors.load', { ns: 'pluginAiUsage' }),
           });
         })
         .finally(() => {
@@ -105,6 +114,7 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
       if (uniqueIds.length === 0 || !dataSource.deleteLogs) {
         return;
       }
+      readError = undefined;
       setSnapshot({ ...snapshot, deleting: true, error: undefined });
       try {
         await dataSource.deleteLogs(uniqueIds);
@@ -118,11 +128,15 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
           updatedAt: formatDateTime(new Date().toISOString()),
         });
       } catch (error: unknown) {
+        readError = () => error instanceof Error ? error.message : i18n.t("errors.delete", { ns: "pluginAiUsage" });
         setSnapshot({
           ...snapshot,
           deleting: false,
           loaded: true,
-          error: error instanceof Error ? error.message : '删除 AI 使用日志失败',
+          error:
+            error instanceof Error
+              ? error.message
+              : i18n.t('errors.delete', { ns: 'pluginAiUsage' }),
         });
       }
     },

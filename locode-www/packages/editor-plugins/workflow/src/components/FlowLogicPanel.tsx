@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
@@ -8,6 +9,7 @@ function toComponentName(type: string) {
 }
 
 export function FlowLogicPanel() {
+  const locale = useCurrentLocale();
   const inspectorState = useFlowInspectorState();
   const selectedNode = inspectorState.selectedNode;
   const setterNode = React.useMemo<SchemaNode | undefined>(() => {

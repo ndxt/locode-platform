@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 // ---------------------------------------------------------------------------
 // Typed Edge — custom edge with type info
 // ---------------------------------------------------------------------------
@@ -35,6 +37,7 @@ export function TypedEdge({
   markerEnd,
   selected,
 }: TypedEdgeProps) {
+  useCurrentLocale();
   const { onAddNodeFromEdge } = useGatewayCanvasCallbacks();
   const displayClassName = data?.displayClassName;
   const [edgePath, labelX, labelY] = getSmoothStepPath({
@@ -70,7 +73,7 @@ export function TypedEdge({
               left: `${labelX}px`,
               top: `${labelY}px`,
             }}
-            aria-label="在线路中插入节点"
+            aria-label={gatewayText('edge.insert')}
             onMouseDown={(event) => {
               event.preventDefault();
               event.stopPropagation();

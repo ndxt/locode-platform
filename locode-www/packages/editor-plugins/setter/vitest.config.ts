@@ -13,6 +13,7 @@ export default defineConfig({
       react: path.resolve(__dirname, 'node_modules/react'),
       'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
       i18next: path.resolve(__dirname, '../../i18n/node_modules/i18next'),
+      '@shenbi/i18n': path.resolve(__dirname, '../../i18n/src/index.ts'),
       'react-i18next': path.resolve(__dirname, 'src/test/react-i18next.mock.tsx'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
       '@shenbi/expression-input': path.resolve(__dirname, '../../expression-input/src/index.ts'),

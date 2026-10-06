@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { Button } from 'antd';
 import { FileDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -51,6 +53,7 @@ export function InstanceEditor({
   onCanvasRuntimeReady,
   documentContext,
 }: InstanceEditorProps) {
+  const locale = useCurrentLocale();
   const effectiveReadOnly = readOnly ?? true;
   const [nodes, setNodes] = useState<FlowCanvasNode[]>([]);
   const [edges, setEdges] = useState<FlowCanvasEdge[]>([]);
@@ -93,7 +96,11 @@ export function InstanceEditor({
     let cancelled = false;
     const loadInstanceGraph = async () => {
       if (!flowInstId?.trim()) {
-        setInstanceLoadError('请通过 flowInstId 指定流程实例代码');
+        setInstanceLoadError(
+          workflowText(
+            'instanceEditor.loadInstanceGraph.specifyTheWorkflowInstanceIdUsingFlowinstid',
+          ),
+        );
         instanceLoadSignatureRef.current = undefined;
         return;
       }
@@ -125,7 +132,7 @@ export function InstanceEditor({
         }
         const fallbackDoc = documentSchema ?? {
           id: fileId ?? 'flow',
-          name: fileName ?? '工作流程',
+          name: fileName ?? workflowText('instanceEditor.fallbackDoc.name.workflow'),
           type: 'flow',
           attrs: {},
           nodes: [],
@@ -155,7 +162,9 @@ export function InstanceEditor({
         }
         instanceLoadSignatureRef.current = undefined;
         const message =
-          error instanceof Error && error.message ? error.message : '流程实例加载失败';
+          error instanceof Error && error.message
+            ? error.message
+            : workflowText('instanceEditor.message.failedToLoadWorkflowInstance');
         setInstanceLoadError(message);
       }
     };
@@ -202,7 +211,9 @@ export function InstanceEditor({
 
   const handleExportFlowImage = useCallback(async () => {
     if (!exportImageRef.current) {
-      throw new Error('实例画布尚未准备好');
+      throw new Error(
+        workflowText('instanceEditor.handleExportFlowImage.theInstanceCanvasIsNotReadyYet'),
+      );
     }
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
@@ -271,7 +282,12 @@ export function InstanceEditor({
             node,
             records,
             loading: false,
-            error: error instanceof Error && error.message ? error.message : '节点进度加载失败',
+            error:
+              error instanceof Error && error.message
+                ? error.message
+                : workflowText(
+                    'instanceEditor.handleOpenNodeProgress.error.failedToLoadNodeProgress',
+                  ),
           });
         });
     },
@@ -323,7 +339,7 @@ export function InstanceEditor({
         disabled={!instanceDocument}
         onClick={handleExportFlowJson}
       >
-        下载实例 JSON
+        {workflowText('instanceEditor.InstanceEditor.downloadInstanceJson')}
       </Button>
       <InstanceCanvas
         nodes={nodes}
@@ -343,7 +359,9 @@ export function InstanceEditor({
         onSelectElement={handleSelectElement}
         onNodeProgressOpen={handleOpenNodeProgress}
       />
-      <div className="flow-instance-mode-badge">流程实例模式</div>
+      <div className="flow-instance-mode-badge">
+        {workflowText('instanceEditor.InstanceEditor.workflowInstanceMode')}
+      </div>
       {instanceLoadError ? <div className="flow-instance-error">{instanceLoadError}</div> : null}
     </div>
   );

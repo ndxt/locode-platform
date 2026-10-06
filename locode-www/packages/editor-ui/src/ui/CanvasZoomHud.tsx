@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { CANVAS_ZOOM_PRESETS } from '../canvas/constants';
@@ -79,19 +80,20 @@ export function CanvasZoomHud({
   minimapModel,
   onMinimapViewportChange,
 }: CanvasZoomHudProps) {
+  useCurrentLocale();
   const shouldRenderMinimap = showMinimap && Boolean(minimapModel);
 
   return (
     <div
       className={className ? `canvas-zoom-hud ${className}` : 'canvas-zoom-hud'}
-      aria-label="Canvas Zoom Controls"
+      aria-label={i18n.t('shellChrome.zoom.controls', { ns: 'editorUi' })}
     >
       {menuOpen ? (
         <div
           ref={menuRef}
           className="canvas-zoom-hud__menu"
           role="menu"
-          aria-label="Canvas Zoom Presets"
+          aria-label={i18n.t('shellChrome.zoom.presets', { ns: 'editorUi' })}
         >
           {CANVAS_ZOOM_PRESETS.map((preset) => (
             <button
@@ -110,7 +112,7 @@ export function CanvasZoomHud({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={onFit}
           >
-            Fit
+            {i18n.t('shellChrome.zoom.fit', { ns: 'editorUi' })}
           </button>
         </div>
       ) : null}
@@ -123,7 +125,10 @@ export function CanvasZoomHud({
         </div>
       ) : null}
       <div className="canvas-zoom-hud__controls">
-        <CanvasChromeButton title="Zoom Out" onClick={onZoomOut}>
+        <CanvasChromeButton
+          title={i18n.t('shellChrome.zoom.out', { ns: 'editorUi' })}
+          onClick={onZoomOut}
+        >
           <Minus size={14} />
         </CanvasChromeButton>
         <button
@@ -136,7 +141,10 @@ export function CanvasZoomHud({
         >
           {Math.round(scale * 100)}%
         </button>
-        <CanvasChromeButton title="Zoom In" onClick={onZoomIn}>
+        <CanvasChromeButton
+          title={i18n.t('shellChrome.zoom.in', { ns: 'editorUi' })}
+          onClick={onZoomIn}
+        >
           <Plus size={14} />
         </CanvasChromeButton>
       </div>

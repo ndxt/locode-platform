@@ -1,3 +1,4 @@
+import { ontologyText, OntologyUiError } from './i18n';
 import { isSemanticId, label, record, rows, type ModelEntry } from './model-graph';
 import { patchEntry } from './model-edit';
 
@@ -18,7 +19,7 @@ const collections = {
 function collection(owner: ModelEntry, key: string): ModelEntry[] {
   const value = owner[key] ?? [];
   if (!Array.isArray(value) || !value.every(record))
-    throw new Error(`${key} 集合格式不正确，请通过 JSON 修正`);
+    throw new OntologyUiError('modelCreation.invalidCollection', { collection: key });
   return value;
 }
 export function uniqueDraftId(kind: string, entries: ModelEntry[]) {
@@ -55,7 +56,7 @@ export function createModelDraft(
       !isSemanticId(object.id) ||
       objects.filter((item) => item.id === object.id).length !== 1)
   )
-    throw new Error('请先选择具有有效 ID 的所属对象');
+    throw new OntologyUiError('modelcreation.createModelDraft.selectAnOwnerObjectWithAValidId');
   const owner = request.kind === 'field' ? object! : model;
   const entries = collection(owner, key);
   const id = uniqueDraftId(request.kind, entries);
@@ -66,7 +67,7 @@ export function createModelDraft(
   if (request.kind === 'policy') entry.object = object!.id;
   if (request.kind === 'relation') {
     if (rows(model.objects).filter((item) => item.id === request.to).length !== 1)
-      throw new Error('请选择唯一的终点对象');
+      throw new OntologyUiError('modelcreation.createModelDraft.selectAUniqueTargetObject');
     entry.from = object!.id;
     entry.to = request.to;
   }
@@ -91,48 +92,57 @@ export function missingDefinitionFields(
   model?: ModelEntry,
 ): string[] {
   const missing: string[] = [];
-  if (!isSemanticId(entry.id)) missing.push('有效 ID');
-  if (collection !== 'policies' && !label(entry.displayName).trim()) missing.push('名称');
+  if (!isSemanticId(entry.id))
+    missing.push(ontologyText('modelcreation.missingDefinitionFields.validId'));
+  if (collection !== 'policies' && !label(entry.displayName).trim())
+    missing.push(ontologyText('modelcreation.missingDefinitionFields.name'));
   if (collection === 'actions') {
     if (!['query', 'command', 'function-backed'].includes(label(entry.kind)))
-      missing.push('动作类型');
-    if (!label(entry.target)) missing.push('目标对象');
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.actionType'));
+    if (!label(entry.target))
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.targetObject'));
     if (
       !record(entry.security) ||
       !['read', 'proposal', 'reversible-write', 'approval', 'irreversible-write'].includes(
         label(entry.security.risk),
       )
     )
-      missing.push('风险等级');
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.riskLevel'));
   }
   if (collection === 'policies') {
-    if (!label(entry.object)) missing.push('作用对象');
-    if (!Array.isArray(entry.operations) || !entry.operations.length) missing.push('操作范围');
+    if (!label(entry.object))
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.scopeObject'));
+    if (!Array.isArray(entry.operations) || !entry.operations.length)
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.operationScope'));
   }
-  if (collection === 'links' && !label(entry.cardinality)) missing.push('关系基数');
+  if (collection === 'links' && !label(entry.cardinality))
+    missing.push(ontologyText('modelcreation.missingDefinitionFields.relationCardinality'));
   if (collection === 'objects') {
     const keys =
       record(entry.key) && Array.isArray(entry.key.properties) ? entry.key.properties : [];
-    if (!keys.length) missing.push('主键字段');
+    if (!keys.length)
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.primaryKeyFields'));
     else if (
       keys.some((id) => rows(entry.properties).filter((field) => field.id === id).length !== 1)
     )
-      missing.push('主键引用');
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.primaryKeyReferences'));
     if (
       rows(entry.properties).some(
         (field) =>
           !isSemanticId(field.id) || !label(field.displayName).trim() || !label(field.type),
       )
     )
-      missing.push('字段定义');
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.fieldDefinitions'));
   }
   if (collection === 'links') {
-    if (!label(entry.from)) missing.push('起点对象');
-    if (!label(entry.to)) missing.push('终点对象');
+    if (!label(entry.from))
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.sourceObject'));
+    if (!label(entry.to))
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.targetObject2'));
   }
   if (model) {
     if (rows(model[collection]).filter((item) => item.id === entry.id).length > 1)
-      missing.push('重复 ID');
+      missing.push(ontologyText('modelcreation.missingDefinitionFields.duplicateId'));
     const refs: [string, unknown][] =
       collection === 'actions'
         ? [
@@ -155,7 +165,11 @@ export function missingDefinitionFields(
           label(id) && rows(model[type]).filter((item) => item.id === id).length !== 1,
       )
     )
-      missing.push('引用待核对（含跨分组引用）');
+      missing.push(
+        ontologyText(
+          'modelcreation.missingDefinitionFields.referencesNeedReviewIncludingCrossGroupReferences',
+        ),
+      );
   }
   return missing;
 }

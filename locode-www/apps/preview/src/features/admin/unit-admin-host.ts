@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.system.unit` (机构维护).
  *
@@ -166,7 +167,13 @@ export function createLocodeUnitAdminHostAdapter({
             if (!params)
               return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
             const unitCode = pickString(record, 'unitCode');
-            if (!unitCode) return { ok: false, reason: '缺少机构编码 unitCode' };
+            if (!unitCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('unitCodeMissing');
+                },
+              };
             const payload = await executeCommand(
               LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitUsers,
               buildUnitUsersQuery(params, record),
@@ -215,7 +222,13 @@ export function createLocodeUnitAdminHostAdapter({
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const unitCode = pickString(record, 'unitCode');
-          if (!unitCode) return { ok: false, reason: '缺少主键 unitCode' };
+          if (!unitCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'unitCode' });
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.detail, {
             topUnit,
             unitCode,
@@ -269,20 +282,38 @@ export function createLocodeUnitAdminHostAdapter({
               topUnit,
               ...record,
             });
-            return { ok: true, reason: '创建成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminHostText('created');
+              },
+              data: payload,
+            };
           }
           if (scope === 'pendingUsers') {
             const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.inviteUser, {
               topUnit,
               ...record,
             });
-            return { ok: true, reason: '邀请成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminHostText('invited');
+              },
+              data: payload,
+            };
           }
           const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.create, {
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '创建成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: payload,
+          };
         }
 
         case 'createLdapDirectory': {
@@ -292,7 +323,13 @@ export function createLocodeUnitAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '保存成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: payload,
+          };
         }
 
         case 'update': {
@@ -303,13 +340,25 @@ export function createLocodeUnitAdminHostAdapter({
               topUnit,
               ...record,
             });
-            return { ok: true, reason: '更新成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminHostText('updated');
+              },
+              data: payload,
+            };
           }
           const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.update, {
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '更新成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: payload,
+          };
         }
 
         case 'updateLdapDirectory': {
@@ -319,53 +368,123 @@ export function createLocodeUnitAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '保存成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: payload,
+          };
         }
 
         case 'delete': {
           if (scope === 'unitUsers') {
             const userUnitId = pickString(record, 'userUnitId');
-            if (!userUnitId) return { ok: false, reason: '缺少主键 userUnitId' };
+            if (!userUnitId)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userUnitId' });
+                },
+              };
             const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.deleteUnitUser, {
               userUnitId,
             });
-            return { ok: true, reason: '删除成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminText('deleted');
+              },
+              data: payload,
+            };
           }
           if (scope === 'pendingUsers') {
             const userCode = pickString(record, 'userCode');
-            if (!userCode) return { ok: false, reason: '缺少主键 userCode' };
+            if (!userCode)
+              return {
+                ok: false,
+                get reason() {
+                  return adminHostText('missingPrimaryKey', { fields: 'userCode' });
+                },
+              };
             const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.cancelInvite, {
               topUnit,
               ...record,
             });
-            return { ok: true, reason: '撤销成功', data: payload };
+            return {
+              ok: true,
+              get reason() {
+                return adminHostText('revoked');
+              },
+              data: payload,
+            };
           }
           const unitCode = pickString(record, pageModule.layout.primaryKey);
-          if (!unitCode) return { ok: false, reason: '缺少主键 unitCode' };
+          if (!unitCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'unitCode' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.delete, { unitCode });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         case 'deleteLdapDirectory': {
           const directoryId = pickString(record, 'directoryId') || pickString(record, 'id');
-          if (!directoryId) return { ok: false, reason: '缺少主键 directoryId' };
+          if (!directoryId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'directoryId' });
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.deleteLdapDirectory, {
             directoryId,
           });
-          return { ok: true, reason: '删除成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+            data: payload,
+          };
         }
 
         case 'syncLdapDirectory': {
           const directoryId = pickString(record, 'directoryId') || pickString(record, 'id');
-          if (!directoryId) return { ok: false, reason: '缺少主键 directoryId' };
+          if (!directoryId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'directoryId' });
+              },
+            };
           const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.syncLdapDirectory, {
             id: directoryId,
           });
-          return { ok: true, reason: '同步成功', data: payload };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('synchronized');
+            },
+            data: payload,
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

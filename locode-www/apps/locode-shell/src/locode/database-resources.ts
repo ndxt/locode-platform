@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type { DatabaseDraftIndex } from '@shenbi/schema';
 import {
   normalizeDatabaseDraftIndexes,
@@ -49,7 +50,6 @@ import {
   type MetadataTableSnapshot,
   type PhysicalColumnSnapshot,
   type PhysicalDatabaseSnapshot,
-  type PhysicalDriftResult,
   type PhysicalTableSnapshot,
   type RelationType,
   type SchemaColumnSnapshot,
@@ -1872,7 +1872,12 @@ export function createLocodeDatabaseModuleTableDesignContent(
     const liveTables = schemaBundle.byResource
       ? (document.resources ?? []).flatMap((ref) => {
           const bundle = schemaBundle.byResource![ref.resourceId];
-          if (!bundle) throw new Error(`数据库 ${ref.resourceName} 缺少设计快照，不能覆盖保存`);
+          if (!bundle)
+            throw shellError(() =>
+              shellText('messages.databaseParameterHasNoDesignSnapshotAndCannotBeOverwritten', {
+                value1: ref.resourceName,
+              }),
+            );
           return createUnifiedTableDesignTables(bundle).map((table) => ({
             ...table,
             resourceId: ref.resourceId,
@@ -1930,7 +1935,12 @@ export function createLocodeDatabaseModuleTableDesignContent(
   if (schemaBundle.byResource && document?.resources) {
     const parts = document.resources.map((ref) => {
       const bundle = schemaBundle.byResource![ref.resourceId];
-      if (!bundle) throw new Error(`数据库 ${ref.resourceName} 缺少设计快照，不能覆盖保存`);
+      if (!bundle)
+        throw shellError(() =>
+          shellText('messages.databaseParameterHasNoDesignSnapshotAndCannotBeOverwritten', {
+            value1: ref.resourceName,
+          }),
+        );
       const nodes = document.nodes.filter((node) => node.data.resourceId === ref.resourceId);
       const ids = new Set(nodes.map((node) => node.id));
       return createLocodeDatabaseModuleTableDesignContent(
@@ -2783,7 +2793,7 @@ export async function getLocodeDatabaseResourceDetail(
   });
   const detail = normalizeResourceDetail(payload);
   if (!detail) {
-    throw new Error('数据库资源详情读取失败');
+    throw shellError(() => shellText('messages.failedToLoadDatabaseResourceDetails'));
   }
   return detail;
 }
@@ -2936,7 +2946,7 @@ export async function readLocodeDatabaseTableData(
 ): Promise<DatabaseTableDataReadResult> {
   const tableId = input.tableId.trim();
   if (!tableId) {
-    throw new Error('缺少元数据表ID');
+    throw shellError(() => shellText('messages.missingMetadataTableId'));
   }
 
   const pageNo = normalizePositiveInteger(input.pageNo, 1);
@@ -2979,12 +2989,14 @@ export async function readLocodeDatabaseTableDataMetadata(
     pickString(detail, ['serviceId']) !== input.resourceId ||
     pickString(detail, ['tableId', 'id']) !== tableId
   ) {
-    throw new Error('元数据表与当前数据库资源不匹配');
+    throw shellError(() =>
+      shellText('messages.theMetadataTableDoesNotBelongToTheCurrentDatabaseResource'),
+    );
   }
   const tableName = pickString(detail, ['tableName']);
-  if (!tableName) throw new Error('元数据表缺少表名');
+  if (!tableName) throw shellError(() => shellText('messages.theMetadataTableHasNoTableName'));
   const table = normalizeMetadataTableDetail(detail, columns, 0, { tableId, tableName });
-  if (!table) throw new Error('无法读取表元数据');
+  if (!table) throw shellError(() => shellText('messages.unableToLoadTableMetadata'));
   return table;
 }
 
@@ -2993,14 +3005,15 @@ export function normalizeDatabaseTableDataFilters(
 ): Record<string, string | number | boolean> {
   const result: Record<string, string | number | boolean> = {};
   if (filters === undefined) return result;
-  if (!isRecord(filters)) throw new Error('查询条件必须是字段对象');
+  if (!isRecord(filters))
+    throw shellError(() => shellText('messages.queryFiltersMustBeAFieldObject'));
   for (const [key, value] of Object.entries(filters)) {
     if (value === undefined) continue;
     if (
       !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key) ||
       /^(pageNo|pageSize|fields|orderBy|orderField|order|sort|sortField)$/i.test(key)
     ) {
-      throw new Error('查询条件包含无效字段');
+      throw shellError(() => shellText('messages.queryFiltersContainAnInvalidField'));
     }
     if (value === null) {
       result[`${key}_nv`] = true;
@@ -3011,31 +3024,38 @@ export function normalizeDatabaseTableDataFilters(
     ) {
       result[key] = value;
     } else {
-      throw new Error('查询条件仅支持文本、数字、布尔值或 NULL');
+      throw shellError(() =>
+        shellText('messages.queryFiltersSupportOnlyTextNumbersBooleansOrNull'),
+      );
     }
   }
   return result;
 }
 
 function tableDataEndpoint(tableId: string): string {
-  if (typeof tableId !== 'string' || !tableId.trim()) throw new Error('缺少元数据表ID');
+  if (typeof tableId !== 'string' || !tableId.trim())
+    throw shellError(() => shellText('messages.missingMetadataTableId'));
   return `/res/data/${encodeURIComponent(tableId.trim())}`;
 }
 
 function tableDataValues(values: Record<string, unknown>): Record<string, unknown> {
-  if (!isRecord(values)) throw new Error('数据内容必须是字段对象');
+  if (!isRecord(values))
+    throw shellError(() => shellText('messages.recordValuesMustBeAFieldObject'));
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 }
 
 function tableDataPrimaryKey(values: unknown): Record<string, string | number | boolean> {
-  if (!isRecord(values) || Object.keys(values).length === 0) throw new Error('缺少完整主键');
+  if (!isRecord(values) || Object.keys(values).length === 0)
+    throw shellError(() => shellText('messages.missingACompletePrimaryKey'));
   for (const value of Object.values(values)) {
     if (
       (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') ||
       value === '' ||
       (typeof value === 'number' && !Number.isSafeInteger(value))
     ) {
-      throw new Error('主键值无效；大整数主键必须使用文本');
+      throw shellError(() =>
+        shellText('messages.invalidPrimaryKeyValueRepresentLargeIntegerKeysAsText'),
+      );
     }
   }
   return values as Record<string, string | number | boolean>;
@@ -3060,10 +3080,11 @@ export async function updateLocodeDatabaseTableData(
   const values = tableDataValues(input.values);
   for (const key of Object.keys(primaryKey)) {
     if (Object.hasOwn(values, key) && values[key] !== primaryKey[key])
-      throw new Error('不允许修改主键');
+      throw shellError(() => shellText('messages.primaryKeysCannotBeChanged'));
     delete values[key];
   }
-  if (Object.keys(values).length === 0) throw new Error('没有需要更新的字段');
+  if (Object.keys(values).length === 0)
+    throw shellError(() => shellText('messages.thereAreNoFieldsToUpdate'));
   await client.request(tableDataEndpoint(input.tableId), {
     method: 'PUT',
     body: { ...values, ...primaryKey },
@@ -3102,7 +3123,9 @@ export async function calculateLocodeExpression(
     },
   });
 
-  return `计算结果：${result ?? '暂无结果'}`;
+  return shellText('messages.resultParameter', {
+    value1: result ?? shellText('messages.noResult'),
+  });
 }
 
 export async function listLocodeDatabaseMetadataRelations(
@@ -3111,7 +3134,7 @@ export async function listLocodeDatabaseMetadataRelations(
 ): Promise<MetadataRelationSnapshot[]> {
   const tableId = input.tableId.trim();
   if (!tableId) {
-    throw new Error('缺少元数据表ID');
+    throw shellError(() => shellText('messages.missingMetadataTableId'));
   }
 
   const payload = await client.request<unknown>(
@@ -3182,12 +3205,12 @@ export async function syncLocodeDatabaseMetadataTables(
 ): Promise<LocodeDatabaseMetadataSyncResult> {
   const databaseId = input.databaseId.trim();
   if (!databaseId) {
-    throw new Error('缺少数据库资源ID');
+    throw shellError(() => shellText('messages.missingDatabaseResourceId'));
   }
 
   const tableNames = normalizeSyncTableNames(input.tableNames);
   if (tableNames.length === 0) {
-    throw new Error('缺少需要同步的表名');
+    throw shellError(() => shellText('messages.missingTheTableNameToSynchronize'));
   }
 
   let payload: unknown;
@@ -3208,10 +3231,11 @@ export async function publishLocodeDatabaseTable(
 ): Promise<void> {
   const tableId = input.tableId.trim();
   if (!tableId) {
-    throw new Error('缺少需要发布的表ID');
+    throw shellError(() => shellText('messages.missingTheTableIdToPublish'));
   }
 
-  if (!input.fingerprint) throw new Error('请先预览并确认发布变更');
+  if (!input.fingerprint)
+    throw shellError(() => shellText('messages.previewAndConfirmThePublicationChangesFirst'));
   try {
     const result = await client.request<{ status: string; errors?: unknown; error?: string }>(
       `/res/table/publish/${encodeURIComponent(tableId)}`,
@@ -3222,8 +3246,14 @@ export async function publishLocodeDatabaseTable(
       },
     );
     if (result?.status !== 'published')
-      throw new Error(
-        `发布结果 ${result?.status ?? 'unknown'}：${result?.error ?? JSON.stringify(result?.errors ?? [])}。请核对状态，勿重复执行。`,
+      throw shellError(() =>
+        shellText(
+          'messages.publicationResultParameterParameterCheckTheStatusBeforeRunningItAgain',
+          {
+            value1: result?.status ?? 'unknown',
+            value2: result?.error ?? JSON.stringify(result?.errors ?? []),
+          },
+        ),
       );
   } finally {
     clearMetadataTableListCache(input.databaseId);
@@ -3234,12 +3264,13 @@ export async function previewLocodeDatabasePublishTableSql(
   client: LocodeApiClient,
   input: PublishLocodeDatabaseTableInput,
 ): Promise<DatabaseTablePublishPreview> {
-  if (!input.tableId.trim()) throw new Error('缺少需要预览的草稿 ID');
+  if (!input.tableId.trim())
+    throw shellError(() => shellText('messages.missingTheDraftIdToPreview'));
   const payload = await client.request<DatabaseTablePublishPreview>(
     `/res/table/publish/sql/${encodeURIComponent(input.tableId)}`,
   );
   if (!payload?.fingerprint || !Array.isArray(payload.sql))
-    throw new Error('服务端未返回完整发布预览');
+    throw shellError(() => shellText('messages.theServerDidNotReturnACompletePublicationPreview'));
   return payload;
 }
 
@@ -3275,10 +3306,15 @@ async function readSavedDatabaseDraft(
     assertDatabaseDraftReadback(expected, result);
     return result;
   } catch (error) {
-    throw Object.assign(new Error('草稿写入已完成，但独立回读失败；请先读取草稿，不要重放写入。'), {
-      committed: true,
-      cause: error,
-    });
+    throw Object.assign(
+      shellError(() =>
+        shellText('messages.theDraftWasWrittenButReloadingItFailedReadTheDraftBefore'),
+      ),
+      {
+        committed: true,
+        cause: error,
+      },
+    );
   }
 }
 
@@ -3290,13 +3326,13 @@ export async function createLocodeDatabaseDraftTable(
   const tableName = input.tableName.trim().toUpperCase();
   const tableLabelName = input.tableLabelName.trim();
   if (!databaseId) {
-    throw new Error('缺少数据库资源ID');
+    throw shellError(() => shellText('messages.missingDatabaseResourceId'));
   }
   if (!tableName) {
-    throw new Error('缺少表名');
+    throw shellError(() => shellText('messages.missingTableName'));
   }
   if (!tableLabelName) {
-    throw new Error('缺少表中文名');
+    throw shellError(() => shellText('messages.missingTableDisplayName'));
   }
 
   const orm = readTableBusinessProperties(input as unknown as Record<string, unknown>);
@@ -3329,9 +3365,14 @@ export async function createLocodeDatabaseDraftTable(
   const createdRecord = isRecord(createdPayload) ? createdPayload : {};
   const tableId = pickString(createdRecord, ['tableId', 'id']);
   if (!tableId) {
-    throw Object.assign(new Error('表结构草稿已创建但缺少返回 ID，请刷新查看，不要重复创建'), {
-      committed: true,
-    });
+    throw Object.assign(
+      shellError(() =>
+        shellText('messages.theTableDraftWasCreatedWithoutAReturnedIdRefreshToCheck'),
+      ),
+      {
+        committed: true,
+      },
+    );
   }
 
   const savedPayload = await readSavedDatabaseDraft(client, { ...createBody, tableId });
@@ -3356,26 +3397,30 @@ export async function saveLocodeDatabaseDraftTableColumns(
 ): Promise<DraftTableSnapshot | undefined> {
   const tableId = input.tableId.trim();
   if (!tableId) {
-    throw new Error('缺少表结构草稿ID');
+    throw shellError(() => shellText('messages.missingTableDraftId'));
   }
 
-  if (!input.expectedFingerprint?.trim()) throw new Error('缺少草稿编辑基线，请重新读取表结构');
+  if (!input.expectedFingerprint?.trim())
+    throw shellError(() =>
+      shellText('messages.theDraftEditBaselineIsMissingReloadTheTableStructure'),
+    );
 
   const currentPayload = await client.request<unknown>(`/res/table/${tableId}`);
   if (!isRecord(currentPayload)) {
-    throw new Error('表结构草稿读取失败');
+    throw shellError(() => shellText('messages.failedToLoadTheTableDraft'));
   }
 
   const tableName = pickString(currentPayload, ['tableName', 'tableLabelName', 'name']);
   if (!tableName) {
-    throw new Error('表结构草稿缺少表名');
+    throw shellError(() => shellText('messages.theTableDraftHasNoTableName'));
   }
 
   const definition =
     typeof currentPayload.metadataJson === 'string'
       ? JSON.parse(currentPayload.metadataJson)
       : currentPayload.metadataJson;
-  if (!isRecord(definition)) throw new Error('Database draft metadataJson is unavailable.');
+  if (!isRecord(definition))
+    throw shellError(() => shellText('messages.databaseDraftMetadatajsonIsUnavailable'));
   const metadataJson = { ...definition };
   metadataJson.columns = input.columns.map((column, index) =>
     serializeDraftColumnForTableStruct(column, index),
@@ -3423,20 +3468,26 @@ export async function saveLocodeDatabaseDraftTableProperties(
   client: LocodeApiClient,
   input: SaveLocodeDatabaseDraftTablePropertiesInput,
 ): Promise<DraftTableSnapshot> {
-  if (!input.expectedFingerprint?.trim()) throw new Error('缺少草稿编辑基线，请重新读取表结构');
+  if (!input.expectedFingerprint?.trim())
+    throw shellError(() =>
+      shellText('messages.theDraftEditBaselineIsMissingReloadTheTableStructure'),
+    );
   const current = await client.request<unknown>(`/res/table/${encodeURIComponent(input.tableId)}`);
-  if (!isRecord(current)) throw new Error('表结构草稿不存在');
+  if (!isRecord(current)) throw shellError(() => shellText('messages.theTableDraftDoesNotExist'));
   const oldName = pickString(current, ['tableName']) ?? '';
   const tableName = input.values.tableName.trim().toUpperCase();
-  if (!tableName) throw new Error('请输入表名');
+  if (!tableName) throw shellError(() => shellText('messages.enterATableName'));
   if (
     current.publishStatus !== 'N' &&
     (oldName.toUpperCase() !== tableName ||
       (input.values.resourceId && input.values.resourceId !== current.serviceId))
   )
-    throw new Error('只有新建且未发布的表可以修改表名或所属数据库');
+    throw shellError(() =>
+      shellText('messages.onlyNewUnpublishedTablesCanChangeTheirNameOrDatabase'),
+    );
   const metadataJson = pickRecord(current, ['metadataJson']);
-  if (!metadataJson) throw new Error('表结构草稿缺少字段定义');
+  if (!metadataJson)
+    throw shellError(() => shellText('messages.theTableDraftHasNoColumnDefinitions'));
   const body = {
     ...current,
     tableId: input.tableId,
@@ -3457,7 +3508,12 @@ export async function saveLocodeDatabaseDraftTableProperties(
   const saved = await readSavedDatabaseDraft(client, body);
   const normalized = normalizeTableStructDetail(saved, 0, { tableId: input.tableId, tableName });
   if (!normalized)
-    throw Object.assign(new Error('属性已保存，但草稿回读失败；请刷新核对'), { committed: true });
+    throw Object.assign(
+      shellError(() =>
+        shellText('messages.propertiesWereSavedButReloadingTheDraftFailedRefreshToCheckThe'),
+      ),
+      { committed: true },
+    );
   return {
     ...normalized,
     ...(typeof body.serviceId === 'string' ? { resourceId: body.serviceId } : {}),
@@ -3471,7 +3527,7 @@ export async function updateLocodeDatabaseMetadataColumn(
   const tableId = input.tableId.trim();
   const columnName = input.columnName.trim();
   if (!tableId || !columnName) {
-    throw new Error('缺少元数据表或字段标识');
+    throw shellError(() => shellText('messages.missingMetadataTableOrColumnId'));
   }
   await client.request(
     `/res/meta/column/${encodeURIComponent(tableId)}/${encodeURIComponent(columnName)}`,
@@ -3829,7 +3885,9 @@ export async function readLocodeDatabaseDraftSchema(
         const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
         const normalizedTable = normalizeTableStructDetail(detailPayload, index, table);
         if (!normalizedTable) {
-          failures.push(`${table.tableName}: 表结构数据为空`);
+          failures.push(
+            shellText('messages.parameterTableStructureIsEmpty', { value1: table.tableName }),
+          );
           return null;
         }
         completed += 1;
@@ -3844,7 +3902,9 @@ export async function readLocodeDatabaseDraftSchema(
         failures.push(
           error instanceof Error && error.message
             ? `${table.tableName}: ${error.message}`
-            : `${table.tableName}: 表结构读取失败`,
+            : shellText('messages.parameterFailedToLoadTheTableStructure', {
+                value1: table.tableName,
+              }),
         );
         options?.onProgress?.({
           current: completed,
@@ -3857,7 +3917,12 @@ export async function readLocodeDatabaseDraftSchema(
   );
 
   if (failures.length > 0) {
-    throw new Error(`草稿表读取失败（${failures.length} 张表）：${failures[0]}`);
+    throw shellError(() =>
+      shellText('messages.failedToLoadParameterTableDraftsParameter', {
+        value1: failures.length,
+        value2: failures[0],
+      }),
+    );
   }
 
   return {
@@ -3910,7 +3975,9 @@ export async function readLocodeDatabaseMetadataSchema(
           table,
         );
         if (!normalizedTable) {
-          failures.push(`${table.tableName}: 元数据为空`);
+          failures.push(
+            shellText('messages.parameterMetadataIsEmpty', { value1: table.tableName }),
+          );
           return null;
         }
         completed += 1;
@@ -3925,7 +3992,7 @@ export async function readLocodeDatabaseMetadataSchema(
         failures.push(
           error instanceof Error && error.message
             ? `${table.tableName}: ${error.message}`
-            : `${table.tableName}: 元数据读取失败`,
+            : shellText('messages.parameterFailedToLoadMetadata', { value1: table.tableName }),
         );
         options?.onProgress?.({
           current: completed,
@@ -3938,7 +4005,12 @@ export async function readLocodeDatabaseMetadataSchema(
   );
 
   if (failures.length > 0) {
-    throw new Error(`已发布元数据读取失败（${failures.length} 张表）：${failures[0]}`);
+    throw shellError(() =>
+      shellText('messages.failedToLoadPublishedMetadataForParameterTablesParameter', {
+        value1: failures.length,
+        value2: failures[0],
+      }),
+    );
   }
 
   return {
@@ -4049,7 +4121,9 @@ export async function scanLocodeDatabaseSchemaBundle(
     stage: 'physical',
     current: 0,
     total: 0,
-    message: '读取真实表',
+    get message() {
+      return shellText('messages.loadingPhysicalTables');
+    },
   });
 
   const physical = await readLocodeDatabasePhysicalSchema(client, resource, {
@@ -4061,7 +4135,12 @@ export async function scanLocodeDatabaseSchemaBundle(
         current,
         total,
         ...(tableName ? { tableName } : {}),
-        message: `读取真实表 ${current}/${total}`,
+        get message() {
+          return shellText('messages.loadingPhysicalTablesParameterParameter', {
+            value1: current,
+            value2: total,
+          });
+        },
       });
     },
   });
@@ -4070,7 +4149,9 @@ export async function scanLocodeDatabaseSchemaBundle(
     stage: 'draft',
     current: 0,
     total: 0,
-    message: '读取草稿 0/0',
+    get message() {
+      return shellText('messages.loadingDrafts00');
+    },
   });
   const draft = await readLocodeDatabaseDraftSchema(client, resource, {
     ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
@@ -4080,7 +4161,12 @@ export async function scanLocodeDatabaseSchemaBundle(
         current,
         total,
         ...(tableName ? { tableName } : {}),
-        message: `读取草稿 ${current}/${total}`,
+        get message() {
+          return shellText('messages.loadingDraftsParameterParameter', {
+            value1: current,
+            value2: total,
+          });
+        },
       });
     },
   });
@@ -4089,7 +4175,9 @@ export async function scanLocodeDatabaseSchemaBundle(
     stage: 'metadata',
     current: 0,
     total: 0,
-    message: '读取已发布元数据 0/0',
+    get message() {
+      return shellText('messages.loadingPublishedMetadata00');
+    },
   });
   const metadata = await readLocodeDatabaseMetadataSchema(client, resource, {
     ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
@@ -4100,7 +4188,12 @@ export async function scanLocodeDatabaseSchemaBundle(
         current,
         total,
         ...(tableName ? { tableName } : {}),
-        message: `读取已发布元数据 ${current}/${total}`,
+        get message() {
+          return shellText('messages.loadingPublishedMetadataParameterParameter', {
+            value1: current,
+            value2: total,
+          });
+        },
       });
     },
   });
@@ -4109,7 +4202,9 @@ export async function scanLocodeDatabaseSchemaBundle(
     stage: 'compare',
     current: physical.tables.length + draft.tables.length + metadata.tables.length,
     total: physical.tables.length + draft.tables.length + metadata.tables.length,
-    message: '计算差异',
+    get message() {
+      return shellText('messages.comparingStructures');
+    },
   });
 
   return createDatabaseSchemaBundle({
@@ -4165,7 +4260,7 @@ export function createLocodeDatabaseResourceApi(
         metadata ? target.metadataTableId : target.tableId,
       );
       if (!tableIds.length || tableIds.length > 100 || tableIds.some((id) => !id))
-        throw new Error('请选择 1 至 100 个身份完整的表');
+        throw shellError(() => shellText('messages.select1To100TablesWithCompleteIdentities'));
       const routes = {
         tableProps: '/res/meta/batchUpdateTable',
         columnProps: '/res/meta/batchUpdateColumn',
@@ -4224,7 +4319,12 @@ export function createLocodeDatabaseResourceApi(
           message?: string;
         }>
       >('/res/table/revert/preview', { method: 'POST', body: { targets: [input] } });
-      if (!result?.canRevert) throw new Error(result?.message ?? '缺少完整正式基线，请先反向工程');
+      if (!result?.canRevert)
+        throw shellError(
+          () =>
+            result?.message ??
+            shellText('messages.aCompleteMetadataBaselineIsMissingReverseEngineerTheTableFirst'),
+        );
       return {
         fingerprint: result.fingerprint,
         sql: [],
@@ -4233,12 +4333,14 @@ export function createLocodeDatabaseResourceApi(
       };
     },
     revertTable: async (input) => {
-      if (!input.fingerprint) throw new Error('请先预览撤销变更');
+      if (!input.fingerprint)
+        throw shellError(() => shellText('messages.previewTheRevertChangesFirst'));
       const [result] = await client.request<Array<{ status: string; message?: string }>>(
         '/res/table/revert',
         { method: 'POST', body: { targets: [input] } },
       );
-      if (result?.status !== 'reverted') throw new Error(result?.message ?? '草稿未恢复');
+      if (result?.status !== 'reverted')
+        throw shellError(() => result?.message ?? shellText('messages.theDraftWasNotRestored'));
     },
     previewPublishTableSql: (input) => previewLocodeDatabasePublishTableSql(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),

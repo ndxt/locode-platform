@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract } from '@shenbi/schema';
 import type {
@@ -245,7 +246,7 @@ function TabItem({
         {badgeCount != null && badgeCount > 0 ? (
           <span
             className="inline-flex h-[16px] min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] font-bold leading-none text-red-500"
-            title={`${badgeCount} problems`}
+            title={i18n.t('sidebar.problemCount', { ns: 'editorUi', count: badgeCount })}
           >
             {badgeCount > 99 ? '99+' : badgeCount}
           </span>

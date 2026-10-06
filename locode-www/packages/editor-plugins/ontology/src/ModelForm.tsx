@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   cardinalities,
@@ -32,11 +34,12 @@ function NewEntry({
   ids: string[];
   onAdd: (id: string, name: string) => void;
 }) {
-  const [error, setError] = useState('');
+  useCurrentLocale();
+  const [error, setError] = useState<Error | string>('');
   return (
     <form
       className="flex flex-wrap gap-2 items-center"
-      aria-label={`新增${label}`}
+      aria-label={ontologyText('modelForm.addAria', { kind: label })}
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -44,11 +47,11 @@ function NewEntry({
         const id = String(data.get('id') ?? '').trim();
         const name = String(data.get('name') ?? '').trim();
         if (!isSemanticId(id) || !name) {
-          setError('请填写有效语义 ID 和名称');
+          setError(new OntologyUiError('modelForm.NewEntry.onSubmit.enterAValidSemanticIdAndName'));
           return;
         }
         if (ids.includes(id)) {
-          setError('语义 ID 已存在');
+          setError(new OntologyUiError('modelForm.NewEntry.onSubmit.theSemanticIdAlreadyExists'));
           return;
         }
         setError('');
@@ -59,19 +62,19 @@ function NewEntry({
       <input
         className={inputClass}
         name="id"
-        aria-label={`新${label} ID`}
-        placeholder="语义 ID"
+        aria-label={ontologyText('modelForm.newIdAria', { kind: label })}
+        placeholder={ontologyText('modelForm.NewEntry.placeholder.semanticId')}
         required
       />
       <input
         className={inputClass}
         name="name"
-        aria-label={`新${label}名称`}
-        placeholder="名称"
+        aria-label={ontologyText('modelForm.newNameAria', { kind: label })}
+        placeholder={ontologyText('modelForm.NewEntry.placeholder.name')}
         required
       />
-      <button type="submit">新增{label}</button>
-      {error && <span role="alert">{error}</span>}
+      <button type="submit">{ontologyText('modelForm.addAria', { kind: label })}</button>
+      {error && <span role="alert">{ontologyErrorText(error)}</span>}
     </form>
   );
 }
@@ -85,6 +88,7 @@ function TextField({
   value: unknown;
   onChange: (value: string) => void;
 }) {
+  useCurrentLocale();
   return (
     <label className="flex flex-col gap-1 text-sm">
       {label}
@@ -109,6 +113,7 @@ export function ModelForm({
   readOnly: boolean;
   reveal?: { target: string; requestId: number } | undefined;
 }) {
+  useCurrentLocale();
   const root = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     if (!reveal) return;
@@ -135,7 +140,9 @@ export function ModelForm({
     (value.links !== undefined && !isEntries(value.links))
   ) {
     return (
-      <div role="alert">当前文档不满足模型表单的基本结构，请切换 JSON 修正；原始内容已保留。</div>
+      <div role="alert">
+        {ontologyText('modelForm.ModelForm.theDocumentDoesNotMeetTheBasicModel')}
+      </div>
     );
   }
   const objects = value.objects;
@@ -152,16 +159,18 @@ export function ModelForm({
       className="flex-1 min-h-0 overflow-auto space-y-4 border-0 p-1"
     >
       <p className="text-sm text-text-secondary">
-        维护业务含义与生成规则。已有 ID 保持稳定；语义 ID 改名、删除元素及高级规则请使用
-        JSON，并完成后续校验。保存不代表批准或发布。
+        {ontologyText('modelForm.ModelForm.maintainBusinessMeaningAndGenerationRulesExistingIds')}
       </p>
       <TextField
-        label="模型名称"
+        label={ontologyText('modelForm.ModelForm.label.modelName')}
         value={value.displayName}
         onChange={(displayName) => onChange({ ...value, displayName })}
       />
-      <section aria-label="业务对象" className="space-y-3">
-        <h2>业务对象</h2>
+      <section
+        aria-label={ontologyText('modelForm.ModelForm.aria-label.businessObjects')}
+        className="space-y-3"
+      >
+        <h2>{ontologyText('modelForm.ModelForm.businessObjects')}</h2>
         {objects.map((item, index) => {
           const properties = item.properties as RecordValue[];
           const key = item.key as RecordValue;
@@ -183,23 +192,27 @@ export function ModelForm({
                 {String(item.displayName ?? item.id)} · {String(item.id)}
               </summary>
               <TextField
-                label="对象名称"
+                label={ontologyText('modelForm.ModelForm.label.objectName')}
                 value={item.displayName}
                 onChange={(displayName) => update('objects', index, { ...item, displayName })}
               />
               <TextField
-                label="对象说明"
+                label={ontologyText('modelForm.ModelForm.label.objectDescription')}
                 value={item.description}
                 onChange={(description) => update('objects', index, { ...item, description })}
               />
               {!keys.length && (
-                <p role="status">请选择标识对象的主键属性；草稿尚不具备完整定义。</p>
+                <p role="status">
+                  {ontologyText(
+                    'modelForm.ModelForm.selectThePrimaryKeyPropertiesThatIdentifyThis',
+                  )}
+                </p>
               )}
               {properties.map((property, propertyIndex) => (
                 <fieldset
                   key={`${propertyIndex}:${property.id}`}
                   className="border rounded p-2 grid grid-cols-2 gap-2"
-                  aria-label={`属性 ${String(property.id)}`}
+                  aria-label={ontologyText('modelForm.propertyAria', { id: String(property.id) })}
                   tabIndex={-1}
                   data-ontology-target={`objects:${index}:properties:${propertyIndex}`}
                 >
@@ -207,21 +220,21 @@ export function ModelForm({
                     {String(property.displayName ?? property.id)} · {String(property.id)}
                   </legend>
                   <TextField
-                    label="属性名称"
+                    label={ontologyText('modelForm.ModelForm.label.propertyName')}
                     value={property.displayName}
                     onChange={(displayName) =>
                       patchProperty(propertyIndex, { ...property, displayName })
                     }
                   />
                   <TextField
-                    label="属性说明"
+                    label={ontologyText('modelForm.ModelForm.label.propertyDescription')}
                     value={property.description}
                     onChange={(description) =>
                       patchProperty(propertyIndex, { ...property, description })
                     }
                   />
                   <label>
-                    类型
+                    {ontologyText('modelForm.ModelForm.type')}
                     <select
                       className={inputClass}
                       value={String(property.type ?? '')}
@@ -230,7 +243,7 @@ export function ModelForm({
                       }
                     >
                       <option value="" disabled>
-                        请选择类型
+                        {ontologyText('modelForm.ModelForm.selectAType')}
                       </option>
                       {propertyTypes.map((type) => (
                         <option key={type}>{type}</option>
@@ -238,7 +251,7 @@ export function ModelForm({
                     </select>
                   </label>
                   <TextField
-                    label="单位"
+                    label={ontologyText('modelForm.ModelForm.label.unit')}
                     value={property.unit}
                     onChange={(unit) => {
                       const next = { ...property };
@@ -250,7 +263,7 @@ export function ModelForm({
                   {(['integer', 'number', 'money'].includes(String(property.type)) ||
                     property.scale !== undefined) && (
                     <label>
-                      小数位数
+                      {ontologyText('modelForm.ModelForm.decimalPlaces')}
                       <input
                         className={inputClass}
                         type="number"
@@ -272,17 +285,21 @@ export function ModelForm({
                   {property.scale !== undefined &&
                     (!['integer', 'number', 'money'].includes(String(property.type)) ||
                       (property.type === 'integer' && property.scale !== 0)) && (
-                      <p role="alert">小数位数与当前类型不一致，请修正；原规则未自动删除。</p>
+                      <p role="alert">
+                        {ontologyText(
+                          'modelForm.ModelForm.theDecimalPrecisionDoesNotMatchTheCurrent',
+                        )}
+                      </p>
                     )}
                   {property.type === 'enum' && (
                     <TextField
-                      label="枚举引用"
+                      label={ontologyText('modelForm.ModelForm.label.enumReference')}
                       value={property.enumRef}
                       onChange={(enumRef) => patchProperty(propertyIndex, { ...property, enumRef })}
                     />
                   )}
                   <label>
-                    敏感级别
+                    {ontologyText('modelForm.ModelForm.sensitivityLevel')}
                     <select
                       className={inputClass}
                       value={String(property.sensitive ?? 'none')}
@@ -290,9 +307,9 @@ export function ModelForm({
                         patchProperty(propertyIndex, { ...property, sensitive: event.target.value })
                       }
                     >
-                      <option value="none">普通</option>
-                      <option value="mask">脱敏</option>
-                      <option value="hide">隐藏</option>
+                      <option value="none">{ontologyText('modelForm.ModelForm.normal')}</option>
+                      <option value="mask">{ontologyText('modelForm.ModelForm.masked')}</option>
+                      <option value="hide">{ontologyText('modelForm.ModelForm.hidden')}</option>
                     </select>
                   </label>
                   <label>
@@ -306,7 +323,7 @@ export function ModelForm({
                         })
                       }
                     />
-                    必填
+                    {ontologyText('modelForm.ModelForm.required')}
                   </label>
                   <label>
                     <input
@@ -324,12 +341,12 @@ export function ModelForm({
                         })
                       }
                     />
-                    主键属性
+                    {ontologyText('modelForm.ModelForm.primaryKeyProperty')}
                   </label>
                 </fieldset>
               ))}
               <NewEntry
-                label="属性"
+                label={ontologyText('modelForm.ModelForm.label.property')}
                 ids={properties.map((property) => String(property.id))}
                 onAdd={(id, displayName) =>
                   update('objects', index, {
@@ -342,7 +359,7 @@ export function ModelForm({
           );
         })}
         <NewEntry
-          label="对象"
+          label={ontologyText('modelForm.ModelForm.label.object')}
           ids={objects.map((item) => String(item.id))}
           onAdd={(id, displayName) => {
             if (!readOnly)
@@ -353,13 +370,16 @@ export function ModelForm({
           }}
         />
       </section>
-      <section aria-label="对象关系" className="space-y-3">
-        <h2>对象关系</h2>
+      <section
+        aria-label={ontologyText('modelForm.ModelForm.aria-label.objectRelations')}
+        className="space-y-3"
+      >
+        <h2>{ontologyText('modelForm.ModelForm.objectRelations')}</h2>
         {links.map((link, index) => (
           <fieldset
             key={`${index}:${link.id}`}
             className="border rounded p-3 grid grid-cols-2 gap-2"
-            aria-label={`关系 ${String(link.id)}`}
+            aria-label={ontologyText('modelForm.relationAria', { id: String(link.id) })}
             tabIndex={-1}
             data-ontology-target={`links:${index}`}
           >
@@ -367,18 +387,20 @@ export function ModelForm({
               {String(link.displayName ?? link.id)} · {String(link.id)}
             </legend>
             <TextField
-              label="关系名称"
+              label={ontologyText('modelForm.ModelForm.label.relationName')}
               value={link.displayName}
               onChange={(displayName) => update('links', index, { ...link, displayName })}
             />
             <TextField
-              label="关系说明"
+              label={ontologyText('modelForm.ModelForm.label.relationDescription')}
               value={link.description}
               onChange={(description) => update('links', index, { ...link, description })}
             />
             {(['from', 'to'] as const).map((endpoint) => (
               <label key={endpoint}>
-                {endpoint === 'from' ? '起始对象' : '目标对象'}
+                {endpoint === 'from'
+                  ? ontologyText('modelForm.ModelForm.sourceObject')
+                  : ontologyText('modelForm.ModelForm.targetObject')}
                 <select
                   className={inputClass}
                   value={String(link[endpoint] ?? '')}
@@ -386,9 +408,12 @@ export function ModelForm({
                     update('links', index, { ...link, [endpoint]: event.target.value })
                   }
                 >
-                  <option value="">请选择对象</option>
+                  <option value="">{ontologyText('modelForm.ModelForm.selectAnObject')}</option>
                   {link[endpoint] && !objects.some((item) => item.id === link[endpoint]) ? (
-                    <option value={String(link[endpoint])}>未解析：{String(link[endpoint])}</option>
+                    <option value={String(link[endpoint])}>
+                      {ontologyText('modelForm.ModelForm.unresolved')}
+                      {String(link[endpoint])}
+                    </option>
                   ) : null}
                   {objects.map((item) => (
                     <option key={String(item.id)} value={String(item.id)}>
@@ -399,7 +424,7 @@ export function ModelForm({
               </label>
             ))}
             <label>
-              关系基数
+              {ontologyText('modelForm.ModelForm.relationCardinality')}
               <select
                 className={inputClass}
                 value={String(link.cardinality ?? '')}
@@ -407,7 +432,7 @@ export function ModelForm({
                   update('links', index, { ...link, cardinality: event.target.value })
                 }
               >
-                <option value="">请选择基数</option>
+                <option value="">{ontologyText('modelForm.ModelForm.selectCardinality')}</option>
                 {cardinalities.map((cardinality) => (
                   <option key={cardinality}>{cardinality}</option>
                 ))}
@@ -416,7 +441,7 @@ export function ModelForm({
           </fieldset>
         ))}
         <NewEntry
-          label="关系"
+          label={ontologyText('modelForm.ModelForm.label.relation')}
           ids={links.map((item) => String(item.id))}
           onAdd={(id, displayName) => {
             if (!readOnly)

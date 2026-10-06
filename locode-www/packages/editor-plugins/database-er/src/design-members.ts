@@ -1,3 +1,4 @@
+import { ErDisplayError, erMessage } from './i18n';
 import { normalizeDatabaseIdentifier } from './table-identity';
 import type { DatabaseERDocument, DatabaseResourceSummary, DatabaseSchemaBundle } from './types';
 import { ALL_DATABASE_GROUP_ID } from './document';
@@ -37,7 +38,10 @@ export function addDesignMembers(
       (table) => normalizeDatabaseIdentifier(table.tableName) === name,
     );
     const table = draft ?? metadata;
-    if (!table) throw new Error(`表 ${name} 没有可关联的设计或元数据，请刷新后重试`);
+    if (!table)
+      throw new ErDisplayError(
+        erMessage('ui.tableHasNoDesignOrMetadataToReferenceRefreshAndRetry', { value1: name }),
+      );
     nodes.push({
       id: crypto.randomUUID(),
       type: 'table',

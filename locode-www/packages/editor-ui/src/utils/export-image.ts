@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import type { Options } from 'html-to-image/lib/types';
 
 type ToPng = (node: HTMLElement, options?: Options) => Promise<string>;
@@ -30,10 +31,10 @@ export async function exportElementAsPng(
   fileName: string | undefined,
 ): Promise<void> {
   if (!element) {
-    throw new Error('导出画布尚未准备好');
+    throw new Error(i18n.t('shellChrome.export.notReady', { ns: 'editorUi' }));
   }
 
-  const { toPng } = await import('html-to-image') as { toPng: ToPng };
+  const { toPng } = (await import('html-to-image')) as { toPng: ToPng };
   const dataUrl = await toPng(element, {
     cacheBust: true,
     pixelRatio: 2,

@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import type { CanvasRect, CanvasDropTarget } from './types';
 
 export interface CanvasDropIndicator {
@@ -35,32 +36,46 @@ export function resolveNodeDropIndicator(
         : 'after'
       : placement;
 
-  if (normalizedPlacement === 'inside') {
-    return {
-      target: { placement: normalizedPlacement, targetNodeSchemaId: nodeId },
-      top: rect.top,
-      left: rect.left,
-      width: rect.width,
-      height: rect.height,
-      variant: 'frame',
-      ...(targetLabel ? { targetLabel } : {}),
-      ...(targetLabel ? { label: `放入 ${targetLabel}`, candidateLabel: `${targetLabel} 内` } : {}),
-    };
-  }
-
-  return {
-    target: { placement: normalizedPlacement, targetNodeSchemaId: nodeId },
-    top: normalizedPlacement === 'before' ? rect.top : rect.top + rect.height,
-    left: rect.left,
-    width: rect.width,
-    height: 0,
-    variant: 'line',
-    ...(targetLabel ? { targetLabel } : {}),
-    ...(targetLabel
+  const indicator: CanvasDropIndicator =
+    normalizedPlacement === 'inside'
       ? {
-          label: `放到 ${targetLabel} ${normalizedPlacement === 'before' ? '前' : '后'}`,
-          candidateLabel: `${targetLabel} ${normalizedPlacement === 'before' ? '前' : '后'}`,
+          target: { placement: normalizedPlacement, targetNodeSchemaId: nodeId },
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+          variant: 'frame',
         }
-      : {}),
-  };
+      : {
+          target: { placement: normalizedPlacement, targetNodeSchemaId: nodeId },
+          top: normalizedPlacement === 'before' ? rect.top : rect.top + rect.height,
+          left: rect.left,
+          width: rect.width,
+          height: 0,
+          variant: 'line',
+        };
+
+  if (targetLabel) {
+    indicator.targetLabel = targetLabel;
+    // A drag can remain active across a locale switch. Preserve accessors instead
+    // of spreading their current values into the indicator.
+    Object.defineProperties(
+      indicator,
+      Object.getOwnPropertyDescriptors({
+        get label() {
+          return i18n.t(`shellChrome.drop.${normalizedPlacement}`, {
+            ns: 'editorUi',
+            name: targetLabel,
+          });
+        },
+        get candidateLabel() {
+          return i18n.t(`shellChrome.drop.${normalizedPlacement}Candidate`, {
+            ns: 'editorUi',
+            name: targetLabel,
+          });
+        },
+      }),
+    );
+  }
+  return indicator;
 }

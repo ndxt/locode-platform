@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Avatar,
@@ -75,12 +78,22 @@ const personalTenantRowsCache = new Map<
 const personalTenantInflightCache = new Map<string, Promise<AdminPersonalTenantRow[]>>();
 
 const loginTypeMap: Record<string, string> = {
-  A: '自动登录',
-  P: '密码',
-  T: '第三方认证',
-  E: '企业认证',
+  get A() {
+    return adminText('automaticSignIn');
+  },
+  get P() {
+    return adminText('password');
+  },
+  get T() {
+    return adminText('thirdPartyAuthentication');
+  },
+  get E() {
+    return adminText('enterpriseAuthentication');
+  },
   K: 'USB_KEY',
-  B: '生物认证',
+  get B() {
+    return adminText('biometricAuthentication');
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -192,14 +205,14 @@ function cloneTenantRows(rows: AdminPersonalTenantRow[]): AdminPersonalTenantRow
 }
 
 function userStatusLabel(status?: string): { text: string; color: string } {
-  if (status === 'T') return { text: '正常', color: 'green' };
-  if (status === 'F') return { text: '禁用', color: 'red' };
-  return { text: '失效', color: 'red' };
+  if (status === 'T') return { text: adminText('normal'), color: 'green' };
+  if (status === 'F') return { text: adminText('disableStatus'), color: 'red' };
+  return { text: adminText('expired'), color: 'red' };
 }
 
 function sexLabel(value?: string): string {
-  if (value === 'M') return '男';
-  if (value === 'W') return '女';
+  if (value === 'M') return adminText('male');
+  if (value === 'W') return adminText('female');
   return '-';
 }
 
@@ -254,6 +267,7 @@ export function AdminPersonalSettingsView({
   pageModule: AdminPageModule;
   pluginContext: any;
 }) {
+  const locale = useAdminLocale();
   const { message: messageApi } = App.useApp();
   const [profile, setProfile] = useState<AdminPersonalProfile>({});
   const [tenantMode, setTenantMode] = useState<'O' | 'U' | 'T'>('O');
@@ -295,19 +309,30 @@ export function AdminPersonalSettingsView({
     sendValue: string;
   } | null>(null);
   const [profileForm] = Form.useForm();
+  useLocaleFormErrors(profileForm);
   const [phoneForm] = Form.useForm();
+  useLocaleFormErrors(phoneForm);
   const [emailForm] = Form.useForm();
+  useLocaleFormErrors(emailForm);
   const [loginNameForm] = Form.useForm();
+  useLocaleFormErrors(loginNameForm);
   const [passwordForm] = Form.useForm();
+  useLocaleFormErrors(passwordForm);
   const [blankOutAccountForm] = Form.useForm<{
     verifyChannel?: string;
     verifyCode?: string;
   }>();
+  useLocaleFormErrors(blankOutAccountForm);
   const [verifyForm] = Form.useForm();
+  useLocaleFormErrors(verifyForm);
   const [tenantForm] = Form.useForm<AdminTenantFormValues>();
+  useLocaleFormErrors(tenantForm);
   const [transferTenantForm] = Form.useForm<AdminTenantTransferFormValues>();
+  useLocaleFormErrors(transferTenantForm);
   const [blankOutTenantForm] = Form.useForm<AdminTenantBlankOutFormValues>();
+  useLocaleFormErrors(blankOutTenantForm);
   const [reapplyForm] = Form.useForm();
+  useLocaleFormErrors(reapplyForm);
   const initializedRef = useRef(false);
   const tenantEffectReadyRef = useRef(false);
   const pageModuleRef = useRef(pageModule);
@@ -340,7 +365,7 @@ export function AdminPersonalSettingsView({
   const refreshProfile = useCallback(async () => {
     const result = await invoke('getProfile');
     if (!result.ok) {
-      notifyWarning(result.reason ?? '个人资料读取失败。');
+      notifyWarning(result.reason ?? adminText('failedToLoadYourProfile'));
       return;
     }
     const payload = isRecord(result.data) ? result.data : {};
@@ -355,12 +380,14 @@ export function AdminPersonalSettingsView({
     try {
       const result = await invoke('loginInfos');
       if (!result.ok) {
-        notifyWarning(result.reason ?? '登录信息读取失败。');
+        notifyWarning(result.reason ?? adminText('failedToLoadSignInInformation'));
         return;
       }
       setLoginRows(normalizeLoginInfos(result.data));
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '登录信息读取失败。');
+      notifyError(
+        error instanceof Error ? error.message : adminText('failedToLoadSignInInformation'),
+      );
     } finally {
       setLoginLoading(false);
     }
@@ -382,7 +409,9 @@ export function AdminPersonalSettingsView({
         if (!inflight) {
           inflight = invoke('listTenants', { query: { mode } }).then((result) => {
             if (!result.ok) {
-              throw new Error(result.reason ?? '租户信息读取失败。');
+              throw createDisplayError(
+                () => result.reason ?? adminText('failedToLoadTenantInformation'),
+              );
             }
             const rows = normalizeTenants(result.data);
             personalTenantRowsCache.set(cacheKey, {
@@ -398,7 +427,9 @@ export function AdminPersonalSettingsView({
         setTenantRows(cloneTenantRows(rows));
       } catch (error) {
         setTenantRows([]);
-        notifyError(error instanceof Error ? error.message : '租户信息读取失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToLoadTenantInformation'),
+        );
       } finally {
         personalTenantInflightCache.delete(mode);
         setTenantLoading(false);
@@ -454,11 +485,16 @@ export function AdminPersonalSettingsView({
   }, [passwordCaptchaUrl]);
 
   const avatarUrl = getAvatarPreviewUrl(profile);
-  const statusTag = useMemo(() => userStatusLabel(profile.userStatus), [profile.userStatus]);
+  const statusTag = useMemo(
+    () => userStatusLabel(profile.userStatus),
+    [locale, profile.userStatus],
+  );
   const tenantEditorIsCreate = tenantEditorMode === 'create';
   const tenantEditorTitle = tenantEditorIsCreate
-    ? '创建租户'
-    : `修改租户信息${tenantEditorTenant?.tenantName ? `：${tenantEditorTenant.tenantName}` : ''}`;
+    ? adminText('createTenant')
+    : adminText('editTenantTitle', {
+        suffix: tenantEditorTenant?.tenantName ? `：${tenantEditorTenant.tenantName}` : '',
+      });
 
   const uploadAvatar = useCallback(
     async (file: File) => {
@@ -466,7 +502,7 @@ export function AdminPersonalSettingsView({
       try {
         const result = await invoke('uploadAvatar', { file, fileName: file.name });
         if (!result.ok) {
-          throw new Error(result.reason ?? '上传失败。');
+          throw createDisplayError(() => result.reason ?? adminText('uploadFailed'));
         }
         const payload = isRecord(result.data) ? result.data : {};
         const fileId = pickString(payload, 'fileId');
@@ -479,12 +515,14 @@ export function AdminPersonalSettingsView({
           avatarImage: fileId,
         });
         if (!updateResult.ok) {
-          throw new Error(updateResult.reason ?? '头像更新失败。');
+          throw createDisplayError(
+            () => updateResult.reason ?? adminText('failedToUpdateTheAvatar'),
+          );
         }
-        notifySuccess('头像更新成功');
+        notifySuccess(adminText('avatarUpdated'));
         await refreshProfile();
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '头像更新失败。');
+        notifyError(error instanceof Error ? error.message : adminText('failedToUpdateTheAvatar'));
         throw error;
       } finally {
         setAvatarUploading(false);
@@ -498,7 +536,7 @@ export function AdminPersonalSettingsView({
     try {
       const result = await invoke('loadVerifyCaptcha');
       if (!result.ok) {
-        throw new Error(result.reason ?? '校验码加载失败。');
+        throw createDisplayError(() => result.reason ?? adminText('failedToLoadTheCaptcha'));
       }
       const payload = isRecord(result.data) ? result.data : {};
       const nextUrl = pickString(payload, 'captchaUrl');
@@ -509,7 +547,7 @@ export function AdminPersonalSettingsView({
         return nextUrl;
       });
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '校验码加载失败。');
+      notifyError(error instanceof Error ? error.message : adminText('failedToLoadTheCaptcha'));
     } finally {
       setVerifyCaptchaLoading(false);
     }
@@ -520,7 +558,9 @@ export function AdminPersonalSettingsView({
     try {
       const result = await invoke('loadVerifyCaptcha');
       if (!result.ok) {
-        throw new Error(result.reason ?? '验证码加载失败。');
+        throw createDisplayError(
+          () => result.reason ?? adminText('failedToLoadTheVerificationCode'),
+        );
       }
       const payload = isRecord(result.data) ? result.data : {};
       const nextUrl = pickString(payload, 'captchaUrl');
@@ -531,7 +571,9 @@ export function AdminPersonalSettingsView({
         return nextUrl;
       });
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '验证码加载失败。');
+      notifyError(
+        error instanceof Error ? error.message : adminText('failedToLoadTheVerificationCode'),
+      );
     } finally {
       setPasswordCaptchaLoading(false);
     }
@@ -540,7 +582,7 @@ export function AdminPersonalSettingsView({
   const openVerifyModal = useCallback(
     async (verifyType: string, sendValue: string) => {
       if (!sendValue.trim()) {
-        notifyWarning('请先填写接收地址。');
+        notifyWarning(adminText('enterARecipientAddressFirst'));
         return;
       }
       setVerifyRequest({ verifyType, sendValue });
@@ -568,14 +610,18 @@ export function AdminPersonalSettingsView({
         ),
       );
       if (!result.ok) {
-        throw new Error(result.reason ?? '验证码发送失败。');
+        throw createDisplayError(
+          () => result.reason ?? adminText('failedToSendTheVerificationCode'),
+        );
       }
-      notifySuccess('验证码已发送');
+      notifySuccess(adminText('verificationCodeSent'));
       setVerifyCountdown(60);
       setVerifyModalOpen(false);
       verifyForm.resetFields();
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '验证码发送失败。');
+      notifyError(
+        error instanceof Error ? error.message : adminText('failedToSendTheVerificationCode'),
+      );
       verifyForm.resetFields();
       await refreshVerifyCaptcha();
     } finally {
@@ -604,10 +650,10 @@ export function AdminPersonalSettingsView({
       avatarImage: profile.avatarImage,
     });
     if (!result.ok) {
-      notifyError(result.reason ?? '保存失败。');
+      notifyError(result.reason ?? adminText('saveFailed'));
       return;
     }
-    notifySuccess('保存成功');
+    notifySuccess(adminText('saved'));
     setEditProfileOpen(false);
     await refreshProfile();
   }, [
@@ -629,10 +675,10 @@ export function AdminPersonalSettingsView({
       verifyChannel: 'P',
     });
     if (!result.ok) {
-      notifyError(result.reason ?? '修改失败。');
+      notifyError(result.reason ?? adminText('updateFailed'));
       return;
     }
-    notifySuccess('修改成功');
+    notifySuccess(adminText('updated2'));
     setPhoneOpen(false);
     await refreshProfile();
   }, [invoke, notifyError, notifySuccess, phoneForm, profile.userCode, refreshProfile]);
@@ -646,10 +692,10 @@ export function AdminPersonalSettingsView({
       verifyChannel: 'E',
     });
     if (!result.ok) {
-      notifyError(result.reason ?? '修改失败。');
+      notifyError(result.reason ?? adminText('updateFailed'));
       return;
     }
-    notifySuccess('修改成功');
+    notifySuccess(adminText('updated2'));
     setEmailOpen(false);
     await refreshProfile();
   }, [emailForm, invoke, notifyError, notifySuccess, profile.userCode, refreshProfile]);
@@ -663,10 +709,10 @@ export function AdminPersonalSettingsView({
       verifyCode: values.verifyCode,
     });
     if (!result.ok) {
-      notifyError(result.reason ?? '修改失败。');
+      notifyError(result.reason ?? adminText('updateFailed'));
       return;
     }
-    notifySuccess('修改成功');
+    notifySuccess(adminText('updated2'));
     setLoginNameOpen(false);
     await refreshProfile();
   }, [invoke, loginNameForm, notifyError, notifySuccess, profile.userCode, refreshProfile]);
@@ -680,12 +726,12 @@ export function AdminPersonalSettingsView({
       checkCode: values.checkCode,
     });
     if (!result.ok) {
-      notifyError(result.reason ?? '修改失败。');
+      notifyError(result.reason ?? adminText('updateFailed'));
       passwordForm.setFieldValue('checkCode', '');
       void refreshPasswordCaptcha();
       return;
     }
-    notifySuccess('密码已变更');
+    notifySuccess(adminText('passwordChanged'));
     setPasswordOpen(false);
   }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode, refreshPasswordCaptcha]);
 
@@ -708,17 +754,17 @@ export function AdminPersonalSettingsView({
         verifyCode: values.verifyCode,
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '注销失败。');
+        notifyError(result.reason ?? adminText('closureFailed'));
         return;
       }
-      notifySuccess(result.reason ?? '账号已注销。');
+      notifySuccess(result.reason ?? adminText('accountClosed'));
       setBlankOutAccountOpen(false);
       blankOutAccountForm.resetFields();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('locode-auth-required'));
       }
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '注销失败。');
+      notifyError(error instanceof Error ? error.message : adminText('closureFailed'));
     } finally {
       setBlankOutAccountSaving(false);
     }
@@ -741,16 +787,20 @@ export function AdminPersonalSettingsView({
     try {
       const result = await invoke('canCreateTenant');
       if (!result.ok) {
-        notifyError(result.reason ?? '创建租户权限校验失败。');
+        notifyError(result.reason ?? adminText('failedToCheckTenantCreationPermissions'));
         return;
       }
       if (!result.data) {
-        notifyWarning('当前用户不能创建租户。');
+        notifyWarning(adminText('youCannotCreateATenant'));
         return;
       }
       openCreateTenant();
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '创建租户权限校验失败。');
+      notifyError(
+        error instanceof Error
+          ? error.message
+          : adminText('failedToCheckTenantCreationPermissions'),
+      );
     } finally {
       setCreateTenantEntryLoading(false);
     }
@@ -762,12 +812,14 @@ export function AdminPersonalSettingsView({
       try {
         const result = await invoke('detail', { record: { topUnit: tenant.topUnit } });
         if (!result.ok) {
-          notifyError(result.reason ?? '租户详情读取失败。');
+          notifyError(result.reason ?? adminText('failedToLoadTenantDetails'));
           return null;
         }
         return normalizeTenantDetail(result.data, tenant);
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '租户详情读取失败。');
+        notifyError(
+          error instanceof Error ? error.message : adminText('failedToLoadTenantDetails'),
+        );
         return null;
       }
     },
@@ -814,7 +866,7 @@ export function AdminPersonalSettingsView({
         : (targetTenant?.ownUser ?? profile.userCode ?? ''),
     ).trim();
     if (!ownerUser) {
-      notifyError('当前用户编码为空，无法保存租户。');
+      notifyError(adminText('theCurrentUserCodeIsEmptyTheTenantCannotBeSaved'));
       return;
     }
 
@@ -831,10 +883,17 @@ export function AdminPersonalSettingsView({
       const result =
         mode === 'create' ? await invoke('create', { record }) : await invoke('update', { record });
       if (!result.ok) {
-        notifyError(result.reason ?? (mode === 'create' ? '创建租户失败。' : '修改租户失败。'));
+        notifyError(
+          result.reason ??
+            (mode === 'create'
+              ? adminText('failedToCreateTheTenant')
+              : adminText('failedToUpdateTheTenant')),
+        );
         return;
       }
-      notifySuccess(result.reason ?? (mode === 'create' ? '创建租户成功。' : '修改成功。'));
+      notifySuccess(
+        result.reason ?? (mode === 'create' ? adminText('tenantCreated') : adminText('updated')),
+      );
       closeTenantEditor();
       setTenantMode('O');
       notifyTenantListChanged();
@@ -847,8 +906,8 @@ export function AdminPersonalSettingsView({
         error instanceof Error
           ? error.message
           : mode === 'create'
-            ? '创建租户失败。'
-            : '修改租户失败。',
+            ? adminText('failedToCreateTheTenant')
+            : adminText('failedToUpdateTheTenant'),
       );
     } finally {
       setTenantEditorSaving(false);
@@ -897,10 +956,10 @@ export function AdminPersonalSettingsView({
         record: { ...record, topUnit: transferTenant.topUnit },
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '转让失败。');
+        notifyError(result.reason ?? adminText('ownershipTransferFailed'));
         return;
       }
-      notifySuccess(result.reason ?? '转让成功。');
+      notifySuccess(result.reason ?? adminText('ownershipTransferred'));
       closeTransferTenant();
       personalTenantRowsCache.clear();
       personalTenantInflightCache.clear();
@@ -908,7 +967,7 @@ export function AdminPersonalSettingsView({
       await refreshProfile();
       notifyTenantListChanged();
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '转让失败。');
+      notifyError(error instanceof Error ? error.message : adminText('ownershipTransferFailed'));
     } finally {
       setTransferTenantSaving(false);
     }
@@ -953,10 +1012,10 @@ export function AdminPersonalSettingsView({
         },
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '注销失败。');
+        notifyError(result.reason ?? adminText('closureFailed'));
         return;
       }
-      notifySuccess(result.reason ?? '注销成功。');
+      notifySuccess(result.reason ?? adminText('closed'));
       closeBlankOutTenant();
       personalTenantRowsCache.clear();
       personalTenantInflightCache.clear();
@@ -964,7 +1023,7 @@ export function AdminPersonalSettingsView({
       await refreshProfile();
       notifyTenantListChanged();
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '注销失败。');
+      notifyError(error instanceof Error ? error.message : adminText('closureFailed'));
     } finally {
       setBlankOutTenantSaving(false);
     }
@@ -990,12 +1049,12 @@ export function AdminPersonalSettingsView({
         invoke('listTenants', { query: { mode: 'O' } }),
       ]);
       if (!availableResult.ok) {
-        notifyWarning(availableResult.reason ?? '可申请租户读取失败。');
+        notifyWarning(availableResult.reason ?? adminText('failedToLoadTenantsAvailableToJoin'));
         setJoinTenantRows([]);
         return;
       }
       if (!joinedResult.ok) {
-        notifyWarning(joinedResult.reason ?? '当前已加入租户读取失败。');
+        notifyWarning(joinedResult.reason ?? adminText('failedToLoadJoinedTenants'));
         setJoinTenantRows([]);
         return;
       }
@@ -1011,7 +1070,9 @@ export function AdminPersonalSettingsView({
         })),
       );
     } catch (error) {
-      notifyError(error instanceof Error ? error.message : '可申请租户读取失败。');
+      notifyError(
+        error instanceof Error ? error.message : adminText('failedToLoadTenantsAvailableToJoin'),
+      );
     } finally {
       setJoinTenantLoading(false);
     }
@@ -1030,10 +1091,10 @@ export function AdminPersonalSettingsView({
         ...(applyRemark ? { applyRemark } : {}),
       });
       if (!result.ok) {
-        notifyError(result.reason ?? '申请失败。');
+        notifyError(result.reason ?? adminText('applicationFailed'));
         return false;
       }
-      notifySuccess('申请成功');
+      notifySuccess(adminText('applicationSubmitted'));
       if (options?.refreshJoinTenant !== false) {
         await openJoinTenant();
       }
@@ -1072,34 +1133,36 @@ export function AdminPersonalSettingsView({
   }, [applyJoinTenant, reapplyForm, reapplySaving, reapplyTenant]);
 
   const loginColumns: ColumnsType<AdminPersonalLoginInfoRow> = [
-    { title: '登录时间', dataIndex: 'loginTime', ellipsis: true },
-    { title: '登录设备', dataIndex: 'loginSource', ellipsis: true },
+    { title: adminText('signedInAt'), dataIndex: 'loginTime', ellipsis: true },
+    { title: adminText('signInDevice'), dataIndex: 'loginSource', ellipsis: true },
     {
-      title: '验证方式',
+      title: adminText('authenticationMethod'),
       dataIndex: 'loginType',
       ellipsis: true,
       render: (value: unknown) => loginTypeMap[String(value ?? '')] || String(value ?? '-'),
     },
-    { title: '登录IP', dataIndex: 'loginIp', ellipsis: true },
+    { title: adminText('signInIp'), dataIndex: 'loginIp', ellipsis: true },
     {
-      title: '自动登录',
+      title: adminText('automaticSignIn'),
       dataIndex: 'autoLogin',
       ellipsis: true,
       render: (value: unknown) => (
-        <Tag color={value ? 'green' : 'default'}>{value ? '已开启' : '未开启'}</Tag>
+        <Tag color={value ? 'green' : 'default'}>
+          {value ? adminText('automaticLoginEnabled') : adminText('notEnabled')}
+        </Tag>
       ),
     },
     {
-      title: '操作',
+      title: adminText('operations'),
       dataIndex: 'operation',
       width: 70,
       className: 'admin-table__actions-cell',
       render: (_: unknown, row: AdminPersonalLoginInfoRow) => (
         <span className="admin-table__actions">
           {row.autoLogin ? (
-            <Tooltip title="关闭自动登录">
+            <Tooltip title={adminText('disableAutomaticLogin')}>
               <Popconfirm
-                title="关闭自动登录？"
+                title={adminText('disableAutomaticSignIn')}
                 onConfirm={() =>
                   void invoke('cancelAutoLogin', {
                     accessToken: row.accessToken,
@@ -1112,9 +1175,9 @@ export function AdminPersonalSettingsView({
               </Popconfirm>
             </Tooltip>
           ) : null}
-          <Tooltip title="删除登录信息">
+          <Tooltip title={adminText('deleteSignInInformation')}>
             <Popconfirm
-              title="删除该登录信息？"
+              title={adminText('deleteThisSignInInformation')}
               onConfirm={() => void invoke('deleteLoginInfo', { loginSource: row.loginSource })}
             >
               <Button
@@ -1142,7 +1205,7 @@ export function AdminPersonalSettingsView({
               />
               <div className="personal-settings-page__profile-head-text">
                 <div className="personal-settings-page__name">
-                  {profile.userName || '未命名用户'}
+                  {profile.userName || adminText('unnamedUser')}
                 </div>
               </div>
               <div className="personal-settings-page__profile-status">
@@ -1155,17 +1218,29 @@ export function AdminPersonalSettingsView({
                 column={1}
                 className="personal-settings-page__profile-desc"
                 items={[
-                  { key: 'loginName', label: '登录名', children: profile.loginName || '-' },
-                  { key: 'userCode', label: '代码', children: profile.userCode || '-' },
-                  { key: 'phone', label: '手机', children: profile.phoneNumber || '-' },
-                  { key: 'email', label: '邮箱', children: profile.emailId || '-' },
-                  { key: 'sex', label: '性别', children: sexLabel(profile.userSex) },
+                  {
+                    key: 'loginName',
+                    label: adminText('loginName'),
+                    children: profile.loginName || '-',
+                  },
+                  {
+                    key: 'userCode',
+                    label: adminText('codeLabel'),
+                    children: profile.userCode || '-',
+                  },
+                  { key: 'phone', label: adminText('phone'), children: profile.phoneNumber || '-' },
+                  { key: 'email', label: adminText('email'), children: profile.emailId || '-' },
+                  { key: 'sex', label: adminText('gender'), children: sexLabel(profile.userSex) },
                   {
                     key: 'birthday',
-                    label: '生日',
+                    label: adminText('birthday'),
                     children: formatBirthdayLabel(profile.userBirthday),
                   },
-                  { key: 'desc', label: '描述', children: profile.userDesc || '-' },
+                  {
+                    key: 'desc',
+                    label: adminText('description'),
+                    children: profile.userDesc || '-',
+                  },
                 ]}
               />
               <Space wrap className="personal-settings-page__actions">
@@ -1175,7 +1250,7 @@ export function AdminPersonalSettingsView({
                   onUpload={uploadAvatar}
                   variant="avatar"
                 >
-                  <Tooltip title="更换头像">
+                  <Tooltip title={adminText('changeAvatar')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -1184,7 +1259,7 @@ export function AdminPersonalSettingsView({
                     />
                   </Tooltip>
                 </AdminUploadBlock>
-                <Tooltip title="修改基本信息">
+                <Tooltip title={adminText('editBasicInformation')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1192,7 +1267,7 @@ export function AdminPersonalSettingsView({
                     onClick={() => setEditProfileOpen(true)}
                   />
                 </Tooltip>
-                <Tooltip title="修改手机号">
+                <Tooltip title={adminText('changePhoneNumber')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1203,7 +1278,7 @@ export function AdminPersonalSettingsView({
                     }}
                   />
                 </Tooltip>
-                <Tooltip title="修改邮箱">
+                <Tooltip title={adminText('changeEmail')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1214,7 +1289,7 @@ export function AdminPersonalSettingsView({
                     }}
                   />
                 </Tooltip>
-                <Tooltip title="修改登录名">
+                <Tooltip title={adminText('changeLoginName')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1225,7 +1300,7 @@ export function AdminPersonalSettingsView({
                     }}
                   />
                 </Tooltip>
-                <Tooltip title="修改密码">
+                <Tooltip title={adminText('changePassword')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -1237,7 +1312,7 @@ export function AdminPersonalSettingsView({
                     }}
                   />
                 </Tooltip>
-                <Tooltip title="注销账号">
+                <Tooltip title={adminText('deactivateAccount')}>
                   <Button
                     size="small"
                     className="admin-icon-button admin-icon-button--danger"
@@ -1255,14 +1330,14 @@ export function AdminPersonalSettingsView({
             activeKey={tenantMode}
             onChange={(key) => setTenantMode(key as 'O' | 'U' | 'T')}
             items={[
-              { key: 'O', label: '机构/组织/团队' },
-              { key: 'U', label: '我的申请' },
-              { key: 'T', label: '租户邀请' },
+              { key: 'O', label: adminText('organizationTeam') },
+              { key: 'U', label: adminText('myApplications2') },
+              { key: 'T', label: adminText('tenantInvitations') },
             ]}
             tabBarExtraContent={{
               right: (
                 <div className="admin-menu-tools">
-                  <Tooltip title="加入租户申请">
+                  <Tooltip title={adminText('tenantMembershipRequests')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -1270,7 +1345,7 @@ export function AdminPersonalSettingsView({
                       onClick={() => void openJoinTenant()}
                     />
                   </Tooltip>
-                  <Tooltip title="刷新租户信息">
+                  <Tooltip title={adminText('refreshTenantInformation')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -1299,21 +1374,27 @@ export function AdminPersonalSettingsView({
                     className="personal-settings-page__tenant-item"
                   >
                     <div className="personal-settings-page__tenant-title">
-                      {item.tenantName || '暂无名称'}
+                      {item.tenantName || adminText('unnamed')}
                     </div>
                     <div className="personal-settings-page__tenant-desc">
                       {item.tenantDesc || item.remarks || '-'}
                     </div>
                     {tenantMode === 'U' && item.applyRemark ? (
-                      <Tag color="gold">申请理由：{item.applyRemark}</Tag>
+                      <Tag color="gold">
+                        {adminText('applicationReason')}
+                        {item.applyRemark}
+                      </Tag>
                     ) : null}
                     {tenantMode === 'U' && item.applyState === 'R' ? (
-                      <Tag color="red">已拒绝：{item.approveRemark || '未填写'}</Tag>
+                      <Tag color="red">
+                        {adminText('rejected')}
+                        {item.approveRemark || adminText('notProvided')}
+                      </Tag>
                     ) : null}
                     <div className="personal-settings-page__tenant-actions">
                       {tenantMode === 'O' && isTenantOwner ? (
                         <Space size="small">
-                          <Tooltip title="修改信息">
+                          <Tooltip title={adminText('editInformation')}>
                             <Button
                               size="small"
                               className="admin-icon-button"
@@ -1321,7 +1402,7 @@ export function AdminPersonalSettingsView({
                               onClick={() => void openEditTenant(item)}
                             />
                           </Tooltip>
-                          <Tooltip title="转让租户">
+                          <Tooltip title={adminText('transferTenant')}>
                             <Button
                               size="small"
                               className="admin-icon-button"
@@ -1329,7 +1410,7 @@ export function AdminPersonalSettingsView({
                               onClick={() => void openTransferTenant(item)}
                             />
                           </Tooltip>
-                          <Tooltip title="注销租户">
+                          <Tooltip title={adminText('deactivateTenant')}>
                             <Button
                               size="small"
                               className="admin-icon-button admin-icon-button--danger"
@@ -1339,20 +1420,20 @@ export function AdminPersonalSettingsView({
                           </Tooltip>
                         </Space>
                       ) : tenantMode === 'O' ? (
-                        <Tooltip title="退出租户">
+                        <Tooltip title={adminText('leaveTenant')}>
                           <Popconfirm
-                            title={`退出租户（${item.tenantName || ''}）?`}
+                            title={adminText('leaveTenantConfirm', { name: item.tenantName || '' })}
                             onConfirm={async () => {
                               const result = await invoke('quitTenant', {
                                 topUnit: item.topUnit,
                               });
                               if (result.ok) {
-                                notifySuccess('已退出');
+                                notifySuccess(adminText('leftTenant'));
                                 notifyTenantListChanged();
                                 await refreshTenants('O');
                                 await refreshProfile();
                               } else {
-                                notifyError(result.reason ?? '退出失败。');
+                                notifyError(result.reason ?? adminText('failedToLeaveTheTenant'));
                               }
                             }}
                           >
@@ -1364,7 +1445,7 @@ export function AdminPersonalSettingsView({
                           </Popconfirm>
                         </Tooltip>
                       ) : tenantMode === 'U' && item.applyState === 'R' ? (
-                        <Tooltip title="再次申请">
+                        <Tooltip title={adminText('applyAgain')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -1373,20 +1454,22 @@ export function AdminPersonalSettingsView({
                           />
                         </Tooltip>
                       ) : tenantMode === 'U' ? (
-                        <Tooltip title="撤销申请">
+                        <Tooltip title={adminText('withdrawRequest')}>
                           <Popconfirm
-                            title={`撤销申请（${item.tenantName || ''}）?`}
+                            title={adminText('withdrawTenantRequestConfirm', {
+                              name: item.tenantName || '',
+                            })}
                             onConfirm={async () => {
                               const result = await invoke('cancelJoinTenant', {
                                 topUnit: item.topUnit,
                                 userCode: profile.userCode,
                               });
                               if (result.ok) {
-                                notifySuccess('已撤销');
+                                notifySuccess(adminText('withdrawn'));
                                 await refreshTenants('U');
                                 await refreshProfile();
                               } else {
-                                notifyError(result.reason ?? '撤销失败。');
+                                notifyError(result.reason ?? adminText('withdrawalFailed'));
                               }
                             }}
                           >
@@ -1399,21 +1482,23 @@ export function AdminPersonalSettingsView({
                         </Tooltip>
                       ) : (
                         <Space size="small">
-                          <Tooltip title="同意">
+                          <Tooltip title={adminText('accept')}>
                             <Popconfirm
-                              title={`同意加入租户（${item.tenantName || ''}）?`}
+                              title={adminText('approveTenantRequestConfirm', {
+                                name: item.tenantName || '',
+                              })}
                               onConfirm={async () => {
                                 const result = await invoke('acceptTenant', {
                                   topUnit: item.topUnit,
                                   userCode: profile.userCode,
                                 });
                                 if (result.ok) {
-                                  notifySuccess('已同意');
+                                  notifySuccess(adminText('accepted'));
                                   notifyTenantListChanged();
                                   await refreshTenants('T');
                                   await refreshProfile();
                                 } else {
-                                  notifyError(result.reason ?? '操作失败。');
+                                  notifyError(result.reason ?? adminText('operationFailed'));
                                 }
                               }}
                             >
@@ -1424,20 +1509,22 @@ export function AdminPersonalSettingsView({
                               />
                             </Popconfirm>
                           </Tooltip>
-                          <Tooltip title="拒绝">
+                          <Tooltip title={adminText('reject')}>
                             <Popconfirm
-                              title={`拒绝加入租户（${item.tenantName || ''}）?`}
+                              title={adminText('rejectTenantRequestConfirm', {
+                                name: item.tenantName || '',
+                              })}
                               onConfirm={async () => {
                                 const result = await invoke('rejectTenant', {
                                   topUnit: item.topUnit,
                                   userCode: profile.userCode,
                                 });
                                 if (result.ok) {
-                                  notifySuccess('已拒绝');
+                                  notifySuccess(adminText('rejected2'));
                                   await refreshTenants('T');
                                   await refreshProfile();
                                 } else {
-                                  notifyError(result.reason ?? '操作失败。');
+                                  notifyError(result.reason ?? adminText('operationFailed'));
                                 }
                               }}
                             >
@@ -1460,7 +1547,7 @@ export function AdminPersonalSettingsView({
                   onClick={() => void handleCreateTenantEntryClick()}
                 >
                   <Plus size={18} />
-                  {createTenantEntryLoading ? '校验中...' : '创建租户'}
+                  {createTenantEntryLoading ? adminText('checking') : adminText('createTenant')}
                 </Card>
               ) : null}
             </div>
@@ -1480,7 +1567,7 @@ export function AdminPersonalSettingsView({
       </ResizableSplitPane>
 
       <Modal
-        title="修改基本信息"
+        title={adminText('editBasicInformation')}
         open={editProfileOpen}
         centered
         width={400}
@@ -1502,30 +1589,34 @@ export function AdminPersonalSettingsView({
         >
           <Form.Item
             name="userName"
-            label="姓名"
-            rules={[{ required: true, message: '请输入姓名' }]}
+            label={adminText('userName')}
+            rules={[{ required: true, message: adminText('enterYourName') }]}
           >
             <Input />
           </Form.Item>
-          <Form.Item name="userSex" label="性别">
+          <Form.Item name="userSex" label={adminText('gender')}>
             <Radio.Group
               options={[
-                { label: '男', value: 'M' },
-                { label: '女', value: 'W' },
+                { label: adminText('male'), value: 'M' },
+                { label: adminText('female'), value: 'W' },
               ]}
             />
           </Form.Item>
-          <Form.Item name="userBirthday" label="生日">
-            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" placeholder="请选择生日" />
+          <Form.Item name="userBirthday" label={adminText('birthday')}>
+            <DatePicker
+              style={{ width: '100%' }}
+              format="YYYY-MM-DD"
+              placeholder={adminText('selectYourBirthday')}
+            />
           </Form.Item>
-          <Form.Item name="userDesc" label="描述">
+          <Form.Item name="userDesc" label={adminText('description')}>
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title="修改手机号"
+        title={adminText('changePhoneNumber')}
         open={phoneOpen}
         centered
         width={400}
@@ -1542,19 +1633,19 @@ export function AdminPersonalSettingsView({
           labelCol={{ span: 5 }}
         >
           <Form.Item
-            label="手机号"
+            label={adminText('phoneNumber')}
             name="phoneNumber"
             rules={[
-              { required: true, message: '请输入手机号' },
+              { required: true, message: adminText('enterAPhoneNumber') },
               { validator: async (_, value) => validateAdminRule('phone', value) },
             ]}
           >
             <Input />
           </Form.Item>
           <Form.Item
-            label="验证码"
+            label={adminText('verificationCode')}
             name="verifyCode"
-            rules={[{ required: true, message: '请输入验证码' }]}
+            rules={[{ required: true, message: adminText('enterAVerificationCode') }]}
           >
             <Input
               suffix={
@@ -1574,7 +1665,7 @@ export function AdminPersonalSettingsView({
                     }
                   }}
                 >
-                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : adminText('sendVerificationCode')}
                 </Button>
               }
             />
@@ -1583,7 +1674,7 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title="修改邮箱"
+        title={adminText('changeEmail')}
         open={emailOpen}
         centered
         width={400}
@@ -1600,19 +1691,19 @@ export function AdminPersonalSettingsView({
           labelCol={{ span: 5 }}
         >
           <Form.Item
-            label="邮箱"
+            label={adminText('email')}
             name="emailId"
             rules={[
-              { required: true, message: '请输入邮箱' },
+              { required: true, message: adminText('enterAnEmailAddress') },
               { validator: async (_, value) => validateAdminRule('email', value) },
             ]}
           >
             <Input />
           </Form.Item>
           <Form.Item
-            label="验证码"
+            label={adminText('verificationCode')}
             name="verifyCode"
-            rules={[{ required: true, message: '请输入验证码' }]}
+            rules={[{ required: true, message: adminText('enterAVerificationCode') }]}
           >
             <Input
               suffix={
@@ -1629,7 +1720,7 @@ export function AdminPersonalSettingsView({
                     }
                   }}
                 >
-                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : adminText('sendVerificationCode')}
                 </Button>
               }
             />
@@ -1638,7 +1729,7 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title="修改登录名"
+        title={adminText('changeLoginName')}
         open={loginNameOpen}
         centered
         width={400}
@@ -1656,31 +1747,34 @@ export function AdminPersonalSettingsView({
           initialValues={{ verifyChannel: 'P' }}
         >
           <Form.Item
-            label="新登录名"
+            label={adminText('newLoginName')}
             name="loginName"
             rules={[
-              { required: true, message: '请输入新登录名' },
-              { validator: async (_, value) => validateAdminRule('loginName', value, '新登录名') },
+              { required: true, message: adminText('enterANewLoginName') },
+              {
+                validator: async (_, value) =>
+                  validateAdminRule('loginName', value, adminText('newLoginName')),
+              },
             ]}
           >
             <Input />
           </Form.Item>
           <Form.Item
-            label="发送方式"
+            label={adminText('deliveryMethod')}
             name="verifyChannel"
-            rules={[{ required: true, message: '请选择发送方式' }]}
+            rules={[{ required: true, message: adminText('selectADeliveryMethod') }]}
           >
             <Radio.Group
               options={[
-                { label: '手机', value: 'P' },
-                { label: '邮箱', value: 'E' },
+                { label: adminText('phone'), value: 'P' },
+                { label: adminText('email'), value: 'E' },
               ]}
             />
           </Form.Item>
           <Form.Item
-            label="验证码"
+            label={adminText('verificationCode')}
             name="verifyCode"
-            rules={[{ required: true, message: '请输入验证码' }]}
+            rules={[{ required: true, message: adminText('enterAVerificationCode') }]}
           >
             <Input
               suffix={
@@ -1700,7 +1794,7 @@ export function AdminPersonalSettingsView({
                     }
                   }}
                 >
-                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : adminText('sendVerificationCode')}
                 </Button>
               }
             />
@@ -1709,7 +1803,7 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title="修改密码"
+        title={adminText('changePassword')}
         open={passwordOpen}
         centered
         width={400}
@@ -1726,34 +1820,37 @@ export function AdminPersonalSettingsView({
           autoComplete="off"
         >
           <Form.Item
-            label="旧密码"
+            label={adminText('currentPassword')}
             name="password"
-            rules={[{ required: true, message: '请输入旧密码' }]}
+            rules={[{ required: true, message: adminText('enterYourCurrentPassword') }]}
           >
             <Input.Password />
           </Form.Item>
           <Form.Item
-            label="新密码"
+            label={adminText('newPassword')}
             name="newPassword"
             rules={[
-              { required: true, message: '请输入新密码' },
-              { validator: async (_, value) => validateAdminRule('password', value, '新密码') },
+              { required: true, message: adminText('enterANewPassword') },
+              {
+                validator: async (_, value) =>
+                  validateAdminRule('password', value, adminText('newPassword')),
+              },
             ]}
           >
             <Input.Password />
           </Form.Item>
           <Form.Item
-            label="确认密码"
+            label={adminText('confirmPassword')}
             name="password2"
             dependencies={['newPassword']}
             rules={[
-              { required: true, message: '请再次输入新密码' },
+              { required: true, message: adminText('enterTheNewPasswordAgain') },
               ({ getFieldValue }) => ({
                 validator(_, value) {
                   if (!value || getFieldValue('newPassword') === value) {
                     return Promise.resolve();
                   }
-                  return Promise.reject(new Error('密码不一致'));
+                  return Promise.reject(createDisplayError(() => adminText('passwordsDoNotMatch')));
                 },
               }),
             ]}
@@ -1761,18 +1858,18 @@ export function AdminPersonalSettingsView({
             <Input.Password />
           </Form.Item>
           <Form.Item
-            label="验证码"
+            label={adminText('verificationCode')}
             name="checkCode"
-            rules={[{ required: true, message: '请输入验证码' }]}
+            rules={[{ required: true, message: adminText('enterAVerificationCode') }]}
           >
             <Input
-              placeholder="请输入验证码"
+              placeholder={adminText('enterAVerificationCode')}
               autoComplete="off"
               suffix={
                 <button
                   type="button"
                   onClick={() => void refreshPasswordCaptcha()}
-                  title="点击刷新验证码"
+                  title={adminText('clickToRefreshTheCaptcha')}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1791,7 +1888,7 @@ export function AdminPersonalSettingsView({
                   ) : passwordCaptchaUrl ? (
                     <Image
                       src={passwordCaptchaUrl}
-                      alt="验证码"
+                      alt={adminText('verificationCode')}
                       width={72}
                       height={22}
                       preview={false}
@@ -1799,7 +1896,7 @@ export function AdminPersonalSettingsView({
                     />
                   ) : (
                     <span style={{ fontSize: 12, color: 'var(--locode-color-primary, #2563eb)' }}>
-                      点击刷新
+                      {adminText('clickToRefresh')}
                     </span>
                   )}
                 </button>
@@ -1810,7 +1907,7 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title="注销账号"
+        title={adminText('deactivateAccount')}
         open={blankOutAccountOpen}
         centered
         width={440}
@@ -1818,7 +1915,7 @@ export function AdminPersonalSettingsView({
         forceRender
         destroyOnHidden
         confirmLoading={blankOutAccountSaving}
-        okText="确认注销"
+        okText={adminText('confirmAccountClosure')}
         okButtonProps={{ danger: true, disabled: !profile.phoneNumber && !profile.emailId }}
         onOk={() => void submitBlankOutAccount()}
         onCancel={() => setBlankOutAccountOpen(false)}
@@ -1826,30 +1923,32 @@ export function AdminPersonalSettingsView({
         <Form form={blankOutAccountForm} className="admin-modal-form" labelCol={{ span: 5 }}>
           <div className="admin-current-tenant-page__alert">
             <AlertTriangle size={16} />
-            <span>一旦注销账号成功，就无法挽回，请确认是否进行注销操作。</span>
+            <span>{adminText('closingThisAccountIsIrreversibleConfirmThatYouWantToProceed')}</span>
           </div>
           {!profile.phoneNumber && !profile.emailId ? (
             <div className="personal-settings-page__account-danger-text">
               <AlertTriangle size={16} />
-              当前账号未绑定手机号或邮箱，无法发送注销验证码。
+              {adminText(
+                'thisAccountHasNoPhoneNumberOrEmailAddressAClosureVerificationCodeCannotBeSent',
+              )}
             </div>
           ) : null}
           <Form.Item
-            label="发送方式"
+            label={adminText('deliveryMethod')}
             name="verifyChannel"
-            rules={[{ required: true, message: '请选择发送方式' }]}
+            rules={[{ required: true, message: adminText('selectADeliveryMethod') }]}
           >
             <Radio.Group
               options={[
-                { label: '手机', value: 'P', disabled: !profile.phoneNumber },
-                { label: '邮箱', value: 'E', disabled: !profile.emailId },
+                { label: adminText('phone'), value: 'P', disabled: !profile.phoneNumber },
+                { label: adminText('email'), value: 'E', disabled: !profile.emailId },
               ]}
             />
           </Form.Item>
           <Form.Item
-            label="验证码"
+            label={adminText('verificationCode')}
             name="verifyCode"
-            rules={[{ required: true, message: '请输入验证码' }]}
+            rules={[{ required: true, message: adminText('enterAVerificationCode') }]}
           >
             <Input
               suffix={
@@ -1869,7 +1968,7 @@ export function AdminPersonalSettingsView({
                     }
                   }}
                 >
-                  {verifyCountdown > 0 ? `${verifyCountdown}s` : '发送验证码'}
+                  {verifyCountdown > 0 ? `${verifyCountdown}s` : adminText('sendVerificationCode')}
                 </Button>
               }
             />
@@ -1878,15 +1977,15 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`发送验证码 - ${
-          !verifyRequest
+        title={adminText('sendVerificationCodeTitle', {
+          target: !verifyRequest
             ? ''
             : verifyRequest.sendValue === 'P'
-              ? '手机'
+              ? adminText('phone')
               : verifyRequest.sendValue === 'E'
-                ? '邮箱'
-                : verifyRequest.sendValue
-        }`}
+                ? adminText('email')
+                : verifyRequest.sendValue,
+        })}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}
@@ -1900,10 +1999,13 @@ export function AdminPersonalSettingsView({
         }}
       >
         <Form form={verifyForm} className="admin-modal-form" onFinish={() => void sendVerify()}>
-          <Form.Item name="captchaCode" rules={[{ required: true, message: '请输入校验码' }]}>
+          <Form.Item
+            name="captchaCode"
+            rules={[{ required: true, message: adminText('enterTheCaptcha') }]}
+          >
             <Space.Compact block>
               <Input
-                placeholder="请输入校验码"
+                placeholder={adminText('enterTheCaptcha')}
                 suffix={
                   <button
                     type="button"
@@ -1926,7 +2028,7 @@ export function AdminPersonalSettingsView({
                     ) : verifyCaptchaUrl ? (
                       <Image
                         src={verifyCaptchaUrl}
-                        alt="校验码"
+                        alt={adminText('captcha')}
                         width={72}
                         height={22}
                         preview={false}
@@ -1934,14 +2036,14 @@ export function AdminPersonalSettingsView({
                       />
                     ) : (
                       <span style={{ fontSize: 12, color: 'var(--locode-color-primary, #2563eb)' }}>
-                        点击刷新
+                        {adminText('clickToRefresh')}
                       </span>
                     )}
                   </button>
                 }
               />
               <Button type="primary" htmlType="submit" loading={verifyModalLoading}>
-                发送
+                {adminText('send')}
               </Button>
             </Space.Compact>
           </Form.Item>
@@ -1956,7 +2058,7 @@ export function AdminPersonalSettingsView({
         forceRender
         destroyOnHidden
         confirmLoading={tenantEditorSaving}
-        okText={tenantEditorIsCreate ? '创建' : '保存'}
+        okText={tenantEditorIsCreate ? adminText('create2') : adminText('save')}
         onOk={() => void submitTenantEditor()}
         onCancel={closeTenantEditor}
       >
@@ -1965,7 +2067,7 @@ export function AdminPersonalSettingsView({
             <Input />
           </Form.Item>
           {tenantEditorIsCreate ? (
-            <Form.Item label="归属人" className="admin-modal-form__span-2">
+            <Form.Item label={adminText('owner')} className="admin-modal-form__span-2">
               <Input
                 value={
                   profile.userName
@@ -1978,19 +2080,19 @@ export function AdminPersonalSettingsView({
           ) : null}
           <Form.Item
             name="tenantName"
-            label="租户名称"
-            rules={[{ required: true, message: '请输入租户名称' }]}
+            label={adminText('tenantName')}
+            rules={[{ required: true, message: adminText('enterTenantName') }]}
           >
-            <Input placeholder="请输入租户名称" maxLength={60} />
+            <Input placeholder={adminText('enterTenantName')} maxLength={60} />
           </Form.Item>
-          <Form.Item name="tenantDesc" label="描述">
-            <Input.TextArea rows={3} placeholder="请输入描述" maxLength={200} />
+          <Form.Item name="tenantDesc" label={adminText('description')}>
+            <Input.TextArea rows={3} placeholder={adminText('enterADescription')} maxLength={200} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title="转让租户"
+        title={adminText('transferTenant')}
         open={Boolean(transferTenant)}
         centered
         mask={{ closable: false }}
@@ -2005,10 +2107,10 @@ export function AdminPersonalSettingsView({
           labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
-          <Form.Item name="tenantName" label="租户名称">
+          <Form.Item name="tenantName" label={adminText('tenantName')}>
             <Input readOnly />
           </Form.Item>
-          <Form.Item name="userName" label="转让人">
+          <Form.Item name="userName" label={adminText('currentOwner')}>
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
@@ -2019,8 +2121,8 @@ export function AdminPersonalSettingsView({
           </Form.Item>
           <Form.Item
             name="userCode"
-            label="受让人"
-            rules={[{ required: true, message: '请选择受让人' }]}
+            label={adminText('newOwner')}
+            rules={[{ required: true, message: adminText('selectTheNewOwner') }]}
           >
             <AdminUsersBlock
               pageModule={pageModule}
@@ -2040,7 +2142,7 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title="注销租户"
+        title={adminText('deactivateTenant')}
         open={Boolean(blankOutTenant)}
         centered
         mask={{ closable: false }}
@@ -2057,18 +2159,20 @@ export function AdminPersonalSettingsView({
         >
           <div className="admin-current-tenant-page__alert">
             <AlertTriangle size={16} />
-            <span>一旦注销租户成功，就无法挽回，请确认是否进行注销操作。</span>
+            <span>{adminText('closingThisTenantIsIrreversibleConfirmThatYouWantToProceed')}</span>
           </div>
           <Form.Item
             name="tenantName"
-            label="租户名称"
+            label={adminText('tenantName')}
             rules={[
-              { required: true, message: '请输入租户名称' },
+              { required: true, message: adminText('enterTenantName') },
               {
                 validator: (_, value) =>
                   value === blankOutTenant?.tenantName
                     ? Promise.resolve()
-                    : Promise.reject(new Error('当前租户名称不正确')),
+                    : Promise.reject(
+                        createDisplayError(() => adminText('theCurrentTenantNameDoesNotMatch')),
+                      ),
               },
             ]}
           >
@@ -2078,14 +2182,16 @@ export function AdminPersonalSettingsView({
       </Modal>
 
       <Modal
-        title={`再次申请加入租户${reapplyTenant?.tenantName ? `：${reapplyTenant.tenantName}` : ''}`}
+        title={adminText('reapplyTenantTitle', {
+          suffix: reapplyTenant?.tenantName ? `：${reapplyTenant.tenantName}` : '',
+        })}
         open={Boolean(reapplyTenant)}
         centered
         mask={{ closable: false }}
         forceRender
         destroyOnHidden
         confirmLoading={reapplySaving}
-        okText="提交申请"
+        okText={adminText('submitApplication')}
         onOk={() => void submitReapplyTenant()}
         onCancel={() => {
           setReapplyTenant(null);
@@ -2095,16 +2201,16 @@ export function AdminPersonalSettingsView({
         <Form form={reapplyForm} labelCol={{ span: 4 }} className="admin-modal-form">
           <Form.Item
             name="applyRemark"
-            label="申请理由"
-            rules={[{ required: true, message: '请输入申请理由' }]}
+            label={adminText('applicationReason2')}
+            rules={[{ required: true, message: adminText('enterAnApplicationReason') }]}
           >
-            <Input.TextArea rows={3} placeholder="请输入申请理由" />
+            <Input.TextArea rows={3} placeholder={adminText('enterAnApplicationReason')} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title="搜索并申请加入租户"
+        title={adminText('searchAndApplyToJoinATenant')}
         open={joinTenantOpen}
         width={700}
         mask={{ closable: false }}
@@ -2116,13 +2222,13 @@ export function AdminPersonalSettingsView({
         <Space style={{ marginBottom: 12 }} align="center">
           <Input
             allowClear
-            placeholder="请输入租户名称"
+            placeholder={adminText('enterTenantName')}
             value={joinTenantQuery}
             onChange={(event) => setJoinTenantQuery(getAdminInputEventValue(event))}
             onPressEnter={() => void openJoinTenant()}
           />
           <Button type="primary" onClick={() => void openJoinTenant()}>
-            搜索
+            {adminText('search')}
           </Button>
         </Space>
         {joinTenantLoading ? (
@@ -2136,25 +2242,25 @@ export function AdminPersonalSettingsView({
             dataSource={joinTenantRows}
             tableLayout="fixed"
             columns={[
-              { title: '名称', dataIndex: 'tenantName' },
-              { title: '描述', dataIndex: 'tenantDesc' },
+              { title: adminText('name'), dataIndex: 'tenantName' },
+              { title: adminText('description'), dataIndex: 'tenantDesc' },
               {
-                title: '操作',
+                title: adminText('operations'),
                 dataIndex: 'operation',
                 width: 70,
                 className: 'admin-table__actions-cell',
                 render: (_: unknown, row: AdminPersonalTenantRow) =>
                   row.joined ? (
                     <span className="admin-table__actions">
-                      <Tag color="green">已加入</Tag>
+                      <Tag color="green">{adminText('joined')}</Tag>
                     </span>
                   ) : row.applied ? (
-                    <Tag color="green">已申请</Tag>
+                    <Tag color="green">{adminText('applied')}</Tag>
                   ) : (
                     <span className="admin-table__actions">
-                      <Tooltip title="申请">
+                      <Tooltip title={adminText('apply')}>
                         <Popconfirm
-                          title={`申请加入租户（${row.tenantName || ''}）?`}
+                          title={adminText('joinTenantConfirm', { name: row.tenantName || '' })}
                           onConfirm={() => void applyJoinTenant(row)}
                         >
                           <Button
@@ -2170,7 +2276,7 @@ export function AdminPersonalSettingsView({
             ]}
           />
         ) : (
-          <div className="admin-empty">没有匹配的租户。</div>
+          <div className="admin-empty">{adminText('noMatchingTenants')}</div>
         )}
       </Modal>
     </section>

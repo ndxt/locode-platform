@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { useState } from 'react';
 import { Button, Form, Input, message } from 'antd';
 import {
@@ -25,7 +28,9 @@ export function LocodeRecoverDialog({
   onRefreshVerifyCaptcha,
   onReturnToLogin,
 }: LocodeRecoverDialogProps) {
+  usePreviewLocale();
   const [form] = Form.useForm();
+  useLocaleFormErrors(form);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
 
@@ -39,7 +44,7 @@ export function LocodeRecoverDialog({
         verifyCode: String(values.verifyCode ?? ''),
         newPassword: String(values.newPassword ?? ''),
       });
-      message.success('密码重置成功，请重新登录');
+      message.success(previewText('passwordResetSignInAgain'));
       form.resetFields();
       onReturnToLogin();
     } catch (error: any) {
@@ -47,7 +52,9 @@ export function LocodeRecoverDialog({
         return;
       }
       setSubmitError(
-        error instanceof Error && error.message ? error.message : '密码重置失败，请重试',
+        error instanceof Error && error.message
+          ? error.message
+          : previewText('passwordResetFailedRetry'),
       );
     } finally {
       setSubmitting(false);
@@ -55,7 +62,7 @@ export function LocodeRecoverDialog({
   };
 
   return (
-    <LocodeAuthDialogShell title="忘记密码" error={submitError}>
+    <LocodeAuthDialogShell title={previewText('forgotPassword')} error={submitError}>
       <Form
         key={String(open)}
         form={form}
@@ -64,10 +71,15 @@ export function LocodeRecoverDialog({
         onFinish={() => void handleSubmit()}
       >
         <Form.Item
-          label={buildFieldLabel('手机号/邮箱')}
+          label={buildFieldLabel(previewText('mobileEmail'))}
           name="loginCode"
           rules={[
-            { required: true, message: '请输入手机号或邮箱' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourMobileNumberOrEmail');
+              },
+            },
             {
               validator: async (_, value) => {
                 await validateLoginCodeRule(value);
@@ -76,23 +88,30 @@ export function LocodeRecoverDialog({
           ]}
         >
           <Input
-            placeholder="请输入手机号或邮箱"
+            placeholder={previewText('enterYourMobileNumberOrEmail')}
             autoComplete="email"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('验证码')}
+          label={buildFieldLabel(previewText('verificationCode'))}
           name="verifyCode"
-          rules={[{ required: true, message: '请输入验证码' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('locodeLoginDialogEnterTheVerificationCode');
+              },
+            },
+          ]}
         >
           <Input
-            placeholder="请输入验证码"
+            placeholder={previewText('locodeLoginDialogEnterTheVerificationCode')}
             className="locode-login-input"
             suffix={
               <LocodeVerifyCodeSuffix
-                title="忘记密码"
+                title={previewText('forgotPassword')}
                 verifyType="F"
                 getLoginCode={() => String(form.getFieldValue('loginCode') ?? '')}
                 onValidateBeforeOpen={async () => await form.validateFields(['loginCode'])}
@@ -104,42 +123,54 @@ export function LocodeRecoverDialog({
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('新密码')}
+          label={buildFieldLabel(previewText('newPassword'))}
           name="newPassword"
           rules={[
-            { required: true, message: '请输入新密码' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterANewPassword');
+              },
+            },
             {
               validator: async (_, value) => {
-                await validatePasswordRule(value, '新密码');
+                await validatePasswordRule(value, previewText('newPassword'));
               },
             },
           ]}
         >
           <Input.Password
-            placeholder="请输入新密码"
+            placeholder={previewText('enterANewPassword')}
             autoComplete="new-password"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('确认密码')}
+          label={buildFieldLabel(previewText('confirmPassword'))}
           name="password2"
           dependencies={['newPassword']}
           rules={[
-            { required: true, message: '请再次输入新密码' },
+            {
+              required: true,
+              get message() {
+                return previewText('enterTheNewPasswordAgain');
+              },
+            },
             ({ getFieldValue }) => ({
               validator(_, value) {
                 if (!value || getFieldValue('newPassword') === value) {
                   return Promise.resolve();
                 }
-                return Promise.reject(new Error('两次密码输入不一致'));
+                return Promise.reject(
+                  createDisplayError(() => previewText('thePasswordsDoNotMatch')),
+                );
               },
             }),
           ]}
         >
           <Input.Password
-            placeholder="请再次输入新密码"
+            placeholder={previewText('enterTheNewPasswordAgain')}
             autoComplete="new-password"
             className="locode-login-input"
           />
@@ -153,7 +184,7 @@ export function LocodeRecoverDialog({
             loading={submitting}
             className="locode-login-button"
           >
-            重置密码
+            {previewText('resetPassword')}
           </Button>
           <Button
             type="default"
@@ -161,7 +192,7 @@ export function LocodeRecoverDialog({
             onClick={onReturnToLogin}
             className="locode-login-button locode-login-button--secondary"
           >
-            返回登录
+            {previewText('backToSignIn')}
           </Button>
         </div>
       </Form>

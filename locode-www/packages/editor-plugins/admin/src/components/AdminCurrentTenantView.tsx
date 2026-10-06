@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Avatar,
@@ -142,26 +145,41 @@ function splitAuthParams(value: string | string[] | undefined): string[] {
 }
 
 function tenantStatus(value: string | undefined) {
-  if (value === 'T') return { text: '正常', color: 'green' };
-  if (value === 'F') return { text: '异常', color: 'red' };
+  if (value === 'T') return { text: adminText('normal'), color: 'green' };
+  if (value === 'F') return { text: adminText('abnormal'), color: 'red' };
   return { text: value || '-', color: 'default' };
 }
 
 function roleName(value: string): string {
   const labels: Record<string, string> = {
-    tenantOwner: '租户拥有者',
-    tenantAdmin: '租户管理员',
-    orgAdmin: '组织管理员',
-    resourceAdmin: '资源管理员',
+    tenantOwner: adminText('tenantOwner'),
+    tenantAdmin: adminText('tenantAdministrator'),
+    orgAdmin: adminText('organizationAdministrator'),
+    resourceAdmin: adminText('resourceAdministrator'),
   };
   return labels[value] ?? value;
 }
 
 const ADMIN_TENANT_ROLE_OPTIONS = [
   // { label: '租户拥有者', value: 'tenantOwner' },
-  { label: '租户管理员', value: 'tenantAdmin' },
-  { label: '组织管理员', value: 'orgAdmin' },
-  { label: '资源管理员', value: 'resourceAdmin' },
+  {
+    get label() {
+      return adminText('tenantAdministrator');
+    },
+    value: 'tenantAdmin',
+  },
+  {
+    get label() {
+      return adminText('organizationAdministrator');
+    },
+    value: 'orgAdmin',
+  },
+  {
+    get label() {
+      return adminText('resourceAdministrator');
+    },
+    value: 'resourceAdmin',
+  },
 ] as const;
 
 const DEFAULT_ADMIN_PAGE_SIZE = 20;
@@ -173,6 +191,7 @@ const INITIAL_ADMIN_PAGINATION: AdminListPaginationState = {
 const NEW_ADMIN_ID = 'tenant-admin-new';
 
 export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurrentTenantViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [tenant, setTenant] = useState<AdminCurrentTenantRow | null>(null);
   const [admins, setAdmins] = useState<AdminTenantAdminRow[]>([]);
@@ -191,8 +210,11 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const [blankOutOpen, setBlankOutOpen] = useState(false);
   const [blankOutSaving, setBlankOutSaving] = useState(false);
   const [transferForm] = Form.useForm<AdminTenantTransferFormValues>();
+  useLocaleFormErrors(transferForm);
   const [editTenantForm] = Form.useForm<Pick<AdminTenantFormValues, 'tenantName' | 'tenantDesc'>>();
+  useLocaleFormErrors(editTenantForm);
   const [blankOutForm] = Form.useForm<AdminTenantBlankOutFormValues>();
+  useLocaleFormErrors(blankOutForm);
   const didInitialLoadRef = useRef(false);
   const hasTenant = Boolean(tenant?.topUnit);
 
@@ -217,7 +239,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         if (!result.ok) {
           setAdmins([]);
           setAdminTotal(0);
-          message.warning(result.reason ?? '管理员列表读取失败。');
+          message.warning(result.reason ?? adminText('failedToLoadAdministrators'));
           return;
         }
         const nextAdmins = extractRows(result.data)
@@ -232,7 +254,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         setAdminDrafts({});
         setActiveEditingAdminId('');
         setAdminTotal(0);
-        message.error(error instanceof Error ? error.message : '管理员列表读取失败。');
+        message.error(
+          error instanceof Error ? error.message : adminText('failedToLoadAdministrators'),
+        );
       } finally {
         setAdminLoading(false);
       }
@@ -249,7 +273,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         setAdmins([]);
         setAdminTotal(0);
         setAdminPagination(INITIAL_ADMIN_PAGINATION);
-        message.warning(result.reason ?? '当前租户读取失败。');
+        message.warning(result.reason ?? adminText('failedToLoadTheCurrentTenant'));
         return;
       }
       const nextTenant = normalizeTenant(result.data);
@@ -266,7 +290,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       setAdmins([]);
       setAdminTotal(0);
       setAdminPagination(INITIAL_ADMIN_PAGINATION);
-      message.error(error instanceof Error ? error.message : '当前租户读取失败。');
+      message.error(
+        error instanceof Error ? error.message : adminText('failedToLoadTheCurrentTenant'),
+      );
     } finally {
       setTenantLoading(false);
     }
@@ -375,15 +401,15 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       const values = adminDrafts[row.id];
       if (!values) return;
       if (!values.userCode) {
-        message.warning('请选择用户。');
+        message.warning(adminText('selectUsers2'));
         return;
       }
       if (!values.roleCode) {
-        message.warning('请选择角色。');
+        message.warning(adminText('selectARole'));
         return;
       }
       if (values.roleCode === 'orgAdmin' && splitAuthParams(values.authParams).length === 0) {
-        message.warning('请选择部门。');
+        message.warning(adminText('selectADepartment'));
         return;
       }
       setAdminSaving(true);
@@ -400,10 +426,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           },
         });
         if (!result.ok) {
-          message.error(result.reason ?? '保存失败。');
+          message.error(result.reason ?? adminText('saveFailed'));
           return;
         }
-        message.success(result.reason ?? '保存成功。');
+        message.success(result.reason ?? adminText('saved2'));
         await refreshAdmins();
       } finally {
         setAdminSaving(false);
@@ -419,10 +445,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         record: { topUnit: tenant.topUnit, userCode: row.userCode },
       });
       if (!result.ok) {
-        message.error(result.reason ?? '删除失败。');
+        message.error(result.reason ?? adminText('deleteFailed'));
         return;
       }
-      message.success(result.reason ?? '删除成功。');
+      message.success(result.reason ?? adminText('deleted2'));
       await refreshAdmins();
     },
     [invoke, message, refreshAdmins, tenant?.topUnit],
@@ -456,10 +482,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     try {
       const result = await invoke('update', { record });
       if (!result.ok) {
-        message.error(result.reason ?? '修改失败。');
+        message.error(result.reason ?? adminText('updateFailed'));
         return;
       }
-      message.success(result.reason ?? '修改成功。');
+      message.success(result.reason ?? adminText('updated'));
       closeEditTenant();
       await loadTenant();
     } finally {
@@ -491,10 +517,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         record: { ...record, topUnit: tenant.topUnit },
       });
       if (!result.ok) {
-        message.error(result.reason ?? '转让失败。');
+        message.error(result.reason ?? adminText('ownershipTransferFailed'));
         return;
       }
-      message.success(result.reason ?? '转让成功。');
+      message.success(result.reason ?? adminText('ownershipTransferred'));
       closeTransferModal();
       await loadTenant();
     } finally {
@@ -521,10 +547,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         record: { topUnit: tenant.topUnit, tenantNameConf: tenant.tenantName, ...values },
       });
       if (!result.ok) {
-        message.error(result.reason ?? '注销失败。');
+        message.error(result.reason ?? adminText('closureFailed'));
         return;
       }
-      message.success(result.reason ?? '注销成功。');
+      message.success(result.reason ?? adminText('closed'));
       closeBlankOutModal();
       setTenant(null);
       setAdmins([]);
@@ -537,9 +563,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
 
   const columns = useMemo<TableColumnsType<AdminTenantAdminRow>>(
     () => [
-      { title: '用户代码', dataIndex: 'userCode', ellipsis: true },
+      { title: adminText('userCode'), dataIndex: 'userCode', ellipsis: true },
       {
-        title: '姓名',
+        title: adminText('userName'),
         dataIndex: 'userName',
         ellipsis: true,
         render: (_value, row) => {
@@ -565,7 +591,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         },
       },
       {
-        title: '角色',
+        title: adminText('role'),
         dataIndex: 'roleCode',
         ellipsis: true,
         render: (_value, row) => {
@@ -575,7 +601,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <Select
               size="small"
               value={draft.roleCode}
-              placeholder="请选择角色"
+              placeholder={adminText('selectRoles')}
               options={ADMIN_TENANT_ROLE_OPTIONS as unknown as { label: string; value: string }[]}
               onChange={(value) => updateAdminDraft(row, { roleCode: value })}
             />
@@ -585,7 +611,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         },
       },
       {
-        title: '部门',
+        title: adminText('department'),
         dataIndex: 'authParams',
         ellipsis: true,
         render: (_value, row) => {
@@ -602,7 +628,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                 multiple
                 allowClear={false}
                 popupMatchSelectWidth={false}
-                placeholder="请选择部门"
+                placeholder={adminText('selectADepartment2')}
                 onChange={(nextValue) => updateAdminDraft(row, { authParams: nextValue })}
               />
             );
@@ -611,7 +637,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         },
       },
       {
-        title: '授权说明',
+        title: adminText('authorizationDescription2'),
         dataIndex: 'authDesc',
         ellipsis: true,
         render: (_value, row) => {
@@ -631,7 +657,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         },
       },
       {
-        title: '操作',
+        title: adminText('operations'),
         key: 'operation',
         width: 70,
         className: 'admin-table__actions-cell',
@@ -643,7 +669,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             <div className="admin-table__actions">
               {isEditing ? (
                 <>
-                  <Tooltip title="保存管理员">
+                  <Tooltip title={adminText('saveAdministrator')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -652,7 +678,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                       onClick={() => void saveAdmin(row)}
                     />
                   </Tooltip>
-                  <Tooltip title="取消编辑">
+                  <Tooltip title={adminText('cancelEditing')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -664,7 +690,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                 </>
               ) : (
                 <>
-                  <Tooltip title="编辑管理员">
+                  <Tooltip title={adminText('editAdministrator')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -674,11 +700,11 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                     />
                   </Tooltip>
                   <Popconfirm
-                    title={`删除（${row.userName || row.userCode}）？`}
+                    title={adminText('deleteNamedItem', { name: row.userName || row.userCode })}
                     disabled={rowLocked}
                     onConfirm={() => void removeAdmin(row)}
                   >
-                    <Tooltip title="删除管理员">
+                    <Tooltip title={adminText('deleteAdministrator')}>
                       <Button
                         size="small"
                         className="admin-icon-button admin-icon-button--danger"
@@ -695,6 +721,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       },
     ],
     [
+      locale,
       activeEditingAdminId,
       adminDrafts,
       adminSaving,
@@ -736,30 +763,30 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                   column={1}
                   className="admin-current-tenant-page__profile-desc"
                   items={[
-                    { key: 'topUnit', label: '编码', children: tenant?.topUnit || '-' },
+                    { key: 'topUnit', label: adminText('code'), children: tenant?.topUnit || '-' },
                     {
                       key: 'ownUser',
-                      label: '归属人',
+                      label: adminText('owner'),
                       children: tenant?.ownerName || tenant?.ownUser || '-',
                     },
                     {
                       key: 'appNumberLimit',
-                      label: '应用数量',
+                      label: adminText('applicationCount'),
                       children: formatUsage(tenant?.appCount, tenant?.appNumberLimit),
                     },
                     {
                       key: 'serviceNumberLimit',
-                      label: '数据库数量',
+                      label: adminText('databases'),
                       children: formatUsage(tenant?.serviceCount, tenant?.serviceNumberLimit),
                     },
                     {
                       key: 'userNumberLimit',
-                      label: '用户数量',
+                      label: adminText('userCount'),
                       children: formatUsage(tenant?.userCount, tenant?.userNumberLimit),
                     },
                     {
                       key: 'unitNumberLimit',
-                      label: '机构数量',
+                      label: adminText('organizationCount'),
                       children: formatUsage(tenant?.unitCount, tenant?.unitNumberLimit),
                     },
                     // {
@@ -769,18 +796,18 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                     // },
                     {
                       key: 'fileSpaceLimit',
-                      label: '文件空间',
+                      label: adminText('fileStorage'),
                       children: tenant?.fileSpaceLimit ?? 0,
                     },
                     {
                       key: 'remarks',
-                      label: '描述',
+                      label: adminText('description'),
                       children: tenant?.remarks || tenant?.tenantDesc || '-',
                     },
                   ]}
                 />
                 <div className="admin-current-tenant-page__actions">
-                  <Tooltip title="修改信息">
+                  <Tooltip title={adminText('editInformation')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -789,7 +816,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                       disabled={!hasTenant || tenantLoading || adminLoading}
                     />
                   </Tooltip>
-                  <Tooltip title="转让归属人">
+                  <Tooltip title={adminText('transferOwnership')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -798,7 +825,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                       disabled={!hasTenant || tenantLoading || adminLoading}
                     />
                   </Tooltip>
-                  <Tooltip title="注销租户">
+                  <Tooltip title={adminText('deactivateTenant')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -811,15 +838,15 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
               </div>
             </div>
           ) : (
-            <div className="admin-empty">暂无当前租户信息。</div>
+            <div className="admin-empty">{adminText('noCurrentTenantInformation')}</div>
           )}
         </div>
 
         <section className="admin-detail-panel">
           <div className="admin-section-title" style={{ marginBottom: 10 }}>
-            <span>管理员</span>
+            <span>{adminText('administrators')}</span>
             <div className="admin-menu-tools">
-              <Tooltip title="新建管理员">
+              <Tooltip title={adminText('addAdministrator')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -830,7 +857,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                   }
                 />
               </Tooltip>
-              <Tooltip title="刷新管理员">
+              <Tooltip title={adminText('refreshAdministrators')}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -862,7 +889,9 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
                 dataSource={admins}
                 pagination={tablePagination}
                 locale={{
-                  emptyText: hasTenant ? '暂无管理员。' : '请先加载当前租户。',
+                  emptyText: hasTenant
+                    ? adminText('noAdministrators')
+                    : adminText('loadTheCurrentTenantFirst'),
                 }}
                 tableLayout="fixed"
                 scroll={{ y: '100%' }}
@@ -873,13 +902,13 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       </ResizableSplitPane>
 
       <Modal
-        title="修改租户信息"
+        title={adminText('editTenantInformation')}
         open={editTenantOpen}
         centered
         mask={{ closable: false }}
         destroyOnHidden
         confirmLoading={editTenantSaving}
-        okText="保存"
+        okText={adminText('save')}
         onCancel={closeEditTenant}
         onOk={() => void submitEditTenant()}
       >
@@ -890,26 +919,26 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         >
           <Form.Item
             name="tenantName"
-            label="租户名称"
+            label={adminText('tenantName')}
             labelCol={{ span: 5 }}
             className="admin-modal-form__span-2"
-            rules={[{ required: true, message: '请输入租户名称' }]}
+            rules={[{ required: true, message: adminText('enterTenantName') }]}
           >
-            <Input placeholder="请输入租户名称" maxLength={60} />
+            <Input placeholder={adminText('enterTenantName')} maxLength={60} />
           </Form.Item>
           <Form.Item
             name="tenantDesc"
-            label="描述"
+            label={adminText('description')}
             labelCol={{ span: 5 }}
             className="admin-modal-form__span-2"
           >
-            <Input.TextArea rows={3} placeholder="请输入描述" maxLength={200} />
+            <Input.TextArea rows={3} placeholder={adminText('enterADescription')} maxLength={200} />
           </Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        title="转让归属人"
+        title={adminText('transferOwnership')}
         open={transferOpen}
         centered
         mask={{ closable: false }}
@@ -923,10 +952,10 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           labelCol={{ span: 4 }}
           className="admin-modal-form"
         >
-          <Form.Item name="tenantName" label="租户名称">
+          <Form.Item name="tenantName" label={adminText('tenantName')}>
             <Input readOnly />
           </Form.Item>
-          <Form.Item name="userName" label="转让人">
+          <Form.Item name="userName" label={adminText('currentOwner')}>
             <AdminUsersBlock
               pageModule={pageModule}
               pluginContext={pluginContext}
@@ -938,8 +967,8 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
           </Form.Item>
           <Form.Item
             name="userCode"
-            label="受让人"
-            rules={[{ required: true, message: '请选择受让人' }]}
+            label={adminText('newOwner')}
+            rules={[{ required: true, message: adminText('selectTheNewOwner') }]}
           >
             <AdminUsersBlock
               pageModule={pageModule}
@@ -954,7 +983,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
       </Modal>
 
       <Modal
-        title="注销租户"
+        title={adminText('deactivateTenant')}
         open={blankOutOpen}
         centered
         mask={{ closable: false }}
@@ -970,18 +999,20 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
         >
           <div className="admin-current-tenant-page__alert">
             <AlertTriangle size={16} />
-            <span>一旦注销租户成功，就无法挽回，请确认是否进行注销操作。</span>
+            <span>{adminText('closingThisTenantIsIrreversibleConfirmThatYouWantToProceed')}</span>
           </div>
           <Form.Item
             name="tenantName"
-            label="租户名称"
+            label={adminText('tenantName')}
             rules={[
-              { required: true, message: '请输入租户名称' },
+              { required: true, message: adminText('enterTenantName') },
               {
                 validator: (_, value) =>
                   value === tenant?.tenantName
                     ? Promise.resolve()
-                    : Promise.reject(new Error('当前租户名称不正确')),
+                    : Promise.reject(
+                        createDisplayError(() => adminText('theCurrentTenantNameDoesNotMatch')),
+                      ),
               },
             ]}
           >

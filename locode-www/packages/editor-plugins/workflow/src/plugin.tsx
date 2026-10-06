@@ -1,4 +1,5 @@
-﻿import {
+import { workflowText } from './i18n';
+import {
   defineEditorPlugin,
   type EditorPluginManifest,
   type InspectorTabRenderContext,
@@ -54,20 +55,30 @@ function getFlowOutlineBadgeCount(fileId?: string): number {
 export function createFlowManagementPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.workflow',
-    name: '流程管理',
+    get name() {
+      return workflowText('plugin.createFlowManagementPlugin.name.workflowManagement');
+    },
     contributes: {
       workbenchViews: [
         {
           id: 'workflow.instances',
           order: 10,
-          label: '流程实例列表',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.workbenchViews.label.workflowInstanceList',
+            );
+          },
           icon: Network,
           render: (context, tab) => <InstanceListView pluginContext={context} tab={tab} />,
         },
         {
           id: 'workflow.instance',
           order: 11,
-          label: '流程实例',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.workbenchViews.label.workflowInstances',
+            );
+          },
           icon: Network,
           showWorkbenchToolbar: true,
           render: (context, tab) => <InstanceGraphView pluginContext={context} tab={tab} />,
@@ -76,7 +87,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
       fileContextPanels: [
         {
           id: 'flow.components',
-          label: '组件',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.fileContextPanels.label.components',
+            );
+          },
           fileTypes: ['flow'],
           defaultActive: true,
           order: 10,
@@ -84,7 +99,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
         {
           id: 'flow.outline',
-          label: '大纲',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.fileContextPanels.label.outline',
+            );
+          },
           fileTypes: ['flow', 'workflow.instance'],
           defaultActive: true,
           order: 20,
@@ -93,7 +112,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
         {
           id: 'flow.context',
-          label: '上下文',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.fileContextPanels.label.context',
+            );
+          },
           fileTypes: ['flow', 'workflow.instance'],
           defaultActive: true,
           order: 30,
@@ -103,7 +126,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
       inspectorTabs: [
         {
           id: 'flow.props',
-          label: '属性',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.inspectorTabs.label.properties',
+            );
+          },
           icon: SlidersHorizontal,
           order: 10,
           shouldRender: isFlowInspectorTabVisible,
@@ -112,7 +139,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
         {
           id: 'instance.progress',
-          label: '进度',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.inspectorTabs.label.progress',
+            );
+          },
           icon: Activity,
           order: 20,
           shouldRender: (ctx) => isFlowInspectorTabVisible(ctx, { instanceOnly: true }),
@@ -121,7 +152,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
         {
           id: 'flow.logs',
-          label: '日志',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.inspectorTabs.label.logs',
+            );
+          },
           icon: FileText,
           order: 25,
           shouldRender: (ctx) => isFlowInspectorTabVisible(ctx, { instanceOnly: true }),
@@ -130,7 +165,11 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
         {
           id: 'flow.logic',
-          label: '高级',
+          get label() {
+            return workflowText(
+              'plugin.createFlowManagementPlugin.contributes.inspectorTabs.label.advanced',
+            );
+          },
           icon: Shield,
           order: 30,
           shouldRender: isFlowInspectorTabVisible,

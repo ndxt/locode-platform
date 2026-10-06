@@ -306,13 +306,13 @@ export function groupByCategory(
 /** Category display metadata */
 export const CATEGORY_META: Record<
   VariableCategory,
-  { label: string; color: string; icon: string }
+  { labelKey: string; color: string; icon: string }
 > = {
-  state: { label: 'State', color: '#22c55e', icon: '◉' },
-  params: { label: 'Params', color: '#3b82f6', icon: '◌' },
-  computed: { label: 'Computed', color: '#8b5cf6', icon: '≈' },
-  methods: { label: 'Methods', color: '#06b6d4', icon: 'ƒ' },
-  ds: { label: 'DataSource', color: '#6366f1', icon: '▣' },
-  gateway: { label: 'Gateway', color: '#f59e0b', icon: '⚡' },
-  page: { label: 'Page', color: '#ec4899', icon: '📄' },
+  state: { labelKey: 'category.state', color: '#22c55e', icon: '◉' },
+  params: { labelKey: 'category.params', color: '#3b82f6', icon: '◌' },
+  computed: { labelKey: 'category.computed', color: '#8b5cf6', icon: '≈' },
+  methods: { labelKey: 'category.methods', color: '#06b6d4', icon: 'ƒ' },
+  ds: { labelKey: 'category.ds', color: '#6366f1', icon: '▣' },
+  gateway: { labelKey: 'category.gateway', color: '#f59e0b', icon: '⚡' },
+  page: { labelKey: 'category.page', color: '#ec4899', icon: '📄' },
 };

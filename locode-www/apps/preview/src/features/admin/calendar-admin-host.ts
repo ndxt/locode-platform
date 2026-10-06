@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.system.calendar` (企业日历).
  *
@@ -9,13 +10,16 @@
  *   delete:            DELETE /apis/sys/calendar/{topUnit}/{sCurDate}
  */
 
-import type { AdminHostAdapter, AdminHostAdapterContext, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import type {
+  AdminHostAdapter,
+  AdminHostAdapterContext,
+  AdminHostInvokeResult,
+} from '@shenbi/editor-plugin-admin';
 import {
   buildListData,
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   missingTopUnitResult,
   pickString,
   type AdminCommandExecutor,
@@ -34,7 +38,9 @@ export const LOCODE_ADMIN_CALENDAR_COMMAND_IDS = {
 function supportsCalendarAction(context: AdminHostAdapterContext): boolean {
   return (
     context.pageModule.viewId === 'admin.system.calendar' &&
-    ['list', 'refresh', 'listCalendarMonth', 'create', 'update', 'delete'].includes(context.request.action)
+    ['list', 'refresh', 'listCalendarMonth', 'create', 'update', 'delete'].includes(
+      context.request.action,
+    )
   );
 }
 
@@ -54,7 +60,11 @@ function normalizeCalendarListResult(payload: unknown): AdminListCommandResult {
 function normalizeCalendarRow(value: unknown): Record<string, unknown> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const row = value as Record<string, unknown>;
-  return { ...row, id: String(row.sCurDate ?? row.workDay ?? ''), key: String(row.sCurDate ?? row.workDay ?? '') };
+  return {
+    ...row,
+    id: String(row.sCurDate ?? row.workDay ?? ''),
+    key: String(row.sCurDate ?? row.workDay ?? ''),
+  };
 }
 
 export function createLocodeCalendarAdminHostAdapter({
@@ -74,10 +84,17 @@ export function createLocodeCalendarAdminHostAdapter({
         case 'refresh':
         case 'listCalendarMonth': {
           const params = buildListParams(topUnit, request);
-          if (!params) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
-          const payload = await executeCommand(LOCODE_ADMIN_CALENDAR_COMMAND_IDS.list, buildListQuery(params));
+          if (!params)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          const payload = await executeCommand(
+            LOCODE_ADMIN_CALENDAR_COMMAND_IDS.list,
+            buildListQuery(params),
+          );
           const result = normalizeCalendarListResult(payload);
-          result.rows = result.rows.map(normalizeCalendarRow).filter(Boolean) as Record<string, unknown>[];
+          result.rows = result.rows.map(normalizeCalendarRow).filter(Boolean) as Record<
+            string,
+            unknown
+          >[];
           return {
             ok: true,
             data: buildListData(pageModule, request, runtimeContext, result),
@@ -86,13 +103,20 @@ export function createLocodeCalendarAdminHostAdapter({
 
         case 'create':
         case 'update': {
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
-          const cmd = request.action === 'create'
-            ? LOCODE_ADMIN_CALENDAR_COMMAND_IDS.create
-            : LOCODE_ADMIN_CALENDAR_COMMAND_IDS.update;
+          const cmd =
+            request.action === 'create'
+              ? LOCODE_ADMIN_CALENDAR_COMMAND_IDS.create
+              : LOCODE_ADMIN_CALENDAR_COMMAND_IDS.update;
           const result = await executeCommand(cmd, { topUnit, ...body });
-          return { ok: true, reason: request.action === 'create' ? '创建成功' : '更新成功', data: result };
+          return {
+            ok: true,
+            reason:
+              request.action === 'create' ? adminHostText('created') : adminHostText('updated'),
+            data: result,
+          };
         }
 
         case 'delete': {
@@ -100,14 +124,31 @@ export function createLocodeCalendarAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             pageModule.layout.primaryKey,
           );
-          if (!sCurDate) return { ok: false, reason: '缺少主键 sCurDate' };
-          if (!topUnit) return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
+          if (!sCurDate)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'sCurDate' });
+              },
+            };
+          if (!topUnit)
+            return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           await executeCommand(LOCODE_ADMIN_CALENDAR_COMMAND_IDS.delete, { topUnit, sCurDate });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

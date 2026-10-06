@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { changeLanguage } from '@shenbi/i18n';
 import { VersionWorkbenchView } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
 import {
   PROJECT_VERSION_COMMANDS as IDS,
@@ -30,10 +31,11 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  await changeLanguage('zh-CN');
 });
 describe('project version workbench', () => {
   const key = { kind: 'page', portableKey: 'page-source' };
@@ -115,6 +117,37 @@ describe('project version workbench', () => {
       expect(execute.mock.calls.filter(([command]) => command === IDS.release)).toHaveLength(1),
     );
   }
+
+  it('keeps release drafts and the open preflight plan across a real locale change', async () => {
+    await changeLanguage('zh-CN');
+    const { context, execute } = releaseHost();
+    render(<VersionWorkbenchView pluginContext={context} />);
+    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
+    const name = screen.getByPlaceholderText('版本名称');
+    fireEvent.change(name, { target: { value: '我的发布版本' } });
+    fireEvent.click(screen.getByRole('button', { name: '预览发布' }));
+    await screen.findByRole('button', { name: '确认发布' });
+    const commandsBeforeSwitch = execute.mock.calls.length;
+
+    await act(async () => changeLanguage('en-US'));
+
+    expect(screen.getByRole('tab', { name: 'Publish version' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Confirm release' })).toBeEnabled();
+    expect(screen.getByText('Release preview')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Version name')).toBe(name);
+    expect(name).toHaveValue('我的发布版本');
+    expect(execute).toHaveBeenCalledTimes(commandsBeforeSwitch);
+    expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
+
+    await act(async () => changeLanguage('zh-CN'));
+    expect(screen.getByRole('button', { name: '确认发布' })).toBeEnabled();
+    expect(name).toHaveValue('我的发布版本');
+    expect(execute).toHaveBeenCalledTimes(commandsBeforeSwitch);
+  });
 
   it('delegates workspace recovery to the host without treating a list refresh as a workspace reload', async () => {
     const { context, execute } = releaseHost();

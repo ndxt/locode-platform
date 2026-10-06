@@ -1,6 +1,10 @@
 import { act, fireEvent, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFileWorkspace, type FileCommandExecutor } from './use-file-workspace';
+import { i18n } from '@shenbi/i18n';
+import { createEditorCoreDisplayError } from '../../../editor-core/src/i18n';
+
+vi.unmock('@shenbi/i18n');
 
 interface MockCommandsContext {
   listResult?: unknown;
@@ -36,8 +40,62 @@ function createCommands(
 }
 
 describe('useFileWorkspace', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('updates a retained local save error and default labels without reloading or replaying save', async () => {
+    const commands = createCommands();
+    const failure = createEditorCoreDisplayError(
+      'Cannot move a directory into its own descendant',
+      'fs.moveIntoDescendant',
+    );
+    const save = vi.fn(async () => {
+      throw failure;
+    });
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useFileWorkspace({
+        mode: 'shell',
+        snapshot: {
+          currentFileId: 'user-file',
+          schemaName: '用户内容',
+          isDirty: true,
+          canUndo: true,
+          canRedo: false,
+        },
+        commands,
+        onError,
+        documentActions: { save, undo: vi.fn(), redo: vi.fn() },
+      }),
+    );
+    await waitFor(() => expect(commands.execute).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await result.current.handleSave();
+    });
+    expect(result.current.fileStatus).toContain('移动');
+    const sidebar = result.current.filesSidebarTab;
+    const primary = result.current.filesPrimaryPanel;
+    const refresh = result.current.refreshFiles;
+    expect(result.current.filesSidebarTabOptions).not.toHaveProperty('label');
+    expect(sidebar?.label).toBe('文件');
+    expect(primary?.label).toBe('文件');
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(result.current.fileStatus).toContain('Failed to save file: A directory cannot be moved');
+    expect(sidebar?.label).toBe('Files');
+    expect(primary?.label).toBe('Files');
+    expect(result.current.refreshFiles).toBe(refresh);
+    expect(commands.execute).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(failure.message).toBe('Cannot move a directory into its own descendant');
+    expect(result.current.isDirty).toBe(true);
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
   });
 
   it('shell 模式会加载文件并生成 Files tab', async () => {

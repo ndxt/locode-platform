@@ -14,6 +14,8 @@ export interface ExpressionFunctionGroup {
 }
 
 export interface ExpressionCustomFunctionGroup {
+  /** Stable UI identity when the display title changes with locale. */
+  key?: string | undefined;
   title: string;
   items: ExpressionFunctionItem[];
 }

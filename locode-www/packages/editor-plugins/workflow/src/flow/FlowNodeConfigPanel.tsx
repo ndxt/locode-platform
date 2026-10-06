@@ -1,3 +1,6 @@
+import { getFlowNodePresentation } from '../node-presentation';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React from 'react';
 import {
   Bot,
@@ -74,41 +77,143 @@ const NODE_ICONS: Record<
 };
 
 const OPT_RUN_TYPE_OPTIONS = [
-  { value: 'A', label: '指定到人' },
-  { value: 'B', label: '动态分配' },
+  {
+    value: 'A',
+    get label() {
+      return workflowText('flowNodeConfigPanel.OPT_RUN_TYPE_OPTIONS.label.assignSpecificPerson');
+    },
+  },
+  {
+    value: 'B',
+    get label() {
+      return workflowText('flowNodeConfigPanel.OPT_RUN_TYPE_OPTIONS.label.dynamicAssignment');
+    },
+  },
 ];
 
 const AUTO_RUN_TYPE_OPTIONS = [
-  { value: 'N', label: '无操作' },
-  { value: 'S', label: '脚本Script' },
-  { value: 'M', label: '广播消息' },
-  { value: 'C', label: '接口调用' },
+  {
+    value: 'N',
+    get label() {
+      return workflowText('flowNodeConfigPanel.AUTO_RUN_TYPE_OPTIONS.label.noOperation');
+    },
+  },
+  {
+    value: 'S',
+    get label() {
+      return workflowText('flowNodeConfigPanel.AUTO_RUN_TYPE_OPTIONS.label.script');
+    },
+  },
+  {
+    value: 'M',
+    get label() {
+      return workflowText('flowNodeConfigPanel.AUTO_RUN_TYPE_OPTIONS.label.broadcastEvent');
+    },
+  },
+  {
+    value: 'C',
+    get label() {
+      return workflowText('flowNodeConfigPanel.AUTO_RUN_TYPE_OPTIONS.label.apiCall');
+    },
+  },
 ];
 
 const SYNC_TYPE_OPTIONS = [
-  { value: 'T', label: '根据时间同步' },
-  { value: 'M', label: '根据消息同步' },
+  {
+    value: 'T',
+    get label() {
+      return workflowText('flowNodeConfigPanel.SYNC_TYPE_OPTIONS.label.synchronizeByTime');
+    },
+  },
+  {
+    value: 'M',
+    get label() {
+      return workflowText('flowNodeConfigPanel.SYNC_TYPE_OPTIONS.label.synchronizeByEvent');
+    },
+  },
 ];
 
 const CONVERGE_TYPE_OPTIONS = [
-  { value: 'A', label: '全部完成' },
-  { value: 'R', label: '至少完成 X 条路径' },
-  { value: 'L', label: '最多有 X 条路径没有完成' },
-  { value: 'V', label: '完成比率达到 X' },
+  {
+    value: 'A',
+    get label() {
+      return workflowText('flowNodeConfigPanel.CONVERGE_TYPE_OPTIONS.label.allComplete');
+    },
+  },
+  {
+    value: 'R',
+    get label() {
+      return workflowText('flowNodeConfigPanel.CONVERGE_TYPE_OPTIONS.label.atLeastXPathsComplete');
+    },
+  },
+  {
+    value: 'L',
+    get label() {
+      return workflowText('flowNodeConfigPanel.CONVERGE_TYPE_OPTIONS.label.atMostXPathsIncomplete');
+    },
+  },
+  {
+    value: 'V',
+    get label() {
+      return workflowText(
+        'flowNodeConfigPanel.CONVERGE_TYPE_OPTIONS.label.completionRatioReachesX',
+      );
+    },
+  },
 ];
 
 const MULTI_INST_TYPE_OPTIONS = [
-  { value: 'D', label: '按照机构' },
-  { value: 'U', label: '按照人员' },
-  { value: 'V', label: '按照变量' },
+  {
+    value: 'D',
+    get label() {
+      return workflowText('flowNodeConfigPanel.MULTI_INST_TYPE_OPTIONS.label.byOrganization');
+    },
+  },
+  {
+    value: 'U',
+    get label() {
+      return workflowText('flowNodeConfigPanel.MULTI_INST_TYPE_OPTIONS.label.byPerson');
+    },
+  },
+  {
+    value: 'V',
+    get label() {
+      return workflowText('flowNodeConfigPanel.MULTI_INST_TYPE_OPTIONS.label.byVariable');
+    },
+  },
 ];
 
 const EXPIRE_OPTIONS = [
-  { value: 'O', label: '不处理' },
-  { value: 'N', label: '仅通知' },
-  { value: 'C', label: '强制提交' },
-  { value: 'E', label: '终止流程' },
-  { value: 'A', label: '调用 API' },
+  {
+    value: 'O',
+    get label() {
+      return workflowText('flowNodeConfigPanel.EXPIRE_OPTIONS.label.noAction');
+    },
+  },
+  {
+    value: 'N',
+    get label() {
+      return workflowText('flowNodeConfigPanel.EXPIRE_OPTIONS.label.notifyOnly');
+    },
+  },
+  {
+    value: 'C',
+    get label() {
+      return workflowText('flowNodeConfigPanel.EXPIRE_OPTIONS.label.forceSubmission');
+    },
+  },
+  {
+    value: 'E',
+    get label() {
+      return workflowText('flowNodeConfigPanel.EXPIRE_OPTIONS.label.terminateWorkflow');
+    },
+  },
+  {
+    value: 'A',
+    get label() {
+      return workflowText('flowNodeConfigPanel.EXPIRE_OPTIONS.label.callApi');
+    },
+  },
 ];
 
 function Section({
@@ -120,6 +225,7 @@ function Section({
   action?: React.ReactNode | undefined;
   children: React.ReactNode;
 }) {
+  const locale = useCurrentLocale();
   return (
     <section className="flow-config__section">
       <div className="flow-config__section-heading">
@@ -132,6 +238,7 @@ function Section({
 }
 
 function IssueList({ issues }: { issues: FlowValidationIssue[] }) {
+  const locale = useCurrentLocale();
   if (issues.length === 0) {
     return null;
   }
@@ -178,7 +285,12 @@ function createGroupExitId(existingExits: FlowDocumentGroupExit[]): string {
 function buildFlowRealNodeOptions(document: FlowDocumentSchema | undefined) {
   const nodes = document?.nodes ?? [];
   return [
-    { value: '', label: '请选择节点' },
+    {
+      value: '',
+      get label() {
+        return workflowText('flowNodeConfigPanel.buildFlowRealNodeOptions.label.selectANode');
+      },
+    },
     ...nodes.map((node) => ({
       value: node.id,
       label: `${getFlowNodeDisplayLabel(document, node.id)} (${node.id})`,
@@ -204,7 +316,15 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
     })
     .filter((option): option is { value: string; label: string } => option !== null);
 
-  return [{ value: '', label: '请选择阶段' }, ...options];
+  return [
+    {
+      value: '',
+      get label() {
+        return workflowText('flowNodeConfigPanel.buildFlowStageOptions.label.selectAStage');
+      },
+    },
+    ...options,
+  ];
 }
 
 function buildFlowExpressionVariables(
@@ -293,7 +413,7 @@ function getFlowNodeMetaLabel(
     typeof nodeName === 'string' && nodeName.trim()
       ? nodeName.trim()
       : node
-        ? FLOW_NODE_DEFINITION_BY_TYPE[node.type].label
+        ? getFlowNodePresentation(FLOW_NODE_DEFINITION_BY_TYPE[node.type]).label
         : undefined;
   return label ? `${label}\uFF08${nodeId}\uFF09` : nodeId;
 }
@@ -313,7 +433,7 @@ function getFlowNodeDisplayLabel(
   if (typeof nodeName === 'string' && nodeName.trim()) {
     return nodeName.trim();
   }
-  return FLOW_NODE_DEFINITION_BY_TYPE[node.type].label;
+  return getFlowNodePresentation(FLOW_NODE_DEFINITION_BY_TYPE[node.type]).label;
 }
 
 function getTrimmedText(value: unknown): string {
@@ -337,6 +457,7 @@ function BranchRoutesSection({
   onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
   onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
 }) {
+  const locale = useCurrentLocale();
   const outgoingEdges = document?.edges.filter((edge) => edge.startNodeId === branchNodeId) ?? [];
   const routeIssues = document
     ? collectFlowBranchRouteIssues(document).filter((issue) => issue.branchNodeId === branchNodeId)
@@ -364,25 +485,29 @@ function BranchRoutesSection({
 
   return (
     <Section
-      title="分支出口"
+      title={workflowText('flowNodeConfigPanel.BranchRoutesSection.title.branchExits')}
       action={
         onBranchRouteAdd ? (
           <button
             type="button"
             className="flow-branch-routes__add"
-            title="添加分支出口"
+            title={workflowText(
+              'flowNodeConfigPanel.BranchRoutesSection.action.title.addBranchExit',
+            )}
             disabled={readOnly}
             onClick={() => onBranchRouteAdd(branchNodeId)}
           >
             <Plus size={13} />
-            <span>添加</span>
+            <span>{workflowText('flowNodeConfigPanel.BranchRoutesSection.action.add')}</span>
           </button>
         ) : null
       }
     >
       <IssueList issues={sharedIssues} />
       {outgoingEdges.length === 0 ? (
-        <div className="flow-branch-routes__empty">暂无出口</div>
+        <div className="flow-branch-routes__empty">
+          {workflowText('flowNodeConfigPanel.BranchRoutesSection.noExits')}
+        </div>
       ) : (
         <div className="flow-branch-routes">
           {outgoingEdges.map((edge, index) => {
@@ -392,7 +517,10 @@ function BranchRoutesSection({
               <div key={edge.id} className="flow-branch-route">
                 <div className="flow-branch-route__header">
                   <div className="flow-branch-route__target">
-                    <span>出口 {index + 1}</span>
+                    <span>
+                      {workflowText('flowNodeConfigPanel.BranchRoutesSection.exit')}
+                      {index + 1}
+                    </span>
                     <strong>{getFlowNodeDisplayLabel(document, edge.endNodeId)}</strong>
                   </div>
                   {isElseRoute ? (
@@ -402,8 +530,12 @@ function BranchRoutesSection({
                         <button
                           type="button"
                           className="flow-branch-route__delete"
-                          title="删除出口"
-                          aria-label={`删除出口 ${index + 1}`}
+                          title={workflowText(
+                            'flowNodeConfigPanel.BranchRoutesSection.title.deleteExit',
+                          )}
+                          aria-label={workflowText('flowNodeConfigPanel.deleteExit', {
+                            index: index + 1,
+                          })}
                           disabled={readOnly}
                           onClick={() => onBranchRouteRemove(edge.id)}
                         >
@@ -419,14 +551,18 @@ function BranchRoutesSection({
                         disabled={readOnly}
                         onClick={() => setElseRoute(edge.id)}
                       >
-                        设为 ELSE
+                        {workflowText('flowNodeConfigPanel.BranchRoutesSection.setAsElse')}
                       </button>
                       {onBranchRouteRemove ? (
                         <button
                           type="button"
                           className="flow-branch-route__delete"
-                          title="删除出口"
-                          aria-label={`删除出口 ${index + 1}`}
+                          title={workflowText(
+                            'flowNodeConfigPanel.BranchRoutesSection.title.deleteExit',
+                          )}
+                          aria-label={workflowText('flowNodeConfigPanel.deleteExit', {
+                            index: index + 1,
+                          })}
                           disabled={readOnly}
                           onClick={() => onBranchRouteRemove(edge.id)}
                         >
@@ -437,14 +573,22 @@ function BranchRoutesSection({
                   )}
                 </div>
                 <Field
-                  label="出口名称"
+                  label={workflowText('flowNodeConfigPanel.BranchRoutesSection.label.exitName')}
                   value={edge.properties.transName}
-                  placeholder={isElseRoute ? FLOW_BRANCH_ELSE_LABEL : '如：通过'}
+                  placeholder={
+                    isElseRoute
+                      ? FLOW_BRANCH_ELSE_LABEL
+                      : workflowText(
+                          'flowNodeConfigPanel.BranchRoutesSection.placeholder.eGApproved',
+                        )
+                  }
                   onChange={(value) => onEdgePropertiesChange(edge.id, { transName: value })}
                 />
                 {isElseRoute ? (
                   <Field
-                    label="条件表达式"
+                    label={workflowText(
+                      'flowNodeConfigPanel.BranchRoutesSection.label.conditionExpression',
+                    )}
                     value={FLOW_BRANCH_ELSE_CONDITION}
                     disabled
                     onChange={() => undefined}
@@ -452,7 +596,9 @@ function BranchRoutesSection({
                 ) : (
                   <FlowExpressionVariablesProvider variables={expressionVariables}>
                     <Field
-                      label="条件表达式"
+                      label={workflowText(
+                        'flowNodeConfigPanel.BranchRoutesSection.label.conditionExpression',
+                      )}
                       value={edge.properties.transCondition}
                       textarea
                       expression
@@ -496,6 +642,7 @@ function ConfigShell({
   onClose?: (() => void) | undefined;
   variant: 'floating' | 'inspector';
 }) {
+  const locale = useCurrentLocale();
   return (
     <aside className={`flow-config flow-config--${variant}`} role="dialog" aria-label={ariaLabel}>
       <div className="flow-config__header">
@@ -509,7 +656,12 @@ function ConfigShell({
           </div>
         </div>
         {onClose ? (
-          <button type="button" className="flow-config__close" title="关闭" onClick={onClose}>
+          <button
+            type="button"
+            className="flow-config__close"
+            title={workflowText('close')}
+            onClick={onClose}
+          >
             <X size={14} />
           </button>
         ) : null}
@@ -549,6 +701,7 @@ export function FlowNodeConfigPanel({
   onClose,
   variant = 'floating',
 }: FlowNodeConfigPanelProps) {
+  const locale = useCurrentLocale();
   const expressionVariables = React.useMemo(
     () => buildFlowExpressionVariables(document?.variables, document),
     [document],
@@ -556,7 +709,8 @@ export function FlowNodeConfigPanel({
 
   if (selectedStage) {
     const stageCode = getTrimmedText(selectedStage.stageCode);
-    const title = getTrimmedText(selectedStage.stageName) || '阶段';
+    const title =
+      getTrimmedText(selectedStage.stageName) || workflowText('flowNodeConfigPanel.title.stage');
     const Icon = NODE_ICONS.stage;
     const stageLayoutDirection = getFlowStageLayoutDirection(
       document?.layout?.direction ??
@@ -573,22 +727,31 @@ export function FlowNodeConfigPanel({
     return (
       <ConfigShell
         title={title}
-        subtitle="阶段"
+        subtitle={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.subtitle.stage')}
         icon={<Icon size={14} color="#fff" />}
         iconColor="#2563eb"
-        ariaLabel="阶段属性配置"
-        meta={[`当前组件:${toComponentName('stage')}`, `ID:${stageCode || '-'}`]}
+        ariaLabel={workflowText(
+          'flowNodeConfigPanel.FlowNodeConfigPanel.ariaLabel.stageProperties',
+        )}
+        meta={[
+          workflowText('flowNodeConfigPanel.currentComponent', {
+            component: toComponentName('stage'),
+          }),
+          `ID:${stageCode || '-'}`,
+        ]}
         variant={variant}
         onClose={onClose}
       >
         <Section
-          title="基础属性"
+          title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.basicProperties')}
           action={
             onStageDelete ? (
               <button
                 type="button"
                 className="flow-stage-config__delete"
-                title="删除阶段"
+                title={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.action.title.deleteStage',
+                )}
                 disabled={readOnly || !stageCode}
                 onClick={() => onStageDelete(stageCode)}
               >
@@ -598,43 +761,47 @@ export function FlowNodeConfigPanel({
           }
         >
           <Field
-            label="阶段代码"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.stageCode')}
             value={selectedStage.stageCode}
             disabled={readOnly}
             onChange={(value) => patchStage({ stageCode: value })}
           />
           <Field
-            label="阶段名称"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.stageName')}
             value={selectedStage.stageName}
             disabled={readOnly}
             onChange={(value) => patchStage({ stageName: value })}
           />
           <Field
-            label="阶段说明"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.stageDescription')}
             value={selectedStage.stageDesc}
             textarea
             disabled={readOnly}
             onChange={(value) => patchStage({ stageDesc: value })}
           />
           <Field
-            label="颜色"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.color')}
             value={selectedStage.stageColor}
             placeholder="#e0f2fe"
             disabled={readOnly}
             onChange={(value) => patchStage({ stageColor: value })}
           />
         </Section>
-        <Section title="泳道布局">
+        <Section
+          title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.stageLaneLayout')}
+        >
           {stageLayoutDirection === 'horizontal' ? (
             <>
               <Field
-                label="横向位置"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.horizontalPosition',
+                )}
                 value={selectedStage.laneX}
                 disabled={readOnly}
                 onChange={(value) => patchStage({ laneX: value })}
               />
               <Field
-                label="泳道宽度"
+                label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.stageLaneWidth')}
                 value={selectedStage.laneWidth}
                 disabled={readOnly}
                 onChange={(value) => patchStage({ laneWidth: value })}
@@ -643,13 +810,17 @@ export function FlowNodeConfigPanel({
           ) : (
             <>
               <Field
-                label="纵向位置"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.verticalPosition',
+                )}
                 value={selectedStage.laneY}
                 disabled={readOnly}
                 onChange={(value) => patchStage({ laneY: value })}
               />
               <Field
-                label="泳道高度"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.stageLaneHeight',
+                )}
                 value={selectedStage.laneHeight}
                 disabled={readOnly}
                 onChange={(value) => patchStage({ laneHeight: value })}
@@ -657,29 +828,33 @@ export function FlowNodeConfigPanel({
             </>
           )}
         </Section>
-        <Section title="时间约束">
+        <Section
+          title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.timeConstraints')}
+        >
           <Field
-            label="时限"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.timeLimit')}
             value={selectedStage.timeLimit}
-            placeholder="如 3D4H30M"
+            placeholder={workflowText(
+              'flowNodeConfigPanel.FlowNodeConfigPanel.placeholder.eG3d4h30m',
+            )}
             disabled={readOnly}
             onChange={(value) => patchStage({ timeLimit: value })}
           />
           <SelectField
-            label="逾期处理"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.overdueAction')}
             value={selectedStage.expireOpt}
             options={EXPIRE_OPTIONS}
             disabled={readOnly}
             onChange={(value) => patchStage({ expireOpt: value })}
           />
           <Field
-            label="预警时间"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.warningTime')}
             value={selectedStage.warningParam}
             disabled={readOnly}
             onChange={(value) => patchStage({ warningParam: value })}
           />
           <Field
-            label="接口 API"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.api')}
             value={selectedStage.expireCallApi}
             disabled={readOnly}
             onChange={(value) => patchStage({ expireCallApi: value })}
@@ -730,32 +905,45 @@ export function FlowNodeConfigPanel({
       return (
         <ConfigShell
           title={groupName}
-          subtitle="分组"
+          subtitle={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.subtitle.group')}
           icon={<Icon size={14} color="#fff" />}
           iconColor="#64748b"
-          ariaLabel="分组属性配置"
-          meta={[`当前组件:${toComponentName(nodeType)}`, `ID:${selectedNode.id}`]}
+          ariaLabel={workflowText(
+            'flowNodeConfigPanel.FlowNodeConfigPanel.ariaLabel.groupProperties',
+          )}
+          meta={[
+            workflowText('flowNodeConfigPanel.currentComponent', {
+              component: toComponentName(nodeType),
+            }),
+            `ID:${selectedNode.id}`,
+          ]}
           variant={variant}
           onClose={onClose}
         >
-          <Section title="基础属性">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.basicProperties')}
+          >
             <Field
-              label="分组名称"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.groupName')}
               value={properties.name}
               disabled={readOnly}
               onChange={(value) => patchNode({ name: value, label: value || '分组' })}
             />
             <Field
-              label="分组说明"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.groupDescription')}
               value={properties.description}
               textarea
               disabled={readOnly}
               onChange={(value) => patchNode({ description: value })}
             />
           </Section>
-          <Section title="入口出口">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.entryAndExits')}
+          >
             <SelectField
-              label="内部入口节点"
+              label={workflowText(
+                'flowNodeConfigPanel.FlowNodeConfigPanel.label.internalEntryNode',
+              )}
               value={properties.entryNodeId}
               options={nodeOptions}
               disabled={readOnly}
@@ -764,36 +952,45 @@ export function FlowNodeConfigPanel({
             />
           </Section>
           <Section
-            title="出口列表"
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.exitList')}
             action={
               <button
                 type="button"
                 className="flow-branch-routes__add"
-                title="添加出口"
+                title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.action.title.addExit')}
                 disabled={readOnly}
                 onClick={addExit}
               >
                 <Plus size={13} />
-                <span>添加</span>
+                <span>{workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.action.add')}</span>
               </button>
             }
           >
             {exits.length === 0 ? (
-              <div className="flow-branch-routes__empty">暂无出口</div>
+              <div className="flow-branch-routes__empty">
+                {workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.noExits')}
+              </div>
             ) : (
               <div className="flow-group-exits">
                 {exits.map((exit, index) => (
                   <div key={exit.id} className="flow-group-exit">
                     <div className="flow-branch-route__header">
                       <div className="flow-branch-route__target">
-                        <span>出口 {index + 1}</span>
+                        <span>
+                          {workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.exit')}
+                          {index + 1}
+                        </span>
                         <strong>{exit.id}</strong>
                       </div>
                       <button
                         type="button"
                         className="flow-branch-route__delete"
-                        title="删除出口"
-                        aria-label={`删除出口 ${index + 1}`}
+                        title={workflowText(
+                          'flowNodeConfigPanel.FlowNodeConfigPanel.title.deleteExit',
+                        )}
+                        aria-label={workflowText('flowNodeConfigPanel.deleteExit', {
+                          index: index + 1,
+                        })}
                         disabled={readOnly}
                         onClick={() => removeExit(exit.id)}
                       >
@@ -801,14 +998,18 @@ export function FlowNodeConfigPanel({
                       </button>
                     </div>
                     <Field
-                      label="出口名称"
+                      label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.exitName')}
                       value={exit.name}
-                      placeholder={`出口 ${index + 1}`}
+                      placeholder={workflowText('flowNodeConfigPanel.exitFallback', {
+                        index: index + 1,
+                      })}
                       disabled={readOnly}
                       onChange={(value) => updateExit(exit.id, { name: value })}
                     />
                     <SelectField
-                      label="内部出口节点"
+                      label={workflowText(
+                        'flowNodeConfigPanel.FlowNodeConfigPanel.label.internalExitNode',
+                      )}
                       value={exit.nodeId}
                       options={nodeOptions}
                       disabled={readOnly}
@@ -845,29 +1046,38 @@ export function FlowNodeConfigPanel({
     return (
       <ConfigShell
         title={title}
-        subtitle={definition.label}
+        subtitle={getFlowNodePresentation(definition).label}
         icon={<Icon size={14} color="#fff" />}
         iconColor={definition.color}
-        ariaLabel="节点属性配置"
-        meta={[`当前节点:${toComponentName(realNodeType)}`, `ID:${selectedNode.id}`]}
+        ariaLabel={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.ariaLabel.nodeProperties')}
+        meta={[
+          workflowText('flowNodeConfigPanel.currentNode', {
+            component: toComponentName(realNodeType),
+          }),
+          `ID:${selectedNode.id}`,
+        ]}
         issues={issues}
         variant={variant}
         onClose={onClose}
       >
-        <Section title="基础属性">
+        <Section
+          title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.basicProperties')}
+        >
           <Field
-            label="节点名称"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.nodeName')}
             value={properties.nodeName}
             onChange={(value) => patchNode({ nodeName: value, label: value || definition.label })}
           />
           <Field
-            label="节点代码"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.nodeCode')}
             value={properties.nodeCode}
-            placeholder="留空时运行时生成"
+            placeholder={workflowText(
+              'flowNodeConfigPanel.FlowNodeConfigPanel.placeholder.generatedAtRuntimeWhenEmpty',
+            )}
             onChange={(value) => patchNode({ nodeCode: value })}
           />
           <Field
-            label="节点描述"
+            label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.nodeDescription')}
             value={properties.nodeDesc}
             textarea
             onChange={(value) => patchNode({ nodeDesc: value })}
@@ -887,7 +1097,9 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {nodeType === 'commonly' ? (
-          <Section title="业务设置">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.businessSettings')}
+          >
             <FlowBusinessField
               source="page"
               value={properties.optCode}
@@ -912,14 +1124,16 @@ export function FlowNodeConfigPanel({
               />
             ) : null}
             <UnitSuggestField
-              label="所属机构"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.organization')}
               value={properties.unitExp}
               options={unitExpOptions}
-              placeholder="输入或选择表达式"
+              placeholder={workflowText(
+                'flowNodeConfigPanel.FlowNodeConfigPanel.placeholder.enterOrSelectAnExpression',
+              )}
               onChange={(value) => patchNode({ unitExp: value })}
             />
             <SelectField
-              label="分配方式"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.assignmentMode')}
               value={properties.optType}
               options={OPT_RUN_TYPE_OPTIONS}
               required
@@ -946,7 +1160,7 @@ export function FlowNodeConfigPanel({
               />
             ) : null}
             <SelectField
-              label="流程阶段"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.workflowStages')}
               value={properties.stageCode}
               options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
@@ -955,9 +1169,11 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {nodeType === 'auto' ? (
-          <Section title="业务设置">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.businessSettings')}
+          >
             <SelectField
-              label="运行方式"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.executionMode')}
               value={properties.optType}
               options={AUTO_RUN_TYPE_OPTIONS}
               required
@@ -967,7 +1183,7 @@ export function FlowNodeConfigPanel({
             {optType === 'S' ? (
               <FlowExpressionVariablesProvider variables={expressionVariables}>
                 <Field
-                  label="脚本"
+                  label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.script')}
                   value={properties.optParam}
                   textarea
                   expression
@@ -979,7 +1195,7 @@ export function FlowNodeConfigPanel({
             ) : null}
             {optType === 'M' ? (
               <Field
-                label="消息代码"
+                label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.eventCode')}
                 value={properties.messageCode}
                 required
                 error={fieldError('messageCode')}
@@ -997,7 +1213,7 @@ export function FlowNodeConfigPanel({
             ) : null}
             {optType === 'B' ? (
               <Field
-                label="业务 Bean"
+                label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.businessBean')}
                 value={properties.optBean}
                 required
                 error={fieldError('optBean')}
@@ -1009,7 +1225,9 @@ export function FlowNodeConfigPanel({
             optType !== 'S' &&
             (optType !== 'C' || hasBusinessOperation(properties.optCode)) ? (
               <Field
-                label="操作参数"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.operationParameters',
+                )}
                 value={properties.optParam}
                 textarea
                 required
@@ -1018,7 +1236,7 @@ export function FlowNodeConfigPanel({
               />
             ) : null}
             <SelectField
-              label="流程阶段"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.workflowStages')}
               value={properties.stageCode}
               options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
@@ -1027,9 +1245,13 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {nodeType === 'synchro' ? (
-          <Section title="业务设置">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.businessSettings')}
+          >
             <SelectField
-              label="同步方式"
+              label={workflowText(
+                'flowNodeConfigPanel.FlowNodeConfigPanel.label.synchronizationMode',
+              )}
               value={properties.optType}
               options={SYNC_TYPE_OPTIONS}
               required
@@ -1038,7 +1260,9 @@ export function FlowNodeConfigPanel({
             />
             {optType === 'T' ? (
               <Field
-                label="同步时间"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.synchronizationTime',
+                )}
                 value={properties.syncTimeDesc}
                 required
                 error={fieldError('syncTimeDesc')}
@@ -1047,7 +1271,7 @@ export function FlowNodeConfigPanel({
             ) : null}
             {optType === 'M' ? (
               <Field
-                label="消息代码"
+                label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.eventCode')}
                 value={properties.messageCode}
                 required
                 error={fieldError('messageCode')}
@@ -1056,7 +1280,9 @@ export function FlowNodeConfigPanel({
             ) : null}
             {optType ? (
               <Field
-                label="操作参数"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.operationParameters',
+                )}
                 value={properties.optParam}
                 textarea
                 required
@@ -1068,9 +1294,11 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {nodeType === 'child' ? (
-          <Section title="业务设置">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.businessSettings')}
+          >
             <FlowBusinessField
-              label="子流程"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.childWorkflow')}
               source="flow"
               value={properties.subFlowCode}
               required
@@ -1079,7 +1307,9 @@ export function FlowNodeConfigPanel({
             />
             {hasBusinessOperation(properties.subFlowCode) ? (
               <Field
-                label="操作参数"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.operationParameters',
+                )}
                 value={properties.optParam}
                 textarea
                 required
@@ -1088,7 +1318,7 @@ export function FlowNodeConfigPanel({
               />
             ) : null}
             <SelectField
-              label="流程阶段"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.workflowStages')}
               value={properties.stageCode}
               options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
@@ -1097,11 +1327,15 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {['converge', 'instance'].includes(nodeType) ? (
-          <Section title="业务设置">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.businessSettings')}
+          >
             {nodeType === 'converge' ? (
               <>
                 <SelectField
-                  label="汇聚条件"
+                  label={workflowText(
+                    'flowNodeConfigPanel.FlowNodeConfigPanel.label.convergenceCondition',
+                  )}
                   value={properties.convergeType}
                   options={CONVERGE_TYPE_OPTIONS}
                   required
@@ -1110,7 +1344,9 @@ export function FlowNodeConfigPanel({
                 />
                 {convergeType && convergeType !== 'A' ? (
                   <Field
-                    label="汇聚参数 X"
+                    label={workflowText(
+                      'flowNodeConfigPanel.FlowNodeConfigPanel.label.convergenceThresholdX',
+                    )}
                     value={properties.convergeParam}
                     required
                     error={fieldError('convergeParam')}
@@ -1122,7 +1358,9 @@ export function FlowNodeConfigPanel({
             {nodeType === 'instance' ? (
               <>
                 <SelectField
-                  label="多实例类别"
+                  label={workflowText(
+                    'flowNodeConfigPanel.FlowNodeConfigPanel.label.multiInstanceType',
+                  )}
                   value={properties.multiInstType}
                   options={MULTI_INST_TYPE_OPTIONS}
                   required
@@ -1131,10 +1369,14 @@ export function FlowNodeConfigPanel({
                 />
                 {multiInstType === 'D' || multiInstType === 'U' ? (
                   <UnitSuggestField
-                    label="所属机构"
+                    label={workflowText(
+                      'flowNodeConfigPanel.FlowNodeConfigPanel.label.organization',
+                    )}
                     value={properties.unitExp}
                     options={unitExpOptions}
-                    placeholder="输入或选择表达式"
+                    placeholder={workflowText(
+                      'flowNodeConfigPanel.FlowNodeConfigPanel.placeholder.enterOrSelectAnExpression',
+                    )}
                     required
                     error={fieldError('unitExp')}
                     onChange={(value) => patchNode({ unitExp: value })}
@@ -1156,9 +1398,13 @@ export function FlowNodeConfigPanel({
                 ) : null}
                 {multiInstType === 'V' ? (
                   <Field
-                    label="人员列表变量名"
+                    label={workflowText(
+                      'flowNodeConfigPanel.FlowNodeConfigPanel.label.approverListVariableName',
+                    )}
                     value={properties.multiInstParam}
-                    placeholder="值为人员列表的流程变量名（如 approverList）"
+                    placeholder={workflowText(
+                      'flowNodeConfigPanel.FlowNodeConfigPanel.placeholder.workflowVariableContainingTheApproverListEG',
+                    )}
                     required
                     error={fieldError('multiInstParam')}
                     onChange={(value) => patchNode({ multiInstParam: value })}
@@ -1170,7 +1416,9 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {hasNodeRuntimeConfig ? (
-          <Section title="时间约束">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.timeConstraints')}
+          >
             <FlowDeadlineField
               values={properties}
               showLimitType
@@ -1182,7 +1430,11 @@ export function FlowNodeConfigPanel({
         ) : null}
 
         {shouldShowMessageNotice ? (
-          <Section title="消息设置">
+          <Section
+            title={workflowText(
+              'flowNodeConfigPanel.FlowNodeConfigPanel.title.notificationSettings',
+            )}
+          >
             <FlowMessageField values={properties} onChange={patchNode} />
           </Section>
         ) : null}
@@ -1195,7 +1447,7 @@ export function FlowNodeConfigPanel({
     const title =
       typeof properties.label === 'string' && properties.label.trim()
         ? properties.label.trim()
-        : '流转属性';
+        : workflowText('flowNodeConfigPanel.title.transitionProperties');
     const patchEdge = (patch: Record<string, unknown>) => {
       onEdgePropertiesChange(selectedEdge.id, patch);
     };
@@ -1211,54 +1463,70 @@ export function FlowNodeConfigPanel({
     return (
       <ConfigShell
         title={title}
-        subtitle="连线"
+        subtitle={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.subtitle.edge')}
         icon={<Link2 size={14} color="#fff" />}
         iconColor="#2563eb"
-        ariaLabel="流转属性配置"
+        ariaLabel={workflowText(
+          'flowNodeConfigPanel.FlowNodeConfigPanel.ariaLabel.transitionProperties',
+        )}
         variant={variant}
         meta={[
           `ID:${selectedEdge.id}`,
-          `来源:${getFlowNodeMetaLabel(document, selectedEdge.source)}`,
-          `目标:${getFlowNodeMetaLabel(document, selectedEdge.target)}`,
+          workflowText('flowNodeConfigPanel.sourceNode', {
+            node: getFlowNodeMetaLabel(document, selectedEdge.source),
+          }),
+          workflowText('flowNodeConfigPanel.targetNode', {
+            node: getFlowNodeMetaLabel(document, selectedEdge.target),
+          }),
         ]}
         issues={edgeIssues}
         onClose={onClose}
       >
         {isBranchEdge ? (
-          <Section title="分支出口">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.branchExits')}
+          >
             <div className="flow-config__notice">
-              请在源分支节点的“分支出口”中维护出口名称和条件。
+              {workflowText(
+                'flowNodeConfigPanel.FlowNodeConfigPanel.maintainExitNamesAndConditionsInBranchExits',
+              )}
             </div>
             <Field
-              label="出口名称"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.exitName')}
               value={properties.transName}
               disabled
               onChange={() => undefined}
             />
             <Field
-              label="条件表达式"
+              label={workflowText(
+                'flowNodeConfigPanel.FlowNodeConfigPanel.label.conditionExpression',
+              )}
               value={properties.transCondition}
               textarea
               disabled
               onChange={() => undefined}
             />
             <Field
-              label="描述"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.description')}
               value={properties.transDesc}
               textarea
               onChange={(value) => patchEdge({ transDesc: value })}
             />
           </Section>
         ) : (
-          <Section title="基础属性">
+          <Section
+            title={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.title.basicProperties')}
+          >
             <Field
-              label="流转名称"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.transitionName')}
               value={properties.transName}
               onChange={(value) => patchEdge({ transName: value })}
             />
             <FlowExpressionVariablesProvider variables={expressionVariables}>
               <Field
-                label="条件表达式"
+                label={workflowText(
+                  'flowNodeConfigPanel.FlowNodeConfigPanel.label.conditionExpression',
+                )}
                 value={properties.transCondition}
                 textarea
                 expression
@@ -1268,7 +1536,7 @@ export function FlowNodeConfigPanel({
               />
             </FlowExpressionVariablesProvider>
             <Field
-              label="描述"
+              label={workflowText('flowNodeConfigPanel.FlowNodeConfigPanel.label.description')}
               value={properties.transDesc}
               textarea
               onChange={(value) => patchEdge({ transDesc: value })}
@@ -1276,7 +1544,11 @@ export function FlowNodeConfigPanel({
           </Section>
         )}
 
-        <Section title="目标节点时间约束">
+        <Section
+          title={workflowText(
+            'flowNodeConfigPanel.FlowNodeConfigPanel.title.targetNodeTimeConstraint',
+          )}
+        >
           <FlowDeadlineField
             values={properties}
             showLimitType

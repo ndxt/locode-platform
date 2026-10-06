@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import type { ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { changeLanguage } from '@shenbi/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -32,10 +33,11 @@ beforeEach(() => {
     })),
   );
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  await changeLanguage('zh-CN');
 });
 
 describe('IM settings form', () => {
@@ -176,6 +178,25 @@ describe('IM settings form', () => {
     await waitFor(() => expect(enabled).toBeChecked());
     expect(screen.getByRole('combobox', { name: '即时通讯入口位置' })).toBeVisible();
     expect(screen.getByText('顶部栏')).toBeVisible();
+    const applicationName = screen.getByDisplayValue('IM 设置回归');
+    fireEvent.change(applicationName, { target: { value: '我的应用草稿' } });
+    const readsBeforeLocale = execute.mock.calls.filter(
+      ([command]) => command === 'locode.admin.application.detail',
+    ).length;
+    await act(async () => changeLanguage('en-US'));
+    expect(screen.getByDisplayValue('我的应用草稿')).toBe(applicationName);
+    expect(screen.getByRole('switch', { name: 'Enable instant messaging' })).toBe(enabled);
+    expect(enabled).toBeChecked();
+    expect(screen.getByText('Header')).toBeVisible();
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.admin.application.detail'),
+    ).toHaveLength(readsBeforeLocale);
+    expect(execute.mock.calls.some(([command]) => command === 'locode.admin.application.set')).toBe(
+      false,
+    );
+    await act(async () => changeLanguage('zh-CN'));
+    expect(applicationName).toHaveValue('我的应用草稿');
+    fireEvent.change(applicationName, { target: { value: 'IM 设置回归' } });
     fireEvent.click(enabled);
     await waitFor(() =>
       expect(

@@ -1,4 +1,6 @@
-﻿import React from 'react';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
+import React from 'react';
 import {
   getFileOptionRuntimeId,
   getPluginStorageAccess,
@@ -16,9 +18,15 @@ import type {
 export const FlowBusinessOptionsContext = React.createContext<FlowBusinessOptionsContextValue>({});
 
 const EMPTY_OPTION_LABEL_BY_SOURCE: Record<FlowBusinessSource, string> = {
-  page: '请选择页面',
-  api: '请选择接口',
-  flow: '请选择流程',
+  get page() {
+    return workflowText('flowBusinessField.EMPTY_OPTION_LABEL_BY_SOURCE.page.selectAPage');
+  },
+  get api() {
+    return workflowText('flowBusinessField.EMPTY_OPTION_LABEL_BY_SOURCE.api.selectAnApi');
+  },
+  get flow() {
+    return workflowText('flowBusinessField.EMPTY_OPTION_LABEL_BY_SOURCE.flow.selectAWorkflow');
+  },
 };
 
 function normalizeBusinessOption(option: unknown): FlowBusinessOption | undefined {
@@ -72,7 +80,12 @@ export function buildBusinessOptions(
   const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
   const current = typeof currentValue === 'string' ? currentValue.trim() : '';
   const defaultOption = { value: '', label: EMPTY_OPTION_LABEL_BY_SOURCE[source] };
-  const unspecifiedOption = { value: 'NO', label: '不指定' };
+  const unspecifiedOption = {
+    value: 'NO',
+    get label() {
+      return workflowText('flowBusinessField.unspecifiedOption.label.unspecified');
+    },
+  };
   const optionsWithUnspecified =
     source !== 'page' ||
     normalizedOptions.some((option) => option.value === unspecifiedOption.value)
@@ -92,6 +105,7 @@ export function FlowBusinessOptionsProvider({
   currentFlowDocumentId,
   children,
 }: FlowBusinessOptionsProviderProps) {
+  const locale = useCurrentLocale();
   const contextValue = React.useMemo<FlowBusinessOptionsContextValue>(
     () => ({ pluginContext, currentFlowId, currentFlowDocumentId }),
     [currentFlowDocumentId, currentFlowId, pluginContext],
@@ -105,7 +119,7 @@ export function FlowBusinessOptionsProvider({
 }
 
 export function FlowBusinessField({
-  label = '业务操作',
+  label = workflowText('flowBusinessField.FlowBusinessField.businessOperation'),
   source,
   value,
   disabled,
@@ -113,6 +127,7 @@ export function FlowBusinessField({
   error,
   onChange,
 }: FlowBusinessFieldProps) {
+  const locale = useCurrentLocale();
   const { pluginContext, currentFlowId, currentFlowDocumentId } = React.useContext(
     FlowBusinessOptionsContext,
   );
@@ -135,12 +150,20 @@ export function FlowBusinessField({
         disabled={disabled}
         options={businessOptions}
         required={required}
-        error={isDangling ? '当前引用不在本应用文件列表中，可能已被删除（外部引用请忽略）' : error}
+        error={
+          isDangling
+            ? workflowText(
+                'flowBusinessField.FlowBusinessField.error.thisReferenceIsMissingFromTheApplicationS',
+              )
+            : error
+        }
         onChange={onChange}
       />
       {source === 'page' ? (
         <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
-          页面配置作为参数传给待办，最终打开页面由待办逻辑决定。选择“不指定”时，待办可按类别或自身逻辑确定页面。
+          {workflowText(
+            'flowBusinessField.FlowBusinessField.pageConfigurationIsPassedToTheTaskList',
+          )}
         </div>
       ) : null}
     </>

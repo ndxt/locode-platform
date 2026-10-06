@@ -1,9 +1,8 @@
+import { adminText } from './i18n';
 import type {
-  AdminHostAdapter,
   AdminHostAdapterContext,
   AdminHostAdapterRegistry,
   AdminHostInvokeResult,
-  AdminHostRuntimeContext,
   CreateAdminHostAdapterRegistryOptions,
 } from './types';
 
@@ -13,14 +12,18 @@ function normalizeAdapterResult(value: unknown): AdminHostInvokeResult {
     if (typeof record.ok === 'boolean') {
       return {
         ok: record.ok,
-        reason: typeof record.reason === 'string' ? record.reason : undefined,
+        get reason() {
+          return typeof record.reason === 'string' ? record.reason : undefined;
+        },
         data: record.data,
       };
     }
   }
   return {
     ok: false,
-    reason: 'admin host adapter 返回格式无效',
+    get reason() {
+      return adminText('invalidHostAdapterResponse');
+    },
     data: value,
   };
 }
@@ -51,7 +54,9 @@ export function createAdminHostAdapterRegistry(
       if (!adapter) {
         return {
           ok: false,
-          reason: '未注册可处理当前 admin 页面和动作的 host adapter',
+          get reason() {
+            return adminText('hostAdapterUnavailable');
+          },
           data: {
             viewId: request.viewId,
             action: request.action,
@@ -65,7 +70,9 @@ export function createAdminHostAdapterRegistry(
       } catch (error) {
         return {
           ok: false,
-          reason: error instanceof Error ? error.message : 'admin host adapter 执行失败',
+          get reason() {
+            return error instanceof Error ? error.message : adminText('hostAdapterFailed');
+          },
           data: {
             adapterId: adapter.id,
             viewId: request.viewId,

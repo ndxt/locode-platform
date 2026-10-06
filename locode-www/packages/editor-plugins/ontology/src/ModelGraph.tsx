@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
@@ -55,6 +57,7 @@ type ModelNode = Node<{
   query?: string;
 }>;
 function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
+  useCurrentLocale();
   const object = data.object!;
   const keys =
     record(object.key) && Array.isArray(object.key.properties) ? object.key.properties : [];
@@ -64,7 +67,11 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
       <div className="ontology-node__header">
         <Database size={16} />
         <div>
-          <strong>{label(object.displayName) || label(object.id) || '未命名对象'}</strong>
+          <strong>
+            {label(object.displayName) ||
+              label(object.id) ||
+              ontologyText('modelGraph.ObjectCard.unnamedObject')}
+          </strong>
           <span>{label(object.id)}</span>
         </div>
         {data.onAdd && (
@@ -72,14 +79,17 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
             className="nodrag nopan ontology-node-add"
             size="small"
             type="text"
-            aria-label={`为对象 ${label(object.id)} 新增`}
+            aria-label={ontologyText('modelGraph.objectAddAria', { id: label(object.id) })}
             icon={<Plus size={14} />}
             onClick={data.onAdd}
           />
         )}
       </div>
       {!!data.missing?.length && (
-        <div className="ontology-node-pending">待完善 · {data.missing.join('、')}</div>
+        <div className="ontology-node-pending">
+          {ontologyText('modelGraph.ObjectCard.incomplete')}
+          {data.missing.join('、')}
+        </div>
       )}
       <div className="ontology-node__fields">
         {rows(object.properties).map((property, index) => (
@@ -87,18 +97,28 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
             type="button"
             className={`ontology-node__field nodrag nopan ${data.highlight === index ? 'is-highlighted' : ''}`}
             key={index}
-            title={`${label(property.displayName)} · ${label(property.id)} · 点击编辑`}
+            title={ontologyText('modelGraph.fieldEditTitle', {
+              name: label(property.displayName),
+              id: label(property.id),
+            })}
             onClick={(event) => {
               event.stopPropagation();
               data.onField?.(index);
             }}
           >
             <span className="ontology-node__key">
-              {keys.includes(property.id) && <KeyRound size={11} aria-label="主键" />}
+              {keys.includes(property.id) && (
+                <KeyRound
+                  size={11}
+                  aria-label={ontologyText('modelGraph.ObjectCard.aria-label.primaryKey')}
+                />
+              )}
             </span>
             <span className="ontology-node__name">
               {label(property.displayName) || label(property.id)}
-              {property.required === true && <sup aria-label="必填">*</sup>}
+              {property.required === true && (
+                <sup aria-label={ontologyText('modelGraph.ObjectCard.aria-label.required')}>*</sup>
+              )}
             </span>
             <span className="ontology-node__type">
               {label(property.type)}
@@ -107,7 +127,9 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
           </button>
         ))}
         {!rows(object.properties).length && (
-          <div className="ontology-node__empty">双击对象添加属性</div>
+          <div className="ontology-node__empty">
+            {ontologyText('modelGraph.ObjectCard.doubleClickTheObjectToAddAProperty')}
+          </div>
         )}
       </div>
       <div className="ontology-node__footer">{data.count}</div>
@@ -116,6 +138,7 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
   );
 }
 function SemanticCard({ data, selected }: NodeProps<ModelNode>) {
+  useCurrentLocale();
   const entry = data.entry!;
   const action = data.collection === 'actions';
   const Icon = action ? Play : ShieldCheck;
@@ -128,25 +151,32 @@ function SemanticCard({ data, selected }: NodeProps<ModelNode>) {
         <div>
           <strong>{label(entry.displayName) || label(entry.id)}</strong>
           <span>
-            {action ? '业务动作' : '权限策略'} · {label(entry.id)}
+            {action
+              ? ontologyText('modelGraph.SemanticCard.businessActions')
+              : ontologyText('modelGraph.SemanticCard.permissionPolicies')}{' '}
+            · {label(entry.id)}
           </span>
         </div>
       </div>
       <div className="ontology-node__footer">
         {action
-          ? label(entry.kind) || '类型待选择'
+          ? label(entry.kind) || ontologyText('modelGraph.SemanticCard.selectAType')
           : Array.isArray(entry.operations)
             ? entry.operations.join(' · ')
-            : '操作范围待选择'}
+            : ontologyText('modelGraph.SemanticCard.selectAnOperationScope')}
       </div>
       {!!missing.length && (
-        <div className="ontology-node-pending">待完善 · {missing.join('、')}</div>
+        <div className="ontology-node-pending">
+          {ontologyText('modelGraph.SemanticCard.incomplete')}
+          {missing.join('、')}
+        </div>
       )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </div>
   );
 }
 function BusinessEdge(props: EdgeProps) {
+  useCurrentLocale();
   const [path, x, y] = getBezierPath(props);
   const actions = props.data as
     | { edit?: () => void; locate?: () => void; remove?: () => void; readOnly?: boolean }
@@ -169,14 +199,16 @@ function BusinessEdge(props: EdgeProps) {
             <Button
               size="small"
               type="text"
-              aria-label="编辑关系"
+              aria-label={ontologyText('modelGraph.BusinessEdge.aria-label.editRelation')}
               icon={<Pencil size={12} />}
               onClick={actions?.edit}
             />
             <Button
               size="small"
               type="text"
-              aria-label="定位关系两端"
+              aria-label={ontologyText(
+                'modelGraph.BusinessEdge.aria-label.locateRelationEndpoints',
+              )}
               icon={<LocateFixed size={12} />}
               onClick={actions?.locate}
             />
@@ -185,7 +217,7 @@ function BusinessEdge(props: EdgeProps) {
               type="text"
               danger
               disabled={Boolean(actions?.readOnly)}
-              aria-label="删除关系"
+              aria-label={ontologyText('modelGraph.BusinessEdge.aria-label.deleteRelation')}
               icon={<Trash2 size={12} />}
               onClick={actions?.remove}
             />
@@ -226,7 +258,8 @@ export function ModelGraph({
   onJSON: () => void;
   layout: ReturnType<typeof useModelLayout>;
 }) {
-  const graph = useMemo(() => unifiedGraph(model), [model]);
+  const locale = useCurrentLocale();
+  const graph = useMemo(() => unifiedGraph(model), [model, locale]);
   useEffect(() => {
     const ids = new Set([
       ...graph.nodes.map((node) => node.id),
@@ -248,7 +281,7 @@ export function ModelGraph({
   const [snap, setSnap] = useState(true);
   const [scale, setScale] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error | string>('');
   const menuRef = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [nodes, setNodes] = useState<ModelNode[]>([]);
@@ -287,7 +320,11 @@ export function ModelGraph({
             ...(objectNode
               ? {
                   object,
-                  count: `动作 ${semantics!.actions.length} · 状态图 ${semantics!.lifecycles.length} · 权限 ${semantics!.policies.length}`,
+                  count: ontologyText('modelGraph.semanticCounts', {
+                    actions: semantics!.actions.length,
+                    lifecycles: semantics!.lifecycles.length,
+                    policies: semantics!.policies.length,
+                  }),
                   onField: (property: number) => onReveal(`${node.id}:properties:${property}`),
                   ...(!readOnly
                     ? {
@@ -311,7 +348,17 @@ export function ModelGraph({
         };
       });
     setNodes(next);
-  }, [graph, model, positions, state.layer, state.selected, state.drawer, onReveal, readOnly]);
+  }, [
+    graph,
+    model,
+    positions,
+    state.layer,
+    state.selected,
+    state.drawer,
+    onReveal,
+    readOnly,
+    locale,
+  ]);
   const fit = () => {
     void flow?.fitView({ padding: 0.18, maxZoom: 1, duration: 160 });
   };
@@ -397,7 +444,11 @@ export function ModelGraph({
       );
       setError('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '无法访问剪贴板');
+      setError(
+        cause instanceof Error
+          ? cause
+          : new OntologyUiError('modelGraph.copy.cannotAccessClipboard'),
+      );
     }
   };
   const paste = async () => {
@@ -414,10 +465,14 @@ export function ModelGraph({
             (!Array.isArray(fragment[key]) || !fragment[key].every(record)),
         )
       )
-        throw new Error('剪贴板须包含对象、关系、动作或权限定义片段');
+        throw new OntologyUiError('modelGraph.paste.theClipboardMustContainADefinitionFragmentFor');
       onDialog({ kind: 'paste', fragment });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '剪贴板不可读取');
+      setError(
+        cause instanceof Error
+          ? cause
+          : new OntologyUiError('modelGraph.paste.cannotReadClipboard'),
+      );
     }
   };
   const arrange = (horizontal: boolean) => {
@@ -437,7 +492,9 @@ export function ModelGraph({
     requestAnimationFrame(() => requestAnimationFrame(fit));
   };
   const locked = readOnly;
-  const disabledReason = readOnly ? '当前模型只读' : '';
+  const disabledReason = readOnly
+    ? ontologyText('modelGraph.disabledReason.thisModelIsReadOnly')
+    : '';
   const create = (request: CreationRequest) => {
     const bounds = root.current?.querySelector('.ontology-flow')?.getBoundingClientRect();
     const position =
@@ -459,7 +516,7 @@ export function ModelGraph({
       className="ontology-model"
       ref={root}
       tabIndex={0}
-      aria-label="本体论画布"
+      aria-label={ontologyText('modelGraph.ModelGraph.aria-label.ontologyCanvas')}
       onPointerDownCapture={() => {
         layout.touch();
         if (!layout.loaded && flow) {
@@ -503,7 +560,11 @@ export function ModelGraph({
         }
       }}
     >
-      <div className="ontology-toolbar" role="toolbar" aria-label="模型工具栏">
+      <div
+        className="ontology-toolbar"
+        role="toolbar"
+        aria-label={ontologyText('modelGraph.ModelGraph.aria-label.modelToolbar')}
+      >
         <Button
           size="small"
           disabled={locked}
@@ -520,11 +581,11 @@ export function ModelGraph({
             })
           }
         >
-          新增
+          {ontologyText('modelGraph.ModelGraph.add')}
         </Button>
         <AutoComplete
           className="ontology-search"
-          aria-label="查找对象或属性"
+          aria-label={ontologyText('modelGraph.ModelGraph.aria-label.findAnObjectOrProperty')}
           value={state.search}
           onChange={(search) => session.update({ search })}
           options={searchModel(model, state.search).map((result) => ({
@@ -544,27 +605,49 @@ export function ModelGraph({
           <Input
             size="small"
             prefix={<Search size={13} />}
-            placeholder="搜索对象、字段、动作、权限"
-            aria-label="查找对象或属性"
+            placeholder={ontologyText(
+              'modelGraph.ModelGraph.placeholder.searchObjectsFieldsActionsAndPermissions',
+            )}
+            aria-label={ontologyText('modelGraph.ModelGraph.aria-label.findAnObjectOrProperty')}
           />
         </AutoComplete>
         <Select
           size="small"
           className="ontology-layer-filter"
-          aria-label="语义图层"
+          aria-label={ontologyText('modelGraph.ModelGraph.aria-label.semanticLayer')}
           value={state.layer}
           onChange={(layer) => session.update({ layer })}
           options={[
-            { value: 'all', label: '全部类型' },
-            { value: 'objects', label: '对象与关系' },
-            { value: 'actions', label: '业务动作' },
-            { value: 'policies', label: '权限关联' },
+            {
+              value: 'all',
+              get label() {
+                return ontologyText('modelGraph.ModelGraph.options.label.allTypes');
+              },
+            },
+            {
+              value: 'objects',
+              get label() {
+                return ontologyText('modelGraph.ModelGraph.options.label.objectsAndRelations');
+              },
+            },
+            {
+              value: 'actions',
+              get label() {
+                return ontologyText('modelGraph.ModelGraph.options.label.businessActions');
+              },
+            },
+            {
+              value: 'policies',
+              get label() {
+                return ontologyText('modelGraph.ModelGraph.options.label.permissionLinks');
+              },
+            },
           ]}
         />
-        <Tooltip title="打开属性栏">
+        <Tooltip title={ontologyText('modelGraph.ModelGraph.title.openPropertiesPanel')}>
           <Button
             size="small"
-            aria-label="打开属性栏"
+            aria-label={ontologyText('modelGraph.ModelGraph.aria-label.openPropertiesPanel')}
             icon={<SlidersHorizontal size={14} />}
             onClick={onInspector}
           />
@@ -574,7 +657,11 @@ export function ModelGraph({
             items: [
               {
                 key: 'copy',
-                label: '复制选中定义',
+                get label() {
+                  return ontologyText(
+                    'modelGraph.ModelGraph.menu.items.label.copySelectedDefinitions',
+                  );
+                },
                 disabled: !state.selected.length,
                 onClick: () => {
                   void copy();
@@ -582,7 +669,9 @@ export function ModelGraph({
               },
               {
                 key: 'paste',
-                label: '粘贴定义…',
+                get label() {
+                  return ontologyText('modelGraph.ModelGraph.menu.items.label.pasteDefinitions');
+                },
                 disabled: locked,
                 onClick: () => {
                   void paste();
@@ -590,7 +679,11 @@ export function ModelGraph({
               },
               {
                 key: 'delete',
-                label: '删除选中定义…',
+                get label() {
+                  return ontologyText(
+                    'modelGraph.ModelGraph.menu.items.label.deleteSelectedDefinitions',
+                  );
+                },
                 danger: true,
                 disabled: locked || !state.selected.length,
                 onClick: () => onDialog({ kind: 'delete', targets: state.selected }),
@@ -598,25 +691,41 @@ export function ModelGraph({
               { type: 'divider' },
               {
                 key: 'layout',
-                label: '横向自动布局',
+                get label() {
+                  return ontologyText(
+                    'modelGraph.ModelGraph.menu.items.label.automaticHorizontalLayout',
+                  );
+                },
                 onClick: () => arrange(true),
               },
               {
                 key: 'reset',
-                label: '重置布局',
+                get label() {
+                  return ontologyText('modelGraph.ModelGraph.menu.items.label.resetLayout');
+                },
                 onClick: () => arrange(false),
               },
               {
                 key: 'snap',
-                label: `${snap ? '✓ ' : ''}网格吸附`,
+                label: ontologyText('modelGraph.snapLabel', { mark: snap ? '✓ ' : '' }),
                 onClick: () => setSnap((value) => !value),
               },
-              { key: 'json', label: '高级规则 · JSON', onClick: onJSON },
+              {
+                key: 'json',
+                get label() {
+                  return ontologyText('modelGraph.ModelGraph.menu.items.label.advancedRulesJson');
+                },
+                onClick: onJSON,
+              },
             ],
           }}
           trigger={['click']}
         >
-          <Button size="small" aria-label="更多操作" icon={<Ellipsis size={16} />} />
+          <Button
+            size="small"
+            aria-label={ontologyText('modelGraph.ModelGraph.aria-label.moreActions')}
+            icon={<Ellipsis size={16} />}
+          />
         </Dropdown>
       </div>
       {picker && (
@@ -632,18 +741,22 @@ export function ModelGraph({
       {state.layer !== 'all' &&
         nodes.some(
           (node) => node.data.collection !== 'objects' && node.data.collection !== state.layer,
-        ) && <div className="ontology-layer-notice">已临时显示选中元素；当前筛选保持不变。</div>}
+        ) && (
+          <div className="ontology-layer-notice">
+            {ontologyText('modelGraph.ModelGraph.theSelectedElementIsTemporarilyVisibleTheCurrent')}
+          </div>
+        )}
       {(error || layout.error) && (
         <Alert
           type="error"
           showIcon
-          title={error || layout.error}
+          title={ontologyErrorText(error || layout.error)}
           closable
           onClose={() => setError('')}
           action={
             layout.error ? (
               <Button size="small" onClick={layout.save}>
-                重试保存布局
+                {ontologyText('modelGraph.ModelGraph.action.retrySavingLayout')}
               </Button>
             ) : undefined
           }
@@ -789,7 +902,7 @@ export function ModelGraph({
                   position: flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
                 });
             } catch {
-              setError('新增拖动数据不正确');
+              setError(new OntologyUiError('modelGraph.ModelGraph.onDrop.invalidCreationDragData'));
             }
             setPicker(undefined);
           }}
@@ -827,10 +940,12 @@ export function ModelGraph({
         {!nodes.length && (
           <div className="ontology-empty">
             <Database size={32} />
-            <strong>开始构建业务模型</strong>
-            <span>新增对象，再定义字段与对象之间的关系</span>
+            <strong>{ontologyText('modelGraph.ModelGraph.startBuildingABusinessModel')}</strong>
+            <span>
+              {ontologyText('modelGraph.ModelGraph.addObjectsThenDefineFieldsAndRelationsBetween')}
+            </span>
             <Button type="primary" disabled={locked} onClick={() => create({ kind: 'object' })}>
-              新增对象
+              {ontologyText('modelGraph.ModelGraph.addObject')}
             </Button>
           </div>
         )}

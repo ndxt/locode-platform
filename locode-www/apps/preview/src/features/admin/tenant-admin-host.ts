@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.tenant.current` (当前租户) and `admin.tenant` (租户管理).
  *
@@ -22,7 +23,6 @@ import {
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   extractPageParams,
   firstQueryString,
   missingTopUnitResult,
@@ -192,19 +192,37 @@ export function createLocodeTenantAdminHostAdapter({
         case 'setTenantAdmin': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.setAdmin, body);
-          return { ok: true, reason: '保存成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: result,
+          };
         }
 
         case 'removeTenantAdmin': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.removeAdmin, body);
-          return { ok: true, reason: '删除成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+            data: result,
+          };
         }
 
         case 'transferTenantOwner': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.transferOwner, body);
-          return { ok: true, reason: '转让成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('transferred');
+            },
+            data: result,
+          };
         }
 
         case 'uploadLogo': {
@@ -215,19 +233,37 @@ export function createLocodeTenantAdminHostAdapter({
             topUnit,
             ...body,
           });
-          return { ok: true, reason: '上传成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('uploaded');
+            },
+            data: result,
+          };
         }
 
         case 'blankOutTenant': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.delete, body);
-          return { ok: true, reason: '注销成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('canceled');
+            },
+            data: result,
+          };
         }
 
         case 'configTenantQuota': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.configQuota, body);
-          return { ok: true, reason: '保存成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('saved');
+            },
+            data: result,
+          };
         }
 
         case 'listUserOptions': {
@@ -253,13 +289,25 @@ export function createLocodeTenantAdminHostAdapter({
         case 'create': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.create, body);
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'update': {
           const body = (request.params?.record ?? request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.update, body);
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
@@ -267,13 +315,29 @@ export function createLocodeTenantAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             pageModule.layout.primaryKey,
           );
-          if (!topUnitVal) return { ok: false, reason: '缺少主键 topUnit' };
+          if (!topUnitVal)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'topUnit' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_TENANT_COMMAND_IDS.delete, { topUnit: topUnitVal });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

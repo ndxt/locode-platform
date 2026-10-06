@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { permissionText } from '../../i18n';
 import type {
   PermissionMenuRoleGrant,
   PermissionRole,
@@ -77,7 +79,7 @@ function readStringArray(value: unknown): string[] {
 
 export function requirePayloadRecord(payload: unknown): Record<string, unknown> {
   if (!isRecord(payload)) {
-    throw new Error('命令参数格式错误。');
+    throw createDisplayError(() => permissionText('invalidCommandParameters'));
   }
   return payload;
 }
@@ -85,7 +87,7 @@ export function requirePayloadRecord(payload: unknown): Record<string, unknown> 
 export function requireRoleId(payload: Record<string, unknown>): string {
   const roleId = readString(payload.roleId);
   if (!roleId) {
-    throw new Error('缺少角色 ID。');
+    throw createDisplayError(() => permissionText('roleIDIsMissing'));
   }
   return roleId;
 }
@@ -100,10 +102,10 @@ export function requireRoleEditValues(
   const name = readString(values.name);
   const description = readString(values.description);
   if (!name) {
-    throw new Error('请输入角色名称。');
+    throw createDisplayError(() => permissionText('enterARoleName'));
   }
   if (!code && !allowEmptyCode) {
-    throw new Error('请输入角色编码。');
+    throw createDisplayError(() => permissionText('enterARoleCode'));
   }
   return { code, name, description };
 }
@@ -171,11 +173,11 @@ export function requireApiDataPermissionPayload(
         }
         const mode = readString(item.mode) as PermissionRoleDataScope['mode'];
         if (!SUPPORTED_DATA_SCOPE_MODES.has(mode)) {
-          throw new Error(`接口 ${apiId} 的数据范围模式无效。`);
+          throw createDisplayError(() => permissionText('invalidApiScopeMode', { id: apiId }));
         }
         const scopeCodes = readStringArray(item.scopeCodes);
         if (mode === 'scopes' && scopeCodes.length === 0) {
-          throw new Error(`接口 ${apiId} 选择了指定数据范围，但未勾选任何数据范围。`);
+          throw createDisplayError(() => permissionText('apiScopeRequired', { id: apiId }));
         }
         const rawScopeCodes =
           item.rawScopeCodes === null
@@ -198,16 +200,16 @@ export function requireApiDataPermissionPayload(
   const scopeByApiId = new Map<string, PermissionRoleDataScope>();
   for (const scope of dataScopes) {
     if (!apiIdSet.has(scope.apiId)) {
-      throw new Error(`数据范围引用了未授权接口：${scope.apiId}。`);
+      throw createDisplayError(() => permissionText('scopeApiUnauthorized', { id: scope.apiId }));
     }
     if (scopeByApiId.has(scope.apiId)) {
-      throw new Error(`接口 ${scope.apiId} 存在重复数据范围配置。`);
+      throw createDisplayError(() => permissionText('duplicateApiScope', { id: scope.apiId }));
     }
     scopeByApiId.set(scope.apiId, scope);
   }
   for (const apiId of apiIds) {
     if (!scopeByApiId.has(apiId)) {
-      throw new Error(`接口 ${apiId} 缺少明确数据范围配置。`);
+      throw createDisplayError(() => permissionText('apiScopeModeMissing', { id: apiId }));
     }
   }
   return {
@@ -221,21 +223,21 @@ export function requireApiDataPermissionPayload(
 function ensureUniqueRoleCode(code: string, currentRoleId?: string) {
   const { roles } = getPermissionStateSnapshot();
   if (roles.some((role) => role.id !== currentRoleId && role.code === code)) {
-    throw new Error('角色编码已存在。');
+    throw createDisplayError(() => permissionText('roleCodeAlreadyExists'));
   }
 }
 
 function findRole(roleId: string): PermissionRole {
   const role = getPermissionStateSnapshot().roles.find((item) => item.id === roleId);
   if (!role) {
-    throw new Error('角色不存在。');
+    throw createDisplayError(() => permissionText('roleDoesNotExist'));
   }
   return role;
 }
 
 function assertNormalRole(role: PermissionRole) {
   if (role.kind !== 'normal') {
-    throw new Error('匿名和公共角色不允许编辑。');
+    throw createDisplayError(() => permissionText('anonymousAndPublicRolesCannotBeEdited'));
   }
 }
 

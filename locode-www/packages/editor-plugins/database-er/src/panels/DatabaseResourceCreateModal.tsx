@@ -1,3 +1,4 @@
+import { erText, useErLocale, ErDisplayError, erMessage } from '../i18n';
 import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as antd from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
@@ -56,6 +57,7 @@ function DatabaseTypeOptionLabel({
   dbtype: BackendDatabaseType;
   label: string;
 }) {
+  useErLocale();
   return (
     <span className="database-resource-create-modal__type-option">
       <DatabaseBrandIcon
@@ -118,6 +120,7 @@ export function DatabaseResourceCreateModal({
   onTestConnection,
   onSubmit,
 }: DatabaseResourceCreateModalProps) {
+  useErLocale();
   const [form] = antd.Form.useForm<DatabaseResourceWizardFormValues>();
   const [wizardValues, setWizardValues] = useState<DatabaseResourceWizardFormValues>(
     createInitialDatabaseResourceWizardValues(),
@@ -312,15 +315,18 @@ export function DatabaseResourceCreateModal({
       await onTestConnection(input);
       setConnectionStatus({
         type: 'success',
-        message: '连接测试通过，可以继续创建并绑定。',
+        get message() {
+          return erText('ui.connectionTestPassedYouCanCreateAndBindTheResource');
+        },
       });
     } catch (error) {
       setConnectionStatus({
         type: 'error',
-        message:
-          error instanceof Error && error.message
+        get message() {
+          return error instanceof Error && error.message
             ? error.message
-            : '连接测试失败，请检查配置后重试。',
+            : erText('ui.connectionTestFailedCheckTheConfigurationAndRetry');
+        },
       });
     } finally {
       setIsTestingConnection(false);
@@ -344,12 +350,13 @@ export function DatabaseResourceCreateModal({
     } catch (error) {
       setConnectionStatus({
         type: 'error',
-        message:
-          error instanceof Error && error.message
+        get message() {
+          return error instanceof Error && error.message
             ? error.message
             : mode === 'edit'
-              ? '保存连接失败，请稍后重试。'
-              : '创建并绑定失败，请稍后重试。',
+              ? erText('ui.failedToSaveTheConnectionPleaseRetryLater')
+              : erText('ui.failedToCreateAndBindTheResourcePleaseRetryLater');
+        },
       });
     } finally {
       setIsSubmitting(false);
@@ -365,11 +372,11 @@ export function DatabaseResourceCreateModal({
         return;
       }
 
-      throw new Error('请输入 JDBC 连接地址');
+      throw new ErDisplayError(erMessage('ui.enterAJDBCConnectionURL'));
     }
 
     if (!isJdbcServiceUrlValid(jdbcValue)) {
-      throw new Error('请输入合法 JDBC 地址');
+      throw new ErDisplayError(erMessage('ui.enterAValidJDBCURL'));
     }
   };
 
@@ -394,7 +401,11 @@ export function DatabaseResourceCreateModal({
       open={open}
       title={
         title ??
-        (mode === 'edit' ? '编辑数据库连接' : mode === 'view' ? '资源信息' : '新建数据库连接')
+        (mode === 'edit'
+          ? erText('ui.editDatabaseConnection')
+          : mode === 'view'
+            ? erText('ui.resourceInformation')
+            : erText('ui.newDatabaseConnection'))
       }
       width={760}
       destroyOnHidden
@@ -415,12 +426,12 @@ export function DatabaseResourceCreateModal({
           {isViewMode ? (
             <div className="database-resource-create-modal__footer-actions">
               {viewActions}
-              <antd.Button onClick={onCancel}>关闭</antd.Button>
+              <antd.Button onClick={onCancel}>{erText('ui.close')}</antd.Button>
             </div>
           ) : (
             <>
               <antd.Button onClick={onCancel} disabled={isBusy}>
-                取消
+                {erText('ui.cancel')}
               </antd.Button>
               <div className="database-resource-create-modal__footer-actions">
                 <antd.Button
@@ -429,7 +440,7 @@ export function DatabaseResourceCreateModal({
                   disabled={!canRunConnectionActions || isSubmitting}
                   loading={isTestingConnection}
                 >
-                  测试连接
+                  {erText('ui.testConnection')}
                 </antd.Button>
                 <antd.Button
                   type="primary"
@@ -437,7 +448,8 @@ export function DatabaseResourceCreateModal({
                   disabled={!canRunConnectionActions || isTestingConnection}
                   loading={isSubmitting}
                 >
-                  {submitLabel ?? (mode === 'edit' ? '保存变更' : '创建并绑定')}
+                  {submitLabel ??
+                    (mode === 'edit' ? erText('ui.saveChanges2') : erText('ui.createAndBind'))}
                 </antd.Button>
               </div>
             </>
@@ -457,22 +469,38 @@ export function DatabaseResourceCreateModal({
             <div className="database-resource-create-modal__body">
               <section className="database-resource-create-modal__section">
                 <div className="database-resource-create-modal__section-header">
-                  <div className="database-resource-create-modal__section-title">基础信息</div>
+                  <div className="database-resource-create-modal__section-title">
+                    {erText('ui.basicInformation')}
+                  </div>
                 </div>
 
                 <div className="database-resource-create-modal__grid">
                   <antd.Form.Item
-                    label="连接名称"
+                    label={erText('ui.connectionName')}
                     name="serviceName"
-                    rules={[{ required: true, message: '请输入连接名称' }]}
+                    rules={[
+                      {
+                        required: true,
+                        get message() {
+                          return erText('ui.enterAConnectionName');
+                        },
+                      },
+                    ]}
                   >
-                    <antd.Input placeholder="例如：本地 PostgreSQL" />
+                    <antd.Input placeholder={erText('ui.exampleLocalPostgreSQL')} />
                   </antd.Form.Item>
 
                   <antd.Form.Item
-                    label="数据库类型"
+                    label={erText('ui.databaseType')}
                     name="dbtype"
-                    rules={[{ required: true, message: '请选择数据库类型' }]}
+                    rules={[
+                      {
+                        required: true,
+                        get message() {
+                          return erText('ui.selectADatabaseType');
+                        },
+                      },
+                    ]}
                   >
                     <antd.Select
                       options={BACKEND_DATABASE_OPTIONS.map((item) => ({
@@ -484,13 +512,13 @@ export function DatabaseResourceCreateModal({
                   </antd.Form.Item>
 
                   <antd.Form.Item
-                    label="备注"
+                    label={erText('ui.notes')}
                     name="serviceDesc"
                     className="database-resource-create-modal__grid-span-2"
                   >
                     <antd.Input.TextArea
                       autoSize={{ minRows: 1, maxRows: 2 }}
-                      placeholder="可选，用于区分用途或环境"
+                      placeholder={erText('ui.optionalDistinguishPurposesOrEnvironments')}
                     />
                   </antd.Form.Item>
                 </div>
@@ -498,14 +526,19 @@ export function DatabaseResourceCreateModal({
 
               <section className="database-resource-create-modal__section">
                 <div className="database-resource-create-modal__section-header">
-                  <div className="database-resource-create-modal__section-title">连接信息</div>
+                  <div className="database-resource-create-modal__section-title">
+                    {erText('ui.connectionInformation')}
+                  </div>
                 </div>
 
                 <div className="database-resource-create-modal__jdbc">
                   <div className="database-resource-create-modal__jdbc-header">
-                    <div className="database-resource-create-modal__preview-label">JDBC 连接</div>
+                    <div className="database-resource-create-modal__preview-label">
+                      {erText('ui.jdbcConnection')}
+                    </div>
                     <div className="database-resource-create-modal__jdbc-help">
-                      可直接粘贴完整 URL。示例：{databaseTypeHint.example}
+                      {erText('ui.pasteACompleteURLExample')}
+                      {databaseTypeHint.example}
                     </div>
                   </div>
 
@@ -521,20 +554,22 @@ export function DatabaseResourceCreateModal({
                 {structuredConnectionSupported ? (
                   <div className="database-resource-create-modal__assist">
                     <div className="database-resource-create-modal__assist-header">
-                      <div className="database-resource-create-modal__preview-label">连接配置</div>
+                      <div className="database-resource-create-modal__preview-label">
+                        {erText('ui.connectionConfiguration')}
+                      </div>
                       <div className="database-resource-create-modal__assist-help">
-                        修改这里会同步更新上面的 JDBC 地址。
+                        {erText('ui.changesHereUpdateTheJDBCURLAbove')}
                       </div>
                     </div>
 
                     <div className="database-resource-create-modal__grid">
                       <antd.Form.Item
-                        label="主机"
+                        label={erText('ui.host')}
                         name="host"
                         rules={[
                           {
                             validator: (_, value) =>
-                              validateStructuredInput(value, '请输入主机地址'),
+                              validateStructuredInput(value, erText('ui.enterAHostAddress')),
                           },
                         ]}
                       >
@@ -542,14 +577,14 @@ export function DatabaseResourceCreateModal({
                       </antd.Form.Item>
 
                       <antd.Form.Item
-                        label="端口"
+                        label={erText('ui.port')}
                         name="port"
                         rules={[
                           {
                             validator: (_, value) =>
                               validateStructuredInput(
                                 value,
-                                '请输入 1-65535 之间的端口',
+                                erText('ui.enterAPortBetween1And65535'),
                                 isValidPort,
                               ),
                           },
@@ -560,67 +595,95 @@ export function DatabaseResourceCreateModal({
 
                       {selectedDatabaseType === 'oracle' ? (
                         <antd.Form.Item
-                          label="服务名"
+                          label={erText('ui.serviceName')}
                           name="oracleServiceName"
                           className="database-resource-create-modal__grid-span-2"
                           rules={[
                             {
                               validator: (_, value) =>
-                                validateStructuredInput(value, '请输入服务名'),
+                                validateStructuredInput(value, erText('ui.enterAServiceName')),
                             },
                           ]}
                         >
-                          <antd.Input placeholder="例如：ORCLPDB1" />
+                          <antd.Input placeholder={erText('ui.exampleORCLPDB1')} />
                         </antd.Form.Item>
                       ) : (
                         <antd.Form.Item
-                          label="数据库名"
+                          label={erText('ui.databaseName')}
                           name="databaseName"
                           className="database-resource-create-modal__grid-span-2"
                           rules={[
                             {
                               validator: (_, value) =>
-                                validateStructuredInput(value, '请输入数据库名'),
+                                validateStructuredInput(value, erText('ui.enterADatabaseName')),
                             },
                           ]}
                         >
-                          <antd.Input placeholder="例如：demo" />
+                          <antd.Input placeholder={erText('ui.exampleDemo')} />
                         </antd.Form.Item>
                       )}
 
                       <antd.Form.Item
-                        label="用户名"
+                        label={erText('ui.username')}
                         name="username"
-                        rules={[{ required: true, message: '请输入用户名' }]}
+                        rules={[
+                          {
+                            required: true,
+                            get message() {
+                              return erText('ui.enterAUsername');
+                            },
+                          },
+                        ]}
                       >
-                        <antd.Input placeholder="数据库账号" />
+                        <antd.Input placeholder={erText('ui.databaseAccount')} />
                       </antd.Form.Item>
 
                       <antd.Form.Item
-                        label="密码"
+                        label={erText('ui.password')}
                         name="password"
-                        rules={[{ required: true, message: '请输入密码' }]}
+                        rules={[
+                          {
+                            required: true,
+                            get message() {
+                              return erText('ui.enterAPassword');
+                            },
+                          },
+                        ]}
                       >
-                        <antd.Input.Password placeholder="数据库密码" />
+                        <antd.Input.Password placeholder={erText('ui.databasePassword')} />
                       </antd.Form.Item>
                     </div>
                   </div>
                 ) : (
                   <div className="database-resource-create-modal__grid">
                     <antd.Form.Item
-                      label="用户名"
+                      label={erText('ui.username')}
                       name="username"
-                      rules={[{ required: true, message: '请输入用户名' }]}
+                      rules={[
+                        {
+                          required: true,
+                          get message() {
+                            return erText('ui.enterAUsername');
+                          },
+                        },
+                      ]}
                     >
-                      <antd.Input placeholder="数据库账号" />
+                      <antd.Input placeholder={erText('ui.databaseAccount')} />
                     </antd.Form.Item>
 
                     <antd.Form.Item
-                      label="密码"
+                      label={erText('ui.password')}
                       name="password"
-                      rules={[{ required: true, message: '请输入密码' }]}
+                      rules={[
+                        {
+                          required: true,
+                          get message() {
+                            return erText('ui.enterAPassword');
+                          },
+                        },
+                      ]}
                     >
-                      <antd.Input.Password placeholder="数据库密码" />
+                      <antd.Input.Password placeholder={erText('ui.databasePassword')} />
                     </antd.Form.Item>
                   </div>
                 )}
@@ -630,10 +693,10 @@ export function DatabaseResourceCreateModal({
                     <div className="database-resource-create-modal__params-header">
                       <div>
                         <div className="database-resource-create-modal__preview-label">
-                          连接参数
+                          {erText('ui.connectionParameters')}
                         </div>
                         <div className="database-resource-create-modal__params-help">
-                          参数会自动拼进 JDBC 地址，支持新增、删除和修改。
+                          {erText('ui.parametersAreAddedToTheJDBCURLAutomaticallyYouCanAddRemove')}
                         </div>
                       </div>
                       {!isViewMode ? (
@@ -652,7 +715,7 @@ export function DatabaseResourceCreateModal({
                             });
                           }}
                         >
-                          添加参数
+                          {erText('ui.addParameter')}
                         </antd.Button>
                       ) : null}
                     </div>
@@ -662,7 +725,7 @@ export function DatabaseResourceCreateModal({
                         <div className="database-resource-create-modal__params-list">
                           {fields.length === 0 ? (
                             <div className="database-resource-create-modal__params-empty">
-                              当前没有附加连接参数。
+                              {erText('ui.noAdditionalConnectionParameters')}
                             </div>
                           ) : null}
 
@@ -676,14 +739,14 @@ export function DatabaseResourceCreateModal({
                                 name={[field.name, 'key']}
                                 className="database-resource-create-modal__params-key"
                               >
-                                <antd.Input placeholder="参数名" />
+                                <antd.Input placeholder={erText('ui.parameterName')} />
                               </antd.Form.Item>
                               <antd.Form.Item
                                 label={undefined}
                                 name={[field.name, 'value']}
                                 className="database-resource-create-modal__params-value"
                               >
-                                <antd.Input placeholder="参数值" />
+                                <antd.Input placeholder={erText('ui.parameterValue')} />
                               </antd.Form.Item>
                               {!isViewMode ? (
                                 <button
@@ -701,7 +764,7 @@ export function DatabaseResourceCreateModal({
                                       connectionParams: nextParams,
                                     });
                                   }}
-                                  aria-label="删除参数"
+                                  aria-label={erText('ui.removeParameter')}
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -716,7 +779,7 @@ export function DatabaseResourceCreateModal({
 
                 {structuredConnectionSupported && !resolvedServiceUrl ? (
                   <div className="database-resource-create-modal__jdbc-placeholder">
-                    补全连接配置后会自动生成 JDBC 地址，也可以直接粘贴完整 URL。
+                    {erText('ui.completeTheConnectionConfigurationToGenerateAJDBCURLOrPasteA')}
                   </div>
                 ) : null}
               </section>

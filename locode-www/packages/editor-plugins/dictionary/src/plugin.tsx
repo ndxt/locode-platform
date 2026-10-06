@@ -1,3 +1,4 @@
+import { dictionaryText } from './i18n';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { BookText, FileTerminal, ListChecks, Database } from 'lucide-react';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
@@ -18,7 +19,9 @@ const dictionaryPlugin = defineEditorPlugin({
       {
         id: 'dict',
         order: 60,
-        label: '配置与管理',
+        get label() {
+          return dictionaryText('configurationAndManagement');
+        },
         icon: BookText,
         section: 'main',
         target: { type: 'panel', panelId: 'dictionary' },
@@ -36,15 +39,20 @@ const dictionaryPlugin = defineEditorPlugin({
     primaryPanels: [
       {
         id: 'dictionary',
-        label: '配置与管理',
+        get label() {
+          return dictionaryText('configurationAndManagement');
+        },
         render: (context) => <DictionarySidebarPanel context={context} />,
       },
     ],
     workbenchViews: [
       {
         id: 'dictionary.resources',
+        useViewLabelForTab: true,
         order: 0,
-        label: '数据与资源',
+        get label() {
+          return dictionaryText('dataAndResources');
+        },
         icon: Database,
         render: (context) => (
           <ProjectResourcesView
@@ -55,8 +63,16 @@ const dictionaryPlugin = defineEditorPlugin({
       },
       {
         id: 'dictionary.dict',
+        getTabLabel: (tab) =>
+          !tab.params?.platformTitle &&
+          typeof tab.params?.catalogCode === 'string' &&
+          tab.params.catalogCode.trim()
+            ? tab.fileName
+            : dictionaryText('dictionary'),
         order: 10,
-        label: '数据字典',
+        get label() {
+          return dictionaryText('dictionary');
+        },
         icon: BookText,
         render: (context, tab) => (
           <DictionaryManagementView
@@ -77,15 +93,21 @@ const dictionaryPlugin = defineEditorPlugin({
       },
       {
         id: 'dictionary.validation',
+        useViewLabelForTab: true,
         order: 20,
-        label: '校验规则',
+        get label() {
+          return dictionaryText('validationRule');
+        },
         icon: ListChecks,
         render: (context) => <ValidationRulesView pluginContext={context} />,
       },
       {
         id: 'dictionary.permissionExpression',
+        useViewLabelForTab: true,
         order: 30,
-        label: '权限表达式',
+        get label() {
+          return dictionaryText('permissionExpression');
+        },
         icon: FileTerminal,
         render: (context) => <PermissionExpressionsView pluginContext={context} />,
       },

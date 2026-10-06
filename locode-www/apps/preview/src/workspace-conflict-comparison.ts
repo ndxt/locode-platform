@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText } from './frontend-i18n';
 import type { FileContent, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import {
   collectReactPageRecoveryProject,
@@ -33,7 +35,7 @@ export async function readWorkspaceConflictComparison(options: {
   };
   assertScope();
   if (!vfs.inspectSyncRecovery || !vfs.readRemoteFile)
-    throw new Error('当前工作区不支持安全版本比较，请更新编辑器');
+    throw createDisplayError(() => previewText('thisWorkspaceDoesNotSupportSafeVersionComparisonUpdateTheEditor'));
   const preview = await checked(vfs.inspectSyncRecovery(projectId, fileId));
   const localId = preview.ownerFileId ?? fileId;
   const node = await checked(vfs.getNode(projectId, localId));

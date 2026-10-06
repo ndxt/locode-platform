@@ -1,3 +1,6 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText } from './frontend-i18n';
+import { i18n } from '@shenbi/i18n';
 import {
   defineEditorPlugin,
   type CanvasRendererRevealTarget,
@@ -190,12 +193,18 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
       commands: [
         {
           id: 'workspace.resolveResource',
-          title: 'Resolve Workspace Resource',
-          category: 'Workspace',
+          get title() {
+            return i18n.t('hostCommands.resolveWorkspaceResource', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.workspace', { ns: 'editorUi' });
+          },
           execute: async (_pluginContext, payload) => {
             const projectId = getActiveVfsProjectId(context);
             if (!projectId || !isRecord(payload) || typeof payload.nodeId !== 'string') {
-              throw new Error('资源尚未同步或不存在');
+              throw createDisplayError(() =>
+                previewText('theResourceHasNotBeenSynchronizedOrDoesNotExist'),
+              );
             }
             const identity = await resolveFileIdentity(context.vfs, projectId, {
               kind: 'node',
@@ -210,18 +219,30 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
         },
         {
           id: 'workspace.resetDocument',
-          title: context.translations.previewT('commands.resetDocument.title'),
-          category: 'Workspace',
-          description: context.translations.previewT('commands.resetDocument.description'),
+          get title() {
+            return i18n.t('commands.resetDocument.title', { ns: 'preview' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.workspace', { ns: 'editorUi' });
+          },
+          get description() {
+            return i18n.t('commands.resetDocument.description', { ns: 'preview' });
+          },
           execute: () => {
             void context.commands.executeAppCommand('workspace.resetDocument');
           },
         },
         {
           id: 'engine.openResource',
-          title: 'Open Engine Resource',
-          category: 'Workspace',
-          description: 'Open a Locode resource with engine-specific routing.',
+          get title() {
+            return i18n.t('hostCommands.openEngineResource', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.workspace', { ns: 'editorUi' });
+          },
+          get description() {
+            return i18n.t('hostCommands.description.openEngineResource', { ns: 'editorUi' });
+          },
           execute: async (pluginContext, payload) => {
             const node = await resolveResourceNode(context, payload, pluginContext);
             if (!node) {
@@ -244,7 +265,9 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                 hasBackendMenuSource
                   ? {
                       viewId: 'permission.menu',
-                      label: '业务模块',
+                      get label() {
+                        return previewText('businessModules');
+                      },
                       params: { refreshKey: Date.now(), sourceFileId: node.id },
                     }
                   : {
@@ -320,9 +343,15 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
         },
         {
           id: 'engine.openRuntimeResource',
-          title: 'Open Runtime Resource',
-          category: 'Workspace',
-          description: 'Open a page resource in the applications runtime.',
+          get title() {
+            return i18n.t('hostCommands.openRuntimeResource', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.workspace', { ns: 'editorUi' });
+          },
+          get description() {
+            return i18n.t('hostCommands.description.openRuntimeResource', { ns: 'editorUi' });
+          },
           execute: async (_pluginContext, payload) => {
             const node = await resolveResourceNode(context, payload);
             if (!node || node.type !== 'file') {
@@ -352,8 +381,12 @@ function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
       commands: [
         {
           id: 'canvas.deleteSelectedNode',
-          title: 'Delete Selected Node',
-          category: 'Canvas',
+          get title() {
+            return i18n.t('hostCommands.deleteSelectedNode', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.canvas', { ns: 'editorUi' });
+          },
           enabledWhen: 'hasSelection && !canvasReadOnly && canCanvasDeleteSelection',
           execute: () => {
             context.canvas.handleDeleteSelectedNode();
@@ -361,8 +394,12 @@ function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
         },
         {
           id: 'canvas.duplicateSelectedNode',
-          title: 'Duplicate Selected Node',
-          category: 'Canvas',
+          get title() {
+            return i18n.t('hostCommands.duplicateSelectedNode', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.canvas', { ns: 'editorUi' });
+          },
           enabledWhen: 'hasSelection && !canvasReadOnly && canCanvasDuplicateSelection',
           execute: () => {
             context.canvas.handleDuplicateSelectedNode();
@@ -370,8 +407,12 @@ function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
         },
         {
           id: 'canvas.moveSelectedNodeUp',
-          title: 'Move Selected Node Up',
-          category: 'Canvas',
+          get title() {
+            return i18n.t('hostCommands.moveSelectedNodeUp', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.canvas', { ns: 'editorUi' });
+          },
           enabledWhen: 'hasSelection && !canvasReadOnly && canCanvasMoveSelectionUp',
           execute: () => {
             context.canvas.moveSelectedNode(-1);
@@ -379,8 +420,12 @@ function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
         },
         {
           id: 'canvas.moveSelectedNodeDown',
-          title: 'Move Selected Node Down',
-          category: 'Canvas',
+          get title() {
+            return i18n.t('hostCommands.moveSelectedNodeDown', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.canvas', { ns: 'editorUi' });
+          },
           enabledWhen: 'hasSelection && !canvasReadOnly && canCanvasMoveSelectionDown',
           execute: () => {
             context.canvas.moveSelectedNode(1);
@@ -388,8 +433,12 @@ function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
         },
         {
           id: 'canvas.handleEscape',
-          title: 'Handle Escape (Exit Subview or Deselect)',
-          category: 'Canvas',
+          get title() {
+            return i18n.t('hostCommands.handleEscape', { ns: 'editorUi' });
+          },
+          get category() {
+            return i18n.t('hostCommands.category.canvas', { ns: 'editorUi' });
+          },
           execute: () => {
             if (context.canvas.activeSubviewScope) {
               context.canvas.exitOneSubview();
@@ -434,28 +483,36 @@ function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
       contextMenus: [
         {
           id: 'canvas.moveSelectedNodeUp.context',
-          label: 'Move Up',
+          get label() {
+            return i18n.t('selectionActions.moveUp', { ns: 'editorUi' });
+          },
           commandId: 'canvas.moveSelectedNodeUp',
           area: 'canvas',
           group: 'edit',
         },
         {
           id: 'canvas.duplicateSelectedNode.context',
-          label: 'Duplicate',
+          get label() {
+            return i18n.t('selectionActions.duplicate', { ns: 'editorUi' });
+          },
           commandId: 'canvas.duplicateSelectedNode',
           area: 'canvas',
           group: 'edit',
         },
         {
           id: 'canvas.moveSelectedNodeDown.context',
-          label: 'Move Down',
+          get label() {
+            return i18n.t('selectionActions.moveDown', { ns: 'editorUi' });
+          },
           commandId: 'canvas.moveSelectedNodeDown',
           area: 'canvas',
           group: 'edit',
         },
         {
           id: 'canvas.deleteSelectedNode.context',
-          label: 'Delete',
+          get label() {
+            return i18n.t('selectionActions.delete', { ns: 'editorUi' });
+          },
           commandId: 'canvas.deleteSelectedNode',
           area: 'canvas',
           group: 'edit',
@@ -470,28 +527,44 @@ function createPreviewSetterPlugin() {
 }
 
 function createFilesPrimaryPlugin(context: PreviewPluginFactoryContext) {
-  return createFilesHostPlugin({
-    ...((context.workspace.filesPrimaryPanelOptions as CreateFilesPluginOptions) ?? {
-      files: [],
-      activeFileId: undefined,
-      status: context.workspace.fileExplorerStatusText,
-      onOpenFile: () => undefined,
-      onSaveFile: () => undefined,
-      onSaveAsFile: () => undefined,
-      onRefresh: () => undefined,
-    }),
-    hostAdapter: context.adapters.files,
-    hostAdapterRef: context.adapters.files.ref,
-  });
+  const options = (context.workspace.filesPrimaryPanelOptions as
+    | CreateFilesPluginOptions
+    | undefined) ?? {
+    files: [],
+    activeFileId: undefined,
+    status: context.workspace.fileExplorerStatusText,
+    onOpenFile: () => undefined,
+    onSaveFile: () => undefined,
+    onSaveAsFile: () => undefined,
+    onRefresh: () => undefined,
+  };
+  return createFilesHostPlugin(
+    Object.defineProperties(
+      {},
+      {
+        ...Object.getOwnPropertyDescriptors(options),
+        ...Object.getOwnPropertyDescriptors({
+          hostAdapter: context.adapters.files,
+          hostAdapterRef: context.adapters.files.ref,
+        }),
+      },
+    ) as Parameters<typeof createFilesHostPlugin>[0],
+  );
 }
 
 function createFilesCommandsPlugin(context: PreviewPluginFactoryContext) {
   return createFilesHostCommandsPlugin({
     hostAdapter: context.adapters.files,
     hostAdapterRef: context.adapters.files.ref,
-    title: context.translations.previewT('plugins.files.closeActiveTab'),
-    category: context.translations.filesT('title'),
-    pluginName: `${context.translations.filesT('pluginName')} Commands`,
+    get title() {
+      return i18n.t('plugins.files.closeActiveTab', { ns: 'preview' });
+    },
+    get category() {
+      return i18n.t('title', { ns: 'pluginFiles' });
+    },
+    get pluginName() {
+      return i18n.t('hostCommands.filesCommandsName', { ns: 'editorUi' });
+    },
   });
 }
 
@@ -716,7 +789,9 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
         relatedViewIds: [TEST_CENTER_WORKBENCH_VIEW_ID],
         secondarySection: {
           id: 'test-center',
-          label: '测试中心',
+          get label() {
+            return i18n.t('activityBar.testCenter', { ns: 'editorUi' });
+          },
           icon: <BugPlay size={14} />,
           render: context.testCenterInstance!.renderSidebar,
         },

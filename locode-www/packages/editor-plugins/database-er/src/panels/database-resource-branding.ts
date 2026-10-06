@@ -1,3 +1,4 @@
+import { erText } from '../i18n';
 import type { BackendDatabaseType } from '../types';
 
 export interface DatabaseBrandMeta {
@@ -66,7 +67,9 @@ const DATABASE_BRAND_META: Record<string, DatabaseBrandMeta> = {
     borderColor: '#f3df9f',
   },
   dm: {
-    label: '达梦 DM',
+    get label() {
+      return erText('ui.dm');
+    },
     icon: 'dm',
     background: '#fdecee',
     color: '#c81e3a',
@@ -94,7 +97,9 @@ const DATABASE_BRAND_META: Record<string, DatabaseBrandMeta> = {
     borderColor: '#bde9cf',
   },
   shentong: {
-    label: '神通数据库',
+    get label() {
+      return erText('ui.shentong');
+    },
     icon: 'shentong',
     background: '#ecfeff',
     color: '#0891b2',
@@ -124,7 +129,9 @@ const DATABASE_BRAND_META: Record<string, DatabaseBrandMeta> = {
 };
 
 export const DEFAULT_DATABASE_BRAND_META: DatabaseBrandMeta = {
-  label: '数据库',
+  get label() {
+    return erText('ui.database');
+  },
   icon: 'database',
   background: '#f1f5f9',
   color: '#475569',
@@ -195,7 +202,7 @@ export function resolveDatabaseBrandDbtype(
 export function formatBackendDatabaseTypeLabel(dbtype: BackendDatabaseType | undefined): string {
   const normalized = normalizeBackendDatabaseType(dbtype);
   if (!normalized) {
-    return '未识别';
+    return erText('ui.unrecognized');
   }
 
   switch (normalized) {
@@ -214,11 +221,11 @@ export function formatBackendDatabaseTypeLabel(dbtype: BackendDatabaseType | und
     case 'kingbase':
       return 'Kingbase';
     case 'dm':
-      return '达梦 DM';
+      return erText('ui.dm');
     case 'h2':
       return 'H2';
     case 'shentong':
-      return '神通数据库';
+      return erText('ui.shentong');
     default:
       return normalized.toUpperCase();
   }

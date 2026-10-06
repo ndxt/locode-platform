@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { useEffect, useState } from 'react';
 import { Form, Input, Modal, Space, Typography, message as antdMessage } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -28,7 +29,9 @@ interface DataScopeEditFormProps {
 }
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : '操作失败。';
+  return error instanceof Error && error.message
+    ? error.message
+    : permissionText('operationFailed');
 }
 
 const PRESET_REGEX = /\[([^\[\]]+)\.([^\[\]]+)\]/;
@@ -37,9 +40,10 @@ const PRESET_REGEX = /\[([^\[\]]+)\.([^\[\]]+)\]/;
  * 从已有的 FILTER_CONDITION 中解析表名和字段名，用于回填预设辅助输入框。
  * 匹配 buildPresetFilterCondition 的输出格式：[table.field] …
  */
-function parsePresetFromFilterCondition(
-  filterCondition: string,
-): { tableName: string; fieldName: string } {
+function parsePresetFromFilterCondition(filterCondition: string): {
+  tableName: string;
+  fieldName: string;
+} {
   const match = PRESET_REGEX.exec(filterCondition ?? '');
   if (!match) {
     return { tableName: '', fieldName: '' };
@@ -60,17 +64,20 @@ export function DataScopeEditForm({
   onCancel,
   onSaved,
 }: DataScopeEditFormProps) {
+  const locale = usePermissionLocale();
   const [form] = Form.useForm<DataScopeFormValues>();
   const [saving, setSaving] = useState(false);
   const isEdit = Boolean(editing);
-  const modalTitle = isEdit ? '修改数据范围' : '新建数据范围';
+  const modalTitle = isEdit ? permissionText('editDataScope') : permissionText('newDataScope');
 
   useEffect(() => {
     if (!open) {
       return;
     }
     form.resetFields();
-    const preset = editing ? parsePresetFromFilterCondition(editing.filterCondition) : { tableName: '', fieldName: '' };
+    const preset = editing
+      ? parsePresetFromFilterCondition(editing.filterCondition)
+      : { tableName: '', fieldName: '' };
     form.setFieldsValue({
       scopeName: editing?.scopeName ?? '',
       filterCondition: editing?.filterCondition ?? '',
@@ -88,11 +95,11 @@ export function DataScopeEditForm({
       presetId,
     );
     if (!condition) {
-      antdMessage.warning('请先填写预设用的表名和字段名。');
+      antdMessage.warning(permissionText('enterThePresetTableAndFieldNamesFirst'));
       return;
     }
     form.setFieldValue('filterCondition', condition);
-    antdMessage.info(`已生成“${label}”表达式草稿，可继续手工调整。`);
+    antdMessage.info(permissionText('presetDraftGenerated', { label: label }));
   };
 
   const handleOk = async () => {
@@ -111,7 +118,9 @@ export function DataScopeEditForm({
       } else {
         await createDataScope(context, record);
       }
-      antdMessage.success(isEdit ? '数据范围已修改。' : '数据范围已创建。');
+      antdMessage.success(
+        isEdit ? permissionText('dataScopeUpdated') : permissionText('dataScopeCreated'),
+      );
       onSaved();
     } catch (error) {
       // 后端保存时校验失败（表达式语法/列存在性等）会抛出带原因的本地化消息
@@ -135,21 +144,33 @@ export function DataScopeEditForm({
       <Form form={form} layout="vertical" autoComplete="off">
         <Form.Item
           name="scopeName"
-          label="范围名称"
-          rules={[{ required: true, message: '请输入范围名称' }, { max: 64, message: '不超过 64 字符' }]}
+          label={permissionText('scopeName')}
+          rules={[
+            { required: true, message: permissionText('enterScopeName') },
+            { max: 64, message: permissionText('atMost64Characters') },
+          ]}
         >
-          <Input placeholder="如：本机构及下级的订单" maxLength={64} />
+          <Input
+            placeholder={permissionText('forExampleOrdersFromCurrentOrganizationsAndDescendants')}
+            maxLength={64}
+          />
         </Form.Item>
 
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-          快捷模板：填写表名与字段名后点击预设按钮，生成表达式草稿（仍可手工编辑）。
+          {permissionText('quickTemplateEnterTableAndFieldNamesThenSelectAPresetToGenerateAn')}
         </Typography.Text>
         <Space style={{ display: 'flex', marginBottom: 8, gap: 30 }} wrap>
           <Form.Item name="presetTableName" noStyle>
-            <Input placeholder="物理表名，如 dde_orders" style={{ width: 300 }} />
+            <Input
+              placeholder={permissionText('physicalTableNameSuchAsDdeOrders')}
+              style={{ width: 300 }}
+            />
           </Form.Item>
           <Form.Item name="presetFieldName" noStyle>
-            <Input placeholder="归属字段，如 unit_code" style={{ width: 300 }} />
+            <Input
+              placeholder={permissionText('ownershipFieldSuchAsUnitCode')}
+              style={{ width: 300 }}
+            />
           </Form.Item>
         </Space>
         <Space wrap style={{ marginBottom: 12 }}>
@@ -172,11 +193,13 @@ export function DataScopeEditForm({
 
         <Form.Item
           name="filterCondition"
-          label="过滤表达式"
-          extra="SQL where 片段。[表名.字段] 引用列；{变量} 引用上下文；机构集合须写在 in 的圆括号内。"
+          label={permissionText('filterExpression')}
+          extra={permissionText(
+            'sQLWHEREFragmentTableNameFieldReferencesColumnsVariableReferencesContextOrganizationSetsMustBe',
+          )}
           rules={[
-            { required: true, message: '请输入过滤表达式' },
-            { max: 1024, message: '不超过 1024 字符（列宽限制）' },
+            { required: true, message: permissionText('enterFilterExpression') },
+            { max: 1024, message: permissionText('atMost1024CharactersColumnWidthLimit') },
           ]}
         >
           <Input.TextArea
@@ -187,8 +210,12 @@ export function DataScopeEditForm({
           />
         </Form.Item>
 
-        <Form.Item name="scopeMemo" label="说明">
-          <Input.TextArea rows={2} maxLength={1024} placeholder="可选，说明该数据范围的用途" />
+        <Form.Item name="scopeMemo" label={permissionText('description')}>
+          <Input.TextArea
+            rows={2}
+            maxLength={1024}
+            placeholder={permissionText('optionalDescriptionOfThisDataScope')}
+          />
         </Form.Item>
       </Form>
     </Modal>

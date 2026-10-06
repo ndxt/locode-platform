@@ -1,3 +1,5 @@
+import { applicationsText } from '../../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, Input, InputNumber, Select, Space } from 'antd';
 import {
@@ -23,25 +25,63 @@ export interface AgentActionFormProps {
 }
 
 const issueLabels: Record<string, string> = {
-  required: '请填写此项',
-  'null-not-allowed': '不能填写空值',
-  enum: '请选择允许的值',
-  object: '请填写对象字段',
-  'unknown-field': '存在契约未声明的字段',
-  array: '请填写明细列表',
-  'array-duplicates': '不能重复选择同一项',
-  'array-length': '明细条数超出当前表单范围',
-  string: '请输入文本',
-  'string-length': '文本长度不符合要求',
-  'non-blank': '不能只填写空白字符',
-  date: '请输入有效日期',
-  'date-time': '请输入含时区的有效日期时间',
-  'file-id': '请上传业务附件',
-  boolean: '请选择是或否',
-  number: '请输入有效数字',
-  'number-range': '数值超出允许范围',
-  'multiple-of': '数值精度不符合要求',
-  'value-too-complex': '表单数据过多，请使用业务页面',
+  get required() {
+    return applicationsText('completeThisField');
+  },
+  get 'null-not-allowed'() {
+    return applicationsText('aNullValueIsNotAllowed');
+  },
+  get enum() {
+    return applicationsText('selectAnAllowedValue');
+  },
+  get object() {
+    return applicationsText('completeTheObjectFields');
+  },
+  get 'unknown-field'() {
+    return applicationsText('someFieldsAreNotDeclaredInThe');
+  },
+  get array() {
+    return applicationsText('completeTheDetailList');
+  },
+  get 'array-duplicates'() {
+    return applicationsText('theSameItemCannotBeSelectedTwice');
+  },
+  get 'array-length'() {
+    return applicationsText('theNumberOfDetailRowsExceedsThe');
+  },
+  get string() {
+    return applicationsText('enterText');
+  },
+  get 'string-length'() {
+    return applicationsText('textLengthDoesNotMeetTheRequirements');
+  },
+  get 'non-blank'() {
+    return applicationsText('theValueCannotConsistOnlyOfWhitespace');
+  },
+  get date() {
+    return applicationsText('enterAValidDate');
+  },
+  get 'date-time'() {
+    return applicationsText('enterAValidDateAndTimeWith');
+  },
+  get 'file-id'() {
+    return applicationsText('uploadABusinessAttachment');
+  },
+  get boolean() {
+    return applicationsText('selectYesOrNo');
+  },
+  get number() {
+    return applicationsText('enterAValidNumber');
+  },
+  get 'number-range'() {
+    return applicationsText('theNumberIsOutsideTheAllowedRange');
+  },
+  get 'multiple-of'() {
+    return applicationsText('theNumberDoesNotMeetThePrecision');
+  },
+  get 'value-too-complex'() {
+    return applicationsText('tooMuchFormDataUseTheBusiness');
+  },
 };
 
 /** Trusted controls only. File upload uses the existing platform component; no business execution here.
@@ -56,6 +96,7 @@ export function AgentActionForm({
   onChange,
   onOpenBusinessPage,
 }: AgentActionFormProps) {
+  useCurrentLocale();
   const compiled = useMemo(() => compileAgentForm(inputSchema), [inputSchema]);
   // Keep a field visible while typing; do not make a completed input disappear mid-edit.
   const [initialIssues] = useState(() =>
@@ -66,8 +107,10 @@ export function AgentActionForm({
   if (!compiled.supported)
     return (
       <Space orientation="vertical">
-        <Alert type="info" title="此业务的输入较复杂，请在业务页面办理。" />
-        {onOpenBusinessPage && <Button onClick={onOpenBusinessPage}>打开业务页面</Button>}
+        <Alert type="info" title={applicationsText('thisInputIsTooComplexContinueOn')} />
+        {onOpenBusinessPage && (
+          <Button onClick={onOpenBusinessPage}>{applicationsText('openBusinessPage')}</Button>
+        )}
       </Space>
     );
   const { form } = compiled;
@@ -119,7 +162,7 @@ export function AgentActionForm({
           value={typeof value === 'string' ? value : undefined}
           maxCount={1}
           multiple={false}
-          buttonText={`上传${field.label}`}
+          buttonText={applicationsText('uploadField', { value0: field.label })}
           onChange={(fileId) =>
             change(path, typeof fileId === 'string' && fileId ? fileId : undefined)
           }
@@ -153,7 +196,7 @@ export function AgentActionForm({
             }
           />
           <span>
-            已选择 {selected.length} 项，最多 {field.maxItems} 项
+            {applicationsText('selectionCount', { selected: selected.length, max: field.maxItems })}
           </span>
         </Space>
       );
@@ -173,7 +216,7 @@ export function AgentActionForm({
                   )
                 }
               >
-                删除第 {i + 1} 条
+                {applicationsText('deleteDetailRow', { index: i + 1 })}
               </Button>
             </div>
           ))}
@@ -192,9 +235,9 @@ export function AgentActionForm({
               ])
             }
           >
-            新增{field.label}
+            {applicationsText('addDetail', { label: field.label })}
           </Button>
-          <span>当前表单最多 {field.maxItems} 条；更多明细请使用业务页面。</span>
+          <span>{applicationsText('formRowLimit', { max: field.maxItems })}</span>
         </Space>
       );
     } else if (field.choices) {
@@ -210,7 +253,7 @@ export function AgentActionForm({
             value: i,
             label:
               parameterOptions?.[path.join('.')]?.find((option) => option.value === v)?.label ??
-              (v === null ? '空值' : String(v)),
+              (v === null ? applicationsText('null') : String(v)),
           }))}
           onChange={(i: number | undefined) =>
             change(path, i === undefined ? undefined : field.choices![i])
@@ -222,11 +265,11 @@ export function AgentActionForm({
         <Select
           {...props}
           style={{ minWidth: 180 }}
-          placeholder="请选择"
+          placeholder={applicationsText('select')}
           value={typeof value === 'boolean' ? String(value) : undefined}
           options={[
-            { value: 'true', label: '是' },
-            { value: 'false', label: '否' },
+            { value: 'true', label: applicationsText('yes') },
+            { value: 'false', label: applicationsText('no') },
           ]}
           onChange={(selected) => change(path, selected === 'true')}
         />
@@ -260,20 +303,20 @@ export function AgentActionForm({
         )}
         {fieldErrors.map((e, i) => (
           <div key={i} role="alert">
-            {issueLabels[e.code] ?? '输入不符合要求'}
+            {issueLabels[e.code] ?? applicationsText('theInputDoesNotMeetTheRequirements')}
           </div>
         ))}
         {!field.required && value !== undefined && (
           <Button size="small" disabled={disabled} onClick={() => change(path, undefined)}>
-            清除此项
+            {applicationsText('clearThisField')}
           </Button>
         )}
         {field.nullable && value !== null && (
           <Button size="small" disabled={disabled} onClick={() => change(path, null)}>
-            设为空值
+            {applicationsText('setToNull')}
           </Button>
         )}
-        {value === null && <span>当前值：空值</span>}
+        {value === null && <span>{applicationsText('currentValueNull')}</span>}
       </div>
     );
   };
@@ -288,7 +331,7 @@ export function AgentActionForm({
     if (field.kind === 'array' && Array.isArray(value))
       return (
         <div>
-          <span>共 {value.length} 项</span>
+          <span>{applicationsText('totalItems', { count: value.length })}</span>
           <ol style={{ paddingInlineStart: 20 }}>
             {value.map((row, i) => (
               <li key={i}>
@@ -313,19 +356,23 @@ export function AgentActionForm({
         </dl>
       );
     return value === null
-      ? '空值'
+      ? applicationsText('null')
       : typeof value === 'boolean'
         ? value
-          ? '是'
-          : '否'
+          ? applicationsText('yes')
+          : applicationsText('no')
         : String(value ?? '');
   };
   const missing = fields.filter(needsInput);
   const extra = fields.filter((field) => !needsInput(field) && values[field.name] === undefined);
   return (
-    <section aria-label={purpose === 'page' ? '页面参数补充' : '接口参数补充'}>
+    <section
+      aria-label={
+        purpose === 'page' ? applicationsText('pageParameters') : applicationsText('aPIParameters')
+      }
+    >
       {known.length > 0 && (
-        <dl aria-label="已知信息">
+        <dl aria-label={applicationsText('knownInformation')}>
           {known.map((field) => (
             <div key={field.name}>
               <dt>{field.label}</dt>
@@ -338,7 +385,8 @@ export function AgentActionForm({
                     size="small"
                     onClick={() => setEditing((current) => [...current, field.name])}
                   >
-                    修改{field.label}
+                    {applicationsText('edit')}
+                    {field.label}
                   </Button>
                 )}
               </dd>
@@ -349,13 +397,17 @@ export function AgentActionForm({
       {missing.map((field) => renderField(field, values[field.name], [field.name]))}
       {!missing.length && !disabled && (
         <span>
-          {purpose === 'page' ? '所需信息已齐全，可以打开页面。' : '所需信息已齐全，可以提交。'}
+          {purpose === 'page'
+            ? applicationsText('allRequiredInformationIsReadyYouCan')
+            : applicationsText('allRequiredInformationIsReadyYouCan2')}
         </span>
       )}
       {extra.length > 0 && !disabled && (
         <>
           <Button onClick={() => setOptional((value) => !value)}>
-            {optional ? '收起可选信息' : '补充可选信息'}
+            {optional
+              ? applicationsText('hideOptionalInformation')
+              : applicationsText('addOptionalInformation')}
           </Button>
           {optional && extra.map((field) => renderField(field, values[field.name], [field.name]))}
         </>
@@ -364,7 +416,7 @@ export function AgentActionForm({
         .filter((issue) => issue.code === 'unknown-field' || issue.path.length === 0)
         .map((issue, i) => (
           <div key={i} role="alert">
-            {issueLabels[issue.code] ?? '输入不符合要求'}
+            {issueLabels[issue.code] ?? applicationsText('theInputDoesNotMeetTheRequirements')}
           </div>
         ))}
     </section>

@@ -1,18 +1,28 @@
+import { getFlowNodePresentation } from '../node-presentation';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { useEffect, useRef } from 'react';
 import { ArrowLeftRight, Copy, Trash2, Pin, PinOff, WandSparkles } from 'lucide-react';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowCanvasNodeType } from '../types';
 import type { FlowNodeContextMenuProps, FlowNodeMenuAction } from '../types';
 
 function getNodeDescription(nodeType: FlowCanvasNodeType): string {
-  if (nodeType === 'group') return '固定区域会保护边框和全部成员；手动拖动仍可移动。';
+  if (nodeType === 'group')
+    return workflowText(
+      'flowNodeContextMenu.getNodeDescription.aFixedAreaProtectsItsBoundaryAndAll',
+    );
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
   if (nodeType === 'start') {
-    return '流程从该节点开始流转';
+    return workflowText('flowNodeContextMenu.getNodeDescription.theWorkflowStartsFromThisNode');
   }
   if (nodeType === 'end') {
-    return '流程到达该节点后结束';
+    return workflowText(
+      'flowNodeContextMenu.getNodeDescription.theWorkflowEndsWhenItReachesThisNode',
+    );
   }
-  return `执行 ${definition.label} 节点`;
+  return workflowText('flowNodeContextMenu.executeNode', {
+    type: getFlowNodePresentation(definition).label,
+  });
 }
 
 export function FlowNodeContextMenu({
@@ -25,6 +35,7 @@ export function FlowNodeContextMenu({
   onAction,
   onClose,
 }: FlowNodeContextMenuProps) {
+  const locale = useCurrentLocale();
   const menuRef = useRef<HTMLDivElement>(null);
   const isStartNode = nodeType === 'start';
   const selectedNodeCount = selectedNodeIds?.length ?? 0;
@@ -80,17 +91,27 @@ export function FlowNodeContextMenu({
         onClick={() => dispatch(fixed ? 'unfix' : 'fix')}
       >
         {fixed ? <PinOff size={14} /> : <Pin size={14} />}
-        <span>{fixed ? '取消固定' : nodeType === 'group' ? '固定区域' : '固定位置'}</span>
+        <span>
+          {fixed
+            ? workflowText('flowNodeContextMenu.FlowNodeContextMenu.unfix')
+            : nodeType === 'group'
+              ? workflowText('flowNodeContextMenu.FlowNodeContextMenu.fixedArea')
+              : workflowText('flowNodeContextMenu.FlowNodeContextMenu.fixPosition')}
+        </span>
       </button>
       <button
         type="button"
         className="flow-node-context-menu__item"
         disabled={readOnly}
-        title="允许优化位置，已固定的内容仍保持固定"
+        title={workflowText(
+          'flowNodeContextMenu.FlowNodeContextMenu.title.allowPositionOptimizationFixedContentRemainsFixed',
+        )}
         onClick={() => dispatch('allow-auto')}
       >
         <WandSparkles size={14} />
-        <span>允许自动安排</span>
+        <span>
+          {workflowText('flowNodeContextMenu.FlowNodeContextMenu.allowAutomaticPositioning')}
+        </span>
       </button>
       <button
         type="button"
@@ -99,7 +120,7 @@ export function FlowNodeContextMenu({
         onClick={() => dispatch('layout-selection')}
       >
         <WandSparkles size={14} />
-        <span>整理所选布局…</span>
+        <span>{workflowText('flowNodeContextMenu.FlowNodeContextMenu.arrangeSelectedLayout')}</span>
       </button>
       <div className="flow-node-context-menu__separator" />
       <button
@@ -113,7 +134,7 @@ export function FlowNodeContextMenu({
         }}
       >
         <ArrowLeftRight size={14} />
-        <span>替换节点</span>
+        <span>{workflowText('flowNodeContextMenu.FlowNodeContextMenu.replaceNode')}</span>
       </button>
       <button
         type="button"
@@ -126,7 +147,7 @@ export function FlowNodeContextMenu({
         }}
       >
         <Copy size={14} />
-        <span>复制</span>
+        <span>{workflowText('flowNodeContextMenu.FlowNodeContextMenu.duplicate')}</span>
         <kbd className="flow-node-context-menu__shortcut">Ctrl D</kbd>
       </button>
 
@@ -143,17 +164,23 @@ export function FlowNodeContextMenu({
         }}
       >
         <Trash2 size={14} />
-        <span>{isMultiSelection ? `删除所选 ${selectedNodeCount} 个` : '删除'}</span>
+        <span>
+          {isMultiSelection
+            ? workflowText('flowNodeContextMenu.deleteSelected', { count: selectedNodeCount })
+            : workflowText('delete')}
+        </span>
         <kbd className="flow-node-context-menu__shortcut">Del</kbd>
       </button>
 
       <div className="flow-node-context-menu__separator" />
 
       <div className="flow-node-context-menu__about">
-        <div className="flow-node-context-menu__about-label">关于</div>
+        <div className="flow-node-context-menu__about-label">
+          {workflowText('flowNodeContextMenu.FlowNodeContextMenu.about')}
+        </div>
         <p className="flow-node-context-menu__about-text">
           {isMultiSelection
-            ? `已选 ${selectedNodeCount} 个节点，可删除所选。`
+            ? workflowText('flowNodeContextMenu.selectedDeleteHint', { count: selectedNodeCount })
             : getNodeDescription(nodeType)}
         </p>
       </div>

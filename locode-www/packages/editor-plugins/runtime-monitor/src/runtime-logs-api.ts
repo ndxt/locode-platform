@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 import { getPluginBackendAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type { AdminHostAction, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
 import dayjs from 'dayjs';
@@ -41,7 +43,7 @@ function getLogBackend(context: PluginContext) {
   const applicationId = backend.applicationId?.trim();
   const topUnit = backend.topUnit?.trim();
   if (!backend.canRequest() || !applicationId || !topUnit) {
-    throw new Error('请先打开已连接后台的应用，再查看运行日志。');
+    throw createDisplayError(() => i18n.t('errors.backendMissing', { ns: 'pluginRuntimeMonitor' }));
   }
   return { backend, applicationId, topUnit };
 }
@@ -55,7 +57,9 @@ function assertLogScope(
     value.applicationId !== scope.applicationId ||
     value.topUnit !== scope.topUnit
   ) {
-    throw new Error('该日志不属于当前应用。');
+    throw createDisplayError(() =>
+      i18n.t('errors.wrongApplication', { ns: 'pluginRuntimeMonitor' }),
+    );
   }
 }
 
@@ -66,13 +70,13 @@ function logTimeFilters(filters: RuntimeApiLogFilters): Record<string, string> {
       !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ||
       dayjs(value).format('YYYY-MM-DD HH:mm:ss') !== value
     ) {
-      throw new Error('请选择有效的日志查询时间。');
+      throw createDisplayError(() => i18n.t('errors.invalidTime', { ns: 'pluginRuntimeMonitor' }));
     }
   };
   validateTime(filters.beginTime);
   validateTime(filters.endTime);
   if (filters.beginTime && filters.endTime && filters.beginTime > filters.endTime) {
-    throw new Error('开始时间不能晚于结束时间。');
+    throw createDisplayError(() => i18n.t('errors.timeOrder', { ns: 'pluginRuntimeMonitor' }));
   }
   const query: Record<string, string> = {};
   if (filters.beginTime) query.runBeginTime_ge = filters.beginTime;
@@ -125,7 +129,7 @@ export async function invokeRuntimeSystemLogAction(
   params: Record<string, unknown> = {},
 ): Promise<AdminHostInvokeResult> {
   if (!['list', 'refresh', 'detail', 'listUserOptions'].includes(action)) {
-    return { ok: false, reason: '应用运行日志只支持查看。' };
+    return { ok: false, reason: i18n.t('errors.readOnly', { ns: 'pluginRuntimeMonitor' }) };
   }
   try {
     const scope = getLogBackend(context);
@@ -142,7 +146,8 @@ export async function invokeRuntimeSystemLogAction(
     }
     if (action === 'detail') {
       const logId = typeof params.logId === 'string' ? params.logId.trim() : '';
-      if (!logId) throw new Error('请选择日志。');
+      if (!logId)
+        throw createDisplayError(() => i18n.t('errors.selectLog', { ns: 'pluginRuntimeMonitor' }));
       const log = unwrapRuntimeLogPayload(
         await scope.backend.request(`/sys/log/${encodeURIComponent(logId)}`),
       );
@@ -176,6 +181,12 @@ export async function invokeRuntimeSystemLogAction(
       },
     };
   } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.message : '系统日志读取失败。' };
+    return {
+      ok: false,
+      reason:
+        error instanceof Error
+          ? error.message
+          : i18n.t('errors.systemRead', { ns: 'pluginRuntimeMonitor' }),
+    };
   }
 }

@@ -1,3 +1,4 @@
+import { ErDisplayError, erMessage } from './i18n';
 import { tableIdentityKey, type DatabaseDesignResource } from './table-identity';
 
 type JsonObject = Record<string, unknown>;
@@ -23,7 +24,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 /** Explicit, pure V1 migration. Never invents table IDs, layouts or an associated database. */
 export function migrateTableDesign(value: unknown): TableDesignV2 {
   if (!record(value) || value.type !== 'database-er-module-table-design') {
-    throw new Error('不是数据库设计文档');
+    throw new ErDisplayError(erMessage('ui.documentInvalid'));
   }
   // Resource binding used to create empty files before their first ER save.
   // Upgrade only the known empty shape; do not discard unknown non-empty structures.
@@ -55,11 +56,12 @@ export function migrateTableDesign(value: unknown): TableDesignV2 {
       graph: { ...value.graph, tables: [], tableIds: [], relations: [] },
     };
   }
-  if (!record(value)) throw new Error('不是数据库设计文档');
+  if (!record(value)) throw new ErDisplayError(erMessage('ui.documentInvalid'));
   if (value.format !== 'unified' || (value.version !== 1 && value.version !== 2)) {
-    throw new Error('不支持此数据库设计文档版本，请先升级客户端');
+    throw new ErDisplayError(erMessage('ui.documentVersionUnsupported'));
   }
-  if (!record(value.graph) || !Array.isArray(value.tables)) throw new Error('设计文档结构不完整');
+  if (!record(value.graph) || !Array.isArray(value.tables))
+    throw new ErDisplayError(erMessage('ui.documentIncomplete'));
   const resourceId = text(value.resourceId);
   const resources: DatabaseDesignResource[] =
     value.version === 1
@@ -69,7 +71,7 @@ export function migrateTableDesign(value: unknown): TableDesignV2 {
       : Array.isArray(value.resources)
         ? value.resources.map((resource) => {
             if (!record(resource) || !text(resource.resourceId)) {
-              throw new Error('设计文档包含无效数据库身份');
+              throw new ErDisplayError(erMessage('ui.documentDatabaseInvalid'));
             }
             return {
               ...resource,
@@ -79,20 +81,29 @@ export function migrateTableDesign(value: unknown): TableDesignV2 {
           })
         : [];
   const resourceIds = new Set(resources.map((resource) => resource.resourceId));
-  if (resourceIds.size !== resources.length) throw new Error('设计文档重复登记同一数据库');
+  if (resourceIds.size !== resources.length)
+    throw new ErDisplayError(erMessage('ui.documentDatabaseDuplicate'));
   const identities = new Set<string>();
   const nodeIds = new Set<string>();
   const tables = value.tables.map((table): TableDesignTable => {
     if (!record(table) || !text(table.id) || !text(table.tableName) || !record(table.sources)) {
-      throw new Error('设计文档包含不完整的表引用，已保留原文件');
+      throw new ErDisplayError(erMessage('ui.documentTableIncomplete'));
     }
     const owner = value.version === 1 ? resourceId : text(table.resourceId);
     if (!owner || !resourceIds.has(owner)) {
-      throw new Error(`表 ${text(table.tableName)} 缺少数据库关联，请选择数据库后保存`);
+      throw new ErDisplayError(
+        erMessage('ui.tableHasNoDatabaseAssociationSelectADatabaseBeforeSaving', {
+          value1: text(table.tableName),
+        }),
+      );
     }
     const identity = tableIdentityKey(owner, text(table.tableName));
     if (identities.has(identity) || nodeIds.has(text(table.id))) {
-      throw new Error(`表 ${text(table.tableName)} 的身份或画布节点 ID 冲突`);
+      throw new ErDisplayError(
+        erMessage('ui.tableHasAConflictingIdentityOrCanvasNodeID', {
+          value1: text(table.tableName),
+        }),
+      );
     }
     identities.add(identity);
     nodeIds.add(text(table.id));
@@ -110,7 +121,7 @@ export function migrateTableDesign(value: unknown): TableDesignV2 {
     ...(Array.isArray(value.graph.tables)
       ? {
           tables: value.graph.tables.map((node) => {
-            if (!record(node)) throw new Error('设计文档包含无效布局');
+            if (!record(node)) throw new ErDisplayError(erMessage('ui.documentLayoutInvalid'));
             const table = tableByNode.get(text(node.id));
             const { groupId, ...layout } = node;
             return {

@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from '../../preview/src/frontend-i18n';
 import { useEffect, useMemo } from 'react';
 import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
@@ -49,6 +50,7 @@ function isAdminShellReady(input: {
 }
 
 export function App() {
+  const previewLocale = usePreviewLocale();
   const isDocumentsEntry = window.location.pathname.replace(/\/+$/, '') === '/documents';
   if (isDocumentsEntry) {
     const documentsContext = useMemo(() => parseLocodeShellContext(), []);
@@ -225,14 +227,14 @@ export function App() {
             size="large"
             description={
               auth.state.status === 'checking'
-                ? '正在校验乐扣登录状态...'
+                ? previewText('checkingLocodeLoginStatus')
                 : auth.state.status === 'authenticated'
                   ? projectBootstrap.status === 'ready'
                     ? projectBootstrap.projectId && !previewShellProps.vfsAdapter
-                      ? '正在初始化本地工作区...'
-                      : '正在加载租户应用...'
-                    : '正在初始化项目...'
-                  : '请先登录乐扣后台...'
+                      ? previewText('initializingTheLocalWorkspace')
+                      : previewText('loadingTenantApplications')
+                    : previewText('initializingTheProject')
+                  : previewText('signInToLocodeFirst')
             }
           />
         </div>

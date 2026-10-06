@@ -22,7 +22,9 @@ export function createFilesSidebarTab(
 ): SidebarTabContribution {
   return {
     id: options.id ?? 'files',
-    label: options.label ?? i18n.t('title', { ns: 'pluginFiles' }),
+    get label() {
+      return options.label ?? i18n.t('title', { ns: 'pluginFiles' });
+    },
     order: options.order ?? 35,
     render: () => (
       <FilePanel

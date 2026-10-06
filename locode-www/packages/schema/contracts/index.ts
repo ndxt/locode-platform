@@ -1,4 +1,5 @@
 import type { ComponentContract } from '../types/contract';
+export * from './contract-display';
 
 function pascalToCamelCase(value: string): string {
   return value

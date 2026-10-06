@@ -1,3 +1,4 @@
+import { erText, ErDisplayError, erMessage } from './i18n';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from './table-identity';
 import { canPublishTable } from './compare-kind';
 import type {
@@ -47,6 +48,12 @@ export function buildTableOperationRows(
     return Object.entries(comparison.byResource).flatMap(([resourceId, part]) =>
       buildTableOperationRows(part, operation).map((row) => ({
         ...row,
+        get status() {
+          return row.status;
+        },
+        get reason() {
+          return row.reason;
+        },
         resourceId,
         key: tableOperationKey(row.tableName, resourceId),
       })),
@@ -97,37 +104,38 @@ export function buildTableOperationRows(
           ? Boolean(meta && publishStatus !== 'S')
           : // 反向工程对物理表已删除的表也可执行：服务端会标记待重建而不报错。
             physicalExists || Boolean(meta);
-    const status =
+    const status = () =>
       kind === 'physical_missing'
         ? publishStatus === 'N'
-          ? '待重建'
-          : '物理表缺失'
+          ? erText('ui.pendingRebuild')
+          : erText('ui.physicalTableMissing')
         : publishStatus === 'N'
-          ? '未发布'
+          ? erText('ui.unpublished')
           : publishStatus === 'W'
-            ? '待发布更新'
+            ? erText('ui.updatePendingPublication')
             : kind === 'physical_only'
-              ? '仅物理表'
+              ? erText('ui.physicalTableOnly')
               : real?.status === 'different'
-                ? '物理结构有变化'
+                ? erText('ui.physicalStructureChanged')
                 : publishStatus === 'S'
-                  ? '已发布'
-                  : '无草稿';
-    const reason = eligible
-      ? ''
-      : operation === 'sync'
-        ? '没有物理表与元数据，无需反向工程'
-        : operation === 'revert'
-          ? !meta
-            ? '新建草稿没有正式元数据，保留并跳过'
-            : '没有待撤销变更'
-          : !tableId
-            ? '没有表结构草稿'
-            : kind === 'physical_missing'
-              ? '物理表已删除，请先反向工程标记重建'
-              : publishStatus === 'S'
-                ? '没有待发布变更'
-                : '请先处理物理表与元数据差异';
+                  ? erText('ui.published')
+                  : erText('ui.noDraft');
+    const reason = () =>
+      eligible
+        ? ''
+        : operation === 'sync'
+          ? erText('ui.thereIsNoPhysicalTableOrMetadataReverseEngineeringIsUnnecessary')
+          : operation === 'revert'
+            ? !meta
+              ? erText('ui.theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped')
+              : erText('ui.noChangesToRevert')
+            : !tableId
+              ? erText('ui.noTableDefinitionDraft')
+              : kind === 'physical_missing'
+                ? erText('ui.thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt')
+                : publishStatus === 'S'
+                  ? erText('ui.noChangesToPublish')
+                  : erText('ui.resolvePhysicalTableAndMetadataDifferencesFirst');
     return {
       key: resourceId
         ? tableOperationKey(
@@ -143,9 +151,13 @@ export function buildTableOperationRows(
       ...(meta?.id ? { metadataTableId: meta.id } : {}),
       completed,
       pendingDraft,
-      status,
+      get status() {
+        return status();
+      },
       eligible,
-      reason,
+      get reason() {
+        return reason();
+      },
     };
   });
 }
@@ -158,7 +170,9 @@ export function normalizeTablePublishPreview(value: unknown): DatabaseTablePubli
     !preview.fingerprint ||
     !Array.isArray(preview.sql)
   )
-    throw new Error('未取得完整的发布预览，请检查服务端版本并重新预览。');
+    throw new ErDisplayError(
+      erMessage('ui.theCompletePublishingPreviewWasNotReceivedCheckTheServerVersionAnd'),
+    );
   return preview;
 }
 
@@ -202,29 +216,51 @@ export async function executeTableOperation(
     service.assertReady();
     if (!row.eligible) return { phase: 'skipped', message: row.reason };
     if (operation !== 'sync') {
-      report({ phase: 'checking', message: '核对已确认的 SQL' });
+      report({
+        phase: 'checking',
+        get message() {
+          return erText('ui.verifyingConfirmedSQL');
+        },
+      });
       const currentPreview = await service.preview(row);
       if (
         !confirmedPreview?.fingerprint ||
         currentPreview.fingerprint !== confirmedPreview.fingerprint
       ) {
-        return { phase: 'failed', message: '草稿、正式基线或元数据已变化，请重新预览并确认。' };
+        return {
+          phase: 'failed',
+          get message() {
+            return erText('ui.theDraftPublishedBaselineOrMetadataChangedPreviewAndConfirmAgain');
+          },
+        };
       }
     }
     service.assertReady();
-    report({ phase: 'running', message: operation === 'publish' ? '正在发布' : '正在同步' });
+    report({
+      phase: 'running',
+      get message() {
+        return operation === 'publish' ? erText('ui.publishing') : erText('ui.synchronizing');
+      },
+    });
     writeStarted = true;
     const bundle = await service.write(row, confirmedPreview);
     writeReturned = true;
-    report({ phase: 'checking', message: '核对服务端结果' });
+    report({
+      phase: 'checking',
+      get message() {
+        return erText('ui.verifyingServerResults');
+      },
+    });
     const rows = bundle ? service.accept(bundle) : await service.read();
-    if (!completed(rows, row)) throw new Error('服务端尚未确认操作完成');
+    if (!completed(rows, row))
+      throw new ErDisplayError(erMessage('ui.theServerHasNotConfirmedOperationCompletion'));
     return {
       phase: 'success',
-      message:
-        operation === 'publish' && confirmedPreview?.sql.length === 0
-          ? '已发布元数据，无需执行 DDL'
-          : '已完成并核对',
+      get message() {
+        return operation === 'publish' && confirmedPreview?.sql.length === 0
+          ? erText('ui.metadataPublishedNoDDLRequired')
+          : erText('ui.completedAndVerified');
+      },
     };
   } catch (error) {
     // Metadata readback cannot confirm that a physical table was added to this design/group.
@@ -235,15 +271,38 @@ export async function executeTableOperation(
       // 提示操作人员先保存；保存确认后可用面板的"仅重试失败项"继续执行。
       return {
         phase: 'failed',
-        message: `发布被本地编辑保护阻止（${errorMessage(error)}）。请先保存文档中的未保存修改（Ctrl+S），确认保存后再重试发布。`,
+        get message() {
+          return erText(
+            'ui.publishingIsBlockedByLocalEditProtectionSaveUnsavedDocumentChangesCtrl',
+            { value1: errorMessage(error) },
+          );
+        },
       };
     if ((error as { committed?: boolean })?.committed)
-      return { phase: 'success', message: `操作已成功，但刷新失败：${errorMessage(error)}` };
+      return {
+        phase: 'success',
+        get message() {
+          return erText('ui.theOperationSucceededButRefreshingFailed', {
+            value1: errorMessage(error),
+          });
+        },
+      };
     if (!writeStarted) return { phase: 'failed', message: errorMessage(error) };
-    report({ phase: 'checking', message: '请求异常，正在核对服务端状态' });
+    report({
+      phase: 'checking',
+      get message() {
+        return erText('ui.requestErrorVerifyingServerStatus');
+      },
+    });
     try {
       const rows = await service.read();
-      if (completed(rows, row)) return { phase: 'success', message: '已核实服务端操作成功' };
+      if (completed(rows, row))
+        return {
+          phase: 'success',
+          get message() {
+            return erText('ui.serverOperationSuccessVerified');
+          },
+        };
     } catch {
       /* Keep the write outcome uncertain if readback is unavailable. */
     }
@@ -264,7 +323,12 @@ export function reconcileTableOperationResults(
       return [
         key,
         result.phase === 'uncertain' && row && completed(rows, row)
-          ? { phase: 'success', message: '已核实服务端操作成功' }
+          ? {
+              phase: 'success',
+              get message() {
+                return erText('ui.serverOperationSuccessVerified');
+              },
+            }
           : result,
       ];
     }),

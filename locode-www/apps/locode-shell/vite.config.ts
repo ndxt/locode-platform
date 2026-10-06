@@ -1,3 +1,4 @@
+import { monacoLocalePlugin } from '../../packages/monaco-tools/vite-locale-plugin.mjs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -35,7 +36,7 @@ export default defineConfig(({ command, mode }) => ({
       },
     },
   },
-  plugins: [locodeSkillsManifestPlugin(), react(), tailwindcss()],
+  plugins: [monacoLocalePlugin(), locodeSkillsManifestPlugin(), react(), tailwindcss()],
   appType: 'spa',
   optimizeDeps: {
     exclude: ['monaco-editor'],
@@ -50,6 +51,10 @@ export default defineConfig(({ command, mode }) => ({
       '@shenbi/editor-plugin-files': path.resolve(
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-admin/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/i18n.ts',
       ),
       '@shenbi/editor-plugin-admin': path.resolve(
         __dirname,
@@ -98,11 +103,16 @@ export default defineConfig(({ command, mode }) => ({
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
       ),
+      '@shenbi/editor-plugin-permission/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/i18n.ts',
+      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
       ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      '@shenbi/i18n/core': path.resolve(__dirname, '../../packages/i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
       '@shenbi/editor-ui/context-schema-editor': path.resolve(

@@ -97,11 +97,17 @@ import {
 import {
   changeLanguage,
   DEFAULT_LOCALE,
+  i18n,
+  isSupportedLocale,
   useCurrentLocale,
   useTranslation,
   type SupportedLocale,
 } from '@shenbi/i18n';
 import type { PageSchema } from '@shenbi/schema';
+
+function translateHostCommand(key: string, values?: Record<string, unknown>): string {
+  return i18n.t(key, { ns: 'editorUi', ...values });
+}
 
 import { TitleBar } from './TitleBar';
 import type {
@@ -495,9 +501,11 @@ class CanvasRendererErrorBoundary extends React.Component<
     return (
       <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-bg-canvas p-6">
         <div className="max-w-[520px] rounded-lg border border-red-500/30 bg-bg-panel p-4 text-left shadow-sm">
-          <div className="mb-2 text-[13px] font-semibold text-red-500">画布渲染失败</div>
+          <div className="mb-2 text-[13px] font-semibold text-red-500">
+            {i18n.t('hostMessages.canvasRenderFailed', { ns: 'editorUi' })}
+          </div>
           <div className="mb-3 text-[12px] leading-5 text-text-secondary">
-            当前文件渲染时发生异常，工作台已拦截该错误。切换文件或修复数据后会自动重试。
+            {i18n.t('hostMessages.canvasRenderFailedDescription', { ns: 'editorUi' })}
           </div>
           <pre className="max-h-[160px] overflow-auto rounded border border-border-ide bg-bg-sidebar p-2 text-[11px] leading-5 text-text-secondary">
             {this.state.error.message || String(this.state.error)}
@@ -1029,6 +1037,13 @@ export function AppShell({
   );
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
+  const localeInteractionVersionRef = React.useRef(0);
+  const localeHydrationScopeRef = React.useRef<{
+    workspaceId: string;
+    interactionVersion: number;
+  } | null>(null);
+  const currentWorkspaceIdRef = React.useRef(workspaceId);
+  currentWorkspaceIdRef.current = workspaceId;
   const [showJsonViewer, setShowJsonViewer] = React.useState(false);
   const [workbenchContentByTabId, setWorkbenchContentByTabId] = React.useState<
     Record<string, Record<string, unknown> | undefined>
@@ -1496,6 +1511,15 @@ export function AppShell({
       ),
     [workbenchViews],
   );
+  const workbenchLabelByViewId = React.useMemo(
+    () =>
+      Object.fromEntries(
+        workbenchViews
+          .filter((view) => view.useViewLabelForTab || view.getTabLabel)
+          .map((view) => [view.id, view.getTabLabel ?? view.label]),
+      ),
+    [workbenchViews, currentLocale],
+  );
   const isDesignerWorkbenchMode = canUseDesignerPanelsForMode(activeWorkbenchModeId);
   const effectiveShowSidebar = showSidebar;
   const setCurrentSidebarVisible = React.useCallback((value: boolean) => {
@@ -1650,7 +1674,9 @@ export function AppShell({
       })
       .map((panel) => ({
         id: panel.id,
-        label: panel.label,
+        get label() {
+          return panel.label;
+        },
         ...(panel.order !== undefined ? { order: panel.order } : {}),
         ...(panel.allowOverflow !== undefined ? { allowOverflow: panel.allowOverflow } : {}),
         ...(panel.disabled !== undefined ? { disabled: panel.disabled } : {}),
@@ -1891,7 +1917,7 @@ export function AppShell({
             : {}),
           ...(panel.titleBarButton?.title ? { title: panel.titleBarButton.title } : {}),
         })),
-    [auxiliaryPanels],
+    [auxiliaryPanels, currentLocale],
   );
   const assistantPanelSize = auxiliaryPanelSize;
   const inspectorSpace = useInspectorSpacePolicy({
@@ -2179,7 +2205,7 @@ export function AppShell({
         setActiveCanvasTool,
         hasCanvasSelection: Boolean(selectedNodeSchemaId),
         canvasScale,
-        t,
+        t: translateHostCommand,
       }),
     [
       activeCanvasTool,
@@ -2208,7 +2234,6 @@ export function AppShell({
       showAssistantPanel,
       inspectorSpace.hidden,
       inspectorSpace.restore,
-      t,
       toggleMaximize,
       zoomCanvasIn,
       zoomCanvasOut,
@@ -2226,7 +2251,7 @@ export function AppShell({
   const hostMenus = React.useMemo(() => hostCommandsToMenus(hostCommands), [hostCommands]);
   const hostContextMenus = React.useMemo(
     () => hostCommandsToContextMenus(hostCommands),
-    [hostCommands],
+    [hostCommands, currentLocale],
   );
   const allShortcuts = React.useMemo(
     () => [...hostShortcuts, ...pluginContributes.shortcuts],
@@ -2432,7 +2457,7 @@ export function AppShell({
   );
   const activeContextMenuItems = React.useMemo(
     () => (contextMenuState.open ? getContextMenuItems(contextMenuState.area) : []),
-    [contextMenuState, getContextMenuItems],
+    [contextMenuState, getContextMenuItems, currentLocale],
   );
   const shortcutMap = React.useMemo(() => {
     const entries = new Map<string, string>();
@@ -2847,6 +2872,14 @@ export function AppShell({
       return;
     }
     let cancelled = false;
+    // Keep the first read's baseline if layout dependencies restart hydration.
+    if (localeHydrationScopeRef.current?.workspaceId !== workspaceId) {
+      localeHydrationScopeRef.current = {
+        workspaceId,
+        interactionVersion: localeInteractionVersionRef.current,
+      };
+    }
+    const localeInteractionVersion = localeHydrationScopeRef.current.interactionVersion;
     const layoutInteractionVersion = layoutInteractionVersionRef.current;
     const auxiliaryPanelInteractionVersion = auxiliaryPanelInteractionVersionRef.current;
 
@@ -2858,7 +2891,7 @@ export function AppShell({
       ),
     ])
       .then(async ([storedLayoutState, storedPreferences]) => {
-        if (cancelled) {
+        if (cancelled || currentWorkspaceIdRef.current !== workspaceId) {
           return;
         }
 
@@ -2975,19 +3008,27 @@ export function AppShell({
 
         setTheme(isThemeMode(storedPreferences?.theme) ? storedPreferences.theme : 'light');
 
-        const nextLocale = storedPreferences?.locale ?? DEFAULT_LOCALE;
-        if (nextLocale !== currentLocaleRef.current) {
+        const nextLocale = isSupportedLocale(storedPreferences?.locale)
+          ? storedPreferences.locale
+          : DEFAULT_LOCALE;
+        if (
+          !cancelled &&
+          currentWorkspaceIdRef.current === workspaceId &&
+          localeInteractionVersionRef.current === localeInteractionVersion &&
+          nextLocale !== currentLocaleRef.current
+        ) {
           await changeLanguage(nextLocale);
         }
       })
       .catch((error) => {
-        if (!cancelled) {
+        if (!cancelled && currentWorkspaceIdRef.current === workspaceId) {
           warnAppShellPersistence('hydrate failed', { workspaceId, error });
           setLoadedLayoutState({});
         }
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!cancelled && currentWorkspaceIdRef.current === workspaceId) {
+          localeHydrationScopeRef.current = null;
           setLayoutHydrated(true);
           setPreferencesHydrated(true);
         }
@@ -3162,7 +3203,13 @@ export function AppShell({
         return;
       }
       const message = error instanceof Error ? error.message : String(error);
-      pluginContext?.notifications?.error?.(`Plugin "${plugin.name}" activate failed: ${message}`);
+      pluginContext?.notifications?.error?.(
+        i18n.t('shellChrome.pluginActivationFailed', {
+          ns: 'editorUi',
+          pluginName: plugin.name,
+          message,
+        }),
+      );
     };
     const registerCleanup = (cleanup: EditorPluginCleanup) => {
       if (disposed) {
@@ -3342,7 +3389,8 @@ export function AppShell({
             }
           })
           .catch((error) => {
-            const message = error instanceof Error ? error.message : '后台页面打开失败';
+            const message =
+              error instanceof Error ? error.message : t('hostMessages.backendPageOpenFailed');
             resolvedPluginContext.notifications?.warning?.(message);
           });
         return;
@@ -3555,6 +3603,7 @@ export function AppShell({
   }, [theme]);
 
   const handleChangeLocale = React.useCallback((nextLocale: SupportedLocale) => {
+    localeInteractionVersionRef.current += 1;
     void changeLanguage(nextLocale);
   }, []);
 
@@ -3572,22 +3621,22 @@ export function AppShell({
     }> = [
       {
         id: 'canvas.duplicateSelectedNode',
-        title: 'Duplicate',
+        title: t('selectionActions.duplicate'),
         icon: <Copy size={12} />,
       },
       {
         id: 'canvas.moveSelectedNodeUp',
-        title: 'Move Up',
+        title: t('selectionActions.moveUp'),
         icon: <ArrowUp size={12} />,
       },
       {
         id: 'canvas.moveSelectedNodeDown',
-        title: 'Move Down',
+        title: t('selectionActions.moveDown'),
         icon: <ArrowDown size={12} />,
       },
       {
         id: 'canvas.deleteSelectedNode',
-        title: 'Delete',
+        title: t('selectionActions.delete'),
         icon: <Trash2 size={12} />,
       },
     ];
@@ -3617,7 +3666,7 @@ export function AppShell({
       }, []),
       ...extraActions,
     ];
-  }, [hostCommandMap, pluginCommandMap, resolveCommandState, runCommand]);
+  }, [hostCommandMap, pluginCommandMap, resolveCommandState, runCommand, t]);
   const canvasHost = React.useMemo<CanvasRendererHostContext>(
     () => ({
       selection: {
@@ -4382,7 +4431,8 @@ export function AppShell({
         }
       })
       .catch((error) => {
-        const message = error instanceof Error ? error.message : '个人设置打开失败';
+        const message =
+          error instanceof Error ? error.message : t('hostMessages.personalSettingsOpenFailed');
         resolvedPluginContext.notifications?.warning?.(message);
       });
   }, [isAdminWorkbenchMode, resolvedPluginContext.commands, resolvedPluginContext.notifications]);
@@ -4609,6 +4659,7 @@ export function AppShell({
             onMoveTab={onMoveTab}
             onPinTab={onPinTab}
             workbenchIconByViewId={workbenchIconByViewId}
+            workbenchLabelByViewId={workbenchLabelByViewId}
           />
           {shouldShowWorkbenchToolbar ? (
             <WorkbenchToolbar
@@ -4649,21 +4700,21 @@ export function AppShell({
                 className="text-amber-500 hover:underline"
                 onClick={remoteChangeConflict.onCompare}
               >
-                比较
+                {t('hostMessages.compare')}
               </button>
               <button
                 type="button"
                 className="text-amber-500 hover:underline"
                 onClick={remoteChangeConflict.onKeepLocal}
               >
-                保留本地
+                {t('hostMessages.keepLocal')}
               </button>
               <button
                 type="button"
                 className="text-red-500 hover:underline"
                 onClick={remoteChangeConflict.onAcceptRemote}
               >
-                接受远端
+                {t('hostMessages.acceptRemote')}
               </button>
             </div>
           ) : null}
@@ -4734,8 +4785,8 @@ export function AppShell({
                   <span className="max-w-full truncate text-sm">{activeFileTab.fileName}</span>
                   <span className="max-w-full break-words text-xs">
                     {activeFileTab.loadState === 'loading'
-                      ? '正在加载文件…'
-                      : activeFileTab.loadError || '文件加载失败'}
+                      ? t('hostMessages.fileLoading')
+                      : activeFileTab.loadError || t('hostMessages.fileLoadFailed')}
                   </span>
                   {activeFileTab.loadState === 'error' ? (
                     <Button
@@ -4749,7 +4800,7 @@ export function AppShell({
                         ).catch(() => undefined);
                       }}
                     >
-                      重试
+                      {t('hostMessages.retry')}
                     </Button>
                   ) : null}
                 </div>
@@ -4808,7 +4859,7 @@ export function AppShell({
                 </div>
               ) : (
                 <div className="flex-1 flex items-center justify-center text-text-secondary">
-                  <span>No editor available for this file type</span>
+                  <span>{i18n.t('shellChrome.shell.unsupportedEditor', { ns: 'editorUi' })}</span>
                 </div>
               )}
               {showComponentQuickInsert && canOpenComponentQuickInsert ? (
@@ -4878,7 +4929,7 @@ export function AppShell({
                   <div
                     className="absolute top-0 left-0 right-0 h-1 -mt-[2px] cursor-row-resize hover:bg-primary z-20 transition-colors"
                     role="separator"
-                    aria-label="调整底部面板高度"
+                    aria-label={t('hostMessages.resizeBottomPanel')}
                     aria-orientation="horizontal"
                     aria-valuemin={100}
                     aria-valuemax={800}
@@ -4959,7 +5010,7 @@ export function AppShell({
                 style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 30 }}
                 onClick={inspectorSpace.restore}
               >
-                AI 已临时收起 · 恢复
+                {t('hostMessages.restoreAssistant')}
               </Button>
             )}
             {mountedAuxiliaryPanels.map((panel) => {
@@ -5066,7 +5117,7 @@ export function AppShell({
             doc?.replaceSchema?.(newSchema);
           }
           setShowJsonViewer(false);
-          resolvedPluginContext.notifications?.success?.('页面配置已更新');
+          resolvedPluginContext.notifications?.success?.(t('hostMessages.pageUpdated'));
         }}
         editable={isPageSchemaFileType(activeFileTab?.fileType)}
         schemaName={activeFileTab?.fileName}

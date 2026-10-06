@@ -56,6 +56,10 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/admin/src/components/AdminDictionaryView.tsx',
       ),
+      '@shenbi/editor-plugin-admin/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/admin/src/i18n.ts',
+      ),
       '@shenbi/editor-plugin-admin': path.resolve(
         __dirname,
         '../../packages/editor-plugins/admin/src/index.ts',
@@ -111,6 +115,10 @@ export default defineConfig({
       '@shenbi/formula-tools': path.resolve(__dirname, '../../packages/formula-tools/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../../packages/monaco-tools/src/index.ts'),
       '@shenbi/vditor-tools': path.resolve(__dirname, '../../packages/vditor-tools/src/index.ts'),
+      '@shenbi/editor-plugin-permission/i18n': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/i18n.ts',
+      ),
       '@shenbi/editor-plugin-permission': path.resolve(
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
@@ -120,6 +128,7 @@ export default defineConfig({
         '../../packages/editor-plugins/test-center/src/index.ts',
       ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      '@shenbi/i18n/core': path.resolve(__dirname, '../../packages/i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
       '@shenbi/editor-ui/context-schema-editor': path.resolve(
@@ -200,7 +209,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'test/integration/**/*.test.tsx'],
     server: {
       deps: {
         // Workspace and vendor packages can resolve different physical React copies.

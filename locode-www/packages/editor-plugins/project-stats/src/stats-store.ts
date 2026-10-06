@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import { useSyncExternalStore } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginBackendAccess } from '@shenbi/editor-plugin-api';
@@ -65,13 +66,11 @@ export function createProjectStatsStore(): ProjectStatsStore {
     setSnapshot({ ...snapshot, ...partial });
   };
 
-  const setGroupState = (group: StatsGroup, loading: boolean, error?: string) => {
-    patch({
-      loading: { ...snapshot.loading, [group]: loading },
-      errors: loading
-        ? { ...snapshot.errors, [group]: undefined }
-        : { ...snapshot.errors, [group]: error },
-    });
+  const setGroupState = (group: StatsGroup, loading: boolean, error?: () => string) => {
+    const errors = Object.create(null) as ProjectStatsSnapshot['errors'];
+    Object.defineProperties(errors, Object.getOwnPropertyDescriptors(snapshot.errors));
+    Object.defineProperty(errors, group, { enumerable: true, configurable: true, get: () => loading ? undefined : error?.() });
+    patch({ loading: { ...snapshot.loading, [group]: loading }, errors });
   };
 
   const errorMessage = (error: unknown, fallback: string): string =>
@@ -90,7 +89,7 @@ export function createProjectStatsStore(): ProjectStatsStore {
       patch({ ...partial, updatedAt: formatTime(new Date()) });
       setGroupState(group, false);
     } catch (error) {
-      setGroupState(group, false, errorMessage(error, '数据加载失败'));
+      setGroupState(group, false, () => errorMessage(error, i18n.t('errors.load', { ns: 'pluginProjectStats' })));
     }
   };
 

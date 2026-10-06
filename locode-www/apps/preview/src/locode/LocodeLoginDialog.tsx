@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, Form, Input, Select } from 'antd';
 import {
@@ -91,9 +93,12 @@ export function LocodeLoginDialog({
   onOpenRegister,
   onOpenForgotPassword,
 }: LocodeLoginDialogProps) {
+  usePreviewLocale();
   const [activeTab, setActiveTab] = useState<LoginTabKey>(() => readLocodeLoginMode());
   const [passwordForm] = Form.useForm();
+  useLocaleFormErrors(passwordForm);
   const [ldapForm] = Form.useForm();
+  useLocaleFormErrors(ldapForm);
   const [captchaUrl, setCaptchaUrl] = useState<string>();
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
@@ -162,7 +167,9 @@ export function LocodeLoginDialog({
       if (error?.errorFields) {
         return;
       }
-      setSubmitError(error instanceof Error && error.message ? error.message : '登录失败，请重试');
+      setSubmitError(
+        error instanceof Error && error.message ? error.message : previewText('loginFailedRetry'),
+      );
       void refreshCaptcha();
     }
   };
@@ -180,12 +187,23 @@ export function LocodeLoginDialog({
       >
         {!isPasswordMode ? (
           <Form.Item
-            label={buildFieldLabel('企业目录')}
+            label={buildFieldLabel(previewText('enterpriseDirectory'))}
             name="directoryId"
-            rules={[{ required: true, message: '请选择企业目录' }]}
+            rules={[
+              {
+                required: true,
+                get message() {
+                  return previewText('selectAnEnterpriseDirectory');
+                },
+              },
+            ]}
           >
             <Select
-              placeholder={ldapDirectoriesLoading ? '正在加载企业目录...' : '请选择企业目录'}
+              placeholder={
+                ldapDirectoriesLoading
+                  ? previewText('loadingEnterpriseDirectories')
+                  : previewText('selectAnEnterpriseDirectory')
+              }
               loading={ldapDirectoriesLoading}
               options={ldapDirectories.map((item) => ({
                 value: item.directoryId,
@@ -198,36 +216,57 @@ export function LocodeLoginDialog({
         ) : null}
 
         <Form.Item
-          label={buildFieldLabel('登录名')}
+          label={buildFieldLabel(previewText('loginName'))}
           name="username"
-          rules={[{ required: true, message: '请输入登录名' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourLoginName');
+              },
+            },
+          ]}
         >
           <Input
-            placeholder="请输入登录名"
+            placeholder={previewText('enterYourLoginName')}
             autoComplete="username"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('密码')}
+          label={buildFieldLabel(previewText('password'))}
           name="password"
-          rules={[{ required: true, message: '请输入密码' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('enterYourPassword');
+              },
+            },
+          ]}
         >
           <Input.Password
-            placeholder="请输入密码"
+            placeholder={previewText('enterYourPassword')}
             autoComplete="current-password"
             className="locode-login-input"
           />
         </Form.Item>
 
         <Form.Item
-          label={buildFieldLabel('验证码')}
+          label={buildFieldLabel(previewText('verificationCode'))}
           name="checkCode"
-          rules={[{ required: true, message: '请输入验证码' }]}
+          rules={[
+            {
+              required: true,
+              get message() {
+                return previewText('locodeLoginDialogEnterTheVerificationCode');
+              },
+            },
+          ]}
         >
           <Input
-            placeholder="请输入验证码"
+            placeholder={previewText('locodeLoginDialogEnterTheVerificationCode')}
             autoComplete="off"
             className="locode-login-input"
             suffix={
@@ -246,7 +285,7 @@ export function LocodeLoginDialog({
           initialValue
           className="locode-login-form-item--checkbox"
         >
-          <Checkbox className="locode-login-checkbox">记住我</Checkbox>
+          <Checkbox className="locode-login-checkbox">{previewText('rememberMe')}</Checkbox>
         </Form.Item>
 
         <Button
@@ -257,25 +296,21 @@ export function LocodeLoginDialog({
           loading={loading}
           className="locode-login-button"
         >
-          登录
+          {previewText('signIn')}
         </Button>
 
         {(onOpenForgotPassword || onOpenRegister) && (
           <div className="locode-login-entry-actions">
             {onOpenForgotPassword ? (
-              <button
-                type="button"
-                className="locode-login-link"
-                onClick={onOpenForgotPassword}
-              >
-                忘记密码
+              <button type="button" className="locode-login-link" onClick={onOpenForgotPassword}>
+                {previewText('forgotPassword')}
               </button>
             ) : (
               <span />
             )}
             {onOpenRegister ? (
               <button type="button" className="locode-login-link" onClick={onOpenRegister}>
-                注册账号
+                {previewText('register')}
               </button>
             ) : null}
           </div>
@@ -285,21 +320,21 @@ export function LocodeLoginDialog({
   };
 
   return (
-    <LocodeAuthDialogShell title="乐扣登录" error={submitError}>
+    <LocodeAuthDialogShell title={previewText('locodeSignIn')} error={submitError}>
       <div className="locode-login-tabs">
         <button
           type="button"
           onClick={() => setActiveTab('password')}
           className={`locode-login-tab${activeTab === 'password' ? ' is-active' : ''}`}
         >
-          个人登录
+          {previewText('personalSignIn')}
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('ldap')}
           className={`locode-login-tab${activeTab === 'ldap' ? ' is-active' : ''}`}
         >
-          企业登录
+          {previewText('enterpriseSignIn')}
         </button>
       </div>
 

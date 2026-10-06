@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { patchFlowEdgeProperties } from '../flow-edge-layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
@@ -213,6 +215,7 @@ export function FlowEditor({
   onCanvasRuntimeReady,
   documentContext,
 }: FlowEditorProps) {
+  const locale = useCurrentLocale();
   const effectiveReadOnly = readOnly;
   const fallbackDocument = useMemo(
     () =>
@@ -437,7 +440,9 @@ export function FlowEditor({
           !('edges' in content) ||
           !Array.isArray(content.edges)
         ) {
-          throw new Error('流程正文格式无效');
+          throw new Error(
+            workflowText('flowEditor.FlowEditor.replace.invalidWorkflowDocumentFormat'),
+          );
         }
         // The host echoes this body into documentSchema. Use the same canonical
         // defaults as that effect so a local import cannot look like a new
@@ -809,7 +814,9 @@ export function FlowEditor({
 
   const handleExportFlowImage = useCallback(async () => {
     if (!exportImageRef.current) {
-      throw new Error('流程画布尚未准备好');
+      throw new Error(
+        workflowText('flowEditor.handleExportFlowImage.theWorkflowCanvasIsNotReadyYet'),
+      );
     }
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
@@ -1127,12 +1134,17 @@ export function FlowEditor({
           nodeId: fileId,
           fileType: 'flow',
         })) as { nodeId: string; runtimeId: string } | undefined;
-        if (!identity?.runtimeId) throw new Error('资源尚未同步或不存在');
+        if (!identity?.runtimeId)
+          throw new Error(
+            workflowText('flowEditor.handleOpenFlowInstances.theResourceHasNotBeenSyncedOrDoes'),
+          );
         if (pluginContextRef.current !== context) return;
         flowCode = identity.runtimeId;
       } catch (error) {
         void context?.notifications?.warning?.(
-          error instanceof Error ? error.message : '资源尚未同步或不存在',
+          error instanceof Error
+            ? error.message
+            : workflowText('flowEditor.handleOpenFlowInstances.theResourceHasNotBeenSyncedOrDoes'),
         );
         return;
       }
@@ -1141,7 +1153,7 @@ export function FlowEditor({
       history.document.name || (fileName ? stripFlowFileExtension(fileName) : '') || flowCode;
     void commandAccess.execute('workbench.openView', {
       viewId: 'workflow.instances',
-      label: `「${flowName}」流程实例`,
+      label: workflowText('flowEditor.workflowInstanceTab', { name: flowName }),
       instanceId: `flow:${flowCode}`,
       params: {
         flowCode,
@@ -1182,7 +1194,7 @@ export function FlowEditor({
         icon={<ListTree size={14} />}
         onClick={handleOpenFlowInstances}
       >
-        流程实例
+        {workflowText('flowEditor.FlowEditor.workflowInstances')}
       </Button>
     </div>
   );

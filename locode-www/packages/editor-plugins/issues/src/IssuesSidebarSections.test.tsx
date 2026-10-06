@@ -64,12 +64,12 @@ describe('Issues sidebar sections', () => {
     const f = fixture({ ratio: 0.6, primaryCollapsed: true, secondaryCollapsed: false });
     const view = render(<IssuesSidebarSections {...f.props}>导航</IssuesSidebarSections>);
     await waitFor(() =>
-      expect(view.getByRole('button', { name: 'Issues' }).getAttribute('aria-expanded')).toBe(
+      expect(view.getByRole('button', { name: '任务' }).getAttribute('aria-expanded')).toBe(
         'false',
       ),
     );
     expect(f.persistence.setJSON).not.toHaveBeenCalled();
-    fireEvent.click(view.getByRole('button', { name: 'Issues' }));
+    fireEvent.click(view.getByRole('button', { name: '任务' }));
     expect(view.getByRole('separator').getAttribute('aria-valuenow')).toBe('60');
     const next = fixture();
     view.rerender(<IssuesSidebarSections {...next.props}>另一工作区</IssuesSidebarSections>);
@@ -91,6 +91,6 @@ describe('Issues sidebar sections', () => {
     fireEvent.keyDown(view.getByRole('separator'), { key: 'ArrowDown' });
     await act(async () => resolve({ ratio: 0.7, primaryCollapsed: true }));
     expect(view.getByRole('separator').getAttribute('aria-valuenow')).toBe('45');
-    expect(view.getByRole('button', { name: 'Issues' }).getAttribute('aria-expanded')).toBe('true');
+    expect(view.getByRole('button', { name: '任务' }).getAttribute('aria-expanded')).toBe('true');
   });
 });

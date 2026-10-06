@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { permissionText } from './i18n';
 import {
   getPluginBackendAccess,
   getPluginStorageAccess,
@@ -64,7 +66,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readResultMessage(result: Record<string, unknown>): string {
   return typeof result.reason === 'string' && result.reason.trim()
     ? result.reason.trim()
-    : '宿主命令执行失败。';
+    : permissionText('hostCommandFailed');
 }
 
 function getBackendApplicationId(context: PluginContext): string {
@@ -74,7 +76,7 @@ function getBackendApplicationId(context: PluginContext): string {
 function requireBackendApplicationId(context: PluginContext): string {
   const applicationId = getBackendApplicationId(context);
   if (!applicationId) {
-    throw new Error('当前环境缺少 applicationId，无法保存角色。');
+    throw createDisplayError(() => permissionText('applicationIdIsMissingCannotSaveTheRole'));
   }
   return applicationId;
 }
@@ -86,7 +88,9 @@ async function invokeAuthorizationAction(
 ): Promise<unknown> {
   const execute = context.commands?.execute;
   if (!execute) {
-    throw new Error('当前环境未接入宿主命令，无法保存角色管理数据。');
+    throw createDisplayError(() =>
+      permissionText('hostCommandsAreUnavailableCannotSaveRoleManagementData'),
+    );
   }
   const result = await execute(ADMIN_INVOKE_COMMAND_ID, {
     viewId: AUTHORIZATION_VIEW_ID,
@@ -104,7 +108,9 @@ async function invokeAuthorizationAction(
     },
   });
   if (!isRecord(result) || result.ok !== true) {
-    throw new Error(isRecord(result) ? readResultMessage(result) : '宿主命令执行失败。');
+    throw createDisplayError(() =>
+      isRecord(result) ? readResultMessage(result) : permissionText('hostCommandFailed'),
+    );
   }
   return result.data;
 }
@@ -112,14 +118,14 @@ async function invokeAuthorizationAction(
 function findCommandRole(roleId: string): PermissionRole {
   const role = getPermissionRoleCommandState().roles.find((item) => item.id === roleId);
   if (!role) {
-    throw new Error('角色不存在。');
+    throw createDisplayError(() => permissionText('roleDoesNotExist'));
   }
   return role;
 }
 
 function assertEditableRole(role: PermissionRole) {
   if (role.kind !== 'normal') {
-    throw new Error('匿名和公共角色不允许编辑。');
+    throw createDisplayError(() => permissionText('anonymousAndPublicRolesCannotBeEdited'));
   }
 }
 
@@ -244,7 +250,7 @@ async function syncRoleMenuPermissions(context: PluginContext, payload: unknown)
 
 function encodeDataScope(scope: PermissionRoleDataScope | undefined): string | null {
   if (!scope) {
-    throw new Error('接口缺少明确数据范围配置。');
+    throw createDisplayError(() => permissionText('theAPIHasNoExplicitDataScopeConfiguration'));
   }
   if (scope.mode === 'all') {
     return 'all';
@@ -254,7 +260,7 @@ function encodeDataScope(scope: PermissionRoleDataScope | undefined): string | n
   }
   const scopeCodes = scope.scopeCodes.map((code) => code.trim()).filter(Boolean);
   if (scopeCodes.length === 0) {
-    throw new Error('指定数据范围模式必须至少勾选一个数据范围。');
+    throw createDisplayError(() => permissionText('selectedDataScopeModeRequiresAtLeastOneScope'));
   }
   return scopeCodes.join(',');
 }
@@ -283,10 +289,10 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
       recoveryError = error;
     }
     if (!currentGrant?.fingerprint) {
-      throw new Error(
+      throw createDisplayError(() =>
         recoveryError instanceof Error && recoveryError.message
-          ? `接口权限回读失败：${recoveryError.message}`
-          : '接口权限尚未完整回读，请刷新后重试。',
+          ? permissionText('apiPermissionsReloadFailed', { reason: recoveryError.message })
+          : permissionText('aPIPermissionsHaveNotBeenFullyReloadedRefreshAndRetry'),
       );
     }
   }
@@ -295,7 +301,7 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
     state = getPermissionRoleCommandState();
   }
   if (!getPermissionStateSnapshot().apiResourcesLoaded)
-    throw new Error('接口清单尚未完整加载，请刷新后重试。');
+    throw createDisplayError(() => permissionText('theAPIListIsIncompleteRefreshAndRetry'));
   const nextScopes = indexDataScopesByApiId(dataScopes);
   const collectModules = (menus: typeof state.menus): string[] =>
     menus.flatMap((menu) => [menu.id, ...collectModules(menu.children ?? [])]);
@@ -324,9 +330,17 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
 export const permissionCommands: PluginCommandContribution[] = [
   {
     id: 'permission.menu.syncGeneratedMenus',
-    title: '同步 AI 生成菜单',
-    category: 'Permission',
-    description: '将 AI 生成的菜单定义同步到后台 ModuleInfo 和模块权限。',
+    get title() {
+      return permissionText('syncAIGeneratedMenus');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText(
+        'synchronizeAIGeneratedMenuDefinitionsToBackendModuleInfoAndModulePermissions',
+      );
+    },
     execute: async (context, payload) => {
       const rawPageOptions = queryPermissionPageFileOptions(
         getPluginStorageAccess(context).filesystem,
@@ -344,7 +358,9 @@ export const permissionCommands: PluginCommandContribution[] = [
       if (normalizedPayload.openAfterSync) {
         await context.commands?.execute?.('workbench.openView', {
           viewId: 'permission.menu',
-          label: '业务模块',
+          get label() {
+            return permissionText('businessModules');
+          },
           params: { refreshKey: Date.now() },
         });
         await context.commands?.execute?.('workbench.openPrimaryPanel', {
@@ -356,9 +372,17 @@ export const permissionCommands: PluginCommandContribution[] = [
   },
   {
     id: 'permission.menu.getSyncContext',
-    title: '读取 AI 菜单同步上下文',
-    category: 'Permission',
-    description: '读取后台菜单、可授权角色和页面选项，供 AI 同步菜单前确认现状。',
+    get title() {
+      return permissionText('readAIMenuSynchronizationContext');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText(
+        'readBackendMenusAssignableRolesAndPageOptionsBeforeSynchronizingAIMenus',
+      );
+    },
     execute: async (context) => {
       const rawPageOptions = queryPermissionPageFileOptions(
         getPluginStorageAccess(context).filesystem,
@@ -370,16 +394,28 @@ export const permissionCommands: PluginCommandContribution[] = [
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.getState,
-    title: '读取角色管理状态',
-    category: 'Permission',
-    description: '读取角色、用户、菜单权限、接口权限和数据范围等角色管理状态。',
+    get title() {
+      return permissionText('readRoleManagementState');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('readRolesUsersMenuPermissionsAPIPermissionsAndDataScopes');
+    },
     execute: () => getPermissionRoleCommandState(),
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.create,
-    title: '新增角色',
-    category: 'Permission',
-    description: '新增普通角色，支持编码、名称和描述。',
+    get title() {
+      return permissionText('addRole');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('createAStandardRoleWithCodeNameAndDescription');
+    },
     execute: async (context, payload) => {
       const values = requireRoleEditValues(payload, true);
       const result = await invokeAuthorizationAction(
@@ -391,15 +427,24 @@ export const permissionCommands: PluginCommandContribution[] = [
         isRecord(result) && typeof result.roleCode === 'string'
           ? result.roleCode.trim()
           : values.code;
-      if (!code) throw new Error('角色已创建，但后台未返回角色编码，请刷新角色列表。');
+      if (!code)
+        throw createDisplayError(() =>
+          permissionText('roleCreatedButNoRoleCodeWasReturnedRefreshTheRoleList'),
+        );
       return executeCreatePermissionRoleCommand({ ...values, code });
     },
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.update,
-    title: '更新角色',
-    category: 'Permission',
-    description: '更新普通角色的编码、名称和描述。',
+    get title() {
+      return permissionText('updateRole');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('updateCodeNameAndDescriptionForAStandardRole');
+    },
     execute: async (context, payload) => {
       const { roleId, values } = requireRoleUpdatePayload(payload);
       assertEditableRole(findCommandRole(roleId));
@@ -409,9 +454,15 @@ export const permissionCommands: PluginCommandContribution[] = [
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.delete,
-    title: '删除角色',
-    category: 'Permission',
-    description: '删除普通角色，并同步清理菜单、接口和数据范围授权。',
+    get title() {
+      return permissionText('deleteRole');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('deleteAStandardRoleAndItsMenuAPIAndDataScopePermissions');
+    },
     execute: async (context, payload) => {
       const record = requirePayloadRecord(payload);
       const role = findCommandRole(requireRoleId(record));
@@ -422,9 +473,15 @@ export const permissionCommands: PluginCommandContribution[] = [
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.saveMembers,
-    title: '保存角色用户',
-    category: 'Permission',
-    description: '保存角色关联用户和成员授权说明。',
+    get title() {
+      return permissionText('saveRoleUsers');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('saveAssociatedRoleUsersAndMemberAuthorizationDescriptions');
+    },
     execute: async (context, payload) => {
       await syncRoleMembers(context, payload);
       return executeSavePermissionRoleMembersCommand(payload);
@@ -432,9 +489,15 @@ export const permissionCommands: PluginCommandContribution[] = [
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.saveMenuPermissions,
-    title: '保存角色菜单权限',
-    category: 'Permission',
-    description: '保存指定角色的菜单权限。',
+    get title() {
+      return permissionText('saveRoleMenuPermissions');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('saveMenuPermissionsForTheSpecifiedRole');
+    },
     execute: async (context, payload) => {
       await syncRoleMenuPermissions(context, payload);
       return executeSavePermissionRoleMenuPermissionsCommand(payload);
@@ -442,14 +505,22 @@ export const permissionCommands: PluginCommandContribution[] = [
   },
   {
     id: PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions,
-    title: '保存角色接口数据权限',
-    category: 'Permission',
-    description: '保存指定角色的接口授权和数据范围。',
+    get title() {
+      return permissionText('saveRoleAPIDataPermissions');
+    },
+    get category() {
+      return permissionText('permissionCategory');
+    },
+    get description() {
+      return permissionText('saveAPIPermissionsAndDataScopesForTheSpecifiedRole');
+    },
     execute: async (context, payload) => {
       const result = await syncRoleApiDataPermissions(context, payload);
       const record = isRecord(result) ? result : {};
       if (!Array.isArray(record.powers) || typeof record.fingerprint !== 'string') {
-        throw new Error('授权响应不完整，请刷新后确认保存结果。');
+        throw createDisplayError(() =>
+          permissionText('theAuthorizationResponseIsIncompleteRefreshToConfirmTheSavedResult'),
+        );
       }
       const allPowers = record.powers.filter(isRecord);
       const powers = allPowers.filter((power) => power.powerType === 'A');

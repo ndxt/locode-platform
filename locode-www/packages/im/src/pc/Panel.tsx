@@ -1,3 +1,5 @@
+import { imText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import Chat, { Bubble, FileCard, type MessageProps } from '@chatui/core';
 import '@chatui/core/dist/index.css';
@@ -139,8 +141,13 @@ function toChatMessage(
   const createdAt = getMessageTimestamp(message);
   const stableUserCode = (isSelf ? input.currentUserCode : sender) ?? '';
   const displayName = isSelf
-    ? getMemberName(input.members, input.currentUserCode) || message.senderName?.trim() || '我'
-    : message.senderName?.trim() || getMemberName(input.members, sender) || sender || '成员';
+    ? getMemberName(input.members, input.currentUserCode) ||
+      message.senderName?.trim() ||
+      imText('me')
+    : message.senderName?.trim() ||
+      getMemberName(input.members, sender) ||
+      sender ||
+      imText('member');
   return {
     _id:
       message.msgId ||
@@ -248,7 +255,7 @@ function renderMessageContent(message: MessageProps) {
         <Image
           className="chat-panel__image-message"
           src={src}
-          alt={typeof content.name === 'string' ? content.name : '图片'}
+          alt={typeof content.name === 'string' ? content.name : imText('image')}
         />
       );
     }
@@ -263,7 +270,9 @@ function renderMessageContent(message: MessageProps) {
       typeof content.text === 'string' ? content.text : undefined,
     );
     const name =
-      (typeof content.name === 'string' && content.name.trim()) || filePayload?.name || '文件';
+      (typeof content.name === 'string' && content.name.trim()) ||
+      filePayload?.name ||
+      imText('file');
     const url = (typeof content.url === 'string' && content.url.trim()) || filePayload?.url || '';
     return (
       <div className="chat-panel__file-message">
@@ -274,11 +283,11 @@ function renderMessageContent(message: MessageProps) {
           <span className="chat-panel__file-name">{name}</span>
           {url ? (
             <Typography.Link href={url} target="_blank" rel="noreferrer">
-              打开文件
+              {imText('openFile')}
             </Typography.Link>
           ) : (
             <span className="chat-panel__file-link chat-panel__file-link--disabled">
-              文件不可预览
+              {imText('filePreviewIsUnavailable')}
             </span>
           )}
         </span>
@@ -319,6 +328,7 @@ export function Panel({
   onGroupMemberRemove,
   onGroupUpdated,
 }: PanelProps) {
+  const locale = useCurrentLocale();
   const { message: messageApi } = App.useApp();
   const {
     api,
@@ -382,11 +392,11 @@ export function Panel({
       return {
         type: 'group',
         id: projectGroup.groupId,
-        title: projectGroup.groupName || projectName || '项目群聊',
+        title: projectGroup.groupName || projectName || imText('projectGroupChat'),
       };
     }
     return undefined;
-  }, [activeTarget, projectGroup, projectName]);
+  }, [activeTarget, projectGroup, projectName, locale]);
   const resolvedTargetType = resolvedTarget?.type;
   const resolvedTargetId = resolvedTarget?.id;
   const shouldSkipInitialGroupMessageLoad = Boolean(
@@ -541,7 +551,7 @@ export function Panel({
       } catch (err) {
         if (generation !== requestGenerationRef.current) return;
         if (!silent) {
-          setError(err instanceof Error ? err.message : '消息加载失败');
+          setError(err instanceof Error ? err.message : imText('messagesFailedToLoad'));
         }
       } finally {
         if (generation === requestGenerationRef.current) {
@@ -655,7 +665,7 @@ export function Panel({
           ? sendGroupMessage(resolvedTarget.id, text, contentType)
           : sendPrivateMessage(resolvedTarget.id, text, contentType);
       if (!sent) {
-        setError('即时通讯未连接，消息暂未发送');
+        setError(imText('chatIsDisconnectedTheMessageHasNot'));
         return;
       }
     },
@@ -668,7 +678,7 @@ export function Panel({
         return;
       }
       if (!api || !resolvedTarget || !applicationId || !topUnit) {
-        setError('缺少文件发送所需的项目或租户上下文');
+        setError(imText('theProjectOrTenantContextRequiredTo'));
         return;
       }
       const generation = requestGenerationRef.current;
@@ -692,7 +702,7 @@ export function Panel({
           if (generation !== requestGenerationRef.current) return;
           const fileUrl = resolveUploadedFileUrl(uploadedFile);
           if (!fileUrl) {
-            throw new Error(`文件上传失败：${file.name}`);
+            throw new Error(imText('fileUploadFailed', { value0: file.name }));
           }
           const content = isImage
             ? fileUrl
@@ -709,12 +719,16 @@ export function Panel({
               ? sendGroupMessage(resolvedTarget.id, content, contentType)
               : sendPrivateMessage(resolvedTarget.id, content, contentType);
           if (!sent) {
-            throw new Error(`即时通讯未连接，${isImage ? '图片' : '文件'}暂未发送`);
+            throw new Error(
+              imText('attachmentDisconnected', {
+                value0: isImage ? imText('image') : imText('file'),
+              }),
+            );
           }
         }
       } catch (reason) {
         if (generation !== requestGenerationRef.current) return;
-        setError(reason instanceof Error ? reason.message : '文件发送失败');
+        setError(reason instanceof Error ? reason.message : imText('fileSendingFailed'));
       } finally {
         if (generation === requestGenerationRef.current) {
           setUploading(false);
@@ -783,7 +797,7 @@ export function Panel({
   const handlePastedImageSend = React.useCallback(
     async (file: File) => {
       if (!connected) {
-        setError('即时通讯未连接，图片暂未发送');
+        setError(imText('chatIsDisconnectedTheImageHasNot'));
         return;
       }
       await handleAttachmentFiles([file]);
@@ -796,10 +810,13 @@ export function Panel({
       return '';
     }
     if (uploadingFileNames.length === 1) {
-      return `发送中：${uploadingFileNames[0]}`;
+      return imText('sendingFile', { value0: uploadingFileNames[0] });
     }
-    return `发送中：${uploadingFileNames[0]} 等 ${uploadingFileNames.length} 个文件`;
-  }, [uploading, uploadingFileNames]);
+    return imText('sendingFiles', {
+      value0: uploadingFileNames[0],
+      value1: uploadingFileNames.length,
+    });
+  }, [uploading, uploadingFileNames, locale]);
   const showGroupMembersPane = allowGroupManagement && resolvedTarget?.type === 'group';
   const isGroupOwner = Boolean(
     currentUserCode &&
@@ -844,7 +861,9 @@ export function Panel({
       setEditingGroupNotice(false);
       onGroupUpdated?.(freshGroup);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '群公告更新失败');
+      setError(
+        reason instanceof Error ? reason.message : imText('theGroupNoticeCouldNotBeUpdated'),
+      );
     } finally {
       setSavingGroupNotice(false);
     }
@@ -871,9 +890,11 @@ export function Panel({
         setGroupMemberRows((currentRows) =>
           currentRows.filter((groupMember) => groupMember.userCode?.trim() !== userCode),
         );
-        void messageApi.success('删除成员成功');
+        void messageApi.success(imText('memberRemoved'));
       } catch (reason) {
-        void messageApi.error(reason instanceof Error ? reason.message : '删除成员失败');
+        void messageApi.error(
+          reason instanceof Error ? reason.message : imText('theMemberCouldNotBeRemoved'),
+        );
       }
     },
     [
@@ -917,9 +938,11 @@ export function Panel({
       setGroupMemberRowsGroupId(groupId);
       setIsAddGroupMemberModalOpen(false);
       addGroupMemberForm.resetFields();
-      void messageApi.success('添加成员成功');
+      void messageApi.success(imText('memberAdded'));
     } catch (reason) {
-      void messageApi.error(reason instanceof Error ? reason.message : '添加成员失败');
+      void messageApi.error(
+        reason instanceof Error ? reason.message : imText('theMemberCouldNotBeAdded'),
+      );
     } finally {
       setAddingGroupMembers(false);
     }
@@ -947,7 +970,10 @@ export function Panel({
   if (!api) {
     return (
       <div className="chat-panel chat-panel--empty">
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前宿主未提供后端服务" />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={imText('theCurrentHostHasNoBackendService')}
+        />
       </div>
     );
   }
@@ -955,7 +981,10 @@ export function Panel({
   if (!applicationId || !topUnit) {
     return (
       <div className="chat-panel chat-panel--empty">
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="缺少项目或租户上下文" />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={imText('projectOrTenantContextIsMissing')}
+        />
       </div>
     );
   }
@@ -963,9 +992,11 @@ export function Panel({
   return (
     <div className="chat-panel">
       <div className="chat-panel__header">
-        <div className="chat-panel__title">{resolvedTarget?.title || '项目群聊'}</div>
+        <div className="chat-panel__title">
+          {resolvedTarget?.title || imText('projectGroupChat')}
+        </div>
         <div className="chat-panel__actions">
-          <Tooltip title={connected ? '已连接' : '重连中'}>
+          <Tooltip title={connected ? imText('connected') : imText('reconnecting')}>
             <span
               className={
                 connected ? 'chat-panel__status chat-panel__status--online' : 'chat-panel__status'
@@ -974,11 +1005,12 @@ export function Panel({
               <RadioTower size={14} />
             </span>
           </Tooltip>
-          <Tooltip title="刷新消息">
+          <Tooltip title={imText('refreshMessages')}>
             <Button
               size="small"
               type="text"
               icon={<RefreshCw size={14} />}
+              aria-label={imText('refreshMessages')}
               loading={loading}
               onClick={() => void loadMessages()}
             />
@@ -1005,7 +1037,10 @@ export function Panel({
         </div>
       ) : !resolvedTarget ? (
         <div className="chat-panel__empty">
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请选择联系人或群组开始会话" />
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={imText('selectAContactOrGroupToStart')}
+          />
         </div>
       ) : (
         <div
@@ -1021,7 +1056,7 @@ export function Panel({
             <UploadButton
               disabled={uploading || !connected}
               onFilesSelected={handleAttachmentFiles}
-              title="发送图片或文件"
+              title={imText('sendAnImageOrFile')}
             />
             {uploadStatusText ? (
               <div className="chat-panel__upload-status">
@@ -1032,27 +1067,28 @@ export function Panel({
             {dragActive ? (
               <div className="chat-panel__drop-overlay">
                 <UploadCloud size={22} />
-                <div className="chat-panel__drop-title">拖拽到这里发送</div>
+                <div className="chat-panel__drop-title">{imText('dropHereToSend')}</div>
                 <div className="chat-panel__drop-description">
-                  支持图片直接预览，也支持普通文件消息
+                  {imText('imagesCanBePreviewedDirectlyOtherFiles')}
                 </div>
               </div>
             ) : null}
             <Chat
+              locale={locale}
               messages={visibleMessages}
               renderMessageContent={renderMessageContent}
-              placeholder={connected ? '输入消息' : '连接中...'}
+              placeholder={connected ? imText('enterAMessage') : imText('connecting')}
               onSend={handleSend}
               onImageSend={handlePastedImageSend}
-              loadMoreText={loading ? '正在加载...' : '下拉刷新'}
+              loadMoreText={loading ? imText('loading') : imText('pullToRefresh')}
               onRefresh={loadMessages}
             />
           </div>
           {showGroupMembersPane ? (
-            <aside className="chat-panel__members" aria-label="群成员列表">
+            <aside className="chat-panel__members" aria-label={imText('groupMembers')}>
               <div className="chat-panel__notice">
                 <div className="chat-panel__notice-header">
-                  <span className="chat-panel__notice-title">群公告</span>
+                  <span className="chat-panel__notice-title">{imText('groupNotice')}</span>
                   {isGroupOwner ? (
                     <div className="chat-panel__notice-actions">
                       {editingGroupNotice ? (
@@ -1061,6 +1097,7 @@ export function Panel({
                             size="small"
                             type="text"
                             icon={<Save size={14} />}
+                            aria-label={imText('saveGroupNotice')}
                             loading={savingGroupNotice}
                             disabled={!isGroupNoticeChanged}
                             onClick={() => void handleSaveGroupNotice()}
@@ -1069,6 +1106,7 @@ export function Panel({
                             size="small"
                             type="text"
                             icon={<X size={14} />}
+                            aria-label={imText('cancelGroupNoticeEditing')}
                             disabled={savingGroupNotice}
                             onClick={() => {
                               setEditingGroupNotice(false);
@@ -1081,6 +1119,7 @@ export function Panel({
                           size="small"
                           type="text"
                           icon={<Pencil size={14} />}
+                          aria-label={imText('editGroupNotice')}
                           onClick={() => setEditingGroupNotice(true)}
                         />
                       )}
@@ -1092,7 +1131,7 @@ export function Panel({
                     value={groupNoticeDraft}
                     rows={4}
                     maxLength={1000}
-                    placeholder="请输入群公告"
+                    placeholder={imText('enterAGroupNotice')}
                     className="chat-panel__notice-editor"
                     onChange={(event) => setGroupNoticeDraft(event.target.value)}
                   />
@@ -1100,19 +1139,24 @@ export function Panel({
                   <div
                     className={`chat-panel__notice-content ${normalizedGroupNotice ? '' : 'chat-panel__notice-content--empty'}`}
                   >
-                    {normalizedGroupNotice || (isGroupOwner ? '点击编辑填写群公告' : '暂无群公告')}
+                    {normalizedGroupNotice ||
+                      (isGroupOwner ? imText('clickToAddAGroupNotice') : imText('noGroupNotice'))}
                   </div>
                 )}
               </div>
               <div className="chat-panel__members-header">
-                <span>群成员</span>
+                <span>{imText('groupMember')}</span>
                 {isGroupOwner && canManageGroupMembers ? (
-                  <Tooltip title={canAddGroupMembers ? '添加成员' : '暂无可添加成员'}>
+                  <Tooltip
+                    title={
+                      canAddGroupMembers ? imText('addMember') : imText('noMembersAvailableToAdd')
+                    }
+                  >
                     <Button
                       size="small"
                       type="text"
                       icon={<UserPlus size={14} />}
-                      aria-label="添加成员"
+                      aria-label={imText('addMember')}
                       disabled={!canAddGroupMembers}
                       onClick={openAddGroupMemberModal}
                     />
@@ -1127,7 +1171,7 @@ export function Panel({
                 <Empty
                   className="chat-panel__members-empty"
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="暂无群成员"
+                  description={imText('noGroupMembers')}
                 />
               ) : (
                 <div className="chat-panel__members-list">
@@ -1158,12 +1202,12 @@ export function Panel({
                           {name.slice(0, 1)}
                         </Avatar>
                         <span className="chat-panel__members-name">{name}</span>
-                        {isSelf ? <Tag color="blue">我</Tag> : null}
-                        {isOwner ? <Tag color="gold">群主</Tag> : null}
+                        {isSelf ? <Tag color="blue">{imText('me')}</Tag> : null}
+                        {isOwner ? <Tag color="gold">{imText('owner')}</Tag> : null}
                         {canRemoveMember ? (
-                          <Tooltip title="删除成员">
+                          <Tooltip title={imText('removeMember')}>
                             <Popconfirm
-                              title={`确认删除成员「${name}」吗？`}
+                              title={imText('confirmRemoveMember', { value0: name })}
                               okButtonProps={{ danger: true }}
                               onConfirm={(event) => void handleRemoveGroupMember(member, event)}
                               onCancel={stopEventPropagation}
@@ -1173,6 +1217,7 @@ export function Panel({
                                 size="small"
                                 danger
                                 icon={<X size={14} />}
+                                aria-label={imText('removeMember')}
                                 className="members__remove-button"
                                 onClick={(event) => stopEventPropagation(event)}
                               />
@@ -1191,7 +1236,12 @@ export function Panel({
       <Modal
         centered
         mask={{ closable: false }}
-        title={`添加成员${activeGroup?.groupName?.trim() || resolvedTarget?.title ? ` - ${activeGroup?.groupName?.trim() || resolvedTarget?.title}` : ''}`}
+        title={imText('addMembersTitle', {
+          value0:
+            activeGroup?.groupName?.trim() || resolvedTarget?.title
+              ? ` - ${activeGroup?.groupName?.trim() || resolvedTarget?.title}`
+              : '',
+        })}
         open={isAddGroupMemberModalOpen}
         onCancel={() => {
           setIsAddGroupMemberModalOpen(false);
@@ -1209,9 +1259,9 @@ export function Panel({
           initialValues={{ userCodes: [] }}
         >
           <Form.Item
-            label="成员"
+            label={imText('member')}
             name="userCodes"
-            rules={[{ required: true, type: 'array', min: 1, message: '请选择成员' }]}
+            rules={[{ required: true, type: 'array', min: 1, message: imText('selectMembers') }]}
           >
             <Select
               mode="multiple"
@@ -1219,7 +1269,7 @@ export function Panel({
               showSearch
               options={availableGroupMemberOptions}
               optionFilterProp="label"
-              placeholder="请选择成员"
+              placeholder={imText('selectMembers')}
             />
           </Form.Item>
         </Form>

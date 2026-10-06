@@ -1,3 +1,4 @@
+import { workflowText } from './i18n';
 import { getFlowVisualBounds } from './flow-visual-bounds';
 import { getViewportForBounds, type ReactFlowInstance } from '@xyflow/react';
 import { toPng } from 'html-to-image';
@@ -145,12 +146,16 @@ export async function exportFlowCanvasImage({
 }: ExportFlowCanvasImageArgs): Promise<void> {
   const viewport = wrapper?.querySelector<HTMLElement>('.react-flow__viewport') ?? null;
   if (!wrapper || !viewport || !instance) {
-    throw new Error('流程画布尚未准备好');
+    throw new Error(
+      workflowText('flowexport.exportFlowCanvasImage.theWorkflowCanvasIsNotReadyYet'),
+    );
   }
 
   const reactFlowNodes = instance.getNodes();
   if (reactFlowNodes.length === 0) {
-    throw new Error('当前流程没有可导出的节点');
+    throw new Error(
+      workflowText('flowexport.exportFlowCanvasImage.theCurrentWorkflowHasNoNodesToExport'),
+    );
   }
 
   const bounds = getFlowVisualBounds(reactFlowNodes, instance.getEdges());

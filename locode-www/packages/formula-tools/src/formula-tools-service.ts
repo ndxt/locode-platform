@@ -1,3 +1,4 @@
+import { formulaToolsText } from './i18n';
 import type {
   FormulaDialogHostCommandExecutor,
   FormulaDialogLoadReferencesPayload,
@@ -169,7 +170,7 @@ function unwrapResponsePayload(payload: unknown): unknown {
   }
   const wrapper = payload as ResponseWrapper;
   if (wrapper.code !== undefined && wrapper.code !== 0) {
-    throw new Error(wrapper.message || '请求失败');
+    throw new Error(wrapper.message || formulaToolsText('requestFailed'));
   }
   return wrapper.data;
 }
@@ -199,7 +200,7 @@ async function requestJSON<T>(
   body?: unknown,
 ): Promise<T> {
   if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
-    throw new Error('当前环境不支持 fetch 请求');
+    throw new Error(formulaToolsText('theCurrentEnvironmentDoesNotSupportFetch'));
   }
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -219,7 +220,7 @@ async function requestJSON<T>(
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   if (!response.ok) {
-    throw new Error(`请求失败：${response.status}`);
+    throw new Error(formulaToolsText('requestFailedStatus', { value0: response.status }));
   }
   const payload = (await response.json()) as unknown;
   return unwrapResponsePayload(payload) as T;
@@ -411,7 +412,7 @@ function toPreviewHit(item: unknown, index: number): FormulaPreviewHit {
     userName: firstString(source, ['userName', 'name']),
     loginName: firstString(source, ['loginName']),
     organization: firstString(source, ['organization', 'unitName', 'primaryUnit', 'unitCode']),
-    source: firstString(source, ['source', 'hitSource']) || '表达式命中',
+    source: firstString(source, ['source', 'hitSource']) || formulaToolsText('expressionMatched'),
   };
 }
 

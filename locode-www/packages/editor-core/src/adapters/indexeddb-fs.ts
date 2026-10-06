@@ -1,3 +1,8 @@
+import {
+  createEditorCoreDisplayError,
+  withEditorCoreDisplayMessage,
+  type EditorCoreTextKey,
+} from '../i18n';
 import type {
   VersionedFileContent,
   WorkspaceArchivedAliasMarker,
@@ -710,7 +715,11 @@ export class IndexedDBFileSystemAdapter
       const store = transaction.objectStore(WORKSPACE_META_STORE);
       const current = await getByKey<WorkspaceMetaRecord>(store, SCOPE_IDENTITY_META_KEY);
       if (current !== undefined && current.value !== scope) {
-        throw new Error('Workspace cache scope collision detected');
+        throw createEditorCoreDisplayError(
+          'Workspace cache scope collision detected',
+          'fs.cacheScopeCollision',
+          {},
+        );
       }
       if (current === undefined) {
         store.put({
@@ -878,7 +887,11 @@ export class IndexedDBFileSystemAdapter
       nodeId = generateId();
     }
     if (requestedId && (await this.getNode(projectId, requestedId))) {
-      throw new Error(`File id already exists: ${requestedId}`);
+      throw createEditorCoreDisplayError(
+        `File id already exists: ${requestedId}`,
+        'fs.fileIdExists',
+        { fileId: requestedId },
+      );
     }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
     const ext = EXTENSIONS[fileType] ?? EXTENSIONS.page;
@@ -905,9 +918,14 @@ export class IndexedDBFileSystemAdapter
     existingRequest.onsuccess = () => {
       const existingNodes = existingRequest.result as FSNodeMetadata[];
       if (existingNodes.some((existing) => existing.id === nodeId)) {
-        createConflict = Object.assign(new Error(`File id already exists: ${nodeId}`), {
-          code: 'AGENT_WRITE_CONFLICT',
-        });
+        createConflict = Object.assign(
+          createEditorCoreDisplayError(`File id already exists: ${nodeId}`, 'fs.fileIdExists', {
+            fileId: nodeId,
+          }),
+          {
+            code: 'AGENT_WRITE_CONFLICT',
+          },
+        );
         transaction.abort();
         return;
       }
@@ -917,9 +935,14 @@ export class IndexedDBFileSystemAdapter
           (existing) => existing.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
         )
       ) {
-        createConflict = Object.assign(new Error(`File path already exists: ${path}`), {
-          code: 'AGENT_WRITE_CONFLICT',
-        });
+        createConflict = Object.assign(
+          createEditorCoreDisplayError(`File path already exists: ${path}`, 'fs.filePathExists', {
+            path: path,
+          }),
+          {
+            code: 'AGENT_WRITE_CONFLICT',
+          },
+        );
         transaction.abort();
         return;
       }
@@ -941,16 +964,20 @@ export class IndexedDBFileSystemAdapter
       transaction.oncomplete = () => resolve();
       transaction.onerror = () =>
         reject(transaction.error ?? new Error('IndexedDB createFile transaction error'));
-      transaction.onabort = () =>
+      transaction.onabort = () => {
+        const fallback = new Error(
+          requestedId
+            ? `File id already exists: ${requestedId}`
+            : 'IndexedDB createFile transaction aborted',
+        );
         reject(
           createConflict ??
             transaction.error ??
-            new Error(
-              requestedId
-                ? `File id already exists: ${requestedId}`
-                : 'IndexedDB createFile transaction aborted',
-            ),
+            (requestedId
+              ? withEditorCoreDisplayMessage(fallback, 'fs.fileIdExists', { fileId: requestedId })
+              : fallback),
         );
+      };
     });
 
     return node;
@@ -968,9 +995,14 @@ export class IndexedDBFileSystemAdapter
       },
     );
     if (!record) {
-      throw Object.assign(new Error(`File content not found: ${fileId}`), {
-        code: 'FILE_CONTENT_MISSING',
-      });
+      throw Object.assign(
+        createEditorCoreDisplayError(`File content not found: ${fileId}`, 'fs.contentNotFound', {
+          fileId: fileId,
+        }),
+        {
+          code: 'FILE_CONTENT_MISSING',
+        },
+      );
     }
     return record.content;
   }
@@ -1008,7 +1040,13 @@ export class IndexedDBFileSystemAdapter
     }
     const failures: DeleteNodesResult['failures'] = requestedIds
       .filter((nodeId) => !nodeById.has(nodeId))
-      .map((nodeId) => ({ nodeId, message: `Node not found: ${nodeId}` }));
+      .map((nodeId) =>
+        withEditorCoreDisplayMessage(
+          { nodeId, message: `Node not found: ${nodeId}` },
+          'fs.nodeNotFound',
+          { nodeId },
+        ),
+      );
     const toDelete = new Set<string>();
     const collect = (nodeId: string): void => {
       if (toDelete.has(nodeId) || !nodeById.has(nodeId)) return;
@@ -1064,9 +1102,16 @@ export class IndexedDBFileSystemAdapter
     existingRequest.onsuccess = () => {
       const existingNodes = existingRequest.result as FSNodeMetadata[];
       if (existingNodes.some((existing) => existing.id === nodeId)) {
-        createConflict = Object.assign(new Error(`Directory id already exists: ${nodeId}`), {
-          code: 'AGENT_WRITE_CONFLICT',
-        });
+        createConflict = Object.assign(
+          createEditorCoreDisplayError(
+            `Directory id already exists: ${nodeId}`,
+            'fs.directoryIdExists',
+            { nodeId: nodeId },
+          ),
+          {
+            code: 'AGENT_WRITE_CONFLICT',
+          },
+        );
         transaction.abort();
         return;
       }
@@ -1076,9 +1121,16 @@ export class IndexedDBFileSystemAdapter
           (existing) => existing.path.toLocaleLowerCase() === path.toLocaleLowerCase(),
         )
       ) {
-        createConflict = Object.assign(new Error(`Directory path already exists: ${path}`), {
-          code: 'AGENT_WRITE_CONFLICT',
-        });
+        createConflict = Object.assign(
+          createEditorCoreDisplayError(
+            `Directory path already exists: ${path}`,
+            'fs.directoryPathExists',
+            { path: path },
+          ),
+          {
+            code: 'AGENT_WRITE_CONFLICT',
+          },
+        );
         transaction.abort();
         return;
       }
@@ -1088,16 +1140,22 @@ export class IndexedDBFileSystemAdapter
       transaction.oncomplete = () => resolve();
       transaction.onerror = () =>
         reject(transaction.error ?? new Error('IndexedDB createDirectory transaction error'));
-      transaction.onabort = () =>
+      transaction.onabort = () => {
+        const fallback = new Error(
+          requestedId
+            ? `Directory id already exists: ${requestedId}`
+            : 'IndexedDB createDirectory transaction aborted',
+        );
         reject(
           createConflict ??
             transaction.error ??
-            new Error(
-              requestedId
-                ? `Directory id already exists: ${requestedId}`
-                : 'IndexedDB createDirectory transaction aborted',
-            ),
+            (requestedId
+              ? withEditorCoreDisplayMessage(fallback, 'fs.directoryIdExists', {
+                  nodeId: requestedId,
+                })
+              : fallback),
         );
+      };
     });
 
     return node;
@@ -1113,7 +1171,11 @@ export class IndexedDBFileSystemAdapter
         return getAllByIndex(store, 'by-parent', dirId);
       });
       if (children.length > 0) {
-        throw new Error('Directory is not empty. Use recursive=true to delete.');
+        throw createEditorCoreDisplayError(
+          'Directory is not empty. Use recursive=true to delete.',
+          'fs.directoryNotEmpty',
+          {},
+        );
       }
       await tx(db, 'fs_nodes', 'readwrite', (transaction) => {
         return deleteRecord(transaction.objectStore('fs_nodes'), dirId);
@@ -1173,7 +1235,10 @@ export class IndexedDBFileSystemAdapter
         const store = transaction.objectStore('fs_nodes');
         const allNodes = await getAll<FSNodeMetadata>(store);
         const node = allNodes.find((candidate) => candidate.id === nodeId);
-        if (!node) throw new Error(`Node not found: ${nodeId}`);
+        if (!node)
+          throw createEditorCoreDisplayError(`Node not found: ${nodeId}`, 'fs.nodeNotFound', {
+            nodeId: nodeId,
+          });
         if (node.name === newName) return node;
 
         const oldPath = node.path;
@@ -1218,14 +1283,26 @@ export class IndexedDBFileSystemAdapter
         const store = transaction.objectStore('fs_nodes');
         const allNodes = await getAll<FSNodeMetadata>(store);
         const node = allNodes.find((candidate) => candidate.id === nodeId);
-        if (!node) throw new Error(`Node not found: ${nodeId}`);
+        if (!node)
+          throw createEditorCoreDisplayError(`Node not found: ${nodeId}`, 'fs.nodeNotFound', {
+            nodeId: nodeId,
+          });
 
         let newParentPath = '';
         if (newParentId !== null) {
           const parentNode = allNodes.find((candidate) => candidate.id === newParentId);
-          if (!parentNode) throw new Error(`Target parent not found: ${newParentId}`);
+          if (!parentNode)
+            throw createEditorCoreDisplayError(
+              `Target parent not found: ${newParentId}`,
+              'fs.parentNotFound',
+              { parentId: newParentId },
+            );
           if (parentNode.type !== 'directory') {
-            throw new Error(`Target parent is not a directory: ${newParentId}`);
+            throw createEditorCoreDisplayError(
+              `Target parent is not a directory: ${newParentId}`,
+              'fs.parentNotDirectory',
+              { parentId: newParentId },
+            );
           }
           newParentPath = parentNode.path;
         }
@@ -1234,7 +1311,11 @@ export class IndexedDBFileSystemAdapter
           const visited = new Set<string>();
           while (cursor !== null) {
             if (cursor === nodeId || visited.has(cursor)) {
-              throw new Error('Cannot move a directory into its own descendant');
+              throw createEditorCoreDisplayError(
+                'Cannot move a directory into its own descendant',
+                'fs.moveIntoDescendant',
+                {},
+              );
             }
             visited.add(cursor);
             cursor = allNodes.find((candidate) => candidate.id === cursor)?.parentId ?? null;
@@ -1323,17 +1404,27 @@ export class IndexedDBFileSystemAdapter
     const allNodes = await this.listTree(projectId);
     const sourceNode = allNodes.find((node) => node.id === nodeId);
     if (!sourceNode) {
-      throw new Error(`Node not found: ${nodeId}`);
+      throw createEditorCoreDisplayError(`Node not found: ${nodeId}`, 'fs.nodeNotFound', {
+        nodeId: nodeId,
+      });
     }
 
     let targetParentPath = '';
     if (targetParentId !== null) {
       const targetParent = allNodes.find((node) => node.id === targetParentId);
       if (!targetParent) {
-        throw new Error(`Target parent not found: ${targetParentId}`);
+        throw createEditorCoreDisplayError(
+          `Target parent not found: ${targetParentId}`,
+          'fs.parentNotFound',
+          { parentId: targetParentId },
+        );
       }
       if (targetParent.type !== 'directory') {
-        throw new Error(`Target parent is not a directory: ${targetParentId}`);
+        throw createEditorCoreDisplayError(
+          `Target parent is not a directory: ${targetParentId}`,
+          'fs.parentNotDirectory',
+          { parentId: targetParentId },
+        );
       }
       targetParentPath = targetParent.path;
     }
@@ -1342,7 +1433,11 @@ export class IndexedDBFileSystemAdapter
       let cursor: string | null = targetParentId;
       while (cursor !== null) {
         if (cursor === nodeId) {
-          throw new Error('Cannot copy a directory into its own descendant');
+          throw createEditorCoreDisplayError(
+            'Cannot copy a directory into its own descendant',
+            'fs.copyIntoDescendant',
+            {},
+          );
         }
         const cursorNode = allNodes.find((node) => node.id === cursor);
         cursor = cursorNode?.parentId ?? null;
@@ -1368,7 +1463,11 @@ export class IndexedDBFileSystemAdapter
     const requestedName = options?.newName?.trim();
     const copiedRootName = requestedName || getCopyName(sourceNode.name, siblingNames);
     if (requestedName && siblingNames.has(requestedName)) {
-      throw new Error(`Target already contains a node named ${requestedName}`);
+      throw createEditorCoreDisplayError(
+        `Target already contains a node named ${requestedName}`,
+        'fs.nameExists',
+        { name: requestedName },
+      );
     }
 
     const sourceFileIds = sourceNodes.filter((node) => node.type === 'file').map((node) => node.id);
@@ -1566,12 +1665,19 @@ export class IndexedDBFileSystemAdapter
         ]),
     );
     if (!node || node.type !== 'file') {
-      throw new Error(`File not found: ${fileId}`);
+      throw createEditorCoreDisplayError(`File not found: ${fileId}`, 'fs.fileNotFound', {
+        fileId: fileId,
+      });
     }
     if (!contentRow)
-      throw Object.assign(new Error(`File content not found: ${fileId}`), {
-        code: 'FILE_CONTENT_MISSING',
-      });
+      throw Object.assign(
+        createEditorCoreDisplayError(`File content not found: ${fileId}`, 'fs.contentNotFound', {
+          fileId: fileId,
+        }),
+        {
+          code: 'FILE_CONTENT_MISSING',
+        },
+      );
     return {
       // Bind identity and remote versions to the same transaction as the content.
       node: {
@@ -1703,14 +1809,21 @@ export class IndexedDBFileSystemAdapter
       await waitForTransaction(transaction, `IndexedDB remote content write failed: ${fileId}`);
     } catch (error) {
       if (writeBlocked) {
-        throw new Error(`Local file changed while remote content was loading: ${fileId}`, {
-          cause: error,
-        });
+        throw createEditorCoreDisplayError(
+          `Local file changed while remote content was loading: ${fileId}`,
+          'fs.remoteLoadingLocalChanged',
+          { fileId: fileId },
+          {
+            cause: error,
+          },
+        );
       }
       throw error;
     }
     if (!updatedNode) {
-      throw new Error(`File not found: ${fileId}`);
+      throw createEditorCoreDisplayError(`File not found: ${fileId}`, 'fs.fileNotFound', {
+        fileId: fileId,
+      });
     }
     return {
       node: updatedNode,
@@ -1782,7 +1895,11 @@ export class IndexedDBFileSystemAdapter
     ) {
       await completion;
       throw Object.assign(
-        new Error('Project generation changed or local work prevents cache replacement'),
+        createEditorCoreDisplayError(
+          'Project generation changed or local work prevents cache replacement',
+          'fs.cacheReplacementBlocked',
+          {},
+        ),
         { code: 'PROJECT_GENERATION_CHANGED' },
       );
     }
@@ -2595,9 +2712,16 @@ export class IndexedDBFileSystemAdapter
           request.expectedWorkspaceRevision === undefined ||
           (revision?.value ?? '0') !== request.expectedWorkspaceRevision
         )
-          throw Object.assign(new Error('恢复期间工作区版本发生变化，请重新核对'), {
-            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-          });
+          throw Object.assign(
+            createEditorCoreDisplayError(
+              '恢复期间工作区版本发生变化，请重新核对',
+              'recovery.versionChanged',
+              {},
+            ),
+            {
+              code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+            },
+          );
       }
       const currentStates = new Map(states.map((state) => [state.fileId, state]));
       if (request.expectedNodes) {
@@ -2623,9 +2747,16 @@ export class IndexedDBFileSystemAdapter
           nodes.length !== expectedNodes.size ||
           nodes.some((node) => identity(node) !== expectedNodes.get(node.id))
         )
-          throw Object.assign(new Error('恢复期间目录或文件发生变化，请重新核对'), {
-            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-          });
+          throw Object.assign(
+            createEditorCoreDisplayError(
+              '恢复期间目录或文件发生变化，请重新核对',
+              'recovery.treeChanged',
+              {},
+            ),
+            {
+              code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+            },
+          );
       }
       const changed =
         Object.entries(request.expectedLocalRevisions).some(
@@ -2656,9 +2787,16 @@ export class IndexedDBFileSystemAdapter
               (conflict) => JSON.stringify(conflict) !== expectedConflicts.get(conflict.id),
             )))
       ) {
-        throw Object.assign(new Error('恢复期间本地修改或同步任务发生变化，请重新核对版本'), {
-          code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-        });
+        throw Object.assign(
+          createEditorCoreDisplayError(
+            '恢复期间本地修改或同步任务发生变化，请重新核对版本',
+            'recovery.localWorkChanged',
+            {},
+          ),
+          {
+            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+          },
+        );
       }
       request.beforeApply?.();
       transaction.objectStore(WORKSPACE_META_STORE).put({
@@ -2755,8 +2893,10 @@ export class IndexedDBFileSystemAdapter
     request: WorkspaceMetadataAliasArchiveRequest,
   ): Promise<void> {
     const { fileId, conflictId, remoteFileId, remoteId, fileType } = request;
-    function rejectArchive(message: string): never {
-      throw Object.assign(new Error(message), { code: 'WORKSPACE_ALIAS_ARCHIVE_CONFLICT' });
+    function rejectArchive(message: string, key: EditorCoreTextKey): never {
+      throw Object.assign(createEditorCoreDisplayError(message, key), {
+        code: 'WORKSPACE_ALIAS_ARCHIVE_CONFLICT',
+      });
     }
     if (
       !fileId ||
@@ -2765,7 +2905,7 @@ export class IndexedDBFileSystemAdapter
       !remoteId ||
       conflictId !== `metadata-alias:${remoteFileId}:${fileId}`
     )
-      rejectArchive('本地副本身份不一致，请刷新后重试');
+      rejectArchive('本地副本身份不一致，请刷新后重试', 'alias.identityMismatch');
     const db = await this.getDB(projectId);
     const transaction = db.transaction(
       [
@@ -2840,26 +2980,26 @@ export class IndexedDBFileSystemAdapter
         conflict.remoteFileId !== remoteFileId ||
         conflict.projectId !== projectId
       )
-        rejectArchive('本地副本或后台文件身份已变化，请刷新后重试');
+        rejectArchive('本地副本或后台文件身份已变化，请刷新后重试', 'alias.identityChanged');
       if (
         (request.expectedLocalRevision !== undefined &&
           state.localRevision !== request.expectedLocalRevision) ||
         (request.expectedCanonicalNodeRevision !== undefined &&
           canonicalState.remoteNodeRevision !== request.expectedCanonicalNodeRevision)
       )
-        rejectArchive('本地副本版本已变化，请刷新后重试');
+        rejectArchive('本地副本版本已变化，请刷新后重试', 'alias.versionChanged');
       if (contentKey !== undefined || conflict.local !== undefined)
-        rejectArchive('本地副本仍有正文，请先查看并处理本地修改');
-      if (queued) rejectArchive('本地副本仍有同步任务，请先处理同步任务');
+        rejectArchive('本地副本仍有正文，请先查看并处理本地修改', 'alias.contentRemains');
+      if (queued) rejectArchive('本地副本仍有同步任务，请先处理同步任务', 'alias.tasksRemain');
       if (
         conflicts.some(
           (item) =>
             item.id !== conflictId && (item.fileId === fileId || item.remoteFileId === fileId),
         )
       )
-        rejectArchive('本地副本仍有其他冲突，请先处理相关冲突');
+        rejectArchive('本地副本仍有其他冲突，请先处理相关冲突', 'alias.conflictsRemain');
       if (!['conflict', 'recovery'].includes(state.status))
-        rejectArchive('本地副本同步状态已变化，请刷新后重试');
+        rejectArchive('本地副本同步状态已变化，请刷新后重试', 'alias.stateChanged');
       const previousMarker = previous?.value;
       if (
         previous &&
@@ -2870,7 +3010,7 @@ export class IndexedDBFileSystemAdapter
           previousMarker.remoteId !== remoteId ||
           previousMarker.fileType !== fileType)
       )
-        rejectArchive('本地副本已存在不同的归档记录，请刷新后重试');
+        rejectArchive('本地副本已存在不同的归档记录，请刷新后重试', 'alias.archiveMismatch');
       const archivedAt =
         isPlainRecord(previousMarker) && typeof previousMarker.archivedAt === 'number'
           ? previousMarker.archivedAt
@@ -3160,8 +3300,10 @@ export class IndexedDBFileSystemAdapter
         currentRevision !== options.expectedLocalRevision
       ) {
         conflictError = Object.assign(
-          new Error(
+          createEditorCoreDisplayError(
             `File revision changed: expected ${options.expectedLocalRevision}, received ${currentRevision}`,
+            'fs.revisionChanged',
+            { expected: options.expectedLocalRevision, actual: currentRevision },
           ),
           { code: 'AGENT_WRITE_CONFLICT' },
         );
@@ -3215,17 +3357,23 @@ export class IndexedDBFileSystemAdapter
       transaction.oncomplete = () => resolve();
       transaction.onerror = () =>
         reject(transaction.error ?? new Error(`IndexedDB write transaction failed: ${fileId}`));
-      transaction.onabort = () =>
+      transaction.onabort = () => {
+        const fallback = new Error(
+          updatedNode ? `IndexedDB write aborted: ${fileId}` : `File not found: ${fileId}`,
+        );
         reject(
           conflictError ??
             transaction.error ??
-            new Error(
-              updatedNode ? `IndexedDB write aborted: ${fileId}` : `File not found: ${fileId}`,
-            ),
+            (updatedNode
+              ? fallback
+              : withEditorCoreDisplayMessage(fallback, 'fs.fileNotFound', { fileId })),
         );
+      };
     });
     if (!updatedNode) {
-      throw new Error(`File not found: ${fileId}`);
+      throw createEditorCoreDisplayError(`File not found: ${fileId}`, 'fs.fileNotFound', {
+        fileId: fileId,
+      });
     }
     return { node: updatedNode, content, localRevision };
   }
@@ -3235,7 +3383,11 @@ export class IndexedDBFileSystemAdapter
       return getByKey(transaction.objectStore('fs_nodes'), nodeId);
     });
     if (!node || node.type !== 'directory') {
-      throw new Error(`Parent directory not found: ${nodeId}`);
+      throw createEditorCoreDisplayError(
+        `Parent directory not found: ${nodeId}`,
+        'fs.parentNotFound',
+        { parentId: nodeId },
+      );
     }
     return node.path;
   }

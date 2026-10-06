@@ -182,3 +182,18 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 远端目录检查可提供项目 `generation/projectRevision`；`fs.recoverRemoteFiles` 原样转发检查时冻结的 `expectedGeneration`，不推测服务器当前值。Outbox 元数据保留请求创建时的代数；没有证据的持久队列由宿主阻断，核心不会迁移填值。
 
 `applyRemoteMetadataSnapshot` 的 `projectVersion` 与目录 revision 同事务保存。显式 `replaceGeneration` 仅用于没有待同步/队列/冲突内容的冷启动完整快照；事务核对原代数并清除所有正文缓存，允许新代数下目录 revision 降低。普通快照继续保护本地工作并遵守目录 revision 单调规则。
+
+## 本地错误的双语显示
+
+文件保存、VFS 操作、资源身份及维护限制的本地错误使用 `editorCore` 命名空间的
+`zh-CN` / `en-US` 资源。`Error.message` 保持原始 canonical 文本，继续供错误识别、
+日志、Outbox 的 `lastError` 和恢复证据使用；语言切换不改写这些记录。
+
+`createEditorCoreDisplayError` 为错误附加非枚举的 `displayMessage` getter 和私有标记，
+界面通过 `getEditorCoreDisplayMessage(error)` 读取当前语言投影。getter 不进入
+`JSON.stringify`、对象展开或 `Object.assign`；`name`、`cause`、`code` 与会话/事务状态保持原值。
+外部修改事件和批量删除失败同样保留原始 `message`，仅在界面格式化时读取显示投影。
+未知外部错误、服务端消息、业务文档名称/正文、命令参数断言及开发诊断不按原文全局匹配翻译。
+
+保存冲突和目录移动/复制的测试使用同一个错误对象与 VFS，验证切换语言更新显示，
+不会重放操作或改变会话、历史、目录树及序列化恢复内容。

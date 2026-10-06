@@ -1,0 +1,287 @@
+{
+  "date": "2026-10-06",
+  "head": "baffbdb61bd7b65305a20a1e97f46d2192da527c",
+  "package": "@shenbi/editor-plugin-test-center",
+  "baselineMethod": "git show HEAD:locode-www/packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx; temporary Vitest pre-load source override; original TestCenterWorkbenchView result panel tests selected. No baseline UI/layout edited. Temporary override/config removed.",
+  "current": {
+    "total": 33,
+    "passed": 25,
+    "failed": 8,
+    "pending": 0,
+    "tests": [
+      {
+        "name": "test center plugin shares the host-rendered tree store with the workbench and routes run commands to its host panel",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "test center plugin registers the test workbench without owning a navigation item or sidebar panel",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "test center plugin opens the test workbench and starts a global target run without selecting a sidebar by default",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "test center plugin waits for a target run and returns compact failure details",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "test center plugin opens a dedicated test case workbench tab for each target file",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "test center plugin shows zero test stats for unloaded target files",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "test center plugin uses indexed stats for target files when available",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterPanel global run toolbar shows aggregate stats and opens the first runnable target when starting global run",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterPanel global run toolbar starts global run from the selected target and only continues downward",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterPanel global run toolbar uses the visible file explorer order when starting from the selected target",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterPanel global run toolbar stops a paused global run from the toolbar",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterPanel global run toolbar starts a new global run after the previous global run completed",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterPanel global run toolbar shows reconciled completed run totals instead of stale indexed totals",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows API summary in header with input, actual output and assertion rows",
+        "status": "failed",
+        "firstFailure": "AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows dynamic and static check type badges in the case list",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected [] to deeply equal [ '动态检查', '静态检查' ]"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows configured assertions before the case is executed",
+        "status": "failed",
+        "firstFailure": "AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel resizes API panels with drag separators",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected null to be truthy"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows actual output area when expected.response is missing",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected '查询接口/api/query.api.json · 1 个用例 · 1 启…' not to contain '预期结果 Expected'"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows failed assertion details with expected and actual values",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected '失败接口/api/fail.api.json · 1 个用例 · 1 启用…' to contain 'array'"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel saves GET input JSON back to query",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel saves POST input JSON back to body and keeps existing expected.response",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel saves lifecycle input JSON back to steps and cleanupSteps",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel keeps the page preview path outside the API output comparison",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel hides fake create, preset and refresh actions from the case header",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected <button type=\"button\" …(3)>…(1)</button> to be null"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel makes current-file batch execution visible by selecting each enabled case",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel clears old target results before current-file batch execution starts",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel runs global batch cases in enabled order and skips disabled cases",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel clears old target results before a global batch starts that target",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel reconciles stale global total estimates when target cases are loaded",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel pauses a global batch run after the current case finishes and resumes later",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel stops a global batch run after the current case finishes without starting the next case",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel deletes a test case directly from the case list",
+        "status": "failed",
+        "firstFailure": "TypeError: Cannot read properties of undefined (reading 'tests')"
+      },
+      {
+        "name": "preserves a test case draft, selected case, store, and log body while switching the actual UI language",
+        "status": "passed",
+        "firstFailure": null
+      }
+    ]
+  },
+  "baseline": {
+    "total": 20,
+    "passed": 11,
+    "failed": 8,
+    "pending": 1,
+    "tests": [
+      {
+        "name": "TestCenterWorkbenchView result panel shows API summary in header with input, actual output and assertion rows",
+        "status": "failed",
+        "firstFailure": "AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows dynamic and static check type badges in the case list",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected [] to deeply equal [ '动态检查', '静态检查' ]"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows configured assertions before the case is executed",
+        "status": "failed",
+        "firstFailure": "AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel resizes API panels with drag separators",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected null to be truthy"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows actual output area when expected.response is missing",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected '查询接口/api/query.api.json · 1 个用例 · 1 启…' not to contain '预期结果 Expected'"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel shows failed assertion details with expected and actual values",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected '失败接口/api/fail.api.json · 1 个用例 · 1 启用…' to contain 'array'"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel saves GET input JSON back to query",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel saves POST input JSON back to body and keeps existing expected.response",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel saves lifecycle input JSON back to steps and cleanupSteps",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel keeps the page preview path outside the API output comparison",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel hides fake create, preset and refresh actions from the case header",
+        "status": "failed",
+        "firstFailure": "AssertionError: expected <button type=\"button\" …(3)>…(1)</button> to be null"
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel makes current-file batch execution visible by selecting each enabled case",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel clears old target results before current-file batch execution starts",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel runs global batch cases in enabled order and skips disabled cases",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel clears old target results before a global batch starts that target",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel reconciles stale global total estimates when target cases are loaded",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel pauses a global batch run after the current case finishes and resumes later",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel stops a global batch run after the current case finishes without starting the next case",
+        "status": "passed",
+        "firstFailure": null
+      },
+      {
+        "name": "TestCenterWorkbenchView result panel deletes a test case directly from the case list",
+        "status": "failed",
+        "firstFailure": "TypeError: Cannot read properties of undefined (reading 'tests')"
+      },
+      {
+        "name": "preserves a test case draft, selected case, store, and log body while switching the actual UI language",
+        "status": "skipped",
+        "firstFailure": null
+      }
+    ]
+  }
+}

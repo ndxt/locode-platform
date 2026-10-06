@@ -1,3 +1,7 @@
+import { useDisplayMessageState } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   App as AntdApp,
@@ -45,6 +49,7 @@ function DocumentsHeader({
   applicationId,
   applicationName,
 }: DocumentsHeaderProps) {
+  useCurrentLocale();
   const [logoutLoading, setLogoutLoading] = useState(false);
   const displayLogo = customLogoSrc ?? logoSrc;
   const brandName = applicationName?.trim();
@@ -74,7 +79,7 @@ function DocumentsHeader({
       {status === 'checking' ? (
         <span className="documents-header__checking">
           <Spin size="small" />
-          <span>正在校验登录状态</span>
+          <span>{i18n.t('auth.checking', { ns: 'pluginDocuments' })}</span>
         </span>
       ) : user?.displayName ? (
         <span className="documents-header__user">
@@ -82,9 +87,9 @@ function DocumentsHeader({
             {Array.from(user.displayName.trim() || '?')[0]}
           </Avatar>
           {user.displayName}
-          <Tooltip title="退出登录">
+          <Tooltip title={i18n.t('auth.logout', { ns: 'pluginDocuments' })}>
             <Button
-              aria-label="退出登录"
+              aria-label={i18n.t('auth.logout', { ns: 'pluginDocuments' })}
               className="documents-header__icon-button"
               icon={<LogOut size={15} />}
               loading={logoutLoading}
@@ -95,7 +100,7 @@ function DocumentsHeader({
         </span>
       ) : (
         <button className="documents-header__login" type="button" onClick={onLogin}>
-          未登录
+          {i18n.t('auth.notLoggedIn', { ns: 'pluginDocuments' })}
         </button>
       )}
     </Header>
@@ -300,6 +305,7 @@ function InlineTreeInput({
   onCancel: () => void;
   disabled?: boolean;
 }) {
+  useCurrentLocale();
   const [value, setValue] = useState(initialValue);
   const committingRef = useRef(false);
 
@@ -353,6 +359,7 @@ function DocumentsContent({
   editable = false,
   backend,
 }: DocumentsContentProps) {
+  const locale = useCurrentLocale();
   const { message } = AntdApp.useApp();
   const client = useMemo(
     () =>
@@ -376,8 +383,8 @@ function DocumentsContent({
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
-  const [treeError, setTreeError] = useState('');
-  const [detailError, setDetailError] = useState('');
+  const [treeError, setTreeError] = useDisplayMessageState();
+  const [detailError, setDetailError] = useDisplayMessageState();
   const contentEditorRef = useRef<VditorContentHandle | null>(null);
   const createdDocumentRef = useRef<DocumentNode | undefined>(undefined);
   const clientRef = useRef(client);
@@ -412,7 +419,11 @@ function DocumentsContent({
         loadedApplicationIdRef.current = currentApplicationId;
       }
     } catch (error) {
-      setTreeError(error instanceof Error ? error.message : '文档树加载失败');
+      setTreeError(
+        error instanceof Error
+          ? error.message
+          : i18n.t('errors.treeLoad', { ns: 'pluginDocuments' }),
+      );
     } finally {
       setLoading(false);
     }
@@ -476,7 +487,7 @@ function DocumentsContent({
           return;
         }
         if (!detail) {
-          throw new Error('文档不存在或已被删除');
+          throw createDisplayError(() => i18n.t('errors.notFound', { ns: 'pluginDocuments' }));
         }
         setTree((previous) => upsertNode(previous, detail));
         setSelectedDoc(detail);
@@ -486,7 +497,11 @@ function DocumentsContent({
       })
       .catch((error) => {
         if (!cancelled) {
-          setDetailError(error instanceof Error ? error.message : '文档详情加载失败');
+          setDetailError(
+            error instanceof Error
+              ? error.message
+              : i18n.t('errors.detailLoad', { ns: 'pluginDocuments' }),
+          );
         }
       })
       .finally(() => {
@@ -569,7 +584,9 @@ function DocumentsContent({
             setSelectedDoc((previous) => (previous?.id === updated.id ? updated : previous));
             setSelectedId(updated.id);
           } else {
-            throw new Error('文档信息更新失败，请刷新后重试');
+            throw createDisplayError(() =>
+              i18n.t('errors.metadataUpdate', { ns: 'pluginDocuments' }),
+            );
           }
         } else {
           const created = await client.createDocument({
@@ -584,7 +601,9 @@ function DocumentsContent({
         setCreateDraft(null);
         setEditingNodeId(null);
       } catch (error) {
-        void message.error(error instanceof Error ? error.message : '保存失败');
+        void message.error(
+          error instanceof Error ? error.message : i18n.t('errors.save', { ns: 'pluginDocuments' }),
+        );
       } finally {
         setSaving(false);
       }
@@ -618,7 +637,11 @@ function DocumentsContent({
           setSelectedId('');
         }
       } catch (error) {
-        void message.error(error instanceof Error ? error.message : '删除失败');
+        void message.error(
+          error instanceof Error
+            ? error.message
+            : i18n.t('errors.delete', { ns: 'pluginDocuments' }),
+        );
       } finally {
         setSaving(false);
       }
@@ -645,10 +668,16 @@ function DocumentsContent({
           setContentEditing(false);
           setEditContentSnapshot(content);
         } else {
-          throw new Error('内容保存失败，请重试');
+          throw createDisplayError(() =>
+            i18n.t('errors.contentSaveRetry', { ns: 'pluginDocuments' }),
+          );
         }
       } catch (error) {
-        void message.error(error instanceof Error ? error.message : '内容保存失败');
+        void message.error(
+          error instanceof Error
+            ? error.message
+            : i18n.t('errors.contentSave', { ns: 'pluginDocuments' }),
+        );
       } finally {
         setSaving(false);
       }
@@ -690,7 +719,9 @@ function DocumentsContent({
           ...(typeof sortOrder === 'number' ? { sortOrder } : {}),
         });
       } catch (error) {
-        void message.error(error instanceof Error ? error.message : '移动失败');
+        void message.error(
+          error instanceof Error ? error.message : i18n.t('errors.move', { ns: 'pluginDocuments' }),
+        );
         void loadDocuments();
       } finally {
         setSaving(false);
@@ -706,9 +737,9 @@ function DocumentsContent({
       const isEditing = editingNodeId === node.id;
       const actionButtons = editable ? (
         <Space size={0} className="documents-tree__actions">
-          <Tooltip title="新增子文档">
+          <Tooltip title={i18n.t('actions.addChild', { ns: 'pluginDocuments' })}>
             <Button
-              aria-label={`新增「${node.name}」的子文档`}
+              aria-label={i18n.t('actions.addChildTo', { ns: 'pluginDocuments', title: node.name })}
               size="small"
               type="text"
               disabled={saving}
@@ -720,7 +751,10 @@ function DocumentsContent({
             />
           </Tooltip>
           <Button
-            aria-label={`重命名「${node.name}」`}
+            aria-label={i18n.t('actions.renameDocument', {
+              ns: 'pluginDocuments',
+              title: node.name,
+            })}
             size="small"
             type="text"
             disabled={saving}
@@ -731,14 +765,17 @@ function DocumentsContent({
             }}
           />
           <Popconfirm
-            title={`删除「${node.name}」？`}
+            title={i18n.t('actions.confirmDelete', { ns: 'pluginDocuments', title: node.name })}
             onConfirm={(event) => {
               event?.stopPropagation();
               void deleteDocument(node.id);
             }}
           >
             <Button
-              aria-label={`删除「${node.name}」`}
+              aria-label={i18n.t('actions.deleteDocument', {
+                ns: 'pluginDocuments',
+                title: node.name,
+              })}
               size="small"
               type="text"
               disabled={saving}
@@ -754,7 +791,7 @@ function DocumentsContent({
         return (
           <InlineTreeInput
             initialValue={isEditing ? node.name : ''}
-            placeholder="请输入名称"
+            placeholder={i18n.t('placeholder.name', { ns: 'pluginDocuments' })}
             onCommit={commitInline}
             onCancel={cancelInline}
             disabled={saving}
@@ -777,6 +814,7 @@ function DocumentsContent({
       );
     },
     [
+      locale,
       beginCreate,
       beginRename,
       cancelInline,
@@ -809,7 +847,7 @@ function DocumentsContent({
                   title: (
                     <InlineTreeInput
                       initialValue=""
-                      placeholder="请输入子文档名称"
+                      placeholder={i18n.t('placeholder.childName', { ns: 'pluginDocuments' })}
                       onCommit={commitInline}
                       onCancel={cancelInline}
                       disabled={saving}
@@ -836,7 +874,7 @@ function DocumentsContent({
           title: (
             <InlineTreeInput
               initialValue=""
-              placeholder="请输入根文档名称"
+              placeholder={i18n.t('placeholder.rootName', { ns: 'pluginDocuments' })}
               onCommit={commitInline}
               onCancel={cancelInline}
               disabled={saving}
@@ -848,6 +886,7 @@ function DocumentsContent({
     }
     return nodes;
   }, [
+    locale,
     applicationId,
     backend?.applicationId,
     cancelInline,
@@ -886,13 +925,13 @@ function DocumentsContent({
         <div className="documents-page__sider">
           <div className="documents-page__sidebar-head">
             <Typography.Title level={4} className="documents-page__title">
-              帮助文档
+              {i18n.t('title', { ns: 'pluginDocuments' })}
             </Typography.Title>
             <Space>
               {editable ? (
-                <Tooltip title="新增文档">
+                <Tooltip title={i18n.t('actions.addDocument', { ns: 'pluginDocuments' })}>
                   <Button
-                    aria-label="新增文档"
+                    aria-label={i18n.t('actions.addDocument', { ns: 'pluginDocuments' })}
                     size="small"
                     disabled={saving || loading}
                     icon={<FilePlus2 size={14} />}
@@ -900,9 +939,9 @@ function DocumentsContent({
                   />
                 </Tooltip>
               ) : null}
-              <Tooltip title="刷新">
+              <Tooltip title={i18n.t('refresh', { ns: 'common' })}>
                 <Button
-                  aria-label="刷新文档"
+                  aria-label={i18n.t('actions.refreshDocuments', { ns: 'pluginDocuments' })}
                   size="small"
                   disabled={saving}
                   icon={<RefreshCw size={14} />}
@@ -921,7 +960,10 @@ function DocumentsContent({
             ) : treeData.length > 0 || createDraft ? (
               <Tree {...treeProps} />
             ) : (
-              <Empty description="暂无文档" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty
+                description={i18n.t('empty.documents', { ns: 'pluginDocuments' })}
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
             )}
           </div>
         </div>
@@ -937,29 +979,33 @@ function DocumentsContent({
                   <Typography.Text type="secondary">
                     {typeof currentDoc.updatedAt === 'string' ||
                     typeof currentDoc.updatedAt === 'number'
-                      ? `更新时间：${currentDoc.updatedAt}`
-                      : '文档详情'}
+                      ? i18n.t('updatedAt', { ns: 'pluginDocuments', time: currentDoc.updatedAt })
+                      : i18n.t('detail.title', { ns: 'pluginDocuments' })}
                   </Typography.Text>
                 </div>
                 {editable ? (
                   <Space>
                     {contentEditing ? (
                       <>
-                        <Button aria-label="取消编辑" disabled={saving} onClick={cancelContentEdit}>
-                          取消
+                        <Button
+                          aria-label={i18n.t('actions.cancelEditing', { ns: 'pluginDocuments' })}
+                          disabled={saving}
+                          onClick={cancelContentEdit}
+                        >
+                          {i18n.t('cancel', { ns: 'common' })}
                         </Button>
                         <Button
-                          aria-label="保存文档"
+                          aria-label={i18n.t('actions.saveDocument', { ns: 'pluginDocuments' })}
                           type="primary"
                           loading={saving}
                           onClick={() => void saveContent()}
                         >
-                          保存
+                          {i18n.t('save', { ns: 'common' })}
                         </Button>
                       </>
                     ) : (
                       <Button
-                        aria-label="编辑文档"
+                        aria-label={i18n.t('actions.editDocument', { ns: 'pluginDocuments' })}
                         type="primary"
                         disabled={detailLoading || Boolean(detailError) || saving}
                         onClick={() => {
@@ -968,7 +1014,7 @@ function DocumentsContent({
                           setContentEditing(true);
                         }}
                       >
-                        编辑
+                        {i18n.t('edit', { ns: 'common' })}
                       </Button>
                     )}
                   </Space>
@@ -1004,7 +1050,10 @@ function DocumentsContent({
           ) : detailError ? (
             <Alert type="error" showIcon title={detailError} />
           ) : (
-            <Empty description="请选择左侧文档" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            <Empty
+              description={i18n.t('empty.selectDocument', { ns: 'pluginDocuments' })}
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
           )}
         </div>
       </ResizableSplitPane>
@@ -1038,6 +1087,7 @@ export function DocumentsShell({
   topUnit,
   userCode,
 }: DocumentsShellProps) {
+  const locale = useCurrentLocale();
   const initialDocumentId = explicitInitialDocId ?? readOptionalSearchParam('docId');
   const normalizedApplicationId = applicationId?.trim() || undefined;
   const normalizedApplicationName = applicationName?.trim() || undefined;
@@ -1063,7 +1113,7 @@ export function DocumentsShell({
       })
     | undefined
   >(undefined);
-  const [accessError, setAccessError] = useState('');
+  const [accessError, setAccessError] = useDisplayMessageState();
 
   useEffect(() => {
     let cancelled = false;
@@ -1088,7 +1138,11 @@ export function DocumentsShell({
       })
       .catch((error) => {
         if (!cancelled) {
-          setAccessError(error instanceof Error ? error.message : '文档维护权限加载失败');
+          setAccessError(
+            error instanceof Error
+              ? error.message
+              : i18n.t('errors.permissionLoad', { ns: 'pluginDocuments' }),
+          );
         }
       });
     return () => {
@@ -1113,8 +1167,10 @@ export function DocumentsShell({
   );
 
   useEffect(() => {
-    document.title = resolvedApplicationName ? `${resolvedApplicationName} - 帮助文档` : '帮助文档';
-  }, [resolvedApplicationName]);
+    document.title = resolvedApplicationName
+      ? i18n.t('pageTitle', { ns: 'pluginDocuments', application: resolvedApplicationName })
+      : i18n.t('title', { ns: 'pluginDocuments' });
+  }, [locale, resolvedApplicationName]);
 
   const pageProps = {
     applicationId: normalizedApplicationId,
@@ -1164,7 +1220,7 @@ export function DocumentsShell({
                   <Alert
                     type="warning"
                     showIcon
-                    title="无法确认文档维护权限，当前仅可查看"
+                    title={i18n.t('permission.readOnly', { ns: 'pluginDocuments' })}
                     description={accessError}
                   />
                 ) : null}

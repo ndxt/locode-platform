@@ -1,3 +1,4 @@
+import { issueText } from './i18n';
 import {
   getPluginStorageAccess,
   type PluginContext,
@@ -137,7 +138,7 @@ export function createResourceHint(context: PluginContext, currentFileId?: strin
       .slice(0, 30);
 
     return candidates.map((item) => ({
-      html: `<span class="issues-resource-hint__type">${item.resourceType === 'page' ? '页面' : '接口'}</span><span>${escapeHintHtml(item.label)}</span><small>${escapeHintHtml(item.filePath ?? '')}</small>`,
+      html: `<span class="issues-resource-hint__type">${escapeHintHtml(issueText(item.resourceType === 'page' ? 'resource.page' : 'resource.api'))}</span><span>${escapeHintHtml(item.label)}</span><small>${escapeHintHtml(item.filePath ?? '')}</small>`,
       value: createResourceMarker(item.resourceType, item.rawValue, item.label),
     }));
   };

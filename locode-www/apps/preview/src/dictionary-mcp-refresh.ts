@@ -1,3 +1,4 @@
+import { previewText } from './frontend-i18n';
 import {
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
@@ -37,7 +38,7 @@ export function buildDictionaryWorkbenchRefreshPayload(
   const catalogCode = request.catalogCode?.trim();
   return {
     viewId: 'dictionary.dict',
-    label: '数据字典',
+    get label() { return previewText('dataDictionary'); },
     preview: false,
     activate: false,
     params: {

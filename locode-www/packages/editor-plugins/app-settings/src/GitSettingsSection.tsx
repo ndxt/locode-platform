@@ -1,9 +1,13 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { useDisplayMessageState } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import React from 'react';
 import { Alert, App, Button, Form, Input, Select, Space, Spin, Switch, Tag } from 'antd';
 import { GitBranch, RefreshCw, Save } from 'lucide-react';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { APP_SETTINGS_GIT_COMMAND_IDS } from './settings-workbench-commands';
-
 type GitSettingsValues = {
   enabled: boolean;
   repositoryUrl: string;
@@ -15,13 +19,11 @@ type GitSettingsValues = {
   credentialAction: 'KEEP' | 'REPLACE' | 'CLEAR';
   token: string;
 };
-
 type GitConfiguration = Omit<GitSettingsValues, 'credentialAction' | 'token'> & {
   configRevision: string;
   hasCredential: boolean;
   projectIdentity: string;
 };
-
 type ConnectionDiagnostics = {
   configRevision: string;
   repositoryUrl: string;
@@ -33,7 +35,6 @@ type ConnectionDiagnostics = {
   emptyRepository: boolean;
   diagnosticMessage: string;
 };
-
 const EMPTY_VALUES: GitSettingsValues = {
   enabled: false,
   repositoryUrl: '',
@@ -45,27 +46,26 @@ const EMPTY_VALUES: GitSettingsValues = {
   credentialAction: 'KEEP',
   token: '',
 };
-
 function readRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('Git 配置响应无效，请重新读取');
+    throw createDisplayError(() => i18n.t('git.invalidResponse', { ns: 'pluginAppSettings' }));
   }
   return value as Record<string, unknown>;
 }
-
 function readString(record: Record<string, unknown>, key: string): string {
   if (typeof record[key] !== 'string') {
-    throw new Error('Git 配置响应缺少必要字段，请重新读取');
+    throw createDisplayError(() =>
+      i18n.t('git.requiredFieldsMissing', { ns: 'pluginAppSettings' }),
+    );
   }
   return record[key];
 }
-
 function readRevision(record: Record<string, unknown>): string {
   const revision = readString(record, 'configRevision');
-  if (!/^\d+$/.test(revision)) throw new Error('Git 配置修订无效，请重新读取');
+  if (!/^\d+$/.test(revision))
+    throw createDisplayError(() => i18n.t('git.invalidRevision', { ns: 'pluginAppSettings' }));
   return revision;
 }
-
 function readConfiguration(value: unknown): GitConfiguration {
   const record = readRecord(value);
   if (
@@ -74,7 +74,7 @@ function readConfiguration(value: unknown): GitConfiguration {
     typeof record.enabled !== 'boolean' ||
     typeof record.hasCredential !== 'boolean'
   ) {
-    throw new Error('Git 配置响应无效，请重新读取');
+    throw createDisplayError(() => i18n.t('git.invalidResponse', { ns: 'pluginAppSettings' }));
   }
   // Only public fields enter UI state. Credentials are never read into the form.
   return {
@@ -90,7 +90,6 @@ function readConfiguration(value: unknown): GitConfiguration {
     authorEmail: readString(record, 'authorEmail'),
   };
 }
-
 function readDiagnostics(value: unknown, expected: GitConfiguration): ConnectionDiagnostics {
   const record = readRecord(value);
   if (
@@ -105,7 +104,9 @@ function readDiagnostics(value: unknown, expected: GitConfiguration): Connection
     typeof record.releaseBranchExists !== 'boolean' ||
     typeof record.emptyRepository !== 'boolean'
   ) {
-    throw new Error('连接结果与当前配置不一致，请重新读取后检测');
+    throw createDisplayError(() =>
+      i18n.t('git.staleConnectionResult', { ns: 'pluginAppSettings' }),
+    );
   }
   return {
     configRevision: expected.configRevision,
@@ -119,7 +120,6 @@ function readDiagnostics(value: unknown, expected: GitConfiguration): Connection
     diagnosticMessage: typeof record.diagnosticMessage === 'string' ? record.diagnosticMessage : '',
   };
 }
-
 function validateRepositoryUrl(value: string, enabled: boolean): void {
   if (!value.trim() && !enabled) return;
   try {
@@ -136,9 +136,8 @@ function validateRepositoryUrl(value: string, enabled: boolean): void {
   } catch {
     // Show the same safe validation message for every unsupported URL.
   }
-  throw new Error('请输入 HTTP/HTTPS clone URL，不包含凭据、查询参数或片段');
+  throw createDisplayError(() => i18n.t('git.invalidCloneUrl', { ns: 'pluginAppSettings' }));
 }
-
 export function GitSettingsSection({
   applicationId,
   pluginContext,
@@ -146,12 +145,14 @@ export function GitSettingsSection({
   applicationId: string;
   pluginContext: PluginContext;
 }) {
+  useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<GitSettingsValues>();
+  useLocaleFormErrors(form);
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const [configuration, setConfiguration] = React.useState<GitConfiguration | null>(null);
   const [diagnostics, setDiagnostics] = React.useState<ConnectionDiagnostics | null>(null);
-  const [loadError, setLoadError] = React.useState('');
+  const [loadError, setLoadError] = useDisplayMessageState();
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
@@ -161,19 +162,20 @@ export function GitSettingsSection({
   const enabled = Form.useWatch('enabled', form) ?? false;
   const credentialAction = Form.useWatch('credentialAction', form) ?? 'KEEP';
   const working = loading || saving || testing;
-
   const execute = React.useCallback(
     async (commandId: string, payload: Record<string, unknown>): Promise<unknown> => {
-      if (!commands.canExecute()) throw new Error('宿主命令不可用');
+      if (!commands.canExecute())
+        throw createDisplayError(() =>
+          i18n.t('feedback.hostCommandUnavailable', { ns: 'pluginAppSettings' }),
+        );
       return await commands.execute(commandId, payload);
     },
     [commands],
   );
-
   const loadConfiguration = React.useCallback(async (): Promise<boolean> => {
     const sequence = ++loadSequence.current;
     setLoading(true);
-    setLoadError('');
+    setLoadError(() => '');
     setConfiguration(null);
     setDiagnostics(null);
     form.setFieldsValue(EMPTY_VALUES);
@@ -188,14 +190,17 @@ export function GitSettingsSection({
       return true;
     } catch (error) {
       if (active.current && sequence === loadSequence.current) {
-        setLoadError(error instanceof Error ? error.message : 'Git 配置读取失败');
+        setLoadError(() =>
+          error instanceof Error
+            ? error.message
+            : i18n.t('git.readFailed', { ns: 'pluginAppSettings' }),
+        );
       }
       return false;
     } finally {
       if (active.current && sequence === loadSequence.current) setLoading(false);
     }
   }, [applicationId, execute, form]);
-
   React.useEffect(() => {
     active.current = true;
     void loadConfiguration();
@@ -205,7 +210,6 @@ export function GitSettingsSection({
       form.setFieldValue('token', '');
     };
   }, [form, loadConfiguration]);
-
   const saveConfiguration = async () => {
     if (!configuration || working) return;
     let attempted = false;
@@ -216,7 +220,7 @@ export function GitSettingsSection({
         values.credentialAction === 'REPLACE' ||
         (values.credentialAction === 'KEEP' && configuration.hasCredential);
       if (values.enabled && !hasCredential) {
-        throw new Error('启用 Git 需要 Token；删除凭据时请同时关闭 Git');
+        throw createDisplayError(() => i18n.t('git.tokenRequired', { ns: 'pluginAppSettings' }));
       }
       setSaving(true);
       setDiagnostics(null);
@@ -237,8 +241,8 @@ export function GitSettingsSection({
       if (!active.current) return;
       const reread = await loadConfiguration();
       if (!active.current) return;
-      if (reread) void message.success('Git 配置已保存');
-      else void message.warning('Git 配置已保存，重新读取失败，请重试读取');
+      if (reread) void message.success(i18n.t('git.saved', { ns: 'pluginAppSettings' }));
+      else void message.warning(i18n.t('git.savedReloadFailed', { ns: 'pluginAppSettings' }));
     } catch (error) {
       if (active.current && error instanceof Error) void message.error(error.message);
     } finally {
@@ -248,7 +252,6 @@ export function GitSettingsSection({
       }
     }
   };
-
   const testConnection = async () => {
     if (!configuration || dirty || working) return;
     setTesting(true);
@@ -265,33 +268,46 @@ export function GitSettingsSection({
       if (active.current) setTesting(false);
     }
   };
-
   return (
-    <section className="settings-basic-section settings-git-section" aria-label="Git 配置">
+    <section
+      className="settings-basic-section settings-git-section"
+      aria-label={i18n.t('git.configuration', { ns: 'pluginAppSettings' })}
+    >
       <div className="settings-basic-form__header">
         <h3 className="settings-section-title">
           <GitBranch size={18} />
-          <span>Git 配置</span>
+          <span>{i18n.t('git.configuration', { ns: 'pluginAppSettings' })}</span>
         </h3>
         <Button
-          aria-label="重新读取 Git 配置"
+          aria-label={i18n.t('git.readConfiguration', { ns: 'pluginAppSettings' })}
           icon={<RefreshCw size={14} />}
           disabled={working}
           onClick={() => void loadConfiguration()}
         >
-          重新读取
+          {i18n.t('git.readAgain', { ns: 'pluginAppSettings' })}
         </Button>
       </div>
       {loadError ? <Alert type="error" showIcon title={loadError} /> : null}
-      {loading ? <Spin aria-label="读取 Git 配置" /> : null}
+      {loading ? (
+        <Spin aria-label={i18n.t('git.readingConfiguration', { ns: 'pluginAppSettings' })} />
+      ) : null}
       {configuration ? (
         <Space wrap className="settings-git-status">
           <Tag color={configuration.enabled ? 'green' : 'default'}>
-            {configuration.enabled ? 'Git 已启用' : 'Git 未启用'}
+            {configuration.enabled
+              ? i18n.t('git.enabled', { ns: 'pluginAppSettings' })
+              : i18n.t('git.disabled', { ns: 'pluginAppSettings' })}
           </Tag>
-          <Tag>{configuration.hasCredential ? 'Token 已配置' : 'Token 未配置'}</Tag>
+          <Tag>
+            {configuration.hasCredential
+              ? i18n.t('git.tokenConfigured', { ns: 'pluginAppSettings' })
+              : i18n.t('git.tokenMissing', { ns: 'pluginAppSettings' })}
+          </Tag>
           <span>HTTP/HTTPS · Token</span>
-          <span>项目标识：{configuration.projectIdentity}</span>
+          <span>
+            {i18n.t('git.projectIdentityPrefix', { ns: 'pluginAppSettings' })}
+            {configuration.projectIdentity}
+          </span>
         </Space>
       ) : null}
       <Form
@@ -308,11 +324,15 @@ export function GitSettingsSection({
         }}
       >
         <div className="settings-basic-fields settings-basic-fields--2-col">
-          <Form.Item label="启用 Git" name="enabled" valuePropName="checked">
-            <Switch aria-label="启用 Git" />
+          <Form.Item
+            label={i18n.t('git.enable', { ns: 'pluginAppSettings' })}
+            name="enabled"
+            valuePropName="checked"
+          >
+            <Switch aria-label={i18n.t('git.enable', { ns: 'pluginAppSettings' })} />
           </Form.Item>
           <Form.Item
-            label="仓库地址"
+            label={i18n.t('git.repositoryUrl', { ns: 'pluginAppSettings' })}
             name="repositoryUrl"
             rules={[
               {
@@ -327,36 +347,66 @@ export function GitSettingsSection({
               },
             ]}
           >
-            <Input aria-label="Git 仓库地址" placeholder="从 Git 服务复制 HTTP/HTTPS clone URL" />
+            <Input
+              aria-label={i18n.t('git.repositoryUrlInput', { ns: 'pluginAppSettings' })}
+              placeholder={i18n.t('git.cloneUrlPlaceholder', { ns: 'pluginAppSettings' })}
+            />
           </Form.Item>
-          <Form.Item label="开发分支" name="developmentBranch">
-            <Input aria-label="Git 开发分支" />
+          <Form.Item
+            label={i18n.t('git.developmentBranch', { ns: 'pluginAppSettings' })}
+            name="developmentBranch"
+          >
+            <Input aria-label={i18n.t('git.developmentBranchInput', { ns: 'pluginAppSettings' })} />
           </Form.Item>
-          <Form.Item label="发布分支" name="releaseBranch">
-            <Input aria-label="Git 发布分支" />
+          <Form.Item
+            label={i18n.t('git.releaseBranch', { ns: 'pluginAppSettings' })}
+            name="releaseBranch"
+          >
+            <Input aria-label={i18n.t('git.releaseBranchInput', { ns: 'pluginAppSettings' })} />
           </Form.Item>
-          <Form.Item label="Tag 前缀" name="tagPrefix">
-            <Input aria-label="Git Tag 前缀" />
+          <Form.Item label={i18n.t('git.tagPrefix', { ns: 'pluginAppSettings' })} name="tagPrefix">
+            <Input aria-label={i18n.t('git.tagPrefixInput', { ns: 'pluginAppSettings' })} />
           </Form.Item>
-          <Form.Item label="提交者" name="authorName">
-            <Input aria-label="Git 提交者" />
+          <Form.Item label={i18n.t('git.author', { ns: 'pluginAppSettings' })} name="authorName">
+            <Input aria-label={i18n.t('git.authorInput', { ns: 'pluginAppSettings' })} />
           </Form.Item>
-          <Form.Item label="提交邮箱" name="authorEmail">
-            <Input aria-label="Git 提交邮箱" />
+          <Form.Item
+            label={i18n.t('git.authorEmail', { ns: 'pluginAppSettings' })}
+            name="authorEmail"
+          >
+            <Input aria-label={i18n.t('git.authorEmailInput', { ns: 'pluginAppSettings' })} />
           </Form.Item>
-          <Form.Item label="凭据操作" name="credentialAction">
+          <Form.Item
+            label={i18n.t('git.credentialAction', { ns: 'pluginAppSettings' })}
+            name="credentialAction"
+          >
             <Select
-              aria-label="Git 凭据操作"
+              aria-label={i18n.t('git.credentialActionInput', { ns: 'pluginAppSettings' })}
               options={[
-                { value: 'KEEP', label: '保留现有 Token' },
-                { value: 'REPLACE', label: '设置/替换 Token' },
-                { value: 'CLEAR', label: '删除 Token' },
+                {
+                  value: 'KEEP',
+                  get label() {
+                    return i18n.t('git.keepToken', { ns: 'pluginAppSettings' });
+                  },
+                },
+                {
+                  value: 'REPLACE',
+                  get label() {
+                    return i18n.t('git.replaceToken', { ns: 'pluginAppSettings' });
+                  },
+                },
+                {
+                  value: 'CLEAR',
+                  get label() {
+                    return i18n.t('git.deleteToken', { ns: 'pluginAppSettings' });
+                  },
+                },
               ]}
               onChange={() => form.setFieldValue('token', '')}
             />
           </Form.Item>
           <Form.Item
-            label="新 Token"
+            label={i18n.t('git.newToken', { ns: 'pluginAppSettings' })}
             name="token"
             hidden={credentialAction !== 'REPLACE'}
             rules={[
@@ -364,34 +414,41 @@ export function GitSettingsSection({
                 validator: (_, value: string) =>
                   credentialAction !== 'REPLACE' || value?.trim()
                     ? Promise.resolve()
-                    : Promise.reject(new Error('请输入新 Token')),
+                    : Promise.reject(
+                        createDisplayError(() =>
+                          i18n.t('git.enterToken', { ns: 'pluginAppSettings' }),
+                        ),
+                      ),
               },
             ]}
           >
-            <Input.Password aria-label="Git 新 Token" autoComplete="new-password" />
+            <Input.Password
+              aria-label={i18n.t('git.newTokenInput', { ns: 'pluginAppSettings' })}
+              autoComplete="new-password"
+            />
           </Form.Item>
         </div>
         <Space wrap>
           <Button
             type="primary"
-            aria-label="保存 Git 配置"
+            aria-label={i18n.t('git.saveConfiguration', { ns: 'pluginAppSettings' })}
             icon={<Save size={14} />}
             loading={saving}
             onClick={() => void saveConfiguration()}
           >
-            保存 Git 配置
+            {i18n.t('git.saveConfiguration', { ns: 'pluginAppSettings' })}
           </Button>
           <Button
-            aria-label="检测 Git 连接"
+            aria-label={i18n.t('git.testConnection', { ns: 'pluginAppSettings' })}
             loading={testing}
             disabled={
               working || dirty || !configuration?.repositoryUrl || !configuration.hasCredential
             }
             onClick={() => void testConnection()}
           >
-            检测已保存连接
+            {i18n.t('git.testSavedConnection', { ns: 'pluginAppSettings' })}
           </Button>
-          {dirty ? <span>有未保存修改，请先保存 Git 配置。</span> : null}
+          {dirty ? <span>{i18n.t('git.unsavedHint', { ns: 'pluginAppSettings' })}</span> : null}
         </Space>
       </Form>
       {diagnostics ? (
@@ -401,29 +458,41 @@ export function GitSettingsSection({
           showIcon
           title={
             diagnostics.readStatus === 'VERIFIED'
-              ? '仓库可读取'
+              ? i18n.t('git.repositoryReadable', { ns: 'pluginAppSettings' })
               : diagnostics.readStatus === 'FAILED'
-                ? '仓库读取失败'
-                : '仓库尚未配置'
+                ? i18n.t('git.repositoryReadFailed', { ns: 'pluginAppSettings' })
+                : i18n.t('git.repositoryNotConfigured', { ns: 'pluginAppSettings' })
           }
           description={
             <div>
               {diagnostics.diagnosticMessage ? <div>{diagnostics.diagnosticMessage}</div> : null}
               {diagnostics.readStatus === 'VERIFIED' ? (
                 <div>
-                  {diagnostics.emptyRepository
-                    ? '空仓库'
-                    : `已读取 ${diagnostics.branchCount} 个分支`}
-                  ； 开发分支{diagnostics.developmentBranchExists ? '已存在' : '尚不存在'}；
-                  发布分支{diagnostics.releaseBranchExists ? '已存在' : '尚不存在'}。
+                  {i18n.t('git.repositorySummary', {
+                    ns: 'pluginAppSettings',
+                    repository: diagnostics.emptyRepository
+                      ? i18n.t('git.emptyRepository', { ns: 'pluginAppSettings' })
+                      : i18n.t('git.branchesRead', {
+                          ns: 'pluginAppSettings',
+                          count: diagnostics.branchCount,
+                        }),
+                    development: diagnostics.developmentBranchExists
+                      ? i18n.t('git.branchExists', { ns: 'pluginAppSettings' })
+                      : i18n.t('git.branchMissing', { ns: 'pluginAppSettings' }),
+                    release: diagnostics.releaseBranchExists
+                      ? i18n.t('git.branchExists', { ns: 'pluginAppSettings' })
+                      : i18n.t('git.branchMissing', { ns: 'pluginAppSettings' }),
+                  })}
                 </div>
               ) : null}
-              <div>写权限未验证；首次受控保存时确认。</div>
+              <div>{i18n.t('git.writePermissionUnverified', { ns: 'pluginAppSettings' })}</div>
             </div>
           }
         />
       ) : (
-        <p className="settings-git-hint">连接检测只读取仓库，写权限将在首次受控保存时验证。</p>
+        <p className="settings-git-hint">
+          {i18n.t('git.connectionReadOnlyHelp', { ns: 'pluginAppSettings' })}
+        </p>
       )}
     </section>
   );

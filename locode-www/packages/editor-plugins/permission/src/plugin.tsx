@@ -1,3 +1,4 @@
+import { permissionText } from './i18n';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { SquareCheck, Menu, UserCog } from 'lucide-react';
 import { MenuManagementView } from './components/MenuManagementView';
@@ -15,8 +16,14 @@ export const permissionPlugin = defineEditorPlugin({
     workbenchViews: [
       {
         id: 'permission.menu',
+        getTabLabel: (tab) =>
+          typeof tab.params?.fileId === 'string' && tab.params.fileId
+            ? tab.fileName
+            : permissionText('businessModules'),
         order: 10,
-        label: '业务模块',
+        get label() {
+          return permissionText('businessModules');
+        },
         icon: Menu,
         render: (context, tab) => (
           <MenuManagementView
@@ -40,8 +47,11 @@ export const permissionPlugin = defineEditorPlugin({
       },
       {
         id: 'permission.role',
+        useViewLabelForTab: true,
         order: 20,
-        label: '角色管理',
+        get label() {
+          return permissionText('roleManagement');
+        },
         icon: UserCog,
         render: (context) => (
           <RoleManagementView
@@ -52,8 +62,11 @@ export const permissionPlugin = defineEditorPlugin({
       },
       {
         id: 'permission.grant',
+        useViewLabelForTab: true,
         order: 30,
-        label: '权限管理',
+        get label() {
+          return permissionText('permissionManagement');
+        },
         icon: SquareCheck,
         render: (context) => (
           <PermissionGrantMatrixView

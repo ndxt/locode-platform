@@ -1,10 +1,11 @@
 import { App as AntdApp } from 'antd';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAdminPageModule } from '@shenbi/editor-plugin-admin';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { AdminApplicationView } from '../../../../../packages/editor-plugins/admin/src/components/AdminApplicationView';
+import { changeLanguage } from '@shenbi/i18n';
 
 class ResizeObserverMock {
   observe() {}
@@ -156,6 +157,44 @@ describe('AdminApplicationView local database actions', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('updates shared admin UI without resetting search or draft fields or issuing host commands', async () => {
+    await changeLanguage('zh-CN');
+    const user = userEvent.setup();
+    const { execute } = setupView({
+      applicationRows: [
+        { applicationId: 'app-1', appName: '业务名称保持中文', projectManager: 'manager-1' },
+      ],
+      serviceRows: [
+        { resourceId: 'db-1', serviceId: 'db-1', serviceName: '业务资源名称', serviceType: 'D' },
+      ],
+    });
+    await screen.findAllByText('业务名称保持中文');
+    const search = screen.getByPlaceholderText('请输入应用名称');
+    fireEvent.change(search, { target: { value: '未提交搜索 keep' } });
+    await openCreateModal(user);
+    const draft = screen.getByRole('textbox', { name: '应用名称' });
+    fireEvent.change(draft, { target: { value: '未提交草稿 keep' } });
+    await screen.findAllByText('数据库');
+    const calls = execute.mock.calls.length;
+    try {
+      await act(() => changeLanguage('en-US'));
+      expect(screen.getByPlaceholderText('Enter application name')).toBe(search);
+      expect(search).toHaveValue('未提交搜索 keep');
+      expect(screen.getByRole('textbox', { name: 'Application name' })).toBe(draft);
+      expect(draft).toHaveValue('未提交草稿 keep');
+      expect(screen.getAllByText('Database').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('业务名称保持中文').length).toBeGreaterThan(0);
+      expect(execute).toHaveBeenCalledTimes(calls);
+      await act(() => changeLanguage('zh-CN'));
+      expect(screen.getByPlaceholderText('请输入应用名称')).toBe(search);
+      expect(screen.getByRole('textbox', { name: '应用名称' })).toBe(draft);
+      expect(draft).toHaveValue('未提交草稿 keep');
+      expect(execute).toHaveBeenCalledTimes(calls);
+    } finally {
+      await act(() => changeLanguage('zh-CN'));
+    }
   });
 
   it('does not create a local database when the create checkbox stays unchecked', async () => {

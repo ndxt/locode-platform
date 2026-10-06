@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText } from './i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Input, Select } from 'antd';
@@ -16,12 +18,48 @@ import type { CreationKind, CreationRequest } from './model-creation';
 
 export const creationMime = 'application/x-ontology-create';
 const items = [
-  { kind: 'object', title: '新增对象', icon: Database },
-  { kind: 'field', title: '新增字段', icon: TableProperties },
-  { kind: 'relation', title: '关联已有对象', icon: GitBranch },
-  { kind: 'related-object', title: '新建对象并关联', icon: Plus },
-  { kind: 'action', title: '新增动作', icon: Play },
-  { kind: 'policy', title: '新增权限', icon: ShieldCheck },
+  {
+    kind: 'object',
+    get title() {
+      return ontologyText('creationPicker.items.title.addObject');
+    },
+    icon: Database,
+  },
+  {
+    kind: 'field',
+    get title() {
+      return ontologyText('creationPicker.items.title.addField');
+    },
+    icon: TableProperties,
+  },
+  {
+    kind: 'relation',
+    get title() {
+      return ontologyText('creationPicker.items.title.linkExistingObject');
+    },
+    icon: GitBranch,
+  },
+  {
+    kind: 'related-object',
+    get title() {
+      return ontologyText('creationPicker.items.title.createAndLinkObject');
+    },
+    icon: Plus,
+  },
+  {
+    kind: 'action',
+    get title() {
+      return ontologyText('creationPicker.items.title.addAction');
+    },
+    icon: Play,
+  },
+  {
+    kind: 'policy',
+    get title() {
+      return ontologyText('creationPicker.items.title.addPermission');
+    },
+    icon: ShieldCheck,
+  },
 ] satisfies { kind: CreationKind; title: string; icon: typeof Plus }[];
 
 /** All creation entry points use the same choices, owner selection and keyboard contract. */
@@ -40,6 +78,7 @@ export function CreationPicker({
   onCreate: (request: CreationRequest) => void;
   onClose: () => void;
 }) {
+  useCurrentLocale();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef(document.activeElement);
   const [query, setQuery] = useState('');
@@ -89,7 +128,7 @@ export function CreationPicker({
     <div
       ref={root}
       role="dialog"
-      aria-label="新增模型元素"
+      aria-label={ontologyText('creationPicker.CreationPicker.aria-label.addModelElement')}
       className="ontology-create-picker ontology-ui"
       style={{
         left: Math.max(8, Math.min(at.x, window.innerWidth - 310)),
@@ -115,11 +154,15 @@ export function CreationPicker({
       }}
     >
       <div className="ontology-section-heading">
-        <strong>{kind ? items.find((item) => item.kind === kind)?.title : '新增'}</strong>
+        <strong>
+          {kind
+            ? items.find((item) => item.kind === kind)?.title
+            : ontologyText('creationPicker.CreationPicker.add')}
+        </strong>
         <Button
           type="text"
           size="small"
-          aria-label="关闭新增菜单"
+          aria-label={ontologyText('creationPicker.CreationPicker.aria-label.closeCreationMenu')}
           icon={<X size={14} />}
           onClick={close}
         />
@@ -127,16 +170,23 @@ export function CreationPicker({
       {!kind ? (
         <>
           <Input
-            aria-label="搜索新增类型"
+            aria-label={ontologyText(
+              'creationPicker.CreationPicker.aria-label.searchCreationTypes',
+            )}
             prefix={<Search size={14} />}
-            placeholder="搜索对象、字段、动作、权限"
+            placeholder={ontologyText(
+              'creationPicker.CreationPicker.placeholder.searchObjectsFieldsActionsAndPermissions',
+            )}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setCursor(0);
             }}
           />
-          <div role="listbox" aria-label="可新增元素">
+          <div
+            role="listbox"
+            aria-label={ontologyText('creationPicker.CreationPicker.aria-label.availableElements')}
+          >
             {choices.map((item, i) => (
               <button
                 key={item.kind}
@@ -160,7 +210,11 @@ export function CreationPicker({
               >
                 <item.icon size={15} />
                 <span>{item.title}</span>
-                <small>{item.kind === 'object' ? '可拖入画布' : ''}</small>
+                <small>
+                  {item.kind === 'object'
+                    ? ontologyText('creationPicker.CreationPicker.dragOntoCanvas')
+                    : ''}
+                </small>
               </button>
             ))}
           </div>
@@ -169,13 +223,15 @@ export function CreationPicker({
         <>
           <label className="ontology-control">
             <span>
-              {kind === 'relation' || kind === 'related-object' ? '起点对象' : '所属对象'}
+              {kind === 'relation' || kind === 'related-object'
+                ? ontologyText('creationPicker.CreationPicker.sourceObject')
+                : ontologyText('creationPicker.CreationPicker.ownerObject')}
             </span>
             <Select
               autoFocus
               showSearch
               optionFilterProp="label"
-              aria-label="新增所属对象"
+              aria-label={ontologyText('creationPicker.CreationPicker.aria-label.newElementOwner')}
               value={owner}
               onChange={setOwner}
               options={objects.map((item, i) => ({
@@ -186,11 +242,11 @@ export function CreationPicker({
           </label>
           {kind === 'relation' && (
             <label className="ontology-control">
-              <span>终点对象</span>
+              <span>{ontologyText('creationPicker.CreationPicker.targetObject')}</span>
               <Select
                 showSearch
                 optionFilterProp="label"
-                aria-label="关联终点对象"
+                aria-label={ontologyText('creationPicker.CreationPicker.aria-label.relationTarget')}
                 value={to}
                 onChange={setTo}
                 options={objects.map((item) => ({
@@ -200,10 +256,12 @@ export function CreationPicker({
               />
             </label>
           )}
-          {!objects.length && <p>请先新增对象。</p>}
+          {!objects.length && (
+            <p>{ontologyText('creationPicker.CreationPicker.addAnObjectFirst')}</p>
+          )}
           <div className="ontology-inline-actions">
             <Button size="small" onClick={() => setKind(undefined)}>
-              返回
+              {ontologyText('creationPicker.CreationPicker.back')}
             </Button>
             <Button
               type="primary"
@@ -211,7 +269,7 @@ export function CreationPicker({
               disabled={owner === undefined || (kind === 'relation' && !to)}
               onClick={() => submit(kind)}
             >
-              创建并配置
+              {ontologyText('creationPicker.CreationPicker.createAndConfigure')}
             </Button>
           </div>
         </>

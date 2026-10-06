@@ -71,7 +71,9 @@ function GatewayInspectorPropsContent({ context }: { context: InspectorTabRender
 export function createGatewayInspectorPropsTab(): InspectorTabContribution {
   return {
     id: 'gateway-props',
-    label: i18n.t('pluginSetter:panel.props'),
+    get label() {
+      return i18n.t('pluginSetter:panel.props');
+    },
     icon: SlidersHorizontal,
     fileTypes: ['api'],
     order: 10,
@@ -128,7 +130,9 @@ function GatewayInspectorLogicContent() {
 export function createGatewayInspectorLogicTab(): InspectorTabContribution {
   return {
     id: 'gateway-logic',
-    label: i18n.t('pluginSetter:panel.logic'),
+    get label() {
+      return i18n.t('pluginSetter:panel.logic');
+    },
     icon: Shield,
     fileTypes: ['api'],
     order: 30,

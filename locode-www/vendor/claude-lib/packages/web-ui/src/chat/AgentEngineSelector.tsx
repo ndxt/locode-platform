@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import type { AgentEngineId } from '@local/claude-code-agent-runtime/browser';
 import type { ChatEngineOption } from './chatPanelTypes.js';
 
@@ -12,12 +14,13 @@ export function AgentEngineSelector({
   disabled: boolean;
   onChange(engineId: AgentEngineId): void;
 }) {
+  useCurrentLocale();
   const current = options.find((option) => option.id === value);
   return (
     <label
       className="agent-engine-selector"
       title={current?.description}
-      aria-label="Agent engine"
+      aria-label={i18n.t('engine.label', { ns: 'agentChat' })}
     >
       <span aria-hidden="true">{value === 'pi' ? 'π' : 'C'}</span>
       <select

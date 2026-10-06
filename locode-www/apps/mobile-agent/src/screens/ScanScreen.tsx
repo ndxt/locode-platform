@@ -1,3 +1,11 @@
+import {
+  mobileText,
+  mobileError,
+  displayMobileMessage,
+  MobileUiError,
+  type MobileMessage,
+} from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n/core';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
@@ -7,9 +15,10 @@ import { colors, sharedStyles } from '../styles';
 import type { ScanScreenProps } from '../types';
 
 export function ScanScreen({ navigation }: ScanScreenProps) {
+  useCurrentLocale();
   const [permission, requestPermission] = useCameraPermissions();
   const [locked, setLocked] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | MobileMessage>('');
   const [storedToken, setStoredToken] = useState<string>();
 
   useEffect(() => {
@@ -23,7 +32,7 @@ export function ScanScreen({ navigation }: ScanScreenProps) {
     try {
       const qrPayload = parseQrPayload(result.data);
       if (Date.now() >= Date.parse(qrPayload.expiresAt)) {
-        throw new Error('二维码已过期，请在桌面端刷新。');
+        throw new MobileUiError('qrExpired');
       }
       if (storedToken) {
         try {
@@ -36,7 +45,7 @@ export function ScanScreen({ navigation }: ScanScreenProps) {
       }
       navigation.navigate('Login', { qrPayload });
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '扫码失败，请重试。');
+      setError(mobileError(nextError, 'scanFailed'));
       setLocked(false);
     }
   }
@@ -53,12 +62,12 @@ export function ScanScreen({ navigation }: ScanScreenProps) {
     return (
       <View style={[sharedStyles.screen, styles.permissionContent]}>
         <View style={sharedStyles.panel}>
-          <Text style={sharedStyles.title}>需要相机权限</Text>
+          <Text style={sharedStyles.title}>{mobileText('cameraPermissionTitle')}</Text>
           <Text style={[sharedStyles.subtitle, styles.permissionText]}>
-            用相机扫描桌面 AI 面板里的二维码，完成登录验证后接入当前对话。
+            {mobileText('cameraPermissionDescription')}
           </Text>
           <TouchableOpacity style={sharedStyles.button} onPress={() => void requestPermission()}>
-            <Text style={sharedStyles.buttonText}>授权相机</Text>
+            <Text style={sharedStyles.buttonText}>{mobileText('allowCamera')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -74,17 +83,17 @@ export function ScanScreen({ navigation }: ScanScreenProps) {
       >
         <View style={styles.overlay}>
           <View style={styles.scanBox} />
-          <Text style={styles.hint}>对准桌面 AI 面板的手机接入二维码</Text>
+          <Text style={styles.hint}>{mobileText('scanHint')}</Text>
           {locked && (
             <View style={styles.status}>
               <ActivityIndicator color="#ffffff" />
-              <Text style={styles.statusText}>正在连接...</Text>
+              <Text style={styles.statusText}>{mobileText('connectingProgress')}</Text>
             </View>
           )}
           {error && (
             <TouchableOpacity style={styles.errorBox} onPress={() => setLocked(false)}>
-              <Text style={styles.errorText}>{error}</Text>
-              <Text style={styles.retryText}>点按重新扫描</Text>
+              <Text style={styles.errorText}>{displayMobileMessage(error)}</Text>
+              <Text style={styles.retryText}>{mobileText('scanAgain')}</Text>
             </TouchableOpacity>
           )}
         </View>

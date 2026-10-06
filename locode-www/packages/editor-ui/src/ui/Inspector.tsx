@@ -1,3 +1,4 @@
+import { useTranslation } from '@shenbi/i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
@@ -59,6 +60,7 @@ export function Inspector({
   tabs,
   pluginContext,
 }: InspectorProps) {
+  const { t } = useTranslation('editorUi');
   const [activeTab, setActiveTab] = useState<InspectorTab>(() => {
     return (
       [...(tabs ?? [])].sort((left, right) => (left.order ?? 0) - (right.order ?? 0))[0]?.id ??
@@ -225,14 +227,16 @@ export function Inspector({
 
       {inspectorFileId ? (
         <div className="inspector__file-id" title={inspectorFileId}>
-          <span className="inspector__file-id-label">文件ID</span>
+          <span className="inspector__file-id-label">{t('inspectorChrome.fileId')}</span>
           <span className="inspector__file-id-value">{inspectorFileId}</span>
           <button
             type="button"
             className="inspector__file-id-copy"
             onClick={() => void handleCopyFileId()}
-            title={fileIdCopied ? '已复制' : '复制文件ID'}
-            aria-label={fileIdCopied ? '已复制' : '复制文件ID'}
+            title={fileIdCopied ? t('inspectorChrome.copied') : t('inspectorChrome.copyFileId')}
+            aria-label={
+              fileIdCopied ? t('inspectorChrome.copied') : t('inspectorChrome.copyFileId')
+            }
           >
             {fileIdCopied ? <Check size={12} /> : <Copy size={12} />}
           </button>

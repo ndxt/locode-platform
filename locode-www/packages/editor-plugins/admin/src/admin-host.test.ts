@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { buildAdminHostInvokeRequest, parseAdminHostInvokeRequest } from './admin-host';
+import { i18n } from '@shenbi/i18n';
+import { adminText } from './i18n';
+import {
+  buildAdminHostInvokeRequest,
+  normalizeAdminHostInvokeResult,
+  parseAdminHostInvokeRequest,
+} from './admin-host';
 import { getAdminPageModule } from './admin-page-modules';
 import { createAdminPlugin } from './plugin';
 
@@ -9,6 +15,35 @@ vi.mock('./components/AdminWorkbenchView', () => ({ AdminWorkbenchView: () => nu
 describe('admin resource state host action', () => {
   const pageModule = getAdminPageModule('admin.myApplications')!;
   const params = { applicationId: 'application-01' };
+
+  it('keeps local adapter feedback live across locale changes without invoking again', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const invoke = vi.fn().mockResolvedValue({
+      ok: false,
+      get reason() {
+        return adminText('hostAdapterUnavailable');
+      },
+    });
+    const plugin = createAdminPlugin({
+      hostAdapters: [{ id: 'test.local-feedback', supports: () => true, invoke }],
+    });
+    const command = plugin.contributes!.commands!.find((item) => item.id === 'admin.invoke')!;
+    const result = normalizeAdminHostInvokeResult(
+      await command.execute(
+        {} as PluginContext,
+        buildAdminHostInvokeRequest(pageModule, 'resourceState', params),
+      ),
+    );
+    const chinese = (result as { reason: string }).reason;
+    try {
+      await i18n.changeLanguage('en-US');
+      expect((result as { reason: string }).reason).toBe(adminText('hostAdapterUnavailable'));
+      expect((result as { reason: string }).reason).not.toBe(chinese);
+      expect(invoke).toHaveBeenCalledOnce();
+    } finally {
+      await i18n.changeLanguage('zh-CN');
+    }
+  });
 
   it('accepts the resource state request made by the applications page', () => {
     const request = buildAdminHostInvokeRequest(pageModule, 'resourceState', params);

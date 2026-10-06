@@ -465,7 +465,7 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
     expect(await screen.findByText('应用一')).toBeInTheDocument();
-    expect(screen.getByAltText('logo')).toHaveAttribute(
+    expect(screen.getByAltText('标志')).toHaveAttribute(
       'src',
       '/locode2/api/file/download/preview/logo-file-1',
     );

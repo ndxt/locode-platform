@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import { getDebugFileGeneration, isDebugGenerationCurrent } from '@shenbi/editor-ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -108,6 +110,7 @@ export function GatewayEditor({
   onCanvasRuntimeReady,
   documentContext,
 }: GatewayEditorProps) {
+  useCurrentLocale();
   const fallbackDocument = useMemo(
     () =>
       applyGatewayMetaToDocument(
@@ -168,11 +171,13 @@ export function GatewayEditor({
       requestBodyType,
       paramsSchema: inferGatewayInputSchema(currentDocument),
       canRun: canHttpDebug && !isFileBodyDebug,
-      ...(!canHttpDebug
-        ? { unsupportedReason: `当前接口类型 ${taskType ?? 'unknown'} 暂未接入远端调试执行。` }
-        : isFileBodyDebug
-          ? { unsupportedReason: '文件上传调试暂未接入远端协议。' }
-          : {}),
+      get unsupportedReason() {
+        return !canHttpDebug
+          ? gatewayText('debug.unsupportedType', { type: taskType ?? 'unknown' })
+          : isFileBodyDebug
+            ? gatewayText('debug.uploadUnsupported')
+            : undefined;
+      },
     };
   }, [activeLogFileId, documentSchema?.name, history.document, hostAdapter?.fileName]);
 
@@ -206,11 +211,11 @@ export function GatewayEditor({
           const currentDocument = applyGatewayMetaToDocument(history.document);
           const taskType = currentDocument.meta?.taskType;
           if (!isHttpGatewayTaskType(taskType)) {
-            throw new Error(`当前接口类型 ${taskType ?? 'unknown'} 暂未接入远端调试执行。`);
+            throw new Error(gatewayText('debug.unsupportedType', { type: taskType ?? 'unknown' }));
           }
           const requestBodyType = currentDocument.meta?.requestBodyType ?? 'obj';
           if ((taskType === 'P' || taskType === 'U') && requestBodyType === 'file') {
-            throw new Error('文件上传调试暂未接入远端协议。');
+            throw new Error(gatewayText('debug.uploadUnsupported'));
           }
           const method = getGatewayDebugHttpMethod(currentDocument) || 'GET';
           const path = getGatewayRouteUrl(currentDocument);
@@ -310,7 +315,8 @@ export function GatewayEditor({
     return documentContext?.registerWorkingDocumentHandlers?.({
       get: getCurrentDocument,
       replace: (content) => {
-        if (!isGatewayDocumentSchema(content)) throw new Error('接口正文格式无效');
+        if (!isGatewayDocumentSchema(content))
+          throw new Error(gatewayText('debug.invalidDocument'));
         if (historyCommitTimerRef.current) {
           clearTimeout(historyCommitTimerRef.current);
           historyCommitTimerRef.current = null;

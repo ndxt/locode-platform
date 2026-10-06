@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.application.apk` (Apk 管理).
  *
@@ -21,7 +22,6 @@ import {
   buildListParams,
   createLocodeAdminHostAdapter,
   defaultListNormalizer,
-  extractQueryValues,
   firstQueryString,
   missingTopUnitResult,
   pickString,
@@ -120,7 +120,13 @@ export function createLocodeApkAdminHostAdapter({
             topUnit,
             ...body,
           });
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'listApplicationOptions': {
@@ -137,7 +143,13 @@ export function createLocodeApkAdminHostAdapter({
         case 'uploadApk': {
           const params = (request.params ?? {}) as Record<string, unknown>;
           const result = await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.uploadApk, params);
-          return { ok: true, reason: '上传成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('uploaded');
+            },
+            data: result,
+          };
         }
 
         case 'downloadApk': {
@@ -152,7 +164,13 @@ export function createLocodeApkAdminHostAdapter({
             topUnit,
             ...body,
           });
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
@@ -160,13 +178,29 @@ export function createLocodeApkAdminHostAdapter({
             (request.params?.record ?? request.params ?? {}) as Record<string, unknown>,
             pageModule.layout.primaryKey,
           );
-          if (!id) return { ok: false, reason: '缺少主键 id' };
+          if (!id)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'id' });
+              },
+            };
           await executeCommand(LOCODE_ADMIN_APK_COMMAND_IDS.delete, { id });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

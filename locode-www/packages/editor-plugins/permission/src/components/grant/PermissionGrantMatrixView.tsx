@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Tabs, Tooltip, message as antdMessage } from 'antd';
 import { RotateCcw } from 'lucide-react';
@@ -29,6 +30,7 @@ interface PermissionGrantMatrixViewProps {
 type GrantMatrixTabKey = 'menu' | 'api';
 
 export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixViewProps) {
+  const locale = usePermissionLocale();
   const {
     roles,
     menus,
@@ -90,7 +92,7 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
       return;
     }
     if (!commandAccess.canExecute() || !apiResourcesLoaded || disabledRoleIds.has(roleId)) {
-      antdMessage.warning('权限清单尚未完整加载，请刷新后重试。');
+      antdMessage.warning(permissionText('thePermissionListIsIncompleteRefreshAndRetry'));
       return;
     }
     savingRef.current = true;
@@ -115,7 +117,9 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
         menuIds: [...menuMap].filter(([, ids]) => ids.has(roleId)).map(([id]) => id),
       });
     } catch (error) {
-      antdMessage.error(error instanceof Error ? error.message : '权限保存失败，请重试。');
+      antdMessage.error(
+        error instanceof Error ? error.message : permissionText('failedToSavePermissionsRetry'),
+      );
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -138,7 +142,7 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
           roles.map((role) => refreshRoleApiPowerGrant(context, role.code)),
         );
         if (results.some((result) => result.status === 'rejected'))
-          antdMessage.error('部分角色权限读取失败，请刷新后重试。');
+          antdMessage.error(permissionText('someRolePermissionsCouldNotBeLoadedRefreshAndRetry'));
       }
     } finally {
       savingRef.current = false;
@@ -173,22 +177,31 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
       <div className="permission-grant-page">
         <div className="permission-grant-header">
           <div className="permission-grant-header__title">
-            <strong>权限管理</strong>
+            <strong>{permissionText('permissionManagement')}</strong>
           </div>
           <div className="permission-grant-header__meta">
-            <Tooltip title="刷新权限">
+            <Tooltip title={permissionText('refreshPermissions')}>
               <Button
                 size="small"
-                aria-label="刷新权限"
+                aria-label={permissionText('refreshPermissions')}
                 icon={<RotateCcw size={14} />}
                 disabled={saving || refreshing}
                 loading={refreshing}
                 onClick={() => void refresh()}
               />
             </Tooltip>
-            <span>角色：{roles.length}</span>
-            <span>业务授权：{menuGrantCount}</span>
-            <span>接口授权：{apiGrantCount}</span>
+            <span>
+              {permissionText('role')}
+              {roles.length}
+            </span>
+            <span>
+              {permissionText('modulePermissions')}
+              {menuGrantCount}
+            </span>
+            <span>
+              {permissionText('aPIPermissions')}
+              {apiGrantCount}
+            </span>
           </div>
         </div>
 
@@ -203,13 +216,15 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
           items={[
             {
               key: 'menu',
-              label: '菜单权限',
+              get label() {
+                return permissionText('menuPermissions');
+              },
               children: (
                 <GrantMatrixTable
                   rows={menuRows}
                   roles={visibleRoles}
                   grantMap={menuGrantMap}
-                  resourceLabel="业务模块"
+                  resourceLabel={permissionText('businessModules')}
                   apiGrantMap={apiGrantMap}
                   onApiChange={updateApiGrants}
                   expandedModuleIds={expandedModuleIds}
@@ -227,14 +242,16 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
                     (backendReady && (!apiResourcesLoaded || !commandAccess.canExecute()))
                   }
                   disabledRoleIds={disabledRoleIds}
-                  emptyText="暂无业务模块。"
+                  emptyText={permissionText('noBusinessModules')}
                   onChange={updateMenuGrants}
                 />
               ),
             },
             {
               key: 'api',
-              label: '接口权限',
+              get label() {
+                return permissionText('PermissionGrantMatrixViewAPIPermissions');
+              },
               children: (
                 <GrantMatrixTable
                   rows={apiRows}
@@ -246,7 +263,7 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
                     (backendReady && (!apiResourcesLoaded || !commandAccess.canExecute()))
                   }
                   disabledRoleIds={disabledRoleIds}
-                  emptyText="暂无可授权的接口文件。"
+                  emptyText={permissionText('noAPIFilesAvailableForAuthorization')}
                   onChange={updateApiGrants}
                 />
               ),

@@ -126,6 +126,8 @@ async function fixture(react = false, api = false) {
           resetRequired: false,
         };
       if (path.startsWith('/page/info/draft/')) return draft();
+      if (api && path.endsWith('/object-current'))
+        return { kind: 'api', sourceId: 'draft', body: draft() };
       if (path.includes('/operations/')) {
         if (network) throw new TypeError('offline');
         const id = path.split('/').at(-1)!;

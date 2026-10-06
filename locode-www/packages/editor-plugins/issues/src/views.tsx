@@ -1,3 +1,5 @@
+import { i18n, useTranslation } from '@shenbi/i18n';
+import { issueText } from './i18n';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -106,19 +108,25 @@ const EMPTY_DRAFT: IssueDraft = {
   labels: [],
 };
 
-const TYPE_TEXT: Record<IssueClass, string> = { B: 'Bug', F: '功能', T: '任务' };
-const PRIORITY_TEXT: Record<IssuePriority, string> = {
-  A: 'A · 紧急',
-  B: 'B · 高',
-  C: 'C · 中',
-  D: 'D · 低',
-  E: 'E · 最低',
-};
+function getTypeText(): Record<IssueClass, string> {
+  return { B: issueText('type.bug'), F: issueText('type.feature'), T: issueText('type.task') };
+}
+function getPriorityText(): Record<IssuePriority, string> {
+  return {
+    A: issueText('priority.A'),
+    B: issueText('priority.B'),
+    C: issueText('priority.C'),
+    D: issueText('priority.D'),
+    E: issueText('priority.E'),
+  };
+}
 
 function formatDate(value?: string) {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false });
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString(i18n.resolvedLanguage ?? i18n.language, { hour12: false });
 }
 
 function labelColor(label: string) {
@@ -148,6 +156,8 @@ export function IssuesSidebar({
   store: IssueStore;
   compact?: boolean;
 }) {
+  const { t } = useTranslation('pluginIssues');
+
   const pluginContext = context.environment.pluginContext;
   const snapshot = useIssueStore(store);
   const lastResourceRef = useRef<{ id?: string; name?: string; type?: string } | undefined>(
@@ -167,12 +177,12 @@ export function IssuesSidebar({
       if (query !== undefined) store.setQuery(query);
       void openView(pluginContext, {
         viewId: ISSUES_LIST_VIEW_ID,
-        label: 'Issue 列表',
+        label: t('navigation.list'),
         preview: false,
         ...(query !== undefined ? { params: { query } } : {}),
       });
     },
-    [pluginContext, store],
+    [pluginContext, store, t],
   );
 
   useEffect(() => {
@@ -182,7 +192,7 @@ export function IssuesSidebar({
   }, [pluginContext, store]);
 
   if (!pluginContext)
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Issue 服务未就绪" />;
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('sidebar.notReady')} />;
   const currentResource = lastResourceRef.current;
 
   return (
@@ -193,43 +203,44 @@ export function IssuesSidebar({
             <CircleDot size={19} />
           </span>
           <div>
-            <strong>Issues</strong>
-            <small>项目问题与需求协作</small>
+            <strong>{t('navigation.issues')}</strong>
+            <small>{t('sidebar.subtitle')}</small>
           </div>
         </div>
       )}
       <nav className="issues-sidebar__nav">
         <button type="button" onClick={() => showList()}>
           <ListFilter size={16} />
-          <span>Issue 列表</span>
+          <span>{t('navigation.list')}</span>
         </button>
         <button
           type="button"
           onClick={() =>
             void openView(pluginContext, {
               viewId: ISSUES_STATS_VIEW_ID,
-              label: 'Issue 统计',
+              label: t('navigation.stats'),
               preview: false,
             })
           }
         >
           <BarChart3 size={16} />
-          <span>Issue 统计</span>
+          <span>{t('navigation.stats')}</span>
         </button>
       </nav>
-      <div className="issues-sidebar__section-title">快捷筛选</div>
+      <div className="issues-sidebar__section-title">{t('sidebar.quickFilters')}</div>
       <div className="issues-sidebar__quick">
         <button type="button" onClick={() => showList('is:open')}>
           <CircleDot size={14} />
-          全部 Open <b>{snapshot.counts.openCount}</b>
+          {t('sidebar.allOpen')}
+          <b>{snapshot.counts.openCount}</b>
         </button>
         <button type="button" onClick={() => showList('is:open assignee:@me')}>
           <UserRound size={14} />
-          我负责的
+          {t('common.mine')}
         </button>
         <button type="button" onClick={() => showList('is:open assignee:none')}>
           <PanelLeftOpen size={14} />
-          未分配
+          {t('common.unassigned')}
         </button>
         <button
           type="button"
@@ -237,12 +248,12 @@ export function IssuesSidebar({
           onClick={() => currentResource?.id && showList(`is:open ${currentResource.id}`)}
         >
           <Search size={14} />
-          当前资源相关
+          {t('sidebar.related')}
         </button>
       </div>
       {currentResource?.name ? (
         <div className="issues-sidebar__resource">
-          <small>当前资源</small>
+          <small>{t('sidebar.currentResource')}</small>
           <span>{currentResource.name}</span>
         </div>
       ) : null}
@@ -260,6 +271,8 @@ export function IssuesListView({
   tab: WorkbenchViewRenderContext;
   store: IssueStore;
 }) {
+  const { t } = useTranslation('pluginIssues');
+
   const snapshot = useIssueStore(store);
   const [search, setSearch] = useState(snapshot.query);
   const paramsQuery = typeof tab.params?.query === 'string' ? tab.params.query : undefined;
@@ -301,8 +314,8 @@ export function IssuesListView({
     <main className="issues-page">
       <header className="issues-page__header">
         <div>
-          <h1>Issues</h1>
-          <p>集中跟踪项目中的缺陷、需求与研发任务</p>
+          <h1>{t('navigation.issues')}</h1>
+          <p>{t('list.subtitle')}</p>
         </div>
         <Button
           type="primary"
@@ -311,47 +324,52 @@ export function IssuesListView({
             void openView(context, {
               viewId: ISSUES_COMPOSE_VIEW_ID,
               instanceId: 'new',
-              label: '新建 Issue',
+              label: t('navigation.create'),
               preview: false,
             })
           }
         >
-          新建 Issue
+          {t('navigation.create')}
         </Button>
       </header>
       <section className="issues-list-toolbar">
         <Input
           value={search}
           prefix={<Search size={15} />}
-          placeholder={'搜索或输入 is:open label:"need-review" assignee:@me'}
+          placeholder={t('list.searchPlaceholder')}
           onChange={(event) => setSearch(event.target.value)}
           onPressEnter={submitQuery}
           allowClear
         />
-        <Button onClick={submitQuery}>查询</Button>
-        <Button icon={<RefreshCw size={14} />} onClick={() => void store.loadList(context)} />
+        <Button onClick={submitQuery}>{t('list.search')}</Button>
+        <Button
+          aria-label={t('common.refresh')}
+          title={t('common.refresh')}
+          icon={<RefreshCw size={14} />}
+          onClick={() => void store.loadList(context)}
+        />
       </section>
-      <section className="issues-filter-bar" aria-label="Issue 筛选器">
+      <section className="issues-filter-bar" aria-label={t('list.filters')}>
         <Select
           allowClear
-          placeholder="类型"
-          options={Object.entries(TYPE_TEXT).map(([value, label]) => ({ value, label }))}
+          placeholder={t('common.type')}
+          options={Object.entries(getTypeText()).map(([value, label]) => ({ value, label }))}
           onChange={(value) => applyFilter('type', value)}
         />
         <Select
           allowClear
-          placeholder="优先级"
-          options={Object.entries(PRIORITY_TEXT).map(([value, label]) => ({ value, label }))}
+          placeholder={t('common.priority')}
+          options={Object.entries(getPriorityText()).map(([value, label]) => ({ value, label }))}
           onChange={(value) => applyFilter('priority', value)}
         />
         <Select
           allowClear
           showSearch
           optionFilterProp="label"
-          placeholder="负责人"
+          placeholder={t('common.assignee')}
           options={[
-            { value: '@me', label: '我负责的' },
-            { value: 'none', label: '未分配' },
+            { value: '@me', label: t('common.mine') },
+            { value: 'none', label: t('common.unassigned') },
             ...snapshot.members.map((member) => ({
               value: member.userCode,
               label: member.userName ?? member.userCode,
@@ -363,7 +381,7 @@ export function IssuesListView({
           allowClear
           showSearch
           optionFilterProp="label"
-          placeholder="创建人"
+          placeholder={t('common.reporter')}
           options={snapshot.members.map((member) => ({
             value: member.userCode,
             label: member.userName ?? member.userCode,
@@ -373,7 +391,7 @@ export function IssuesListView({
         <Select
           allowClear
           showSearch
-          placeholder="标签"
+          placeholder={t('common.labels')}
           options={snapshot.labelSuggestions.map((label) => ({ value: label, label }))}
           onChange={(value) => applyFilter('label', value)}
         />
@@ -390,7 +408,8 @@ export function IssuesListView({
           }}
         >
           <CircleDot size={15} />
-          Open <b>{snapshot.counts.openCount}</b>
+          {t('state.open')}
+          <b>{snapshot.counts.openCount}</b>
         </button>
         <button
           type="button"
@@ -403,7 +422,8 @@ export function IssuesListView({
           }}
         >
           <CheckCircle2 size={15} />
-          Closed <b>{snapshot.counts.closedCount}</b>
+          {t('state.closed')}
+          <b>{snapshot.counts.closedCount}</b>
         </button>
       </section>
       <section className="issues-list-card">
@@ -413,7 +433,7 @@ export function IssuesListView({
           </div>
         ) : null}
         {!snapshot.loadingList && snapshot.rows.length === 0 ? (
-          <Empty description="没有匹配的 Issue" />
+          <Empty description={t('list.empty')} />
         ) : null}
         {snapshot.rows.map((issue) => (
           <article
@@ -431,7 +451,7 @@ export function IssuesListView({
             <div className="issues-row__body">
               <div className="issues-row__title">
                 <strong>{issue.taskTitle}</strong>
-                <Tag>{TYPE_TEXT[issue.taskClass]}</Tag>
+                <Tag>{getTypeText()[issue.taskClass]}</Tag>
                 {labelsOf(issue).map((label) => (
                   <span
                     key={label}
@@ -443,8 +463,8 @@ export function IssuesListView({
                 ))}
               </div>
               <div className="issues-row__meta">
-                #{issue.issueNo} · {issue.taskReporterName ?? issue.taskReporter} 创建 · 更新于{' '}
-                {formatDate(issue.lastUpdateTime)}
+                #{issue.issueNo} · {issue.taskReporterName ?? issue.taskReporter}{' '}
+                {t('list.updated')} {formatDate(issue.lastUpdateTime)}
               </div>
             </div>
             <div className="issues-row__aside">
@@ -455,7 +475,7 @@ export function IssuesListView({
                   </Avatar>
                 </Tooltip>
               ) : (
-                <span className="issues-unassigned">未分配</span>
+                <span className="issues-unassigned">{t('common.unassigned')}</span>
               )}
               <span>
                 <MessageSquare size={14} />
@@ -470,7 +490,7 @@ export function IssuesListView({
         pageSize={snapshot.pageSize}
         total={snapshot.total}
         showSizeChanger={false}
-        showTotal={(total) => `共 ${total} 条`}
+        showTotal={(total) => t('list.total', { count: total })}
         onChange={(page) => {
           store.setPage(page);
           void store.loadList(context);
@@ -499,6 +519,8 @@ export function IssueDetailView({
   store: IssueStore;
   saveRegistry: IssueSaveRegistry;
 }) {
+  const { t } = useTranslation('pluginIssues');
+
   const snapshot = useIssueStore(store);
   const taskId =
     typeof tab.params?.taskId === 'string' ? tab.params.taskId : (tab.instanceId ?? '');
@@ -592,9 +614,10 @@ export function IssueDetailView({
           </div>
           <p>
             <Tag color={issue.taskState === 'O' ? 'green' : 'purple'}>
-              {issue.taskState === 'O' ? 'Open' : 'Closed'}
+              {issue.taskState === 'O' ? t('state.open') : t('state.closed')}
             </Tag>
-            {issue.taskReporterName ?? issue.taskReporter} 创建于 {formatDate(issue.createTime)}
+            {issue.taskReporterName ?? issue.taskReporter} {t('detail.created')}
+            {formatDate(issue.createTime)}
           </p>
         </div>
         <Space>
@@ -611,7 +634,7 @@ export function IssueDetailView({
                 });
               }}
             >
-              编辑
+              {t('common.edit')}
             </Button>
           ) : null}
           {snapshot.capabilities?.canChangeState ? (
@@ -619,7 +642,7 @@ export function IssueDetailView({
               icon={issue.taskState === 'O' ? <CheckCircle2 size={14} /> : <RotateCcw size={14} />}
               onClick={() => void changeState()}
             >
-              {issue.taskState === 'O' ? '关闭 Issue' : '重新打开'}
+              {issue.taskState === 'O' ? t('detail.close') : t('detail.reopen')}
             </Button>
           ) : null}
         </Space>
@@ -633,12 +656,13 @@ export function IssueDetailView({
                 onLinkClick={handleResourceLink}
               />
             ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无正文" />
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('detail.emptyBody')} />
             )}
           </Card>
           <div className="issues-timeline-title">
             <MessageSquare size={17} />
-            评论 {comments.length}
+            {t('detail.comments')}
+            {comments.length}
           </div>
           <div className="issues-comments">
             {comments.map((item) => (
@@ -656,7 +680,7 @@ export function IssueDetailView({
             ))}
           </div>
           {snapshot.capabilities?.canComment ? (
-            <Card title="添加评论" className="issues-comment-editor">
+            <Card title={t('detail.addComment')} className="issues-comment-editor">
               <VditorContent
                 value={comment}
                 height={230}
@@ -683,22 +707,25 @@ export function IssueDetailView({
                   disabled={!comment.trim()}
                   onClick={() => void postComment()}
                 >
-                  评论
+                  {t('detail.comments')}
                 </Button>
               </div>
             </Card>
           ) : null}
         </section>
         <aside className="issues-detail__aside">
-          <MetaItem label="类型" value={TYPE_TEXT[issue.taskClass]} />
-          <MetaItem label="优先级" value={PRIORITY_TEXT[issue.taskPriority]} />
-          <MetaItem label="负责人" value={issue.taskOfficerName ?? issue.taskOfficer ?? '未分配'} />
+          <MetaItem label={t('common.type')} value={getTypeText()[issue.taskClass]} />
+          <MetaItem label={t('common.priority')} value={getPriorityText()[issue.taskPriority]} />
           <MetaItem
-            label="截止时间"
-            value={issue.deadlineTime ? formatDate(issue.deadlineTime) : '未设置'}
+            label={t('common.assignee')}
+            value={issue.taskOfficerName ?? issue.taskOfficer ?? t('common.unassigned')}
+          />
+          <MetaItem
+            label={t('common.deadline')}
+            value={issue.deadlineTime ? formatDate(issue.deadlineTime) : t('common.notSet')}
           />
           <div className="issues-meta-item">
-            <label>标签</label>
+            <label>{t('common.labels')}</label>
             <div>
               {labelsOf(issue).length
                 ? labelsOf(issue).map((label) => (
@@ -710,18 +737,18 @@ export function IssueDetailView({
                       {label}
                     </span>
                   ))
-                : '无'}
+                : t('common.none')}
             </div>
           </div>
           <div className="issues-meta-item">
-            <label>关联页面/API</label>
+            <label>{t('detail.relatedResources')}</label>
             {references.length ? (
               references.map((reference) => (
                 <div key={`${reference.type}:${reference.fileId}`} className="issues-reference">
                   <span>
-                    {reference.type === 'page' ? '页面' : '接口'} ·{' '}
+                    {reference.type === 'page' ? t('resource.page') : t('resource.api')} ·{' '}
                     {reference.currentLabel ?? reference.originalLabel}
-                    {reference.missing ? '（资源已不存在）' : ''}
+                    {reference.missing ? t('resource.missing') : ''}
                   </span>
                   <Space size={4}>
                     <Button
@@ -734,7 +761,7 @@ export function IssueDetailView({
                         })
                       }
                     >
-                      在编辑器打开
+                      {t('resource.openEditor')}
                     </Button>
                     {reference.type === 'page' ? (
                       <Button
@@ -752,14 +779,14 @@ export function IssueDetailView({
                           )
                         }
                       >
-                        运行页
+                        {t('resource.openRuntime')}
                       </Button>
                     ) : null}
                   </Space>
                 </div>
               ))
             ) : (
-              <span>未关联</span>
+              <span>{t('resource.notLinked')}</span>
             )}
           </div>
         </aside>
@@ -818,6 +845,8 @@ function IssueEditor({
   onCancel?: () => void;
   onSaved?: () => void;
 }) {
+  const { t } = useTranslation('pluginIssues');
+
   const snapshot = useIssueStore(store);
   const commandAccess = useMemo(() => getPluginCommandAccess(context), [context]);
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
@@ -831,7 +860,9 @@ function IssueEditor({
   const resourceId =
     typeof tab.params?.issueResourceId === 'string' ? tab.params.issueResourceId : undefined;
   const resourceName =
-    typeof tab.params?.issueResourceName === 'string' ? tab.params.issueResourceName : '当前资源';
+    typeof tab.params?.issueResourceName === 'string'
+      ? tab.params.issueResourceName
+      : t('sidebar.currentResource');
   const linkedResource =
     resourceType && resourceId ? createResourceMarker(resourceType, resourceId, resourceName) : '';
   const requestedTemplateId = isIssueTemplateId(tab.params?.issueTemplateId)
@@ -929,9 +960,8 @@ function IssueEditor({
         hasIssueTemplateContent(draft, templateId)
       ) {
         const confirmed =
-          (await feedbackAccess.dialogs?.confirm?.(
-            '更换模板会清空已填写的正文内容，标题和右侧属性将保留。确认继续吗？',
-          )) ?? true;
+          (await feedbackAccess.dialogs?.confirm?.(issueText('editor.changeTemplateConfirm'))) ??
+          true;
         if (!confirmed) return;
       }
       const previousSystemLabels = new Set(['bug', 'feature', 'task']);
@@ -963,9 +993,8 @@ function IssueEditor({
   const returnToTemplateChooser = useCallback(async () => {
     if (hasIssueTemplateContent(draft, templateId)) {
       const confirmed =
-        (await feedbackAccess.dialogs?.confirm?.(
-          '更换模板会清空已填写的正文内容，标题和右侧属性将保留。确认继续吗？',
-        )) ?? true;
+        (await feedbackAccess.dialogs?.confirm?.(issueText('editor.changeTemplateConfirm'))) ??
+        true;
       if (!confirmed) return;
     }
     setTemplateId(undefined);
@@ -983,7 +1012,7 @@ function IssueEditor({
   const discard = useCallback(async () => {
     if (dirty) {
       const confirmed =
-        (await feedbackAccess.dialogs?.confirm?.('确认放弃当前 Issue 草稿吗？')) ?? true;
+        (await feedbackAccess.dialogs?.confirm?.(issueText('editor.discardConfirm'))) ?? true;
       if (!confirmed) return;
     }
     await storageAccess.persistence?.remove('issues.drafts', draftKey);
@@ -1010,7 +1039,11 @@ function IssueEditor({
       const missingFields = getMissingTemplateFields(templateId, draft.taskContent);
       if (missingFields.length > 0) {
         feedbackAccess.notifications?.error?.(
-          `请先填写必填项：${missingFields.map((field) => field.label).join('、')}`,
+          issueText('editor.missingFields', {
+            fields: missingFields
+              .map((field) => issueText(`templates.${templateId}.fields.${field.id}`))
+              .join(issueText('fields.separator')),
+          }),
         );
         return;
       }
@@ -1021,7 +1054,7 @@ function IssueEditor({
         const latest = await getIssue(context, issue.taskId);
         if (latest.lastUpdateTime && latest.lastUpdateTime !== issue.lastUpdateTime) {
           const overwrite = await feedbackAccess.dialogs?.confirm?.(
-            '该 Issue 已被其他人更新。仍要覆盖当前可编辑字段吗？',
+            issueText('editor.overwriteConfirm'),
           );
           if (!overwrite) return;
         }
@@ -1062,7 +1095,7 @@ function IssueEditor({
       await commandAccess.execute('tab.syncState', { fileId: tab.fileId, isDirty: false });
       await store.invalidate(context, saved.taskId);
       feedbackAccess.notifications?.success?.(
-        issue ? 'Issue 已保存' : `Issue #${saved.issueNo} 已创建`,
+        issue ? issueText('editor.saved') : issueText('editor.created', { number: saved.issueNo }),
       );
       if (!issue) {
         await openView(context, {
@@ -1126,12 +1159,12 @@ function IssueEditor({
       <main className="issues-page issues-template-page">
         <header className="issues-page__header">
           <div>
-            <h1>新建 Issue</h1>
-            <p>选择合适的模板，让问题描述更完整、更容易被处理</p>
+            <h1>{t('navigation.create')}</h1>
+            <p>{t('editor.chooserDescription')}</p>
           </div>
-          <Button onClick={() => void discard()}>放弃</Button>
+          <Button onClick={() => void discard()}>{t('common.discard')}</Button>
         </header>
-        <section className="issues-template-chooser" aria-label="Issue 模板选择">
+        <section className="issues-template-chooser" aria-label={t('editor.chooserLabel')}>
           {templateCards.map((template) => (
             <button
               key={template.id}
@@ -1141,11 +1174,11 @@ function IssueEditor({
             >
               <span className="issues-template-card__icon">{templateIcons[template.id]}</span>
               <span className="issues-template-card__body">
-                <strong>{template.name}</strong>
-                <span>{template.summary}</span>
-                <small>{template.scenario}</small>
+                <strong>{t(`templates.${template.id}.name`)}</strong>
+                <span>{t(`templates.${template.id}.summary`)}</span>
+                <small>{t(`templates.${template.id}.scenario`)}</small>
               </span>
-              <span className="issues-template-card__action">使用此模板</span>
+              <span className="issues-template-card__action">{t('editor.useTemplate')}</span>
             </button>
           ))}
           {snapshot.capabilities?.canCreateBlank ? (
@@ -1158,11 +1191,11 @@ function IssueEditor({
                 <FileText size={22} />
               </span>
               <span className="issues-template-card__body">
-                <strong>空白 Issue</strong>
-                <span>不使用结构化字段，自由编写 Markdown</span>
-                <small>仅适合无法归类的特殊事项，由管理角色使用。</small>
+                <strong>{t('editor.blankTitle')}</strong>
+                <span>{t('editor.blankDescription')}</span>
+                <small>{t('editor.blankScenario')}</small>
               </span>
-              <span className="issues-template-card__action">创建空白 Issue</span>
+              <span className="issues-template-card__action">{t('editor.createBlank')}</span>
             </button>
           ) : null}
         </section>
@@ -1175,18 +1208,23 @@ function IssueEditor({
       <header className="issues-page__header">
         <div>
           <h1>
-            {issue ? `编辑 #${issue.issueNo}` : (activeTemplate?.composeTitle ?? '新建 Issue')}
+            {issue
+              ? t('editor.editNumber', { number: issue.issueNo })
+              : activeTemplate
+                ? t(`templates.${activeTemplate.id}.composeTitle`)
+                : t('navigation.create')}
           </h1>
           <p>
             {activeTemplate
-              ? `${activeTemplate.name} · 请按固定章节填写，正文任意位置均可粘贴图片和使用 @页面 / @接口`
-              : '支持 Markdown、图片上传以及 @页面 / @接口 引用'}
+              ? t('editor.templateHelp', { name: t(`templates.${activeTemplate.id}.name`) })
+              : t('editor.bodyHelp')}
           </p>
         </div>
         <Space>
-          <Button onClick={() => void discard()}>放弃</Button>
+          <Button onClick={() => void discard()}>{t('common.discard')}</Button>
           <Button type="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>
-            保存 <span className="issues-save-hint">Ctrl/⌘ S</span>
+            {t('common.save')}
+            <span className="issues-save-hint">Ctrl/⌘ S</span>
           </Button>
         </Space>
       </header>
@@ -1197,7 +1235,7 @@ function IssueEditor({
             value={draft.taskTitle}
             maxLength={200}
             showCount
-            placeholder="Issue 标题"
+            placeholder={t('editor.titlePlaceholder')}
             onChange={(event) =>
               setDraft((current) => ({ ...current, taskTitle: event.target.value }))
             }
@@ -1206,10 +1244,18 @@ function IssueEditor({
             <Alert
               type="error"
               showIcon
-              message={`请完善必填章节：${missingTemplateFields.map((field) => field.label).join('、')}`}
+              message={t('editor.missingSections', {
+                fields: missingTemplateFields
+                  .map((field) => t(`templates.${activeTemplate?.id}.fields.${field.id}`))
+                  .join(t('fields.separator')),
+              })}
             />
           ) : linkedResource ? (
-            <Alert type="info" showIcon message={`已关联当前资源：${resourceName}`} />
+            <Alert
+              type="info"
+              showIcon
+              message={t('editor.linkedResource', { name: resourceName })}
+            />
           ) : null}
           <div className="issues-editor-vditor">
             <VditorContent
@@ -1242,27 +1288,31 @@ function IssueEditor({
           </div>
         </section>
         <aside className="issues-editor-aside">
-          {!issue ? <Button onClick={() => void returnToTemplateChooser()}>更换模板</Button> : null}
-          <label>类型</label>
+          {!issue ? (
+            <Button onClick={() => void returnToTemplateChooser()}>
+              {t('editor.changeTemplate')}
+            </Button>
+          ) : null}
+          <label>{t('common.type')}</label>
           <Select
             value={draft.taskClass}
             disabled={Boolean(activeTemplate)}
             onChange={(taskClass) => setDraft((current) => ({ ...current, taskClass }))}
-            options={Object.entries(TYPE_TEXT).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(getTypeText()).map(([value, label]) => ({ value, label }))}
           />
-          <label>优先级</label>
+          <label>{t('common.priority')}</label>
           <Select
             value={draft.taskPriority}
             onChange={(taskPriority) => setDraft((current) => ({ ...current, taskPriority }))}
-            options={Object.entries(PRIORITY_TEXT).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(getPriorityText()).map(([value, label]) => ({ value, label }))}
           />
-          <label>负责人</label>
+          <label>{t('common.assignee')}</label>
           <Select
             allowClear
             showSearch
             disabled={!snapshot.capabilities?.canAssign}
             value={draft.taskOfficer ?? null}
-            placeholder="未分配"
+            placeholder={t('common.unassigned')}
             optionFilterProp="label"
             onChange={(taskOfficer) =>
               setDraft((current) => ({ ...current, taskOfficer: taskOfficer || undefined }))
@@ -1272,7 +1322,7 @@ function IssueEditor({
               label: member.userName ?? member.userCode,
             }))}
           />
-          <label>标签</label>
+          <label>{t('common.labels')}</label>
           <Select
             mode="tags"
             disabled={!snapshot.capabilities?.canManageLabels}
@@ -1298,11 +1348,11 @@ function IssueEditor({
             }
             options={snapshot.labelSuggestions.map((label) => ({ value: label, label }))}
           />
-          <label>截止时间</label>
+          <label>{t('common.deadline')}</label>
           <DatePicker
             showTime
             value={deadlineValue}
-            placeholder="选择截止时间"
+            placeholder={t('editor.deadlinePlaceholder')}
             onChange={(value) =>
               setDraft((current) => ({
                 ...current,
@@ -1312,7 +1362,7 @@ function IssueEditor({
           />
           <div className="issues-editor-note">
             <CalendarClock size={15} />
-            <span>草稿会按当前应用和用户自动保存；提交成功后自动清理。</span>
+            <span>{t('editor.draftHelp')}</span>
           </div>
         </aside>
       </div>
@@ -1321,6 +1371,8 @@ function IssueEditor({
 }
 
 export function IssuesStatsView({ context, store }: { context: PluginContext; store: IssueStore }) {
+  const { t } = useTranslation('pluginIssues');
+
   const snapshot = useIssueStore(store);
   const [state, setState] = useState<'O' | 'C' | 'all'>('O');
   const [days, setDays] = useState<7 | 30 | 90>(30);
@@ -1334,33 +1386,40 @@ export function IssuesStatsView({ context, store }: { context: PluginContext; st
     store.setQuery(query);
     void openView(context, {
       viewId: ISSUES_LIST_VIEW_ID,
-      label: 'Issue 列表',
+      label: t('navigation.list'),
       preview: false,
       params: { query },
     });
   };
-  const typeNames: Record<string, string> = { B: 'Bug', F: '功能', T: '任务' };
+  const typeNames: Record<string, string> = {
+    B: t('type.bug'),
+    F: t('type.feature'),
+    T: t('type.task'),
+  };
   return (
     <main className="issues-page">
       <header className="issues-page__header">
         <div>
-          <h1>Issue 统计</h1>
-          <p>查看 backlog、趋势与责任分布，点击图表可下钻列表</p>
+          <h1>{t('navigation.stats')}</h1>
+          <p>{t('stats.subtitle')}</p>
         </div>
         <Space>
           <Select
             value={state}
             onChange={setState}
             options={[
-              { value: 'O', label: 'Open' },
-              { value: 'C', label: 'Closed' },
-              { value: 'all', label: '全部' },
+              { value: 'O', label: t('state.open') },
+              { value: 'C', label: t('state.closed') },
+              { value: 'all', label: t('common.all') },
             ]}
           />
           <Select
             value={days}
             onChange={setDays}
-            options={[7, 30, 90].map((value) => ({ value, label: `近 ${value} 天` }))}
+            options={[7, 30, 90].map((value) => ({
+              value,
+              label: t('stats.recentDays', { count: value }),
+            }))}
           />
         </Space>
       </header>
@@ -1370,36 +1429,36 @@ export function IssuesStatsView({ context, store }: { context: PluginContext; st
         <>
           <section className="issues-stat-cards">
             <Card onClick={() => drill('is:all')}>
-              <Statistic title="全部" value={stats.totals.totalCount} />
+              <Statistic title={t('common.all')} value={stats.totals.totalCount} />
             </Card>
             <Card onClick={() => drill('is:open')}>
               <Statistic
-                title="Open"
+                title={t('state.open')}
                 value={stats.totals.openCount}
                 valueStyle={{ color: '#20a162' }}
               />
             </Card>
             <Card onClick={() => drill('is:closed')}>
               <Statistic
-                title="Closed"
+                title={t('state.closed')}
                 value={stats.totals.closedCount}
                 valueStyle={{ color: '#7c3aed' }}
               />
             </Card>
             <Card onClick={() => drill('is:open assignee:none')}>
-              <Statistic title="未分配" value={stats.totals.unassignedCount} />
+              <Statistic title={t('common.unassigned')} value={stats.totals.unassignedCount} />
             </Card>
             <Card onClick={() => drill('is:open assignee:@me')}>
-              <Statistic title="我负责的" value={stats.totals.mineCount} />
+              <Statistic title={t('common.mine')} value={stats.totals.mineCount} />
             </Card>
           </section>
           <section className="issues-chart-grid">
-            <Card title={`近 ${days} 天创建/关闭趋势`} className="is-wide">
+            <Card title={t('stats.trend', { count: days })} className="is-wide">
               <Suspense fallback={<Spin />}>
                 <LazyIssueTrendChart stats={stats} />
               </Suspense>
             </Card>
-            <Card title="类型分布">
+            <Card title={t('stats.typeDistribution')}>
               <Suspense fallback={<Spin />}>
                 <LazyIssueDistributionChart
                   data={stats.byType.map((item) => ({
@@ -1410,22 +1469,25 @@ export function IssuesStatsView({ context, store }: { context: PluginContext; st
                 />
               </Suspense>
             </Card>
-            <Card title="优先级分布">
+            <Card title={t('stats.priorityDistribution')}>
               <Suspense fallback={<Spin />}>
                 <LazyIssueDistributionChart
-                  data={stats.byPriority}
+                  data={stats.byPriority.map((item) => ({
+                    ...item,
+                    name: getPriorityText()[item.key as IssuePriority] ?? item.name ?? item.key,
+                  }))}
                   onSelect={(key: string) => drill(`priority:${key}`)}
                 />
               </Suspense>
             </Card>
-            <Card title="负责人分布">
+            <Card title={t('stats.assigneeDistribution')}>
               <Suspense fallback={<Spin />}>
                 <LazyIssueDistributionChart
                   data={stats.byAssignee.map((item) => ({
                     ...item,
                     name:
                       snapshot.members.find((member) => member.userCode === item.key)?.userName ??
-                      (item.key === '__unassigned__' ? '未分配' : item.key),
+                      (item.key === '__unassigned__' ? t('common.unassigned') : item.key),
                   }))}
                   onSelect={(key: string) =>
                     drill(key === '__unassigned__' ? 'assignee:none' : `assignee:${key}`)
@@ -1433,7 +1495,7 @@ export function IssuesStatsView({ context, store }: { context: PluginContext; st
                 />
               </Suspense>
             </Card>
-            <Card title="标签分布">
+            <Card title={t('stats.labelDistribution')}>
               <Suspense fallback={<Spin />}>
                 <LazyIssueDistributionChart
                   data={stats.byLabel}

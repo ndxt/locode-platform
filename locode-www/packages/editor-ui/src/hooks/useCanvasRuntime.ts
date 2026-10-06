@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 // ---------------------------------------------------------------------------
 // useCanvasRuntime — manages canvas runtime state, zoom, pan controls
 // Extracted from AppShell to reduce its size and improve testability.
@@ -80,7 +81,7 @@ export function useCanvasRuntime(): CanvasRuntimeState {
   const exportCanvasImage = useCallback(async (fileName: string) => {
     const exportImage = canvasRuntimeRef.current?.exportImage;
     if (!exportImage) {
-      throw new Error('Current canvas does not support image export');
+      throw new Error(i18n.t('shellChrome.export.unsupported', { ns: 'editorUi' }));
     }
     await exportImage(fileName);
   }, []);

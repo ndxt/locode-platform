@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useEffect, useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Copy, Check, FileJson, BoxSelect, Save, AlertCircle } from 'lucide-react';
@@ -45,6 +46,7 @@ export function SchemaJsonViewer({
   onSave,
   editable = true,
 }: SchemaJsonViewerProps) {
+  useCurrentLocale();
   const [copied, setCopied] = useState(false);
   const [editValue, setEditValue] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -56,8 +58,8 @@ export function SchemaJsonViewer({
   const canSave = editable && Boolean(onSave);
 
   const title = showFullSchema
-    ? (schemaName || '页面 JSON')
-    : `${selectedNode?.component ?? '节点'} (${selectedNode?.id ?? ''})`;
+    ? schemaName || i18n.t('shellChrome.schemaViewer.pageJson', { ns: 'editorUi' })
+    : `${selectedNode?.component ?? i18n.t('shellChrome.schemaViewer.node', { ns: 'editorUi' })} (${selectedNode?.id ?? ''})`;
 
   useEffect(() => {
     if (open) {
@@ -83,7 +85,7 @@ export function SchemaJsonViewer({
       setErrorMsg('');
       onSave?.(parsed);
     } catch (e: any) {
-      setErrorMsg(e.message || 'JSON 格式错误');
+      setErrorMsg(e.message || i18n.t('shellChrome.schemaViewer.invalid', { ns: 'editorUi' }));
     }
   }, [editValue, onSave]);
 
@@ -154,7 +156,7 @@ export function SchemaJsonViewer({
                   color: '#f59e0b',
                 }}
               >
-                节点
+                {i18n.t('shellChrome.schemaViewer.node', { ns: 'editorUi' })}
               </span>
             )}
           </div>
@@ -162,10 +164,12 @@ export function SchemaJsonViewer({
             {errorMsg && (
               <div className="flex items-center gap-1 text-red-500 text-[11px] px-2">
                 <AlertCircle size={12} />
-                <span className="max-w-[200px] truncate" title={errorMsg}>{errorMsg}</span>
+                <span className="max-w-[200px] truncate" title={errorMsg}>
+                  {errorMsg}
+                </span>
               </div>
             )}
-            
+
             {canSave && (
               <button
                 type="button"
@@ -180,7 +184,7 @@ export function SchemaJsonViewer({
                 }}
               >
                 <Save size={13} />
-                保存
+                {i18n.t('shellChrome.schemaViewer.save', { ns: 'editorUi' })}
               </button>
             )}
 
@@ -195,7 +199,9 @@ export function SchemaJsonViewer({
               }}
             >
               {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? '已复制' : '复制'}
+              {copied
+                ? i18n.t('shellChrome.schemaViewer.copied', { ns: 'editorUi' })
+                : i18n.t('shellChrome.schemaViewer.copy', { ns: 'editorUi' })}
             </button>
             <div className="w-[1px] h-4 bg-border-ide mx-1" />
             <button
@@ -253,9 +259,19 @@ export function SchemaJsonViewer({
           }}
         >
           <span>
-            {showFullSchema ? '显示完整页面 JSON' : `选中组件: ${selectedNode?.component}`}
+            {showFullSchema
+              ? i18n.t('shellChrome.schemaViewer.fullPage', { ns: 'editorUi' })
+              : i18n.t('shellChrome.schemaViewer.selectedComponent', {
+                  ns: 'editorUi',
+                  component: selectedNode?.component,
+                })}
           </span>
-          <span>{editValue.split('\n').length} 行</span>
+          <span>
+            {i18n.t('shellChrome.schemaViewer.lines', {
+              ns: 'editorUi',
+              count: editValue.split('\n').length,
+            })}
+          </span>
         </div>
       </div>
     </div>,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeWorkflowInstanceGraphData } from './WorkflowInstanceGraph';
+import { changeLanguage } from '@shenbi/i18n';
 
 const flow = {
   id: 'test-flow',
@@ -28,6 +29,19 @@ const flow = {
 };
 
 describe('normalizeWorkflowInstanceGraphData', () => {
+  it('translates framework fallback labels while preserving stored node names and edges', async () => {
+    const original = JSON.stringify(flow);
+    await changeLanguage('zh-CN');
+    const chinese = normalizeWorkflowInstanceGraphData({ flow });
+    await changeLanguage('en-US');
+    const english = normalizeWorkflowInstanceGraphData({ flow });
+    expect(english.nodes[0]?.label).not.toBe(chinese.nodes[0]?.label);
+    expect(english.nodes[1]?.label).toBe('处室审批');
+    expect(english.edges[0]?.label).toBe('提交');
+    expect(english.nodes.map((node) => node.id)).toEqual(chinese.nodes.map((node) => node.id));
+    expect(JSON.stringify(flow)).toBe(original);
+    await changeLanguage('zh-CN');
+  });
   it('normalizes workflow definition, runtime status, operators and executed edges', () => {
     const result = normalizeWorkflowInstanceGraphData({
       flow,

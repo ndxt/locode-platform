@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import type { TestTargetFile } from './types';
 
 export const TEST_CENTER_WORKBENCH_VIEW_ID = 'test-center';
@@ -16,7 +17,9 @@ export function buildTestCenterOpenViewPayload(
   return {
     viewId: TEST_CENTER_WORKBENCH_VIEW_ID,
     instanceId: targetId,
-    label: target ? `${target.name} · 用例` : '测试中心',
+    label: target
+      ? i18n.t('tab.targetCases', { ns: 'pluginTestCenter', name: target.name })
+      : i18n.t('title', { ns: 'pluginTestCenter' }),
     activate: true,
     preview: true,
     params,

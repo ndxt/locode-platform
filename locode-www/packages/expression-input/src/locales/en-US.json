@@ -1,0 +1,16 @@
+{
+  "valuePlaceholder": "Enter a value or {{ reference a variable...",
+  "methodPlaceholder": "Bind a method...",
+  "selectReference": "Select a variable reference to insert",
+  "noOptions": "No available options",
+  "remove": "Remove {{label}}",
+  "category": {
+    "state": "State",
+    "params": "Params",
+    "computed": "Computed",
+    "methods": "Methods",
+    "ds": "Data source",
+    "gateway": "Gateway",
+    "page": "Page"
+  }
+}

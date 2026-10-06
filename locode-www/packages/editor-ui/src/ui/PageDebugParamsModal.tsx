@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useState } from 'react';
 import { Play, X, Sliders } from 'lucide-react';
 import { usePageDebugStore } from '../store/pageDebugStore';
@@ -8,9 +9,12 @@ export interface PageDebugParamsModalProps {
 }
 
 export function PageDebugParamsModal({ fileId, onClose }: PageDebugParamsModalProps) {
-  const currentParamsJson = usePageDebugStore((state) => state.files[fileId]?.mockParamsJson || '{}');
+  useCurrentLocale();
+  const currentParamsJson = usePageDebugStore(
+    (state) => state.files[fileId]?.mockParamsJson || '{}',
+  );
   const setMockParamsJson = usePageDebugStore((state) => state.setMockParamsJson);
-  
+
   const [paramsJson, setParamsJson] = useState(currentParamsJson);
   const [errorObj, setErrorObj] = useState<string | null>(null);
 
@@ -18,14 +22,14 @@ export function PageDebugParamsModal({ fileId, onClose }: PageDebugParamsModalPr
     try {
       const parsed = JSON.parse(paramsJson || '{}');
       if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setErrorObj('Params JSON must be a JSON object.');
+        setErrorObj(i18n.t('shellChrome.mockParams.objectRequired', { ns: 'editorUi' }));
         return;
       }
       setErrorObj(null);
       setMockParamsJson(fileId, paramsJson);
       onClose();
     } catch {
-      setErrorObj('Invalid JSON format.');
+      setErrorObj(i18n.t('shellChrome.mockParams.invalid', { ns: 'editorUi' }));
     }
   };
 
@@ -35,7 +39,7 @@ export function PageDebugParamsModal({ fileId, onClose }: PageDebugParamsModalPr
         <div className="gateway-test-panel__header">
           <div className="gateway-test-panel__title">
             <Sliders size={16} />
-            <span>模拟测试控制台: 页面参数 (Mock Params)</span>
+            <span>{i18n.t('shellChrome.mockParams.title', { ns: 'editorUi' })}</span>
           </div>
           <button type="button" className="gateway-test-panel__close" onClick={onClose}>
             <X size={16} />
@@ -45,9 +49,9 @@ export function PageDebugParamsModal({ fileId, onClose }: PageDebugParamsModalPr
         <div className="gateway-test-panel__body">
           <div className="gateway-test-panel__section">
             <div className="gateway-test-panel__section-title flex justify-between items-center">
-              <span>页面参数 (Params Object)</span>
+              <span>{i18n.t('shellChrome.mockParams.object', { ns: 'editorUi' })}</span>
               <span className="text-[10px] text-text-muted font-normal normal-case">
-                每次 Apply 将自动用新参数重新渲染页面
+                {i18n.t('shellChrome.mockParams.hint', { ns: 'editorUi' })}
               </span>
             </div>
             <textarea
@@ -62,19 +66,15 @@ export function PageDebugParamsModal({ fileId, onClose }: PageDebugParamsModalPr
           </div>
 
           <div style={{ marginTop: 16 }} className="flex gap-2">
-            <button
-              type="button"
-              className="gateway-test-panel__run-btn"
-              onClick={handleApply}
-            >
-              <Play size={14} /> Apply & Re-run
+            <button type="button" className="gateway-test-panel__run-btn" onClick={handleApply}>
+              <Play size={14} /> {i18n.t('shellChrome.mockParams.apply', { ns: 'editorUi' })}
             </button>
             <button
               type="button"
               className="flex items-center gap-1.5 rounded px-4 py-1.5 text-[13px] font-medium transition-colors border-2 border-border-default hover:bg-hover-bg"
               onClick={onClose}
             >
-              Cancel
+              {i18n.t('shellChrome.mockParams.cancel', { ns: 'editorUi' })}
             </button>
           </div>
         </div>

@@ -68,3 +68,7 @@ Setter 条件显隐、默认值和隐藏后重置策略见 [`document/frontpage/
 
 - 协议来源：[`packages/editor-plugins/api/README.md`](../api/README.md)
 - 宿主桥接：[`packages/editor-ui/README.md`](../../editor-ui/README.md)
+
+## 平台显示语言
+
+Setter 使用 `pluginSetter` 双语资源，组件契约帮助文字在主入口按当前 locale 生成纯展示副本。属性可见性、默认值、隐藏后重置和折叠初始状态继续读取原始契约，语言切换不触发页面补丁。组件名的资源键、技术属性路径与用户变量名保留原值。考勤模板、事件辅助生成的方法消息和弹窗标题属于新建应用内容，保持 canonical 生成值，不随平台语言切换重写。

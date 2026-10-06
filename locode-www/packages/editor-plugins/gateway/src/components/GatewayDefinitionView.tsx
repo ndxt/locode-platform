@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import React, { useMemo, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { gatewayDocumentToGraph } from '../gateway-document';
@@ -9,6 +11,7 @@ export interface GatewayDefinitionViewProps {
 }
 
 function GatewayDefinitionCanvas({ document }: GatewayDefinitionViewProps) {
+  useCurrentLocale();
   const graph = useMemo(() => gatewayDocumentToGraph(document), [document]);
   const [nodes, setNodes] = useState(graph.nodes);
   const [edges, setEdges] = useState(graph.edges);
@@ -25,7 +28,7 @@ function GatewayDefinitionCanvas({ document }: GatewayDefinitionViewProps) {
       className="gateway-definition-view"
       data-definition-view="gateway"
       tabIndex={0}
-      aria-label="接口定义只读浏览"
+      aria-label={gatewayText('definition.readOnlyView')}
       onKeyDown={(event) => {
         event.stopPropagation();
         if ((event.ctrlKey || event.metaKey) && ['s', 'z', 'y'].includes(event.key.toLowerCase())) {
@@ -51,8 +54,11 @@ function GatewayDefinitionCanvas({ document }: GatewayDefinitionViewProps) {
           />
         </ReactFlowProvider>
       </div>
-      <aside className="gateway-definition-view__details" aria-label="接口只读属性">
-        <strong>只读属性</strong>
+      <aside
+        className="gateway-definition-view__details"
+        aria-label={gatewayText('definition.readOnlyProperties')}
+      >
+        <strong>{gatewayText('definition.properties')}</strong>
         <pre>{JSON.stringify(selectedValue ?? {}, null, 2)}</pre>
       </aside>
     </div>

@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText, workflowErrorText, WorkflowUiError } from '../i18n';
 import { useEffect, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { CircleAlert, FileSliders } from 'lucide-react';
@@ -16,11 +18,22 @@ interface FlowConfigPanelProps {
 }
 
 const FLOW_LAYOUT_OPTIONS = [
-  { value: 'vertical', label: '垂直布局' },
-  { value: 'horizontal', label: '水平布局' },
+  {
+    value: 'vertical',
+    get label() {
+      return workflowText('flowConfigPanel.FLOW_LAYOUT_OPTIONS.label.verticalLayout');
+    },
+  },
+  {
+    value: 'horizontal',
+    get label() {
+      return workflowText('flowConfigPanel.FLOW_LAYOUT_OPTIONS.label.horizontalLayout');
+    },
+  },
 ];
 
 function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
+  const locale = useCurrentLocale();
   if (issues.length === 0) {
     return null;
   }
@@ -45,8 +58,9 @@ export function FlowConfigPanel({
   onAttrsChange,
   hasDocument,
 }: FlowConfigPanelProps) {
+  const locale = useCurrentLocale();
   const [modules, setModules] = useState<Array<{ value: string; label: string }>>([]);
-  const [moduleError, setModuleError] = useState('');
+  const [moduleError, setModuleError] = useState<unknown>(null);
   const backend = pluginContext?.backend;
   useEffect(() => {
     let active = true;
@@ -57,14 +71,17 @@ export function FlowConfigPanel({
         .request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`)
         .then((payload) => {
           const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
-          if (!Array.isArray(rows)) throw new Error('业务模块列表格式不正确');
+          if (!Array.isArray(rows))
+            throw new WorkflowUiError(
+              'flowConfigPanel.FlowConfigPanel.invalidBusinessModuleListFormat',
+            );
           if (active)
             setModules(
               rows.map((row) => ({ value: String(row.moduleId), label: String(row.moduleName) })),
             );
         })
         .catch((error: unknown) => {
-          if (active) setModuleError(error instanceof Error ? error.message : '业务模块加载失败');
+          if (active) setModuleError(error);
         });
     }
     return () => {
@@ -74,7 +91,9 @@ export function FlowConfigPanel({
   if (!hasDocument) {
     return (
       <div className="flow-inspector">
-        <div className="flow-inspector__empty">打开流程文件后显示流程属性。</div>
+        <div className="flow-inspector__empty">
+          {workflowText('flowConfigPanel.FlowConfigPanel.openAWorkflowFileToViewItsProperties')}
+        </div>
       </div>
     );
   }
@@ -86,35 +105,49 @@ export function FlowConfigPanel({
           <FileSliders size={14} color="#fff" />
         </div>
         <div className="flow-inspector__title">
-          <span>流程配置</span>
+          <span>{workflowText('flowConfigPanel.FlowConfigPanel.workflowConfiguration')}</span>
           <small>WORKFLOW.FLOW</small>
         </div>
       </div>
       <div className="flow-inspector__section">
         <InspectorIssueList issues={attrsIssues} />
-        {moduleError && <div role="alert">业务模块加载失败：{moduleError}</div>}
+        {Boolean(moduleError) && (
+          <div role="alert">
+            {workflowText('flowConfigPanel.FlowConfigPanel.failedToLoadBusinessModules2')}
+            {workflowErrorText(
+              moduleError,
+              'flowConfigPanel.FlowConfigPanel.failedToLoadBusinessModules',
+            )}
+          </div>
+        )}
         <SelectField
-          label="所属业务模块"
+          label={workflowText('flowConfigPanel.FlowConfigPanel.label.businessModule')}
           value={attrs.moduleId}
           options={modules}
           onChange={(value) => onAttrsChange({ moduleId: value })}
         />
-        <div className="flow-inspector__section-title">基础属性</div>
+        <div className="flow-inspector__section-title">
+          {workflowText('flowConfigPanel.FlowConfigPanel.basicProperties')}
+        </div>
         <Field
-          label="标签"
+          label={workflowText('flowConfigPanel.FlowConfigPanel.label.tags')}
           value={attrs.flowTag}
-          placeholder="多个标签用逗号分隔"
+          placeholder={workflowText(
+            'flowConfigPanel.FlowConfigPanel.placeholder.separateMultipleTagsWithCommas',
+          )}
           onChange={(value) => onAttrsChange({ flowTag: value })}
         />
         <Field
-          label="流程描述"
+          label={workflowText('flowConfigPanel.FlowConfigPanel.label.workflowDescription')}
           value={attrs.flowDesc}
           textarea
           onChange={(value) => onAttrsChange({ flowDesc: value })}
         />
       </div>
       <div className="flow-inspector__section">
-        <div className="flow-inspector__section-title">时间约束</div>
+        <div className="flow-inspector__section-title">
+          {workflowText('flowConfigPanel.FlowConfigPanel.timeConstraints')}
+        </div>
         <FlowDeadlineField
           values={attrs}
           required={false}
@@ -124,9 +157,13 @@ export function FlowConfigPanel({
         />
       </div>
       <div className="flow-inspector__section">
-        <div className="flow-inspector__section-title">流程布局</div>
+        <div className="flow-inspector__section-title">
+          {workflowText('flowConfigPanel.FlowConfigPanel.workflowLayout')}
+        </div>
         <SelectField
-          label="排列方式（先预览后应用）"
+          label={workflowText(
+            'flowConfigPanel.FlowConfigPanel.label.arrangementPreviewBeforeApplying',
+          )}
           value={
             layoutDirection ?? attrs.layoutDirection ?? attrs.stageLayoutDirection ?? 'vertical'
           }

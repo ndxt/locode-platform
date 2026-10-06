@@ -1,3 +1,5 @@
+import { runtimeComponentText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { MessageTimestamp } from './MessageTimestamp';
 import { useFloatingDrag } from './useFloatingDrag';
 import './agent-chat.css';
@@ -125,7 +127,7 @@ interface AgentChatViewProps extends AgentChatOptions {
 export function AgentChatView({
   displayMode = 'floating',
   fillContainer = false,
-  title = 'AI 助手',
+  title = runtimeComponentText('aIAssistant'),
   placeholder,
   defaultOpen = false,
   position = 'right-bottom',
@@ -138,8 +140,8 @@ export function AgentChatView({
   allowPasteUpload = true,
   maxFiles = 5,
   accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
-  uploadTitle = '上传文件',
-  uploadDescription = '支持文档、PDF 和文本文件',
+  uploadTitle = runtimeComponentText('uploadFile'),
+  uploadDescription = runtimeComponentText('documentsPDFAndTextFilesAreSupported'),
   showConversationList = true,
   conversationListWidth = 200,
   conversationListCollapsible = true,
@@ -172,6 +174,7 @@ export function AgentChatView({
   style,
   ...domProps
 }: AgentChatViewProps) {
+  useCurrentLocale();
   const { token } = theme.useToken();
   const [open, setOpen] = useState(defaultOpen);
   const [collapsed, setCollapsed] = useState(defaultConversationListCollapsed);
@@ -243,11 +246,12 @@ export function AgentChatView({
     const errors: string[] = [];
     const accepted = files.filter((file) => {
       if (acceptsAgentFile(file, accept)) return true;
-      errors.push(`${file.name}：不支持此文件类型`);
+      errors.push(runtimeComponentText('unsupportedFileType', { value0: file.name }));
       return false;
     });
     const available = Math.max(0, limit - attachmentsRef.current.length - pendingFiles.current);
-    if (accepted.length > available) errors.push(`最多添加 ${limit} 个附件，请先移除已有附件`);
+    if (accepted.length > available)
+      errors.push(runtimeComponentText('attachmentLimit', { value0: limit }));
     const selected = accepted.slice(0, available);
     setFileError(errors.join('；'));
     if (!selected.length) return;
@@ -265,7 +269,7 @@ export function AgentChatView({
       {conversationToolbar}
       {onNewConversation && (
         <Button block disabled={disabled || requesting} onClick={onNewConversation}>
-          新会话
+          {runtimeComponentText('newConversation')}
         </Button>
       )}
       <Conversations
@@ -289,12 +293,12 @@ export function AgentChatView({
       />
       {onDeleteConversation && activeConversationId && (
         <Popconfirm
-          title="删除当前会话及消息？"
+          title={runtimeComponentText('deleteTheCurrentConversationAndItsMessages')}
           onConfirm={onDeleteConversation}
           disabled={disabled || requesting}
         >
           <Button block danger disabled={disabled || requesting}>
-            删除当前会话
+            {runtimeComponentText('deleteCurrentConversation')}
           </Button>
         </Popconfirm>
       )}
@@ -304,7 +308,11 @@ export function AgentChatView({
     showConversationList && (narrow || conversationListCollapsible) ? (
       <Button
         type="text"
-        aria-label={sidebarVisible ? '收起会话侧栏' : '展开会话侧栏'}
+        aria-label={
+          sidebarVisible
+            ? runtimeComponentText('collapseConversationSidebar')
+            : runtimeComponentText('expandConversationSidebar')
+        }
         aria-expanded={sidebarVisible || (narrow && drawerOpen)}
         icon={<MenuOutlined />}
         onClick={() => (narrow ? setDrawerOpen(true) : setCollapsed((value) => !value))}
@@ -314,7 +322,7 @@ export function AgentChatView({
     displayMode === 'floating' ? (
       <Button
         type="text"
-        aria-label="关闭 AI 助手"
+        aria-label={runtimeComponentText('closeAIAssistant')}
         icon={<CloseOutlined />}
         onClick={() => setOpen(false)}
       />
@@ -447,7 +455,7 @@ export function AgentChatView({
             <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0 }}>
               {sidebarVisible && (
                 <aside
-                  aria-label="会话侧栏"
+                  aria-label={runtimeComponentText('conversationSidebar')}
                   style={{
                     width: sidebarWidth,
                     flexShrink: 0,
@@ -490,7 +498,7 @@ export function AgentChatView({
                     <input
                       ref={inputRef}
                       type="file"
-                      aria-label="选择聊天附件"
+                      aria-label={runtimeComponentText('selectChatAttachments')}
                       hidden
                       multiple
                       accept={accept}
@@ -512,8 +520,8 @@ export function AgentChatView({
                     placeholder={
                       placeholder ||
                       (submitType === 'shiftEnter'
-                        ? '输入问题，Shift + Enter 发送，Enter 换行'
-                        : '输入问题，Shift + Enter 换行')
+                        ? runtimeComponentText('enterAQuestionShiftEnterSendsEnter')
+                        : runtimeComponentText('enterAQuestionShiftEnterAddsA'))
                     }
                     onSubmit={(value) => {
                       if (!disabled && !inputDisabled) onSubmit(value);
@@ -562,13 +570,13 @@ export function AgentChatView({
                                     {file.error}
                                   </span>
                                 ) : file.status === 'uploading' ? (
-                                  '上传中…'
+                                  runtimeComponentText('uploading')
                                 ) : file.url ? (
                                   <a href={file.url} target="_blank" rel="noreferrer">
-                                    已添加 · 查看文件
+                                    {runtimeComponentText('addedViewFile')}
                                   </a>
                                 ) : (
-                                  '已添加'
+                                  runtimeComponentText('added')
                                 ),
                                 ...(file.url ? { src: file.url } : {}),
                               }))}
@@ -618,7 +626,7 @@ export function AgentChatView({
               </div>
             </div>
             <Drawer
-              title="当前会话"
+              title={runtimeComponentText('currentConversation')}
               placement="left"
               size={sidebarWidth}
               open={showConversationList && narrow && drawerOpen}
@@ -651,7 +659,8 @@ export function AgentChatView({
                     background: token.colorBgElevated,
                   }}
                 >
-                  <PaperClipOutlined /> 拖放文件以添加附件<div>{uploadDescription}</div>
+                  <PaperClipOutlined /> {runtimeComponentText('dropFilesToAddAttachments')}
+                  <div>{uploadDescription}</div>
                 </div>
               </div>
             )}
@@ -661,7 +670,7 @@ export function AgentChatView({
           <Tooltip title={title}>
             <Button
               ref={launcherRef}
-              aria-label="打开 AI 助手"
+              aria-label={runtimeComponentText('openAIAssistant')}
               shape="circle"
               type="primary"
               size="large"

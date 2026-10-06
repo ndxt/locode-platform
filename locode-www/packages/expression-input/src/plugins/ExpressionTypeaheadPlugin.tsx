@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from '@shenbi/i18n';
+import '../i18n';
 import { createPortal } from 'react-dom';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
@@ -183,15 +185,19 @@ function TypeaheadDropdown({
   onSelect,
   onHighlight,
 }: DropdownProps) {
+  const { t } = useTranslation('expressionInput');
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Position the dropdown below the caret
-  const style: React.CSSProperties = useMemo(() => ({
-    position: 'fixed',
-    top: caretRect.bottom + 4,
-    left: caretRect.left,
-    zIndex: 10000,
-  }), [caretRect.bottom, caretRect.left]);
+  const style: React.CSSProperties = useMemo(
+    () => ({
+      position: 'fixed',
+      top: caretRect.bottom + 4,
+      left: caretRect.left,
+      zIndex: 10000,
+    }),
+    [caretRect.bottom, caretRect.left],
+  );
 
   // Scroll selected item into view
   useEffect(() => {
@@ -203,17 +209,14 @@ function TypeaheadDropdown({
     }
   }, [selectedIndex]);
 
-  const grouped = useMemo(
-    () => groupByCategory(options),
-    [options],
-  );
+  const grouped = useMemo(() => groupByCategory(options), [options]);
 
   let flatIdx = 0;
 
   return createPortal(
     <div className="expr-typeahead" ref={menuRef} style={style}>
       <div className="expr-typeahead__header">
-        <span className="expr-typeahead__hint">选择要插入的变量引用</span>
+        <span className="expr-typeahead__hint">{t('selectReference')}</span>
       </div>
       <div className="expr-typeahead__list">
         {(Object.entries(grouped) as [VariableCategory, VariableOption[]][])
@@ -222,12 +225,9 @@ function TypeaheadDropdown({
             const meta = CATEGORY_META[cat];
             return (
               <div key={cat} className="expr-typeahead__group">
-                <div
-                  className="expr-typeahead__group-label"
-                  style={{ color: meta.color }}
-                >
+                <div className="expr-typeahead__group-label" style={{ color: meta.color }}>
                   <span>{meta.icon}</span>
-                  <span>{meta.label}</span>
+                  <span>{t(meta.labelKey)}</span>
                 </div>
                 {items.map((item) => {
                   const currentIdx = flatIdx;
@@ -241,13 +241,9 @@ function TypeaheadDropdown({
                       onClick={() => onSelect(item)}
                       onMouseDown={(e) => e.preventDefault()} // Keep editor focus
                     >
-                      <span className="expr-typeahead__item-path">
-                        {item.path}
-                      </span>
+                      <span className="expr-typeahead__item-path">{item.path}</span>
                       {item.typeHint && (
-                        <span className="expr-typeahead__item-type">
-                          {item.typeHint}
-                        </span>
+                        <span className="expr-typeahead__item-type">{item.typeHint}</span>
                       )}
                     </button>
                   );
@@ -295,19 +291,18 @@ export function ExpressionTypeaheadPlugin({
         return;
       }
       const braceDetected = detectTrigger(selection);
-      const detected = braceDetected ?? (
-        directTriggerPrefixes && directTriggerPrefixes.length > 0
+      const detected =
+        braceDetected ??
+        (directTriggerPrefixes && directTriggerPrefixes.length > 0
           ? detectDirectPrefixTrigger(selection, directTriggerPrefixes)
-          : null
-      );
-      const fallbackDetected = (
-        !detected
-        && openTypeaheadOnFocus
-        && directTriggerPrefixes
-        && directTriggerPrefixes.length > 0
-      )
-        ? buildFocusOpenMatch(selection)
-        : null;
+          : null);
+      const fallbackDetected =
+        !detected &&
+        openTypeaheadOnFocus &&
+        directTriggerPrefixes &&
+        directTriggerPrefixes.length > 0
+          ? buildFocusOpenMatch(selection)
+          : null;
       const finalDetected = detected ?? fallbackDetected;
       setMatch((prev) => {
         if (prev === null && finalDetected === null) return prev;
@@ -363,11 +358,11 @@ export function ExpressionTypeaheadPlugin({
           return;
         }
         const braceDetected = detectTrigger(selection);
-        const detected = braceDetected ?? (
-          directTriggerPrefixes && directTriggerPrefixes.length > 0
+        const detected =
+          braceDetected ??
+          (directTriggerPrefixes && directTriggerPrefixes.length > 0
             ? detectDirectPrefixTrigger(selection, directTriggerPrefixes)
-            : null
-        );
+            : null);
         const finalDetected = detected;
         setMatch((prev) => {
           // Only update if something actually changed to avoid unnecessary renders
@@ -417,9 +412,7 @@ export function ExpressionTypeaheadPlugin({
       KEY_ARROW_DOWN_COMMAND,
       (event) => {
         event?.preventDefault();
-        setSelectedIndex((prev) =>
-          prev < filteredOptions.length - 1 ? prev + 1 : 0,
-        );
+        setSelectedIndex((prev) => (prev < filteredOptions.length - 1 ? prev + 1 : 0));
         return true;
       },
       COMMAND_PRIORITY_HIGH,
@@ -429,9 +422,7 @@ export function ExpressionTypeaheadPlugin({
       KEY_ARROW_UP_COMMAND,
       (event) => {
         event?.preventDefault();
-        setSelectedIndex((prev) =>
-          prev > 0 ? prev - 1 : filteredOptions.length - 1,
-        );
+        setSelectedIndex((prev) => (prev > 0 ? prev - 1 : filteredOptions.length - 1));
         return true;
       },
       COMMAND_PRIORITY_HIGH,
@@ -488,20 +479,15 @@ export function ExpressionTypeaheadPlugin({
         const endOffset = currentMatch?.endOffset;
         const matchedNode = currentMatch?.nodeKey ? $getNodeByKey(currentMatch.nodeKey) : null;
         if (
-          matchedNode
-          && $isTextNode(matchedNode)
-          && startOffset != null
-          && endOffset != null
-          && startOffset >= 0
-          && endOffset >= startOffset
-          && endOffset <= matchedNode.getTextContent().length
+          matchedNode &&
+          $isTextNode(matchedNode) &&
+          startOffset != null &&
+          endOffset != null &&
+          startOffset >= 0 &&
+          endOffset >= startOffset &&
+          endOffset <= matchedNode.getTextContent().length
         ) {
-          selection.setTextNodeRange(
-            matchedNode,
-            startOffset,
-            matchedNode,
-            endOffset,
-          );
+          selection.setTextNodeRange(matchedNode, startOffset, matchedNode, endOffset);
         }
 
         if (insertTypeaheadAsPlainText) {
@@ -527,7 +513,13 @@ export function ExpressionTypeaheadPlugin({
         refreshMatchFromSelection();
       });
     },
-    [editor, insertTypeaheadAsPlainText, keepTypeaheadOpenOnSelect, match, refreshMatchFromSelection],
+    [
+      editor,
+      insertTypeaheadAsPlainText,
+      keepTypeaheadOpenOnSelect,
+      match,
+      refreshMatchFromSelection,
+    ],
   );
 
   // ---- Click handler for dropdown items ----

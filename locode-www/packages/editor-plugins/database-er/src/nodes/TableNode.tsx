@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
@@ -202,6 +203,7 @@ function isPhysicalMissingTable(data: InteractiveTableNode['data']) {
 }
 
 function TableNodeComponent({ id, data, selected }: TableNodeProps) {
+  useErLocale();
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
   const isPhysicalMissing = isPhysicalMissingTable(data);
@@ -212,9 +214,9 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
     canSyncMetadata(data.compareKind, data.physicalDriftStatus, data.publishStatus) &&
     Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
-    renderTooltipField('表名', data.tableName),
-    renderTooltipField('中文名', tableLabelName),
-    renderTooltipField('注释', tableComment),
+    renderTooltipField(erText('ui.tableName'), data.tableName),
+    renderTooltipField(erText('ui.displayName'), tableLabelName),
+    renderTooltipField(erText('ui.comment'), tableComment),
   ]);
 
   return (
@@ -283,8 +285,8 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
               <button
                 type="button"
                 className="er-table-node__action nodrag nopan"
-                title="同步到元数据"
-                aria-label="同步到元数据"
+                title={erText('ui.synchronizeToMetadata')}
+                aria-label={erText('ui.synchronizeToMetadata')}
                 disabled={Boolean(data.isSyncingMetadata)}
                 onPointerDown={stopNodeActionEvent}
                 onClick={(event) => {
@@ -314,13 +316,13 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
               data.relationHighlightedColumnNames,
             );
             const columnTitle = buildTitleText([
-              renderTooltipField('字段', col.name),
+              renderTooltipField(erText('ui.column'), col.name),
               col.displayName && col.displayName !== col.name
-                ? renderTooltipField('属性名', columnDisplayName)
+                ? renderTooltipField(erText('ui.propertyName'), columnDisplayName)
                 : undefined,
               renderTooltipField('Label', columnLabel),
-              renderTooltipField('非空', col.notNull ? '是' : undefined),
-              renderTooltipField('注释', columnComment),
+              renderTooltipField(erText('ui.notNull'), col.notNull ? erText('ui.yes') : undefined),
+              renderTooltipField(erText('ui.comment'), columnComment),
             ]);
 
             return (
@@ -379,8 +381,8 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                     ]
                       .filter(Boolean)
                       .join(' ')}
-                    aria-label={col.notNull ? '非空字段' : undefined}
-                    title={col.notNull ? '非空字段' : undefined}
+                    aria-label={col.notNull ? erText('ui.nonNullColumn') : undefined}
+                    title={col.notNull ? erText('ui.nonNullColumn') : undefined}
                   >
                     {col.notNull ? 'NN' : ''}
                   </span>

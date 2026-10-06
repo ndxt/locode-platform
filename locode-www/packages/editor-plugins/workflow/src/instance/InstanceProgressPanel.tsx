@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { Tag } from 'antd';
 import {
   Bot,
@@ -124,6 +126,7 @@ function getNodeTitle(node: FlowCanvasNode): string {
 }
 
 export function InstanceProgressPanel() {
+  const locale = useCurrentLocale();
   const inspectorState = useFlowInspectorState();
   const node = inspectorState.progressNode ?? inspectorState.selectedNode;
   const records = inspectorState.progressRecords ?? [];
@@ -137,7 +140,11 @@ export function InstanceProgressPanel() {
   if (!node || !definition || !Icon) {
     return (
       <div className="flow-progress-panel">
-        <div className="flow-progress-panel__empty">请选择实例节点查看业务进度。</div>
+        <div className="flow-progress-panel__empty">
+          {workflowText(
+            'instanceProgressPanel.InstanceProgressPanel.selectAnInstanceNodeToViewTaskProgress',
+          )}
+        </div>
       </div>
     );
   }
@@ -152,18 +159,31 @@ export function InstanceProgressPanel() {
           <div className="flow-progress-panel__title-content">
             <div className="flow-progress-panel__title">{getNodeTitle(node)}</div>
             <div className="flow-progress-panel__subtitle">
-              <div>{flowInstId ? `实例 ID：${flowInstId}` : ''}</div>
-              <div>节点 ID：{node.id}</div>
+              <div>
+                {flowInstId
+                  ? workflowText('instanceProgressPanel.instanceId', { id: flowInstId })
+                  : ''}
+              </div>
+              <div>
+                {workflowText('instanceProgressPanel.InstanceProgressPanel.nodeId')}
+                {node.id}
+              </div>
             </div>
           </div>
         </div>
         {node.data.instance ? renderNodeStateTag(node.data.instance.state) : null}
       </div>
       <div className="flow-progress-panel__body">
-        {loading ? <div className="flow-progress-panel__empty">正在加载节点进度...</div> : null}
+        {loading ? (
+          <div className="flow-progress-panel__empty">
+            {workflowText('instanceProgressPanel.InstanceProgressPanel.loadingNodeProgress')}
+          </div>
+        ) : null}
         {error ? <div className="flow-progress-panel__error">{error}</div> : null}
         {!loading && !error && records.length === 0 ? (
-          <div className="flow-progress-panel__empty">暂无节点办理记录</div>
+          <div className="flow-progress-panel__empty">
+            {workflowText('instanceProgressPanel.InstanceProgressPanel.noNodeTaskRecords')}
+          </div>
         ) : null}
         {!loading && !error
           ? records.map((record, index) => (
@@ -172,15 +192,17 @@ export function InstanceProgressPanel() {
                 className="flow-progress-panel__record"
               >
                 <dl>
-                  <dt>节点实例 ID：</dt>
+                  <dt>
+                    {workflowText('instanceProgressPanel.InstanceProgressPanel.nodeInstanceId')}
+                  </dt>
                   <dd>{record.nodeInstId ?? '-'}</dd>
-                  <dt>环节状态：</dt>
+                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.nodeState')}</dt>
                   <dd>{renderNodeStateTag(getNodeState(record))}</dd>
-                  <dt>创建时间：</dt>
+                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.createdAt')}</dt>
                   <dd>{formatDate(record.createTime)}</dd>
-                  <dt>办理人：</dt>
+                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.operator')}</dt>
                   <dd>{getHandler(record)}</dd>
-                  <dt>办理时间：</dt>
+                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.processedAt')}</dt>
                   <dd>{formatDate(record.lastUpdateTime)}</dd>
                 </dl>
               </div>

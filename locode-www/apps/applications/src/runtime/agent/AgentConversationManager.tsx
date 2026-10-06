@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Modal, Popconfirm, Space } from 'antd';
 import { useTranslation } from '@shenbi/i18n';
@@ -20,6 +21,7 @@ export function AgentConversationManager({
   onClose(): void;
   onDeleted(id: string): void;
 }) {
+  useCurrentLocale();
   const { t } = useTranslation('agentChat');
   const [sessions, setSessions] = useState<AgentRuntimeSession[]>([]);
   const [summary, setSummary] = useState<AgentSessionSummary>();

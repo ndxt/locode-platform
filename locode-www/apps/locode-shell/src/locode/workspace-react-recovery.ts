@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type { FileContent, FSNodeMetadata } from '@shenbi/editor-core';
 
 export interface ReactPageRecoveryProject {
@@ -34,7 +35,7 @@ function moduleKey(value: string): string {
         [...part].some((character) => character.charCodeAt(0) < 32),
     )
   ) {
-    throw new Error('React 模块路径无效: ' + value);
+    throw shellError(() => shellText('messages.invalidReactModulePath') + value);
   }
   return './' + parts.join('/');
 }
@@ -45,7 +46,7 @@ function idModuleKey(owner: FSNodeMetadata, node: FSNodeMetadata): string | unde
   try {
     return moduleKey(decodeURIComponent(node.id.slice(prefix.length)));
   } catch {
-    throw new Error('React 模块身份无效: ' + node.id);
+    throw shellError(() => shellText('messages.invalidReactModuleIdentity') + node.id);
   }
 }
 
@@ -87,14 +88,19 @@ export function collectReactPageRecoveryProject(options: {
   contents: Record<string, FileContent>;
 }): ReactPageRecoveryProject {
   const source = options.contents[options.owner.id];
-  if (typeof source !== 'string') throw new Error('React 页面本地源码缺失: ' + options.owner.name);
+  if (typeof source !== 'string')
+    throw shellError(
+      () => shellText('messages.localReactPageSourceIsMissing') + options.owner.name,
+    );
   const modules: Record<string, string> = {};
   for (const node of getReactPageRecoveryNodes(options.nodes, options.owner)) {
     const key = ownedModuleKey(options.owner, node);
     if (!key) continue;
     const content = options.contents[node.id];
-    if (typeof content !== 'string') throw new Error('React 模块本地源码缺失: ' + node.name);
-    if (Object.hasOwn(modules, key)) throw new Error('React 模块身份不唯一: ' + key);
+    if (typeof content !== 'string')
+      throw shellError(() => shellText('messages.localReactModuleSourceIsMissing') + node.name);
+    if (Object.hasOwn(modules, key))
+      throw shellError(() => shellText('messages.reactModuleIdentityIsNotUnique') + key);
     modules[key] = content;
   }
   return { source, entry: basename(options.owner.path), modules };
@@ -115,7 +121,7 @@ export function buildReactPageRecoveryPlan(options: {
     owner.fileType !== 'react-page' ||
     typeof project.source !== 'string'
   ) {
-    throw new Error('React 页面恢复需要有效的页面及源码');
+    throw shellError(() => shellText('messages.reactPageRecoveryRequiresAValidPageAndSource'));
   }
   const previousOwner = options.previousOwner ?? owner;
   const preserveIdentity = owner.id === previousOwner.id;
@@ -130,13 +136,14 @@ export function buildReactPageRecoveryPlan(options: {
           normalizePath(owner.path).toLocaleLowerCase(),
     )
   ) {
-    throw new Error('React 恢复页面路径冲突: ' + owner.path);
+    throw shellError(() => shellText('messages.reactRecoveryPagePathConflict') + owner.path);
   }
   const existingByKey = new Map<string, FSNodeMetadata>();
   for (const node of owned) {
     const key = ownedModuleKey(previousOwner, node);
     if (!key) continue;
-    if (existingByKey.has(key)) throw new Error('React 模块身份不唯一: ' + key);
+    if (existingByKey.has(key))
+      throw shellError(() => shellText('messages.reactModuleIdentityIsNotUnique') + key);
     existingByKey.set(key, node);
   }
   const now = options.now ?? Date.now();
@@ -153,7 +160,7 @@ export function buildReactPageRecoveryPlan(options: {
   const newId = (kind: 'file' | 'directory', path: string, suggested: string) => {
     const id = options.generateId?.(kind, path, suggested) ?? suggested;
     if (!id || nextIds.has(id) || existingById.has(id)) {
-      throw new Error('React 恢复节点身份冲突: ' + id);
+      throw shellError(() => shellText('messages.reactRecoveryNodeIdentityConflict') + id);
     }
     return id;
   };
@@ -168,7 +175,9 @@ export function buildReactPageRecoveryPlan(options: {
           normalizePath(existing.path).toLocaleLowerCase() === pathKey,
       )
     )
-      throw new Error('React 恢复目录或模块路径冲突: ' + node.path);
+      throw shellError(
+        () => shellText('messages.reactRecoveryFolderOrModulePathConflict') + node.path,
+      );
     nextIds.add(node.id);
     nextPaths.add(pathKey);
     upserts.push({ node, ...(content !== undefined ? { content } : {}) });
@@ -199,7 +208,11 @@ export function buildReactPageRecoveryPlan(options: {
           normalizePath(node.path).startsWith(normalizePath(existing.path) + '/'),
       )
     ) {
-      throw new Error('React 模块目录包含其他文件，不能随页面移动: ' + existing.path);
+      throw shellError(
+        () =>
+          shellText('messages.theReactModuleFolderContainsOtherFilesAndCannotMoveWithThe') +
+          existing.path,
+      );
     }
     const node: FSNodeMetadata = {
       ...existing,
@@ -221,11 +234,11 @@ export function buildReactPageRecoveryPlan(options: {
   )) {
     const key = moduleKey(rawKey);
     if (keys.has(key) || typeof content !== 'string')
-      throw new Error('React 模块内容或路径不唯一: ' + rawKey);
+      throw shellError(() => shellText('messages.reactModuleContentOrPathIsNotUnique') + rawKey);
     keys.add(key);
     const segments = key.slice(2).split('/');
     const name = segments.pop()!.replace(/\.[cm]?[jt]sx?$/i, '');
-    if (!name) throw new Error('React 模块名称无效: ' + rawKey);
+    if (!name) throw shellError(() => shellText('messages.invalidReactModuleName') + rawKey);
     const parent = ensureDirectory(segments.join('/'));
     const existing = preserveIdentity ? existingByKey.get(key) : undefined;
     const node: FSNodeMetadata = {

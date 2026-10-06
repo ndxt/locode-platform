@@ -1,3 +1,4 @@
+import { createEditorCoreDisplayError } from './i18n';
 import type { FileType, FSNodeMetadata } from './adapters/file-storage';
 import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 
@@ -26,7 +27,8 @@ export function matchFileReference(
       (ref.kind !== 'resource' && node.id === ref.id) ||
       (ref.kind !== 'node' && node.remoteId === ref.id),
   );
-  if (matches.length > 1) throw new Error('资源身份存在歧义，请重新选择');
+  if (matches.length > 1)
+    throw createEditorCoreDisplayError('资源身份存在歧义，请重新选择', 'identity.ambiguous', {});
   const node = matches[0];
   if (
     node &&
@@ -36,7 +38,7 @@ export function matchFileReference(
         node.fileType !== ref.fileType &&
         !(ref.fileType === 'page' && ['mobile', 'react-page'].includes(node.fileType))))
   ) {
-    throw new Error('资源引用类型不匹配');
+    throw createEditorCoreDisplayError('资源引用类型不匹配', 'identity.typeMismatch', {});
   }
   return node;
 }
@@ -48,9 +50,11 @@ export async function resolveFileIdentity(
 ): Promise<FileIdentity> {
   if (vfs.resolveFileIdentity) return vfs.resolveFileIdentity(projectId, ref);
   const node = matchFileReference(await vfs.listTree(projectId), ref);
-  if (!node?.fileType) throw new Error('资源尚未同步或不存在');
+  if (!node?.fileType)
+    throw createEditorCoreDisplayError('资源尚未同步或不存在', 'identity.unavailable', {});
   const remoteId = node.remoteId?.trim() || undefined;
-  if (ref.requireRemote && !remoteId) throw new Error('资源尚未同步或不存在');
+  if (ref.requireRemote && !remoteId)
+    throw createEditorCoreDisplayError('资源尚未同步或不存在', 'identity.unavailable', {});
   return {
     nodeId: node.id,
     remoteId,
@@ -60,6 +64,7 @@ export async function resolveFileIdentity(
 }
 
 export function requireRuntimeFileId(identity: FileIdentity): string {
-  if (!identity.runtimeId) throw new Error('资源尚未同步或不存在');
+  if (!identity.runtimeId)
+    throw createEditorCoreDisplayError('资源尚未同步或不存在', 'identity.unavailable', {});
   return identity.runtimeId;
 }

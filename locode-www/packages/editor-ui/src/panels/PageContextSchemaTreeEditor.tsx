@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
@@ -222,7 +224,12 @@ export function validateCompactSchemaTree(value: unknown): ValidationResult {
 function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]): ValidationResult {
   if (Array.isArray(value)) {
     if (value.length !== 1) {
-      return { valid: false, message: '数组 Schema 只能保留一个元素描述。' };
+      return {
+        valid: false,
+        get message() {
+          return i18n.t('contextUi.errors.singleArrayItem', { ns: 'editorUi' });
+        },
+      };
     }
     return validateCompactSchemaValue(value[0], [...path, 0]);
   }
@@ -230,7 +237,12 @@ function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]):
   if (isRecord(value)) {
     for (const [key, child] of Object.entries(value)) {
       if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) {
-        return { valid: false, message: `字段名 ${key} 非法。` };
+        return {
+          valid: false,
+          get message() {
+            return i18n.t('contextUi.errors.fieldName', { ns: 'editorUi', name: key });
+          },
+        };
       }
       const result = validateCompactSchemaValue(child, [...path, key]);
       if (!result.valid) {
@@ -244,7 +256,12 @@ function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]):
     return { valid: true };
   }
 
-  return { valid: false, message: '字段类型无效。' };
+  return {
+    valid: false,
+    get message() {
+      return i18n.t('contextUi.errors.fieldType', { ns: 'editorUi' });
+    },
+  };
 }
 
 function pathToDomId(path: readonly TreePathSegment[]): string {
@@ -262,7 +279,7 @@ function getSchemaKindLabel(schema: ContextValueSchema): string {
     return `Ref:${schema.typeRef.label ?? schema.typeRef.id}`;
   }
   if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
-    return '表格数据';
+    return i18n.t('contextUi.types.tableData', { ns: 'editorUi' });
   }
   switch (schema.kind) {
     case 'string':
@@ -272,7 +289,9 @@ function getSchemaKindLabel(schema: ContextValueSchema): string {
     case 'boolean':
       return 'boolean';
     case 'object':
-      return schema.typeRef ? 'Object (本地扩展)' : 'Object (本地)';
+      return schema.typeRef
+        ? i18n.t('contextUi.types.localExtendedObject', { ns: 'editorUi' })
+        : i18n.t('contextUi.types.localObject', { ns: 'editorUi' });
     case 'array':
       return `Array<${schema.items ? getSchemaKindLabel(schema.items) : 'any'}>`;
     case 'void':
@@ -314,6 +333,7 @@ function SchemaKindIcon({
   schema: ContextValueSchema;
   className?: string | undefined;
 }) {
+  useCurrentLocale();
   const iconClassName = `h-3 w-3 shrink-0 ${getSchemaIconTone(schema)} ${className}`;
   if (schema.typeRef) {
     return <Link2 className={iconClassName} strokeWidth={1.9} />;
@@ -725,12 +745,12 @@ function buildPickerTitle(options: {
   isArrayItem?: boolean | undefined;
 }): string {
   if (options.isRoot) {
-    return '设置对象类型';
+    return i18n.t('contextUi.select.objectType', { ns: 'editorUi' });
   }
   if (options.isArrayItem) {
-    return `设置字段「${options.label}」的数组元素类型`;
+    return i18n.t('contextUi.select.fieldItemType', { ns: 'editorUi', name: options.label });
   }
-  return `设置字段「${options.label}」的类型`;
+  return i18n.t('contextUi.select.fieldType', { ns: 'editorUi', name: options.label });
 }
 
 function TreeTypeButton({
@@ -746,6 +766,7 @@ function TreeTypeButton({
   testId?: string | undefined;
   previewStatus?: 'live' | 'snapshot' | undefined;
 }) {
+  useCurrentLocale();
   if (schema.typeRef) {
     return (
       <button
@@ -761,10 +782,14 @@ function TreeTypeButton({
         ].join(' ')}
       >
         <SchemaKindIcon schema={schema} />
-        <span className="shrink-0 rounded bg-primary/12 px-1 text-[10px]">全局类型</span>
+        <span className="shrink-0 rounded bg-primary/12 px-1 text-[10px]">
+          {i18n.t('contextUi.types.global', { ns: 'editorUi' })}
+        </span>
         <span className="truncate">{getContextTypeRefDisplayLabel(schema)}</span>
         {previewStatus === 'snapshot' ? (
-          <span className="shrink-0 text-text-secondary">快照</span>
+          <span className="shrink-0 text-text-secondary">
+            {i18n.t('contextUi.types.snapshot', { ns: 'editorUi' })}
+          </span>
         ) : null}
       </button>
     );
@@ -824,6 +849,7 @@ function TreeNodeRow({
   onDelete: (() => void) | undefined;
   onAddField: (() => void) | undefined;
 }) {
+  useCurrentLocale();
   return (
     <div
       className="group/schema-row relative flex min-h-[30px] items-center gap-1.5 rounded-sm px-2 py-1 transition-colors hover:bg-primary/8"
@@ -840,7 +866,11 @@ function TreeNodeRow({
           type="button"
           onClick={onToggle}
           className="relative z-10 shrink-0 rounded bg-bg-panel p-0.5 text-text-secondary hover:bg-text-primary/5"
-          aria-label={expanded ? '折叠' : '展开'}
+          aria-label={
+            expanded
+              ? i18n.t('contextUi.actions.collapse', { ns: 'editorUi' })
+              : i18n.t('contextUi.actions.expand', { ns: 'editorUi' })
+          }
         >
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </button>
@@ -872,7 +902,7 @@ function TreeNodeRow({
         <span className="shrink-0 rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
           <span className="inline-flex items-center gap-1">
             <Lock size={10} />
-            来源只读
+            {i18n.t('contextUi.fields.sourceReadOnly', { ns: 'editorUi' })}
           </span>
         </span>
       ) : null}
@@ -897,18 +927,18 @@ function TreeNodeRow({
               : 'border-border-ide/70 bg-bg-sidebar/40 text-text-secondary',
           ].join(' ')}
         >
-          必填
+          {i18n.t('contextUi.fields.required', { ns: 'editorUi' })}
         </button>
       ) : schema.required ? (
         <span className="shrink-0 rounded border border-danger/20 bg-danger/8 px-1.5 py-0.5 text-[10px] text-danger">
-          必填
+          {i18n.t('contextUi.fields.required', { ns: 'editorUi' })}
         </span>
       ) : null}
 
       {onAddField ? (
         <button
           type="button"
-          title="添加字段"
+          title={i18n.t('contextUi.actions.addField', { ns: 'editorUi' })}
           data-testid={`page-schema-add-field-${schemaId}`}
           onClick={onAddField}
           className="shrink-0 rounded p-1 text-text-secondary opacity-0 transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover/schema-row:opacity-100"
@@ -965,6 +995,7 @@ function SchemaTreeNode({
   readOnlySource?: boolean | undefined;
   parentLabelForArrayItem?: string | undefined;
 }) {
+  useCurrentLocale();
   const { resolvedSchema, previewStatus } = useResolvedTypeRefSchema(schema, executeCommand);
   const schemaId = pathToDomId(path);
   const isRoot = path.length === 0;
@@ -1015,7 +1046,9 @@ function SchemaTreeNode({
     if (schema.kind === 'array') {
       return [
         {
-          key: '数组元素',
+          get key() {
+            return i18n.t('contextUi.types.arrayItem', { ns: 'editorUi' });
+          },
           schema: schema.items ?? { kind: 'any' as const },
           path: [...path, ARRAY_ITEM_SEGMENT] as TreePath,
           readOnlySource: false,
@@ -1119,8 +1152,13 @@ function SchemaTreeNode({
             <span>·</span>
             <span>{getContextTypeRefDisplayLabel(schema)}</span>
             <span>·</span>
-            <span>{getContextTypeRefFieldCount(schema, resolvedSchema)} 个字段</span>
-            {previewStatus === 'snapshot' ? <span>· 快照</span> : null}
+            <span>
+              {getContextTypeRefFieldCount(schema, resolvedSchema)}{' '}
+              {i18n.t('contextUi.fields.countSuffix', { ns: 'editorUi' })}
+            </span>
+            {previewStatus === 'snapshot' ? (
+              <span>{i18n.t('contextUi.types.snapshotSuffix', { ns: 'editorUi' })}</span>
+            ) : null}
           </span>
         </div>
       ) : null}
@@ -1145,7 +1183,11 @@ function SchemaTreeNode({
               onChange={onChange}
               onOpenPicker={onOpenPicker}
               readOnlySource={child.readOnlySource}
-              parentLabelForArrayItem={child.key === '数组元素' ? label : undefined}
+              parentLabelForArrayItem={
+                child.key === i18n.t('contextUi.types.arrayItem', { ns: 'editorUi' })
+                  ? label
+                  : undefined
+              }
             />
           ))}
 
@@ -1163,7 +1205,7 @@ function SchemaTreeNode({
                     handleAddField();
                   }
                 }}
-                placeholder="字段名"
+                placeholder={i18n.t('contextUi.fields.name', { ns: 'editorUi' })}
                 className={`${fieldInputClass} flex-1`}
               />
               <button
@@ -1173,7 +1215,7 @@ function SchemaTreeNode({
                 disabled={addFieldDisabled}
                 className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
               >
-                添加字段
+                {i18n.t('contextUi.actions.addField', { ns: 'editorUi' })}
               </button>
             </div>
           ) : null}
@@ -1183,7 +1225,7 @@ function SchemaTreeNode({
               className="py-1 text-[10px] text-text-secondary"
               style={{ paddingLeft: `${(depth + 1) * 16 + 23}px` }}
             >
-              当前类型没有子字段。
+              {i18n.t('contextUi.empty.childFields', { ns: 'editorUi' })}
             </div>
           ) : null}
         </div>
@@ -1209,6 +1251,7 @@ export function PageContextSchemaTreeEditor({
   pageSchema,
   rootLabel = 'schema',
 }: PageContextSchemaTreeEditorProps) {
+  useCurrentLocale();
   const safeSchema = value ? cloneContextValueSchema(value) : { kind: 'any' as const };
   const executeCommand = getHostCommandExecute(pluginContext);
   const [pickerState, setPickerState] = useState<PickerState | null>(null);
@@ -1317,7 +1360,7 @@ export function PageContextSchemaTreeEditor({
         </div>
       ) : null}
       <div className="border-t border-border-ide/50 px-3 py-2 text-[10px] text-text-secondary">
-        点击字段类型即可切换类型；来源字段只读，本地字段可直接编辑。
+        {i18n.t('contextUi.help.fieldEditing', { ns: 'editorUi' })}
       </div>
     </div>
   );

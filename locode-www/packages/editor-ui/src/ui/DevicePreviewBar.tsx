@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { ExternalLink, Frame, Play, Square } from 'lucide-react';
 import type { DevicePreset } from '../canvas/constants';
@@ -51,6 +52,7 @@ export function DevicePreviewBar({
   showDeviceSelector = true,
   allowDimensionEditing = true,
 }: DevicePreviewBarProps) {
+  useCurrentLocale();
   const [editingWidth, setEditingWidth] = React.useState(false);
   const [widthInput, setWidthInput] = React.useState(String(stageWidth));
   const [editingHeight, setEditingHeight] = React.useState(false);
@@ -218,7 +220,7 @@ export function DevicePreviewBar({
                   setZoomMenuOpen(false);
                 }}
               >
-                Fit
+                {i18n.t('shellChrome.device.fit', { ns: 'editorUi' })}
               </button>
             </div>
           ) : null}
@@ -233,8 +235,16 @@ export function DevicePreviewBar({
                 type="button"
                 className={`device-preview-bar__run${runActive ? ' device-preview-bar__run--active' : ''}`}
                 onClick={onRun}
-                title={runActive ? '停止运行' : '运行页面'}
-                aria-label={runActive ? '停止运行' : '运行页面'}
+                title={
+                  runActive
+                    ? i18n.t('shellChrome.device.stop', { ns: 'editorUi' })
+                    : i18n.t('shellChrome.device.run', { ns: 'editorUi' })
+                }
+                aria-label={
+                  runActive
+                    ? i18n.t('shellChrome.device.stop', { ns: 'editorUi' })
+                    : i18n.t('shellChrome.device.run', { ns: 'editorUi' })
+                }
               >
                 {runActive ? (
                   <Square size={12} fill="currentColor" />
@@ -248,8 +258,8 @@ export function DevicePreviewBar({
                 type="button"
                 className="device-preview-bar__open-runtime"
                 onClick={onOpenRuntimePage}
-                title="打开运行时页面"
-                aria-label="打开运行时页面"
+                title={i18n.t('shellChrome.device.openRuntime', { ns: 'editorUi' })}
+                aria-label={i18n.t('shellChrome.device.openRuntime', { ns: 'editorUi' })}
               >
                 <ExternalLink size={13} />
               </button>
@@ -264,10 +274,10 @@ export function DevicePreviewBar({
             type="button"
             className={`device-preview-bar__frame-toggle${showDeviceFrame ? ' device-preview-bar__frame-toggle--active' : ''}`}
             onClick={onToggleFrame}
-            title="Toggle Device Frame"
+            title={i18n.t('shellChrome.device.toggleFrame', { ns: 'editorUi' })}
           >
             <Frame size={11} />
-            <span>Frame</span>
+            <span>{i18n.t('shellChrome.device.frame', { ns: 'editorUi' })}</span>
           </button>
         </>
       ) : null}

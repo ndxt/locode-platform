@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { ScenarioRuntimeView } from '../runtime/ScenarioRuntimeView';
 import type { PageSchema, PageSurface } from '@shenbi/schema';
 import type { GatewayExecutor } from '@shenbi/engine';
@@ -25,6 +26,7 @@ interface PreviewCanvasStageProps {
 }
 
 export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
+  usePreviewLocale();
   const {
     appMode,
     activeScenario,

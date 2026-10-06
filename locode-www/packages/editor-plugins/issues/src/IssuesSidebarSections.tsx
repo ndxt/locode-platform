@@ -1,3 +1,5 @@
+import { useTranslation } from '@shenbi/i18n';
+import './i18n';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, CircleDot } from 'lucide-react';
 import { getPluginStorageAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
@@ -37,6 +39,7 @@ export function IssuesSidebarSections({
   secondary: IssuesSidebarSection;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation('pluginIssues');
   const pluginContext = context.environment.pluginContext;
   const persistence = pluginContext ? getPluginStorageAccess(pluginContext).persistence : undefined;
   const storageKey = `sidebar-layout:${secondary.id}`;
@@ -110,7 +113,7 @@ export function IssuesSidebarSections({
           className="issues-sidebar-section__heading"
           aria-expanded={!collapsed}
           aria-controls={bodyId}
-          title={`${collapsed ? '展开' : '折叠'}${label}`}
+          title={t(collapsed ? 'sidebar.expand' : 'sidebar.collapse', { name: label })}
           onClick={() => {
             update(
               isSecondary ? { secondaryCollapsed: !collapsed } : { primaryCollapsed: !collapsed },
@@ -133,17 +136,17 @@ export function IssuesSidebarSections({
 
   return (
     <div className="issues-sidebar-sections" ref={containerRef}>
-      {section('Issues', <CircleDot size={14} />, false, children)}
+      {section(t('navigation.issues'), <CircleDot size={14} />, false, children)}
       <div
         className="issues-sidebar-separator"
         role="separator"
         aria-orientation="horizontal"
-        aria-label={`调整 Issues 与${secondary.label}高度`}
+        aria-label={t('sidebar.resize', { name: secondary.label })}
         aria-valuemin={15}
         aria-valuemax={85}
         aria-valuenow={Math.round(layout.ratio * 100)}
         aria-controls={`${id}-primary ${id}-secondary`}
-        title="拖动调整高度；方向键微调，Home / End 调至最小 / 最大"
+        title={t('sidebar.resizeHelp')}
         tabIndex={0}
         hidden={layout.primaryCollapsed || layout.secondaryCollapsed}
         onPointerDown={(event) => {

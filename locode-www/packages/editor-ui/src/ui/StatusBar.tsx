@@ -1,5 +1,5 @@
 import React from 'react';
-import { useTranslation } from '@shenbi/i18n';
+import { i18n, useTranslation } from '@shenbi/i18n';
 import { useBackgroundTaskStore } from '../store/backgroundTaskStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
@@ -19,12 +19,24 @@ function formatBackgroundTaskMessage(task: {
   }
   if (task.kind === 'database-diff') {
     if (task.status === 'running') {
-      return `数据库 Diff ${task.current}/${task.total}`;
+      return i18n.t('statusBar.databaseDiff.running', {
+        ns: 'editorUi',
+        current: task.current,
+        total: task.total,
+      });
     }
     if (task.status === 'success') {
-      return `数据库 Diff 完成 ${task.current}/${task.total}`;
+      return i18n.t('statusBar.databaseDiff.success', {
+        ns: 'editorUi',
+        current: task.current,
+        total: task.total,
+      });
     }
-    return `数据库 Diff 失败 ${task.current}/${task.total}`;
+    return i18n.t('statusBar.databaseDiff.error', {
+      ns: 'editorUi',
+      current: task.current,
+      total: task.total,
+    });
   }
   return '';
 }

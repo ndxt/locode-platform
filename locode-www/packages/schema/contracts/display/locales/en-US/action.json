@@ -1,0 +1,249 @@
+{
+  "action/setState": {
+    "displayName": "Set State",
+    "description": "Update a page state variable",
+    "params/key/description": "State variable name",
+    "params/value/description": "New value (supports expressions)"
+  },
+  "action/callMethod": {
+    "displayName": "Call Method",
+    "description": "Invoke another method defined on the page",
+    "params/name/description": "Method name",
+    "params/params/description": "Method parameters"
+  },
+  "action/callModuleMethod": {
+    "displayName": "Call Module Method",
+    "description": "Invoke a method on a nested Model sub-page runtime",
+    "params/moduleNodeId/description": "Model component node id (matches data-shenbi-node-id)",
+    "params/name/description": "Sub-page method name",
+    "params/params/description": "Method parameters"
+  },
+  "action/callProp": {
+    "displayName": "Call Prop",
+    "description": "Trigger a callback prop exposed by a component",
+    "params/name/description": "Prop name",
+    "params/args/description": "Callback arguments"
+  },
+  "action/fetch": {
+    "displayName": "HTTP Fetch",
+    "description": "Send an HTTP request to fetch or submit data",
+    "params/datasource/description": "Reference a defined DataSource",
+    "params/method/description": "HTTP method",
+    "params/method/enum/string:\"GET\"/label": "GET",
+    "params/method/enum/string:\"POST\"/label": "POST",
+    "params/method/enum/string:\"PUT\"/label": "PUT",
+    "params/method/enum/string:\"PATCH\"/label": "PATCH",
+    "params/method/enum/string:\"DELETE\"/label": "DELETE",
+    "params/url/description": "Request URL",
+    "params/headers/description": "Request headers",
+    "params/params/description": "Query params",
+    "params/data/description": "Request body",
+    "subChains/onSuccess/description": "Execute on success",
+    "subChains/onSuccess/contextInjections/response/description": "Response data",
+    "subChains/onError/description": "Execute on error",
+    "subChains/onError/contextInjections/error/description": "Error object",
+    "subChains/onFinally/description": "Execute after completion",
+    "subChains/onFinally/contextInjections/response/description": "Response data",
+    "subChains/onFinally/contextInjections/error/description": "Error object"
+  },
+  "action/callGateway": {
+    "displayName": "Call Gateway",
+    "description": "Invoke a backend Gateway endpoint",
+    "params/method/description": "HTTP method",
+    "params/method/enum/string:\"GET\"/label": "GET",
+    "params/method/enum/string:\"POST\"/label": "POST",
+    "params/method/enum/string:\"PUT\"/label": "PUT",
+    "params/method/enum/string:\"DELETE\"/label": "DELETE",
+    "params/gatewayFileId/description": "Gateway file ID",
+    "params/params/description": "Request query params",
+    "params/data/description": "POST/PUT JSON request body; not sent for GET/DELETE",
+    "subChains/onSuccess/description": "Execute on success",
+    "subChains/onSuccess/contextInjections/response/description": "Response data",
+    "subChains/onError/description": "Execute on error",
+    "subChains/onError/contextInjections/error/description": "Error object",
+    "subChains/onFinally/description": "Execute after completion"
+  },
+  "action/downloadGateway": {
+    "displayName": "Download Gateway File",
+    "description": "Invoke a backend Gateway file endpoint and download its file response",
+    "params/method/description": "HTTP method",
+    "params/method/enum/string:\"GET\"/label": "GET",
+    "params/method/enum/string:\"POST\"/label": "POST",
+    "params/method/enum/string:\"PUT\"/label": "PUT",
+    "params/method/enum/string:\"DELETE\"/label": "DELETE",
+    "params/gatewayFileId/description": "Gateway file ID",
+    "params/params/description": "Request query params",
+    "params/data/description": "POST/PUT JSON request body; not sent for GET/DELETE",
+    "params/filename/description": "Download filename",
+    "subChains/onSuccess/description": "Execute on success",
+    "subChains/onSuccess/contextInjections/response/description": "Download result",
+    "subChains/onError/description": "Execute on error",
+    "subChains/onError/contextInjections/error/description": "Error object",
+    "subChains/onFinally/description": "Execute after completion"
+  },
+  "action/navigate": {
+    "displayName": "Navigate",
+    "description": "Navigate to a different page route",
+    "params/to/description": "Target route",
+    "params/replace/description": "Replace current history entry",
+    "params/back/description": "Go back to previous page",
+    "params/result/description": "Return payload delivered to the previous cached mobile route when going back"
+  },
+  "action/setQuery": {
+    "displayName": "Set Query",
+    "description": "Update URL query parameters",
+    "params/query/description": "Query key-value pairs"
+  },
+  "action/openUrl": {
+    "displayName": "Open URL",
+    "description": "Open an external URL in a new or current window",
+    "params/url/description": "URL to open",
+    "params/newTab/description": "Open in new tab"
+  },
+  "action/message": {
+    "displayName": "Message",
+    "description": "Show a global message toast",
+    "params/level/description": "Message level",
+    "params/level/enum/string:\"info\"/label": "Info",
+    "params/level/enum/string:\"success\"/label": "Success",
+    "params/level/enum/string:\"warning\"/label": "Warning",
+    "params/level/enum/string:\"error\"/label": "Error",
+    "params/level/enum/string:\"loading\"/label": "Loading",
+    "params/content/description": "Message content"
+  },
+  "action/notification": {
+    "displayName": "Notification",
+    "description": "Show a notification in the corner",
+    "params/level/description": "Notification level",
+    "params/level/enum/string:\"info\"/label": "Info",
+    "params/level/enum/string:\"success\"/label": "Success",
+    "params/level/enum/string:\"warning\"/label": "Warning",
+    "params/level/enum/string:\"error\"/label": "Error",
+    "params/message/description": "Notification title",
+    "params/description/description": "Notification description"
+  },
+  "action/confirm": {
+    "displayName": "Confirm",
+    "description": "Show a confirmation dialog",
+    "params/confirmType/description": "Dialog type",
+    "params/confirmType/enum/string:\"confirm\"/label": "Confirm",
+    "params/confirmType/enum/string:\"info\"/label": "Info",
+    "params/confirmType/enum/string:\"success\"/label": "Success",
+    "params/confirmType/enum/string:\"warning\"/label": "Warning",
+    "params/confirmType/enum/string:\"error\"/label": "Error",
+    "params/title/description": "Dialog title",
+    "params/content/description": "Dialog content",
+    "subChains/onOk/description": "Execute on OK",
+    "subChains/onCancel/description": "Execute on Cancel"
+  },
+  "action/modal": {
+    "displayName": "Modal",
+    "description": "Open or close a modal dialog",
+    "params/id/description": "Modal ID",
+    "params/open/description": "Open or close",
+    "params/payload/description": "Data payload"
+  },
+  "action/drawer": {
+    "displayName": "Drawer",
+    "description": "Open or close a drawer",
+    "params/id/description": "Drawer ID",
+    "params/open/description": "Open or close",
+    "params/payload/description": "Data payload"
+  },
+  "action/validate": {
+    "displayName": "Validate",
+    "description": "Trigger form field validation",
+    "params/formRef/description": "Form ref name",
+    "subChains/onSuccess/description": "Execute on validation success",
+    "subChains/onSuccess/contextInjections/values/description": "Form values",
+    "subChains/onError/description": "Execute on validation error",
+    "subChains/onError/contextInjections/errorInfo/description": "Error info"
+  },
+  "action/resetForm": {
+    "displayName": "Reset Form",
+    "description": "Reset form fields to initial values",
+    "params/formRef/description": "Form ref name",
+    "params/fields/description": "Specific fields to reset (empty = all)"
+  },
+  "action/setFormField": {
+    "displayName": "Set Form Field",
+    "description": "Set the value of a specific form field",
+    "params/formRef/description": "Form ref name",
+    "params/field/description": "Field name",
+    "params/value/description": "New value"
+  },
+  "action/condition": {
+    "displayName": "Condition",
+    "description": "Execute different action branches based on a condition",
+    "params/if/description": "Condition expression",
+    "subChains/then/description": "Execute when condition is true",
+    "subChains/else/description": "Execute when condition is false"
+  },
+  "action/loop": {
+    "displayName": "Loop",
+    "description": "Loop through a list and execute actions for each item",
+    "params/data/description": "Data list to iterate",
+    "params/itemKey/description": "Loop item variable name",
+    "params/indexKey/description": "Loop index variable name",
+    "subChains/body/description": "Loop body",
+    "subChains/body/contextInjections/item/description": "Current item",
+    "subChains/body/contextInjections/index/description": "Current index"
+  },
+  "action/batch": {
+    "displayName": "Batch",
+    "description": "Execute multiple actions sequentially",
+    "subChains/actions/description": "Action list"
+  },
+  "action/debounce": {
+    "displayName": "Debounce",
+    "description": "Debounce: delay and merge high-frequency triggers",
+    "params/wait/description": "Delay in milliseconds",
+    "subChains/body/description": "Execute after delay"
+  },
+  "action/throttle": {
+    "displayName": "Throttle",
+    "description": "Throttle: limit execution frequency",
+    "params/wait/description": "Interval in milliseconds",
+    "subChains/body/description": "Throttled body"
+  },
+  "action/delay": {
+    "displayName": "Delay",
+    "description": "Wait for a specified number of milliseconds",
+    "params/wait/description": "Milliseconds to wait"
+  },
+  "action/tryCatch": {
+    "displayName": "Try/Catch",
+    "description": "Wrap actions in a try/catch/finally block",
+    "subChains/body/description": "Actions to attempt",
+    "subChains/catch/description": "Execute on error",
+    "subChains/catch/contextInjections/error/description": "Error object",
+    "subChains/finally/description": "Always execute"
+  },
+  "action/throw": {
+    "displayName": "Throw Error",
+    "description": "Throw an error and stop the current action chain",
+    "params/message/description": "Error message (supports expressions)"
+  },
+  "action/script": {
+    "displayName": "Script",
+    "description": "Write and execute custom JavaScript",
+    "params/code/description": "JavaScript code"
+  },
+  "action/copy": {
+    "displayName": "Copy",
+    "description": "Copy text to clipboard",
+    "params/text/description": "Text to copy"
+  },
+  "action/download": {
+    "displayName": "Download",
+    "description": "Download a file or export data",
+    "params/url/description": "File URL",
+    "params/filename/description": "Save filename"
+  },
+  "action/emit": {
+    "displayName": "Emit",
+    "description": "Emit a custom event to the parent component",
+    "params/event/description": "Event name",
+    "params/payload/description": "Event payload"
+  }
+}

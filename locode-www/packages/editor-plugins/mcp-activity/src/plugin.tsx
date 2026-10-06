@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { McpBrowserWorkspaceChange, McpActivityController } from './controller';
 import { McpActivityConflictDiffView } from './McpActivityConflictDiffView';
@@ -54,7 +55,9 @@ export function createMcpActivityPlugin(
 ): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.mcp-activity',
-    name: 'MCP Activity',
+    get name() {
+      return i18n.t('pluginName', { ns: 'pluginMcpActivity' });
+    },
     version: '0.1.0',
     activate: (context) => {
       const executor = context.commands?.execute;
@@ -65,7 +68,9 @@ export function createMcpActivityPlugin(
       workbenchViews: [
         {
           id: 'mcp-activity.conflict-diff',
-          label: 'MCP 远端变更比较',
+          get label() {
+            return i18n.t('diff.title', { ns: 'pluginMcpActivity' });
+          },
           order: 12,
           render: (_context, tab) => <McpActivityConflictDiffView params={tab.params} />,
         },
@@ -73,8 +78,12 @@ export function createMcpActivityPlugin(
       commands: [
         {
           id: MCP_ACTIVITY_INGEST_WORKSPACE_CHANGE_COMMAND,
-          title: 'Ingest Browser Agent Workspace Change',
-          category: 'MCP Activity',
+          get title() {
+            return i18n.t('commands.ingest', { ns: 'pluginMcpActivity' });
+          },
+          get category() {
+            return i18n.t('pluginName', { ns: 'pluginMcpActivity' });
+          },
           when: 'false',
           execute: async (_context, payload) => {
             const change = parseBrowserWorkspaceChange(payload);
@@ -84,8 +93,12 @@ export function createMcpActivityPlugin(
         },
         {
           id: MCP_ACTIVITY_RECORD_LOCAL_COMMAND,
-          title: 'Record Browser Agent Activity',
-          category: 'MCP Activity',
+          get title() {
+            return i18n.t('commands.record', { ns: 'pluginMcpActivity' });
+          },
+          get category() {
+            return i18n.t('pluginName', { ns: 'pluginMcpActivity' });
+          },
           when: 'false',
           execute: async (_context, payload) => {
             const activity = parseLocalActivity(payload);

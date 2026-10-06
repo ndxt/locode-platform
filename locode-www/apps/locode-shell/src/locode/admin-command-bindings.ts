@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type {
   DatabaseTableRevertInput,
   DatabaseTableBatchInput,
@@ -191,7 +192,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function requireApplicationId(payload: Record<string, unknown>): string {
   if (typeof payload.applicationId !== 'string' || !payload.applicationId.trim()) {
-    throw new Error('缺少应用 ID');
+    throw shellError(() => shellText('messages.missingApplicationId'));
   }
   return payload.applicationId.trim();
 }
@@ -199,7 +200,9 @@ function requireApplicationId(payload: Record<string, unknown>): string {
 function requireDecimalRevision(payload: Record<string, unknown>, key: string): string {
   const revision = payload[key];
   if (typeof revision !== 'string' || !/^\d+$/.test(revision)) {
-    throw new Error('缺少有效的原始配置修订，请重新读取后保存');
+    throw shellError(() =>
+      shellText('messages.theOriginalConfigurationRevisionIsInvalidReloadItBeforeSaving'),
+    );
   }
   return revision;
 }
@@ -212,12 +215,14 @@ function applicationSettingsUpdate(payload: unknown): Record<string, unknown> {
   };
   for (const key of ['appName', 'applicationDesc', 'logoFileId'] as const) {
     if (Object.prototype.hasOwnProperty.call(record, key)) {
-      if (typeof record[key] !== 'string') throw new Error('应用设置字段无效');
+      if (typeof record[key] !== 'string')
+        throw shellError(() => shellText('messages.invalidApplicationSettingField'));
       body[key] = record[key];
     }
   }
   if (Object.prototype.hasOwnProperty.call(record, 'appSetUp')) {
-    if (!isPlainRecord(record.appSetUp)) throw new Error('应用运行设置必须是 JSON 对象');
+    if (!isPlainRecord(record.appSetUp))
+      throw shellError(() => shellText('messages.applicationRuntimeSettingsMustBeAJsonObject'));
     body.appSetUp = record.appSetUp;
   }
   // Git credentials and backend-owned identity/counters never use the ordinary update route.
@@ -228,7 +233,8 @@ function gitConfigurationUpdate(record: Record<string, unknown>): Record<string,
   const body: Record<string, unknown> = {
     expectedConfigRevision: requireDecimalRevision(record, 'expectedConfigRevision'),
   };
-  if (typeof record.enabled !== 'boolean') throw new Error('Git 启用状态无效');
+  if (typeof record.enabled !== 'boolean')
+    throw shellError(() => shellText('messages.invalidGitEnabledState'));
   body.enabled = record.enabled;
   for (const key of [
     'repositoryUrl',
@@ -238,21 +244,22 @@ function gitConfigurationUpdate(record: Record<string, unknown>): Record<string,
     'authorName',
     'authorEmail',
   ] as const) {
-    if (typeof record[key] !== 'string') throw new Error('Git 配置字段无效');
+    if (typeof record[key] !== 'string')
+      throw shellError(() => shellText('messages.invalidGitConfigurationField'));
     body[key] = record[key].trim();
   }
   const action = record.credentialAction;
   if (!['KEEP', 'REPLACE', 'CLEAR'].includes(String(action))) {
-    throw new Error('请选择凭据操作');
+    throw shellError(() => shellText('messages.selectACredentialOperation'));
   }
   body.credentialAction = action;
   if (action === 'REPLACE') {
     if (typeof record.token !== 'string' || !record.token.trim()) {
-      throw new Error('请输入新 Token');
+      throw shellError(() => shellText('messages.enterANewToken'));
     }
     body.token = record.token.trim();
   } else if (record.token !== undefined && record.token !== '') {
-    throw new Error('保留或删除凭据不能同时提交 Token');
+    throw shellError(() => shellText('messages.doNotSubmitATokenWhenKeepingOrDeletingCredentials'));
   }
   return body;
 }
@@ -314,15 +321,15 @@ async function readLocodeFetchPayload(response: Response): Promise<unknown> {
     }
   }
   if (!response.ok) {
-    throw new Error(
-      extractLocodeErrorMessage(payload, '\u8bf7\u6c42\u5931\u8d25\uff1a' + response.status),
+    throw shellError(() =>
+      extractLocodeErrorMessage(payload, shellText('messages.requestFailed') + response.status),
     );
   }
   if (isPlainRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
     const code = normalizeLocodeResponseCode(payload.code);
     if (code !== 0) {
-      throw new Error(
-        extractLocodeErrorMessage(payload, '\u540e\u53f0\u63a5\u53e3\u8c03\u7528\u5931\u8d25'),
+      throw shellError(() =>
+        extractLocodeErrorMessage(payload, shellText('messages.backendRequestFailed')),
       );
     }
     return payload.data;
@@ -622,7 +629,8 @@ async function resolveAdminMetadataId(
     `/res/table/${encodeURIComponent(String(input.draftTableId))}`,
   );
   const databaseId = String(input.databaseId ?? input.serviceId ?? '');
-  if (!databaseId || draft.serviceId !== databaseId) throw new Error('表不属于当前数据库');
+  if (!databaseId || draft.serviceId !== databaseId)
+    throw shellError(() => shellText('messages.theTableDoesNotBelongToThisDatabase'));
   const tables = adminMetadataList(
     await client.request(`/res/meta/tables/${encodeURIComponent(databaseId)}`, {
       query: { pageSize: -1 },
@@ -630,7 +638,11 @@ async function resolveAdminMetadataId(
   );
   const matches = tables.filter((t) => t.tableName.toUpperCase() === draft.tableName.toUpperCase());
   if (matches.length !== 1)
-    throw new Error(`表 ${draft.tableName} 缺少唯一正式元数据，请先反向工程`);
+    throw shellError(() =>
+      shellText('messages.tableParameterHasNoUniqueMetadataRecordReverseEngineerItFirst', {
+        value1: draft.tableName,
+      }),
+    );
   return matches[0]!.tableId;
 }
 
@@ -653,22 +665,24 @@ export function createLocodeAdminCommandBindings({
   const projectFileFolders = new Set([databaseHostApplicationId]);
 
   const getProjectFileClient = () => {
-    if (!locodeDatabaseApiClient || !projectFileLibraryId) throw new Error('文件库未连接');
+    if (!locodeDatabaseApiClient || !projectFileLibraryId)
+      throw shellError(() => shellText('messages.theFileLibraryIsNotConnected'));
     return locodeDatabaseApiClient;
   };
   const assertProjectFolder = (value: unknown) => {
     getProjectFileClient();
     if (typeof value !== 'string' || !projectFileFolders.has(value)) {
-      throw new Error('只能操作当前项目文件库的文件夹');
+      throw shellError(() => shellText('messages.onlyFoldersInThisProjectFileLibraryCanBeChanged'));
     }
     return value;
   };
   const readProjectFile = async (value: unknown) => {
     const client = getProjectFileClient();
-    if (typeof value !== 'string' || !value) throw new Error('请选择文件');
+    if (typeof value !== 'string' || !value)
+      throw shellError(() => shellText('messages.selectAFile'));
     const file = await client.request(`/file/info/file/${encodeURIComponent(value)}`);
     if (!isPlainRecord(file) || file.libraryId !== projectFileLibraryId) {
-      throw new Error('只能操作当前项目文件库中的文件');
+      throw shellError(() => shellText('messages.onlyFilesInThisProjectFileLibraryCanBeChanged'));
     }
     return file;
   };
@@ -719,10 +733,12 @@ export function createLocodeAdminCommandBindings({
         typeof result.libraryId !== 'string' ||
         !result.libraryId.trim()
       ) {
-        throw new Error('后台返回的文件库信息缺少文件库 ID');
+        throw shellError(() => shellText('messages.theFileLibraryResponseIsMissingItsId'));
       }
       if (result.libraryId !== projectFileLibraryId) {
-        throw new Error('后台返回的文件库不属于当前项目');
+        throw shellError(() =>
+          shellText('messages.theReturnedFileLibraryDoesNotBelongToThisProject'),
+        );
       }
       const library = { ...result, libraryId: result.libraryId, folderId: result.libraryId };
       projectFileFolders.add(library.folderId);
@@ -735,7 +751,7 @@ export function createLocodeAdminCommandBindings({
       const folders = await client.request(`/file/info/folder/${encodeURIComponent(folderId)}/sub`);
       const files = await client.request(`/file/info/folder/${encodeURIComponent(folderId)}/files`);
       if (!Array.isArray(folders) || !Array.isArray(files)) {
-        throw new Error('后台返回的文件目录或文件列表格式错误');
+        throw shellError(() => shellText('messages.theReturnedFolderOrFileListHasAnInvalidFormat'));
       }
       const normalizedFolders = folders.filter(
         (folder) => isPlainRecord(folder) && folder.libraryId === projectFileLibraryId,
@@ -856,9 +872,12 @@ export function createLocodeAdminCommandBindings({
         (p.libraryId !== undefined && p.libraryId !== projectFileLibraryId) ||
         (p.topUnit !== undefined && p.topUnit !== databaseHostTopUnit)
       ) {
-        throw new Error('只能上传到当前项目文件库');
+        throw shellError(() =>
+          shellText('messages.filesCanBeUploadedOnlyToThisProjectFileLibrary'),
+        );
       }
-      if (!(p.file instanceof Blob)) throw new Error('缺少上传文件');
+      if (!(p.file instanceof Blob))
+        throw shellError(() => shellText('messages.missingUploadFile'));
       const file = p.file as Blob & { name?: string };
       const folderPathValue =
         typeof p.folderPath === 'string' ? p.folderPath.replace(/^\/+|\/+$/g, '') || '/' : '/';
@@ -940,7 +959,7 @@ export function createLocodeAdminCommandBindings({
       const record = pickCommandRecord(payload);
       const file = envelope.file;
       if (!(file instanceof Blob)) {
-        throw new Error('请选择要导入的 Excel 文件');
+        throw shellError(() => shellText('messages.selectAnExcelFileToImport'));
       }
       const catalogCode = encodeURIComponent(
         pickCommandString(envelope, 'catalogCode') || pickCommandString(record, 'catalogCode'),
@@ -1161,13 +1180,15 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableAttrs]: async (
       payload: unknown,
     ) => {
-      if (!locodeDatabaseApiClient) throw new Error('数据库服务不可用');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theDatabaseServiceIsUnavailable'));
       const p = payload as {
         databaseId: string;
         tableIds: string[];
         props: Record<string, unknown>;
       };
-      if (!p.tableIds?.length || p.tableIds.length > 100) throw new Error('请选择 1 至 100 张表');
+      if (!p.tableIds?.length || p.tableIds.length > 100)
+        throw shellError(() => shellText('messages.select1To100Tables'));
       const metadata = await locodeDatabaseApiClient.request<
         Array<{ tableId: string; tableName: string }>
       >(`/res/meta/tables/${encodeURIComponent(p.databaseId)}`);
@@ -1177,12 +1198,17 @@ export function createLocodeAdminCommandBindings({
           serviceId: string;
           tableName: string;
         }>(`/res/table/${encodeURIComponent(draftId)}`);
-        if (draft.serviceId !== p.databaseId) throw new Error('表不属于当前数据库');
+        if (draft.serviceId !== p.databaseId)
+          throw shellError(() => shellText('messages.theTableDoesNotBelongToThisDatabase'));
         const matches = adminMetadataList(metadata).filter(
           (table) => table.tableName.toUpperCase() === draft.tableName.toUpperCase(),
         );
         if (matches.length !== 1)
-          throw new Error(`表 ${draft.tableName} 缺少唯一正式元数据，请先反向工程`);
+          throw shellError(() =>
+            shellText('messages.tableParameterHasNoUniqueMetadataRecordReverseEngineerItFirst', {
+              value1: draft.tableName,
+            }),
+          );
         ids.push(matches[0]!.tableId);
       }
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateTable', {
@@ -1193,7 +1219,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchCreateTableColumn]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as { tableIds: string[]; props: Record<string, unknown> };
-      if (!p.tableIds?.length) throw new Error('请先选择表');
+      if (!p.tableIds?.length) throw shellError(() => shellText('messages.selectATableFirst'));
       return locodeDatabaseApiClient.request('/res/table/batchCreateColumns', {
         method: 'POST',
         body: { tableIds: p.tableIds, columns: { columns: [p.props] } },
@@ -1214,13 +1240,15 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: async (
       payload: unknown,
     ) => {
-      if (!locodeDatabaseApiClient) throw new Error('数据库服务不可用');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theDatabaseServiceIsUnavailable'));
       const p = payload as {
         databaseId: string;
         tableIds: string[];
         props: Record<string, unknown>;
       };
-      if (!p.tableIds?.length || p.tableIds.length > 100) throw new Error('请选择 1 至 100 张表');
+      if (!p.tableIds?.length || p.tableIds.length > 100)
+        throw shellError(() => shellText('messages.select1To100Tables'));
       const metadata = await locodeDatabaseApiClient.request<
         Array<{ tableId: string; tableName: string }>
       >(`/res/meta/tables/${encodeURIComponent(p.databaseId)}`);
@@ -1230,12 +1258,17 @@ export function createLocodeAdminCommandBindings({
           serviceId: string;
           tableName: string;
         }>(`/res/table/${encodeURIComponent(draftId)}`);
-        if (draft.serviceId !== p.databaseId) throw new Error('表不属于当前数据库');
+        if (draft.serviceId !== p.databaseId)
+          throw shellError(() => shellText('messages.theTableDoesNotBelongToThisDatabase'));
         const matches = adminMetadataList(metadata).filter(
           (table) => table.tableName.toUpperCase() === draft.tableName.toUpperCase(),
         );
         if (matches.length !== 1)
-          throw new Error(`表 ${draft.tableName} 缺少唯一正式元数据，请先反向工程`);
+          throw shellError(() =>
+            shellText('messages.tableParameterHasNoUniqueMetadataRecordReverseEngineerItFirst', {
+              value1: draft.tableName,
+            }),
+          );
         ids.push(matches[0]!.tableId);
       }
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateColumn', {
@@ -1246,7 +1279,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchRemoveTableField]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as { tableIds: string[]; props: { columnName: string } };
-      if (!p.tableIds?.length) throw new Error('请先选择表');
+      if (!p.tableIds?.length) throw shellError(() => shellText('messages.selectATableFirst'));
       return locodeDatabaseApiClient.request('/res/table/batchDeleteColumn', {
         method: 'PUT',
         body: { tableIds: p.tableIds, columnName: p.props.columnName },
@@ -1322,10 +1355,11 @@ export function createLocodeAdminCommandBindings({
       );
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.revertTables]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) throw new Error('数据库服务不可用');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theDatabaseServiceIsUnavailable'));
       const input = payload as { targets: unknown[]; execute?: boolean };
       if (!input.targets?.length || input.targets.length > 100)
-        throw new Error('请选择 1 至 100 张表');
+        throw shellError(() => shellText('messages.select1To100Tables'));
       return locodeDatabaseApiClient.request(
         input.execute ? '/res/table/revert' : '/res/table/revert/preview',
         { method: 'POST', body: { targets: input.targets } },
@@ -1976,6 +2010,7 @@ export function createLocodeAdminCommandBindings({
     [LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS_FROM_HOST.create]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = isPlainRecord(payload) ? payload : {};
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Strip caller generation maps from the submitted role body.
       const { expectedGeneration, expectedGenerations, ...body } = p;
       return locodeDatabaseApiClient.request('/sys/power/role', {
         method: 'POST',
@@ -2114,7 +2149,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const file = p.file;
       if (!(file instanceof Blob)) {
-        throw new Error('请选择要上传的安装包');
+        throw shellError(() => shellText('messages.selectAnInstallationPackageToUpload'));
       }
       const topUnitValue =
         typeof p.topUnit === 'string' && p.topUnit.trim() ? p.topUnit.trim() : databaseHostTopUnit;
@@ -2152,7 +2187,8 @@ export function createLocodeAdminCommandBindings({
 
     // Application
     [APP_SETTINGS_GIT_COMMAND_IDS.readConfig]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theHostIsNotConnectedToThePlatformApi'));
       const record = isPlainRecord(payload) ? payload : {};
       const applicationId = encodeURIComponent(requireApplicationId(record));
       return locodeDatabaseApiClient.request(`/app/git/${applicationId}/config`, {
@@ -2160,7 +2196,8 @@ export function createLocodeAdminCommandBindings({
       });
     },
     [APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theHostIsNotConnectedToThePlatformApi'));
       const record = isPlainRecord(payload) ? payload : {};
       const applicationId = encodeURIComponent(requireApplicationId(record));
       return locodeDatabaseApiClient.request(`/app/git/${applicationId}/config`, {
@@ -2169,7 +2206,8 @@ export function createLocodeAdminCommandBindings({
       });
     },
     [APP_SETTINGS_GIT_COMMAND_IDS.testConnection]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theHostIsNotConnectedToThePlatformApi'));
       const record = isPlainRecord(payload) ? payload : {};
       const applicationId = encodeURIComponent(requireApplicationId(record));
       return locodeDatabaseApiClient.request(`/app/git/${applicationId}/connection-tests`, {
@@ -2229,7 +2267,8 @@ export function createLocodeAdminCommandBindings({
       });
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.set]: async (payload: unknown) => {
-      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theHostIsNotConnectedToThePlatformApi'));
       const result = await locodeDatabaseApiClient.request('/app/info', {
         method: 'PUT',
         headers: projectWriteHeaders(isPlainRecord(payload) ? payload.generation : undefined),
@@ -2321,7 +2360,8 @@ export function createLocodeAdminCommandBindings({
       });
     },
     [LOCODE_ADMIN_APPLICATION_COMMAND_IDS_FROM_HOST.resourceState]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) throw new Error('当前宿主未连接平台 API');
+      if (!locodeDatabaseApiClient)
+        throw shellError(() => shellText('messages.theHostIsNotConnectedToThePlatformApi'));
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(
         `/app/info/resources/${encodeURIComponent(String(p.applicationId ?? ''))}/state`,
@@ -2369,7 +2409,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const rawFile = p.file;
       if (!(rawFile instanceof File)) {
-        throw new Error('缺少上传文件');
+        throw shellError(() => shellText('messages.missingUploadFile'));
       }
       const formData = new FormData();
       formData.append('file', rawFile);
@@ -2454,7 +2494,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const rawFile = p.file;
       if (!(rawFile instanceof File)) {
-        throw new Error('缺少上传文件');
+        throw shellError(() => shellText('messages.missingUploadFile'));
       }
       const formData = new FormData();
       formData.append('file', rawFile);
@@ -2722,11 +2762,11 @@ export function createLocodeAdminCommandBindings({
         databaseHostApplicationId ||
         pickCommandString(p, 'groupId');
       if (!applicationId) {
-        throw new Error('缺少应用 ID');
+        throw shellError(() => shellText('messages.missingApplicationId'));
       }
       const userCode = pickCommandString(p, 'userCode');
       if (!userCode) {
-        throw new Error('缺少成员账号');
+        throw shellError(() => shellText('messages.missingMemberAccount'));
       }
       return locodeDatabaseApiClient.request('/sys/group', {
         method: 'POST',
@@ -2748,7 +2788,7 @@ export function createLocodeAdminCommandBindings({
         pickCommandString(p, 'groupId');
       const userCode = pickCommandString(p, 'userCode');
       if (!applicationId || !userCode) {
-        throw new Error('缺少应用 ID 或成员账号');
+        throw shellError(() => shellText('messages.missingApplicationIdOrMemberAccount'));
       }
       return locodeDatabaseApiClient.request(
         `/sys/group/${encodeURIComponent(applicationId)}/${encodeURIComponent(userCode)}`,
@@ -2768,7 +2808,7 @@ export function createLocodeAdminCommandBindings({
       const groupId = pickCommandString(p, 'groupId');
       const userCode = pickCommandString(p, 'userCode');
       if (!groupId || !userCode) {
-        throw new Error('缺少群组 ID 或成员账号');
+        throw shellError(() => shellText('messages.missingGroupIdOrMemberAccount'));
       }
       return locodeDatabaseApiClient.request(
         `/im/group/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userCode)}`,

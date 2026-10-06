@@ -1,4 +1,8 @@
 /// <reference types="vite/client" />
+import { ApplicationsLanguageSelector } from '../locale';
+
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, ConfigProvider, Form, Input, Radio, Select } from 'antd';
@@ -115,8 +119,9 @@ export function LoginPage({
   ldapDirectoriesLoading = false,
   directoryMode,
 }: LoginPageProps) {
+  useCurrentLocale();
   const [form] = Form.useForm<LoginFields>();
-  const directoryLabel = directoryMode?.label ?? '活动目录';
+  const directoryLabel = directoryMode?.label ?? applicationsText('activeDirectory');
   const directoryModeHidden = directoryMode?.hidden ?? false;
   const [mode, setMode] = useState<LoginMode>(() => {
     if (directoryModeHidden) {
@@ -205,7 +210,8 @@ export function LoginPage({
         ...(mode === 'ldap' && values.directoryId ? { directoryId: values.directoryId } : {}),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '登录失败，请重试';
+      const msg =
+        err instanceof Error ? err.message : applicationsText('signInFailedPleaseTryAgain');
       setError(msg);
       form.setFieldValue('checkCode', '');
       void refreshCaptcha();
@@ -215,20 +221,23 @@ export function LoginPage({
   };
 
   return (
-    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1677ff', borderRadius: 8 } }}>
+    <ConfigProvider theme={{ token: { colorPrimary: '#1677ff', borderRadius: 8 } }}>
       <div className="login-page">
         <div className="login-card">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+            <ApplicationsLanguageSelector />
+          </div>
           <div className="login-header">
             <img
-              alt="logo"
+              alt={applicationsText('logo')}
               className="login-logo"
               src="/locode/logo.png"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = 'none';
               }}
             />
-            <h1 className="login-title">{appName ?? '乐扣低代码平台'}</h1>
-            <p className="login-subtitle">请登录您的账号</p>
+            <h1 className="login-title">{appName ?? applicationsText('locodePlatform')}</h1>
+            <p className="login-subtitle">{applicationsText('signInToYourAccount')}</p>
           </div>
 
           {error ? (
@@ -256,7 +265,7 @@ export function LoginPage({
                   buttonStyle="solid"
                   optionType="button"
                   options={[
-                    { label: '普通账号', value: 'password' },
+                    { label: applicationsText('accountAndPassword'), value: 'password' },
                     { label: directoryLabel, value: 'ldap' },
                   ]}
                   value={mode}
@@ -268,7 +277,12 @@ export function LoginPage({
             {mode === 'ldap' ? (
               <Form.Item
                 name="directoryId"
-                rules={[{ required: true, message: `请选择${directoryLabel}` }]}
+                rules={[
+                  {
+                    required: true,
+                    message: applicationsText('selectDirectory', { value0: directoryLabel }),
+                  },
+                ]}
               >
                 <Select
                   aria-label={directoryLabel}
@@ -280,42 +294,51 @@ export function LoginPage({
                   }))}
                   placeholder={
                     ldapDirectoriesLoading
-                      ? `正在加载${directoryLabel}...`
-                      : `请选择${directoryLabel}`
+                      ? applicationsText('loadingDirectory', { value0: directoryLabel })
+                      : applicationsText('selectDirectory', { value0: directoryLabel })
                   }
                 />
               </Form.Item>
             ) : null}
 
-            <Form.Item name="username" rules={[{ required: true, message: '请输入账号' }]}>
+            <Form.Item
+              name="username"
+              rules={[{ required: true, message: applicationsText('enterYourAccount') }]}
+            >
               <Input
                 autoComplete="username"
-                placeholder="账号"
+                placeholder={applicationsText('account')}
                 prefix={<UserOutlined style={{ color: '#9ca3af' }} />}
               />
             </Form.Item>
 
-            <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
+            <Form.Item
+              name="password"
+              rules={[{ required: true, message: applicationsText('enterYourPassword') }]}
+            >
               <Input.Password
                 autoComplete="current-password"
-                placeholder="密码"
+                placeholder={applicationsText('password')}
                 prefix={<LockOutlined style={{ color: '#9ca3af' }} />}
               />
             </Form.Item>
 
-            <Form.Item name="checkCode" rules={[{ required: true, message: '请输入验证码' }]}>
+            <Form.Item
+              name="checkCode"
+              rules={[{ required: true, message: applicationsText('enterTheVerificationCode') }]}
+            >
               <div className="login-captcha-row">
                 <Input
                   autoComplete="off"
-                  placeholder="验证码"
+                  placeholder={applicationsText('verificationCode')}
                   prefix={<SafetyOutlined style={{ color: '#9ca3af' }} />}
                 />
                 {captchaUrl ? (
                   <img
-                    alt="验证码"
+                    alt={applicationsText('verificationCode')}
                     className="login-captcha-img"
                     src={captchaUrl}
-                    title="点击刷新验证码"
+                    title={applicationsText('refreshTheVerificationCode')}
                     onClick={() => void refreshCaptcha()}
                   />
                 ) : (
@@ -330,7 +353,7 @@ export function LoginPage({
                     }}
                     onClick={() => void refreshCaptcha()}
                   >
-                    加载中...
+                    {applicationsText('loading')}
                   </div>
                 )}
               </div>
@@ -344,7 +367,7 @@ export function LoginPage({
                 loading={loading}
                 type="primary"
               >
-                登录
+                {applicationsText('signIn')}
               </Button>
             </Form.Item>
           </Form>

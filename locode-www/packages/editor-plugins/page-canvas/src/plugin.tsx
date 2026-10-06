@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n';
 // ---------------------------------------------------------------------------
 // Page Canvas Plugin Manifest
 // ---------------------------------------------------------------------------
@@ -9,7 +10,9 @@ import { PageCanvasRenderer } from './PageCanvasRenderer';
 export function createPageCanvasPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.page-canvas',
-    name: '页面画布',
+    get name() {
+      return i18n.t('pageCanvasPluginName', { ns: 'editorUi' });
+    },
     contributes: {
       canvasRenderers: [
         {

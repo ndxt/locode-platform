@@ -1,3 +1,4 @@
+import { applicationsText } from '../i18n';
 import { parseApiDocView, type ApiDocView } from './api-doc-view';
 
 export interface ApplicationSwaggerRequestOptions {
@@ -67,8 +68,8 @@ interface ResolvedApiDoc {
 }
 
 const API_DETAIL_CONCURRENCY = 6;
-const UNCATEGORIZED_FOLDER = '未分类';
-const FILE_TREE_WARNING = '文件树读取失败，接口按正式元数据中的模块分组';
+const UNCATEGORIZED_FOLDER = applicationsText('uncategorized');
+const FILE_TREE_WARNING = () => applicationsText('theFileTreeCouldNotBeRead');
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -106,7 +107,7 @@ function getErrorMessage(error: unknown): string {
 
 function normalizeFileTreeNodes(value: unknown, applicationId: string): FileTreeNode[] {
   if (!isRecord(value) || value.applicationId !== applicationId || !Array.isArray(value.nodes)) {
-    throw new Error('工作区文件树返回格式或项目归属无效');
+    throw new Error(applicationsText('theWorkspaceFileTreeFormatOrProject'));
   }
   return value.nodes.flatMap((item): FileTreeNode[] => {
     if (!isRecord(item)) return [];
@@ -153,11 +154,11 @@ async function readSharedFileTreeNodes(
       `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
     );
     if (!isRecord(snapshot) || snapshot.applicationId !== applicationId) {
-      throw new Error('工作区快照返回格式或项目归属无效');
+      throw new Error(applicationsText('theWorkspaceSnapshotFormatOrProjectOwnership'));
     }
     return { nodes: normalizeFileTreeNodes(snapshot.fileTree, applicationId), warnings: [] };
   } catch {
-    return { nodes: [], warnings: [FILE_TREE_WARNING] };
+    return { nodes: [], warnings: [FILE_TREE_WARNING()] };
   }
 }
 
@@ -171,7 +172,9 @@ async function readApplicationApiDocCandidates(
       `/dde/meta/applications/${encodeURIComponent(applicationId)}/doc`,
     );
   } catch (error) {
-    throw new Error(`正式接口文档目录读取失败：${getErrorMessage(error)}`, { cause: error });
+    throw new Error(applicationsText('documentCatalogFailed', { value0: getErrorMessage(error) }), {
+      cause: error,
+    });
   }
   if (
     !isRecord(payload) ||
@@ -179,17 +182,17 @@ async function readApplicationApiDocCandidates(
     !isRecord(payload.application) ||
     payload.application.applicationId !== applicationId
   ) {
-    throw new Error('正式接口文档目录返回格式无效');
+    throw new Error(applicationsText('thePublishedAPIDocumentCatalogFormatIs'));
   }
   const seen = new Set<string>();
   const candidates: ApiDocCandidate[] = [];
   for (const module of payload.modules) {
     if (!isRecord(module) || !Array.isArray(module.apis)) {
-      throw new Error('正式接口文档目录中的模块格式无效');
+      throw new Error(applicationsText('aModuleInThePublishedAPIDocument'));
     }
     for (const row of module.apis) {
       if (!isRecord(row) || !firstString(row, ['optApiId'])) {
-        throw new Error('正式接口文档目录中的接口缺少 ID');
+        throw new Error(applicationsText('anAPIInThePublishedAPIDocument'));
       }
       const id = firstString(row, ['optApiId'])!;
       if (seen.has(id)) continue;
@@ -271,7 +274,7 @@ async function resolveApiDocs(
         detail.optApiId !== candidate.id ||
         detail.applicationId !== applicationId
       ) {
-        return { candidate, error: '返回格式或接口归属无效' };
+        return { candidate, error: applicationsText('theResponseFormatOrAPIOwnershipIs') };
       }
       return {
         candidate,
@@ -329,7 +332,11 @@ export async function loadApplicationSwaggerGroups(
     if (resolved.error) {
       failedApiCount += 1;
       warnings.push(
-        `接口“${candidate.name}”（${candidate.id}）正式元数据读取失败：${resolved.error}`,
+        applicationsText('apiMetadataFailed', {
+          value0: candidate.name,
+          value1: candidate.id,
+          value2: resolved.error,
+        }),
       );
       continue;
     }
@@ -339,7 +346,11 @@ export async function loadApplicationSwaggerGroups(
       ['T', 'M', 'S'].includes(view.taskType.toUpperCase())
     ) {
       warnings.push(
-        `接口“${candidate.name}”（${candidate.id}）为非 HTTP 类型 ${view.taskType}，不展示操作文档`,
+        applicationsText('nonHttpApiNotice', {
+          value0: candidate.name,
+          value1: candidate.id,
+          value2: view.taskType,
+        }),
       );
       continue;
     }
@@ -349,7 +360,11 @@ export async function loadApplicationSwaggerGroups(
     } catch (error) {
       failedApiCount += 1;
       warnings.push(
-        `接口“${candidate.name}”（${candidate.id}）无法展示：${getErrorMessage(error)}`,
+        applicationsText('apiDisplayFailed', {
+          value0: candidate.name,
+          value1: candidate.id,
+          value2: getErrorMessage(error),
+        }),
       );
       continue;
     }

@@ -1,3 +1,4 @@
+import { erText, ErDisplayError, erMessage } from '../i18n';
 import type {
   BackendDatabaseType,
   DatabaseResourceCreateInput,
@@ -50,15 +51,30 @@ export const BACKEND_DATABASE_OPTIONS: DatabaseTypeOption[] = [
   { value: 'postgresql', label: 'PostgreSQL' },
   { value: 'oracle', label: 'Oracle' },
   { value: 'sqlserver', label: 'SQL Server' },
-  { value: 'dm', label: '达梦 DM' },
-  { value: 'kingbase', label: '人大金仓 Kingbase' },
+  {
+    value: 'dm',
+    get label() {
+      return erText('ui.dm');
+    },
+  },
+  {
+    value: 'kingbase',
+    get label() {
+      return erText('ui.kingbase');
+    },
+  },
   { value: 'clickhouse', label: 'ClickHouse' },
   { value: 'h2', label: 'H2' },
   { value: 'sqlite', label: 'SQLite' },
   { value: 'db2', label: 'DB2' },
   { value: 'access', label: 'Access' },
   { value: 'gbase', label: 'GBase' },
-  { value: 'shentong', label: '神通数据库' },
+  {
+    value: 'shentong',
+    get label() {
+      return erText('ui.shentong');
+    },
+  },
 ];
 
 const DEFAULT_PORT_BY_TYPE: Record<StructuredBackendDatabaseType, string> = {
@@ -78,72 +94,106 @@ const DEFAULT_MYSQL_CONNECTION_PARAMS: DatabaseConnectionParam[] = [
 const TYPE_HINTS: Record<BackendDatabaseType, DatabaseTypeHint> = {
   mysql: {
     title: 'MySQL',
-    description: '可直接粘贴 JDBC 地址，或填写主机、端口和数据库名后自动生成。',
+    get description() {
+      return erText('ui.pasteAJDBCURLOrGenerateOneByEnteringTheHostPort');
+    },
     example: 'jdbc:mysql://127.0.0.1:3306/demo?useSSL=false',
   },
   postgresql: {
     title: 'PostgreSQL',
-    description: '支持直接粘贴 JDBC 地址，也支持按主机、端口和数据库名快速组装。',
+    get description() {
+      return erText('ui.pasteAJDBCURLOrQuicklyBuildOneFromTheHostPort');
+    },
     example: 'jdbc:postgresql://127.0.0.1:5432/demo',
   },
   oracle: {
     title: 'Oracle',
-    description: '支持按 service name 结构化填写，也可以直接保留完整 JDBC 地址。',
+    get description() {
+      return erText('ui.enterAServiceNameUsingTheStructuredFormOrKeepTheComplete');
+    },
     example: 'jdbc:oracle:thin:@//127.0.0.1:1521/ORCLPDB1',
   },
   sqlserver: {
     title: 'SQL Server',
-    description: '支持直接粘贴 JDBC 地址，系统会尝试拆分 databaseName 和附加参数。',
+    get description() {
+      return erText('ui.pasteAJDBCURLToExtractDatabaseNameAndAdditionalParametersWherePossible');
+    },
     example: 'jdbc:sqlserver://127.0.0.1:1433;databaseName=demo',
   },
   dm: {
-    title: '达梦 DM',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get title() {
+      return erText('ui.dm');
+    },
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:dm://127.0.0.1:5236/demo',
   },
   kingbase: {
     title: 'Kingbase',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:kingbase8://127.0.0.1:54321/demo',
   },
   clickhouse: {
     title: 'ClickHouse',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:clickhouse://127.0.0.1:8123/default',
   },
   h2: {
     title: 'H2',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:h2:file:./data/demo',
   },
   sqlite: {
     title: 'SQLite',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:sqlite:./demo.db',
   },
   db2: {
     title: 'DB2',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:db2://127.0.0.1:50000/demo',
   },
   access: {
     title: 'Access',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:ucanaccess://C:/data/demo.accdb',
   },
   gbase: {
     title: 'GBase',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:gbase://127.0.0.1:5258/demo',
   },
   shentong: {
-    title: '神通数据库',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get title() {
+      return erText('ui.shentong');
+    },
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:oscar://127.0.0.1:2003/demo',
   },
   unknown: {
-    title: '其他数据库',
-    description: '当前类型没有结构化模板，请直接填写完整 JDBC 地址。',
+    get title() {
+      return erText('ui.otherDatabases');
+    },
+    get description() {
+      return erText('ui.thisDatabaseTypeHasNoStructuredTemplateEnterTheCompleteJDBCURL');
+    },
     example: 'jdbc:vendor://host:port/database',
   },
 };
@@ -327,15 +377,11 @@ function parseSqlServerJdbcUrl(value: string): ParsedDatabaseResourceServiceUrl 
   }
 
   const params = parseSemicolonConnectionParams(match[2]);
-  const databaseNameIndex = params.findIndex(
-    (item) => item.key?.toLowerCase() === 'databasename',
-  );
+  const databaseNameIndex = params.findIndex((item) => item.key?.toLowerCase() === 'databasename');
   const databaseName =
     databaseNameIndex >= 0 ? normalizeText(params[databaseNameIndex]?.value) : undefined;
   const connectionParams =
-    databaseNameIndex >= 0
-      ? params.filter((_, index) => index !== databaseNameIndex)
-      : params;
+    databaseNameIndex >= 0 ? params.filter((_, index) => index !== databaseNameIndex) : params;
 
   return {
     dbtype: 'sqlserver',
@@ -614,7 +660,9 @@ export function toDatabaseResourceCreateInput(
   const serviceDesc = normalizeText(values.serviceDesc);
 
   if (!serviceName || !values.dbtype || !username || !password || !serviceUrl) {
-    throw new Error('数据库连接信息不完整，无法创建资源');
+    throw new ErDisplayError(
+      erMessage('ui.theDatabaseConnectionConfigurationIsIncompleteTheResourceCannotBeCreated'),
+    );
   }
 
   return {

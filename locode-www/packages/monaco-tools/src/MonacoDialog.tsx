@@ -1,3 +1,5 @@
+import { monacoToolsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Modal } from 'antd';
@@ -23,7 +25,7 @@ function renderTrigger(
         readOnly
         disabled={props.disabled}
         rows={3}
-        placeholder="点击打开编辑器"
+        placeholder={monacoToolsText('clickToOpenTheEditor')}
         onClick={props.openDialog}
       />
     )
@@ -40,7 +42,7 @@ export function MonacoDialog({
   disabled = false,
   trigger,
   showTrigger = true,
-  title = 'Monaco 编辑器',
+  title = monacoToolsText('monacoEditor'),
   readonly,
   readOnly,
   language = 'javascript',
@@ -54,6 +56,7 @@ export function MonacoDialog({
   onConfirm,
   onCancel,
 }: MonacoDialogProps) {
+  useCurrentLocale();
   const resolvedReadOnly = readOnly ?? readonly ?? false;
   const controlledValue = value !== undefined;
   const [internalValue, setInternalValue] = useState(defaultValue);
@@ -131,7 +134,9 @@ export function MonacoDialog({
       }
     } catch (reason: unknown) {
       setFormatError(
-        reason instanceof Error && reason.message ? reason.message : '格式化失败，请检查内容。',
+        reason instanceof Error && reason.message
+          ? reason.message
+          : monacoToolsText('formattingFailedCheckTheContent'),
       );
     } finally {
       setFormatting(false);
@@ -170,7 +175,7 @@ export function MonacoDialog({
                   loading={formatting}
                   onClick={() => void handleFormat()}
                 >
-                  格式化
+                  {monacoToolsText('format')}
                 </Button>
                 {formatError ? (
                   <span role="alert" className="monaco-dialog-format-error">
@@ -180,7 +185,7 @@ export function MonacoDialog({
               </div>
               <div className="monaco-dialog-footer-actions">
                 <Button disabled={confirming || formatting} onClick={handleCancel}>
-                  取消
+                  {monacoToolsText('cancel')}
                 </Button>
                 <Button
                   type="primary"
@@ -188,7 +193,7 @@ export function MonacoDialog({
                   loading={confirming}
                   onClick={() => void handleConfirm()}
                 >
-                  确定
+                  {monacoToolsText('oK')}
                 </Button>
               </div>
             </div>

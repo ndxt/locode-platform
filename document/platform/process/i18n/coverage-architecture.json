@@ -1,0 +1,1914 @@
+{
+  "completedDirectories": [
+    "packages/editor-ui/src",
+    "packages/editor-plugins/files/src",
+    "packages/editor-plugins/page-canvas/src",
+    "packages/editor-plugins/react-page/src",
+    "packages/editor-plugins/app-settings/src",
+    "packages/editor-plugins/runtime-monitor/src",
+    "packages/editor-plugins/ai-usage/src",
+    "packages/editor-plugins/project-stats/src",
+    "packages/editor-plugins/mcp-activity/src",
+    "packages/editor-plugins/test-center/src",
+    "packages/editor-plugins/documents/src",
+    "packages/editor-plugins/shadow-docs-viewer/src",
+    "packages/editor-plugins/im/src",
+    "packages/editor-plugins/agent/src",
+    "packages/agent-runtime/src",
+    "packages/agent-pi/src",
+    "vendor/claude-lib/packages/locode-bridge/src",
+    "vendor/claude-lib/packages/web-ui/src"
+  ],
+  "excludedText": [
+    {
+      "file": "packages/editor-ui/src/ai/demo-schema.ts",
+      "text": "AI 生成演示页面",
+      "reason": "写入演示 PageSchema 的页面标题和业务正文；应用数据不随平台语言改写。"
+    },
+    {
+      "file": "packages/editor-ui/src/ai/demo-schema.ts",
+      "text": "已通过 AI Bridge 执行 schema.replace",
+      "reason": "写入演示 PageSchema 的页面标题和业务正文；应用数据不随平台语言改写。"
+    },
+    {
+      "file": "packages/editor-ui/src/component-presets/form-quick-insert.ts",
+      "text": "请选择${label}",
+      "reason": "生成并写入 PageSchema 的表单字段标签/placeholder/context schema 元数据；属于用户应用模板值，不是平台固定 chrome。"
+    },
+    {
+      "file": "packages/editor-ui/src/component-presets/form-quick-insert.ts",
+      "text": "请输入${label}",
+      "reason": "生成并写入 PageSchema 的表单字段标签/placeholder/context schema 元数据；属于用户应用模板值，不是平台固定 chrome。"
+    },
+    {
+      "file": "packages/editor-ui/src/component-presets/form-quick-insert.ts",
+      "text": "表单数据",
+      "reason": "生成并写入 PageSchema 的表单字段标签/placeholder/context schema 元数据；属于用户应用模板值，不是平台固定 chrome。"
+    },
+    {
+      "file": "packages/editor-ui/src/component-presets/table-quick-insert.ts",
+      "text": "表格筛选",
+      "reason": "生成并写入 PageSchema 的 state/filter/sort 数据结构 label，属于业务模板源值，保持 canonical 内容。"
+    },
+    {
+      "file": "packages/editor-ui/src/component-presets/table-quick-insert.ts",
+      "text": "表格排序",
+      "reason": "生成并写入 PageSchema 的 state/filter/sort 数据结构 label，属于业务模板源值，保持 canonical 内容。"
+    },
+    {
+      "file": "packages/editor-ui/src/component-presets/table-quick-insert.ts",
+      "text": "表格数据",
+      "reason": "生成并写入 PageSchema 的 state/filter/sort 数据结构 label，属于业务模板源值，保持 canonical 内容。"
+    },
+    {
+      "file": "packages/editor-ui/src/context-schema-editor.tsx",
+      "text": "items",
+      "reason": "JSON array schema 的 items 属性名；协议 token 原值。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "Scenario history not initialized: ${scenario}",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "schema.replace expects args: { schema }",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "node.insertAt expects args: { node, index, parentTreeId? }",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "node.remove expects args: { treeId: string }",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "node.move expects args: { sourceTreeId, index, targetParentTreeId? }",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "file command expects args: { fileId: string }",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "file.saveSchema requires current file, please open or saveAs first",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "file.saveAs expects args: { name: string }",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useScenarioSession.ts",
+      "text": "Command \"${commandId}\" is not supported in scenarios mode",
+      "reason": "场景执行命令的参数契约/运行诊断正文；不是平台 UI 标签，不改执行协议或日志正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/hooks/useWorkspaceHost.ts",
+      "text": "failures",
+      "reason": "返回结果的 failures 属性名；throw 的内容保留每项原始 failure.message。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/ComponentQuickInsertPanel.tsx",
+      "text": "loading: boolean",
+      "reason": "显示生成 schema 的字段名/TS 类型签名，技术 token 保留；平台操作说明已国际化。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/ComponentQuickInsertPanel.tsx",
+      "text": "objList: Array&lt;Object&gt;",
+      "reason": "显示生成 schema 的字段名/TS 类型签名，技术 token 保留；平台操作说明已国际化。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/ComponentQuickInsertPanel.tsx",
+      "text": "pageDesc: pageNo, pageSize, totalRows",
+      "reason": "显示生成 schema 的字段名/TS 类型签名，技术 token 保留；平台操作说明已国际化。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/ComponentQuickInsertPanel.tsx",
+      "text": "selectedKeys: Array&lt;string&gt;",
+      "reason": "显示生成 schema 的字段名/TS 类型签名，技术 token 保留；平台操作说明已国际化。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "Table State",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "loading",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "pagination",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "selectedRowKeys",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "selectedRows",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "sorter",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
+      "text": "tableData",
+      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/PalettePanel.tsx",
+      "text": ".custom-scrollbar::-webkit-scrollbar { width: 4px; }\n        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }\n        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--border-ide); border-radius: 10px; }\n        .custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--border-ide) transparent; }\n        .palette-item__icon--route {\n          display: inline-flex;\n          align-items: center;\n          justify-content: center;\n          width: 25px;\n          height: 25px;\n          border: 1px solid color-mix(in srgb, currentColor 42%, transparent);\n          border-radius: 999px;\n        }",
+      "reason": "JSX style 标签内 CSS 源码；不呈现为界面文字。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "loading",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "boolean",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "objList",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "Array&lt;Object&gt;",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "pageDesc",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "Object",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "pageNo",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "number",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "pageSize",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "totalRows",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "selectedKeys",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "Array&lt;string&gt;",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "basic",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "complex",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "component",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "reference",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "h-3 w-3",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "h-4 w-4",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "Array&lt;",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/panels/SchemaTypePicker.tsx",
+      "text": "&gt;",
+      "reason": "schema 字段名、代码类型示例、分组 key 或 CSS class；类型的人类可读选择标签已由 paired getters 投影。"
+    },
+    {
+      "file": "packages/editor-ui/src/persistence/workspace-persistence.ts",
+      "text": "IndexedDB is not available",
+      "reason": "底层 IndexedDB 初始化异常诊断；不改存储协议或 runtime 错误正文。"
+    },
+    {
+      "file": "packages/editor-ui/src/store/pageDebugStore.ts",
+      "text": "Runtime not available",
+      "reason": "page runtime 调用错误/方法契约诊断，作为执行结果正文保持原值；调试面板固定 chrome 已翻译。"
+    },
+    {
+      "file": "packages/editor-ui/src/store/pageDebugStore.ts",
+      "text": "Runtime executeActions is not available",
+      "reason": "page runtime 调用错误/方法契约诊断，作为执行结果正文保持原值；调试面板固定 chrome 已翻译。"
+    },
+    {
+      "file": "packages/editor-ui/src/store/pageDebugStore.ts",
+      "text": "Method name is required",
+      "reason": "page runtime 调用错误/方法契约诊断，作为执行结果正文保持原值；调试面板固定 chrome 已翻译。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/DebugTimeline.tsx",
+      "text": "ms",
+      "reason": "毫秒国际单位 ms，实际 trace/action/error 正文按日志边界保留。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/DevicePreviewBar.tsx",
+      "text": "${preset.label} (${preset.width}px)",
+      "reason": "预设名称与像素宽度的动态组合，label 已投影；px 为国际单位，不改尺寸值。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/ExecutionOutput.tsx",
+      "text": "Response",
+      "reason": "Response 是生成 API 响应 schema 的 canonical label；ms 是国际单位。响应正文保持原值。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/ExecutionOutput.tsx",
+      "text": "ms",
+      "reason": "Response 是生成 API 响应 schema 的 canonical label；ms 是国际单位。响应正文保持原值。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/FloatingTooltip.tsx",
+      "text": "aria-label",
+      "reason": "检查 DOM 属性名 aria-label 的代码 token，不是 UI 文案。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-strong",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-em",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-link",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-th-${headerIndex}",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-td-${rowIndex}-${cellIndex}",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-li-${itemIndex}",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/MarkdownDocumentEditor.tsx",
+      "text": "${key}-p",
+      "reason": "Markdown 解析器生成的 React key，strong/em/link/th/td/li/p 为节点类型 token，不显示。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/PageDebugParamsModal.tsx",
+      "text": "{\n  \"id\": \"mock_id\"\n}",
+      "reason": "JSON 调试参数示例；键和值为可复制的业务样例，不是平台文案。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/ResourcePanel.tsx",
+      "text": "@keyframes resource-panel-fade {\n            from {\n              opacity: 0;\n              transform: translateY(2px);\n            }\n            to {\n              opacity: 1;\n              transform: translateY(0);\n            }\n          }",
+      "reason": "JSX style 标签内 CSS keyframes 源码，不显示为界面文字。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/RuntimeLogsOutput.tsx",
+      "text": "ms",
+      "reason": "国际时间单位 ms；runtime 日志正文保持原值。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/StatusBar.tsx",
+      "text": "Schema: v1.0",
+      "reason": "Schema 版本与 TypeScript React 技术/格式标识，语言无关；其它平台状态和操作已翻译。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/StatusBar.tsx",
+      "text": "TypeScript React",
+      "reason": "Schema 版本与 TypeScript React 技术/格式标识，语言无关；其它平台状态和操作已翻译。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/WorkspaceSearchPalette.tsx",
+      "text": "files",
+      "reason": "files/text 是查询类型 key；filter.all 是传给 tFiles 的资源 key，已有真实中英资源，无默认中文 fallback。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/WorkspaceSearchPalette.tsx",
+      "text": "text",
+      "reason": "files/text 是查询类型 key；filter.all 是传给 tFiles 的资源 key，已有真实中英资源，无默认中文 fallback。"
+    },
+    {
+      "file": "packages/editor-ui/src/ui/WorkspaceSearchPalette.tsx",
+      "text": "filter.all",
+      "reason": "files/text 是查询类型 key；filter.all 是传给 tFiles 的资源 key，已有真实中英资源，无默认中文 fallback。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/ApiTaskTypeBadge.tsx",
+      "text": "DEL",
+      "reason": "HTTP DELETE 的技术缩写 DEL，接口类型 token。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/FileExplorer.tsx",
+      "text": "invalidList",
+      "reason": "模型加载错误的内部 key，通过 model.<key> 资源显示中英；不是硬编码的人类标签。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/FileExplorer.tsx",
+      "text": "noModules",
+      "reason": "模型加载错误的内部 key，通过 model.<key> 资源显示中英；不是硬编码的人类标签。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/FileExplorer.tsx",
+      "text": "duplicateModule",
+      "reason": "模型加载错误的内部 key，通过 model.<key> 资源显示中英；不是硬编码的人类标签。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/FileExplorer.tsx",
+      "text": "duplicateCommon",
+      "reason": "模型加载错误的内部 key，通过 model.<key> 资源显示中英；不是硬编码的人类标签。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/FloatingTooltip.tsx",
+      "text": "aria-label",
+      "reason": "DOM 属性名 aria-label 的查询 token，不是 UI 文案。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/SyncConflictList.tsx",
+      "text": "all",
+      "reason": "冲突过滤枚举 key；实际文字通过 filter.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/SyncConflictList.tsx",
+      "text": "content",
+      "reason": "冲突过滤枚举 key；实际文字通过 filter.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/SyncConflictList.tsx",
+      "text": "path",
+      "reason": "冲突过滤枚举 key；实际文字通过 filter.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/SyncConflictList.tsx",
+      "text": "alias",
+      "reason": "冲突过滤枚举 key；实际文字通过 filter.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/WorkspaceReconciliationDialog.tsx",
+      "text": "register",
+      "reason": "reconcile 动作枚举 key；实际按钮文字通过 action.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/WorkspaceReconciliationDialog.tsx",
+      "text": "remove-stale",
+      "reason": "reconcile 动作枚举 key；实际按钮文字通过 action.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/WorkspaceReconciliationDialog.tsx",
+      "text": "recycle",
+      "reason": "reconcile 动作枚举 key；实际按钮文字通过 action.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/files/src/WorkspaceReconciliationDialog.tsx",
+      "text": "activate",
+      "reason": "reconcile 动作枚举 key；实际按钮文字通过 action.<key> 中英资源显示。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-compiler.ts",
+      "text": "Cannot resolve React Page module: ${normalizedModuleFileName}.",
+      "reason": "用户 React Page 源代码的模块编译/解析诊断正文；不属于宿主固定操作文案，源码及错误原文保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-compiler.ts",
+      "text": "Cannot resolve React Page module: ${specifier}.",
+      "reason": "用户 React Page 源代码的模块编译/解析诊断正文；不属于宿主固定操作文案，源码及错误原文保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-compiler.ts",
+      "text": "React Page external dependency is not loaded: ${specifier}.",
+      "reason": "用户 React Page 源代码的模块编译/解析诊断正文；不属于宿主固定操作文案，源码及错误原文保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "百度地图 AK 未配置。请设置 locode.config.baiduMapAk 或 localStorage[\"locode.baiduMapAk\"]。",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "React Page external dependency is not allowed: ${specifier}.",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "React Page host dependency is not registered: ${specifier}.",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "React Page dependency ${dependency.specifier} does not define a URL.",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "React Page script dependency requires a browser environment: ${globalName}.",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "Failed to load ${url}",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/react-page-external-deps.ts",
+      "text": "Script loaded but global ${globalName} was not found.",
+      "reason": "React Page 依赖/脚本加载运行诊断正文，包括 URL/specifier/config token；按执行日志正文边界保留。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/ReactPageEditor.tsx",
+      "text": "React Page",
+      "reason": "React Page 是编辑文件类型/技术名称，保留产品术语；其它固定编辑器 chrome 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/react-page/src/ReactPagePanels.tsx",
+      "text": "React / antd / icons / locode",
+      "reason": "支持的 React/antd/icons/locode import 包名列表，技术标识。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/GitSettingsSection.tsx",
+      "text": "HTTP/HTTPS · Token",
+      "reason": "HTTP/HTTPS 与 Token 是协议及凭据类型标识。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "ERROR",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "INFO",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "DEBUG",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "简体中文",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "繁體中文",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "English",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx",
+      "text": "Logo",
+      "reason": "ERROR/INFO/DEBUG 为日志级别枚举；语言列表采用语言自称；Logo 为配置字段术语，业务配置值不改。"
+    },
+    {
+      "file": "packages/editor-plugins/runtime-monitor/src/RuntimeApiLogsView.tsx",
+      "text": "success",
+      "reason": "success/error 为发送到查询筛选的结果枚举 key，旁边实际 label 已用 paired resources。"
+    },
+    {
+      "file": "packages/editor-plugins/runtime-monitor/src/RuntimeApiLogsView.tsx",
+      "text": "error",
+      "reason": "success/error 为发送到查询筛选的结果枚举 key，旁边实际 label 已用 paired resources。"
+    },
+    {
+      "file": "packages/editor-plugins/ai-usage/src/AiUsagePanel.tsx",
+      "text": "x",
+      "reason": "乘数符号 x，数据计费系数，不是自然语言。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "value",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "top",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "center",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "name",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "apiId",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "type",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "rank",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "right",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsCharts.tsx",
+      "text": "label",
+      "reason": "图表 option 的 dataField/position key；实际标题/图例由 resources 显示，数据与布局协议不改。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "api",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "page",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "flow",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "file",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "today",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "yesterday",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "week",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "month",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/project-stats/src/StatsOverview.tsx",
+      "text": "unassigned",
+      "reason": "模块类别/时间段 key，用于查对应资源和筛选；实际界面 label 已国际化。"
+    },
+    {
+      "file": "packages/editor-plugins/mcp-activity/src/controller.ts",
+      "text": "Browser Agent ${change.operation === 'move' ? '移动' : '写入'} · ${normalizedPath}",
+      "reason": "记录 Browser Agent 文件操作的历史活动正文；按日志正文边界保留，不因切换语言改写历史记录。"
+    },
+    {
+      "file": "packages/editor-plugins/mcp-activity/src/controller.ts",
+      "text": "移动",
+      "reason": "记录 Browser Agent 文件操作的历史活动正文；按日志正文边界保留，不因切换语言改写历史记录。"
+    },
+    {
+      "file": "packages/editor-plugins/mcp-activity/src/controller.ts",
+      "text": "写入",
+      "reason": "记录 Browser Agent 文件操作的历史活动正文；按日志正文边界保留，不因切换语言改写历史记录。"
+    },
+    {
+      "file": "packages/editor-plugins/mcp-activity/src/controller.ts",
+      "text": "Browser Agent ${change.operation === 'write' ? '写入' : change.operation === 'move' ? '移动' : '创建目录'} · ${normalizedPath}",
+      "reason": "记录 Browser Agent 文件操作的历史活动正文；按日志正文边界保留，不因切换语言改写历史记录。"
+    },
+    {
+      "file": "packages/editor-plugins/mcp-activity/src/controller.ts",
+      "text": "创建目录",
+      "reason": "记录 Browser Agent 文件操作的历史活动正文；按日志正文边界保留，不因切换语言改写历史记录。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx",
+      "text": "manual, smoke",
+      "reason": "manual/smoke 是测试 tag 示例值；ms 是国际单位。测试数据与实际响应正文保留。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx",
+      "text": "${responseTime} ms",
+      "reason": "manual/smoke 是测试 tag 示例值；ms 是国际单位。测试数据与实际响应正文保留。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx",
+      "text": "ms",
+      "reason": "manual/smoke 是测试 tag 示例值；ms 是国际单位。测试数据与实际响应正文保留。"
+    },
+    {
+      "file": "packages/editor-plugins/im/src/pc/Modal.tsx",
+      "text": "lastMsgTime",
+      "reason": "后端会话 lastMsgTime/lastmsgtime 字段名的兼容字段读取，不是固定 UI 标签。"
+    },
+    {
+      "file": "packages/editor-plugins/im/src/pc/Modal.tsx",
+      "text": "lastmsgtime",
+      "reason": "后端会话 lastMsgTime/lastmsgtime 字段名的兼容字段读取，不是固定 UI 标签。"
+    },
+    {
+      "file": "packages/agent-runtime/src/index.ts",
+      "text": "ShenBi Max",
+      "reason": "ShenBi Max/Mini 为引擎产品名称，保留品牌；description getters 已实时国际化。"
+    },
+    {
+      "file": "packages/agent-runtime/src/index.ts",
+      "text": "ShenBi Mini",
+      "reason": "ShenBi Max/Mini 为引擎产品名称，保留品牌；description getters 已实时国际化。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "No pending Pi permission request: ${requestId}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi session already has an active send() stream.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Preloaded skill not found: ${skillName}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Preloaded skill must use inline context: ${skillName}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Fork skills are unavailable while a per-send execution policy is active",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi model output ended before its tool call could be safely executed.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi model hit the output token limit before completing the turn.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi model stopped for tool calls without a parseable tool payload.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Batch remains incomplete after repeated stops without progress. Checkpoint retained.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "AGENT_MAX_DEPTH",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi sub-agents cannot delegate.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "AGENT_UNKNOWN_TYPE",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Unknown sub-agent type: ${input.agentType}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "AGENT_ROLE_ACCESS_MISMATCH",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Read-only sub-agents cannot declare write_scopes. Use the writer role with access=\"write\".",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "AGENT_WRITE_SCOPE_REQUIRED",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Write-enabled sub-agents require at least one explicit write scope.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Sub-agent canceled.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Run skill ${skill.name}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "No host native resource verifier is available.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi context budget exceeded: ${inputTokensEstimate} tokens (blockAt=${blockAt}).",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "${skillLabel} requires external MCP tools that Pi does not support: ${unsupported.join(', ')}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "${skillLabel} requires tools that are unavailable in Pi: ${unsupported.join(', ')}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Continue reading a truncated tool result using the exact opaque handle returned by the previous tool call.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Exact continuation handle from a truncated Pi tool result.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Pi session is disposed: ${this.id}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Cannot change Pi session state while running.",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Aborted",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "Sub-agent type \"${definition.name}\" requires access=\"${definition.access}\". ${guidance}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] Submit parameters still do not match the tool contract after one directed retry; no tool was executed.${issues}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/runtime.ts",
+      "text": "[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.${issues}",
+      "reason": "Agent runtime 参数契约、模型/工具/子代理执行诊断和 skill prompt 正文；不改日志/工具/模型正文及机器错误代码。"
+    },
+    {
+      "file": "packages/agent-pi/src/tools.ts",
+      "text": "Read an exact skill:// reference URI after loading a Skill or its generated reference index. Do not guess reference names.",
+      "reason": "提供给模型的 skill 工具 schema/参数说明，不是平台 UI 标签。"
+    },
+    {
+      "file": "packages/agent-pi/src/tools.ts",
+      "text": "Exact skill:// URI.",
+      "reason": "提供给模型的 skill 工具 schema/参数说明，不是平台 UI 标签。"
+    },
+    {
+      "file": "packages/agent-pi/src/upstream/agentHarness.ts",
+      "text": "ShenBi Mini is already processing a turn.",
+      "reason": "模型流/Agent harness 执行诊断及状态码，保留 runtime 正文。"
+    },
+    {
+      "file": "packages/agent-pi/src/upstream/agentHarness.ts",
+      "text": "incomplete",
+      "reason": "模型流/Agent harness 执行诊断及状态码，保留 runtime 正文。"
+    },
+    {
+      "file": "packages/agent-pi/src/upstream/agentHarness.ts",
+      "text": "PI_MALFORMED_TOOL_CALL",
+      "reason": "模型流/Agent harness 执行诊断及状态码，保留 runtime 正文。"
+    },
+    {
+      "file": "packages/agent-pi/src/upstream/agentHarness.ts",
+      "text": "Unsupported Pi model stream event: ${JSON.stringify(value)}",
+      "reason": "模型流/Agent harness 执行诊断及状态码，保留 runtime 正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/indexedDbStageRepository.ts",
+      "text": "IndexedDB request failed",
+      "reason": "Agent 暂存持久化的底层 IndexedDB 异常诊断，属于执行结果正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/indexedDbStageRepository.ts",
+      "text": "IndexedDB failed",
+      "reason": "Agent 暂存持久化的底层 IndexedDB 异常诊断，属于执行结果正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/indexedDbStageRepository.ts",
+      "text": "IndexedDB aborted",
+      "reason": "Agent 暂存持久化的底层 IndexedDB 异常诊断，属于执行结果正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/indexedDbStageRepository.ts",
+      "text": "IndexedDB is unavailable",
+      "reason": "Agent 暂存持久化的底层 IndexedDB 异常诊断，属于执行结果正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/indexedDbStageRepository.ts",
+      "text": "Cannot open IndexedDB",
+      "reason": "Agent 暂存持久化的底层 IndexedDB 异常诊断，属于执行结果正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+      "text": "No test target ids provided.",
+      "reason": "/workspace/ 是路径前缀；其它项是 host command/tool 执行诊断、模型列表/会话标题请求失败的日志及 timeline 系统正文。固定 chrome 已翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+      "text": "Locode command service is unavailable.",
+      "reason": "/workspace/ 是路径前缀；其它项是 host command/tool 执行诊断、模型列表/会话标题请求失败的日志及 timeline 系统正文。固定 chrome 已翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+      "text": "/workspace/",
+      "reason": "/workspace/ 是路径前缀；其它项是 host command/tool 执行诊断、模型列表/会话标题请求失败的日志及 timeline 系统正文。固定 chrome 已翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+      "text": "Failed to load model options: ${response.status}",
+      "reason": "/workspace/ 是路径前缀；其它项是 host command/tool 执行诊断、模型列表/会话标题请求失败的日志及 timeline 系统正文。固定 chrome 已翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx",
+      "text": "Session title request failed: ${response.status}",
+      "reason": "/workspace/ 是路径前缀；其它项是 host command/tool 执行诊断、模型列表/会话标题请求失败的日志及 timeline 系统正文。固定 chrome 已翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Explicit database identity, required for all DB writes and multi-database documents.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Synchronize Locode database metadata for existing physical tables through the editor host. Use this for physical_only DB tables before generating metadata-backed CRUD work; it calls the ER/host metadata sync workflow, not local file creation.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Physical table names to reverse-sync into platform metadata.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Create a Locode ER table-structure draft through the editor host. Use this in live Locode DB/ER context instead of creating local .db.json files or new directories.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Physical table name for the draft table.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Business label shown in ER, usually Chinese.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Optional table remark/comment.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Draft columns using Locode ColumnDef/TableStruct metadata fields such as columnName, fieldLabelName, fieldType, maxLength, scale, primaryKey, mandatory, defaultValue, columnComment, and index.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Optional ER canvas position.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "No draft mutation was performed. Resolve a real ER or hidden DB context fileId; a database resourceId is not a fileId.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Save complete columns and optional NORMAL/UNIQUE index definitions to an existing Locode ER table draft. Omitted indexes are preserved; publishing never drops omitted physical indexes. This writes the /res/table draft only; it does not publish the real physical table.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Physical table name whose draft columns should be replaced.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Complete replacement draft column list using Locode ColumnDef/TableStruct metadata fields.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Create or update a Locode metadata table relation through the editor host. Use this only for tables that have already been published or synchronized into metadata; it writes platform metadata/ER relations and does not create physical foreign keys or publish DDL.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Existing metadata relation id. Pass it to update a known relation.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Required metadata relation name.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Parent metadata table name. Required unless parentTableId is provided.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Parent metadata table id. Preferred when known.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Child metadata table name. Required unless childTableId is provided.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Child metadata table id. Preferred when known.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Column mapping from parent table columns to child table columns. The host saves this as relationDetail: { parentColumn: childColumn }.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Optional relation comment.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Preview SQL for publishing a Locode table-structure draft. This is read-only and must be used before asking to publish the real physical table.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Draft table id. Preferred when known.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Physical table name. Used to resolve the draft table id from the cached schema bundle when tableId is omitted.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "The server did not return a complete publication preview.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Publish a saved Locode table-structure draft to the real physical table. The tool previews SQL first, asks for confirmation, publishes, and refreshes the current table context.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Preview and restore the complete table draft from formal metadata/baseline. Never executes DDL. New draft-only tables cannot be reverted.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "tableId or tableName is required.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "No draft table id found for ${tableName}. Re-open or refresh the DB resource, or pass tableId explicitly.",
+      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
+      "text": "Read the live Locode backend menu synchronization context through the editor host. Use this before creating or modifying backend menus so generated menu ids reuse existing moduleId values, page bindings use existing page ids, and role grants use existing role codes.",
+      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
+      "text": "Synchronize generated Locode menus to the live backend ModuleInfo and RolePower services through the editor host. Use this in live backend mode instead of writing a .menu.json file.",
+      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
+      "text": "PermissionMenuItem tree to upsert. Existing backend menus must reuse moduleId as id.",
+      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
+      "text": "Optional role grants in { menuId, roleCodes } shape.",
+      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
+      "text": "Whether to open Permission Center > Menu Configuration after sync.",
+      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "modelBasis must be an object.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid modelBasis identity or draftRevisions.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid modelBasis.${key}: select unique IDs (maximum 20).",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Missing or invalid ${label}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid ${label}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Unknown or ambiguous ${label}: ${id}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Expected reviewed-design-generation-context with runnable=false.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Model scope does not match the page application/module.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Model review or contentHash is stale or unapproved. Reread the selected ontology document with mcp__locode_file__read and copy its current approved review evidence; never invent approval. For a model-based request, do not remove modelBasis or field modelElementRef to bypass this error. Report unresolved review evidence as a blocker.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Model draftRevisions do not match the approved context.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Model objects must not be empty.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid object identity.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid property identity.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "fields must be an array.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid page field.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid modelElementRef.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Unknown or ambiguous field: ${field.modelElementRef}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Field is outside selected objects: ${field.modelElementRef}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Hidden or masked field cannot be mapped: ${field.modelElementRef}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Field type/required conflicts with model: ${field.modelElementRef}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Ambiguous field: ${ref}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid enumRef: ${ref}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Missing enumRef: ${ref}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
+      "text": "Invalid enum values: ${id}.",
+      "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "${action === 'validate' ? 'Validates' : 'Diffs'} only the runtime-bound target page. It accepts no path.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Validates",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Diffs",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Delegates exactly one Locode PageSchema page from a complete typed work order and waits for its result by default. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation. With explicit background execution, wait for completion and successful validation/diff before staging; queued/running or an AgentWait timeout is not completion.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "生成${workOrder.page.name}",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Loads the deterministic compact Locode page context prepared for one authorized page work order. Call once before generating the PageSchema; repeated calls do not inject the content again.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Reads the one runtime-bound target PageSchema exactly once in edit mode. It accepts no path and cannot browse sibling files.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Writes a complete Locode PageSchema object for the authorized page work order. Pass the page as an object, never as escaped JSON text. Initial submission plus at most two focused repair submissions are allowed.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "string",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Business purpose and when to open the page.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Page viewport configuration.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Named StateFieldDef entries with type and default.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Named MethodDef entries with a body ActionChain. Include every method called by the page.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Named computed values used by bindings.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Model basis changed during page generation; refresh the work order.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Reviewed model context is unavailable.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Skill resource service is unavailable.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Empty skill resource: ${uri}",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Required context exceeds ${PAGE_RESOURCE_CONTEXT_MAX_CHARS} characters.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Optional for tasks without a model. For a model-based request, copy review/hash/revisions from the current approved ontology document; never infer approval or remove modelBasis to bypass validation. Reread the document to correct stale evidence. Runtime resolves selected semantics for the existing page writer.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Required for list, form and detail pages, including read-only lists. Use the actual API/model record key, not a display row index. Other page kinds may omit it.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Business property identity objectId.propertyId; name remains the form/API field path.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "text": "Field modelElementRef requires modelBasis.",
+      "reason": "页面生成工具说明/参数 schema、生成任务执行记录和工具校验正文；不改模型工具协议及业务页面内容。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageWriterAgent.ts",
+      "text": "Generates one complete Locode PageSchema file, then validates and diffs it; use for each independent page.",
+      "reason": "提供给模型的 page writer agent 描述，不是固定界面文案。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeTestRuntimeTools.ts",
+      "text": "Run saved Locode Test Center test cases for one or more page/API target files through the editor host, opening the Test Center tab and returning compact pass/fail details for repair loops.",
+      "reason": "发送给模型的测试运行工具 schema/说明；测试中心 UI 固定标签另用 resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeTestRuntimeTools.ts",
+      "text": "Target page/API file ids to run in Test Center.",
+      "reason": "发送给模型的测试运行工具 schema/说明；测试中心 UI 固定标签另用 resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeTestRuntimeTools.ts",
+      "text": "Convenience single target file id. Used when targetIds is omitted.",
+      "reason": "发送给模型的测试运行工具 schema/说明；测试中心 UI 固定标签另用 resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Path is not a directory: ${nodePath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Directory does not exist: ${nodePath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Path is not a directory: ${currentPath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "The Locode workspace has been closed.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "This workspace cannot confirm saved drafts before staging.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "本地草稿尚未同步，请先处理同步问题后重新暂存。",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Workspace artifact does not exist: ${path}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "This workspace host does not support automatic remote synchronization.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "The Locode workspace was closed during synchronization.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "ENOENT: file not found ${path}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Skill resources are read-only.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Cannot write the workspace root.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "ENOTDIR: not a directory ${fullPath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Cannot delete the workspace root.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Cannot move the workspace root.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Source and destination are the same path.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Hidden DB AI context files cannot be moved or renamed.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Source path does not exist: ${sourcePath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Destination path already exists: ${destinationPath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Cannot move a directory into itself or one of its descendants.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Destination path must not be the workspace root.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Invalid destination path: ${destinationPath}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Cannot move and rename in one step because the target directory already contains ${sameNameDestination}. Rename first or choose a destination without that conflict.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Failed to read skill resource ${uri}: ${response.status} ${response.statusText}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Locode workspace files must be valid JSON (${path}): ${error instanceof Error ? error.message : String(error)}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Locode workspace files must be JSON objects: ${path}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Unsupported Locode file path. Expected one of ${FILE_SUFFIXES.map((item) => item.suffix).join(', ')}: ${path}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Only file nodes have Locode file type suffixes.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Cannot move or rename ${displayNameForNode(sourceNode)} to ${destinationPath}: Locode file type changes are not supported.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Workspace cannot atomically guard writes to ${path}.",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "text": "Path is outside Locode workspace: ${path}",
+      "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/MobileAgentPairingControl.tsx",
+      "text": "${remainingSeconds}s",
+      "reason": "国际时间单位 s，与剩余秒数的显示组合；配对状态/固定标签已实时翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "Allow",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "Deny",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "Agent runtime initialization returned no runtime.",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "Page model application scope mismatch.",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "${tool.description} This host serves skill:// resources; omit server (the only explicit server is locode-skills).",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "Normally omit. Skill names such as locode-api are not MCP servers.",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "AGENTS.md",
+      "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/AgentEngineSelector.tsx",
+      "text": "π",
+      "reason": "π/C 为引擎图标字符，产品标识。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/AgentEngineSelector.tsx",
+      "text": "C",
+      "reason": "π/C 为引擎图标字符，产品标识。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/AgentSquadBar.tsx",
+      "text": "tokens",
+      "reason": "tokens 是模型计量单位，保持技术名称。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Command help",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Show available web chat commands.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Session status",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Show current session, model, workspace, and context state.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Clear conversation",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Start a new session with empty context and keep the previous session in history.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Context usage",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Show the latest context estimate as a timeline card.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Compact session",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Manually compact the current session transcript.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Switch model",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Show or change the provider/model used for subsequent turns.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Workspace files",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "List indexed workspace files from the browser workspace.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Workspace diff",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Show current Web editor change status and recent file-change timeline entries.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Plan mode",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Enter, inspect, or update runtime plan mode.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Exit plan mode",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Ask the runtime to leave plan mode.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "MCP resources",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Open the Web MCP resource panel.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Agents",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Open the browser agent configuration panel.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Skills",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "List or invoke browser workspace skills.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Sessions",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "text": "Open saved Web sessions.",
+      "reason": "命令定义原生 metadata，所有实际 UI title/description 经 chat/i18n.ts commandTitle/commandDescription 的 agentChat 配对资源投影；不在执行协议中改变 definition。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/commands/commandRunner.ts",
+      "text": "Unhandled command kind: ${value}",
+      "reason": "不支持命令 kind 的执行诊断正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/Composer.tsx",
+      "text": "Esc",
+      "reason": "Esc 是键盘按键名称，语言无关。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "idle",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "MIRROR_FAILED",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "debug",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "info",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "warn",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "error",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "run=",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "turn=",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "model=",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "tool=",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "span=",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "parentSpan=",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "raw",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "text": "runtime",
+      "reason": "runtime 状态/日志级别/错误码及 run/turn/model/tool/span/raw/runtime 字段名是调试记录 token；固定字段标题 Console/Trace/Runtime 已使用 paired resources。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/format.ts",
+      "text": "Unhandled event: ${JSON.stringify(value)}",
+      "reason": "未知 runtime event 的日志序列化诊断正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/modelOptions.ts",
+      "text": "Failed to load model options: ${response.status}",
+      "reason": "模型列表请求失败的执行诊断正文，保留 HTTP 状态，不是 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/timelineBlocks.ts",
+      "text": "Unhandled value: ${JSON.stringify(value)}",
+      "reason": "未知 runtime/timeline 对象的诊断正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/timelineReducer.ts",
+      "text": "Session ready",
+      "reason": "Session ready 有 titleI18nKey 实时投影；Subagent activity/result 为历史 runtime 事件/工具执行正文的缺省描述，不改 timeline 业务数据。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/timelineReducer.ts",
+      "text": "Subagent activity",
+      "reason": "Session ready 有 titleI18nKey 实时投影；Subagent activity/result 为历史 runtime 事件/工具执行正文的缺省描述，不改 timeline 业务数据。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/timelineReducer.ts",
+      "text": "Subagent result",
+      "reason": "Session ready 有 titleI18nKey 实时投影；Subagent activity/result 为历史 runtime 事件/工具执行正文的缺省描述，不改 timeline 业务数据。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/timelineReducer.ts",
+      "text": "Unhandled event: ${JSON.stringify(value)}",
+      "reason": "Session ready 有 titleI18nKey 实时投影；Subagent activity/result 为历史 runtime 事件/工具执行正文的缺省描述，不改 timeline 业务数据。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/timelineRenderUtils.tsx",
+      "text": "Unhandled value: ${JSON.stringify(value)}",
+      "reason": "未知 timeline variant 的程序诊断正文。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/TimelineStatusCards.tsx",
+      "text": "Trace:",
+      "reason": "Trace 为技术 trace 标识及原始 trace ID，不是自然语言提示。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/ToolCards.tsx",
+      "text": "WebSearch",
+      "reason": "WebSearch 为工具名；deferred/incomplete 为工具状态枚举；title 为结果对象字段读取 token。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/ToolCards.tsx",
+      "text": "deferred",
+      "reason": "WebSearch 为工具名；deferred/incomplete 为工具状态枚举；title 为结果对象字段读取 token。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/ToolCards.tsx",
+      "text": "incomplete",
+      "reason": "WebSearch 为工具名；deferred/incomplete 为工具状态枚举；title 为结果对象字段读取 token。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/ToolCards.tsx",
+      "text": "title",
+      "reason": "WebSearch 为工具名；deferred/incomplete 为工具状态枚举；title 为结果对象字段读取 token。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/WorkbenchLayout.tsx",
+      "text": "AGENTS.md",
+      "reason": "AGENTS.md 为固定配置文件名，不翻译文件名称。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/workspace/InstructionsSidebar.tsx",
+      "text": "AGENTS.md",
+      "reason": "AGENTS.md 与 /workspace/.claude/AGENTS.md 是实际文件名/路径，不翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/web-ui/src/workspace/InstructionsSidebar.tsx",
+      "text": "/workspace/.claude/AGENTS.md",
+      "reason": "AGENTS.md 与 /workspace/.claude/AGENTS.md 是实际文件名/路径，不翻译。"
+    }
+  ]
+}

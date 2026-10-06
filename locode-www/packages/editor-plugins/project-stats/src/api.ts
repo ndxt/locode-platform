@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type {
   ApiTrendPoint,
@@ -40,7 +42,9 @@ function request<T>(
   options?: Parameters<NonNullable<PluginContext['backend']>['request']>[1],
 ): Promise<T> {
   if (!context.backend?.request || !context.backend.applicationId) {
-    return Promise.reject(new Error('当前项目尚未连接统计后台。'));
+    return Promise.reject(
+      createDisplayError(() => i18n.t('errors.backendMissing', { ns: 'pluginProjectStats' })),
+    );
   }
   return context.backend.request<T>(path, options).then(unwrap);
 }
@@ -84,9 +88,15 @@ export async function getDraftCounts(context: PluginContext): Promise<DraftCount
 }
 
 const TEST_FILE_TYPE_LABELS: Record<string, string> = {
-  page: '页面',
-  mobile: '移动页面',
-  api: '接口',
+  get page() {
+    return i18n.t('artifacts.page', { ns: 'pluginProjectStats' });
+  },
+  get mobile() {
+    return i18n.t('artifacts.mobilePage', { ns: 'pluginProjectStats' });
+  },
+  get api() {
+    return i18n.t('artifacts.api', { ns: 'pluginProjectStats' });
+  },
 };
 
 /** 测试用例统计：读应用文档 testStats 并按 targetFileType 聚合。无文档时返回全 0。 */
@@ -121,7 +131,8 @@ export async function getTestStatsSummary(context: PluginContext): Promise<TestS
         : 'other';
     const bucket = byFileType.get(fileType) ?? {
       fileType,
-      label: TEST_FILE_TYPE_LABELS[fileType] ?? '其他',
+      label:
+        TEST_FILE_TYPE_LABELS[fileType] ?? i18n.t('artifacts.other', { ns: 'pluginProjectStats' }),
       total: 0,
       passed: 0,
       failed: 0,

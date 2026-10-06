@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import { FILE_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
 import type { FileContent, FileType } from '@shenbi/editor-core';
 import {
@@ -72,7 +73,7 @@ export function isFileVersionScopeActive(
 
 function record(value: unknown): NativeRecord {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('请选择包含单个对象的 JSON 文件');
+    throw shellError(() => shellText('messages.selectAJsonFileContainingASingleObject'));
   }
   return value as NativeRecord;
 }
@@ -83,13 +84,14 @@ function kindForFileType(fileType: FileType): FileVersionKind {
   if (fileType === 'page' || fileType === 'mobile') return 'page';
   if (fileType === 'api' || fileType === 'flow') return fileType;
   if (['md', 'db', 'ontology', 'document'].includes(fileType)) return 'document';
-  throw new Error('当前文件类型不支持版本管理');
+  throw shellError(() => shellText('messages.versionManagementIsNotSupportedForThisFileType'));
 }
 function documentFileType(docType: unknown): FileType {
   if (docType === 'requirement' || docType === 'plan') return 'md';
   if (docType === 'tableDesign') return 'db';
   if (docType === 'ontology') return 'ontology';
-  if (typeof docType !== 'string' || !docType.trim()) throw new Error('文档缺少 docType');
+  if (typeof docType !== 'string' || !docType.trim())
+    throw shellError(() => shellText('messages.theDocumentHasNoDoctype'));
   return 'document';
 }
 function defaultDocType(file: Pick<ActiveFileVersionDocument, 'fileType' | 'docType'>): string {
@@ -103,7 +105,7 @@ function defaultDocType(file: Pick<ActiveFileVersionDocument, 'fileType' | 'docT
           ? 'ontology'
           : undefined);
   if (!type || documentFileType(type) !== file.fileType)
-    throw new Error('文档类型与当前文件不一致');
+    throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
   return type;
 }
 function ontologyDocument(value: unknown): NativeRecord {
@@ -113,28 +115,30 @@ function ontologyDocument(value: unknown): NativeRecord {
     typeof doc.ontologyId !== 'string' ||
     !doc.ontologyId.trim()
   )
-    throw new Error('本体 JSON 结构无效');
+    throw shellError(() => shellText('messages.invalidOntologyJsonStructure'));
   const scope = record(doc.scope);
   if (
     ['applicationId', 'moduleId'].some(
       (key) => typeof scope[key] !== 'string' || !(scope[key] as string).trim(),
     )
   )
-    throw new Error('本体 JSON 缺少归属信息');
+    throw shellError(() => shellText('messages.theOntologyJsonHasNoOwnerInformation'));
   const version = record(doc.version);
   if (
     !Number.isInteger(version.number) ||
     Number(version.number) < 0 ||
     typeof version.state !== 'string'
   )
-    throw new Error('本体 JSON 版本结构无效');
+    throw shellError(() => shellText('messages.invalidOntologyJsonVersionStructure'));
   for (const key of ['objects', 'links', 'actions']) {
-    if (!Array.isArray(doc[key])) throw new Error('本体 JSON 缺少定义集合');
+    if (!Array.isArray(doc[key]))
+      throw shellError(() => shellText('messages.theOntologyJsonIsMissingDefinitionCollections'));
     graphIds(doc[key] as unknown[], 'id');
   }
   for (const key of ['groups', 'lifecycles']) {
     if (doc[key] !== undefined) {
-      if (!Array.isArray(doc[key])) throw new Error('本体 JSON 定义集合无效');
+      if (!Array.isArray(doc[key]))
+        throw shellError(() => shellText('messages.invalidOntologyJsonDefinitionCollection'));
       for (const item of doc[key] as unknown[]) record(item);
     }
   }
@@ -142,12 +146,14 @@ function ontologyDocument(value: unknown): NativeRecord {
 }
 
 function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileContent {
-  if (!('docContent' in value)) throw new Error('文档 JSON 缺少 docContent');
+  if (!('docContent' in value))
+    throw shellError(() => shellText('messages.theDocumentJsonHasNoDoccontent'));
   const fileType = documentFileType(value.docType);
   if (expectedFileType && expectedFileType !== fileType)
-    throw new Error('文档类型与当前文件不一致');
+    throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
   if (fileType === 'md') {
-    if (typeof value.docContent !== 'string') throw new Error('Markdown 正文必须是文本');
+    if (typeof value.docContent !== 'string')
+      throw shellError(() => shellText('messages.markdownContentMustBeText'));
     return value.docContent;
   }
   const parsed =
@@ -161,7 +167,7 @@ function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileC
       body.version !== 2 ||
       body.format !== 'unified'
     )
-      throw new Error('数据库模型 JSON 格式无效');
+      throw shellError(() => shellText('messages.invalidDatabaseModelJsonFormat'));
     return normalizeDatabaseDocument(body) as unknown as NativeRecord;
   }
   return body;
@@ -195,7 +201,7 @@ function graphIds(values: unknown[], key: string): Set<string> {
       !(node[key] as string).trim() ||
       ids.has(node[key] as string)
     ) {
-      throw new Error('JSON 节点或连线标识缺失或重复');
+      throw shellError(() => shellText('messages.jsonNodeOrEdgeIdsAreMissingOrDuplicated'));
     }
     ids.add(node[key] as string);
   }
@@ -204,19 +210,22 @@ function graphIds(values: unknown[], key: string): Set<string> {
 function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeRecord {
   const nodes = document.nodes as unknown[];
   const edges = document.edges as unknown[];
-  if (!Array.isArray(nodes) || !Array.isArray(edges)) throw new Error('JSON 缺少节点或连线');
-  if (kind === 'flow' && !nodes.length) throw new Error('流程 JSON 不能为空节点图');
+  if (!Array.isArray(nodes) || !Array.isArray(edges))
+    throw shellError(() => shellText('messages.theJsonIsMissingNodesOrEdges'));
+  if (kind === 'flow' && !nodes.length)
+    throw shellError(() => shellText('messages.theWorkflowJsonMustContainNodes'));
   if (kind === 'flow') {
     for (const key of ['variables', 'stages', 'roles', 'organizes']) {
       if (document[key] === undefined) continue;
-      if (!Array.isArray(document[key])) throw new Error('流程 JSON 上下文格式无效');
+      if (!Array.isArray(document[key]))
+        throw shellError(() => shellText('messages.invalidWorkflowJsonContextFormat'));
       for (const row of document[key] as unknown[]) record(row);
     }
   }
   const ids = graphIds(nodes, 'id');
   if (kind === 'flow' && Array.isArray(document.groups)) {
     for (const id of graphIds(document.groups, 'id')) {
-      if (ids.has(id)) throw new Error('JSON 节点或分组标识重复');
+      if (ids.has(id)) throw shellError(() => shellText('messages.duplicateJsonNodeOrGroupId'));
       ids.add(id);
     }
   }
@@ -232,11 +241,11 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
         typeof node.config !== 'object' ||
         Array.isArray(node.config)
       ) {
-        throw new Error('接口 JSON 节点格式无效');
+        throw shellError(() => shellText('messages.invalidApiJsonNodeFormat'));
       }
       const position = record(node.position);
       if (!Number.isFinite(position.x) || !Number.isFinite(position.y))
-        throw new Error('接口 JSON 节点位置无效');
+        throw shellError(() => shellText('messages.invalidApiJsonNodePosition'));
     } else if (
       typeof node.type !== 'string' ||
       !(FLOW_NODE_TYPES as readonly string[]).includes(node.type) ||
@@ -246,7 +255,7 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
       !Number.isFinite(node.x) ||
       !Number.isFinite(node.y)
     )
-      throw new Error('流程 JSON 节点格式无效');
+      throw shellError(() => shellText('messages.invalidWorkflowJsonNodeFormat'));
   }
   for (const value of edges) {
     const edge = record(value);
@@ -258,7 +267,7 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
       !ids.has(source) ||
       !ids.has(target)
     ) {
-      throw new Error('JSON 连线引用了不存在的节点');
+      throw shellError(() => shellText('messages.aJsonEdgeReferencesAMissingNode'));
     }
   }
   return document;
@@ -280,26 +289,28 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
       raw.type === 'api-gateway' ||
       raw.type === 'workflow-flow'
     ) {
-      throw new Error('JSON 对象类型与当前页面不一致');
+      throw shellError(() => shellText('messages.theJsonObjectTypeDoesNotMatchTheCurrentPage'));
     }
-    if (!('pageDefinition' in raw)) throw new Error('页面 JSON 缺少 pageDefinition');
+    if (!('pageDefinition' in raw))
+      throw shellError(() => shellText('messages.thePageJsonHasNoPagedefinition'));
     const definition = parseRecord(raw.pageDefinition);
     if (!('body' in definition) && !(definition.page && 'body' in record(definition.page))) {
-      throw new Error('页面 JSON 缺少 body');
+      throw shellError(() => shellText('messages.thePageJsonHasNoBody'));
     }
     const doc = mergeLocodePageDraftToSchema(raw);
     const validation = validatePageStaticDocument(doc, { checks: ['schema'] });
-    if (!validation.ok) throw new Error('页面 JSON 结构无效');
+    if (!validation.ok) throw shellError(() => shellText('messages.invalidPageJsonStructure'));
     return doc as unknown as Result;
   }
   if (kind === 'api') {
     if ('pageId' in raw || 'flowCode' in raw || raw.type === 'workflow-flow' || 'body' in raw) {
-      throw new Error('JSON 对象类型与当前接口不一致');
+      throw shellError(() => shellText('messages.theJsonObjectTypeDoesNotMatchTheCurrentApi'));
     }
-    if (!('dataOptDescJson' in raw)) throw new Error('接口 JSON 缺少 dataOptDescJson');
+    if (!('dataOptDescJson' in raw))
+      throw shellError(() => shellText('messages.theApiJsonHasNoDataoptdescjson'));
     const flow = parseRecord(raw.dataOptDescJson);
     if (!Array.isArray(flow.nodes) || !Array.isArray(flow.edges))
-      throw new Error('接口 JSON 缺少节点或连线');
+      throw shellError(() => shellText('messages.theApiJsonIsMissingNodesOrEdges'));
     graphIds(flow.nodes, 'id');
     graphIds(flow.edges, 'id');
     const decoded = {
@@ -316,9 +327,10 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
     ) as Result;
   }
   if ('pageId' in raw || 'optApiId' in raw || raw.type === 'api-gateway' || 'body' in raw) {
-    throw new Error('JSON 对象类型与当前流程不一致');
+    throw shellError(() => shellText('messages.theJsonObjectTypeDoesNotMatchTheCurrentWorkflow'));
   }
-  if (!('flowJsonDesc' in raw)) throw new Error('流程 JSON 缺少 flowJsonDesc');
+  if (!('flowJsonDesc' in raw))
+    throw shellError(() => shellText('messages.theWorkflowJsonHasNoFlowjsondesc'));
   const flow = parseRecord(raw.flowJsonDesc);
   const data = {
     ...raw,
@@ -332,9 +344,10 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
       : {}),
   };
   if (!Array.isArray(data.nodeList) || !Array.isArray(data.transList)) {
-    throw new Error('流程 JSON 缺少 nodeList 或 transList');
+    throw shellError(() => shellText('messages.theWorkflowJsonHasNoNodelistOrTranslist'));
   }
-  if (!data.nodeList.length) throw new Error('流程 JSON 不能为空节点图');
+  if (!data.nodeList.length)
+    throw shellError(() => shellText('messages.theWorkflowJsonMustContainNodes'));
   const ids = graphIds(data.nodeList, 'nodeId');
   graphIds(data.transList, 'transId');
   for (const value of data.nodeList) {
@@ -343,7 +356,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
       typeof node.nodeType !== 'string' ||
       !['A', 'C', 'D', 'S', 'E', 'F', 'R'].includes(node.nodeType)
     ) {
-      throw new Error('流程 JSON 节点类型无效');
+      throw shellError(() => shellText('messages.invalidWorkflowJsonNodeType'));
     }
   }
   for (const value of data.transList) {
@@ -354,7 +367,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
       !ids.has(edge.startNodeId) ||
       !ids.has(edge.endNodeId)
     ) {
-      throw new Error('流程 JSON 连线引用了不存在的节点');
+      throw shellError(() => shellText('messages.aWorkflowJsonEdgeReferencesAMissingNode'));
     }
   }
   return validateGraph(
@@ -621,12 +634,15 @@ function parseImport(
   kind: FileVersionKind,
   input: NativeRecord,
 ): { native?: NativeRecord; document: FileContent; content: string } {
-  if (typeof input.content !== 'string') throw new Error('导入正文必须是文本');
+  if (typeof input.content !== 'string')
+    throw shellError(() => shellText('messages.importedContentMustBeText'));
   if (input.format === 'markdown') {
-    if (file.fileType !== 'md') throw new Error('当前文件不支持 Markdown 导入');
+    if (file.fileType !== 'md')
+      throw shellError(() => shellText('messages.markdownImportIsNotSupportedForThisFile'));
     return { document: input.content, content: input.content };
   }
-  if (input.format !== undefined && input.format !== 'native') throw new Error('导入格式无效');
+  if (input.format !== undefined && input.format !== 'native')
+    throw shellError(() => shellText('messages.invalidImportFormat'));
   const raw = parseRecord(input.content);
   const column =
     kind === 'page'
@@ -636,7 +652,8 @@ function parseImport(
         : kind === 'flow'
           ? 'flowJsonDesc'
           : 'docContent';
-  if (!(column in raw)) throw new Error('请选择原生单文件导出 JSON');
+  if (!(column in raw))
+    throw shellError(() => shellText('messages.selectANativeSingleFileJsonExport'));
   const native = projectFileVersionDefinition(kind, raw);
   const document = fileVersionToDocument(kind, native, file.fileType);
   return { native, document, content: exportedContent(kind, native) };
@@ -648,14 +665,14 @@ export function createFileVersionCommandBindings(
   const active = (fileId: unknown): ActiveFileVersionDocument => {
     const doc = host.getActiveDocument();
     if (typeof fileId !== 'string' || !fileId || doc?.fileId !== fileId)
-      throw new Error('当前文件已切换，请重新选择版本');
+      throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
     kindForFileType(doc.fileType);
     return doc;
   };
   const activeFile = (fileId: unknown) => {
     const file = host.getActiveFile();
     if (typeof fileId !== 'string' || !fileId || file?.fileId !== fileId)
-      throw new Error('当前文件已切换，请重新选择版本');
+      throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
     kindForFileType(file.fileType);
     return file;
   };
@@ -684,22 +701,25 @@ export function createFileVersionCommandBindings(
         ),
       );
       if (response.kind !== kind || response.sourceId !== sourceId)
-        throw new Error('文件原生身份不一致');
+        throw shellError(() => shellText('messages.theNativeFileIdentityDoesNotMatch'));
       native = record(response.body);
       if (native.applicationId !== host.applicationId)
-        throw new Error('文件原生身份不属于当前项目');
-      if (native[key] !== sourceId) throw new Error('文件原生身份不一致');
+        throw shellError(() =>
+          shellText('messages.theNativeFileIdentityDoesNotBelongToThisProject'),
+        );
+      if (native[key] !== sourceId)
+        throw shellError(() => shellText('messages.theNativeFileIdentityDoesNotMatch'));
       if (kind === 'document' && documentFileType(native.docType) !== initial.fileType)
-        throw new Error('文档类型与当前文件不一致');
+        throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
       if (kind === 'document' && identity.docType && native.docType !== identity.docType)
-        throw new Error('文档类型与当前文件不一致');
+        throw shellError(() => shellText('messages.theDocumentTypeDoesNotMatchTheCurrentFile'));
     }
     const current = {
       ...active(fileId),
       ...(identity.docType ? { docType: identity.docType } : {}),
     };
     if (current.activation !== initial.activation || current.fileType !== initial.fileType)
-      throw new Error('当前文件已切换，请重新选择版本');
+      throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
     const document = kind === 'document' ? current.document : record(current.document);
     const moduleId =
       kind === 'api'
@@ -752,7 +772,7 @@ export function createFileVersionCommandBindings(
       const { nativeId: sourceId } = await host.resolveFileIdentity(initial.fileId);
       const beforeRequest = activeFile(input.fileId);
       if (beforeRequest.activation !== initial.activation)
-        throw new Error('当前文件已切换，请重新选择版本');
+        throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
       if (!sourceId)
         return {
           fileId: initial.fileId,
@@ -772,9 +792,9 @@ export function createFileVersionCommandBindings(
       );
       const current = activeFile(input.fileId);
       if (current.activation !== initial.activation)
-        throw new Error('当前文件已切换，请重新选择版本');
+        throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
       if (result.kind !== kind || result.sourceId !== sourceId || !Array.isArray(result.commits))
-        throw new Error('文件历史身份不一致');
+        throw shellError(() => shellText('messages.theFileHistoryIdentityDoesNotMatch'));
       return { ...result, fileId: current.fileId };
     },
     [IDS.preview]: async (payload) => {
@@ -805,12 +825,16 @@ export function createFileVersionCommandBindings(
         typeof input.expectedContent !== 'string' ||
         typeof input.content !== 'string'
       ) {
-        throw new Error('替换当前正文需要明确确认及原正文');
+        throw shellError(() =>
+          shellText('messages.replacingTheCurrentContentRequiresConfirmationAndItsOriginalContent'),
+        );
       }
       const loaded = await load(input.fileId);
       if (loaded.current.readOnlyReason) throw new Error(loaded.current.readOnlyReason);
       if (loaded.content !== input.expectedContent)
-        throw new Error('当前正文已变化，请重新查看并确认');
+        throw shellError(() =>
+          shellText('messages.theCurrentContentChangedReviewAndConfirmItAgain'),
+        );
       const replacement = keepCurrentIdentity(
         parseImport(loaded.current, loaded.kind, input).document,
         loaded.document,

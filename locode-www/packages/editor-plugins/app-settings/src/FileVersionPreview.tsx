@@ -1,3 +1,6 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import React from 'react';
 import * as antd from 'antd';
 import {
@@ -13,18 +16,20 @@ import { GatewayDefinitionView, type GatewayDocumentSchema } from '@shenbi/edito
 import { FlowDefinitionView, type FlowDocumentSchema } from '@shenbi/editor-plugin-workflow';
 import { MarkdownDocumentPreview } from '@shenbi/editor-ui';
 import { versionRecord } from './version-commands';
-
 const resolver = antdResolver(antd);
 resolver.register('Container', Container);
-
 function PageVersionPreview({ document }: { document: PageSchema }) {
+  useCurrentLocale();
   const runtime = useDesignRuntime(document);
   const compiledBody = React.useMemo(
     () => compileSchema(document.body, resolver) as CompiledNode | CompiledNode[],
     [document],
   );
   return (
-    <div className="file-version-page" aria-label="页面历史版本预览">
+    <div
+      className="file-version-page"
+      aria-label={i18n.t('fileVersion.pageHistoryPreview', { ns: 'pluginAppSettings' })}
+    >
       <div inert style={{ pointerEvents: 'none' }}>
         <ShenbiPage
           schema={document}
@@ -37,7 +42,6 @@ function PageVersionPreview({ document }: { document: PageSchema }) {
     </div>
   );
 }
-
 export function FileVersionPreview({
   document,
   fileType,
@@ -45,8 +49,12 @@ export function FileVersionPreview({
   document: unknown;
   fileType: string;
 }) {
+  useCurrentLocale();
   if (fileType === 'md') {
-    if (typeof document !== 'string') throw new Error('Markdown 版本正文必须是文本');
+    if (typeof document !== 'string')
+      throw createDisplayError(() =>
+        i18n.t('fileVersion.markdownMustBeText', { ns: 'pluginAppSettings' }),
+      );
     return (
       <div inert>
         <MarkdownDocumentPreview content={document} />
@@ -55,7 +63,10 @@ export function FileVersionPreview({
   }
   if (fileType === 'db' || fileType === 'ontology' || fileType === 'document') {
     return (
-      <pre className="version-file-text" aria-label="设计文档只读预览">
+      <pre
+        className="version-file-text"
+        aria-label={i18n.t('fileVersion.documentReadOnlyPreview', { ns: 'pluginAppSettings' })}
+      >
         {JSON.stringify(document, null, 2)}
       </pre>
     );
@@ -63,14 +74,19 @@ export function FileVersionPreview({
   const value = versionRecord(document);
   let preview: React.ReactNode;
   if (fileType === 'page' || fileType === 'mobile') {
-    if (!value.body) throw new Error('页面版本缺少页面正文');
+    if (!value.body)
+      throw createDisplayError(() =>
+        i18n.t('fileVersion.pageBodyMissing', { ns: 'pluginAppSettings' }),
+      );
     preview = <PageVersionPreview document={value as unknown as PageSchema} />;
   } else if (fileType === 'flow') {
     preview = <FlowDefinitionView document={value as unknown as FlowDocumentSchema} />;
   } else if (fileType === 'api') {
     preview = <GatewayDefinitionView document={value as unknown as GatewayDocumentSchema} />;
   } else {
-    throw new Error('此对象类型不支持版本预览');
+    throw createDisplayError(() =>
+      i18n.t('fileVersion.previewUnsupported', { ns: 'pluginAppSettings' }),
+    );
   }
   return <div className="file-version-preview">{preview}</div>;
 }

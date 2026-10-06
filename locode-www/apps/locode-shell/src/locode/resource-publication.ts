@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
@@ -102,7 +103,12 @@ export class ResourcePublicationApi {
           !['unpublished', 'published', 'modified', 'unknown'].includes(row.status),
       )
     ) {
-      throw new Error(`无法读取${kind === 'api' ? '接口' : '页面'}发布状态，请检查后台版本并刷新`);
+      throw shellError(() =>
+        shellText(
+          'messages.unableToLoadParameterPublicationStatusCheckTheServerVersionAndRefresh',
+          { value1: kind === 'api' ? shellText('messages.api') : shellText('messages.page') },
+        ),
+      );
     }
     return result.map((row) => ({
       ...row,
@@ -127,7 +133,9 @@ export class ResourcePublicationApi {
       if (response.status === 'fulfilled') rows.push(...response.value);
       else
         errors[kinds[index]!] =
-          response.reason instanceof Error ? response.reason.message : '发布状态查询失败';
+          response.reason instanceof Error
+            ? response.reason.message
+            : shellText('messages.publicationStatusQueryFailed');
     });
     this.queryErrors = errors;
     return rows;
@@ -155,7 +163,9 @@ export class ResourcePublicationApi {
       },
     );
     if ((api ? result?.optApiId : result?.pageId) !== resourceId)
-      throw new Error('后台未确认发布结果，请刷新状态后重试');
+      throw shellError(() =>
+        shellText('messages.theServerDidNotConfirmPublicationRefreshTheStatusBeforeRetrying'),
+      );
   }
 }
 
@@ -276,12 +286,14 @@ export interface ResourcePublicationResult {
 
 export class ResourcePublicationSyncError extends Error {
   constructor(
-    message: string,
+    message: string | (() => string),
     readonly recoveryFileId?: string,
     readonly blockedOperationId?: string,
     readonly blockedCode?: string,
   ) {
-    super(message);
+    super(typeof message === 'function' ? message() : message);
+    if (typeof message === 'function')
+      Object.defineProperty(this, 'message', { configurable: true, get: message });
     this.name = 'ResourcePublicationSyncError';
   }
 }
@@ -302,7 +314,7 @@ function assertActive(host: ResourcePublicationHost) {
 async function resourceSyncFailure(
   host: ResourcePublicationHost,
   target: ResourcePublicationTarget,
-  fallback: string,
+  fallback: () => string,
   summary?: WorkspaceSyncSummary,
 ): Promise<ResourcePublicationSyncError> {
   assertActive(host);
@@ -313,23 +325,34 @@ async function resourceSyncFailure(
     details?.fileIssues?.find((item) => item.fileId === target.fileId) ??
     details?.fileIssues?.find((item) => target.relatedFileIds.includes(item.fileId));
   const fileId = issue?.fileId ?? blocker?.fileIds?.[0] ?? target.fileId;
-  let message =
+  const originalMessage = () =>
     issue?.message ||
     blocker?.message ||
     details?.summary.lastError ||
     summary?.lastError ||
-    fallback;
+    fallback();
+  let message = originalMessage;
   if ((issue || blocker) && fileId && fileId !== target.fileId) {
     const node = await host.vfs.getNode(host.projectId, fileId).catch(() => undefined);
     assertActive(host);
-    const kind =
+    const kindKey =
       node?.fileType === 'api'
-        ? '接口'
+        ? 'api'
         : isPublishableResourceType(node?.fileType)
-          ? '页面'
-          : '文件';
-    const relation = target.relatedFileIds.includes(fileId) ? '关联' : '前序';
-    message = `“${target.name}”尚未发布：${relation}${kind}“${node?.displayName || node?.name || fileId}”阻塞了草稿同步。${message}`;
+          ? 'page'
+          : 'file';
+    const relationKey = target.relatedFileIds.includes(fileId) ? 'related' : 'preceding';
+    message = () =>
+      shellText(
+        'messages.parameterIsNotPublishedParameterParameterParameterIsBlockingDraftSynchronizationParameter',
+        {
+          value1: target.name,
+          value2: shellText('messages.' + relationKey),
+          value3: shellText('messages.' + kindKey),
+          value4: node?.displayName || node?.name || fileId,
+          value5: originalMessage(),
+        },
+      );
   }
   return new ResourcePublicationSyncError(
     message,
@@ -359,7 +382,9 @@ export async function saveAndSyncResourceDraft(
         host.getFileRevision &&
         related.some((id) => startingRevisions.get(id) !== host.getFileRevision!(id))
       ) {
-        throw new Error('本次发布开始后又有修改，已保留，请检查后重新发布');
+        throw shellError(() =>
+          shellText('messages.changesMadeAfterPublicationStartedWereKeptCheckThemAndPublishAgain'),
+        );
       }
     };
     report('saving');
@@ -379,7 +404,9 @@ export async function saveAndSyncResourceDraft(
     assertActive(host);
     report('syncing');
     if (!host.vfs.flushPendingChanges || !host.vfs.getFileSyncState) {
-      throw new Error('当前工作区无法确认后台草稿同步状态');
+      throw shellError(() =>
+        shellText('messages.theWorkspaceCannotVerifyTheServerDraftSynchronizationStatus'),
+      );
     }
     let summary: WorkspaceSyncSummary;
     try {
@@ -414,7 +441,10 @@ export async function saveAndSyncResourceDraft(
         throw await resourceSyncFailure(
           host,
           target,
-          error instanceof Error ? error.message : '草稿同步失败',
+          () =>
+            error instanceof Error
+              ? error.message
+              : shellText('messages.draftSynchronizationFailed'),
           remaining,
         );
       }
@@ -428,7 +458,11 @@ export async function saveAndSyncResourceDraft(
       throw await resourceSyncFailure(
         host,
         target,
-        syncedState?.lastError || '草稿尚未同步成功，请处理同步冲突或失败后重试',
+        () =>
+          syncedState?.lastError ||
+          shellText(
+            'messages.theDraftIsNotSynchronizedResolveSynchronizationConflictsOrFailuresBeforeRetrying',
+          ),
         summary,
       );
     }
@@ -457,11 +491,17 @@ export async function prepareResourcePublication(
     (row) => publicationKey(row) === publicationKey({ ...target, resourceId }),
   );
   if (!status?.draftDigest || status.status === 'unknown') {
-    throw new Error(status?.message || '草稿不存在或发布状态未知，请刷新');
+    throw shellError(
+      () =>
+        status?.message ||
+        shellText('messages.theDraftDoesNotExistOrItsPublicationStatusIsUnknownRefresh'),
+    );
   }
   if (syncedState) {
     if (!status.contentRevision || status.contentRevision !== syncedState.remoteContentRevision) {
-      throw new Error('远端草稿已变化，请同步并检查后重新发布');
+      throw shellError(() =>
+        shellText('messages.theRemoteDraftChangedSynchronizeAndCheckItBeforePublishingAgain'),
+      );
     }
     const latest = await host.vfs.getFileSyncState!(host.projectId, target.fileId!);
     if (
@@ -470,7 +510,9 @@ export async function prepareResourcePublication(
       latest.remoteContentRevision !== syncedState.remoteContentRevision ||
       !['clean', 'metadata-only'].includes(latest.status)
     ) {
-      throw new Error('正在保存新的修改，请同步完成后重新发布');
+      throw shellError(() =>
+        shellText('messages.newChangesAreBeingSavedWaitForSynchronizationBeforePublishingAgain'),
+      );
     }
   }
   if (
@@ -482,7 +524,7 @@ export async function prepareResourcePublication(
       ['local-only', 'pending', 'syncing'].includes(target.syncStatus ?? '')
     )
   ) {
-    throw new Error('草稿已变化，请刷新并重新发布');
+    throw shellError(() => shellText('messages.theDraftChangedRefreshAndPublishAgain'));
   }
   assertActive(host);
   return status;
@@ -512,19 +554,27 @@ export async function publishResourceBatch(
     getDirtyFileIds: () => dirtyAtStart,
     saveFile: async (fileId) => {
       if (host.getFileRevision && revisions.get(fileId) !== host.getFileRevision(fileId)) {
-        throw new Error('本次发布开始后又有修改，已保留，请检查后重新发布');
+        throw shellError(() =>
+          shellText('messages.changesMadeAfterPublicationStartedWereKeptCheckThemAndPublishAgain'),
+        );
       }
       await host.saveFile(fileId);
     },
   };
   for (const target of [...targets]) {
     if (host.signal?.aborted) break;
-    const report = (phase: PublicationPhase, message?: string, recoveryFileId?: string) => {
+    const report = (
+      phase: PublicationPhase,
+      message?: string | (() => string),
+      recoveryFileId?: string,
+    ) => {
       const result: ResourcePublicationResult = {
         resourceId: target.resourceId,
         fileType: target.fileType,
         phase,
-        message,
+        get message() {
+          return typeof message === 'function' ? message() : message;
+        },
         ...(recoveryFileId ? { recoveryFileId } : {}),
       };
       onResult(result);
@@ -538,10 +588,12 @@ export async function publishResourceBatch(
           (id) => revisions.get(id) !== host.getFileRevision!(id),
         )
       ) {
-        throw new Error('本次发布开始后又有修改，已保留，请检查后重新发布');
+        throw shellError(() =>
+          shellText('messages.changesMadeAfterPublicationStartedWereKeptCheckThemAndPublishAgain'),
+        );
       }
       if (status.status === 'published') {
-        results.push(report('skipped', '已是最新版本'));
+        results.push(report('skipped', () => shellText('messages.alreadyUpToDate')));
         continue;
       }
       report('publishing');
@@ -568,13 +620,13 @@ export async function publishResourceBatch(
         )
           throw error;
       }
-      results.push(report('success', '已发布'));
+      results.push(report('success', () => shellText('messages.published')));
     } catch (error) {
       if (host.signal?.aborted) break;
       results.push(
         report(
           'failed',
-          error instanceof Error ? error.message : '发布失败',
+          () => (error instanceof Error ? error.message : shellText('messages.publicationFailed')),
           error instanceof ResourcePublicationSyncError ? error.recoveryFileId : undefined,
         ),
       );

@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { useEffect, useRef } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { FlowEdgeContextMenuProps } from '../types';
@@ -10,6 +12,7 @@ export function FlowEdgeContextMenu({
   onAction,
   onClose,
 }: FlowEdgeContextMenuProps) {
+  const locale = useCurrentLocale();
   const menuRef = useRef<HTMLDivElement>(null);
   const deleteDisabled = Boolean(readOnly);
 
@@ -56,14 +59,16 @@ export function FlowEdgeContextMenu({
         }}
       >
         <Trash2 size={14} />
-        <span>删除</span>
+        <span>{workflowText('delete')}</span>
         <kbd className="flow-node-context-menu__shortcut">Del</kbd>
       </button>
 
       <div className="flow-node-context-menu__separator" />
 
       <div className="flow-node-context-menu__about">
-        <div className="flow-node-context-menu__about-label">关于</div>
+        <div className="flow-node-context-menu__about-label">
+          {workflowText('flowEdgeContextMenu.FlowEdgeContextMenu.about')}
+        </div>
         <p className="flow-node-context-menu__about-text">{about}</p>
       </div>
     </div>

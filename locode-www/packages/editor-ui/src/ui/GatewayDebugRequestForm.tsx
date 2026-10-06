@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Braces,
@@ -140,15 +141,37 @@ function getFieldGroups(
         {
           field: 'query',
           kind: 'json',
-          label: 'Query Params',
-          hint: '请求查询参数 JSON',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.query', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.queryHint', { ns: 'editorUi' });
+          },
           rows: 7,
           sampleFromParams: true,
         },
       ],
       advanced: [
-        { field: 'headers', kind: 'json', label: 'Headers', hint: '请求头 JSON' },
-        { field: 'cookies', kind: 'json', label: 'Cookies', hint: 'Cookie JSON' },
+        {
+          field: 'headers',
+          kind: 'json',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.headers', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.headersHint', { ns: 'editorUi' });
+          },
+        },
+        {
+          field: 'cookies',
+          kind: 'json',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.cookies', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.cookiesHint', { ns: 'editorUi' });
+          },
+        },
       ],
     };
   }
@@ -160,19 +183,38 @@ function getFieldGroups(
           {
             field: 'fileName',
             kind: 'file',
-            label: 'File',
-            hint: '仅保留文件名提示，真实 File 不写入本地历史',
+            get label() {
+              return i18n.t('shellChrome.debugRequest.fields.file', { ns: 'editorUi' });
+            },
+            get hint() {
+              return i18n.t('shellChrome.debugRequest.fields.fileHint', { ns: 'editorUi' });
+            },
           },
         ],
         advanced: [
           {
             field: 'query',
             kind: 'json',
-            label: 'Query Params',
-            hint: '附加查询参数 JSON',
+            get label() {
+              return i18n.t('shellChrome.debugRequest.fields.query', { ns: 'editorUi' });
+            },
+            get hint() {
+              return i18n.t('shellChrome.debugRequest.fields.additionalQueryHint', {
+                ns: 'editorUi',
+              });
+            },
             sampleFromParams: true,
           },
-          { field: 'headers', kind: 'json', label: 'Headers', hint: '请求头 JSON' },
+          {
+            field: 'headers',
+            kind: 'json',
+            get label() {
+              return i18n.t('shellChrome.debugRequest.fields.headers', { ns: 'editorUi' });
+            },
+            get hint() {
+              return i18n.t('shellChrome.debugRequest.fields.headersHint', { ns: 'editorUi' });
+            },
+          },
         ],
       };
     }
@@ -183,22 +225,60 @@ function getFieldGroups(
           ? {
               field: 'formData',
               kind: 'json',
-              label: 'FormData',
-              hint: '表单字段 JSON',
+              get label() {
+                return i18n.t('shellChrome.debugRequest.fields.formData', { ns: 'editorUi' });
+              },
+              get hint() {
+                return i18n.t('shellChrome.debugRequest.fields.formDataHint', { ns: 'editorUi' });
+              },
               rows: 9,
             }
-          : { field: 'body', kind: 'json', label: 'Body JSON', hint: '请求体 JSON', rows: 9 },
+          : {
+              field: 'body',
+              kind: 'json',
+              get label() {
+                return i18n.t('shellChrome.debugRequest.fields.body', { ns: 'editorUi' });
+              },
+              get hint() {
+                return i18n.t('shellChrome.debugRequest.fields.bodyHint', { ns: 'editorUi' });
+              },
+              rows: 9,
+            },
       ],
       advanced: [
         {
           field: 'query',
           kind: 'json',
-          label: 'Query Params',
-          hint: '附加查询参数 JSON',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.query', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.additionalQueryHint', {
+              ns: 'editorUi',
+            });
+          },
           sampleFromParams: true,
         },
-        { field: 'headers', kind: 'json', label: 'Headers', hint: '请求头 JSON' },
-        { field: 'cookies', kind: 'json', label: 'Cookies', hint: 'Cookie JSON' },
+        {
+          field: 'headers',
+          kind: 'json',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.headers', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.headersHint', { ns: 'editorUi' });
+          },
+        },
+        {
+          field: 'cookies',
+          kind: 'json',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.cookies', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.cookiesHint', { ns: 'editorUi' });
+          },
+        },
       ],
     };
   }
@@ -209,8 +289,12 @@ function getFieldGroups(
         {
           field: 'timerParams',
           kind: 'json',
-          label: 'Timer Params',
-          hint: '定时触发入参 JSON',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.timerParams', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.timerHint', { ns: 'editorUi' });
+          },
           rows: 9,
           sampleFromParams: true,
         },
@@ -225,8 +309,12 @@ function getFieldGroups(
         {
           field: 'message',
           kind: 'json',
-          label: 'Message JSON',
-          hint: '消息触发内容 JSON',
+          get label() {
+            return i18n.t('shellChrome.debugRequest.fields.message', { ns: 'editorUi' });
+          },
+          get hint() {
+            return i18n.t('shellChrome.debugRequest.fields.messageHint', { ns: 'editorUi' });
+          },
           rows: 9,
         },
       ],
@@ -239,8 +327,12 @@ function getFieldGroups(
       {
         field: 'moduleParams',
         kind: 'json',
-        label: 'Module Params',
-        hint: '子路由调用参数 JSON',
+        get label() {
+          return i18n.t('shellChrome.debugRequest.fields.moduleParams', { ns: 'editorUi' });
+        },
+        get hint() {
+          return i18n.t('shellChrome.debugRequest.fields.moduleHint', { ns: 'editorUi' });
+        },
         rows: 9,
         sampleFromParams: true,
       },
@@ -249,12 +341,34 @@ function getFieldGroups(
       {
         field: 'query',
         kind: 'json',
-        label: 'Query Params',
-        hint: '附加查询参数 JSON',
+        get label() {
+          return i18n.t('shellChrome.debugRequest.fields.query', { ns: 'editorUi' });
+        },
+        get hint() {
+          return i18n.t('shellChrome.debugRequest.fields.additionalQueryHint', { ns: 'editorUi' });
+        },
         sampleFromParams: true,
       },
-      { field: 'headers', kind: 'json', label: 'Headers', hint: '请求头 JSON' },
-      { field: 'cookies', kind: 'json', label: 'Cookies', hint: 'Cookie JSON' },
+      {
+        field: 'headers',
+        kind: 'json',
+        get label() {
+          return i18n.t('shellChrome.debugRequest.fields.headers', { ns: 'editorUi' });
+        },
+        get hint() {
+          return i18n.t('shellChrome.debugRequest.fields.headersHint', { ns: 'editorUi' });
+        },
+      },
+      {
+        field: 'cookies',
+        kind: 'json',
+        get label() {
+          return i18n.t('shellChrome.debugRequest.fields.cookies', { ns: 'editorUi' });
+        },
+        get hint() {
+          return i18n.t('shellChrome.debugRequest.fields.cookiesHint', { ns: 'editorUi' });
+        },
+      },
     ],
   };
 }
@@ -356,7 +470,12 @@ function parseVisibleJsonFields(fields: DebugField[], draft: GatewayDebugDraft) 
     try {
       JSON.parse(String(draft[field.field] || '{}'));
     } catch {
-      errors[field.field] = `${field.label} JSON 格式错误`;
+      Object.defineProperty(errors, field.field, {
+        enumerable: true,
+        configurable: true,
+        get: () =>
+          i18n.t('shellChrome.debugRequest.fieldJsonError', { ns: 'editorUi', field: field.label }),
+      });
     }
   }
   return errors;
@@ -364,7 +483,9 @@ function parseVisibleJsonFields(fields: DebugField[], draft: GatewayDebugDraft) 
 
 function getRunDisabledReason(target: GatewayDebugTarget | null): string | undefined {
   if (target?.canRun === false) {
-    return target.unsupportedReason || '当前接口暂不支持远端调试执行';
+    return (
+      target.unsupportedReason || i18n.t('shellChrome.debugRequest.unsupported', { ns: 'editorUi' })
+    );
   }
   return undefined;
 }
@@ -383,6 +504,7 @@ export function useGatewayDebugRequestController({
   onDraftChange,
   onRun,
 }: GatewayDebugRequestControllerOptions): GatewayDebugRequestController {
+  useCurrentLocale();
   const historyKey = useMemo(() => getGatewayDebugHistoryKey(target), [target]);
   const previousHistoryKeyRef = useRef<string | null>(null);
   const [historyEntries, setHistoryEntries] = useState<GatewayDebugHistoryEntry[]>(() =>
@@ -494,11 +616,27 @@ export function useGatewayDebugRequestController({
     try {
       onDraftChange({ [field]: formatJson(String(draft[field] || '{}')) });
       setErrors((current) => {
-        const { [field]: _removed, ...rest } = current;
-        return rest;
+        const next = Object.defineProperties(
+          {},
+          Object.getOwnPropertyDescriptors(current),
+        ) as Record<string, string>;
+        delete next[field];
+        return next;
       });
     } catch {
-      setErrors((current) => ({ ...current, [field]: `${field} JSON 格式错误` }));
+      setErrors(
+        (current) =>
+          Object.defineProperty(
+            Object.defineProperties({}, Object.getOwnPropertyDescriptors(current)),
+            field,
+            {
+              enumerable: true,
+              configurable: true,
+              get: () =>
+                i18n.t('shellChrome.debugRequest.invalidFieldJson', { ns: 'editorUi', field }),
+            },
+          ) as Record<string, string>,
+      );
     }
   };
 
@@ -506,8 +644,12 @@ export function useGatewayDebugRequestController({
     const sample = field.sampleFromParams ? paramsSchemaToSample(target?.paramsSchema) : {};
     onDraftChange({ [field.field]: JSON.stringify(sample, null, 2) });
     setErrors((current) => {
-      const { [field.field]: _removed, ...rest } = current;
-      return rest;
+      const next = Object.defineProperties({}, Object.getOwnPropertyDescriptors(current)) as Record<
+        string,
+        string
+      >;
+      delete next[field.field];
+      return next;
     });
   };
 
@@ -554,6 +696,7 @@ export function GatewayDebugRequestToolbar({
   showReason?: boolean | undefined;
   showRun?: boolean | undefined;
 }) {
+  useCurrentLocale();
   const isHeader = variant === 'header';
   const actionButtonClass = isHeader ? 'h-7 w-7' : 'h-8 w-8';
 
@@ -583,14 +726,16 @@ export function GatewayDebugRequestToolbar({
         </span>
         <div className="hidden h-5 w-px shrink-0 bg-border-ide md:block" />
         <select
-          aria-label="调试历史"
+          aria-label={i18n.t('shellChrome.debugRequest.history', { ns: 'editorUi' })}
           className={`min-w-[150px] rounded border border-border-ide bg-bg-canvas px-2 text-[12px] text-text-primary outline-none focus:border-primary ${
             isHeader ? 'h-7 max-w-[260px] flex-[1_1_180px]' : 'h-8 max-w-[320px] flex-[1_1_220px]'
           }`}
           value={controller.selectedHistoryId}
           onChange={(event) => controller.handleSelectHistory(event.target.value)}
         >
-          <option value="">选择历史输入</option>
+          <option value="">
+            {i18n.t('shellChrome.debugRequest.selectHistory', { ns: 'editorUi' })}
+          </option>
           {controller.historyEntries.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.label}
@@ -599,30 +744,30 @@ export function GatewayDebugRequestToolbar({
         </select>
         <button
           type="button"
-          aria-label="删除选中历史"
+          aria-label={i18n.t('shellChrome.debugRequest.deleteHistory', { ns: 'editorUi' })}
           onClick={controller.handleDeleteHistory}
           disabled={!controller.selectedHistoryId}
           className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${actionButtonClass}`}
-          title="删除选中历史"
+          title={i18n.t('shellChrome.debugRequest.deleteHistory', { ns: 'editorUi' })}
         >
           <Trash2 size={14} />
         </button>
         <button
           type="button"
-          aria-label="清空当前接口历史"
+          aria-label={i18n.t('shellChrome.debugRequest.clearHistory', { ns: 'editorUi' })}
           onClick={controller.handleClearHistory}
           disabled={controller.historyEntries.length === 0}
           className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-white/5 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40 ${actionButtonClass}`}
-          title="清空当前接口历史"
+          title={i18n.t('shellChrome.debugRequest.clearHistory', { ns: 'editorUi' })}
         >
           <XCircle size={14} />
         </button>
         <button
           type="button"
-          aria-label="保存历史"
+          aria-label={i18n.t('shellChrome.debugRequest.saveHistory', { ns: 'editorUi' })}
           onClick={controller.handleSaveHistory}
           className={`flex shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary transition-colors hover:bg-white/5 hover:text-text-primary ${actionButtonClass}`}
-          title="保存当前输入到历史"
+          title={i18n.t('shellChrome.debugRequest.saveHistoryHint', { ns: 'editorUi' })}
         >
           <Save size={14} />
         </button>
@@ -648,13 +793,14 @@ export function GatewayDebugRunButton({
   running?: boolean | undefined;
   variant?: 'form' | 'header' | undefined;
 }) {
+  useCurrentLocale();
   const isHeader = variant === 'header';
   const canRun = !controller.runDisabledReason && !running;
   const runLabel = running
-    ? '执行中...'
+    ? i18n.t('shellChrome.debugRequest.running', { ns: 'editorUi' })
     : HTTP_TASK_TYPES.has(controller.taskType)
-      ? '开始运行'
-      : '暂不可运行';
+      ? i18n.t('shellChrome.debugRequest.run', { ns: 'editorUi' })
+      : i18n.t('shellChrome.debugRequest.unavailable', { ns: 'editorUi' });
   const runTitle = controller.runDisabledReason || runLabel;
 
   return (
@@ -680,6 +826,7 @@ export function GatewayDebugRequestFields({
   controller: GatewayDebugRequestController;
   compact?: boolean | undefined;
 }) {
+  useCurrentLocale();
   const {
     activeField,
     activeFieldConfig,
@@ -782,9 +929,9 @@ export function GatewayDebugRequestFields({
                     ? 'bg-primary/10 text-primary'
                     : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
                 }`}
-                title="使用 Request Body"
+                title={i18n.t('shellChrome.debugRequest.useBody', { ns: 'editorUi' })}
               >
-                Request Body
+                {i18n.t('shellChrome.debugRequest.requestBody', { ns: 'editorUi' })}
               </button>
               <button
                 type="button"
@@ -794,9 +941,9 @@ export function GatewayDebugRequestFields({
                     ? 'bg-primary/10 text-primary'
                     : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
                 }`}
-                title="使用 FormData"
+                title={i18n.t('shellChrome.debugRequest.useFormData', { ns: 'editorUi' })}
               >
-                FormData
+                {i18n.t('shellChrome.debugRequest.fields.formData', { ns: 'editorUi' })}
               </button>
             </div>
           )}
@@ -809,7 +956,7 @@ export function GatewayDebugRequestFields({
                   ? 'bg-primary/10 text-primary'
                   : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
               }`}
-              title="JSON 输入"
+              title={i18n.t('shellChrome.debugRequest.jsonInput', { ns: 'editorUi' })}
             >
               <Code2 size={12} />
               JSON
@@ -823,29 +970,29 @@ export function GatewayDebugRequestFields({
                   ? 'bg-primary/10 text-primary'
                   : 'text-text-secondary hover:bg-white/5 hover:text-text-primary'
               }`}
-              title="Key-Value 输入"
+              title={i18n.t('shellChrome.debugRequest.keyValueInput', { ns: 'editorUi' })}
             >
               <Table2 size={12} />
-              Key-Value
+              {i18n.t('shellChrome.debugRequest.keyValue', { ns: 'editorUi' })}
             </button>
           </div>
           <button
             type="button"
             onClick={() => handleFillSample(field)}
             className="flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-secondary hover:bg-white/5 hover:text-text-primary"
-            title="从接口参数 schema 生成默认样例"
+            title={i18n.t('shellChrome.debugRequest.exampleHint', { ns: 'editorUi' })}
           >
             <Wand2 size={12} />
-            样例
+            {i18n.t('shellChrome.debugRequest.example', { ns: 'editorUi' })}
           </button>
           <button
             type="button"
             onClick={() => handleFormatField(field.field)}
             className="flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-secondary hover:bg-white/5 hover:text-text-primary"
-            title="格式化 JSON"
+            title={i18n.t('shellChrome.debugRequest.formatHint', { ns: 'editorUi' })}
           >
             <Braces size={12} />
-            格式化
+            {i18n.t('shellChrome.debugRequest.format', { ns: 'editorUi' })}
           </button>
         </div>
       </div>
@@ -885,7 +1032,9 @@ export function GatewayDebugRequestFields({
       {field.hint && <div className="shrink-0 text-[11px] text-text-muted">{field.hint}</div>}
       <label className="flex min-h-[120px] flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded border border-dashed border-border-ide bg-bg-canvas px-3 py-4 text-text-secondary hover:border-primary/70 hover:text-text-primary">
         <FileUp size={18} />
-        <span className="text-[12px]">{draft.fileName || '选择文件'}</span>
+        <span className="text-[12px]">
+          {draft.fileName || i18n.t('shellChrome.debugRequest.chooseFile', { ns: 'editorUi' })}
+        </span>
         <input
           id="gateway-debug-file"
           aria-label={field.label}
@@ -952,6 +1101,7 @@ function KeyValueEditor({
   onValueChange: (key: string, nextValue: string) => void;
   onDelete: (key: string) => void;
 }) {
+  useCurrentLocale();
   const [pendingFocus, setPendingFocus] = useState<{
     key: string;
     column: 'key' | 'value';
@@ -1021,7 +1171,7 @@ function KeyValueEditor({
   if (!value) {
     return (
       <div className="flex min-h-[120px] flex-1 items-center justify-center rounded border border-border-ide bg-bg-canvas px-3 py-4 text-[12px] text-text-muted">
-        当前内容不是 JSON 对象，请先切回 JSON 模式调整。
+        {i18n.t('shellChrome.debugRequest.objectHint', { ns: 'editorUi' })}
       </div>
     );
   }
@@ -1029,14 +1179,18 @@ function KeyValueEditor({
   return (
     <div className="flex min-h-[120px] flex-1 flex-col overflow-hidden rounded border border-border-ide bg-bg-canvas shadow-sm">
       <div className="grid shrink-0 grid-cols-[minmax(120px,0.9fr)_minmax(180px,1.4fr)_40px] border-b border-border-ide bg-bg-panel/70 text-[11px] font-medium text-text-secondary">
-        <div className="px-2 py-1.5">Key</div>
-        <div className="border-l border-border-ide px-2 py-1.5">Value</div>
+        <div className="px-2 py-1.5">
+          {i18n.t('shellChrome.debugRequest.key', { ns: 'editorUi' })}
+        </div>
+        <div className="border-l border-border-ide px-2 py-1.5">
+          {i18n.t('shellChrome.debugRequest.value', { ns: 'editorUi' })}
+        </div>
         <div className="border-l border-border-ide px-2 py-1.5" />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {entries.length === 0 ? (
           <div className="flex h-full items-center justify-center px-3 py-6 text-[12px] text-text-muted">
-            正在准备第一行参数...
+            {i18n.t('shellChrome.debugRequest.preparing', { ns: 'editorUi' })}
           </div>
         ) : (
           entries.map(([key, entryValue], index) => (
@@ -1048,7 +1202,10 @@ function KeyValueEditor({
                 ref={(node) => {
                   keyInputRefs.current[key] = node;
                 }}
-                aria-label={`${field.label} Key`}
+                aria-label={i18n.t('shellChrome.debugRequest.fieldKey', {
+                  ns: 'editorUi',
+                  field: field.label,
+                })}
                 className="min-w-0 bg-transparent px-2 py-1.5 font-mono text-[12px] text-text-primary outline-none focus:ring-1 focus:ring-inset focus:ring-primary/60"
                 value={key}
                 onChange={(event) => commitKeyChange(key, event.target.value)}
@@ -1064,7 +1221,10 @@ function KeyValueEditor({
                 ref={(node) => {
                   valueInputRefs.current[key] = node;
                 }}
-                aria-label={`${field.label} Value`}
+                aria-label={i18n.t('shellChrome.debugRequest.fieldValue', {
+                  ns: 'editorUi',
+                  field: field.label,
+                })}
                 className="min-w-0 border-l border-border-ide bg-transparent px-2 py-1.5 font-mono text-[12px] text-[#ce9178] outline-none focus:ring-1 focus:ring-inset focus:ring-primary/60"
                 value={keyValueDisplayValue(entryValue)}
                 onChange={(event) => onValueChange(key, event.target.value)}
@@ -1077,10 +1237,10 @@ function KeyValueEditor({
               />
               <button
                 type="button"
-                aria-label={`删除 ${key}`}
+                aria-label={i18n.t('shellChrome.debugRequest.deleteField', { ns: 'editorUi', key })}
                 onClick={() => onDelete(key)}
                 className="flex items-center justify-center border-l border-border-ide text-text-secondary transition-colors hover:bg-red-500/10 hover:text-red-500 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-red-500/50"
-                title="删除参数"
+                title={i18n.t('shellChrome.debugRequest.delete', { ns: 'editorUi' })}
               >
                 <Trash2 size={13} />
               </button>
@@ -1095,7 +1255,7 @@ function KeyValueEditor({
           className="flex h-7 items-center gap-1 rounded border border-border-ide bg-bg-panel px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/60 hover:bg-primary/10 hover:text-primary focus:outline-none focus:ring-1 focus:ring-primary/50"
         >
           <Plus size={12} />
-          添加参数
+          {i18n.t('shellChrome.debugRequest.add', { ns: 'editorUi' })}
         </button>
       </div>
     </div>

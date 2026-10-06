@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { Bug, PauseCircle, Play, RotateCcw, SkipForward, Sliders, Terminal } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
@@ -8,6 +9,7 @@ import { PageDebugParamsModal } from './PageDebugParamsModal';
 import { DebugMethodRunner } from './DebugMethodRunner';
 
 export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?: string }) {
+  useCurrentLocale();
   const fileState = usePageDebugStore((state) => state.files[fileId]);
   const continueExecution = usePageDebugStore((state) => state.continueExecution);
   const stepOverExecution = usePageDebugStore((state) => state.stepOverExecution);
@@ -74,7 +76,7 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg-canvas text-[12px] text-text-primary">
       {(runtimeSnapshot?.truncated || selectedEntry?.truncated) && (
-        <div role="status">调试详情已按容量限制截断，业务数据保持完整。</div>
+        <div role="status">{i18n.t('shellChrome.pageDebug.truncated', { ns: 'editorUi' })}</div>
       )}
       {/* ── Header ── */}
       <div className="flex items-center gap-3 border-b border-border-ide bg-bg-panel px-3 py-2">
@@ -92,7 +94,7 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
           }`}
         >
           {paused ? <PauseCircle size={11} /> : <Play size={11} />}
-          <span>{paused ? 'Paused' : 'Running'}</span>
+          <span>{paused ? i18n.t('shellChrome.pageCanvas.paused', { ns: 'editorUi' }) : i18n.t('shellChrome.pageCanvas.running', { ns: 'editorUi' })}</span>
         </div>
 
         {currentActionKey && paused ? (
@@ -141,7 +143,7 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
             onClick={() => setIsMethodRunnerOpen(true)}
           >
             <Terminal size={11} />
-            执行方法
+            {i18n.t('shellChrome.pageDebug.runMethod', { ns: 'editorUi' })}
           </button>
           <button
             type="button"
@@ -149,7 +151,7 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
             onClick={() => setIsParamsModalOpen(true)}
           >
             <Sliders size={11} />
-            Mock Params
+            {i18n.t('shellChrome.pageDebug.mockParams', { ns: 'editorUi' })}
           </button>
         </div>
       </div>

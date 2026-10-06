@@ -1,3 +1,4 @@
+import { erText, useErLocale, useErMessageState } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Select, Table } from 'antd';
 import type { DatabaseResourceSummary, DatabaseSchemaBundle } from '../types';
@@ -11,12 +12,13 @@ export function DesignResourcePicker({
   onAdd(resource: DatabaseResourceSummary, names: string[], bundle: DatabaseSchemaBundle): void;
   onClose(): void;
 }) {
+  useErLocale();
   const [resources, setResources] = useState<DatabaseResourceSummary[]>([]);
   const [resourceId, setResourceId] = useState<string>();
   const [tables, setTables] = useState<Array<{ tableName: string; label?: string }>>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErMessageState('');
   const epoch = useRef(0);
   useEffect(() => {
     let active = true;
@@ -72,18 +74,18 @@ export function DesignResourcePicker({
   return (
     <Modal
       open
-      title="添加数据库表到设计文件"
+      title={erText('ui.addDatabaseTablesToTheDesignFile')}
       onCancel={onClose}
       onOk={() => void add()}
       confirmLoading={busy}
-      okText="添加到设计"
+      okText={erText('ui.addToDesign')}
       okButtonProps={{ disabled: !resourceId || busy }}
     >
       {error && <Alert type="error" message={error} />}
       <Select
         style={{ width: '100%' }}
-        aria-label="选择数据库"
-        placeholder="选择数据库"
+        aria-label={erText('ui.selectDatabase')}
+        placeholder={erText('ui.selectDatabase')}
         value={resourceId}
         options={resources.map((item) => ({ value: item.serviceId, label: item.serviceName }))}
         onChange={(id) => {
@@ -97,8 +99,8 @@ export function DesignResourcePicker({
         dataSource={tables}
         pagination={{ pageSize: 10 }}
         columns={[
-          { title: '表名', dataIndex: 'tableName' },
-          { title: '说明', dataIndex: 'label' },
+          { title: erText('ui.tableName'), dataIndex: 'tableName' },
+          { title: erText('ui.description'), dataIndex: 'label' },
         ]}
         rowSelection={{
           selectedRowKeys: selected,
@@ -106,7 +108,7 @@ export function DesignResourcePicker({
           preserveSelectedRowKeys: true,
         }}
       />
-      <p>可添加空数据库，或加入所选表的引用。保存设计文件不会创建或发布数据库表。</p>
+      <p>{erText('ui.addAnEmptyDatabaseOrReferencesToSelectedTablesSavingTheDesign')}</p>
     </Modal>
   );
 }

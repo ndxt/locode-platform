@@ -1,0 +1,14 @@
+{
+  "page.title": "Page shadow docs",
+  "page.description": "These are page shadow docs. A dedicated visual editor is not available yet. View the JSON or continue in the corresponding editor.",
+  "api.title": "API shadow docs",
+  "api.description": "These are API shadow docs. A dedicated visual editor is not available yet. View the JSON or continue in the corresponding editor.",
+  "model.title": "Data model shadow docs",
+  "model.description": "These are data model shadow docs. A dedicated visual editor is not available yet. View the JSON or continue in the corresponding editor.",
+  "empty.preview": "// No preview content",
+  "errors.format": "// Unable to format the current content",
+  "pluginName": "Shadow docs viewer",
+  "preview.title": "JSON preview",
+  "page.badge": "Page",
+  "model.badge": "Model"
+}

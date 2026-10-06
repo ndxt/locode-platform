@@ -1,35 +1,33 @@
-import {
-  VscError,
-  VscGoToFile,
-  VscRefresh,
-  VscSave,
-} from 'react-icons/vsc'
-import type { WebUiEventBus } from '../protocol.js'
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
+import { VscError, VscGoToFile, VscRefresh, VscSave } from 'react-icons/vsc';
+import type { WebUiEventBus } from '../protocol.js';
 
-export type InstructionFileStatus = 'missing' | 'saved' | 'dirty' | 'saving' | 'error'
+export type InstructionFileStatus = 'missing' | 'saved' | 'dirty' | 'saving' | 'error';
 
 export interface InstructionsSidebarSnapshot {
-  content: string
-  status: InstructionFileStatus
-  error?: string
+  content: string;
+  status: InstructionFileStatus;
+  error?: string;
 }
 
 export function InstructionsSidebar({
   snapshot,
   bus,
 }: {
-  snapshot: InstructionsSidebarSnapshot
-  bus: WebUiEventBus
+  snapshot: InstructionsSidebarSnapshot;
+  bus: WebUiEventBus;
 }) {
+  useCurrentLocale();
   return (
     <InstructionsSidebarView
       {...snapshot}
-      onChange={value => bus.publish({ type: 'instructions.change', value })}
+      onChange={(value) => bus.publish({ type: 'instructions.change', value })}
       onRefresh={() => bus.publish({ type: 'instructions.refresh' })}
       onSave={() => bus.publish({ type: 'instructions.save' })}
       onOpen={() => bus.publish({ type: 'instructions.open' })}
     />
-  )
+  );
 }
 
 export function InstructionsSidebarView({
@@ -41,24 +39,43 @@ export function InstructionsSidebarView({
   onSave,
   onOpen,
 }: InstructionsSidebarSnapshot & {
-  onChange(value: string): void
-  onRefresh(): void
-  onSave(): void
-  onOpen(): void
+  onChange(value: string): void;
+  onRefresh(): void;
+  onSave(): void;
+  onOpen(): void;
 }) {
-  const saving = status === 'saving'
+  useCurrentLocale();
+  const saving = status === 'saving';
   return (
     <aside className="sidebar instructions-sidebar">
       <div className="file-sidebar-header">
         <strong>AGENTS.md</strong>
         <div className="header-actions compact-actions">
-          <button className="icon-button" disabled={saving} onClick={onRefresh} title="Refresh AGENTS.md" type="button">
+          <button
+            className="icon-button"
+            disabled={saving}
+            onClick={onRefresh}
+            title={i18n.t('workspace.instructions.refresh', { ns: 'agentChat' })}
+            type="button"
+          >
             <VscRefresh />
           </button>
-          <button className="icon-button" disabled={saving || status === 'saved'} onClick={onSave} title="Save AGENTS.md" type="button">
+          <button
+            className="icon-button"
+            disabled={saving || status === 'saved'}
+            onClick={onSave}
+            title={i18n.t('workspace.instructions.save', { ns: 'agentChat' })}
+            type="button"
+          >
             <VscSave />
           </button>
-          <button className="icon-button" disabled={saving} onClick={onOpen} title="Open AGENTS.md in editor" type="button">
+          <button
+            className="icon-button"
+            disabled={saving}
+            onClick={onOpen}
+            title={i18n.t('workspace.instructions.open', { ns: 'agentChat' })}
+            type="button"
+          >
             <VscGoToFile />
           </button>
         </div>
@@ -76,26 +93,26 @@ export function InstructionsSidebarView({
       <textarea
         className="instructions-editor"
         disabled={saving}
-        onChange={event => onChange(event.target.value)}
-        placeholder="Example: Always use the relevant workspace Skill before creating or editing generated files."
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={i18n.t('workspace.instructions.example', { ns: 'agentChat' })}
         spellCheck={false}
         value={content}
       />
     </aside>
-  )
+  );
 }
 
 function statusLabel(status: InstructionFileStatus): string {
   switch (status) {
     case 'missing':
-      return 'missing'
+      return i18n.t('workspace.instructions.status.missing', { ns: 'agentChat' });
     case 'saved':
-      return 'saved'
+      return i18n.t('workspace.instructions.status.saved', { ns: 'agentChat' });
     case 'dirty':
-      return 'unsaved'
+      return i18n.t('workspace.instructions.status.unsaved', { ns: 'agentChat' });
     case 'saving':
-      return 'saving'
+      return i18n.t('workspace.instructions.status.saving', { ns: 'agentChat' });
     case 'error':
-      return 'error'
+      return i18n.t('workspace.instructions.status.error', { ns: 'agentChat' });
   }
 }

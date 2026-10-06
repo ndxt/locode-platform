@@ -1,3 +1,4 @@
+import { ontologyText } from './i18n';
 type Entry = Record<string, unknown>;
 const entries = (value: unknown): Entry[] =>
   Array.isArray(value) &&
@@ -139,9 +140,11 @@ export function diagnosticAttribution(path: string, merged: Entry, local: Entry)
   const definition = group ? entries(merged.groups).find((item) => item.id === group) : undefined;
   const name = typeof definition?.displayName === 'string' ? definition.displayName : group;
   const location = diagnosticTarget(path, merged, local)
-    ? '当前文件'
-    : '模块合并草稿 · 非当前文件或高级规则';
-  return `${location}${group ? ` · 分组：${name} (${group})` : ' · 未声明分组'}`;
+    ? ontologyText('diagnostictarget.location.currentFile')
+    : ontologyText('diagnostictarget.location.mergedModuleDraftOtherFileOrAdvancedRule');
+  return group
+    ? ontologyText('diagnosticAttribution.group', { location, name, group })
+    : ontologyText('diagnosticAttribution.ungrouped', { location });
 }
 
 const isRecord = (value: unknown): value is Entry =>

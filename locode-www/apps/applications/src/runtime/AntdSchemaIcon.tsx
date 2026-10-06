@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import type { ComponentType, CSSProperties, MouseEvent } from 'react';
 import * as Icons from '@ant-design/icons';
 
@@ -23,6 +24,7 @@ function resolveIconComponent(name: unknown): ComponentType<any> {
 }
 
 export function AntdSchemaIcon({ name, ...props }: AntdSchemaIconProps) {
+  useCurrentLocale();
   const IconComponent = resolveIconComponent(name);
   return <IconComponent {...props} />;
 }

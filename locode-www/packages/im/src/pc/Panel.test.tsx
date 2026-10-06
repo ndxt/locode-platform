@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { App as AntApp } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Panel } from './Panel';
+import { changeLanguage } from '@shenbi/i18n';
 
 const mocks = vi.hoisted(() => ({
   listChatMessages: vi.fn(),
@@ -59,7 +60,8 @@ const panel = (target = privateTarget) => (
   </AntApp>
 );
 
-beforeEach(() => {
+beforeEach(async () => {
+  await changeLanguage('zh-CN');
   vi.clearAllMocks();
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.listGroupMessages.mockResolvedValue([]);
@@ -91,12 +93,26 @@ beforeEach(() => {
     },
   );
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  await changeLanguage('zh-CN');
 });
 
 describe('shared chat panel', () => {
+  it('updates group controls while preserving a notice draft and the active conversation', async () => {
+    render(<AntApp><Panel {...props} allowGroupManagement activeTarget={{ type: 'group', id: 'group', title: '协作群' }} /></AntApp>);
+    await waitFor(() => expect(mocks.setActiveConversation).toHaveBeenCalledWith('G:group'));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑群公告' }));
+    const input = screen.getByPlaceholderText('请输入群公告');
+    fireEvent.change(input, { target: { value: '用户草稿 source English' } });
+    const activations = mocks.setActiveConversation.mock.calls.length;
+    await act(() => changeLanguage('en-US'));
+    expect(screen.getByRole('button', { name: 'Save group notice' })).toBeTruthy();
+    expect((screen.getByPlaceholderText('Enter a group notice') as HTMLTextAreaElement).value).toBe('用户草稿 source English');
+    expect(screen.getByText('协作群')).toBeTruthy();
+    expect(mocks.setActiveConversation).toHaveBeenCalledTimes(activations);
+  });
   it('loads history before activating the visible conversation, and sends text/files/images through the host', async () => {
     render(panel());
     await waitFor(() => expect(mocks.setActiveConversation).toHaveBeenCalledWith('C:alice'));

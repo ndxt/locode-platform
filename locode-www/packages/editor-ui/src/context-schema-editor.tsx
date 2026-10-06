@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type {
@@ -16,17 +18,49 @@ export interface ContextSchemaField {
 export type ContextSchemaEditorMode = 'readonly' | 'edit';
 
 const BASE_KIND_OPTIONS: Array<{ value: ContextValueSchemaKind; label: string }> = [
-  { value: 'string', label: 'String' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'object', label: 'Object' },
-  { value: 'array', label: 'Array' },
-  { value: 'any', label: 'Any' },
+  {
+    value: 'string',
+    get label() {
+      return i18n.t('contextUi.kinds.string', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'number',
+    get label() {
+      return i18n.t('contextUi.kinds.number', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'boolean',
+    get label() {
+      return i18n.t('contextUi.kinds.boolean', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'object',
+    get label() {
+      return i18n.t('contextUi.kinds.object', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'array',
+    get label() {
+      return i18n.t('contextUi.kinds.array', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'any',
+    get label() {
+      return i18n.t('contextUi.kinds.any', { ns: 'editorUi' });
+    },
+  },
 ];
 
 const VOID_KIND_OPTION: { value: ContextValueSchemaKind; label: string } = {
   value: 'void',
-  label: 'Void',
+  get label() {
+    return i18n.t('contextUi.kinds.void', { ns: 'editorUi' });
+  },
 };
 
 const fieldInputClass =
@@ -53,7 +87,7 @@ export function getContextSchemaSummary(schema: ContextValueSchema | undefined):
   }
   if (safeSchema.kind === 'object') {
     const count = Object.keys(safeSchema.properties ?? {}).length;
-    return `object · ${count} ${count === 1 ? 'field' : 'fields'}`;
+    return i18n.t('contextUi.summary.objectFields', { ns: 'editorUi', count });
   }
   if (safeSchema.kind === 'array') {
     return `array<${safeSchema.items?.kind ?? 'any'}>`;
@@ -160,13 +194,14 @@ export interface ContextSchemaEditorProps {
 export function ContextSchemaEditor({
   value,
   onChange,
-  label = 'Schema',
+  label = i18n.t('contextUi.fields.schema', { ns: 'editorUi' }),
   allowVoid = false,
   showRootKind = true,
   source,
   className,
   mode = 'edit',
 }: ContextSchemaEditorProps) {
+  useCurrentLocale();
   const schema = getSchemaOrAny(value);
   const kindOptions = useMemo(() => getKindOptions(allowVoid), [allowVoid]);
 
@@ -209,7 +244,7 @@ export function ContextSchemaEditor({
 
       {!showRootKind && schema.kind !== 'object' && schema.kind !== 'array' ? (
         <div className="rounded border border-border-ide/50 bg-bg-sidebar/60 px-2 py-1.5 text-[11px] text-text-secondary">
-          当前类型没有子字段。
+          {i18n.t('contextUi.empty.childFields', { ns: 'editorUi' })}
         </div>
       ) : null}
     </div>
@@ -227,6 +262,7 @@ function ObjectSchemaTree({
   source?: ContextSchemaSource | undefined;
   mode: ContextSchemaEditorMode;
 }) {
+  useCurrentLocale();
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [newPropertyName, setNewPropertyName] = useState('');
   const [newPropertyKind, setNewPropertyKind] = useState<ContextValueSchemaKind>('any');
@@ -270,13 +306,17 @@ function ObjectSchemaTree({
   return (
     <div className="rounded border border-border-ide/60 bg-bg-sidebar/50">
       <div className="flex items-center justify-between border-b border-border-ide/50 px-2 py-1.5">
-        <span className="text-[11px] font-medium text-text-secondary">Object Fields</span>
+        <span className="text-[11px] font-medium text-text-secondary">
+          {i18n.t('contextUi.fields.objectFields', { ns: 'editorUi' })}
+        </span>
         <span className="text-[10px] text-text-secondary/70">{propertyEntries.length}</span>
       </div>
 
       <div className="flex flex-col">
         {propertyEntries.length === 0 ? (
-          <div className="px-2 py-2 text-[11px] text-text-secondary/70">暂无字段</div>
+          <div className="px-2 py-2 text-[11px] text-text-secondary/70">
+            {i18n.t('contextUi.empty.fields', { ns: 'editorUi' })}
+          </div>
         ) : null}
 
         {propertyEntries.map(([key, child]) => {
@@ -289,7 +329,11 @@ function ObjectSchemaTree({
                     type="button"
                     onClick={() => toggleExpanded(key)}
                     className="shrink-0 rounded p-0.5 text-text-secondary hover:bg-text-primary/5"
-                    aria-label={expanded ? '折叠字段' : '展开字段'}
+                    aria-label={
+                      expanded
+                        ? i18n.t('contextUi.actions.collapseFields', { ns: 'editorUi' })
+                        : i18n.t('contextUi.actions.expandFields', { ns: 'editorUi' })
+                    }
                   >
                     {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   </button>
@@ -356,11 +400,11 @@ function ObjectSchemaTree({
                         );
                       }}
                     />
-                    req
+                    {i18n.t('contextUi.fields.required', { ns: 'editorUi' })}
                   </label>
                 ) : child.required ? (
                   <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
-                    req
+                    {i18n.t('contextUi.fields.required', { ns: 'editorUi' })}
                   </span>
                 ) : null}
 
@@ -370,7 +414,7 @@ function ObjectSchemaTree({
                     onClick={() => onChange(setObjectProperty(schema, key, undefined))}
                     className={`${subtleButtonClass} shrink-0 hover:bg-danger-bg hover:text-danger`}
                   >
-                    删除
+                    {i18n.t('delete', { ns: 'common' })}
                   </button>
                 ) : null}
               </div>
@@ -401,7 +445,7 @@ function ObjectSchemaTree({
                 handleAddProperty();
               }
             }}
-            placeholder="字段名"
+            placeholder={i18n.t('contextUi.fields.name', { ns: 'editorUi' })}
             className={`${fieldInputClass} flex-1`}
           />
           <select
@@ -421,7 +465,7 @@ function ObjectSchemaTree({
             disabled={!newPropertyName.trim() || Boolean(properties[newPropertyName.trim()])}
             className="shrink-0 rounded bg-primary/10 px-2 py-1 text-[11px] leading-4 text-primary disabled:pointer-events-none disabled:opacity-50"
           >
-            添加
+            {i18n.t('contextUi.actions.add', { ns: 'editorUi' })}
           </button>
         </div>
       ) : null}
@@ -440,6 +484,7 @@ function ArraySchemaTree({
   source?: ContextSchemaSource | undefined;
   mode: ContextSchemaEditorMode;
 }) {
+  useCurrentLocale();
   const itemSchema = schema.items ?? { kind: 'any' };
   const [expanded, setExpanded] = useState(() => isComplexSchema(itemSchema));
 
@@ -459,7 +504,11 @@ function ArraySchemaTree({
             type="button"
             onClick={() => setExpanded((current) => !current)}
             className="shrink-0 rounded p-0.5 text-text-secondary hover:bg-text-primary/5"
-            aria-label={expanded ? '折叠数组元素' : '展开数组元素'}
+            aria-label={
+              expanded
+                ? i18n.t('contextUi.actions.collapseItems', { ns: 'editorUi' })
+                : i18n.t('contextUi.actions.expandItems', { ns: 'editorUi' })
+            }
           >
             {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           </button>
@@ -512,10 +561,11 @@ export interface ContextSchemaFieldListEditorProps {
 export function ContextSchemaFieldListEditor({
   fields,
   onChange,
-  emptyLabel = '暂无字段',
-  addLabel = '添加字段',
+  emptyLabel = i18n.t('contextUi.empty.fields', { ns: 'editorUi' }),
+  addLabel = i18n.t('contextUi.actions.addField', { ns: 'editorUi' }),
   sourceForField,
 }: ContextSchemaFieldListEditorProps) {
+  useCurrentLocale();
   const handleAddField = () => {
     let index = fields.length + 1;
     let name = `param${index}`;
@@ -593,13 +643,13 @@ export function ContextSchemaFieldListEditor({
               onClick={() => onChange(fields.filter((_, fieldIndex) => fieldIndex !== index))}
               className={`${subtleButtonClass} shrink-0 hover:bg-danger-bg hover:text-danger`}
             >
-              删除
+              {i18n.t('delete', { ns: 'common' })}
             </button>
           </div>
           <ContextSchemaEditor
             value={field.schema}
             onChange={(nextSchema) => handleChangeSchema(index, nextSchema)}
-            label="Type"
+            label={i18n.t('contextUi.fields.type', { ns: 'editorUi' })}
             source={sourceForField?.(field.name)}
           />
         </div>

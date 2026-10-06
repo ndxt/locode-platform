@@ -1,5 +1,24 @@
-import { renderHook } from '@testing-library/react';
+import React from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { AppShell } from '@shenbi/editor-ui';
+import { TabManager } from '@shenbi/editor-core';
+import {
+  defineEditorPlugin,
+  type CanvasRendererRenderContext,
+  type EditorPluginManifest,
+} from '@shenbi/editor-plugin-api';
+import { changeLanguage, i18n, useTranslation } from '@shenbi/i18n';
+import { afterEach } from 'vitest';
 import { describe, expect, it, vi } from 'vitest';
+import { useFileWorkspace } from '@shenbi/editor-plugin-files';
 import { usePreviewPlugins } from './usePreviewPlugins';
 import type {
   PreviewCanvasState,
@@ -117,11 +136,190 @@ function createProject(): PreviewProjectState {
 }
 
 describe('usePreviewPlugins', () => {
+  afterEach(async () => {
+    cleanup();
+    vi.unstubAllGlobals();
+    await changeLanguage('zh-CN');
+  });
+
+  it('refreshes real bilingual shell text without recreating plugins or losing dirty editor state', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    window.localStorage.clear();
+    await changeLanguage('zh-CN');
+    const activate = vi.fn();
+    const dispose = vi.fn();
+    const mount = vi.fn();
+    const unmount = vi.fn();
+    const tabs = new TabManager();
+    tabs.openTab('dirty-api', {
+      fileName: '我的接口名称',
+      filePath: '/mine.api.json',
+      fileType: 'api',
+      isDirty: false,
+    });
+    tabs.openWorkbenchTab(
+      'settings',
+      { fileName: '应用设置', isDirty: false },
+      { activate: false, preview: false },
+    );
+    let documentContent = '原始用户正文';
+    let firstPlugins: EditorPluginManifest[] | undefined;
+    let latestPlugins: EditorPluginManifest[] = [];
+    const base = {
+      appMode: 'shell' as const,
+      executeAppCommand: vi.fn(async () => undefined),
+      vfs: {} as never,
+      project: createProject(),
+      workspace: createWorkspace({ tabManager: tabs }),
+      canvas: createCanvas(),
+    };
+    const context = { commands: { execute: vi.fn() } };
+    const persistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    function DirtyRenderer({ renderer }: { renderer: CanvasRendererRenderContext }) {
+      const [text, setText] = React.useState(() => String(renderer.content));
+      React.useEffect(() => {
+        mount();
+        return () => {
+          unmount();
+        };
+      }, []);
+      return (
+        <input
+          aria-label="用户正文"
+          value={text}
+          onChange={(event) => {
+            const next = event.target.value;
+            renderer.document?.setHistorySnapshot?.({
+              current: next,
+              undoStack: [text],
+              redoStack: [],
+            });
+            renderer.document?.replaceDocument?.(next);
+            renderer.document?.markDirty(true);
+            setText(next);
+          }}
+        />
+      );
+    }
+    const fixture = defineEditorPlugin({
+      id: 'i18n-lifecycle-fixture',
+      name: 'Lifecycle Fixture',
+      activate: () => {
+        activate();
+        return dispose;
+      },
+      contributes: {
+        commands: [
+          {
+            id: 'fixture.save',
+            get title() {
+              return i18n.t('hostCommands.saveFile', { ns: 'editorUi' });
+            },
+            execute: vi.fn(),
+          },
+        ],
+        canvasRenderers: [
+          {
+            id: 'fixture.api',
+            fileTypes: ['api'],
+            render: (renderer) => <DirtyRenderer renderer={renderer} />,
+          },
+        ],
+      },
+    });
+    function PreviewShell() {
+      // Real react-i18next changes its t reference on languageChanged, as Preview App does.
+      useTranslation('preview');
+      const previewPlugins = usePreviewPlugins(base);
+      firstPlugins ??= previewPlugins;
+      latestPlugins = previewPlugins;
+      const plugins = React.useMemo(
+        () => [
+          ...previewPlugins.filter(
+            (plugin) =>
+              plugin.id === 'app-settings' || plugin.id === 'shenbi.plugin.files.commands',
+          ),
+          fixture,
+        ],
+        [previewPlugins],
+      );
+      const [snapshot, setSnapshot] = React.useState(() => tabs.getSnapshot());
+      React.useEffect(() => tabs.subscribe(setSnapshot), []);
+      return (
+        <AppShell
+          workspaceId="preview-i18n-lifecycle"
+          plugins={plugins}
+          pluginContext={context}
+          persistenceAdapter={persistenceAdapter}
+          tabs={snapshot.tabs}
+          activeTabId={snapshot.activeTabId}
+          getRendererContent={() => documentContent}
+          onCanvasDocumentSchemaChange={(_id, content) => {
+            documentContent = String(content);
+          }}
+          onCanvasDocumentDirtyChange={(id, dirty) => tabs.markDirty(id, dirty)}
+          getRendererHistory={(id) =>
+            tabs.getHistorySnapshot(id) as
+              | { current: string; undoStack: string[]; redoStack: string[] }
+              | undefined
+          }
+          setRendererHistory={(id, history) => tabs.saveHistorySnapshot(id, history)}
+        >
+          <div />
+        </AppShell>
+      );
+    }
+    const rendered = render(<PreviewShell />);
+    await waitFor(() => expect(persistenceAdapter.setJSON).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
+    const input = screen.getByRole('textbox', { name: '用户正文' });
+    fireEvent.change(input, { target: { value: '未保存的用户内容' } });
+    expect(tabs.getTabs().find((tab) => tab.fileId === 'dirty-api')?.isDirty).toBe(true);
+    const before = tabs.getHistorySnapshot('dirty-api');
+    expect(before?.undoStack).toEqual(['原始用户正文']);
+    for (const locale of ['en-US', 'zh-CN', 'en-US'] as const) {
+      await act(async () => {
+        await changeLanguage(locale);
+      });
+      const translated = locale === 'en-US' ? 'Settings' : '设置';
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: translated })).toBeInTheDocument(),
+      );
+      expect(screen.getByText(translated)).toBeInTheDocument();
+      expect(latestPlugins).toBe(firstPlugins);
+      expect(screen.getByRole('textbox', { name: '用户正文' })).toBe(input);
+      expect(input).toHaveValue('未保存的用户内容');
+      expect(documentContent).toBe('未保存的用户内容');
+      expect(tabs.getTabs().find((tab) => tab.fileId === 'dirty-api')?.fileName).toBe(
+        '我的接口名称',
+      );
+      expect(tabs.getTabs().find((tab) => tab.fileId === 'dirty-api')?.isDirty).toBe(true);
+      expect(tabs.getHistorySnapshot('dirty-api')).toEqual(before);
+      expect(tabs.getTabs().find((tab) => tab.kind === 'workbench')?.fileName).toBe('应用设置');
+      expect(activate).toHaveBeenCalledTimes(1);
+      expect(dispose).not.toHaveBeenCalled();
+      expect(mount).toHaveBeenCalledTimes(1);
+      expect(unmount).not.toHaveBeenCalled();
+    }
+    rendered.unmount();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves the stats instance across registry rebuilds but isolates project and user changes', () => {
     const base = {
       appMode: 'shell' as const,
-      previewT: (key: string) => key,
-      filesT: (key: string) => key,
       executeAppCommand: vi.fn(async () => undefined),
       vfs: {} as never,
       project: createProject(),
@@ -160,8 +358,6 @@ describe('usePreviewPlugins', () => {
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
-    const previewT = vi.fn((key: string) => key);
-    const filesT = vi.fn((key: string) => key);
     const vfs = {} as never;
     const initialWorkspace = createWorkspace();
 
@@ -169,8 +365,6 @@ describe('usePreviewPlugins', () => {
       ({ workspace }) =>
         usePreviewPlugins({
           appMode: 'shell',
-          previewT,
-          filesT,
           executeAppCommand,
           vfs,
           project,
@@ -215,16 +409,12 @@ describe('usePreviewPlugins', () => {
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
-    const previewT = vi.fn((key: string) => key);
-    const filesT = vi.fn((key: string) => key);
     const workspace = createWorkspace();
     const vfs = {} as never;
 
     const { result } = renderHook(() =>
       usePreviewPlugins({
         appMode: 'shell',
-        previewT,
-        filesT,
         executeAppCommand,
         vfs,
         project,
@@ -247,16 +437,12 @@ describe('usePreviewPlugins', () => {
       objList: [{ catalogCode: 'SYS_USER_STATUS', catalogName: '用户状态', catalogType: 'L' }],
       pageDesc: { totalRows: 1 },
     }));
-    const previewT = vi.fn((key: string) => key);
-    const filesT = vi.fn((key: string) => key);
     const workspace = createWorkspace();
     const vfs = {} as never;
 
     const { result } = renderHook(() =>
       usePreviewPlugins({
         appMode: 'shell',
-        previewT,
-        filesT,
         executeAppCommand,
         vfs,
         project,
@@ -294,7 +480,7 @@ describe('usePreviewPlugins', () => {
       data: {
         hostNamespace: 'admin.resource.dictionary',
         mock: false,
-        rows: [{ catalogCode: 'SYS_USER_STATUS', catalogType: '列表' }],
+        rows: [{ catalogCode: 'SYS_USER_STATUS', catalogType: 'L' }],
       },
     });
 
@@ -313,8 +499,6 @@ describe('usePreviewPlugins', () => {
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
-    const previewT = vi.fn((key: string) => key);
-    const filesT = vi.fn((key: string) => key);
     const workspace = createWorkspace();
     const vfs = {} as never;
     const openViewExecute = vi.fn(async (_payload?: unknown) => undefined);
@@ -324,8 +508,6 @@ describe('usePreviewPlugins', () => {
       ({ tenantRole }) =>
         usePreviewPlugins({
           appMode: 'shell',
-          previewT,
-          filesT,
           executeAppCommand,
           vfs,
           project,
@@ -413,4 +595,92 @@ describe('usePreviewPlugins', () => {
     });
     expect(openViewExecute).not.toHaveBeenCalled();
   });
+});
+
+it('preserves explicit Files label accessors through both host adapter projections', async () => {
+  await changeLanguage('zh-CN');
+  const workspace = createWorkspace();
+  const sourceOptions = workspace.filesPrimaryPanelOptions as Record<string, unknown>;
+  Object.defineProperty(sourceOptions, 'label', {
+    enumerable: true,
+    configurable: true,
+    get: () => i18n.t('title', { ns: 'pluginFiles' }),
+  });
+  const project = createProject();
+  const canvas = createCanvas();
+  const executeAppCommand = vi.fn(async () => undefined);
+  const vfs = {} as never;
+  const { result } = renderHook(() =>
+    usePreviewPlugins({
+      appMode: 'shell',
+      executeAppCommand,
+      vfs,
+      project,
+      workspace,
+      canvas,
+    }),
+  );
+  const manifests = result.current;
+  const files = manifests.find((plugin) => plugin.id === 'shenbi.plugin.files')!;
+  const activity = files.contributes!.activityBarItems![0]!;
+  const primary = files.contributes!.primaryPanels![0]!;
+  expect(activity.label).toBe('文件');
+  await act(async () => {
+    await changeLanguage('en-US');
+  });
+  expect(result.current).toBe(manifests);
+  expect(activity.label).toBe('Files');
+  expect(primary.label).toBe('Files');
+  expect(Object.getOwnPropertyDescriptor(sourceOptions, 'label')?.get).toBeTypeOf('function');
+});
+
+it('keeps the real Files workspace default label live without repeating metadata loads or losing dirty state', async () => {
+  await changeLanguage('zh-CN');
+  const execute = vi.fn(async () => []);
+  const commands = { execute };
+  const snapshot = {
+    currentFileId: 'page-1',
+    schemaName: '用户页面',
+    isDirty: true,
+    canUndo: true,
+    canRedo: false,
+  };
+  const project = createProject();
+  const canvas = createCanvas();
+  const vfs = {} as never;
+  const executeAppCommand = vi.fn(async () => undefined);
+  const dirtyFileIds = new Set(['page-1']);
+  const { result } = renderHook(() => {
+    const files = useFileWorkspace({ mode: 'shell', snapshot, commands });
+    const workspace = createWorkspace({
+      filesPrimaryPanelOptions: files.filesPrimaryPanelOptions,
+      isDirty: files.isDirty,
+      dirtyFileIds,
+    });
+    const plugins = usePreviewPlugins({
+      appMode: 'shell',
+      executeAppCommand,
+      vfs,
+      project,
+      workspace,
+      canvas,
+    });
+    return { files, plugins };
+  });
+  await waitFor(() => expect(execute).toHaveBeenCalledWith('file.listSchemas'));
+  const calls = execute.mock.calls.length;
+  const manifests = result.current.plugins;
+  const activity = manifests.find((plugin) => plugin.id === 'shenbi.plugin.files')!.contributes!
+    .activityBarItems![0]!;
+  expect(activity.label).toBe('文件');
+  await act(async () => {
+    await changeLanguage('en-US');
+  });
+  expect(activity.label).toBe('Files');
+  expect(result.current.plugins).toBe(manifests);
+  expect(execute).toHaveBeenCalledTimes(calls);
+  expect(result.current.files.isDirty).toBe(true);
+  expect(result.current.files.canUndo).toBe(true);
+  expect(snapshot.schemaName).toBe('用户页面');
+  expect(dirtyFileIds).toEqual(new Set(['page-1']));
 });

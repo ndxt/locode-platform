@@ -1,3 +1,4 @@
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { useEffect, useMemo, useRef } from 'react';
 import './style.css';
 
@@ -37,6 +38,7 @@ function canRenderVanta(): boolean {
 }
 
 export function LocodeLoginBackground() {
+  usePreviewLocale();
   const vantaRef = useRef<HTMLDivElement | null>(null);
   const haloOptions = useMemo(() => LOGIN_HALO_OPTIONS, []);
 

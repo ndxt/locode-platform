@@ -1255,6 +1255,14 @@ function InlineCreateInput({
   const applicationId = modelBackend?.applicationId;
   const onlineModel = fileType === 'ontology' && Boolean(modelBackend);
   const { t } = useTranslation('pluginFiles');
+  const moduleErrorMessages: Record<string, string> = {
+    applicationNotReady: t('model.applicationNotReady'),
+    invalidList: t('model.invalidList'),
+    noModules: t('model.noModules'),
+    duplicateModule: t('model.duplicateModule'),
+    duplicateCommon: t('model.duplicateCommon'),
+    failed: t('model.failed'),
+  };
   const manualModuleIdTooLong =
     fileType === 'ontology' && !onlineModel && moduleId.trim().length > 16;
   const moduleReady =
@@ -1275,14 +1283,14 @@ function InlineCreateInput({
     setModuleId('');
     setModuleError('');
     if (!applicationId) {
-      setModuleError('当前应用尚未就绪');
+      setModuleError('applicationNotReady');
       return;
     }
     modelBackend
       .request<unknown>(`/app/module/list/${encodeURIComponent(applicationId)}`)
       .then((payload) => {
         if (cancelled) return;
-        if (!Array.isArray(payload)) throw new Error('模块列表格式不正确');
+        if (!Array.isArray(payload)) throw new Error('invalidList');
         const list = payload.filter(
           (item): item is { moduleId: string; moduleName: string; moduleType?: string } =>
             item &&
@@ -1293,18 +1301,18 @@ function InlineCreateInput({
             typeof item.moduleName === 'string' &&
             item.moduleName.trim(),
         );
-        if (!list.length) throw new Error('当前应用没有可选择的模块');
+        if (!list.length) throw new Error('noModules');
         if (new Set(list.map((item) => item.moduleId)).size !== list.length)
-          throw new Error('模块身份重复，请刷新后重试');
+          throw new Error('duplicateModule');
         const common = list.filter((item) => item.moduleType === 'C');
-        if (common.length > 1) throw new Error('当前应用通用模块身份不唯一，请刷新后重试');
+        if (common.length > 1) throw new Error('duplicateCommon');
         setModules(list);
         setModuleId(common[0]?.moduleId ?? '');
         setLoadedBackend(modelBackend);
         setLoadedApplication(applicationId);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setModuleError(error instanceof Error ? error.message : '模块加载失败');
+        if (!cancelled) setModuleError(error instanceof Error ? error.message : 'failed');
       });
     return () => {
       cancelled = true;
@@ -1374,7 +1382,7 @@ function InlineCreateInput({
           {onlineModel ? (
             <>
               <select
-                aria-label="模型作用域模块"
+                aria-label={t('model.moduleScope')}
                 className="min-w-0 border rounded bg-transparent px-1"
                 disabled={loadedBackend !== modelBackend}
                 value={moduleId}
@@ -1392,10 +1400,10 @@ function InlineCreateInput({
               >
                 <option value="" disabled>
                   {moduleError
-                    ? '模块加载失败'
+                    ? t('model.failed')
                     : loadedBackend === modelBackend
-                      ? '请选择模块'
-                      : '正在加载模块…'}
+                      ? t('model.select')
+                      : t('model.loading')}
                 </option>
                 {modules.map((item) => (
                   <option key={item.moduleId} value={item.moduleId} title={item.moduleId}>
@@ -1406,16 +1414,18 @@ function InlineCreateInput({
               </select>
               {moduleError && (
                 <div role="alert">
-                  {moduleError}{' '}
-                  <button onClick={() => setReload((value) => value + 1)}>重试</button>
+                  {moduleErrorMessages[moduleError] ?? moduleError}{' '}
+                  <button onClick={() => setReload((value) => value + 1)}>
+                    {t('model.retry')}
+                  </button>
                 </div>
               )}
             </>
           ) : (
             <>
               <input
-                aria-label="模型作用域模块"
-                placeholder="离线模块 ID（留空使用通用模块）"
+                aria-label={t('model.moduleScope')}
+                placeholder={t('model.offlineModule')}
                 className="min-w-0 border rounded bg-transparent px-1"
                 maxLength={16}
                 value={moduleId}
@@ -1424,14 +1434,12 @@ function InlineCreateInput({
               {manualModuleIdTooLong && <div role="alert">{t('manualModuleIdTooLong')}</div>}
             </>
           )}
-          <span className="text-xs text-text-secondary">
-            每个模块一个顶层模型；目录与模块独立。
-          </span>
+          <span className="text-xs text-text-secondary">{t('model.scopeHint')}</span>
           <div className="flex gap-2">
             <button onClick={commit} disabled={!moduleReady}>
-              创建模型
+              {t('model.create')}
             </button>
-            <button onClick={onCancel}>取消</button>
+            <button onClick={onCancel}>{t('model.cancel')}</button>
           </div>
         </div>
       )}
@@ -1783,7 +1791,7 @@ function TreeNodeItem({
             {hasProblems ? (
               <span
                 className="inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500"
-                title={`${problemCount} errors`}
+                title={t('diagnostics.errorCount', { count: problemCount })}
               >
                 {problemCount > 99 ? '99+' : problemCount}
               </span>
@@ -1799,7 +1807,7 @@ function TreeNodeItem({
             ) : isDirty ? (
               <span
                 className="inline-block h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
-                title="未保存"
+                title={t('tree.unsavedShort')}
               />
             ) : null}
             {nodeMeta ? <span className="shrink-0">{nodeMeta}</span> : null}
@@ -1809,7 +1817,7 @@ function TreeNodeItem({
         {/* Hover action buttons */}
         {!readOnly && !isRenaming && isDir && !isRecycleRoot && rowHover && (
           <span className="ml-auto flex items-center gap-0.5 px-1">
-            <FloatingTooltip label="新建文件">
+            <FloatingTooltip label={t('toolbar.newFile')}>
               {(triggerProps) => (
                 <span
                   {...triggerProps}
@@ -3304,7 +3312,9 @@ export function FileExplorer({
               target,
               mode,
               status: 'error',
-              errorMessage: error instanceof Error ? error.message : String(error),
+              get errorMessage() {
+                return error instanceof Error ? error.message : String(error);
+              },
             });
           }
         },
@@ -4091,12 +4101,7 @@ export function FileExplorer({
                 const ActiveIcon = entry.icon;
                 const resolved = t(entry.activeLabelKey);
                 return (
-                  <span
-                    title={
-                      resolved === entry.activeLabelKey ? `当前过滤：${entry.labelZh}` : resolved
-                    }
-                    style={{ display: 'flex', alignItems: 'center' }}
-                  >
+                  <span title={resolved} style={{ display: 'flex', alignItems: 'center' }}>
                     <ActiveIcon
                       size={16}
                       style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}

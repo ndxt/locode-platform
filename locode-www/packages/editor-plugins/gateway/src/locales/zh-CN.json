@@ -1,0 +1,210 @@
+{
+  "plugin": {
+    "name": "API 工作流编辑器",
+    "components": "组件",
+    "outline": "大纲",
+    "context": "上下文",
+    "resolveSchema": "解析接口类型",
+    "schemaCategory": "类型",
+    "resolveSchemaDescription": "解析接口输入输出类型，用于跨文件诊断。"
+  },
+  "node": {
+    "replace": "替换节点",
+    "copy": "复制",
+    "delete": "删除",
+    "about": "关于",
+    "run": "运行此步骤",
+    "more": "更多操作",
+    "unknown": "未知节点",
+    "errors": "{{count}} 个错误",
+    "else": "否则"
+  },
+  "common": {
+    "close": "关闭",
+    "cancel": "取消",
+    "save": "保存"
+  },
+  "palette": {
+    "loop": "循环",
+    "loopDescription": "循环控制节点集合，包含开始、结束、跳出和继续循环。",
+    "groups": {
+      "endpoints": "入口 / 出口",
+      "flow": "流程控制",
+      "database": "数据库",
+      "data-proc": "数据处理",
+      "es-redis": "ES / Redis",
+      "file": "文件",
+      "workflow": "工作流",
+      "system": "系统",
+      "analysis": "数据分析",
+      "http-module": "HTTP / 模块"
+    }
+  },
+  "canvas": {
+    "autoLayout": "自动布局",
+    "autoLayoutDirection": "自动布局方向",
+    "horizontal": "横向布局",
+    "vertical": "纵向布局",
+    "fitGraph": "适应图形 (Shift+1)",
+    "focusSelected": "聚焦选中节点 (Shift+3)"
+  },
+  "definition": {
+    "readOnlyView": "接口定义只读浏览",
+    "readOnlyProperties": "接口只读属性",
+    "properties": "只读属性"
+  },
+  "outline": {
+    "empty": "当前没有可展示的大纲。",
+    "execution": "执行大纲",
+    "loopReference": "回到 {{label}}",
+    "mergeReference": "汇合到 {{label}}",
+    "loopHint": "循环回边",
+    "mergeHint": "复用已展开节点",
+    "orphans": "未连接节点",
+    "orphansHint": "这些节点当前不在主执行链上"
+  },
+  "debug": {
+    "unsupportedType": "当前接口类型 {{type}} 暂未接入远端调试执行。",
+    "uploadUnsupported": "文件上传调试暂未接入远端协议。",
+    "invalidDocument": "接口正文格式无效",
+    "console": "模拟测试控制台: {{method}} {{path}}",
+    "startStepSession": "启动单步调试会话",
+    "step": "单步",
+    "nextTitle": "执行下一步",
+    "next": "下一步",
+    "continueTitle": "继续执行",
+    "continue": "继续",
+    "stopTitle": "停止调试会话",
+    "stop": "停止"
+  },
+  "context": {
+    "params": "接口参数",
+    "paramsSubtitle": "可编辑的请求入参 schema",
+    "addParam": "新增接口参数",
+    "emptyParams": "暂无接口参数。",
+    "deleteParam": "删除接口参数",
+    "paramName": "参数名",
+    "defaultValue": "默认值",
+    "selectGlobalType": "选择全局类型",
+    "empty": "当前没有可展示的上下文。",
+    "fixed": "固定上下文",
+    "connected": "在线节点上下文",
+    "emptyConnected": "当前主链上还没有可推导的节点上下文。",
+    "disconnected": "未连接节点上下文",
+    "defaultParams": "__request_params / 默认参数",
+    "session": "Session 信息",
+    "request": "请求上下文",
+    "runtime": "运行时上下文",
+    "reserved": {
+      "__request_body": "请求体",
+      "__request_file": "上传文件",
+      "__request_params": "请求参数",
+      "__request_url_params": "URL 参数",
+      "__request_cookies": "请求 Cookies",
+      "__request_headers": "请求 Headers",
+      "__queue_message": "队列消息",
+      "__module_params": "子路由参数",
+      "__session_user": "会话用户",
+      "__session_login": "登录信息",
+      "__last_return": "上一节点响应",
+      "__last_error": "上一错误响应"
+    },
+    "reservedUnavailable": "当前接口类型不提供 {{root}}（{{label}}）"
+  },
+  "meta": {
+    "title": "接口配置",
+    "fileId": "文件ID",
+    "copied": "已复制",
+    "copyFileId": "复制文件ID",
+    "commonModule": "通用模块（默认）",
+    "selectModule": "请选择模块",
+    "invalidModules": "模块清单格式错误",
+    "duplicateModule": "模块身份重复",
+    "duplicateCommonModule": "当前应用通用模块身份不唯一",
+    "loadModuleFailed": "归属模块加载失败，请重新打开接口配置。",
+    "taskTypes": {
+      "G": "GET 请求",
+      "P": "POST 请求",
+      "U": "PUT 请求",
+      "D": "DELETE 请求",
+      "T": "定时任务",
+      "M": "消息触发",
+      "S": "子路由"
+    },
+    "logLevels": {
+      "error": "错误",
+      "info": "信息",
+      "debug": "调试"
+    },
+    "bodyTypes": {
+      "object": "对象",
+      "file": "文件"
+    },
+    "help": {
+      "moduleId": "归属模块",
+      "taskType": "接口类型",
+      "optDesc": "接口说明",
+      "exitWhenError": "执行出错时是否立即中断",
+      "logLevel": "日志级别：1=ERROR, 3=INFO, 7=DEBUG",
+      "apiTag": "接口标签",
+      "fakeData": "桩数据，支持 JSON 或字符串",
+      "taskCron": "定时任务 Cron 表达式",
+      "jobUpstreamDeps": "上游作业ID列表（逗号分隔，DAG 依赖）",
+      "jobBusinessDateExpr": "业务日期表达式（如 T-1）",
+      "jobRetryCount": "失败重试次数（0=不重试）",
+      "jobRetryIntervalSeconds": "重试间隔秒（默认 300）",
+      "jobTimeoutSeconds": "作业超时秒（<=0 不限时）",
+      "jobAlertTargets": "告警目标（逗号分隔，用户/角色 code）",
+      "routeUrl": "接口路由地址",
+      "requestBodyType": "请求体类型"
+    }
+  },
+  "edge": {
+    "insert": "在线路中插入节点"
+  },
+  "diagnostics": {
+    "selectionMissing": "当前选择的数据不存在或无可用数据，请重新选择",
+    "optionsEmpty": "当前无可用数据，请重新选择",
+    "documentIdMismatch": "接口文档 id ({{documentId}}) 与真实 fileId ({{fileId}}) 不一致，页面调用应以真实 fileId 为准。",
+    "taskTypeRequired": "接口类型未配置",
+    "routeRequired": "HTTP 接口必须配置路由地址",
+    "bodyTypeRequired": "HTTP 接口必须配置请求体类型",
+    "nonNegativeInteger": "{{label}}必须是非负整数",
+    "nonNegativeNumber": "{{label}}必须是非负数值",
+    "requiredConfig": "{{label}} 缺少必填配置：{{field}}",
+    "edgeNodeMissing": "连线 {{edgeId}} 指向了不存在的节点",
+    "selfLoop": "{{label}} 存在非法自环",
+    "edgePortMissing": "连线 {{edgeId}} 使用了不存在的端口",
+    "edgeTypeMismatch": "{{source}} 到 {{target}} 的连线端口类型不兼容",
+    "multipleInputEdges": "{{label}} 的输入端口只能连接一条上游边",
+    "inputTypeMismatch": "{{label}} 的 {{field}} 类型不正确：{{reason}}",
+    "incompatibleType": "类型不兼容",
+    "row": "第 {{index}} 行{{key}}",
+    "mapping": "的字段映射 {{field}}",
+    "rowField": "第 {{index}} 行的 {{field}}",
+    "returnReferenceWithPrefix": "{{label}} {{prefix}} 引用了不存在的返回数据源：{{reference}}",
+    "returnReference": "{{label}} 引用了不存在的返回数据源：{{reference}}",
+    "contextReferenceMissing": "{{label}} 引用了不存在的上下文字段：{{reference}}",
+    "fileReferenceMissing": "{{label}} 引用了不存在的文件变量：{{reference}}",
+    "fieldReferenceWithPrefix": "{{label}} {{prefix}} 引用了不存在的字段：{{reference}}",
+    "validationFieldMissing": "{{label}} 校验规则引用了不存在的字段：{{field}}",
+    "jsonParseFailed": "{{label}} 的 JSON 数据无法解析，相关上下文推导会退化为宽松对象",
+    "unavailableContextWithPrefix": "{{label}} {{prefix}} 引用了当前接口类型不可用的上下文：{{reference}}。{{reason}}",
+    "unavailableContext": "{{label}} 引用了当前接口类型不可用的上下文：{{reference}}。{{reason}}",
+    "fields": {
+      "retryCount": "重试次数",
+      "retryInterval": "重试间隔秒",
+      "timeout": "超时秒数",
+      "sourceDataset": "原始数据集",
+      "updateData": "待更新数据"
+    },
+    "nullability": "{{path}}：可空值不能赋给非空目标",
+    "customType": "{{path}}：自定义类型 {{actual}} 不能赋给 {{expected}}",
+    "requiredProperty": "{{path}}：缺少必填属性",
+    "typeKinds": "{{path}}：应为 {{expected}}，实际为 {{actual}}",
+    "enumMismatch": "{{path}}：枚举值超出目标取值范围"
+  },
+  "errors": {
+    "unknownNodeKind": "未知的网关节点类型：{{kind}}"
+  }
+}

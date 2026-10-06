@@ -1,4 +1,5 @@
-﻿import type {
+import { adminText } from './i18n';
+import type {
   AdminHostAction,
   AdminHostInvokeParseResult,
   AdminHostInvokeRequest,
@@ -142,25 +143,25 @@ export function buildAdminHostInvokeRequest(
 
 export function parseAdminHostInvokeRequest(payload: unknown): AdminHostInvokeParseResult {
   if (!isRecord(payload)) {
-    return { ok: false, reason: 'admin.invoke 请求必须是对象' };
+    return { ok: false, reason: adminText('adminRequestObjectRequired') };
   }
 
   const viewId = payload.viewId;
   const pageModule = getAdminPageModule(viewId);
   if (!pageModule) {
-    return { ok: false, reason: '无效的 admin viewId' };
+    return { ok: false, reason: adminText('invalidAdminView') };
   }
 
   if (!isAdminHostAction(payload.action)) {
-    return { ok: false, reason: '无效的 admin action' };
+    return { ok: false, reason: adminText('invalidAdminAction') };
   }
 
   if (payload.authorizationScope !== pageModule.authorizationScope) {
-    return { ok: false, reason: 'admin 鉴权范围与页面模块不匹配' };
+    return { ok: false, reason: adminText('adminScopeMismatch') };
   }
 
   if (payload.params !== undefined && !isRecord(payload.params)) {
-    return { ok: false, reason: 'admin.invoke params 必须是对象' };
+    return { ok: false, reason: adminText('adminParamsObjectRequired') };
   }
 
   return {
@@ -174,13 +175,17 @@ export function normalizeAdminHostInvokeResult(value: unknown): AdminHostInvokeR
   if (isRecord(value) && typeof value.ok === 'boolean') {
     return {
       ok: value.ok,
-      reason: typeof value.reason === 'string' ? value.reason : undefined,
+      get reason() {
+        return typeof value.reason === 'string' ? value.reason : undefined;
+      },
       data: value.data,
     };
   }
   return {
     ok: false,
-    reason: 'admin.invoke 返回格式无效',
+    get reason() {
+      return adminText('invalidAdminResponse');
+    },
     data: value,
   };
 }
@@ -193,7 +198,12 @@ export async function invokeAdminHostAction(
 ): Promise<AdminHostInvokeResult> {
   const commandAccess = getPluginCommandAccess(pluginContext);
   if (!commandAccess.canExecute()) {
-    return { ok: false, reason: 'admin 宿主命令不可用' };
+    return {
+      ok: false,
+      get reason() {
+        return adminText('adminHostUnavailable');
+      },
+    };
   }
 
   const result = await commandAccess.execute(

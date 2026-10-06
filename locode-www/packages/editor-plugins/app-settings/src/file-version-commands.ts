@@ -1,12 +1,12 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 export const FILE_VERSION_COMMANDS = {
   history: 'locode.fileVersion.history',
   current: 'locode.fileVersion.current',
   preview: 'locode.fileVersion.preview',
   replace: 'locode.fileVersion.replace',
 } as const;
-
 export const FILE_VERSION_PANEL_ID = 'file-version';
-
 export interface FileVersionDocument {
   fileId: string;
   fileType: string;
@@ -17,15 +17,15 @@ export interface FileVersionDocument {
   content: string;
   document: unknown;
 }
-
 export function fileVersionJson(value: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(value);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('请选择包含单个对象的 JSON 文件');
+    throw createDisplayError(() =>
+      i18n.t('fileVersion.chooseObjectJson', { ns: 'pluginAppSettings' }),
+    );
   }
   return parsed as Record<string, unknown>;
 }
-
 /** Download prepared text without rewriting scripts, JSON strings or Markdown. */
 export function downloadFileVersion(content: string, fileName: string, fileType: string) {
   const markdown = fileType === 'md';
@@ -39,5 +39,5 @@ export function downloadFileVersion(content: string, fileName: string, fileType:
   window.document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

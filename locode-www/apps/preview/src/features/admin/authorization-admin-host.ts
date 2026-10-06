@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.application.authorization` (授权管理).
  *
@@ -148,7 +149,13 @@ export function createLocodeAuthorizationAdminHostAdapter({
 
         case 'detail': {
           const roleCode = getRoleCode(request.params);
-          if (!roleCode) return { ok: false, reason: '缺少角色编码' };
+          if (!roleCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleCodeMissing');
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.detail, {
             roleCode,
             topUnit,
@@ -164,7 +171,13 @@ export function createLocodeAuthorizationAdminHostAdapter({
             topUnit,
             ...body,
           });
-          return { ok: true, reason: '创建成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('created');
+            },
+            data: result,
+          };
         }
 
         case 'update': {
@@ -173,7 +186,13 @@ export function createLocodeAuthorizationAdminHostAdapter({
             topUnit,
             ...body,
           });
-          return { ok: true, reason: '更新成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('updated');
+            },
+            data: result,
+          };
         }
 
         case 'delete': {
@@ -181,7 +200,13 @@ export function createLocodeAuthorizationAdminHostAdapter({
             getRequestRecord(request.params),
             pageModule.layout.primaryKey,
           );
-          if (!roleCode) return { ok: false, reason: '缺少主键 roleCode' };
+          if (!roleCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('missingPrimaryKey', { fields: 'roleCode' });
+              },
+            };
           const record = getRequestRecord(request.params);
           await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.delete, {
             roleCode,
@@ -189,12 +214,23 @@ export function createLocodeAuthorizationAdminHostAdapter({
             expectedGeneration: record.expectedGeneration,
             expectedGenerations: record.expectedGenerations,
           });
-          return { ok: true, reason: '删除成功' };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+          };
         }
 
         case 'listRoleUsers': {
           const roleCode = getRoleCode(request.params);
-          if (!roleCode) return { ok: false, reason: '缺少角色编码' };
+          if (!roleCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleCodeMissing');
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.listRoleUsers,
             {
@@ -210,30 +246,58 @@ export function createLocodeAuthorizationAdminHostAdapter({
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const record = getRequestRecord(request.params);
           if (!pickString(record, 'roleCode') || !pickString(record, 'userCode')) {
-            return { ok: false, reason: '缺少角色或用户编码' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleOrUserCodeMissing');
+              },
+            };
           }
           const result = await executeCommand(LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.addRoleUser, {
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '新增成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('added');
+            },
+            data: result,
+          };
         }
 
         case 'removeRoleUser': {
           const record = getRequestRecord(request.params);
           if (!pickString(record, 'roleCode') || !pickString(record, 'userCode')) {
-            return { ok: false, reason: '缺少角色或用户编码' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleOrUserCodeMissing');
+              },
+            };
           }
           const result = await executeCommand(
             LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.removeRoleUser,
             record,
           );
-          return { ok: true, reason: '删除成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('deleted');
+            },
+            data: result,
+          };
         }
 
         case 'listRolePowers': {
           const roleCode = getRoleCode(request.params);
-          if (!roleCode) return { ok: false, reason: '缺少角色编码' };
+          if (!roleCode)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleCodeMissing');
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.listRolePowers,
             {
@@ -248,7 +312,12 @@ export function createLocodeAuthorizationAdminHostAdapter({
         case 'removeRolePower': {
           const record = getRequestRecord(request.params);
           if (!pickString(record, 'roleCode') || !pickString(record, 'optApiId')) {
-            return { ok: false, reason: '缺少角色或权限编码' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleOrPermissionCodeMissing');
+              },
+            };
           }
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
@@ -259,13 +328,24 @@ export function createLocodeAuthorizationAdminHostAdapter({
               topUnit,
             },
           );
-          return { ok: true, reason: '设置成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('configured');
+            },
+            data: result,
+          };
         }
 
         case 'syncRoleApiPowers': {
           const record = getRequestRecord(request.params);
           if (!pickString(record, 'roleCode') || !pickString(record, 'applicationId')) {
-            return { ok: false, reason: '缺少角色或应用编码' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('roleOrApplicationCodeMissing');
+              },
+            };
           }
           if (!topUnit)
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
@@ -273,7 +353,13 @@ export function createLocodeAuthorizationAdminHostAdapter({
             LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS.syncRoleApiPowers,
             { ...record, topUnit },
           );
-          return { ok: true, reason: '同步成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminText('synchronized');
+            },
+            data: result,
+          };
         }
 
         case 'listPermissionTree': {
@@ -309,7 +395,12 @@ export function createLocodeAuthorizationAdminHostAdapter({
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

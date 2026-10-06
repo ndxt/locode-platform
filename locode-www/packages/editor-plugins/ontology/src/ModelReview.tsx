@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import { Button, Input, Tag } from 'antd';
 import { ChevronDown, ChevronRight, ShieldCheck, LoaderCircle } from 'lucide-react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -37,9 +39,21 @@ function projectGenerationErrorCode(cause: unknown): ProjectGenerationErrorCode 
   return undefined;
 }
 const PROJECT_GENERATION_RECOVERY: Record<ProjectGenerationErrorCode, string> = {
-  PROJECT_GENERATION_REQUIRED: '当前工作区尚未建立项目版本上下文。',
-  PROJECT_GENERATION_NOT_READY: '当前工作区的项目版本上下文尚未完成初始化。',
-  PROJECT_GENERATION_CHANGED: '项目已导入或恢复，当前工作区的版本上下文和旧技术检查已失效。',
+  get PROJECT_GENERATION_REQUIRED() {
+    return ontologyText(
+      'modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_REQUIRED.theWorkspaceHasNotEstablishedAProjectVersion',
+    );
+  },
+  get PROJECT_GENERATION_NOT_READY() {
+    return ontologyText(
+      'modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_NOT_READY.theWorkspaceProjectVersionContextHasNotFinished',
+    );
+  },
+  get PROJECT_GENERATION_CHANGED() {
+    return ontologyText(
+      'modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_CHANGED.theProjectWasImportedOrRestoredTheCurrent',
+    );
+  },
 };
 interface Diagnostic {
   severity: 'error' | 'warning' | 'info';
@@ -94,15 +108,41 @@ function revisionsOf(value: unknown): Json {
       (item) => typeof item === 'number' && Number.isSafeInteger(item) && item >= 1,
     )
   )
-    throw new Error('草稿修订信息不完整，请先保存并同步模块文件');
+    throw new OntologyUiError(
+      'modelReview.revisionsOf.draftRevisionInformationIsIncompleteSaveAndSynchronize',
+    );
   return value;
 }
 // Diagnostics are grouped by severity so blockers are visible at a glance;
 // batch repairs are offered per problem kind, never across group files.
 const SEVERITY_GROUPS = [
-  { severity: 'error', title: '错误', note: '阻断评审' },
-  { severity: 'warning', title: '警告', note: '需复核' },
-  { severity: 'info', title: '提示', note: '参考' },
+  {
+    severity: 'error',
+    get title() {
+      return ontologyText('modelReview.SEVERITY_GROUPS.title.errors');
+    },
+    get note() {
+      return ontologyText('modelReview.SEVERITY_GROUPS.note.blocksReview');
+    },
+  },
+  {
+    severity: 'warning',
+    get title() {
+      return ontologyText('modelReview.SEVERITY_GROUPS.title.warnings');
+    },
+    get note() {
+      return ontologyText('modelReview.SEVERITY_GROUPS.note.needsReview');
+    },
+  },
+  {
+    severity: 'info',
+    get title() {
+      return ontologyText('modelReview.SEVERITY_GROUPS.title.information');
+    },
+    get note() {
+      return ontologyText('modelReview.SEVERITY_GROUPS.note.reference');
+    },
+  },
 ] as const;
 function uniqueByKey<T>(items: T[], keyOf: (item: T) => string): T[] {
   const seen = new Set<string>();
@@ -150,16 +190,17 @@ export function ModelReview({
   onRemoveTransitions?: ((selectors: LifecycleTransitionSelector[]) => void) | undefined;
   onConfirmInferred?: ((keys: InferredElementKey[]) => void) | undefined;
 }) {
+  useCurrentLocale();
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [pending, setPending] = useState(false);
   const [expanded, setExpanded] = useState(Boolean(onRender));
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error | string>('');
   const [generationError, setGenerationError] = useState<ProjectGenerationErrorCode>();
   const [versionOpening, setVersionOpening] = useState(false);
-  const [versionNavigationError, setVersionNavigationError] = useState('');
+  const [versionNavigationError, setVersionNavigationError] = useState<Error | string>('');
   const [receipt, setReceipt] = useState<Json>();
   const [acknowledged, setAcknowledged] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<Error | string>('');
   const [published, setPublished] = useState<Json>();
   const [warnConfirmed, setWarnConfirmed] = useState(false);
   const requestId = useRef(0);
@@ -287,7 +328,9 @@ export function ModelReview({
     // comment per keystroke would break IME), so an empty explanation gets
     // explicit feedback here instead of a silent no-op.
     if (action === 'submit' && acknowledged && !readOnly && fresh && !comment.trim()) {
-      setError('请填写评审说明后再提交设计评审');
+      setError(
+        new OntologyUiError('modelReview.run.enterReviewCommentsBeforeSubmittingTheDesignReview'),
+      );
       return;
     }
     if (
@@ -352,7 +395,9 @@ export function ModelReview({
             !stagedResult.contentHash ||
             canonical(stagedResult.draftRevisions) !== canonical(checkpoint!.revisions)
           )
-            throw new Error('评审暂存响应不完整；请刷新后台状态核实，不要重复提交');
+            throw new OntologyUiError(
+              'modelReview.run.theReviewStagingResponseIsIncompleteRefreshThe',
+            );
           reviewId = stagedResult.reviewId;
           contentHash = stagedResult.contentHash;
         }
@@ -369,7 +414,9 @@ export function ModelReview({
           approvedResult.contentHash !== contentHash ||
           canonical(approvedResult.draftRevisions) !== canonical(checkpoint!.revisions)
         )
-          throw new Error('评审响应不完整；请刷新后台状态核实，不要重复提交');
+          throw new OntologyUiError(
+            'modelReview.run.theReviewResponseIsIncompleteRefreshTheBackend',
+          );
         setReceipt(approvedResult);
         // The approval rewrites the backend body (receipt + revision state);
         // pull it back so the next edit loop starts from the reviewed content.
@@ -377,7 +424,12 @@ export function ModelReview({
           try {
             await onRefresh();
           } catch {
-            if (active()) setMessage('评审已确认，但自动同步远端失败，请手动刷新后继续。');
+            if (active())
+              setMessage(
+                new OntologyUiError(
+                  'modelReview.run.theReviewWasConfirmedButRemoteSynchronizationFailed',
+                ),
+              );
           }
         }
         return;
@@ -398,7 +450,9 @@ export function ModelReview({
           !result.ontologyId ||
           typeof result.version !== 'number'
         )
-          throw new Error('发布响应不完整；请查询已发布版本核实，不要重复提交');
+          throw new OntologyUiError(
+            'modelReview.run.thePublicationResponseIsIncompleteCheckPublishedVersions',
+          );
         setPublished(result);
         // Publication marks the backend draft as published and stamps the
         // receipt into the body; sync so the local file reflects it.
@@ -406,7 +460,12 @@ export function ModelReview({
           try {
             await onRefresh();
           } catch {
-            if (active()) setMessage('已发布，但自动同步远端失败，请手动刷新。');
+            if (active())
+              setMessage(
+                new OntologyUiError(
+                  'modelReview.run.publishedButRemoteSynchronizationFailedRefreshManually',
+                ),
+              );
           }
         }
         return;
@@ -421,11 +480,14 @@ export function ModelReview({
       );
       if (!active()) return;
       if (!record(workspace) || typeof workspace.revision !== 'string')
-        throw new Error('workspace 修订信息不完整');
+        throw new OntologyUiError('modelReview.run.workspaceRevisionInformationIsIncomplete');
       if (projectWriteHeaders(workspace.generation)['X-Project-Generation'] !== expectedGeneration)
-        throw Object.assign(new Error('项目版本已变化，请重新打开工作区后进行技术检查'), {
-          code: 'PROJECT_GENERATION_CHANGED',
-        });
+        throw Object.assign(
+          new OntologyUiError('modelReview.run.theProjectVersionChangedReopenTheWorkspaceBefore'),
+          {
+            code: 'PROJECT_GENERATION_CHANGED',
+          },
+        );
       const nodes =
         record(workspace) && workspace.applicationId === applicationId && record(workspace.fileTree)
           ? workspace.fileTree.nodes
@@ -438,7 +500,7 @@ export function ModelReview({
         : [];
       const node = matches.length === 1 ? matches[0] : undefined;
       if (!record(node) || typeof node.remoteId !== 'string' || !node.remoteId)
-        throw new Error('当前模型尚未登记到后台 workspace，请先完成文件同步');
+        throw new OntologyUiError('modelReview.run.theModelIsNotRegisteredInTheBackend');
       const saved = await backend.request<unknown>(
         `/app/document/${encodeURIComponent(node.remoteId)}`,
       );
@@ -452,16 +514,20 @@ export function ModelReview({
           syncTried.current = stamp;
           recheckSpent.current = true;
           recheckPending.current = true;
-          setMessage('远端内容有更新，正在自动同步并继续技术检查…');
+          setMessage(
+            new OntologyUiError(
+              'modelReview.run.remoteContentWasUpdatedSynchronizingAndContinuingThe',
+            ),
+          );
           await onRefresh();
           if (active()) {
             // The stamp survived the refresh — the sync did not land locally.
             recheckPending.current = false;
-            setError('远端内容有更新，但同步后本地文件未变化，请手动刷新后再技术检查');
+            setError(new OntologyUiError('modelReview.run.remoteContentWasUpdatedButTheLocalFile'));
           }
           return;
         }
-        throw new Error('当前文件与后台正文不一致（同步后仍有冲突），请处理后重新技术检查');
+        throw new OntologyUiError('modelReview.run.theCurrentFileDiffersFromTheBackendBody');
       }
       const definition = await backend.request<unknown>(`${base}/${suffix}`);
       if (!active()) return;
@@ -473,7 +539,7 @@ export function ModelReview({
         definition.scope.topUnit !== backend.topUnit ||
         definition.ontologyId !== current.ontologyId
       )
-        throw new Error('后台草稿作用域或模型身份与当前文件不一致');
+        throw new OntologyUiError('modelReview.run.theBackendDraftScopeOrModelIdentityDiffers');
       const sources = loadSources ? await loadSources() : undefined;
       if (!active()) return;
       const diagnostics = await backend.request<unknown>(`${base}/validate/${suffix}`, {
@@ -489,11 +555,13 @@ export function ModelReview({
             ['code', 'path', 'message'].every((key) => typeof item[key] === 'string'),
         )
       )
-        throw new Error('诊断响应格式不正确');
+        throw new OntologyUiError('modelReview.run.invalidDiagnosticResponseFormat');
       const after = revisionsOf(await backend.request(`${base}/revisions/${suffix}`));
       if (!active()) return;
       if (canonical(before) !== canonical(after))
-        throw new Error('校验期间模块草稿已变化，请重新技术检查');
+        throw new OntologyUiError(
+          'modelReview.run.moduleDraftsChangedDuringValidationRunTheTechnical',
+        );
       // Review metadata can change without incrementing the domain version number.
       const workspaceAfter = await backend.request<unknown>(
         `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
@@ -504,15 +572,20 @@ export function ModelReview({
         projectWriteHeaders(workspaceAfter.generation)['X-Project-Generation'] !==
           expectedGeneration
       )
-        throw Object.assign(new Error('校验期间项目版本已变化，请重新打开工作区后进行技术检查'), {
-          code: 'PROJECT_GENERATION_CHANGED',
-        });
+        throw Object.assign(
+          new OntologyUiError('modelReview.run.theProjectVersionChangedDuringValidationReopenThe'),
+          {
+            code: 'PROJECT_GENERATION_CHANGED',
+          },
+        );
       if (
         !record(workspaceAfter) ||
         workspaceAfter.applicationId !== applicationId ||
         workspaceAfter.revision !== workspace.revision
       )
-        throw new Error('校验期间 workspace 已变化，请重新技术检查');
+        throw new OntologyUiError(
+          'modelReview.run.theWorkspaceChangedDuringValidationRunTheTechnical',
+        );
       setCheckpoint({
         expectedGeneration,
         stamp,
@@ -535,12 +608,17 @@ export function ModelReview({
           setAcknowledged(false);
           setWarnConfirmed(false);
         }
+        const reason =
+          cause instanceof Error
+            ? cause
+            : new OntologyUiError('modelReview.run.requestFailedRetry');
         setError(
-          (action === 'submit'
-            ? '评审提交未确认，请先刷新后台状态核实：'
-            : action === 'publish'
-              ? '发布未确认，请先查询已发布版本核实：'
-              : '') + (cause instanceof Error ? cause.message : '请求失败，请重试'),
+          action === 'submit' || action === 'publish'
+            ? new OntologyUiError(
+                action === 'submit' ? 'review.submitFailure' : 'review.publishFailure',
+                { reason },
+              )
+            : reason,
         );
       }
     } finally {
@@ -562,7 +640,9 @@ export function ModelReview({
     } catch (cause) {
       if (id === requestId.current)
         setVersionNavigationError(
-          `打开版本与发布失败：${cause instanceof Error ? cause.message : '请从项目入口重新进入工作区'}`,
+          new OntologyUiError('review.versionOpenFailed', {
+            reason: cause instanceof Error ? cause : new OntologyUiError('review.reenterWorkspace'),
+          }),
         );
     } finally {
       if (id === requestId.current) setVersionOpening(false);
@@ -581,40 +661,46 @@ export function ModelReview({
   }, [stamp, ready]);
 
   const unavailable = pending
-    ? '正在技术检查后台草稿，请稍候'
+    ? ontologyText('modelReview.unavailable.theBackendDraftIsUndergoingATechnicalCheck')
     : !backend
-      ? '离线模式：请连接后台后技术检查'
+      ? ontologyText('modelReview.unavailable.offlineModeConnectToTheBackendBeforeRunning')
       : isDirty !== false
-        ? '请先保存并同步当前文件'
+        ? ontologyText('modelReview.unavailable.saveAndSynchronizeTheCurrentFileFirst')
         : !ready
-          ? '模型作用域与当前应用不匹配，或缺少模块信息'
+          ? ontologyText('modelReview.unavailable.theModelScopeDiffersFromTheCurrentApplication')
           : receipt
-            ? '评审已确认，可发布新版本'
+            ? ontologyText('modelReview.unavailable.theReviewWasConfirmedANewVersionCan')
             : '';
   const submitReason = readOnly
-    ? '当前模型只读'
+    ? ontologyText('modelReview.submitReason.thisModelIsReadOnly')
     : unavailable ||
       (!fresh
-        ? '请先技术检查已保存草稿'
+        ? ontologyText('modelReview.submitReason.runATechnicalCheckOnTheSavedDraft')
         : checkpoint?.diagnostics.some((item) => item.severity === 'error')
-          ? '请先处理错误并重新技术检查'
+          ? ontologyText('modelReview.submitReason.resolveErrorsAndRunTheTechnicalCheckAgain')
           : '');
   const publishReason = readOnly
-    ? '当前模型只读'
+    ? ontologyText('modelReview.publishReason.thisModelIsReadOnly')
     : !approved
-      ? '请先提交设计评审'
+      ? ontologyText('modelReview.publishReason.submitADesignReviewFirst')
       : publishWarnings.length > 0 && !warnConfirmed
-        ? '请先勾选确认 warning'
+        ? ontologyText('modelReview.publishReason.confirmThatWarningsWereReviewedFirst')
         : '';
   const attribution = (path: string) => {
     const source = checkpoint?.sources
       ? diagnosticSource(path, checkpoint.definition, checkpoint.sources)
       : undefined;
     return source
-      ? `${source.source.fileId === fileId ? '当前文件' : source.source.name} · ${source.source.group ? `分组：${source.source.group}` : '默认模型文件'}`
+      ? ontologyText(source.source.group ? 'review.sourceGroup' : 'review.sourceDefault', {
+          name:
+            source.source.fileId === fileId
+              ? ontologyText('review.currentFile')
+              : source.source.name,
+          group: source.source.group,
+        })
       : checkpoint && current
         ? diagnosticAttribution(path, checkpoint.definition, current)
-        : '归属待核对';
+        : ontologyText('modelReview.attribution.attributionNeedsReview');
   };
   // Batch repair for ONT-SEC-502 table/relation bindings: only diagnostics that
   // live in the currently open file can be cleared here; other groups must be
@@ -683,9 +769,15 @@ export function ModelReview({
     return key && current ? !hasProvenanceEntry(current, key) : false;
   }).length;
   const externalNotes = [
-    externalBrokenSources > 0 ? `${externalBrokenSources} 条失效来源绑定` : '',
-    externalTransitions > 0 ? `${externalTransitions} 条无效生命周期转换` : '',
-    externalInferred > 0 ? `${externalInferred} 条待确认推断` : '',
+    externalBrokenSources > 0
+      ? ontologyText('review.externalSources', { count: externalBrokenSources })
+      : '',
+    externalTransitions > 0
+      ? ontologyText('review.externalTransitions', { count: externalTransitions })
+      : '',
+    externalInferred > 0
+      ? ontologyText('review.externalInferred', { count: externalInferred })
+      : '',
   ]
     .filter(Boolean)
     .join('，');
@@ -698,7 +790,10 @@ export function ModelReview({
       ? diagnosticEditState(path, checkpoint.definition, checkpoint.localBaseline, current)
       : undefined;
   const view = (
-    <section className="ontology-review ontology-ui" aria-label="模型诊断与评审">
+    <section
+      className="ontology-review ontology-ui"
+      aria-label={ontologyText('modelReview.view.aria-label.modelDiagnosticsAndReview')}
+    >
       <div className="ontology-review__bar">
         <Button
           type="text"
@@ -707,19 +802,24 @@ export function ModelReview({
           onClick={() => setExpanded((value) => !value)}
           icon={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         >
-          问题与评审 · {checkpoint ? checkpoint.diagnostics.length : '未检查'}
+          {ontologyText('modelReview.view.issuesAndReview')}
+          {checkpoint ? checkpoint.diagnostics.length : ontologyText('modelReview.view.unchecked')}
         </Button>
         <span role="status">
           {unavailable ||
             (stale
-              ? '草稿已修改，列表待复检'
+              ? ontologyText('modelReview.view.theDraftChangedCheckTheListAgain')
               : fresh
-                ? '技术检查完成，等待设计评审'
-                : '保存后点击技术检查，随后提交设计评审')}
+                ? ontologyText('modelReview.view.technicalCheckCompleteAwaitingDesignReview')
+                : ontologyText('modelReview.view.saveAndRunATechnicalCheckThenSubmit'))}
         </span>
         <span title={unavailable}>
           <Button
-            aria-label={pending ? '处理中…' : '技术检查'}
+            aria-label={
+              pending
+                ? ontologyText('modelReview.view.aria-label.processing')
+                : ontologyText('modelReview.view.aria-label.technicalCheck')
+            }
             size="small"
             icon={pending ? <LoaderCircle size={13} className="animate-spin" /> : undefined}
             disabled={!ready || pending || Boolean(receipt)}
@@ -729,23 +829,25 @@ export function ModelReview({
               void run('check');
             }}
           >
-            {pending ? '处理中…' : '技术检查'}
+            {pending
+              ? ontologyText('modelReview.view.processing')
+              : ontologyText('modelReview.view.technicalCheck')}
           </Button>
         </span>
       </div>
       {expanded && (
         <div className="ontology-review__details">
-          <p>
-            技术检查针对后台已保存的模块合并草稿（含其他分组），检查前自动同步远端、有更新则按同步后内容继续；
-            提交设计评审时依次完成暂存与确认并自动同步远端。
-          </p>
-          {error && <p role="alert">{error}</p>}
+          <p>{ontologyText('modelReview.view.theTechnicalCheckExaminesTheSavedMergedModule')}</p>
+          {error && <p role="alert">{ontologyErrorText(error)}</p>}
           {error && generationError && (
             <div>
               <p>
                 {PROJECT_GENERATION_RECOVERY[generationError]}
-                请先等待工作区同步完成；如有待同步文件或冲突，先处理并保留本地修改，再从项目列表重新进入此项目工作区。重新打开模型后，再执行技术检查。
-                {onOpenVersionWorkbench && '也可通过“版本与发布”中的“重新加载工作区”完成重新进入。'}
+                {ontologyText(
+                  'modelReview.view.waitForWorkspaceSynchronizationToFinishResolvePending',
+                )}
+                {onOpenVersionWorkbench &&
+                  ontologyText('modelReview.view.youCanAlsoUseReloadWorkspaceInVersions')}
               </p>
               {onOpenVersionWorkbench && (
                 <Button
@@ -753,24 +855,27 @@ export function ModelReview({
                   loading={versionOpening}
                   onClick={() => void openVersionWorkbench()}
                 >
-                  打开版本与发布
+                  {ontologyText('modelReview.view.openVersionsAndReleases')}
                 </Button>
               )}
-              {versionNavigationError && <p role="status">{versionNavigationError}</p>}
+              {versionNavigationError && (
+                <p role="status">{ontologyErrorText(versionNavigationError)}</p>
+              )}
             </div>
           )}
-          {message && <p role="status">{message}</p>}
+          {message && <p role="status">{ontologyErrorText(message)}</p>}
           {checkpoint && !receipt && !storedApproved && (
             <>
               <p role="status">
                 {checkpoint.diagnostics.length
-                  ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后提交设计评审。`
-                  : '此修订没有诊断；仍需业务确认与工件验收。'}
+                  ? ontologyText('review.diagnosticCount', { count: checkpoint.diagnostics.length })
+                  : ontologyText(
+                      'modelReview.view.thisRevisionHasNoDiagnosticsBusinessConfirmationAnd',
+                    )}
               </p>
               {stale && (
                 <p role="status">
-                  本地正文相对上次技术检查已有修改；已改动的条目标注为「已修改 ·
-                  待复检」或「元素已移除」，其余结果仍基于修改前的检查。保存后请重新技术检查。
+                  {ontologyText('modelReview.view.theLocalBodyChangedSinceTheLastTechnical')}
                 </p>
               )}
               {((onClearSources && ownBrokenSources.length > 0) ||
@@ -785,11 +890,14 @@ export function ModelReview({
                       onClick={() => {
                         onClearSources(ownBrokenSources);
                         setMessage(
-                          `已清除 ${ownBrokenSources.length} 处失效来源绑定（元素保留为纯语义定义）；请保存后重新技术检查。`,
+                          new OntologyUiError('review.sourcesCleared', {
+                            count: ownBrokenSources.length,
+                          }),
                         );
                       }}
                     >
-                      清除失效来源绑定 ({ownBrokenSources.length})
+                      {ontologyText('modelReview.view.clearInvalidSourceBindings')}
+                      {ownBrokenSources.length})
                     </Button>
                   )}{' '}
                   {onRemoveTransitions && ownTransitions.length > 0 && (
@@ -799,11 +907,14 @@ export function ModelReview({
                       onClick={() => {
                         onRemoveTransitions(ownTransitions);
                         setMessage(
-                          `已移除 ${ownTransitions.length} 处无效生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）；请保存后重新技术检查。`,
+                          new OntologyUiError('review.transitionsRemoved', {
+                            count: ownTransitions.length,
+                          }),
                         );
                       }}
                     >
-                      移除无效生命周期转换 ({ownTransitions.length})
+                      {ontologyText('modelReview.view.removeInvalidLifecycleTransitions')}
+                      {ownTransitions.length})
                     </Button>
                   )}{' '}
                   {onConfirmInferred && ownInferredKeys.length > 0 && (
@@ -813,24 +924,30 @@ export function ModelReview({
                       onClick={() => {
                         onConfirmInferred(ownInferredKeys);
                         setMessage(
-                          `已确认 ${ownInferredKeys.length} 个推断元素（状态置为已核验 verified 并记录核验时间，不代填核验人）；请保存后重新技术检查。`,
+                          new OntologyUiError('review.inferredConfirmed', {
+                            count: ownInferredKeys.length,
+                          }),
                         );
                       }}
                     >
-                      确认推断元素 ({ownInferredKeys.length})
+                      {ontologyText('modelReview.view.confirmInferredElements')}
+                      {ownInferredKeys.length})
                     </Button>
                   )}
-                  {externalNotes && ` 另有 ${externalNotes}在其他分组文件中，请打开对应文件处理。`}
+                  {externalNotes && ontologyText('review.externalItems', { items: externalNotes })}
                 </p>
               )}
               {SEVERITY_GROUPS.map(({ severity, title, note }) => {
                 const items = checkpoint.diagnostics.filter((item) => item.severity === severity);
                 if (!items.length) return null;
                 return (
-                  <section key={severity} aria-label={`${title}诊断`}>
+                  <section
+                    key={severity}
+                    aria-label={ontologyText('review.diagnosticsAria', { severity: title })}
+                  >
                     <p>
                       <strong>
-                        {title} · {items.length} 条 · {note}
+                        {ontologyText('review.severityCount', { title, count: items.length, note })}
                       </strong>
                     </p>
                     <ul>
@@ -842,13 +959,19 @@ export function ModelReview({
                               {item.severity} · {item.code}
                             </strong>{' '}
                             <code>{item.path}</code>：{item.message}
-                            {editState === 'changed' && <Tag color="orange">已修改 · 待复检</Tag>}
-                            {editState === 'removed' && <Tag>元素已移除</Tag>}
+                            {editState === 'changed' && (
+                              <Tag color="orange">
+                                {ontologyText('modelReview.view.changedCheckAgain')}
+                              </Tag>
+                            )}
+                            {editState === 'removed' && (
+                              <Tag>{ontologyText('modelReview.view.elementRemoved')}</Tag>
+                            )}
                             <span className="ontology-muted"> · {attribution(item.path)}</span>
                             {onReveal && (
                               <Button
                                 size="small"
-                                aria-label="定位"
+                                aria-label={ontologyText('modelReview.view.aria-label.locate')}
                                 disabled={pending}
                                 onClick={() => {
                                   const source = checkpoint.sources
@@ -883,11 +1006,14 @@ export function ModelReview({
                                     onReveal(target);
                                   } else
                                     setMessage(
-                                      `${attribution(item.path)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
+                                      new OntologyUiError('review.unresolvedPath', {
+                                        attribution: attribution(item.path),
+                                        path: item.path,
+                                      }),
                                     );
                                 }}
                               >
-                                定位
+                                {ontologyText('modelReview.view.locate')}
                               </Button>
                             )}
                           </li>
@@ -898,7 +1024,9 @@ export function ModelReview({
                 );
               })}
               <details>
-                <summary>查看本次校验的完整草稿与修订</summary>
+                <summary>
+                  {ontologyText('modelReview.view.viewTheCompleteDraftAndRevisionsFromThis')}
+                </summary>
                 <pre className="text-xs whitespace-pre-wrap">
                   {JSON.stringify(
                     { revisions: checkpoint.revisions, definition: checkpoint.definition },
@@ -908,14 +1036,16 @@ export function ModelReview({
                 </pre>
               </details>
               <fieldset disabled={Boolean(submitReason) || pending} className="space-y-2">
-                <legend>提交设计评审</legend>
+                <legend>{ontologyText('modelReview.view.submitDesignReview')}</legend>
                 <p>
                   {canApprove
-                    ? `检测到未完成确认的暂存评审 ${String(staged.reviewId)}；本次提交直接确认该暂存。`
-                    : '提交时依次完成暂存与确认，通过后自动同步远端模型；评审不代表业务批准或发布。'}
+                    ? ontologyText('review.stagedReview', { id: String(staged.reviewId) })
+                    : ontologyText(
+                        'modelReview.view.submittingStagesAndConfirmsTheReviewThenSynchronizes',
+                      )}
                 </p>
                 <label>
-                  评审说明
+                  {ontologyText('modelReview.view.reviewComments')}
                   <Input.TextArea
                     defaultValue={commentDraft.current}
                     maxLength={4000}
@@ -945,20 +1075,21 @@ export function ModelReview({
                     checked={acknowledged}
                     onChange={(event) => setAcknowledged(event.target.checked)}
                   />
-                  我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
+                  {ontologyText('modelReview.view.iHaveReviewedThisCompleteDraftThisConfirms')}
                 </label>
                 <Button size="small" disabled={!acknowledged} onClick={() => void run('submit')}>
-                  提交设计评审
+                  {ontologyText('modelReview.view.submitDesignReview')}
                 </Button>
               </fieldset>
             </>
           )}
           {receipt && (
             <div role="status">
-              评审已确认：{String(receipt.reviewId)}
-              。后台修订已更新并自动同步远端模型；本地正文未被覆盖，此操作未发布模型。
+              {ontologyText('modelReview.view.reviewConfirmed')}
+              {String(receipt.reviewId)}
+              {ontologyText('modelReview.view.theBackendRevisionWasUpdatedAndSynchronizedThe')}
               <details>
-                <summary>评审回执</summary>
+                <summary>{ontologyText('modelReview.view.reviewReceipt')}</summary>
                 <pre className="text-xs whitespace-pre-wrap">
                   {JSON.stringify(receipt, null, 2)}
                 </pre>
@@ -967,22 +1098,21 @@ export function ModelReview({
           )}
           {approved && (
             <fieldset disabled={readOnly || pending} className="space-y-2">
-              <legend>发布模型</legend>
-              <p>
-                发布把后台合并草稿快照为不可变新版本并重建依赖索引；Agent
-                上下文与影响分析随即切换到新版本。
-              </p>
+              <legend>{ontologyText('modelReview.view.publishModel')}</legend>
+              <p>{ontologyText('modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA')}</p>
               {published ? (
                 <div role="status">
-                  已发布 {String(published.ontologyId)} v{String(published.version)}
-                  。后台草稿已标记为已发布并自动同步；Agent 上下文与影响分析已切换到该版本。
+                  {ontologyText('review.publishedResult', {
+                    id: String(published.ontologyId),
+                    version: String(published.version),
+                  })}
                 </div>
               ) : (
                 <>
                   {publishWarnings.length > 0 && (
                     <>
                       <p role="status">
-                        存在 {publishWarnings.length} 条 warning，需复核确认后才能发布：
+                        {ontologyText('review.warningCount', { count: publishWarnings.length })}
                       </p>
                       <ul>
                         {publishWarnings.map((item, index) => (
@@ -1000,7 +1130,9 @@ export function ModelReview({
                           checked={warnConfirmed}
                           onChange={(event) => setWarnConfirmed(event.target.checked)}
                         />
-                        我已复核上述 warning；确认按当前已评审内容发布该版本。
+                        {ontologyText(
+                          'modelReview.view.iHaveReviewedTheseWarningsAndConfirmPublication',
+                        )}
                       </label>
                     </>
                   )}
@@ -1010,7 +1142,7 @@ export function ModelReview({
                       disabled={Boolean(publishReason)}
                       onClick={() => void run('publish')}
                     >
-                      发布新版本
+                      {ontologyText('modelReview.view.publishNewVersion')}
                     </Button>
                   </span>
                 </>

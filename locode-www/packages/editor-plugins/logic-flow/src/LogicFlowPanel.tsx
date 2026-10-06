@@ -5,7 +5,8 @@ import {
 } from '@shenbi/editor-plugin-api';
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from '@shenbi/i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { logicFlowText, type LogicFlowTextKey } from './i18n';
 import * as LucideIcons from 'lucide-react';
 import {
   ChevronRight,
@@ -63,7 +64,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ACTION_CONTRACTS } from '@shenbi/schema';
+import { ACTION_CONTRACTS, resolveActionPresentation } from '@shenbi/schema';
 
 import './styles/action-flow.css';
 
@@ -190,7 +191,7 @@ export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
         name: 'onLoad',
         category: 'lifecycle',
         body: lc.onLoad,
-        extra: '页面加载',
+        extra: logicFlowText('lifecycle.load'),
       });
     if (lc.onMount)
       list.push({
@@ -198,7 +199,7 @@ export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
         name: 'onMount',
         category: 'lifecycle',
         body: lc.onMount,
-        extra: '组件挂载',
+        extra: logicFlowText('lifecycle.mount'),
       });
     if (lc.onUnmount)
       list.push({
@@ -206,7 +207,7 @@ export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
         name: 'onUnmount',
         category: 'lifecycle',
         body: lc.onUnmount,
-        extra: '组件卸载',
+        extra: logicFlowText('lifecycle.unmount'),
       });
   }
   for (const [i, w] of (schema.watchers ?? []).entries()) {
@@ -227,7 +228,7 @@ export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
 // getActionSummary
 // ---------------------------------------------------------------------------
 
-function getActionSummary(action: Action): string {
+export function getActionSummary(action: Action): string {
   const a = action as any;
   switch (action.type) {
     case 'setState':
@@ -245,9 +246,12 @@ function getActionSummary(action: Action): string {
     case 'callGateway':
       return `${normalizeGatewayHttpMethod(a.method) ?? 'GET'} Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
     case 'downloadGateway':
-      return `${normalizeGatewayHttpMethod(a.method) ?? 'GET'} 下载 Gateway: ${stringifySummaryValue(a.gatewayFileId)}`;
+      return logicFlowText('summary.downloadGateway', {
+        method: normalizeGatewayHttpMethod(a.method) ?? 'GET',
+        id: stringifySummaryValue(a.gatewayFileId),
+      });
     case 'navigate':
-      return a.back ? '← back' : `→ ${stringifySummaryValue(a.to)}`;
+      return a.back ? logicFlowText('summary.back') : `→ ${stringifySummaryValue(a.to)}`;
     case 'setQuery':
       return `?${Object.keys(a.query ?? {}).join('&')}`;
     case 'message':
@@ -255,41 +259,52 @@ function getActionSummary(action: Action): string {
     case 'notification':
       return `[${a.level ?? 'info'}] ${stringifySummaryValue(a.message)}`;
     case 'confirm':
-      return `确认: ${stringifySummaryValue(a.title)}`;
+      return logicFlowText('summary.confirm', { title: stringifySummaryValue(a.title) });
     case 'modal':
-      return `Modal#${a.id} ${a.open ? 'open' : 'close'}`;
+      return logicFlowText('summary.modal', {
+        id: a.id,
+        state: logicFlowText(a.open ? 'summary.open' : 'summary.close'),
+      });
     case 'drawer':
-      return `Drawer#${a.id} ${a.open ? 'open' : 'close'}`;
+      return logicFlowText('summary.drawer', {
+        id: a.id,
+        state: logicFlowText(a.open ? 'summary.open' : 'summary.close'),
+      });
     case 'validate':
-      return `验证 ${a.formRef}`;
+      return logicFlowText('summary.validate', { ref: a.formRef });
     case 'resetForm':
-      return `重置 ${a.formRef}`;
+      return logicFlowText('summary.reset', { ref: a.formRef });
     case 'setFormField':
       return `${a.formRef}.${a.field} = ${stringifySummaryValue(a.value)}`;
     case 'condition':
-      return `if … then${a.else ? ' / else' : ''}`;
+      return logicFlowText('summary.condition', {
+        otherwise: a.else ? logicFlowText('summary.otherwise') : '',
+      });
     case 'loop':
-      return `循环 (${stringifySummaryValue(a.data)})`;
+      return logicFlowText('summary.loop', { data: stringifySummaryValue(a.data) });
     case 'batch':
-      return `批量 (${a.actions?.length ?? 0})`;
+      return logicFlowText('summary.batch', { count: a.actions?.length ?? 0 });
     case 'debounce':
-      return `防抖 ${a.wait}ms`;
+      return logicFlowText('summary.debounce', { wait: a.wait });
     case 'throttle':
-      return `节流 ${a.wait}ms`;
+      return logicFlowText('summary.throttle', { wait: a.wait });
     case 'delay':
-      return `等待 ${a.wait}ms`;
+      return logicFlowText('summary.delay', { wait: a.wait });
     case 'tryCatch':
-      return `try { ${a.body?.length ?? 0} } catch { ${a.catch?.length ?? 0} }`;
+      return logicFlowText('summary.tryCatch', {
+        body: a.body?.length ?? 0,
+        catch: a.catch?.length ?? 0,
+      });
     case 'throw':
-      return `抛错: ${stringifySummaryValue(a.message)}`;
+      return logicFlowText('summary.throw', { message: stringifySummaryValue(a.message) });
     case 'script':
-      return `脚本 (${a.code?.length ?? 0} chars)`;
+      return logicFlowText('summary.script', { count: a.code?.length ?? 0 });
     case 'copy':
-      return `复制: ${stringifySummaryValue(a.text)}`;
+      return logicFlowText('summary.copy', { text: stringifySummaryValue(a.text) });
     case 'download':
-      return `下载: ${stringifySummaryValue(a.url)}`;
+      return logicFlowText('summary.download', { url: stringifySummaryValue(a.url) });
     case 'emit':
-      return `事件: ${a.event}`;
+      return logicFlowText('summary.emit', { event: a.event });
     case 'openUrl':
       return `${a.newTab !== false ? '🔗' : '→'} ${stringifySummaryValue(a.url)}`;
     default:
@@ -832,15 +847,15 @@ function ScopedSuggestInput({
 // No visible element in resting state → no alignment issues at any depth
 // ===========================================================================
 
-const GROUP_NAMES: Record<string, string> = {
-  state: '状态与属性',
-  data: '数据加载',
-  nav: '路由导航',
-  feedback: '消息反馈',
-  overlay: '视图覆盖',
-  form: '表单控制',
-  flow: '逻辑控制',
-  advanced: '高级能力',
+const GROUP_NAMES: Record<string, LogicFlowTextKey> = {
+  state: 'groups.state',
+  data: 'groups.data',
+  nav: 'groups.nav',
+  feedback: 'groups.feedback',
+  overlay: 'groups.overlay',
+  form: 'groups.form',
+  flow: 'groups.flow',
+  advanced: 'groups.advanced',
 };
 const GROUP_ORDER = ['state', 'data', 'nav', 'feedback', 'overlay', 'form', 'flow', 'advanced'];
 
@@ -854,6 +869,7 @@ function ConnectorInsertPoint({
   compact?: boolean;
   prominent?: boolean;
 }) {
+  const locale = useCurrentLocale();
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -885,7 +901,8 @@ function ConnectorInsertPoint({
       string,
       { actionType: string; displayName: string; icon: string; color: string }[]
     > = {};
-    for (const [type, c] of Object.entries(ACTION_CONTRACTS)) {
+    for (const [type, canonical] of Object.entries(ACTION_CONTRACTS)) {
+      const c = resolveActionPresentation(canonical, locale);
       if (
         q &&
         !type.toLowerCase().includes(q) &&
@@ -905,10 +922,10 @@ function ConnectorInsertPoint({
     }
     return GROUP_ORDER.filter((g) => groups[g] && groups[g].length > 0).map((g) => ({
       groupId: g,
-      groupName: GROUP_NAMES[g] || g,
+      groupName: GROUP_NAMES[g] ? logicFlowText(GROUP_NAMES[g]!) : g,
       items: groups[g]!,
     }));
-  }, [showSearch, searchQuery]);
+  }, [showSearch, searchQuery, locale]);
 
   const totalResults = useMemo(
     () => groupedResults.reduce((n, g) => n + g.items.length, 0),
@@ -943,7 +960,7 @@ function ConnectorInsertPoint({
           setSearchQuery('');
         }}
         className="af-connector__btn"
-        title="插入 Action"
+        title={logicFlowText('picker.insert')}
       >
         {showSearch ? <X size={8} strokeWidth={3} /> : <Plus size={8} strokeWidth={3} />}
       </button>
@@ -965,7 +982,7 @@ function ConnectorInsertPoint({
                       handleSelect(groupedResults[0].items[0].actionType);
                     }
                   }}
-                  placeholder="搜索 Action..."
+                  placeholder={logicFlowText('picker.search')}
                   className="af-picker__search-input"
                 />
               </div>
@@ -995,7 +1012,9 @@ function ConnectorInsertPoint({
                     </div>
                   </div>
                 ))}
-                {totalResults === 0 && <div className="af-picker__empty">无匹配结果</div>}
+                {totalResults === 0 && (
+                  <div className="af-picker__empty">{logicFlowText('picker.empty')}</div>
+                )}
               </div>
             </div>
           </>,
@@ -1013,6 +1032,7 @@ function ConnectorInsertPoint({
 function SubChainLane({
   droppableId,
   label,
+  displayLabel,
   color,
   chain,
   onInsertAction,
@@ -1033,6 +1053,7 @@ function SubChainLane({
 }: {
   droppableId?: string | undefined;
   label: string;
+  displayLabel: string;
   color: string;
   chain: ActionChain;
   onInsertAction: (index: number, type: string) => void;
@@ -1084,7 +1105,9 @@ function SubChainLane({
           strokeWidth={2.5}
           className={`af-lane__arrow${expanded ? ' af-lane__arrow--open' : ''}`}
         />
-        <span className="af-lane__label">{label}</span>
+        <span className="af-lane__label" title={label}>
+          {displayLabel}
+        </span>
         <span className="af-lane__count">({chain.length})</span>
         {!expanded && (
           <span className="af-lane__add-inline">
@@ -1183,6 +1206,7 @@ function CallModuleMethodNameInput({
   inputErrorClass?: string | undefined;
   ariaLabel: string;
 }) {
+  useCurrentLocale();
   const [methods, setMethods] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const storageAccess = useMemo(
@@ -1231,7 +1255,9 @@ function CallModuleMethodNameInput({
       disabled={disabled || loading}
       className={`af-setter__expr-input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
       ariaLabel={ariaLabel}
-      placeholder={loading ? '加载中…' : '选择子页面方法'}
+      placeholder={
+        loading ? logicFlowText('moduleMethods.loading') : logicFlowText('moduleMethods.select')
+      }
     />
   );
 }
@@ -1255,6 +1281,7 @@ function InlineActionSetter({
   fieldFirstMessage?: Record<string, string> | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
+  useCurrentLocale();
   const { schema } = useExpressionSchema();
   const storageAccess = useMemo(
     () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
@@ -1321,13 +1348,13 @@ function InlineActionSetter({
   if (!contract) {
     return (
       <div className="af-setter__no-contract">
-        No contract for <code>{action.type}</code>
+        {logicFlowText('setter.noContract')} <code>{action.type}</code>
       </div>
     );
   }
   const params = (Object.values(contract.params || {}) as ActionParamDef[]) || [];
   if (params.length === 0) {
-    return <div className="af-setter__no-params">此操作无需配置参数</div>;
+    return <div className="af-setter__no-params">{logicFlowText('setter.noParams')}</div>;
   }
   return (
     <div className="af-setter" onClick={(e) => e.stopPropagation()}>
@@ -1363,7 +1390,7 @@ function InlineActionSetter({
                     onChange({ ...action, [param.name]: e.target.checked } as Action)
                   }
                 />
-                {param.description || `启用 ${param.name}`}
+                {param.description || logicFlowText('setter.enable', { name: param.name })}
               </label>
             ) : param.type === 'enum' && param.enum ? (
               <select
@@ -1392,7 +1419,7 @@ function InlineActionSetter({
                 mode="single"
                 schema={schema}
                 value={String(val)}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 allowedCategories={['state']}
                 allowMissingSelections={true}
@@ -1422,7 +1449,7 @@ function InlineActionSetter({
                   gatewayFileOptions.find((option) => option.meta?.nodeId === String(val))
                     ?.rawValue ?? String(val)
                 }
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 allowedCategories={['gateway']}
                 allowMissingSelections={true}
@@ -1441,7 +1468,7 @@ function InlineActionSetter({
                 schema={schema}
                 externalOptions={modelVariableOptions}
                 value={String(val)}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 allowedCategories={['page']}
                 allowMissingSelections={true}
@@ -1476,7 +1503,7 @@ function InlineActionSetter({
                 onChange={(methodName) => onChange({ ...action, name: methodName } as Action)}
                 className={`af-setter__expr-input${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
                 ariaLabel={`${action.type}.${param.name}`}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
               />
             ) : (action.type === 'modal' && param.name === 'id') ||
               (action.type === 'drawer' && param.name === 'id') ? (
@@ -1487,7 +1514,7 @@ function InlineActionSetter({
                   action.type === 'modal' ? modalDialogVariableOptions : drawerDialogVariableOptions
                 }
                 value={String(val)}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 allowedCategories={['page']}
                 allowMissingSelections={true}
@@ -1510,7 +1537,7 @@ function InlineActionSetter({
                 schema={schema}
                 externalOptions={formRefVariableOptions}
                 value={String(val)}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 allowedCategories={['page']}
                 allowMissingSelections={true}
@@ -1527,7 +1554,7 @@ function InlineActionSetter({
               <ScopedSuggestInput
                 value={String(val)}
                 suggestions={scopedSuggestions ?? []}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 inputClassName={inputErrorClass}
                 onCommit={(nextValue) => {
@@ -1558,7 +1585,7 @@ function InlineActionSetter({
                   onChange({ ...action, [param.name]: v } as Action);
                 }}
                 singleLine={true}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
                 className={`af-setter__expr-input ${ACTION_EXPRESSION_FOCUS_EXPAND_CLASS}${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
               />
             ) : (
@@ -1577,7 +1604,7 @@ function InlineActionSetter({
                   onChange({ ...action, [param.name]: v } as Action);
                 }}
                 className={`af-setter__input${inputErrorClass ? ` ${inputErrorClass}` : ''}`}
-                placeholder={param.descriptionEn ?? param.name}
+                placeholder={param.description || param.name}
               />
             )}
             {hasFieldError && currentFieldErrorMessage ? (
@@ -1643,9 +1670,13 @@ function ActionCard({
   currentActionKey?: string | null | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
+  const locale = useCurrentLocale();
   const meta = ACTION_TYPE_META[action.type] ?? { icon: 'Zap', color: '#71717a', group: 'unknown' };
   const summary = getActionSummary(action);
-  const contract = ACTION_CONTRACTS[action.type];
+  const canonicalContract = ACTION_CONTRACTS[action.type];
+  const contract = canonicalContract
+    ? resolveActionPresentation(canonicalContract, locale)
+    : undefined;
   const subChainDefs = contract?.subChains ?? [];
   const hasBody = !isOverlay && ((isActive && onChange) || subChainDefs.length > 0);
   const debugActionKey = flowId && actionPath ? `${flowId}@${actionPath}` : null;
@@ -1731,7 +1762,9 @@ function ActionCard({
           {renderIcon(meta.icon, nested ? 11 : 13, meta.color)}
         </div>
         <div className="af-card__text">
-          <span className="af-card__type">{action.type}</span>
+          <span className="af-card__type" title={contract?.description}>
+            {action.type}
+          </span>
           <span className="af-card__summary">{summary}</span>
         </div>
         {hasError ? (
@@ -1745,7 +1778,11 @@ function ActionCard({
               e.stopPropagation();
               onToggleBreakpoint(debugActionKey);
             }}
-            title={breakpointActive ? '移除断点' : '添加断点'}
+            title={
+              breakpointActive
+                ? logicFlowText('debug.removeBreakpoint')
+                : logicFlowText('debug.addBreakpoint')
+            }
           >
             <span className="af-card__breakpoint-dot" />
           </button>
@@ -1758,7 +1795,11 @@ function ActionCard({
               e.stopPropagation();
               onToggleConsoleLog(debugActionKey);
             }}
-            title={consoleLogActive ? '关闭日志' : '开启日志'}
+            title={
+              consoleLogActive
+                ? logicFlowText('debug.disableLog')
+                : logicFlowText('debug.enableLog')
+            }
             aria-pressed={consoleLogActive}
           >
             <Terminal size={11} />
@@ -1771,7 +1812,7 @@ function ActionCard({
               e.stopPropagation();
               onDelete();
             }}
-            title="删除"
+            title={logicFlowText('delete')}
           >
             <Trash2 size={12} />
           </button>
@@ -1811,6 +1852,7 @@ function ActionCard({
                     key={def.name}
                     droppableId={laneDropId}
                     label={def.name}
+                    displayLabel={def.description || def.name}
                     color={subColor}
                     chain={chain}
                     isPrimary={isPrimaryBranch(def.name) || defIdx === 0}
@@ -1943,6 +1985,7 @@ function MethodParamsEditor({
   onChange: (fields: ContextSchemaField[]) => void;
   pluginContext?: PluginContext | undefined;
 }) {
+  useCurrentLocale();
   const fields = useMemo(
     () => buildMethodParamFields(methodName, params, paramSchema),
     [methodName, params, paramSchema],
@@ -1958,24 +2001,26 @@ function MethodParamsEditor({
   );
   return (
     <div className="af-params af-params--editing">
-      <div className="af-params__label">参数 (Params)</div>
+      <div className="af-params__label">{logicFlowText('method.params')}</div>
       <ContextSchemaFieldListEditor
         fields={fields}
         onChange={onChange}
-        emptyLabel="无参数"
-        addLabel="添加参数"
+        emptyLabel={logicFlowText('method.emptyParams')}
+        addLabel={logicFlowText('method.addParam')}
         sourceForField={(name) => getMethodParamSource(methodName, name)}
       />
       {fields.length > 0 ? (
         <div className="mt-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
           <div className="mb-1.5 flex items-center gap-1.5">
-            <span className="text-[11px] text-text-secondary">全局类型</span>
+            <span className="text-[11px] text-text-secondary">
+              {logicFlowText('method.globalTypes')}
+            </span>
             <select
               value={globalTypeParam}
               onChange={(event) => setGlobalTypeParam(event.target.value)}
               className="h-[26px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[11px] outline-none focus:border-primary"
             >
-              <option value="">选择参数</option>
+              <option value="">{logicFlowText('method.selectParam')}</option>
               {fields.map((field) => (
                 <option key={field.name} value={field.name}>
                   {field.name}
@@ -2016,6 +2061,7 @@ function MethodReturnSchemaEditor({
   onChange: (schema: ContextValueSchema) => void;
   pluginContext?: PluginContext | undefined;
 }) {
+  useCurrentLocale();
   const [showTypePicker, setShowTypePicker] = useState(false);
   const executeCommand = useMemo(
     () =>
@@ -2028,13 +2074,13 @@ function MethodReturnSchemaEditor({
   return (
     <div className="af-params">
       <div className="af-params__label">
-        返回值 (Return)
+        {logicFlowText('method.return')}
         <button
           type="button"
           onClick={() => setShowTypePicker((value) => !value)}
           className="ml-2 rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
         >
-          全局类型
+          {logicFlowText('method.globalTypes')}
         </button>
       </div>
       {showTypePicker ? (
@@ -2055,7 +2101,7 @@ function MethodReturnSchemaEditor({
       <ContextSchemaEditor
         value={schema ?? createContextSchemaForKind('void')}
         onChange={onChange}
-        label="Return Type"
+        label={logicFlowText('method.returnType')}
         allowVoid
         source={schema?.source}
       />
@@ -2134,18 +2180,23 @@ function ActionListItem({
   onClick: () => void;
   onDelete?: ((e: React.MouseEvent) => void) | undefined;
 }) {
+  useCurrentLocale();
   return (
     <div onClick={onClick} className={`af-list-item${isActive ? ' af-list-item--active' : ''}`}>
       <CategoryIcon category={category} />
       <div className="af-list-item__text">
         <span className="af-list-item__name">{name}</span>
         <div className="af-list-item__meta">
-          <span>{actionCount} actions</span>
+          <span>{logicFlowText('list.actionCount', { count: actionCount })}</span>
           {extra && <span>{extra}</span>}
         </div>
       </div>
       {onDelete && (
-        <button onClick={onDelete} className="af-list-item__delete" title="删除逻辑流">
+        <button
+          onClick={onDelete}
+          className="af-list-item__delete"
+          title={logicFlowText('list.deleteFlow')}
+        >
           <Trash2 size={12} />
         </button>
       )}
@@ -2191,18 +2242,21 @@ export function LogicOverlay({
   currentActionKey,
   pluginContext,
 }: LogicOverlayProps) {
-  const { t } = useTranslation('pluginSetter');
+  const locale = useCurrentLocale();
 
   const [selectedActionIndex, setSelectedActionIndex] = useState<number | null>(null);
   const [editingMode, setEditingMode] = useState(false);
   const [editingJson, setEditingJson] = useState('');
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<{
+    key: 'json.arrayRequired' | 'json.invalid';
+    detail?: string;
+  } | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const actionIdMapRef = useRef<WeakMap<object, string>>(new WeakMap<object, string>());
   const nextActionIdRef = useRef(1);
   const lastFlowIdRef = useRef<string | undefined>(undefined);
 
-  const flowList = useMemo(() => buildActionFlowList(schema), [schema]);
+  const flowList = useMemo(() => buildActionFlowList(schema), [schema, locale]);
   const selectedFlow = useMemo(
     () => flowList.find((f) => f.id === selectedId),
     [flowList, selectedId],
@@ -2443,12 +2497,15 @@ export function LogicOverlay({
     if (!selectedFlow || !onPatchSchema || !schema) return;
     try {
       const parsed = JSON.parse(editingJson);
-      if (!Array.isArray(parsed)) throw new Error('ActionChain must be an Array');
+      if (!Array.isArray(parsed)) {
+        setEditError({ key: 'json.arrayRequired' });
+        return;
+      }
       patchFlowBody(parsed);
       setEditingMode(false);
       setEditError(null);
-    } catch (e: any) {
-      setEditError(e.message);
+    } catch (e: unknown) {
+      setEditError({ key: 'json.invalid', detail: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -2496,11 +2553,15 @@ export function LogicOverlay({
                 type="button"
                 onClick={() => onToggleMethodConsoleLog(selectedFlow.id)}
                 className={`action-flow__header-btn${methodConsoleLogActive ? ' action-flow__header-btn--active' : ''}`}
-                title={methodConsoleLogActive ? '关闭方法日志' : '开启方法日志'}
+                title={
+                  methodConsoleLogActive
+                    ? logicFlowText('debug.disableMethodLog')
+                    : logicFlowText('debug.enableMethodLog')
+                }
                 aria-pressed={methodConsoleLogActive}
               >
                 <Terminal size={12} />
-                Log 方法
+                {logicFlowText('debug.methodLog')}
               </button>
             )}
             {canEdit && (
@@ -2513,10 +2574,14 @@ export function LogicOverlay({
                 className={`action-flow__header-btn${editingMode ? ' action-flow__header-btn--active' : ''}`}
               >
                 <Edit3 size={12} />
-                {editingMode ? '退出编辑' : 'JSON'}
+                {editingMode ? logicFlowText('json.exitEdit') : 'JSON'}
               </button>
             )}
-            <button onClick={onClose} className="action-flow__close-btn" title="关闭">
+            <button
+              onClick={onClose}
+              className="action-flow__close-btn"
+              title={logicFlowText('close')}
+            >
               <X size={14} />
             </button>
           </div>
@@ -2547,10 +2612,14 @@ export function LogicOverlay({
                 onChange={(e) => setEditingJson(e.target.value)}
                 className="action-flow__json-textarea"
               />
-              {editError && <div className="action-flow__json-error">{editError}</div>}
+              {editError && (
+                <div className="action-flow__json-error">
+                  {logicFlowText(editError.key, { detail: editError.detail ?? '' })}
+                </div>
+              )}
               <div className="action-flow__json-actions">
                 <button onClick={handleSaveActionChain} className="action-flow__save-btn">
-                  <Check size={14} /> 保存修改
+                  <Check size={14} /> {logicFlowText('json.save')}
                 </button>
               </div>
             </div>
@@ -2559,12 +2628,10 @@ export function LogicOverlay({
               <div className="action-flow__empty-icon">
                 <Zap size={20} />
               </div>
-              <span>暂无 Action 定义</span>
+              <span>{logicFlowText('empty.actions')}</span>
               {canEdit ? (
                 <>
-                  <p className="action-flow__empty-hint">
-                    点击下方 ⊕ 打开类型列表，插入第一个 Action
-                  </p>
+                  <p className="action-flow__empty-hint">{logicFlowText('empty.insertHint')}</p>
                   <ConnectorInsertPoint prominent onInsert={(type) => insertActionAt(0, type)} />
                 </>
               ) : null}

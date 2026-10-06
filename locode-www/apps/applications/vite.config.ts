@@ -1,3 +1,4 @@
+import { monacoLocalePlugin } from '../../packages/monaco-tools/vite-locale-plugin.mjs';
 import { defineConfig, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { visualizer } from 'rollup-plugin-visualizer';
@@ -73,7 +74,7 @@ export default defineConfig(({ command, mode }) => {
     define: {
       'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(locodeApiPrefix),
     },
-    plugins: [
+    plugins: [monacoLocalePlugin(),
       react(),
       {
         name: 'applications-runtime-target',

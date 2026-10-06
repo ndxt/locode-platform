@@ -1,3 +1,5 @@
+import { runtimeComponentText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import {
   createContext,
   forwardRef,
@@ -45,6 +47,7 @@ export function SystemPickerRuntimeProvider({
   topUnit,
   children,
 }: SystemPickerRuntimeProviderProps) {
+  useCurrentLocale();
   const normalizedTopUnit = topUnit?.trim();
   const normalizedApplicationId = applicationId?.trim();
   const client = useMemo(
@@ -147,9 +150,10 @@ export interface UnitPickerProps
     > {}
 
 export const DictionaryPicker = forwardRef<any, DictionaryPickerProps>(function DictionaryPicker(
-  { catalogCode, placeholder = '请选择数据字典', ...props },
+  { catalogCode, placeholder = runtimeComponentText('selectADictionaryValue'), ...props },
   ref,
 ) {
+  useCurrentLocale();
   return (
     <OptionSelectPicker
       {...props}
@@ -162,16 +166,18 @@ export const DictionaryPicker = forwardRef<any, DictionaryPickerProps>(function 
 });
 
 export const UserPicker = forwardRef<any, UserPickerProps>(function UserPicker(
-  { placeholder = '请选择人员', ...props },
+  { placeholder = runtimeComponentText('selectAUser'), ...props },
   ref,
 ) {
+  useCurrentLocale();
   return <OptionSelectPicker {...props} ref={ref} source="user" placeholder={placeholder} />;
 });
 
 export const UnitUserPicker = forwardRef<any, UnitUserPickerProps>(function UnitUserPicker(
-  { unitCode, placeholder = '请选择机构人员', ...props },
+  { unitCode, placeholder = runtimeComponentText('selectAnOrganizationMember'), ...props },
   ref,
 ) {
+  useCurrentLocale();
   return (
     <OptionSelectPicker
       {...props}
@@ -216,6 +222,7 @@ const OptionSelectPicker = forwardRef<any, OptionSelectPickerProps>(function Opt
   },
   ref,
 ) {
+  useCurrentLocale();
   const remoteKeyword = useRemoteSearchKeyword(keyword, externalOnSearch);
   const query = useMemo<LocodeOptionQuery>(
     () => ({
@@ -245,9 +252,9 @@ const OptionSelectPicker = forwardRef<any, OptionSelectPickerProps>(function Opt
   );
   const validationError =
     source === 'dictionary' && !catalogCode?.trim()
-      ? '缺少数据字典编码，无法加载选项。'
+      ? runtimeComponentText('theDictionaryCodeIsMissingOptionsCannot')
       : source !== 'dictionary' && formula?.trim() && formulaCode?.trim()
-        ? '权限表达式和权限表达式编码不能同时配置。'
+        ? runtimeComponentText('aPermissionExpressionAndItsCodeCannot')
         : undefined;
   const { options, loading, error } = useOptionQuery(query, topUnit, validationError);
   const selectOptions = useMemo(
@@ -297,7 +304,7 @@ export const UnitPicker = forwardRef<any, UnitPickerProps>(function UnitPicker(
     allowClear = true,
     showSearch = true,
     disabled = false,
-    placeholder = '请选择机构',
+    placeholder = runtimeComponentText('selectAnOrganization'),
     topUnit,
     className,
     style,
@@ -314,6 +321,7 @@ export const UnitPicker = forwardRef<any, UnitPickerProps>(function UnitPicker(
   },
   ref,
 ) {
+  useCurrentLocale();
   const remoteKeyword = useRemoteSearchKeyword(keyword, externalOnSearch);
   const query = useMemo<LocodeOptionQuery>(
     () => ({
@@ -339,7 +347,9 @@ export const UnitPicker = forwardRef<any, UnitPickerProps>(function UnitPicker(
     ],
   );
   const validationError =
-    formula?.trim() && formulaCode?.trim() ? '权限表达式和权限表达式编码不能同时配置。' : undefined;
+    formula?.trim() && formulaCode?.trim()
+      ? runtimeComponentText('aPermissionExpressionAndItsCodeCannot')
+      : undefined;
   const { options, loading, error } = useOptionQuery(query, topUnit, validationError);
   const treeData = useMemo(() => buildUnitTreeData(options), [options]);
   return (
@@ -532,10 +542,11 @@ function pickerEmptyContent(loading: boolean, error?: string): ReactNode {
       </Typography.Text>
     );
   }
-  return '暂无数据';
+  return runtimeComponentText('noData');
 }
 
 function PickerError({ message }: { message: string }) {
+  useCurrentLocale();
   return (
     <Typography.Text
       type="danger"

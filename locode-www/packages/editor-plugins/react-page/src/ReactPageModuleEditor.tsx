@@ -1,3 +1,5 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
+import './i18n';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MonacoContent } from '@shenbi/monaco-tools';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
@@ -13,6 +15,7 @@ export function ReactPageModuleEditor({
   surface,
   document,
 }: CanvasRendererRenderContext) {
+  useCurrentLocale();
   const fileKey = file.id ?? file.path ?? file.name ?? 'react-page-module';
   const monacoModelUri = useMemo(
     () => `file:///locode/react-pages/${encodeURIComponent(fileKey)}.tsx`,
@@ -63,9 +66,11 @@ export function ReactPageModuleEditor({
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-bg-editor text-text-primary">
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-ide bg-bg-panel px-3">
         <span className="text-xs font-medium text-text-primary">
-          {file.name ?? 'React Module'}
+          {file.name ?? i18n.t('module.name', { ns: 'pluginReactPage' })}
         </span>
-        <span className="text-[11px] text-cyan-500">TSX Module</span>
+        <span className="text-[11px] text-cyan-500">
+          {i18n.t('module.type', { ns: 'pluginReactPage' })}
+        </span>
       </div>
       <div className="min-h-0 flex-1">
         <MonacoContent

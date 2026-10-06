@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import { getDebugFileGeneration, isDebugGenerationCurrent } from '@shenbi/editor-ui';
 import React, { useMemo, useState } from 'react';
 import { FastForward, Play, Square, StepForward, X } from 'lucide-react';
@@ -68,6 +70,7 @@ export function GatewayTestPanel({
   hostAdapter,
   onClose,
 }: GatewayTestPanelProps) {
+  useCurrentLocale();
   const { startExecution, setExecutionResult, debugDraft, setDebugDraft, runTargetNodeId } =
     useExecutionStore();
   const recordGatewayExecutionResult = useRuntimeLogStore(
@@ -94,11 +97,13 @@ export function GatewayTestPanel({
       requestBodyType,
       paramsSchema: inferGatewayInputSchema(normalizedDocument as any),
       canRun: canHttpDebug && !isFileBodyDebug,
-      ...(!canHttpDebug
-        ? { unsupportedReason: `当前接口类型 ${taskType ?? 'unknown'} 暂未接入远端调试执行。` }
-        : isFileBodyDebug
-          ? { unsupportedReason: '文件上传调试暂未接入远端协议。' }
-          : {}),
+      get unsupportedReason() {
+        return !canHttpDebug
+          ? gatewayText('debug.unsupportedType', { type: taskType ?? 'unknown' })
+          : isFileBodyDebug
+            ? gatewayText('debug.uploadUnsupported')
+            : undefined;
+      },
     }),
     [
       canHttpDebug,
@@ -298,11 +303,14 @@ export function GatewayTestPanel({
         <div className="gateway-test-panel__header">
           <div className="gateway-test-panel__title">
             <Play size={16} />
-            <span>
-              模拟测试控制台: {method} {path}
-            </span>
+            <span>{gatewayText('debug.console', { method, path })}</span>
           </div>
-          <button className="gateway-test-panel__close" onClick={onClose}>
+          <button
+            className="gateway-test-panel__close"
+            onClick={onClose}
+            aria-label={gatewayText('common.close')}
+            title={gatewayText('common.close')}
+          >
             <X size={16} />
           </button>
         </div>
@@ -323,40 +331,40 @@ export function GatewayTestPanel({
                 className="gateway-test-panel__debug-session-btn"
                 disabled={running}
                 onClick={() => handleStartDebugSession(debugDraft)}
-                title="启动单步调试会话"
+                title={gatewayText('debug.startStepSession')}
               >
                 <Play size={14} />
-                <span>单步</span>
+                <span>{gatewayText('debug.step')}</span>
               </button>
               <button
                 type="button"
                 className="gateway-test-panel__debug-session-btn"
                 disabled={running || !debugSessionId}
                 onClick={() => handleDebugCommand('stepInto')}
-                title="执行下一步"
+                title={gatewayText('debug.nextTitle')}
               >
                 <StepForward size={14} />
-                <span>下一步</span>
+                <span>{gatewayText('debug.next')}</span>
               </button>
               <button
                 type="button"
                 className="gateway-test-panel__debug-session-btn"
                 disabled={running || !debugSessionId}
                 onClick={() => handleDebugCommand('continue')}
-                title="继续执行"
+                title={gatewayText('debug.continueTitle')}
               >
                 <FastForward size={14} />
-                <span>继续</span>
+                <span>{gatewayText('debug.continue')}</span>
               </button>
               <button
                 type="button"
                 className="gateway-test-panel__debug-session-btn"
                 disabled={running || !debugSessionId}
                 onClick={() => handleDebugCommand('stop')}
-                title="停止调试会话"
+                title={gatewayText('debug.stopTitle')}
               >
                 <Square size={14} />
-                <span>停止</span>
+                <span>{gatewayText('debug.stop')}</span>
               </button>
             </div>
           )}

@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import React from 'react';
 import {
   ContextTypePicker,
@@ -198,15 +200,17 @@ function GatewayParamsEditor() {
     <div className="gateway-context__group gateway-context__group--editable">
       <div className="gateway-context__group-header">
         <span className="gateway-context__group-content">
-          <span className="gateway-context__group-title">接口参数</span>
-          <span className="gateway-context__group-subtitle">可编辑的请求入参 schema</span>
+          <span className="gateway-context__group-title">{gatewayText('context.params')}</span>
+          <span className="gateway-context__group-subtitle">
+            {gatewayText('context.paramsSubtitle')}
+          </span>
         </span>
         {canEdit ? (
           <button
             type="button"
             className="gateway-context__icon-btn"
             onClick={() => setAdding(true)}
-            title="新增接口参数"
+            title={gatewayText('context.addParam')}
           >
             <Plus size={14} />
           </button>
@@ -214,7 +218,7 @@ function GatewayParamsEditor() {
       </div>
       <div className="gateway-context__group-body">
         {entries.length === 0 && !adding ? (
-          <div className="gateway-sidebar__empty">暂无接口参数。</div>
+          <div className="gateway-sidebar__empty">{gatewayText('context.emptyParams')}</div>
         ) : null}
         {entries.map(([key, value]) => {
           const schema = inferParamSchema(key, value, paramSchema[key]);
@@ -230,7 +234,7 @@ function GatewayParamsEditor() {
                   type="button"
                   className="gateway-context__icon-btn gateway-context__icon-btn--danger"
                   onClick={() => deleteParam(key)}
-                  title="删除接口参数"
+                  title={gatewayText('context.deleteParam')}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -252,7 +256,7 @@ function GatewayParamsEditor() {
                   setAdding(false);
                 }
               }}
-              placeholder="参数名"
+              placeholder={gatewayText('context.paramName')}
               className="gateway-context__input"
             />
             <select
@@ -270,7 +274,7 @@ function GatewayParamsEditor() {
             <input
               value={newDefault}
               onChange={(event) => setNewDefault(event.target.value)}
-              placeholder="默认值"
+              placeholder={gatewayText('context.defaultValue')}
               className="gateway-context__input"
             />
             <button
@@ -280,7 +284,7 @@ function GatewayParamsEditor() {
                 setUseGlobalType((value) => !value);
                 setNewGlobalSchema(null);
               }}
-              title="选择全局类型"
+              title={gatewayText('context.selectGlobalType')}
             >
               T
             </button>
@@ -288,7 +292,7 @@ function GatewayParamsEditor() {
               type="button"
               className="gateway-context__icon-btn"
               onClick={() => setAdding(false)}
-              title="取消"
+              title={gatewayText('common.cancel')}
             >
               <X size={13} />
             </button>
@@ -297,7 +301,7 @@ function GatewayParamsEditor() {
               className="gateway-context__icon-btn"
               onClick={commitParam}
               disabled={!newKey.trim() || (useGlobalType && !newGlobalSchema)}
-              title="保存"
+              title={gatewayText('common.save')}
             >
               <Check size={13} />
             </button>
@@ -360,6 +364,7 @@ function ContextGroupCard({
 }
 
 export function GatewayContextPanel() {
+  useCurrentLocale();
   const sidebarState = useGatewaySidebarState();
   const fileId = sidebarState.fileId;
   const nodes = sidebarState.nodes;
@@ -374,7 +379,7 @@ export function GatewayContextPanel() {
   void diagnosticUpdatedAt;
 
   if (!fileId || !nodes || !edges) {
-    return <div className="gateway-sidebar__empty">当前没有可展示的上下文。</div>;
+    return <div className="gateway-sidebar__empty">{gatewayText('context.empty')}</div>;
   }
 
   const document = {
@@ -411,7 +416,7 @@ export function GatewayContextPanel() {
   return (
     <div className="gateway-sidebar">
       <div className="gateway-sidebar__section">
-        <div className="gateway-sidebar__section-title">固定上下文</div>
+        <div className="gateway-sidebar__section-title">{gatewayText('context.fixed')}</div>
         <div className="gateway-context">
           <GatewayParamsEditor />
           {projection.fixedGroups.map((group, index) => (
@@ -426,7 +431,7 @@ export function GatewayContextPanel() {
       </div>
 
       <div className="gateway-sidebar__section">
-        <div className="gateway-sidebar__section-title">在线节点上下文</div>
+        <div className="gateway-sidebar__section-title">{gatewayText('context.connected')}</div>
         <div className="gateway-context">
           {projection.nodeGroups.length > 0 ? (
             projection.nodeGroups.map((group) => (
@@ -439,14 +444,16 @@ export function GatewayContextPanel() {
               />
             ))
           ) : (
-            <div className="gateway-sidebar__empty">当前主链上还没有可推导的节点上下文。</div>
+            <div className="gateway-sidebar__empty">{gatewayText('context.emptyConnected')}</div>
           )}
         </div>
       </div>
 
       {projection.orphanGroups.length > 0 ? (
         <div className="gateway-sidebar__section">
-          <div className="gateway-sidebar__section-title">未连接节点上下文</div>
+          <div className="gateway-sidebar__section-title">
+            {gatewayText('context.disconnected')}
+          </div>
           <div className="gateway-context">
             {projection.orphanGroups.map((group) => (
               <ContextGroupCard

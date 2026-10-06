@@ -1,3 +1,5 @@
+import { imText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { createApi } from './api';
 import { StompClient } from './stomp-client';
@@ -51,6 +53,7 @@ interface InboxState {
 
 /** A new login/tenant starts a fresh session, including in-flight callbacks and timers. */
 export function ConnectionProvider(props: ConnectionProviderProps) {
+  useCurrentLocale();
   // Temporary opt-in for both hosts while the IM WebSocket endpoint is unstable.
   const enabled = import.meta.env.VITE_IM_CONNECTION_ENABLED === 'true' && props.enabled !== false;
   const identity = JSON.stringify([props.resetKey, props.currentUserCode, props.endpoint, enabled]);
@@ -67,6 +70,7 @@ function ConnectionSession({
   onIncomingMessage,
   fileUrlResolver,
 }: ConnectionProviderProps) {
+  useCurrentLocale();
   const resolvedEnabled = enabled && Boolean(request) && Boolean(currentUserCode);
   const api = React.useMemo(
     () => (request ? createApi(request, fileUrlResolver) : undefined),
@@ -127,7 +131,9 @@ function ConnectionSession({
       }));
     } catch (reason) {
       if (aliveRef.current && epoch === epochRef.current && requestId === refreshIdRef.current) {
-        setError(reason instanceof Error ? reason.message : '即时通讯会话加载失败');
+        setError(
+          reason instanceof Error ? reason.message : imText('chatConversationsFailedToLoad'),
+        );
       }
     }
   }, [api, resolvedEnabled, update]);
@@ -178,7 +184,9 @@ function ConnectionSession({
         })
         .catch((reason) => {
           if (aliveRef.current && epoch === epochRef.current) {
-            setError(reason instanceof Error ? reason.message : '已读状态更新失败');
+            setError(
+              reason instanceof Error ? reason.message : imText('theReadStatusCouldNotBeUpdated'),
+            );
           }
         })
         .finally(() => {
@@ -284,7 +292,7 @@ function ConnectionSession({
     } else if (event.type === 'disconnected') {
       setConnected(false);
     } else if (event.type === 'error') {
-      setError(event.payload.content || '即时通讯服务异常');
+      setError(event.payload.content || imText('theChatServiceEncounteredAnError'));
     } else if (event.type === 'message' || event.type === 'receipt') {
       if (event.payload.msgType === 'R') void refreshConversations();
       else receiveMessage(event.payload, event.type === 'message');
@@ -372,7 +380,7 @@ function ConnectionSession({
               : message,
           ),
         }));
-        setError('消息未被服务端确认，请检查即时通讯连接后重试');
+        setError(imText('theServerDidNotConfirmTheMessage'));
       }, SEND_CONFIRM_TIMEOUT);
       timersRef.current.add(timer);
       return true;

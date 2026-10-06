@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React, { useEffect, useRef } from 'react';
 import { PalettePanel, filterPaletteAssetGroupsByInsertKind } from '@shenbi/editor-ui';
 import type { FlowNodeType } from '../types';
@@ -10,6 +12,7 @@ export function FlowNodeSelectorPanel({
   onSelectNode,
   onClose,
 }: FlowNodeSelectorPanelProps) {
+  const locale = useCurrentLocale();
   const panelRef = useRef<HTMLDivElement>(null);
   const filteredAssetGroups = React.useMemo(
     () => filterPaletteAssetGroupsByInsertKind(assetGroups, insertKind),
@@ -58,7 +61,9 @@ export function FlowNodeSelectorPanel({
         variant="overlay"
         dragEnabled={false}
         autoFocusSearch
-        searchPlaceholder="搜索节点..."
+        searchPlaceholder={workflowText(
+          'flowNodeSelectorPanel.FlowNodeSelectorPanel.searchPlaceholder.searchNodes',
+        )}
         onInsert={(payload) => {
           onSelectNode(payload.type as FlowNodeType);
           onClose();

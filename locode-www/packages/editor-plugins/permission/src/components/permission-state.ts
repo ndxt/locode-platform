@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { permissionText } from '../i18n';
 import { applyApiWorkspacePaths } from './role/api-workspace-paths';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
@@ -119,7 +121,14 @@ function emitChange() {
 }
 
 function updateSnapshot(patch: Partial<PermissionStateSnapshot>) {
-  storeSnapshot = { ...storeSnapshot, ...patch, ...actions };
+  storeSnapshot = Object.defineProperties(
+    {},
+    {
+      ...Object.getOwnPropertyDescriptors(storeSnapshot),
+      ...Object.getOwnPropertyDescriptors(patch),
+      ...Object.getOwnPropertyDescriptors(actions),
+    },
+  ) as PermissionStateStore;
   emitChange();
 }
 
@@ -214,7 +223,9 @@ export function refreshPermissionApiResources(context: PluginContext): Promise<v
       if (version !== apiResourceLoadVersion) return;
       updateSnapshot({ apiResourcesLoaded: false });
       context.notifications?.warning?.(
-        error instanceof Error ? error.message : '接口清单加载失败，请刷新后重试。',
+        error instanceof Error
+          ? error.message
+          : permissionText('failedToLoadTheAPIListRefreshAndRetry'),
       );
     })
     .finally(() => {
@@ -248,7 +259,10 @@ export async function refreshPermissionMenus(backend: PermissionMenuBackendAcces
     const pending = backend.request(`/app/module/list/${encodeURIComponent(applicationId)}`, {
       query: { topUnit, applicationId },
     });
-    if (!pending) throw new Error('当前环境不支持后台接口请求。');
+    if (!pending)
+      throw createDisplayError(() =>
+        permissionText('backendRequestsAreUnavailableInThisEnvironment'),
+      );
     const payload = await pending;
     if (version !== backendMenuLoadVersion || backendPermissionScopeKey !== loadKey) return;
     updateSnapshot({ menus: normalizeBackendMenus(payload, applicationId) });
@@ -533,7 +547,10 @@ function normalizeRoleApiPowerState(
       menuIds.push(pickString(row, ['optApiId']));
       continue;
     }
-    if (row.powerType !== 'A') throw new Error('权限类型无效，请完成数据库迁移。');
+    if (row.powerType !== 'A')
+      throw createDisplayError(() =>
+        permissionText('invalidPermissionTypeCompleteTheDatabaseMigration'),
+      );
     const apiId = pickString(row, ['optApiId', 'apiId']);
     if (!apiId || seenApiIds.has(apiId)) {
       continue;
@@ -561,7 +578,9 @@ async function requestBackend<T>(
 ): Promise<T> {
   const request = context.backend?.request;
   if (!request) {
-    throw new Error('当前环境不支持后台接口请求。');
+    throw createDisplayError(() =>
+      permissionText('backendRequestsAreUnavailableInThisEnvironment'),
+    );
   }
   return await request<T>(path, options);
 }
@@ -601,8 +620,11 @@ export function refreshDataScopeOptions(context: PluginContext, force = false): 
       dataScopeOptionsLoadedKey = '';
       updateSnapshot({
         dataScopeOptions: [],
-        dataScopeOptionsError:
-          error instanceof Error && error.message ? error.message : '数据范围加载失败。',
+        get dataScopeOptionsError() {
+          return error instanceof Error && error.message
+            ? error.message
+            : permissionText('failedToLoadDataScopes');
+        },
       });
       throw error;
     } finally {
@@ -628,7 +650,9 @@ export async function refreshRoleApiPowerGrant(
 ): Promise<void> {
   const applicationId = context.backend?.applicationId?.trim();
   if (!applicationId) {
-    throw new Error('当前环境缺少 applicationId，无法回读接口权限。');
+    throw createDisplayError(() =>
+      permissionText('applicationIdIsMissingCannotReloadAPIPermissions'),
+    );
   }
   const scopeKey = backendPermissionScopeKey;
   const payload = await requestBackend<unknown>(
@@ -636,7 +660,7 @@ export async function refreshRoleApiPowerGrant(
     `/sys/power/rolePower/${encodeURIComponent(roleCode)}/application/${encodeURIComponent(applicationId)}`,
   );
   if (scopeKey !== backendPermissionScopeKey) {
-    throw new Error('当前项目已切换，请重新读取角色权限。');
+    throw createDisplayError(() => permissionText('theProjectHasChangedReloadRolePermissions'));
   }
   const parsed = normalizeRoleApiPowerState(payload, roleCode);
   const manageableApiIds = storeSnapshot.apiResourcesLoaded
@@ -676,19 +700,21 @@ export async function refreshPermissionRoleEditor(context: PluginContext, roleCo
   await loadBackendPermissionState(context);
   const backend = context.backend;
   if (!backend?.request || !backend.applicationId || !backend.topUnit) {
-    throw new Error('当前环境缺少项目或租户信息，无法刷新角色权限。');
+    throw createDisplayError(() =>
+      permissionText('projectOrTenantInformationIsMissingCannotRefreshRolePermissions'),
+    );
   }
   if (scopeKey !== backendPermissionScopeKey)
-    throw new Error('当前项目已切换，请重新读取角色权限。');
+    throw createDisplayError(() => permissionText('theProjectHasChangedReloadRolePermissions'));
   await Promise.all([
     refreshPermissionApiResources(context),
     refreshPermissionMenus({ ...backend, request: backend.request }),
     refreshDataScopeOptions(context, true).catch(() => undefined),
   ]);
   if (scopeKey !== backendPermissionScopeKey)
-    throw new Error('当前项目已切换，请重新读取角色权限。');
+    throw createDisplayError(() => permissionText('theProjectHasChangedReloadRolePermissions'));
   if (!storeSnapshot.apiResourcesLoaded) {
-    throw new Error('接口清单尚未完整加载，请刷新后重试。');
+    throw createDisplayError(() => permissionText('theAPIListIsIncompleteRefreshAndRetry'));
   }
   await refreshRoleApiPowerGrant(context, roleCode);
 }

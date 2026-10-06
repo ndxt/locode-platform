@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { Button, Input, Popconfirm, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
@@ -52,6 +53,7 @@ export function RoleListPanel({
   onUpdate,
   onConfirmDelete,
 }: RoleListPanelProps) {
+  const locale = usePermissionLocale();
   const [keyword, setKeyword] = useState('');
   const [creatingRole, setCreatingRole] = useState<PermissionRole | null>(null);
   const [editingRoleId, setEditingRoleId] = useState('');
@@ -119,7 +121,9 @@ export function RoleListPanel({
   const columns = useMemo<ColumnsType<PermissionRole>>(
     () => [
       {
-        title: '编码',
+        get title() {
+          return permissionText('RoleListPanelCode');
+        },
         dataIndex: 'code',
         key: 'code',
         ellipsis: true,
@@ -128,7 +132,7 @@ export function RoleListPanel({
             <Input
               size="small"
               value={editDraft.code}
-              placeholder="请输入编码"
+              placeholder={permissionText('enterCode')}
               onClick={(event) => event.stopPropagation()}
               onChange={(event) => updateEditDraft({ code: event.target.value })}
             />
@@ -137,7 +141,9 @@ export function RoleListPanel({
           ),
       },
       {
-        title: '名称',
+        get title() {
+          return permissionText('RoleListPanelName');
+        },
         dataIndex: 'name',
         key: 'name',
         ellipsis: true,
@@ -146,7 +152,7 @@ export function RoleListPanel({
             <Input
               size="small"
               value={editDraft.name}
-              placeholder="请输入名称"
+              placeholder={permissionText('enterName')}
               onClick={(event) => event.stopPropagation()}
               onChange={(event) => updateEditDraft({ name: event.target.value })}
             />
@@ -155,7 +161,9 @@ export function RoleListPanel({
           ),
       },
       {
-        title: '描述',
+        get title() {
+          return permissionText('RoleBasicInfoTabDescription');
+        },
         dataIndex: 'description',
         key: 'description',
         ellipsis: true,
@@ -164,7 +172,7 @@ export function RoleListPanel({
             <Input
               size="small"
               value={editDraft.description}
-              placeholder="请输入描述"
+              placeholder={permissionText('enterDescription')}
               onClick={(event) => event.stopPropagation()}
               onChange={(event) => updateEditDraft({ description: event.target.value })}
             />
@@ -173,7 +181,9 @@ export function RoleListPanel({
           ),
       },
       {
-        title: '成员数',
+        get title() {
+          return permissionText('members');
+        },
         dataIndex: 'userIds',
         key: 'members',
         width: 72,
@@ -181,31 +191,33 @@ export function RoleListPanel({
         render: (userIds: string[]) => userIds.length,
       },
       {
-        title: '操作',
+        get title() {
+          return permissionText('actions');
+        },
         key: 'actions',
         width: 70,
         render: (_, role) => {
           if (role.id === editingRoleId) {
             return (
               <span className="permission-role-list__row-actions">
-                <Tooltip title="保存">
+                <Tooltip title={permissionText('common.save')}>
                   <Button
                     size="small"
                     className="permission-action--primary"
                     icon={<Check size={14} />}
-                    aria-label="保存"
+                    aria-label={permissionText('common.save')}
                     onClick={(event) => {
                       event.stopPropagation();
                       void saveEdit(role);
                     }}
                   />
                 </Tooltip>
-                <Tooltip title="取消">
+                <Tooltip title={permissionText('common.cancel')}>
                   <Button
                     size="small"
                     className="permission-action--danger"
                     icon={<X size={14} />}
-                    aria-label="取消"
+                    aria-label={permissionText('common.cancel')}
                     onClick={(event) => {
                       event.stopPropagation();
                       cancelEdit();
@@ -219,23 +231,23 @@ export function RoleListPanel({
             <span className="permission-role-list__row-actions">
               {role.kind === 'normal' ? (
                 <>
-                  <Tooltip title="编辑角色">
+                  <Tooltip title={permissionText('editRole')}>
                     <Button
                       size="small"
                       className="permission-action--primary"
                       icon={<Pencil size={14} />}
-                      aria-label="编辑角色"
+                      aria-label={permissionText('editRole')}
                       onClick={(event) => {
                         event.stopPropagation();
                         startEdit(role);
                       }}
                     />
                   </Tooltip>
-                  <Tooltip title="删除角色">
+                  <Tooltip title={permissionText('deleteRole')}>
                     <Popconfirm
-                      title={`确认删除角色“${role.name}”吗？`}
-                      okText="删除"
-                      cancelText="取消"
+                      title={permissionText('deleteRoleConfirm', { name: role.name })}
+                      okText={permissionText('common.delete')}
+                      cancelText={permissionText('common.cancel')}
                       onConfirm={(event) => {
                         event?.stopPropagation();
                         return onConfirmDelete(role);
@@ -246,7 +258,7 @@ export function RoleListPanel({
                         size="small"
                         className="permission-action--danger"
                         icon={<Trash2 size={14} />}
-                        aria-label="删除角色"
+                        aria-label={permissionText('deleteRole')}
                         onClick={(event) => event.stopPropagation()}
                       />
                     </Popconfirm>
@@ -259,6 +271,7 @@ export function RoleListPanel({
       },
     ],
     [
+      locale,
       cancelEdit,
       editDraft.code,
       editDraft.description,
@@ -274,23 +287,23 @@ export function RoleListPanel({
   return (
     <div className="permission-role-list">
       <div className="permission-section-title">
-        <span>角色列表</span>
+        <span>{permissionText('roleList')}</span>
         <div className="permission-menu-list__tools">
           <Input
             size="small"
             allowClear
             className="permission-menu-list__search"
-            placeholder="搜索角色名称、编码或描述"
+            placeholder={permissionText('searchRoleNameCodeOrDescription')}
             prefix={<Search size={13} />}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
-          <Tooltip title="新增角色">
+          <Tooltip title={permissionText('addRole')}>
             <Button
               size="small"
               className="permission-role-list__create permission-action--primary"
               icon={<Plus size={14} />}
-              aria-label="新增角色"
+              aria-label={permissionText('addRole')}
               onClick={startCreate}
             />
           </Tooltip>
@@ -304,7 +317,7 @@ export function RoleListPanel({
         columns={columns}
         dataSource={tableRoles}
         scroll={{ y: '100%' }}
-        locale={{ emptyText: '没有匹配的角色。' }}
+        locale={{ emptyText: permissionText('noMatchingRoles') }}
         rowClassName={(role) =>
           role.id === selectedRoleId || role.id === CREATE_ROLE_ID
             ? 'permission-role-list__table-row--selected'

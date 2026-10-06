@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import { App, Select, type SelectProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -69,21 +71,25 @@ export function AdminDictListBlock({
   value,
   onChange,
   disabledValues = [],
-  placeholder = '请选择字典',
+  placeholder = adminText('selectDictionaries'),
   onOpenChange,
   ...props
 }: AdminDictListBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [options, setOptions] = useState<AdminDictListOption[]>([]);
   const [loading, setLoading] = useState(false);
   const pageModule = useMemo(
     () => getAdminPageModule('admin.resource.dictionary') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
   const loadedRef = useRef(false);
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
-  const cacheKey = useMemo(() => getDictListOptionsCacheKey(pluginContext), [pluginContext]);
+  const cacheKey = useMemo(
+    () => getDictListOptionsCacheKey(pluginContext),
+    [locale, pluginContext],
+  );
 
   valueRef.current = value ?? '';
 
@@ -99,7 +105,7 @@ export function AdminDictListBlock({
           page: { pageSize: -1 },
         });
         if (!result.ok) {
-          throw new Error(result.reason ?? '字典列表读取失败。');
+          throw createDisplayError(() => result.reason ?? adminText('failedToLoadDictionaries'));
         }
         return normalizeOptions(result.data);
       });
@@ -112,7 +118,9 @@ export function AdminDictListBlock({
       loadedRef.current = true;
     } catch (error) {
       dictListOptionsCache.delete(cacheKey);
-      void message.warning(error instanceof Error ? error.message : '字典列表读取失败。');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('failedToLoadDictionaries'),
+      );
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -150,7 +158,7 @@ export function AdminDictListBlock({
       },
       ...nextOptions,
     ];
-  }, [disabledValues, options, value]);
+  }, [locale, disabledValues, options, value]);
 
   return (
     <Select<string>

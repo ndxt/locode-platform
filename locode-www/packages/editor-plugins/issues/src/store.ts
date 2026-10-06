@@ -1,3 +1,4 @@
+import { issueText } from './i18n';
 import { useSyncExternalStore } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -61,7 +62,9 @@ function initialSnapshot(applicationId?: string): IssueStoreSnapshot {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error || '请求失败');
+  return error instanceof Error
+    ? error.message
+    : String(error || issueText('errors.requestFailed'));
 }
 
 export class IssueStore {

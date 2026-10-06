@@ -1,3 +1,5 @@
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getPluginCommandAccess,
@@ -8,6 +10,7 @@ import { Activity } from 'lucide-react';
 import { RUNTIME_MONITOR_ITEMS, type RuntimeMonitorViewId } from './constants';
 
 export function RuntimeMonitorSidebar({ context }: { context: SidebarTabRenderContext }) {
+  useCurrentLocale();
   const pluginContext = context.environment.pluginContext;
   const commandAccess = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
@@ -34,7 +37,9 @@ export function RuntimeMonitorSidebar({ context }: { context: SidebarTabRenderCo
       } catch (error) {
         if (pluginContext) {
           getPluginFeedbackAccess(pluginContext).notifications?.error?.(
-            error instanceof Error ? error.message : '无法打开运行与监控页面',
+            error instanceof Error
+              ? error.message
+              : i18n.t('errors.openView', { ns: 'pluginRuntimeMonitor' }),
           );
         }
       }
@@ -55,11 +60,18 @@ export function RuntimeMonitorSidebar({ context }: { context: SidebarTabRenderCo
           <Activity size={18} />
         </div>
         <div>
-          <div className="runtime-monitor-sidebar__brand-title">运行与监控</div>
-          <div className="runtime-monitor-sidebar__brand-subtitle">项目运行、AI 用量与日志</div>
+          <div className="runtime-monitor-sidebar__brand-title">
+            {i18n.t('navigation.runtime', { ns: 'pluginRuntimeMonitor' })}
+          </div>
+          <div className="runtime-monitor-sidebar__brand-subtitle">
+            {i18n.t('navigation.subtitle', { ns: 'pluginRuntimeMonitor' })}
+          </div>
         </div>
       </div>
-      <nav className="runtime-monitor-sidebar__nav" aria-label="运行与监控">
+      <nav
+        className="runtime-monitor-sidebar__nav"
+        aria-label={i18n.t('navigation.runtime', { ns: 'pluginRuntimeMonitor' })}
+      >
         {RUNTIME_MONITOR_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeViewId === item.id;

@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -219,16 +221,16 @@ function serializeUnitStatus(value: boolean | undefined): 'T' | 'F' {
 }
 
 function formatUnitStatus(value?: string): { text: string; color: string } {
-  if (value === 'T') return { text: '启用', color: 'green' };
-  if (value === 'F') return { text: '停用', color: 'red' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'T') return { text: adminText('enabled'), color: 'green' };
+  if (value === 'F') return { text: adminText('disabled'), color: 'red' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function formatApplyState(value?: string): { text: string; color: string } {
-  if (value === 'A') return { text: '待确认', color: 'processing' };
-  if (value === 'R') return { text: '已拒绝', color: 'red' };
-  if (value === 'T') return { text: '已确认', color: 'green' };
-  return { text: value || '未知', color: 'default' };
+  if (value === 'A') return { text: adminText('pendingConfirmation'), color: 'processing' };
+  if (value === 'R') return { text: adminText('rejected2'), color: 'red' };
+  if (value === 'T') return { text: adminText('confirmed'), color: 'green' };
+  return { text: value || adminText('unknown'), color: 'default' };
 }
 
 function normalizeUnitRow(value: unknown): AdminSystemUnitRow | undefined {
@@ -238,12 +240,12 @@ function normalizeUnitRow(value: unknown): AdminSystemUnitRow | undefined {
   if (!unitCode) return undefined;
   const children = Array.isArray(value.children)
     ? value.children
-      .map((child) => normalizeUnitRow(child))
-      .filter((child): child is AdminSystemUnitRow => Boolean(child))
-    : Array.isArray(value.subUnits)
-      ? value.subUnits
         .map((child) => normalizeUnitRow(child))
         .filter((child): child is AdminSystemUnitRow => Boolean(child))
+    : Array.isArray(value.subUnits)
+      ? value.subUnits
+          .map((child) => normalizeUnitRow(child))
+          .filter((child): child is AdminSystemUnitRow => Boolean(child))
       : undefined;
   return {
     id: unitCode || unitName,
@@ -639,6 +641,7 @@ function UnitTreeTitle({
   onRemove: () => void;
   onCopyCode: (unitCode: string) => void;
 }) {
+  const locale = useAdminLocale();
   const status = formatUnitStatus(node.unitStatus);
   return (
     <div className={`admin-tree__title${selected ? ' admin-tree__title--selected' : ''}`}>
@@ -653,7 +656,7 @@ function UnitTreeTitle({
             {node.unitCode || '-'}
           </span>
           {node.unitCode ? (
-            <Tooltip title={getAdminCopyTooltip('编码')}>
+            <Tooltip title={getAdminCopyTooltip(adminText('code'))}>
               <Button
                 size="small"
                 className="admin-icon-button"
@@ -675,7 +678,7 @@ function UnitTreeTitle({
           className="admin-table__actions admin-tree__actions"
           onClick={(event) => event.stopPropagation()}
         >
-          <Tooltip title="新建子机构">
+          <Tooltip title={adminText('newChildOrganization')}>
             <Button
               size="small"
               className="admin-icon-button"
@@ -683,10 +686,18 @@ function UnitTreeTitle({
               onClick={onAddChild}
             />
           </Tooltip>
-          <Tooltip title={hasChildren ? '请先删除子机构' : '删除机构'}>
+          <Tooltip
+            title={
+              hasChildren
+                ? adminText('deleteChildOrganizationsFirst')
+                : adminText('deleteOrganization')
+            }
+          >
             <span>
               <Popconfirm
-                title={`删除机构（${node.unitName || node.unitCode || '未命名机构'}）？`}
+                title={adminText('deleteOrganizationConfirm', {
+                  name: node.unitName || node.unitCode || adminText('unnamedOrganization'),
+                })}
                 disabled={hasChildren}
                 onConfirm={onRemove}
               >
@@ -711,6 +722,7 @@ export function AdminSystemUnitView({
   pluginContext,
   runtimeContext,
 }: AdminSystemUnitViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [treeData, setTreeData] = useState<AdminSystemUnitRow[]>([]);
   const [treeLoading, setTreeLoading] = useState(false);
@@ -755,11 +767,14 @@ export function AdminSystemUnitView({
   );
   const [ldapSyncingId, setLdapSyncingId] = useState('');
   const [unitForm] = Form.useForm<AdminSystemUnitFormValues>();
+  useLocaleFormErrors(unitForm);
   const [inviteForm] = Form.useForm<AdminSystemUnitInviteFormValues>();
+  useLocaleFormErrors(inviteForm);
   const [ldapForm] = Form.useForm<AdminSystemUnitLdapDirectoryFormValues>();
+  useLocaleFormErrors(ldapForm);
   const inviteQueryPageModule = useMemo(
     () => getAdminPageModule('admin.system.user') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
@@ -794,34 +809,34 @@ export function AdminSystemUnitView({
 
   const selectedUnitView = useMemo(
     () => selectedUnit ?? findUnitByCode(treeData, selectedUnitCode) ?? null,
-    [selectedUnit, selectedUnitCode, treeData],
+    [locale, selectedUnit, selectedUnitCode, treeData],
   );
 
   const activeUnit = unitDraft ?? selectedUnitView;
   const isReadOnly = !canEditAdminSystemResources(runtimeContext?.tenantRole);
   const activeUnitStatus = useMemo(
     () => formatUnitStatus(activeUnit?.unitStatus),
-    [activeUnit?.unitStatus],
+    [locale, activeUnit?.unitStatus],
   );
   const currentTopUnit = useMemo(
     () => pickString(activeUnit?.raw, 'topUnit') || pickString(treeData[0]?.raw, 'topUnit') || '',
-    [activeUnit?.raw, treeData],
+    [locale, activeUnit?.raw, treeData],
   );
   const activeUnitFormSourceKey = unitDraft?.draftId ?? selectedUnitView?.id ?? '';
   const activeUnitFormValues = useMemo(
     () => (activeUnit ? buildUnitFormValues(activeUnit, currentTopUnit) : undefined),
-    [activeUnit, currentTopUnit],
+    [locale, activeUnit, currentTopUnit],
   );
   const filteredTree = useMemo(
     () =>
       searchTree(treeData, treeKeyword, {
         keys: ['unitName', 'unitCode', 'depNo', 'unitShortName'],
       }) as AdminSystemUnitRow[],
-    [treeData, treeKeyword],
+    [locale, treeData, treeKeyword],
   );
   const activeEditingUnitUserId = useMemo(
     () => Object.keys(unitUserDrafts)[0] ?? '',
-    [unitUserDrafts],
+    [locale, unitUserDrafts],
   );
   const hasTableDraft = Boolean(activeEditingUnitUserId);
   const hasUnsavedDraft = Boolean(unitDraft || hasTableDraft);
@@ -835,7 +850,7 @@ export function AdminSystemUnitView({
     }
     const draftRow = unitUserDrafts[activeEditingUnitUserId];
     return draftRow ? [draftRow, ...unitUsers] : unitUsers;
-  }, [activeEditingUnitUserId, unitUserDrafts, unitUsers]);
+  }, [locale, activeEditingUnitUserId, unitUserDrafts, unitUsers]);
 
   const unitUserDisabledCodes = useMemo(
     () =>
@@ -844,7 +859,7 @@ export function AdminSystemUnitView({
         .filter(
           (item) => item && item !== (unitUserDrafts[activeEditingUnitUserId]?.userCode ?? ''),
         ),
-    [activeEditingUnitUserId, unitUserDrafts, unitUsers],
+    [locale, activeEditingUnitUserId, unitUserDrafts, unitUsers],
   );
 
   const pendingInviteDisabledCodes = useMemo(() => {
@@ -856,11 +871,11 @@ export function AdminSystemUnitView({
       if (row.userCode) codes.add(row.userCode);
     });
     return Array.from(codes);
-  }, [pendingRows, unitUsers]);
+  }, [locale, pendingRows, unitUsers]);
 
   const hasInviteQueryFilters = useMemo(
     () => Object.values(inviteQueryFilters).some((item) => item.trim()),
-    [inviteQueryFilters],
+    [locale, inviteQueryFilters],
   );
 
   const ensureNoPendingDraft = useCallback(
@@ -898,7 +913,7 @@ export function AdminSystemUnitView({
         return;
       }
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构详情读取失败。');
+        void message.warning(result.reason ?? adminText('failedToLoadOrganizationDetails'));
         setSelectedUnit(
           (fallback as AdminSystemUnitRow | null) ?? findUnitByCode(treeData, unitCode) ?? null,
         );
@@ -958,7 +973,7 @@ export function AdminSystemUnitView({
         if (!result.ok) {
           setUnitUsers([]);
           setUnitUsersTotal(0);
-          void message.warning(result.reason ?? '机构用户读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadOrganizationMembers'));
           return;
         }
         const rows = normalizeUnitUsers(result.data);
@@ -1017,7 +1032,7 @@ export function AdminSystemUnitView({
         if (!result.ok) {
           setPendingRows([]);
           setPendingTotal(0);
-          void message.warning(result.reason ?? '待确认用户读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadUnconfirmedUsers'));
           return;
         }
         const rows = normalizePendingUsers(result.data);
@@ -1052,7 +1067,7 @@ export function AdminSystemUnitView({
       try {
         if (!inviteQueryPageModule) {
           setInviteQueryUsers([]);
-          void message.warning('用户查询模块不可用。');
+          void message.warning(adminText('userSearchIsUnavailable'));
           return;
         }
         const result = await invokeAdminHostAction(
@@ -1066,7 +1081,7 @@ export function AdminSystemUnitView({
         );
         if (!result.ok) {
           setInviteQueryUsers([]);
-          void message.warning(result.reason ?? '用户搜索失败。');
+          void message.warning(result.reason ?? adminText('userSearchFailed'));
           return;
         }
         const rows = normalizeInviteQueryUsers(result.data);
@@ -1091,7 +1106,10 @@ export function AdminSystemUnitView({
         setUnitUsersTotal(0);
         return;
       }
-      if (!options?.ignoreDirty && !ensureNoPendingDraft('请先保存或取消当前编辑，再切换机构。')) {
+      if (
+        !options?.ignoreDirty &&
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeSwitchingOrganizations'))
+      ) {
         return;
       }
       const nextRow = findUnitByCode(sourceTree, unitCode) ?? null;
@@ -1146,7 +1164,7 @@ export function AdminSystemUnitView({
           return;
         }
         if (!result.ok) {
-          void message.warning(result.reason ?? '机构树读取失败。');
+          void message.warning(result.reason ?? adminText('failedToLoadTheOrganizationTree'));
           setTreeData([]);
           setSelectedUnitCode('');
           setSelectedUnit(null);
@@ -1198,7 +1216,11 @@ export function AdminSystemUnitView({
 
   const reloadTree = useCallback(
     async (nextKeyword = treeKeyword, force = true) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再刷新机构树。')) {
+      if (
+        !ensureNoPendingDraft(
+          adminText('saveOrCancelTheCurrentEditBeforeRefreshingTheOrganizationTree'),
+        )
+      ) {
         return;
       }
       await loadTree(selectedUnitCode, force, nextKeyword);
@@ -1212,7 +1234,7 @@ export function AdminSystemUnitView({
       return;
     }
     if (!currentTopUnit) {
-      void message.warning('缺少 topUnit，暂时无法读取同步目录。');
+      void message.warning(adminText('topunitIsMissingSynchronizationDirectoriesCannotBeLoaded'));
       return;
     }
     setLdapLoading(true);
@@ -1222,7 +1244,7 @@ export function AdminSystemUnitView({
       });
       if (!result.ok) {
         setLdapRows([]);
-        void message.warning(result.reason ?? '同步目录读取失败。');
+        void message.warning(result.reason ?? adminText('failedToLoadSynchronizationDirectories'));
         return;
       }
       setLdapRows(normalizeLdapDirectories(result.data));
@@ -1280,7 +1302,7 @@ export function AdminSystemUnitView({
       try {
         extProps = JSON.parse(extPropsText);
       } catch {
-        void message.warning('扩展参数必须为合法 JSON。');
+        void message.warning(adminText('extendedParametersMustBeValidJson'));
         return;
       }
     }
@@ -1297,10 +1319,10 @@ export function AdminSystemUnitView({
         record,
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '同步目录保存失败。');
+        void message.warning(result.reason ?? adminText('failedToSaveTheSynchronizationDirectory'));
         return;
       }
-      void message.success(result.reason ?? '同步目录已保存。');
+      void message.success(result.reason ?? adminText('synchronizationDirectorySaved'));
       closeLdapDirectoryModal();
       await loadLdapDirectories();
     } finally {
@@ -1325,10 +1347,12 @@ export function AdminSystemUnitView({
         record: { directoryId },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '同步目录删除失败。');
+        void message.warning(
+          result.reason ?? adminText('failedToDeleteTheSynchronizationDirectory'),
+        );
         return;
       }
-      void message.success(result.reason ?? '同步目录已删除。');
+      void message.success(result.reason ?? adminText('synchronizationDirectoryDeleted'));
       await loadLdapDirectories();
     },
     [invoke, loadLdapDirectories, message],
@@ -1344,10 +1368,10 @@ export function AdminSystemUnitView({
           record: { directoryId },
         });
         if (!result.ok) {
-          void message.warning(result.reason ?? '同步失败。');
+          void message.warning(result.reason ?? adminText('synchronizationFailed'));
           return;
         }
-        void message.success(result.reason ?? '同步成功。');
+        void message.success(result.reason ?? adminText('synchronized2'));
         await loadTree(selectedUnitCode, true);
       } finally {
         setLdapSyncingId('');
@@ -1358,7 +1382,9 @@ export function AdminSystemUnitView({
 
   const openCreateUnit = useCallback(
     (parent?: AdminSystemUnitRow | null) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新建机构。')) {
+      if (
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeCreatingAnOrganization'))
+      ) {
         return;
       }
       setRelationTab('basicInfo');
@@ -1371,7 +1397,9 @@ export function AdminSystemUnitView({
 
   const openEditUnit = useCallback(
     (unit: AdminSystemUnitRow) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再修改机构。')) {
+      if (
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeEditingAnOrganization'))
+      ) {
         return;
       }
       setRelationTab('basicInfo');
@@ -1393,7 +1421,7 @@ export function AdminSystemUnitView({
     if (!unitDraft || unitSaving) return;
     const values = await unitForm.validateFields();
     if (!currentTopUnit) {
-      void message.warning('缺少 topUnit，暂时无法保存机构。');
+      void message.warning(adminText('topunitIsMissingTheOrganizationCannotBeSaved'));
       return;
     }
     setUnitSaving(true);
@@ -1403,7 +1431,7 @@ export function AdminSystemUnitView({
         record: payload,
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构保存失败。');
+        void message.warning(result.reason ?? adminText('failedToSaveTheOrganization'));
         return;
       }
       const nextSelectedCode =
@@ -1411,7 +1439,10 @@ export function AdminSystemUnitView({
         unitDraft.unitCode ||
         selectedUnitCode;
       setUnitDraft(null);
-      void message.success(result.reason ?? (unitDraft.isNew ? '机构已新增。' : '机构已更新。'));
+      void message.success(
+        result.reason ??
+          (unitDraft.isNew ? adminText('organizationAdded') : adminText('organizationUpdated')),
+      );
       await loadTree(nextSelectedCode, true);
     } finally {
       setUnitSaving(false);
@@ -1430,7 +1461,9 @@ export function AdminSystemUnitView({
   const removeUnit = useCallback(
     async (unit: AdminSystemUnitRow) => {
       if (!unit.unitCode) return;
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再删除机构。')) {
+      if (
+        !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeDeletingAnOrganization'))
+      ) {
         return;
       }
       const result = await invoke('delete', {
@@ -1439,10 +1472,10 @@ export function AdminSystemUnitView({
         },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构删除失败。');
+        void message.warning(result.reason ?? adminText('failedToDeleteTheOrganization'));
         return;
       }
-      void message.success(result.reason ?? '机构已删除。');
+      void message.success(result.reason ?? adminText('organizationDeleted'));
       if (selectedUnitCode === unit.unitCode) {
         setSelectedUnitCode('');
         setSelectedUnit(null);
@@ -1457,7 +1490,7 @@ export function AdminSystemUnitView({
   const handleDrop = useCallback(
     async (info: Parameters<NonNullable<TreeProps<any>['onDrop']>>[0]) => {
       if (hasUnsavedDraft) {
-        void message.warning('请先保存或取消当前编辑，再调整排序。');
+        void message.warning(adminText('saveOrCancelTheCurrentEditBeforeChangingTheOrder'));
         return;
       }
       const dragKey = String((info.dragNode as { key?: string }).key ?? '');
@@ -1502,9 +1535,9 @@ export function AdminSystemUnitView({
             }),
           ),
         );
-        void message.success('排序已保存。');
+        void message.success(adminText('orderSaved'));
       } catch {
-        void message.warning('排序保存失败，已恢复远端数据。');
+        void message.warning(adminText('failedToSaveTheOrderRemoteDataHasBeenRestored'));
         await loadTree(selectedUnitCode, true);
       }
     },
@@ -1558,10 +1591,12 @@ export function AdminSystemUnitView({
 
   const openCreateUnitUser = useCallback(() => {
     if (!selectedUnitView?.unitCode) {
-      void message.warning('请先选择机构。');
+      void message.warning(adminText('selectAnOrganization'));
       return;
     }
-    if (!ensureNoPendingDraft('请先保存或取消当前编辑，再新增机构用户。')) {
+    if (
+      !ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeAddingAnOrganizationMember'))
+    ) {
       return;
     }
     setRelationTab('unitUsers');
@@ -1584,7 +1619,11 @@ export function AdminSystemUnitView({
 
   const openEditUnitUser = useCallback(
     (row: AdminSystemUnitUserRow) => {
-      if (!ensureNoPendingDraft('请先保存或取消当前编辑，再修改机构用户。')) {
+      if (
+        !ensureNoPendingDraft(
+          adminText('saveOrCancelTheCurrentEditBeforeEditingAnOrganizationMember'),
+        )
+      ) {
         return;
       }
       setRelationTab('unitUsers');
@@ -1625,20 +1664,20 @@ export function AdminSystemUnitView({
   const saveUnitUser = useCallback(
     async (row: AdminSystemUnitUserRow) => {
       if (!selectedUnitView?.unitCode) {
-        void message.warning('请先选择机构。');
+        void message.warning(adminText('selectAnOrganization'));
         return;
       }
       const draft = unitUserDrafts[row.id] ?? row;
       if (!draft.userCode.trim()) {
-        void message.warning('请选择用户。');
+        void message.warning(adminText('selectUsers2'));
         return;
       }
       if (!String(draft.userStation ?? '').trim()) {
-        void message.warning('请选择岗位。');
+        void message.warning(adminText('selectAPosition'));
         return;
       }
       if (!String(draft.userRank ?? '').trim()) {
-        void message.warning('请选择职务。');
+        void message.warning(adminText('selectAJobTitle'));
         return;
       }
       const payload = buildUnitUserPayload(
@@ -1660,12 +1699,15 @@ export function AdminSystemUnitView({
         record: payload,
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构用户保存失败。');
+        void message.warning(result.reason ?? adminText('failedToSaveTheOrganizationMember'));
         return;
       }
       setUnitUserDrafts({});
       void message.success(
-        result.reason ?? (draft.userUnitId ? '机构用户已更新。' : '机构用户已新增。'),
+        result.reason ??
+          (draft.userUnitId
+            ? adminText('organizationMemberUpdated')
+            : adminText('organizationMemberAdded')),
       );
       await loadUnitUsers(selectedUnitView.unitCode, unitUserFilters, unitUserPagination, true);
     },
@@ -1691,10 +1733,10 @@ export function AdminSystemUnitView({
         },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '机构用户删除失败。');
+        void message.warning(result.reason ?? adminText('failedToRemoveTheOrganizationMember'));
         return;
       }
-      void message.success(result.reason ?? '机构用户已删除。');
+      void message.success(result.reason ?? adminText('organizationMemberRemoved'));
       await loadUnitUsers(selectedUnitView.unitCode, unitUserFilters, unitUserPagination, true);
     },
     [
@@ -1709,10 +1751,10 @@ export function AdminSystemUnitView({
 
   const openCreatePendingInvite = useCallback(() => {
     if (!selectedUnitView?.unitCode) {
-      void message.warning('请先选择机构。');
+      void message.warning(adminText('selectAnOrganization'));
       return;
     }
-    if (!ensureNoPendingDraft('请先保存或取消当前编辑，再邀请用户。')) {
+    if (!ensureNoPendingDraft(adminText('saveOrCancelTheCurrentEditBeforeInvitingUsers'))) {
       return;
     }
     setInviteQueryFiltersDraft(EMPTY_INVITE_QUERY_FILTERS);
@@ -1725,7 +1767,7 @@ export function AdminSystemUnitView({
   const applyInviteQueryFilters = useCallback(() => {
     const hasKeyword = Object.values(inviteQueryFiltersDraft).some((item) => item.trim());
     if (!hasKeyword) {
-      void message.warning('请至少填写一个查询条件。');
+      void message.warning(adminText('enterAtLeastOneSearchCriterion'));
       return;
     }
     setInviteQueryFilters(inviteQueryFiltersDraft);
@@ -1767,13 +1809,13 @@ export function AdminSystemUnitView({
 
   const saveInviteModal = useCallback(async () => {
     if (!selectedUnitView?.unitCode) {
-      void message.warning('请先选择机构。');
+      void message.warning(adminText('selectAnOrganization'));
       return;
     }
     const values = await inviteForm.validateFields();
     const userCode = inviteTargetUser?.userCode || values.userCode?.trim() || '';
     if (!userCode) {
-      void message.warning('请选择用户。');
+      void message.warning(adminText('selectUsers2'));
       return;
     }
     setInviteSaving(true);
@@ -1787,14 +1829,14 @@ export function AdminSystemUnitView({
         record: payload,
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '邀请用户失败。');
+        void message.warning(result.reason ?? adminText('failedToInviteTheUser'));
         return;
       }
       setInviteModalOpen(false);
       setInviteQueryModalOpen(false);
       setInviteTargetUser(null);
       inviteForm.resetFields();
-      void message.success(result.reason ?? '邀请已发送。');
+      void message.success(result.reason ?? adminText('invitationSent'));
       await loadPendingUsers(pendingFilters, pendingPagination, true);
     } finally {
       setInviteSaving(false);
@@ -1822,10 +1864,10 @@ export function AdminSystemUnitView({
         },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '撤销邀请失败。');
+        void message.warning(result.reason ?? adminText('failedToWithdrawTheInvitation'));
         return;
       }
-      void message.success(result.reason ?? '邀请已撤销。');
+      void message.success(result.reason ?? adminText('invitationWithdrawn'));
       await loadPendingUsers(pendingFilters, pendingPagination, true);
     },
     [invoke, loadPendingUsers, message, pendingFilters, pendingPagination, selectedUnitCode],
@@ -1834,11 +1876,11 @@ export function AdminSystemUnitView({
   const handleRelationTabChange = useCallback(
     (nextKey: string) => {
       if (hasTableDraft) {
-        void message.warning('请先保存或取消当前表格编辑。');
+        void message.warning(adminText('saveOrCancelTheCurrentTableEditFirst'));
         return;
       }
       if (unitSaving) {
-        void message.warning('机构保存中，请稍后再切换。');
+        void message.warning(adminText('theOrganizationIsBeingSavedWaitBeforeSwitching'));
         return;
       }
       if (unitDraft) {
@@ -1905,18 +1947,18 @@ export function AdminSystemUnitView({
 
   const unitTreeHeaderColumns = useMemo<TableColumnsType<AdminSystemUnitRow>>(
     () => [
-      { title: '机构名称', key: 'unitName' },
-      { title: '编码', key: 'unitCode', width: 100 },
-      { title: '状态', key: 'unitStatus', width: 70 },
-      ...(isReadOnly ? [] : [{ title: '操作', key: 'actions', width: 70 }]),
+      { title: adminText('organizationName'), key: 'unitName' },
+      { title: adminText('code'), key: 'unitCode', width: 100 },
+      { title: adminText('status'), key: 'unitStatus', width: 70 },
+      ...(isReadOnly ? [] : [{ title: adminText('operations'), key: 'actions', width: 70 }]),
     ],
-    [isReadOnly],
+    [locale, isReadOnly],
   );
 
   const unitUserColumns = useMemo<TableColumnsType<AdminSystemUnitUserRow>>(
     () => [
       {
-        title: '姓名',
+        title: adminText('userName'),
         dataIndex: 'userName',
         key: 'userName',
         ellipsis: true,
@@ -1946,7 +1988,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '登录名',
+        title: adminText('loginName'),
         dataIndex: 'loginName',
         key: 'loginName',
         ellipsis: true,
@@ -1956,7 +1998,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '岗位',
+        title: adminText('station'),
         dataIndex: 'userStationText',
         key: 'userStationText',
         ellipsis: true,
@@ -1968,7 +2010,7 @@ export function AdminSystemUnitView({
               pluginContext={pluginContext}
               catalogCode="ST"
               value={draft.userStation}
-              placeholder="请选择岗位"
+              placeholder={adminText('selectAPosition2')}
               onChange={(value) => updateUnitUserDraft(row, { userStation: value })}
             />
           ) : (
@@ -1977,7 +2019,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '职务',
+        title: adminText('jobTitle'),
         dataIndex: 'userRankText',
         key: 'userRankText',
         ellipsis: true,
@@ -1989,7 +2031,7 @@ export function AdminSystemUnitView({
               pluginContext={pluginContext}
               catalogCode="RT"
               value={draft.userRank}
-              placeholder="请选择职务"
+              placeholder={adminText('selectAJobTitle2')}
               onChange={(value) => updateUnitUserDraft(row, { userRank: value })}
             />
           ) : (
@@ -1998,7 +2040,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '职级',
+        title: adminText('rank'),
         dataIndex: 'userPostText',
         key: 'userPostText',
         ellipsis: true,
@@ -2010,7 +2052,7 @@ export function AdminSystemUnitView({
               pluginContext={pluginContext}
               catalogCode="PR"
               value={draft.postRank}
-              placeholder="请选择职级"
+              placeholder={adminText('selectARank')}
               onChange={(value) => updateUnitUserDraft(row, { postRank: value })}
             />
           ) : (
@@ -2019,7 +2061,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '关系',
+        title: adminText('relation'),
         dataIndex: 'relTypeText',
         key: 'relTypeText',
         ellipsis: true,
@@ -2031,7 +2073,7 @@ export function AdminSystemUnitView({
               pluginContext={pluginContext}
               catalogCode="RL"
               value={draft.relType}
-              placeholder="请选择关系"
+              placeholder={adminText('selectARelation')}
               onChange={(value) => updateUnitUserDraft(row, { relType: value })}
             />
           ) : (
@@ -2040,7 +2082,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '排序',
+        title: adminText('order'),
         dataIndex: 'userOrder',
         key: 'userOrder',
         align: 'center',
@@ -2062,7 +2104,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '描述',
+        title: adminText('description'),
         dataIndex: 'rankMemo',
         key: 'rankMemo',
         ellipsis: true,
@@ -2086,18 +2128,19 @@ export function AdminSystemUnitView({
         ? []
         : [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 70,
               className: 'admin-table__actions-cell',
               render: (_value: unknown, row: AdminSystemUnitUserRow) => {
                 const isEditing = Boolean(unitUserDrafts[row.id]);
-                const rowLocked = relationLocked || (Boolean(activeEditingUnitUserId) && !isEditing);
+                const rowLocked =
+                  relationLocked || (Boolean(activeEditingUnitUserId) && !isEditing);
                 return (
                   <span className="admin-table__actions">
                     {isEditing ? (
                       <>
-                        <Tooltip title="保存机构用户">
+                        <Tooltip title={adminText('saveOrganizationMember')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -2105,7 +2148,7 @@ export function AdminSystemUnitView({
                             onClick={() => void saveUnitUser(row)}
                           />
                         </Tooltip>
-                        <Tooltip title="取消编辑">
+                        <Tooltip title={adminText('cancelEditing')}>
                           <Button
                             size="small"
                             className="admin-icon-button admin-icon-button--danger"
@@ -2116,7 +2159,7 @@ export function AdminSystemUnitView({
                       </>
                     ) : (
                       <>
-                        <Tooltip title="编辑机构用户">
+                        <Tooltip title={adminText('editOrganizationMember')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -2125,9 +2168,11 @@ export function AdminSystemUnitView({
                             onClick={() => openEditUnitUser(row)}
                           />
                         </Tooltip>
-                        <Tooltip title="删除机构用户">
+                        <Tooltip title={adminText('removeOrganizationMember')}>
                           <Popconfirm
-                            title={`删除用户（${row.userName || row.userCode || ''}）的机构关系？`}
+                            title={adminText('deleteUserOrganizationLinkConfirm', {
+                              name: row.userName || row.userCode || '',
+                            })}
                             disabled={rowLocked}
                             onConfirm={() => void removeUnitUser(row)}
                           >
@@ -2149,6 +2194,7 @@ export function AdminSystemUnitView({
           ]),
     ],
     [
+      locale,
       activeEditingUnitUserId,
       isReadOnly,
       openEditUnitUser,
@@ -2168,7 +2214,7 @@ export function AdminSystemUnitView({
   const pendingColumns = useMemo<TableColumnsType<AdminSystemUnitPendingRow>>(
     () => [
       {
-        title: '姓名',
+        title: adminText('userName'),
         dataIndex: 'userName',
         key: 'userName',
         ellipsis: true,
@@ -2183,7 +2229,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '登录名',
+        title: adminText('loginName'),
         dataIndex: 'loginName',
         key: 'loginName',
         ellipsis: true,
@@ -2192,7 +2238,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '机构',
+        title: adminText('organization'),
         dataIndex: 'unitName',
         key: 'unitName',
         ellipsis: true,
@@ -2201,7 +2247,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '岗位',
+        title: adminText('station'),
         dataIndex: 'userStationText',
         key: 'userStationText',
         ellipsis: true,
@@ -2210,7 +2256,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '职务',
+        title: adminText('jobTitle'),
         dataIndex: 'userRankText',
         key: 'userRankText',
         ellipsis: true,
@@ -2219,7 +2265,7 @@ export function AdminSystemUnitView({
         },
       },
       {
-        title: '状态',
+        title: adminText('status'),
         dataIndex: 'applyState',
         key: 'applyState',
         width: 96,
@@ -2233,7 +2279,7 @@ export function AdminSystemUnitView({
         ? []
         : [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 50,
               className: 'admin-table__actions-cell',
@@ -2242,10 +2288,18 @@ export function AdminSystemUnitView({
                 const rowLocked = relationLocked;
                 return (
                   <span className="admin-table__actions">
-                    <Tooltip title={isRejected ? '该邀请已被拒绝' : '撤销邀请'}>
+                    <Tooltip
+                      title={
+                        isRejected
+                          ? adminText('thisInvitationHasBeenRejected')
+                          : adminText('withdrawInvitation')
+                      }
+                    >
                       <span>
                         <Popconfirm
-                          title={`撤销用户（${row.userName || row.userCode || ''}）的邀请？`}
+                          title={adminText('withdrawUserInvitationConfirm', {
+                            name: row.userName || row.userCode || '',
+                          })}
                           disabled={rowLocked || isRejected}
                           onConfirm={() => void revokePendingInvite(row)}
                         >
@@ -2265,34 +2319,34 @@ export function AdminSystemUnitView({
             },
           ]),
     ],
-    [isReadOnly, relationLocked, revokePendingInvite],
+    [locale, isReadOnly, relationLocked, revokePendingInvite],
   );
 
   const inviteQueryColumns = useMemo<TableColumnsType<AdminSystemUnitInviteQueryRow>>(
     () => [
       {
-        title: '姓名',
+        title: adminText('userName'),
         dataIndex: 'userName',
         key: 'userName',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '登录名',
+        title: adminText('loginName'),
         dataIndex: 'loginName',
         key: 'loginName',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '手机',
+        title: adminText('phone'),
         dataIndex: 'phoneNumber',
         key: 'phoneNumber',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '邮箱',
+        title: adminText('email'),
         dataIndex: 'emailId',
         key: 'emailId',
         ellipsis: true,
@@ -2302,16 +2356,16 @@ export function AdminSystemUnitView({
         ? []
         : [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 70,
               className: 'admin-table__actions-cell',
               render: (_value: unknown, row: AdminSystemUnitInviteQueryRow) => {
                 const invited = pendingInviteDisabledCodes.includes(row.userCode);
                 return invited ? (
-                  <Tag color="green">已邀请</Tag>
+                  <Tag color="green">{adminText('invited')}</Tag>
                 ) : (
-                  <Tooltip title="邀请用户">
+                  <Tooltip title={adminText('inviteUsers')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -2324,20 +2378,20 @@ export function AdminSystemUnitView({
             },
           ]),
     ],
-    [isReadOnly, openInviteFormForUser, pendingInviteDisabledCodes],
+    [locale, isReadOnly, openInviteFormForUser, pendingInviteDisabledCodes],
   );
 
   const ldapColumns = useMemo<TableColumnsType<AdminSystemUnitLdapDirectoryRow>>(
     () => [
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'directoryName',
         key: 'directoryName',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '目录地址',
+        title: adminText('directoryAddress'),
         dataIndex: 'directoryUrl',
         key: 'directoryUrl',
         ellipsis: true,
@@ -2347,7 +2401,7 @@ export function AdminSystemUnitView({
         ? []
         : [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 100,
               className: 'admin-table__actions-cell',
@@ -2356,7 +2410,7 @@ export function AdminSystemUnitView({
                 const syncing = Boolean(directoryId) && ldapSyncingId === directoryId;
                 return (
                   <span className="admin-table__actions">
-                    <Tooltip title="修改">
+                    <Tooltip title={adminText('modify')}>
                       <Button
                         size="small"
                         className="admin-icon-button"
@@ -2364,9 +2418,11 @@ export function AdminSystemUnitView({
                         onClick={() => openEditLdapDirectory(row)}
                       />
                     </Tooltip>
-                    <Tooltip title="同步">
+                    <Tooltip title={adminText('synchronize')}>
                       <Popconfirm
-                        title={`同步（${row.directoryName || directoryId}）？`}
+                        title={adminText('syncDirectoryConfirm', {
+                          name: row.directoryName || directoryId,
+                        })}
                         onConfirm={() => void syncLdapDirectory(row)}
                       >
                         <Button
@@ -2378,9 +2434,11 @@ export function AdminSystemUnitView({
                         />
                       </Popconfirm>
                     </Tooltip>
-                    <Tooltip title="删除">
+                    <Tooltip title={adminText('delete')}>
                       <Popconfirm
-                        title={`删除（${row.directoryName || directoryId}）？`}
+                        title={adminText('deleteNamedItem', {
+                          name: row.directoryName || directoryId,
+                        })}
                         onConfirm={() => void removeLdapDirectory(row)}
                       >
                         <Button
@@ -2398,7 +2456,14 @@ export function AdminSystemUnitView({
             },
           ]),
     ],
-    [isReadOnly, ldapSyncingId, openEditLdapDirectory, removeLdapDirectory, syncLdapDirectory],
+    [
+      locale,
+      isReadOnly,
+      ldapSyncingId,
+      openEditLdapDirectory,
+      removeLdapDirectory,
+      syncLdapDirectory,
+    ],
   );
 
   const relationTabExtraContent = useMemo(() => {
@@ -2411,7 +2476,7 @@ export function AdminSystemUnitView({
     }
     return (
       <div className="admin-menu-tools">
-        <Tooltip title="邀请用户">
+        <Tooltip title={adminText('inviteUsers')}>
           <Button
             size="small"
             className="admin-icon-button"
@@ -2421,7 +2486,7 @@ export function AdminSystemUnitView({
           />
         </Tooltip>
         {effectiveRelationTab === 'unitUsers' ? (
-          <Tooltip title="新增机构用户">
+          <Tooltip title={adminText('addOrganizationMember')}>
             <Button
               size="small"
               className="admin-icon-button"
@@ -2434,6 +2499,7 @@ export function AdminSystemUnitView({
       </div>
     );
   }, [
+    locale,
     effectiveRelationTab,
     hasUnsavedDraft,
     isReadOnly,
@@ -2448,10 +2514,10 @@ export function AdminSystemUnitView({
       <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>机构维护</span>
+            <span>{adminText('systemUnit')}</span>
             {isReadOnly ? null : (
               <div className="admin-menu-tools">
-                <Tooltip title="新建机构">
+                <Tooltip title={adminText('newOrganization')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -2460,7 +2526,7 @@ export function AdminSystemUnitView({
                     onClick={() => openCreateUnit(selectedUnitView)}
                   />
                 </Tooltip>
-                <Tooltip title="同步用户和机构">
+                <Tooltip title={adminText('synchronizeUsersAndOrganizations')}>
                   <Button
                     size="small"
                     className="admin-icon-button"
@@ -2477,7 +2543,7 @@ export function AdminSystemUnitView({
             <Input
               allowClear
               size="small"
-              placeholder="请输入机构名称或编码"
+              placeholder={adminText('enterOrganizationNameOrCode')}
               value={treeKeyword}
               onChange={(event) => setTreeKeyword(getAdminInputEventValue(event))}
               onPressEnter={() => void reloadTree(treeKeyword, true)}
@@ -2490,7 +2556,7 @@ export function AdminSystemUnitView({
                 onClick={() => void reloadTree(treeKeyword, true)}
                 disabled={treeLoading}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button
                 size="small"
@@ -2501,7 +2567,7 @@ export function AdminSystemUnitView({
                 }}
                 disabled={treeLoading}
               >
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -2541,17 +2607,21 @@ export function AdminSystemUnitView({
               <div className="admin-detail-summary__line">
                 <span className="admin-detail-summary__title">
                   {activeUnit.unitName ||
-                    (unitDraft?.isNew ? '新建机构' : activeUnit.unitCode || '未命名机构')}
+                    (unitDraft?.isNew
+                      ? adminText('newOrganization')
+                      : activeUnit.unitCode || adminText('unnamedOrganization'))}
                 </span>
               </div>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧机构。</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('selectAnOrganizationOnTheLeft')}
+              </span>
             )}
 
             <div className="admin-detail-summary__tools">
               {isReadOnly ? null : unitDraft ? (
                 <>
-                  <Tooltip title="保存机构">
+                  <Tooltip title={adminText('saveOrganization')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -2560,7 +2630,7 @@ export function AdminSystemUnitView({
                       onClick={() => void saveUnitDraft()}
                     />
                   </Tooltip>
-                  <Tooltip title="取消编辑">
+                  <Tooltip title={adminText('cancelEditing')}>
                     <Button
                       size="small"
                       className="admin-icon-button admin-icon-button--danger"
@@ -2572,7 +2642,7 @@ export function AdminSystemUnitView({
                 </>
               ) : (
                 <>
-                  <Tooltip title="编辑机构">
+                  <Tooltip title={adminText('editOrganization')}>
                     <Button
                       size="small"
                       className="admin-icon-button"
@@ -2606,8 +2676,10 @@ export function AdminSystemUnitView({
                     {unitDraft ? (
                       <Form.Item
                         name="parentUnit"
-                        label="父机构"
-                        rules={[{ required: true, message: '请选择父机构' }]}
+                        label={adminText('parentOrganization')}
+                        rules={[
+                          { required: true, message: adminText('selectAParentOrganization') },
+                        ]}
                       >
                         <AdminUnitsBlock
                           pluginContext={pluginContext}
@@ -2616,7 +2688,7 @@ export function AdminSystemUnitView({
                         />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="父机构">
+                      <Form.Item label={adminText('parentOrganization')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -2627,47 +2699,47 @@ export function AdminSystemUnitView({
                     )}
                     <Form.Item
                       name="unitName"
-                      label="名称"
-                      rules={[{ required: true, message: '请输入机构名称' }]}
+                      label={adminText('name')}
+                      rules={[{ required: true, message: adminText('enterOrganizationName') }]}
                     >
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入机构名称"
+                        placeholder={adminText('enterOrganizationName')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="depNo" label="编码">
+                    <Form.Item name="depNo" label={adminText('code')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入编码"
+                        placeholder={adminText('enterCode')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitShortName" label="简称">
+                    <Form.Item name="unitShortName" label={adminText('shortName')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入机构简称"
+                        placeholder={adminText('enterOrganizationShortName')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="englishName" label="英文名">
+                    <Form.Item name="englishName" label={adminText('englishName')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入英文名"
+                        placeholder={adminText('enterAnEnglishName')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitOrder" label="排序">
+                    <Form.Item name="unitOrder" label={adminText('order')}>
                       {unitDraft ? (
                         <InputNumber
                           size="small"
                           min={1}
                           className="admin-form__control admin-form__control--number"
-                          placeholder="请输入排序"
+                          placeholder={adminText('enterTheOrder')}
                         />
                       ) : (
                         <Input
@@ -2679,17 +2751,17 @@ export function AdminSystemUnitView({
                       )}
                     </Form.Item>
                     {unitDraft ? (
-                      <Form.Item name="unitType" label="类别">
+                      <Form.Item name="unitType" label={adminText('category')}>
                         <AdminDictsBlock
                           size="small"
                           pluginContext={pluginContext}
                           catalogCode="DT"
                           className="admin-form__control admin-form__control--select"
-                          placeholder="请选择类别"
+                          placeholder={adminText('selectACategory')}
                         />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="类别">
+                      <Form.Item label={adminText('category')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -2698,24 +2770,28 @@ export function AdminSystemUnitView({
                         />
                       </Form.Item>
                     )}
-                    <Form.Item name="unitTag" label="标签">
+                    <Form.Item name="unitTag" label={adminText('tags')}>
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入标签"
+                        placeholder={adminText('enterTags')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
-                    <Form.Item name="unitDesc" label="描述" className="admin-form--compact__span-2">
+                    <Form.Item
+                      name="unitDesc"
+                      label={adminText('description')}
+                      className="admin-form--compact__span-2"
+                    >
                       <Input.TextArea
                         rows={2}
                         className={`admin-form__control admin-form__control--textarea${unitDraft ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入描述"
+                        placeholder={adminText('enterADescription')}
                         readOnly={!unitDraft}
                       />
                     </Form.Item>
                     {activeUnit.unitWord ? (
-                      <Form.Item label="LDAP标识">
+                      <Form.Item label={adminText('ldapIdentifier')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -2725,11 +2801,15 @@ export function AdminSystemUnitView({
                       </Form.Item>
                     ) : null}
                     {unitDraft ? (
-                      <Form.Item name="unitStatus" label="启用" valuePropName="checked">
+                      <Form.Item
+                        name="unitStatus"
+                        label={adminText('enabled')}
+                        valuePropName="checked"
+                      >
                         <Switch size="small" />
                       </Form.Item>
                     ) : (
-                      <Form.Item label="启用">
+                      <Form.Item label={adminText('enabled')}>
                         <Tag color={activeUnitStatus.color}>{activeUnitStatus.text}</Tag>
                       </Form.Item>
                     )}
@@ -2744,10 +2824,10 @@ export function AdminSystemUnitView({
                 items={[
                   {
                     key: 'unitUsers',
-                    label: '机构用户',
+                    label: adminText('organizationMembers'),
                     children: relationTabEditingUnit ? (
                       <div className="admin-empty">
-                        请先保存或取消当前机构编辑，再维护机构用户。
+                        {adminText('saveOrCancelTheOrganizationEditBeforeManagingItsMembers')}
                       </div>
                     ) : (
                       <>
@@ -2755,7 +2835,7 @@ export function AdminSystemUnitView({
                           <Input
                             allowClear
                             size="small"
-                            placeholder="按姓名搜索"
+                            placeholder={adminText('searchUserName')}
                             value={unitUserFiltersDraft.userName}
                             disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                             onChange={(event) =>
@@ -2773,7 +2853,7 @@ export function AdminSystemUnitView({
                               disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                               onClick={applyUnitUserFilters}
                             >
-                              搜索
+                              {adminText('search')}
                             </Button>
                             <Button
                               size="small"
@@ -2782,7 +2862,7 @@ export function AdminSystemUnitView({
                               disabled={relationLocked || Boolean(activeEditingUnitUserId)}
                               onClick={resetUnitUserFilters}
                             >
-                              重置
+                              {adminText('reset')}
                             </Button>
                           </div>
                         </div>
@@ -2815,8 +2895,8 @@ export function AdminSystemUnitView({
                               scroll={{ y: '100%' }}
                               locale={{
                                 emptyText: unitUsersLoading
-                                  ? '正在加载...'
-                                  : '当前机构还没有用户。',
+                                  ? adminText('loading')
+                                  : adminText('thisOrganizationHasNoMembers'),
                               }}
                             />
                           )}
@@ -2826,14 +2906,14 @@ export function AdminSystemUnitView({
                   },
                   {
                     key: 'pendingUsers',
-                    label: '租户邀请',
+                    label: adminText('tenantInvitations'),
                     children: (
                       <>
                         <div className="admin-params-list">
                           <Input
                             allowClear
                             size="small"
-                            placeholder="按姓名搜索"
+                            placeholder={adminText('searchUserName')}
                             value={pendingFiltersDraft.userName}
                             disabled={relationLocked}
                             onChange={(event) =>
@@ -2851,7 +2931,7 @@ export function AdminSystemUnitView({
                               disabled={relationLocked}
                               onClick={applyPendingFilters}
                             >
-                              搜索
+                              {adminText('search')}
                             </Button>
                             <Button
                               size="small"
@@ -2860,7 +2940,7 @@ export function AdminSystemUnitView({
                               disabled={relationLocked}
                               onClick={resetPendingFilters}
                             >
-                              重置
+                              {adminText('reset')}
                             </Button>
                           </div>
                         </div>
@@ -2885,7 +2965,9 @@ export function AdminSystemUnitView({
                               tableLayout="fixed"
                               scroll={{ y: '100%' }}
                               locale={{
-                                emptyText: pendingLoading ? '正在加载...' : '暂无租户邀请数据。',
+                                emptyText: pendingLoading
+                                  ? adminText('loading')
+                                  : adminText('noTenantInvitations'),
                               }}
                             />
                           )}
@@ -2903,7 +2985,7 @@ export function AdminSystemUnitView({
       </ResizableSplitPane>
       <Modal
         centered
-        title="同步用户和机构"
+        title={adminText('synchronizeUsersAndOrganizations')}
         open={ldapModalOpen}
         width={700}
         footer={null}
@@ -2911,7 +2993,7 @@ export function AdminSystemUnitView({
       >
         {isReadOnly ? null : (
           <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
-            <Tooltip title="新建同步目录">
+            <Tooltip title={adminText('newSynchronizationDirectory')}>
               <Button
                 size="small"
                 type="primary"
@@ -2932,12 +3014,16 @@ export function AdminSystemUnitView({
           pagination={false}
           tableLayout="fixed"
           locale={{
-            emptyText: ldapLoading ? '正在加载...' : '暂无同步目录。',
+            emptyText: ldapLoading
+              ? adminText('loading')
+              : adminText('noSynchronizationDirectories'),
           }}
         />
       </Modal>
       <Modal
-        title={`${ldapEditingRow ? '修改' : '新建'}同步目录`}
+        title={adminText('syncDirectoryTitle', {
+          action: ldapEditingRow ? adminText('modify') : adminText('new'),
+        })}
         open={ldapDirectoryModalOpen}
         centered
         width={800}
@@ -2946,8 +3032,8 @@ export function AdminSystemUnitView({
         confirmLoading={ldapDirectorySaving}
         onOk={() => void saveLdapDirectory()}
         onCancel={closeLdapDirectoryModal}
-        okText="保存"
-        cancelText="取消"
+        okText={adminText('save')}
+        cancelText={adminText('cancel')}
       >
         <Form<AdminSystemUnitLdapDirectoryFormValues>
           form={ldapForm}
@@ -2956,60 +3042,66 @@ export function AdminSystemUnitView({
         >
           <Form.Item
             name="directoryName"
-            label="目录名称"
-            rules={[{ required: true, message: '请输入目录名称' }]}
+            label={adminText('directoryName')}
+            rules={[{ required: true, message: adminText('enterDirectoryName') }]}
           >
-            <Input placeholder="请输入目录名称" />
+            <Input placeholder={adminText('enterDirectoryName')} />
           </Form.Item>
           <Form.Item
             name="directoryType"
-            label="目录类型"
-            rules={[{ required: true, message: '请选择目录类型' }]}
+            label={adminText('directoryType')}
+            rules={[{ required: true, message: adminText('selectDirectoryType') }]}
           >
-            <Select options={[{ value: 'LDAP', label: 'LDAP' }]} placeholder="请选择目录类型" />
+            <Select
+              options={[{ value: 'LDAP', label: 'LDAP' }]}
+              placeholder={adminText('selectDirectoryType')}
+            />
           </Form.Item>
-          <Form.Item name="userName" label="用户名">
-            <Input placeholder="请输入用户名" />
+          <Form.Item name="userName" label={adminText('username')}>
+            <Input placeholder={adminText('enterAUsername')} />
           </Form.Item>
-          <Form.Item name="userPwd" label="密码">
-            <Input.Password placeholder="请输入密码" />
+          <Form.Item name="userPwd" label={adminText('password')}>
+            <Input.Password placeholder={adminText('enterAPassword')} />
           </Form.Item>
-          <Form.Item name="directoryUrl" label="目录地址">
-            <Input placeholder="请输入目录地址" />
+          <Form.Item name="directoryUrl" label={adminText('directoryAddress')}>
+            <Input placeholder={adminText('enterADirectoryAddress')} />
           </Form.Item>
-          <Form.Item name="defaultStation" label="默认岗位">
+          <Form.Item name="defaultStation" label={adminText('defaultPosition')}>
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="ST"
-              placeholder="请选择默认岗位"
+              placeholder={adminText('selectADefaultPosition')}
             />
           </Form.Item>
-          <Form.Item name="defaultRank" label="默认职务">
+          <Form.Item name="defaultRank" label={adminText('defaultJobTitle')}>
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="RT"
-              placeholder="请选择默认职务"
+              placeholder={adminText('selectADefaultJobTitle')}
             />
           </Form.Item>
-          <Form.Item name="defaultUserRole" label="默认角色">
-            <AdminRolesBlock pluginContext={pluginContext} placeholder="请选择默认角色" />
+          <Form.Item name="defaultUserRole" label={adminText('defaultRole')}>
+            <AdminRolesBlock
+              pluginContext={pluginContext}
+              placeholder={adminText('selectADefaultRole')}
+            />
           </Form.Item>
-          <Form.Item name="canLogin" label="可用于登录" valuePropName="checked">
+          <Form.Item name="canLogin" label={adminText('allowSignIn')} valuePropName="checked">
             <Switch />
           </Form.Item>
           <Form.Item
             name="extProps"
-            label="扩展参数"
+            label={adminText('extendedParameters')}
             labelCol={{ span: 3 }}
             className="admin-modal-form__span-2"
           >
-            <Input.TextArea rows={8} placeholder="请输入 JSON 扩展参数" />
+            <Input.TextArea rows={8} placeholder={adminText('enterExtendedJsonParameters')} />
           </Form.Item>
         </Form>
       </Modal>
       <Modal
         centered
-        title="搜索并邀请用户加入"
+        title={adminText('searchAndInviteUsers')}
         open={inviteQueryModalOpen}
         width={960}
         footer={null}
@@ -3019,7 +3111,7 @@ export function AdminSystemUnitView({
           <Input
             allowClear
             size="small"
-            placeholder="按姓名搜索"
+            placeholder={adminText('searchUserName')}
             value={inviteQueryFiltersDraft.userName}
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
@@ -3032,7 +3124,7 @@ export function AdminSystemUnitView({
           <Input
             allowClear
             size="small"
-            placeholder="按登录名搜索"
+            placeholder={adminText('searchLoginName')}
             value={inviteQueryFiltersDraft.loginName}
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
@@ -3045,7 +3137,7 @@ export function AdminSystemUnitView({
           <Input
             allowClear
             size="small"
-            placeholder="按手机搜索"
+            placeholder={adminText('searchPhone')}
             value={inviteQueryFiltersDraft.phoneNumber}
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
@@ -3058,7 +3150,7 @@ export function AdminSystemUnitView({
           <Input
             allowClear
             size="small"
-            placeholder="按邮箱搜索"
+            placeholder={adminText('searchByEmail')}
             value={inviteQueryFiltersDraft.emailId}
             onChange={(event) =>
               setInviteQueryFiltersDraft((previous) => ({
@@ -3075,7 +3167,7 @@ export function AdminSystemUnitView({
               icon={<Search size={14} />}
               onClick={applyInviteQueryFilters}
             >
-              搜索
+              {adminText('search')}
             </Button>
             <Button
               size="small"
@@ -3083,7 +3175,7 @@ export function AdminSystemUnitView({
               icon={<RotateCcw size={14} />}
               onClick={resetInviteQueryFilters}
             >
-              重置
+              {adminText('reset')}
             </Button>
           </div>
         </div>
@@ -3099,15 +3191,15 @@ export function AdminSystemUnitView({
           scroll={{ y: 360 }}
           locale={{
             emptyText: inviteQueryLoading
-              ? '正在加载...'
+              ? adminText('loading')
               : hasInviteQueryFilters
-                ? '暂无匹配用户。'
-                : '请至少填写一个查询条件后搜索用户。',
+                ? adminText('noMatchingUsers')
+                : adminText('enterAtLeastOneSearchCriterionBeforeSearchingForUsers'),
           }}
         />
       </Modal>
       <Modal
-        title="邀请用户"
+        title={adminText('inviteUsers')}
         open={inviteModalOpen}
         centered
         mask={{ closable: false }}
@@ -3115,28 +3207,29 @@ export function AdminSystemUnitView({
         confirmLoading={inviteSaving}
         onOk={() => void saveInviteModal()}
         onCancel={closeInviteModal}
-        okText="邀请"
-        cancelText="取消"
+        okText={adminText('invite')}
+        cancelText={adminText('cancel')}
       >
         <Form<AdminSystemUnitInviteFormValues>
           form={inviteForm}
           labelCol={{ span: 3 }}
           className="admin-modal-form"
         >
-          <Form.Item label="机构">
+          <Form.Item label={adminText('organization')}>
             <Input
               className="admin-form__control admin-form__control--input admin-form__control--readonly"
               value={selectedUnitView?.unitName || selectedUnitView?.unitCode || '-'}
               readOnly
             />
           </Form.Item>
-          <Form.Item label="用户">
+          <Form.Item label={adminText('user')}>
             <Input
               className="admin-form__control admin-form__control--input admin-form__control--readonly"
               value={
                 inviteTargetUser
-                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${inviteTargetUser.loginName || inviteTargetUser.userCode
-                  }）`
+                  ? `${inviteTargetUser.userName || inviteTargetUser.userCode}（${
+                      inviteTargetUser.loginName || inviteTargetUser.userCode
+                    }）`
                   : '-'
               }
               readOnly
@@ -3144,25 +3237,25 @@ export function AdminSystemUnitView({
           </Form.Item>
           <Form.Item
             name="userStation"
-            label="岗位"
-            rules={[{ required: true, message: '请选择岗位' }]}
+            label={adminText('station')}
+            rules={[{ required: true, message: adminText('selectAPosition2') }]}
           >
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="ST"
-              placeholder="请选择岗位"
+              placeholder={adminText('selectAPosition2')}
               className="admin-form__control admin-form__control--select"
             />
           </Form.Item>
           <Form.Item
             name="userRank"
-            label="职务"
-            rules={[{ required: true, message: '请选择职务' }]}
+            label={adminText('jobTitle')}
+            rules={[{ required: true, message: adminText('selectAJobTitle2') }]}
           >
             <AdminDictsBlock
               pluginContext={pluginContext}
               catalogCode="RT"
-              placeholder="请选择职务"
+              placeholder={adminText('selectAJobTitle2')}
               className="admin-form__control admin-form__control--select"
             />
           </Form.Item>

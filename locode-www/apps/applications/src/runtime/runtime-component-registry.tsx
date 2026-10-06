@@ -1,3 +1,5 @@
+import { applicationsText } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import {
   forwardRef,
   lazy,
@@ -473,7 +475,7 @@ export function normalizeRuntimeTableLoading(value: unknown): unknown {
   if (value === true) {
     return {
       spinning: true,
-      tip: '数据加载中...',
+      tip: applicationsText('loadingData'),
       size: 'large',
     };
   }
@@ -487,7 +489,7 @@ export function normalizeRuntimeTableLoading(value: unknown): unknown {
     return {
       ...value,
       spinning: value.spinning ?? true,
-      tip: value.tip ?? '数据加载中...',
+      tip: value.tip ?? applicationsText('loadingData'),
       size: value.size ?? 'large',
     };
   }
@@ -570,6 +572,7 @@ function RuntimeWorkflowInstanceGraph({
   flowInstId?: string;
   flowCode?: string;
 }) {
+  useCurrentLocale();
   const runtimeContext = useContext(FileUploadRuntimeContext);
   const [loadedData, setLoadedData] = useState<unknown>();
   const [loadError, setLoadError] = useState<string>();
@@ -600,7 +603,11 @@ function RuntimeWorkflowInstanceGraph({
       })
       .catch((error) => {
         if (!cancelled) {
-          setLoadError(error instanceof Error ? error.message : '流程实例图加载失败');
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : applicationsText('theWorkflowInstanceGraphFailedToLoad'),
+          );
         }
       });
     return () => {
@@ -616,7 +623,13 @@ function RuntimeWorkflowInstanceGraph({
         loadedData ??
         (loadError ? { flow: { nodes: [], edges: [] }, error: loadError } : undefined)
       }
-      emptyText={loadError || props.emptyText || (flowInstId ? '流程图加载中…' : '暂无流程图数据')}
+      emptyText={
+        loadError ||
+        props.emptyText ||
+        (flowInstId
+          ? applicationsText('loadingWorkflowGraph')
+          : applicationsText('noWorkflowGraphData'))
+      }
     />
   );
 }

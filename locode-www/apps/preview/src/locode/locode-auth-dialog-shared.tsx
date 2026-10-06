@@ -1,3 +1,6 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText, usePreviewLocale } from '../frontend-i18n';
 import { Alert, Button, ConfigProvider, Form, Input, Modal, Spin, message, theme } from 'antd';
 import {
   useCallback,
@@ -58,21 +61,28 @@ export function validateLoginNameRule(value: unknown): Promise<void> {
   const valid = /^[a-zA-Z][^\s@\u4e00-\u9fa5]*$/.test(text);
   return valid
     ? Promise.resolve()
-    : Promise.reject(new Error('登录名必须以字母开头且不能有@、空格、中文'));
+    : Promise.reject(
+        createDisplayError(() =>
+          previewText('theLoginNameMustStartWithALetterAndCannotContainSpacesOrChineseCharacters'),
+        ),
+      );
 }
 
-export function validatePasswordRule(value: unknown, label = '密码'): Promise<void> {
+export function validatePasswordRule(
+  value: unknown,
+  label = previewText('password'),
+): Promise<void> {
   const text = String(value ?? '').trim();
   if (!text) {
     return Promise.resolve();
   }
   const valid =
-    /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()\-_+=[\]{};:'",.<>?/\\|~]).{8,}$/.test(
-      text,
-    );
+    /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()\-_+=[\]{};:'",.<>?/\\|~]).{8,}$/.test(text);
   return valid
     ? Promise.resolve()
-    : Promise.reject(new Error(`${label}至少为8位，包含数字、大小写字母、特殊字符`));
+    : Promise.reject(
+        createDisplayError(() => previewText('passwordRequirements', { label: label })),
+      );
 }
 
 export function validateLoginCodeRule(value: unknown): Promise<void> {
@@ -82,10 +92,14 @@ export function validateLoginCodeRule(value: unknown): Promise<void> {
   }
   if (text.includes('@')) {
     const valid = /^\w+([-.+]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/.test(text);
-    return valid ? Promise.resolve() : Promise.reject(new Error('请输入正确的邮箱地址'));
+    return valid
+      ? Promise.resolve()
+      : Promise.reject(createDisplayError(() => previewText('enterAValidEmailAddress')));
   }
   const valid = /^(13[0-9]|14[57]|15[0-35-9]|17[0-35-9]|18[0-9])\d{8}$/.test(text);
-  return valid ? Promise.resolve() : Promise.reject(new Error('请输入正确的手机号'));
+  return valid
+    ? Promise.resolve()
+    : Promise.reject(createDisplayError(() => previewText('enterAValidMobileNumber')));
 }
 
 export function LocodeCaptchaPreview({
@@ -97,18 +111,19 @@ export function LocodeCaptchaPreview({
   captchaUrl?: string | undefined;
   onRefresh: () => void | Promise<void>;
 }) {
+  usePreviewLocale();
   return (
-    <button
-      type="button"
-      onClick={() => void onRefresh()}
-      className="locode-login-captcha-trigger"
-    >
+    <button type="button" onClick={() => void onRefresh()} className="locode-login-captcha-trigger">
       {loading ? (
         <Spin size="small" />
       ) : captchaUrl ? (
-        <img src={captchaUrl} alt="验证码" className="locode-login-captcha-image" />
+        <img
+          src={captchaUrl}
+          alt={previewText('verificationCode')}
+          className="locode-login-captcha-image"
+        />
       ) : (
-        <span className="locode-login-captcha-fallback">点击刷新</span>
+        <span className="locode-login-captcha-fallback">{previewText('clickToRefresh')}</span>
       )}
     </button>
   );
@@ -123,6 +138,7 @@ export function LocodeAuthDialogShell({
   error?: string | undefined;
   children: ReactNode;
 }) {
+  usePreviewLocale();
   return (
     <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm }}>
       <div className="locode-login-dialog">
@@ -171,7 +187,9 @@ export function LocodeVerifyCodeSuffix({
   onRefreshVerifyCaptcha: () => Promise<string>;
   userCode?: string;
 }) {
+  usePreviewLocale();
   const [verifyForm] = Form.useForm<{ captchaCode: string }>();
+  useLocaleFormErrors(verifyForm);
   const [countdown, setCountdown] = useState(0);
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
   const [verifySubmitting, setVerifySubmitting] = useState(false);
@@ -239,7 +257,11 @@ export function LocodeVerifyCodeSuffix({
       if (error?.errorFields) {
         return;
       }
-      message.error(error instanceof Error && error.message ? error.message : '校验码加载失败');
+      message.error(
+        error instanceof Error && error.message
+          ? error.message
+          : previewText('failedToLoadTheVerificationCode'),
+      );
     }
   }, [countdown, onValidateBeforeOpen, refreshVerifyCaptcha, verifyForm, verifySubmitting]);
 
@@ -254,14 +276,15 @@ export function LocodeVerifyCodeSuffix({
         captchaCode: String(verifyValues.captchaCode ?? ''),
         ...(userCode ? { userCode } : {}),
       });
-      message.success('发送成功');
+      message.success(previewText('sent'));
       setCountdown(VERIFY_CODE_COUNTDOWN_SECONDS);
       resetVerifyDialog();
     } catch (error: any) {
       if (error?.errorFields) {
         return;
       }
-      const errorMessage = error instanceof Error && error.message ? error.message : '发送失败';
+      const errorMessage =
+        error instanceof Error && error.message ? error.message : previewText('sendFailed');
       verifyForm.setFields([{ name: 'captchaCode', value: '', errors: [errorMessage] }]);
       await refreshVerifyCaptcha();
     } finally {
@@ -278,7 +301,10 @@ export function LocodeVerifyCodeSuffix({
     verifyType,
   ]);
 
-  const triggerLabel = countdown > 0 ? `已发送 ${countdown}` : '获取验证码';
+  const triggerLabel =
+    countdown > 0
+      ? previewText('verificationSentCountdown', { count: countdown })
+      : previewText('getVerificationCode');
   const triggerDisabled = verifySubmitting || countdown > 0;
   const triggerClassName = `locode-login-verify-suffix${countdown > 0 ? ' is-sent' : ''}${verifySubmitting ? ' is-loading' : ''}`;
   const dialogTitle = getLoginCode().trim() || title;
@@ -288,14 +314,17 @@ export function LocodeVerifyCodeSuffix({
     event.stopPropagation();
   }, []);
 
-  const handleTriggerClick = useCallback((event: MouseEvent<HTMLSpanElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (triggerDisabled) {
-      return;
-    }
-    void handleOpenVerifyDialog();
-  }, [handleOpenVerifyDialog, triggerDisabled]);
+  const handleTriggerClick = useCallback(
+    (event: MouseEvent<HTMLSpanElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (triggerDisabled) {
+        return;
+      }
+      void handleOpenVerifyDialog();
+    },
+    [handleOpenVerifyDialog, triggerDisabled],
+  );
 
   const handleTriggerKeyDown = useCallback(
     (event: KeyboardEvent<HTMLSpanElement>) => {
@@ -329,7 +358,7 @@ export function LocodeVerifyCodeSuffix({
       <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm }}>
         <Modal
           open={verifyDialogOpen}
-          title={`发送验证码 - ${dialogTitle}`}
+          title={previewText('sendVerificationTitle', { title: dialogTitle })}
           width={320}
           centered
           className="locode-login-verify-modal"
@@ -347,11 +376,18 @@ export function LocodeVerifyCodeSuffix({
           >
             <Form.Item
               name="captchaCode"
-              rules={[{ required: true, message: '请输入校验码' }]}
+              rules={[
+                {
+                  required: true,
+                  get message() {
+                    return previewText('enterTheVerificationCode');
+                  },
+                },
+              ]}
             >
               <div className="locode-login-verify-modal-row">
                 <Input
-                  placeholder="请输入校验码"
+                  placeholder={previewText('enterTheVerificationCode')}
                   autoComplete="off"
                   className="locode-login-input"
                   suffix={
@@ -368,7 +404,7 @@ export function LocodeVerifyCodeSuffix({
                   loading={verifySubmitting}
                   className="locode-login-button locode-login-button--modal-send"
                 >
-                  发送
+                  {previewText('send')}
                 </Button>
               </div>
             </Form.Item>

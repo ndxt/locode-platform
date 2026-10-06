@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import { Table, Tree } from 'antd';
 import type { TreeProps } from 'antd';
 import type { AdminTreeBlockProps } from '../types';
@@ -15,9 +16,8 @@ export function AdminTreeBlock<Row extends object>({
   onSelect,
   titleRender,
 }: AdminTreeBlockProps<Row>) {
-  const rootClassName = className
-    ? `admin-tree-block ${className}`
-    : 'admin-tree-block';
+  const locale = useAdminLocale();
+  const rootClassName = className ? `admin-tree-block ${className}` : 'admin-tree-block';
 
   return (
     <div className={rootClassName}>
@@ -30,7 +30,9 @@ export function AdminTreeBlock<Row extends object>({
         dataSource={[]}
         pagination={false}
         tableLayout="fixed"
-        locale={{ emptyText: loading ? '正在加载...' : !treeData.length ? '暂无数据。' : null }}
+        locale={{
+          emptyText: loading ? adminText('loading') : !treeData.length ? adminText('emptyDataMessage') : null,
+        }}
       />
       {!loading && treeData.length > 0 ? (
         <div className="admin-tree-block__tree">

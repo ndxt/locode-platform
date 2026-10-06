@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText } from './frontend-i18n';
 /**
  * Project registry backed by IndexedDB.
  *
@@ -75,7 +77,7 @@ function tx<T>(
 
     transaction.oncomplete = () => resolve(result);
     transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
+    transaction.onabort = () => reject(transaction.error ?? createDisplayError(() => previewText('transactionAborted')));
   });
 }
 
@@ -214,7 +216,7 @@ function deleteDatabase(name: string): Promise<void> {
     const request = indexedDB.deleteDatabase(name);
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error(`Delete database blocked: ${name}`));
+    request.onblocked = () => reject(createDisplayError(() => previewText('deleteDatabaseBlocked', { name })));
   });
 }
 

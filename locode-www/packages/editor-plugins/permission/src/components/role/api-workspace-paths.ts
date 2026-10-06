@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { permissionText } from '../../i18n';
 import type { PermissionApiResource } from '../../types';
 
 interface WorkspaceNode {
@@ -15,7 +17,8 @@ export function applyApiWorkspacePaths(
   snapshot: unknown,
 ): PermissionApiResource[] {
   const nodes = (snapshot as { fileTree?: { nodes?: WorkspaceNode[] } } | null)?.fileTree?.nodes;
-  if (!Array.isArray(nodes)) throw new Error('接口目录尚未完整加载，请刷新后重试。');
+  if (!Array.isArray(nodes))
+    throw createDisplayError(() => permissionText('theAPIDirectoryIsIncompleteRefreshAndRetry'));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const paths = new Map<string, string>();
   for (const node of nodes) {
@@ -26,7 +29,9 @@ export function applyApiWorkspacePaths(
     while (parentId) {
       const parent = byId.get(parentId);
       if (!parent || parent.type !== 'directory' || visited.has(parentId)) {
-        throw new Error('接口目录结构无效，请刷新 workspace 后重试。');
+        throw createDisplayError(() =>
+          permissionText('invalidAPIDirectoryStructureRefreshTheWorkspaceAndRetry'),
+        );
       }
       visited.add(parentId);
       parents.unshift(parent.name);
@@ -37,6 +42,6 @@ export function applyApiWorkspacePaths(
   return resources.map((resource) => ({
     ...resource,
     // 发布版接口可能没有活动草稿文件，仍须能查看及撤销其授权。
-    group: paths.get(resource.id) ?? '无活动文件的接口',
+    group: paths.get(resource.id) ?? permissionText('aPIsWithoutAnActiveFile'),
   }));
 }

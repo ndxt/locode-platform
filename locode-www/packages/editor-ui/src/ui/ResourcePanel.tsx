@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { Dropdown, Empty, message } from 'antd';
 import {
@@ -92,27 +93,100 @@ const pendingProjectFileFolderLoads = new WeakMap<
 >();
 
 const resourceActions: ResourceAction[] = [
-  { id: 'download', label: '下载', icon: Download },
-  { id: 'properties', label: '属性', icon: Info },
-  { id: 'move', label: '移动到', icon: FolderInput, visible: (item) => item.kind !== 'folder' },
-  { id: 'delete', label: '删除', icon: Trash2, tone: 'danger' },
+  {
+    id: 'download',
+    get label() {
+      return i18n.t('resourcePanel.download', { ns: 'editorUi' });
+    },
+    icon: Download,
+  },
+  {
+    id: 'properties',
+    get label() {
+      return i18n.t('resourcePanel.properties', { ns: 'editorUi' });
+    },
+    icon: Info,
+  },
+  {
+    id: 'move',
+    get label() {
+      return i18n.t('resourcePanel.moveTo', { ns: 'editorUi' });
+    },
+    icon: FolderInput,
+    visible: (item) => item.kind !== 'folder',
+  },
+  {
+    id: 'delete',
+    get label() {
+      return i18n.t('resourcePanel.delete', { ns: 'editorUi' });
+    },
+    icon: Trash2,
+    tone: 'danger',
+  },
 ];
 
 const groupedResourceActions: ResourceAction[] = [
-  { id: 'properties', label: '属性', icon: Info },
-  { id: 'download', label: '下载最新版本', icon: Download },
+  {
+    id: 'properties',
+    get label() {
+      return i18n.t('resourcePanel.properties', { ns: 'editorUi' });
+    },
+    icon: Info,
+  },
+  {
+    id: 'download',
+    get label() {
+      return i18n.t('resourcePanel.downloadLatest', { ns: 'editorUi' });
+    },
+    icon: Download,
+  },
 ];
 
 const folderWritePowerOptions = [
-  { value: 'G', label: '登录用户' },
-  { value: 'T', label: '同租户' },
-  { value: 'W', label: '项目工作组' },
-  { value: 'U', label: '文件库所属机构' },
-  { value: 'O', label: '所有者' },
-  { value: 'P', label: '仅平台组件' },
+  {
+    value: 'G',
+    get label() {
+      return i18n.t('resourcePanel.permission.loggedIn', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'T',
+    get label() {
+      return i18n.t('resourcePanel.permission.tenant', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'W',
+    get label() {
+      return i18n.t('resourcePanel.permission.project', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'U',
+    get label() {
+      return i18n.t('resourcePanel.permission.unit', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'O',
+    get label() {
+      return i18n.t('resourcePanel.permission.owner', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'P',
+    get label() {
+      return i18n.t('resourcePanel.permission.platform', { ns: 'editorUi' });
+    },
+  },
 ];
 const folderReadPowerOptions = [
-  { value: 'A', label: '静态资源（匿名读取）' },
+  {
+    value: 'A',
+    get label() {
+      return i18n.t('resourcePanel.permission.anonymous', { ns: 'editorUi' });
+    },
+  },
   ...folderWritePowerOptions,
 ];
 
@@ -121,6 +195,7 @@ export function ResourcePanel({
 }: {
   resourceCommandExecutor?: ResourceCommandExecutor | undefined;
 }) {
+  useCurrentLocale();
   const [resourceItems, setResourceItems] = React.useState<ResourceItem[]>([]);
   const [viewMode, setViewMode] = React.useState<ResourceViewMode>('grid');
   const [currentFolderPath, setCurrentFolderPath] = React.useState<string | null>(null);
@@ -130,7 +205,15 @@ export function ResourcePanel({
   const [libraryReady, setLibraryReady] = React.useState(!resourceCommandExecutor);
   const [loading, setLoading] = React.useState(Boolean(resourceCommandExecutor));
   const [openActionMenuId, setOpenActionMenuId] = React.useState<string | null>(null);
-  const [lastActionText, setLastActionText] = React.useState('就绪');
+  const [lastAction, setLastAction] = React.useState<{ value: string | (() => string) }>(() => ({
+    value: () => i18n.t('resourcePanel.ready', { ns: 'editorUi' }),
+  }));
+  const setLastActionText = React.useCallback(
+    (value: string | (() => string)) => setLastAction({ value }),
+    [],
+  );
+  const lastActionText =
+    typeof lastAction.value === 'function' ? lastAction.value() : lastAction.value;
   const [dialogState, setDialogState] = React.useState<ResourceDialogState>(null);
   const [fileGroupProperties, setFileGroupProperties] = React.useState<ResourceItem | null>(null);
   const [propertyInfo, setPropertyInfo] = React.useState<ResourceMetadata | null>(null);
@@ -154,7 +237,8 @@ export function ResourcePanel({
   const operationBusyRef = React.useRef(false);
   const moveLoadRequestSeqRef = React.useRef(0);
   const hostReloadRequestSeqRef = React.useRef(0);
-  const currentFolderName = currentFolderTrail.at(-1)?.name ?? '根目录';
+  const currentFolderName =
+    currentFolderTrail.at(-1)?.name ?? i18n.t('resourcePanel.root', { ns: 'editorUi' });
   const groupedItems = React.useMemo(() => groupResourceItems(resourceItems), [resourceItems]);
 
   React.useEffect(() => {
@@ -223,13 +307,18 @@ export function ResourcePanel({
         }
         const rows = extractHostRows(result);
         setResourceItems(rows.map(normalizeHostResource));
-        setLastActionText('资源已刷新');
+        setLastActionText(() => i18n.t('resourcePanel.refreshed', { ns: 'editorUi' }));
         return true;
       } catch (error) {
         if (hostReloadRequestSeqRef.current !== requestSeq) {
           return false;
         }
-        setLastActionText(`资源加载失败：${error instanceof Error ? error.message : '未知错误'}`);
+        setLastActionText(() =>
+          i18n.t('resourcePanel.loadFailed', {
+            ns: 'editorUi',
+            value: error instanceof Error ? error.message : '未知错误',
+          }),
+        );
         return false;
       } finally {
         if (hostReloadRequestSeqRef.current === requestSeq) {
@@ -254,14 +343,19 @@ export function ResourcePanel({
       if (requestSeq !== libraryLoadRequestSeqRef.current) return;
       const record = isPlainRecord(result) ? result : {};
       const nextFolderId = typeof record.folderId === 'string' ? record.folderId : '';
-      if (!nextFolderId) throw new Error('文件库响应缺少根目录ID');
+      if (!nextFolderId) throw new Error(i18n.t('resourcePanel.missingRoot', { ns: 'editorUi' }));
       setLibraryAppName(typeof record.libraryName === 'string' ? record.libraryName : '');
       setLibraryFolderId(nextFolderId);
       const loaded = await reloadFromHost(nextFolderId);
       if (requestSeq === libraryLoadRequestSeqRef.current) setLibraryReady(loaded);
     } catch (error) {
       if (requestSeq !== libraryLoadRequestSeqRef.current) return;
-      setLastActionText(`资源库加载失败：${getErrorMessage(error, '未知错误')}`);
+      setLastActionText(() =>
+        i18n.t('resourcePanel.libraryFailed', {
+          ns: 'editorUi',
+          value: getErrorMessage(error, '未知错误'),
+        }),
+      );
     } finally {
       if (requestSeq === libraryLoadRequestSeqRef.current) setLoading(false);
     }
@@ -300,7 +394,11 @@ export function ResourcePanel({
   const handleViewModeChange = React.useCallback((nextViewMode: ResourceViewMode) => {
     setViewMode(nextViewMode);
     setOpenActionMenuId(null);
-    setLastActionText(nextViewMode === 'grid' ? '已切换到网格视图' : '已切换到列表视图');
+    setLastActionText(() =>
+      nextViewMode === 'grid'
+        ? i18n.t('resourcePanel.gridSwitched', { ns: 'editorUi' })
+        : i18n.t('resourcePanel.listSwitched', { ns: 'editorUi' }),
+    );
   }, []);
 
   const handleBrowseFolder = React.useCallback(
@@ -311,8 +409,13 @@ export function ResourcePanel({
       if (!loaded) return;
       setCurrentFolderPath(trail.length > 0 ? folderId : null);
       setCurrentFolderTrail(trail);
-      setLastActionText(
-        trail.length > 0 ? `已进入文件夹：${trail.at(-1)?.name ?? ''}` : '已返回根目录',
+      setLastActionText(() =>
+        trail.length > 0
+          ? i18n.t('resourcePanel.enteredFolder', {
+              ns: 'editorUi',
+              value: trail.at(-1)?.name ?? '',
+            })
+          : i18n.t('resourcePanel.returnedRoot', { ns: 'editorUi' }),
       );
     },
     [reloadFromHost],
@@ -357,7 +460,9 @@ export function ResourcePanel({
       } catch (error) {
         if (moveLoadRequestSeqRef.current !== requestSeq) return;
         setMoveFolderId(null);
-        setOperationError(getErrorMessage(error, '目标目录加载失败'));
+        setOperationError(
+          getErrorMessage(error, i18n.t('resourcePanel.targetFailed', { ns: 'editorUi' })),
+        );
       } finally {
         if (moveLoadRequestSeqRef.current === requestSeq) setMoveLoading(false);
       }
@@ -391,12 +496,19 @@ export function ResourcePanel({
                 : '');
             if (downloadUrl) {
               window.open(downloadUrl, '_blank', 'noopener,noreferrer');
-              setLastActionText(`已开始下载：${item.name}`);
+              setLastActionText(() =>
+                i18n.t('resourcePanel.downloadStarted', { ns: 'editorUi', value: item.name }),
+              );
               return;
             }
-            setLastActionText(`暂不支持下载：${item.name}`);
+            setLastActionText(() =>
+              i18n.t('resourcePanel.downloadUnsupported', { ns: 'editorUi', value: item.name }),
+            );
           } catch (error) {
-            const errorMessage = getErrorMessage(error, `下载失败：${item.name}`);
+            const errorMessage = getErrorMessage(
+              error,
+              i18n.t('resourcePanel.downloadFailed', { ns: 'editorUi', value: item.name }),
+            );
             void message.error(errorMessage);
             setLastActionText(errorMessage);
           }
@@ -423,7 +535,10 @@ export function ResourcePanel({
             })
             .catch((error) => {
               if (propertyRequestSeqRef.current !== requestSeq) return;
-              const errorMessage = getErrorMessage(error, '文件属性加载失败');
+              const errorMessage = getErrorMessage(
+                error,
+                i18n.t('resourcePanel.propertiesFailed', { ns: 'editorUi' }),
+              );
               setOperationError(errorMessage);
               setLastActionText(errorMessage);
             })
@@ -471,18 +586,22 @@ export function ResourcePanel({
 
   const handleCopyPath = React.useCallback(async (path: string) => {
     try {
-      if (!navigator.clipboard) throw new Error('当前环境不支持复制路径');
+      if (!navigator.clipboard)
+        throw new Error(i18n.t('resourcePanel.copyUnsupported', { ns: 'editorUi' }));
       await navigator.clipboard.writeText(path);
-      setLastActionText(`已复制路径：${path}`);
+      setLastActionText(() => i18n.t('resourcePanel.pathCopied', { ns: 'editorUi', value: path }));
     } catch (error) {
-      const errorMessage = getErrorMessage(error, '复制路径失败');
+      const errorMessage = getErrorMessage(
+        error,
+        i18n.t('resourcePanel.copyFailed', { ns: 'editorUi' }),
+      );
       setLastActionText(errorMessage);
       setOperationError(errorMessage);
     }
   }, []);
 
   const runMutation = React.useCallback(
-    async (action: () => Promise<unknown>, successText: string) => {
+    async (action: () => Promise<unknown>, successText: string | (() => string)) => {
       if (!resourceCommandExecutor || operationBusyRef.current) return;
       operationBusyRef.current = true;
       setOperationBusy(true);
@@ -490,10 +609,22 @@ export function ResourcePanel({
       try {
         await action();
         const refreshed = await reloadFromHost();
-        setLastActionText(refreshed ? successText : `${successText}，资源刷新失败，请重试刷新`);
+        setLastActionText(() =>
+          refreshed
+            ? typeof successText === 'function'
+              ? successText()
+              : successText
+            : i18n.t('resourcePanel.refreshFailedAfterAction', {
+                ns: 'editorUi',
+                value: typeof successText === 'function' ? successText() : successText,
+              }),
+        );
         setDialogState(null);
       } catch (error) {
-        const errorMessage = getErrorMessage(error, '资源操作失败');
+        const errorMessage = getErrorMessage(
+          error,
+          i18n.t('resourcePanel.operationFailed', { ns: 'editorUi' }),
+        );
         setOperationError(errorMessage);
         setLastActionText(errorMessage);
       } finally {
@@ -516,7 +647,7 @@ export function ResourcePanel({
           readPower: folderReadPowerDraft,
           writePower: folderWritePowerDraft,
         }),
-      `已新建文件夹：${nextName}`,
+      () => i18n.t('resourcePanel.folderCreated', { ns: 'editorUi', value: nextName }),
     );
   }, [
     currentFolderPath,
@@ -548,7 +679,7 @@ export function ResourcePanel({
               }
             : { id: dialogState.item.id, name: nextName },
         ),
-      `已修改：${nextName}`,
+      () => i18n.t('resourcePanel.modified', { ns: 'editorUi', value: nextName }),
     );
   }, [
     dialogState,
@@ -570,7 +701,7 @@ export function ResourcePanel({
             : 'locode.projectFiles.removeFile',
           { id: dialogState.item.id },
         ),
-      `已删除：${dialogState.item.name}`,
+      () => i18n.t('resourcePanel.deleted', { ns: 'editorUi', value: dialogState.item.name }),
     );
   }, [dialogState, resourceCommandExecutor, runMutation]);
 
@@ -585,7 +716,7 @@ export function ResourcePanel({
           id: dialogState.item.id,
           folderId: moveFolderId,
         }),
-      `已移动：${dialogState.item.name}`,
+      () => i18n.t('resourcePanel.moved', { ns: 'editorUi', value: dialogState.item.name }),
     );
   }, [
     currentFolderPath,
@@ -606,7 +737,9 @@ export function ResourcePanel({
       if (item.kind !== 'folder') {
         const previewWindow = window.open('about:blank', '_blank');
         if (!previewWindow) {
-          setLastActionText(`浏览器拦截了新窗口：${item.name}`);
+          setLastActionText(() =>
+            i18n.t('resourcePanel.popupBlocked', { ns: 'editorUi', value: item.name }),
+          );
           return;
         }
         try {
@@ -628,14 +761,21 @@ export function ResourcePanel({
                   : '';
             if (!targetUrl) {
               previewWindow.close();
-              setLastActionText(`暂不支持打开：${item.name}`);
+              setLastActionText(() =>
+                i18n.t('resourcePanel.openUnsupported', { ns: 'editorUi', value: item.name }),
+              );
               return;
             }
             previewWindow.location.href = targetUrl;
-            setLastActionText(`已打开文件：${item.name}`);
+            setLastActionText(() =>
+              i18n.t('resourcePanel.opened', { ns: 'editorUi', value: item.name }),
+            );
           } catch (error) {
             previewWindow.close();
-            const errorMessage = getErrorMessage(error, `打开文件失败：${item.name}`);
+            const errorMessage = getErrorMessage(
+              error,
+              i18n.t('resourcePanel.openFailed', { ns: 'editorUi', value: item.name }),
+            );
             void message.error(errorMessage);
             setLastActionText(errorMessage);
           }
@@ -670,7 +810,9 @@ export function ResourcePanel({
       operationBusyRef.current = true;
       setOperationBusy(true);
       setOperationError('');
-      setLastActionText(`正在上传：${files[0]?.name ?? '文件'}`);
+      setLastActionText(() =>
+        i18n.t('resourcePanel.uploading', { ns: 'editorUi', value: files[0]?.name ?? '文件' }),
+      );
       try {
         const results = await Promise.allSettled(
           files.map((file) =>
@@ -687,19 +829,34 @@ export function ResourcePanel({
           const firstFailure = failures[0];
           const errorMessage =
             firstFailure?.status === 'rejected'
-              ? getErrorMessage(firstFailure.reason, '文件上传失败')
-              : '文件上传失败';
-          setLastActionText(`上传失败 ${failures.length} 项：${errorMessage}`);
+              ? getErrorMessage(
+                  firstFailure.reason,
+                  i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' }),
+                )
+              : i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' });
+          setLastActionText(() =>
+            i18n.t('resourcePanel.uploadsFailed', {
+              ns: 'editorUi',
+              value: failures.length,
+              detail: errorMessage,
+            }),
+          );
           void message.error(errorMessage);
         } else {
-          setLastActionText(
+          setLastActionText(() =>
             refreshed
-              ? `上传完成：${files[0]?.name ?? '文件'}`
-              : '上传完成，资源刷新失败，请重试刷新',
+              ? i18n.t('resourcePanel.uploaded', {
+                  ns: 'editorUi',
+                  value: files[0]?.name ?? '文件',
+                })
+              : i18n.t('resourcePanel.uploadRefreshFailed', { ns: 'editorUi' }),
           );
         }
       } catch (error) {
-        const errorMessage = getErrorMessage(error, '文件上传失败');
+        const errorMessage = getErrorMessage(
+          error,
+          i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' }),
+        );
         setLastActionText(errorMessage);
         void message.error(errorMessage);
       } finally {
@@ -743,14 +900,14 @@ export function ResourcePanel({
             onClick={handleOpenCreateFolderDialog}
           >
             <FolderPlus size={14} />
-            新建文件夹
+            {i18n.t('resourcePanel.newFolder', { ns: 'editorUi' })}
           </button>
           <input
             ref={uploadInputRef}
             type="file"
             multiple
             className="hidden"
-            aria-label="上传文件输入"
+            aria-label={i18n.t('resourcePanel.uploadInput', { ns: 'editorUi' })}
             onChange={handleUploadFiles}
           />
           <button
@@ -759,7 +916,7 @@ export function ResourcePanel({
             onClick={handleUploadButtonClick}
           >
             <Upload size={14} />
-            上传文件
+            {i18n.t('resourcePanel.upload', { ns: 'editorUi' })}
           </button>
         </div>
 
@@ -779,19 +936,21 @@ export function ResourcePanel({
             }}
           >
             <RefreshCw size={14} />
-            <span className="hidden sm:inline">刷新</span>
+            <span className="hidden sm:inline">
+              {i18n.t('resourcePanel.refresh', { ns: 'editorUi' })}
+            </span>
           </button>
           <div className="h-8 overflow-hidden rounded border border-border-ide">
             <ViewToggleButton
               active={viewMode === 'grid'}
               icon={Grid}
-              label="网格视图"
+              label={i18n.t('resourcePanel.gridView', { ns: 'editorUi' })}
               onClick={() => handleViewModeChange('grid')}
             />
             <ViewToggleButton
               active={viewMode === 'list'}
               icon={List}
-              label="列表视图"
+              label={i18n.t('resourcePanel.listView', { ns: 'editorUi' })}
               onClick={() => handleViewModeChange('list')}
             />
           </div>
@@ -977,6 +1136,7 @@ function ResourceList({
   onResetFolder: () => void;
   onJumpToTrailIndex: (trailIndex: number) => void;
 }) {
+  useCurrentLocale();
   return (
     <div className="flex min-h-full flex-col gap-1">
       <ResourceBreadcrumb
@@ -987,16 +1147,24 @@ function ResourceList({
         onJumpToTrailIndex={onJumpToTrailIndex}
       />
       <div className="text-[12px] text-text-secondary">
-        {loading ? `${folderLabel}，加载中` : `${folderLabel}，共 ${items.length} 项`}
+        {loading
+          ? i18n.t('resourcePanel.folderLoading', { ns: 'editorUi', value: folderLabel })
+          : i18n.t('resourcePanel.folderCount', {
+              ns: 'editorUi',
+              value: folderLabel,
+              detail: items.length,
+            })}
       </div>
       <div
         className={`relative min-w-[620px] rounded border border-border-ide bg-bg-panel ${loading && items.length > 0 ? 'flex-1' : ''}`}
       >
         <div className="grid h-9 grid-cols-[minmax(240px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
-          <div className="flex items-center gap-1">名称</div>
-          <div>类型</div>
-          <div>大小</div>
-          <div>创建时间</div>
+          <div className="flex items-center gap-1">
+            {i18n.t('resourcePanel.name', { ns: 'editorUi' })}
+          </div>
+          <div>{i18n.t('resourcePanel.type', { ns: 'editorUi' })}</div>
+          <div>{i18n.t('resourcePanel.size', { ns: 'editorUi' })}</div>
+          <div>{i18n.t('resourcePanel.created', { ns: 'editorUi' })}</div>
         </div>
         {items.map((item) => (
           <ResourceContextMenu
@@ -1017,7 +1185,7 @@ function ResourceList({
                 <span className="truncate font-medium text-text-primary">{item.name}</span>
                 <ResourceVersionButton item={item} onAction={onAction} />
               </div>
-              <div className="truncate text-text-secondary">{item.typeLabel}</div>
+              <div className="truncate text-text-secondary">{getTypeLabelForKind(item.kind)}</div>
               <div className="truncate text-text-secondary">{item.size}</div>
               <div className="truncate text-text-secondary">
                 {formatCreationTime(item.createTime)}
@@ -1034,28 +1202,34 @@ function ResourceList({
 }
 
 function ResourceEmptyState({ folderLabel }: { folderLabel: string }) {
+  useCurrentLocale();
   return (
     <div className="flex min-h-[120px] flex-1 items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 px-4">
-      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`${folderLabel}暂无资源`} />
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={i18n.t('resourcePanel.folderEmpty', { ns: 'editorUi', value: folderLabel })}
+      />
     </div>
   );
 }
 
 function ResourceLoadingState() {
+  useCurrentLocale();
   return (
     <div className="flex min-h-[120px] flex-1 flex-col items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 text-[12px] text-text-secondary">
       <RefreshCw size={18} className="mb-2 animate-spin" />
-      <div>正在加载资源...</div>
+      <div>{i18n.t('resourcePanel.loading', { ns: 'editorUi' })}</div>
     </div>
   );
 }
 
 function ResourceLoadingOverlay() {
+  useCurrentLocale();
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center rounded bg-bg-panel/75 backdrop-blur-[1px]">
       <div className="flex items-center gap-2 rounded border border-border-ide bg-bg-panel px-3 py-2 text-[12px] text-text-secondary shadow-sm">
         <RefreshCw size={16} className="animate-spin" />
-        <span>正在切换文件夹...</span>
+        <span>{i18n.t('resourcePanel.switching', { ns: 'editorUi' })}</span>
       </div>
     </div>
   );
@@ -1074,11 +1248,12 @@ function ResourceBreadcrumb({
   onResetFolder: () => void;
   onJumpToTrailIndex: (trailIndex: number) => void;
 }) {
+  useCurrentLocale();
   const showFolderTrail = currentFolderTrail.length > 0;
 
   return (
     <nav
-      aria-label="当前目录路径"
+      aria-label={i18n.t('resourcePanel.directoryPath', { ns: 'editorUi' })}
       className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary"
     >
       <Home size={15} />
@@ -1087,13 +1262,13 @@ function ResourceBreadcrumb({
         <>
           <button
             className="rounded px-1 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
-            aria-label="返回根目录"
+            aria-label={i18n.t('resourcePanel.returnRoot', { ns: 'editorUi' })}
             onClick={(event) => {
               event.stopPropagation();
               onResetFolder();
             }}
           >
-            根目录
+            {i18n.t('resourcePanel.root', { ns: 'editorUi' })}
           </button>
           {currentFolderTrail.map((item, index) => (
             <React.Fragment key={`${item.id}:${item.name}:${index}`}>
@@ -1117,7 +1292,9 @@ function ResourceBreadcrumb({
       ) : (
         <span>{folderLabel}</span>
       )}
-      <span className="text-text-secondary/70">{itemCount} 项</span>
+      <span className="text-text-secondary/70">
+        {i18n.t('resourcePanel.itemCount', { ns: 'editorUi', count: itemCount })}
+      </span>
     </nav>
   );
 }
@@ -1175,17 +1352,18 @@ function ResourceVersionButton({
   item: ResourceItem;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
 }) {
+  useCurrentLocale();
   if (!item.versions || item.versions.length < 2) return null;
   return (
     <button
       className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-normal text-primary"
-      aria-label={`查看版本：${item.name}`}
+      aria-label={i18n.t('resourcePanel.viewVersions', { ns: 'editorUi', value: item.name })}
       onClick={(event) => {
         event.stopPropagation();
         onAction(item, groupedResourceActions[0]!);
       }}
     >
-      {item.versions.length} 个版本
+      {item.versions.length} {i18n.t('resourcePanel.versionsSuffix', { ns: 'editorUi' })}
     </button>
   );
 }
@@ -1207,6 +1385,7 @@ function ResourceFileGroupPropertiesDialog({
   onPreview: (item: ResourceItem) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
 }) {
+  useCurrentLocale();
   const fullPath = buildResourcePath(group.name, trail);
   return (
     <div
@@ -1221,26 +1400,30 @@ function ResourceFileGroupPropertiesDialog({
         className="w-[720px] max-w-[calc(100%_-_24px)] rounded border border-border-ide bg-bg-panel p-3 text-[12px] shadow-xl"
         role="dialog"
         aria-modal="true"
-        aria-label={`${group.name} 的属性`}
+        aria-label={i18n.t('resourcePanel.namedProperties', { ns: 'editorUi', value: group.name })}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="truncate font-semibold">{group.name} 的属性</div>
+          <div className="truncate font-semibold">
+            {group.name} {i18n.t('resourcePanel.propertiesSuffix', { ns: 'editorUi' })}
+          </div>
           <button
             className="shrink-0 rounded px-2 py-1 text-text-secondary hover:bg-text-primary/5"
             onClick={onClose}
           >
-            关闭
+            {i18n.t('resourcePanel.close', { ns: 'editorUi' })}
           </button>
         </div>
         <div className="mb-3 flex items-start gap-2 text-text-secondary">
-          <span className="shrink-0">完整路径：</span>
+          <span className="shrink-0">
+            {i18n.t('resourcePanel.fullPathPrefix', { ns: 'editorUi' })}
+          </span>
           <span className="min-w-0 flex-1 break-all">{fullPath}</span>
           <button
             className="shrink-0 rounded px-1 text-primary hover:bg-primary/10"
             onClick={() => onCopyPath(fullPath)}
           >
-            复制路径
+            {i18n.t('resourcePanel.copyPath', { ns: 'editorUi' })}
           </button>
         </div>
         {error ? (
@@ -1254,26 +1437,38 @@ function ResourceFileGroupPropertiesDialog({
               key={version.id}
               className="rounded border border-border-ide p-2"
               role="group"
-              aria-label={`版本 ${version.id}`}
+              aria-label={i18n.t('resourcePanel.version', { ns: 'editorUi', value: version.id })}
             >
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-text-secondary">
-                <span>上传时间：{formatCreationTime(version.createTime)}</span>
                 <span>
-                  修改时间：
+                  {i18n.t('resourcePanel.uploadedPrefix', { ns: 'editorUi' })}
+                  {formatCreationTime(version.createTime)}
+                </span>
+                <span>
+                  {i18n.t('resourcePanel.modifiedPrefix', { ns: 'editorUi' })}
                   {version.lastUpdateTime === null
                     ? '—'
                     : formatCreationTime(version.lastUpdateTime)}
                 </span>
-                <span>大小：{version.size}</span>
-                <span>创建人：{version.creator || '-'}</span>
+                <span>
+                  {i18n.t('resourcePanel.sizePrefix', { ns: 'editorUi' })}
+                  {version.size}
+                </span>
+                <span>
+                  {i18n.t('resourcePanel.creatorPrefix', { ns: 'editorUi' })}
+                  {version.creator || '-'}
+                </span>
               </div>
-              <div className="mt-1 break-all text-text-secondary">文件ID：{version.id}</div>
+              <div className="mt-1 break-all text-text-secondary">
+                {i18n.t('resourcePanel.fileIdPrefix', { ns: 'editorUi' })}
+                {version.id}
+              </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   className="rounded border border-border-ide px-2 py-1 text-text-primary hover:bg-text-primary/5"
                   onClick={() => onPreview(version)}
                 >
-                  预览
+                  {i18n.t('resourcePanel.preview', { ns: 'editorUi' })}
                 </button>
                 {resourceActions
                   .filter((action) => !action.visible || action.visible(version))
@@ -1362,6 +1557,7 @@ function ResourceBasicProperties({
   loading: boolean;
   onCopyPath: (path: string) => void;
 }) {
+  useCurrentLocale();
   const fullPath = buildResourcePath(item.name, trail);
   const createTime =
     typeof info?.createTime === 'string' || typeof info?.createTime === 'number'
@@ -1372,25 +1568,40 @@ function ResourceBasicProperties({
       ? info.lastUpdateTime
       : item.lastUpdateTime;
   const rows = [
-    [item.kind === 'folder' ? '文件夹ID' : '文件ID', item.id],
-    [item.kind === 'folder' ? '创建时间' : '上传时间', formatCreationTime(createTime)],
+    [
+      item.kind === 'folder'
+        ? i18n.t('resourcePanel.folderId', { ns: 'editorUi' })
+        : i18n.t('resourcePanel.fileId', { ns: 'editorUi' }),
+      item.id,
+    ],
+    [
+      item.kind === 'folder' ? i18n.t('resourcePanel.created', { ns: 'editorUi' }) : '上传时间',
+      formatCreationTime(createTime),
+    ],
     ['修改时间', lastUpdateTime === null ? '—' : formatCreationTime(lastUpdateTime)],
     ['创建人', recordText(info, 'creator') || item.creator || '—'],
     ...(item.kind === 'folder'
       ? []
-      : [['大小', typeof info?.fileSize === 'number' ? formatFileSize(info.fileSize) : item.size]]),
+      : [
+          [
+            i18n.t('resourcePanel.size', { ns: 'editorUi' }),
+            typeof info?.fileSize === 'number' ? formatFileSize(info.fileSize) : item.size,
+          ],
+        ]),
   ];
   return (
     <div className="mb-4 rounded border border-border-ide bg-bg-canvas/40 p-2">
       <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-x-2 gap-y-1.5">
-        <dt className="text-text-secondary">完整路径</dt>
+        <dt className="text-text-secondary">
+          {i18n.t('resourcePanel.fullPath', { ns: 'editorUi' })}
+        </dt>
         <dd className="flex items-start gap-2">
           <span className="min-w-0 flex-1 break-all">{fullPath}</span>
           <button
             className="shrink-0 rounded px-1 text-primary hover:bg-primary/10"
             onClick={() => onCopyPath(fullPath)}
           >
-            复制路径
+            {i18n.t('resourcePanel.copyPath', { ns: 'editorUi' })}
           </button>
         </dd>
         {rows.map(([label, value]) => (
@@ -1402,7 +1613,7 @@ function ResourceBasicProperties({
       </dl>
       {loading ? (
         <div className="mt-2 text-text-secondary" role="status">
-          正在加载属性...
+          {i18n.t('resourcePanel.propertiesLoading', { ns: 'editorUi' })}
         </div>
       ) : null}
     </div>
@@ -1468,6 +1679,7 @@ function ResourceOperationDialog({
   onConfirmDelete: () => void;
   onConfirmMove: () => void;
 }) {
+  useCurrentLocale();
   const isCreateFolder = state.type === 'create-folder';
   const isProperties = state.type === 'properties';
   const isDelete = state.type === 'delete';
@@ -1475,23 +1687,23 @@ function ResourceOperationDialog({
   const isFolderProperties = isProperties && state.item.kind === 'folder';
   const isFolderForm = isCreateFolder || isFolderProperties;
   const title = isCreateFolder
-    ? '新建文件夹'
+    ? i18n.t('resourcePanel.newFolder', { ns: 'editorUi' })
     : isProperties
       ? isFolderProperties
-        ? '文件夹属性'
-        : '文件属性'
+        ? i18n.t('resourcePanel.folderProperties', { ns: 'editorUi' })
+        : i18n.t('resourcePanel.fileProperties', { ns: 'editorUi' })
       : isMove
-        ? '移动文件'
-        : '删除资源';
+        ? i18n.t('resourcePanel.moveFile', { ns: 'editorUi' })
+        : i18n.t('resourcePanel.deleteResource', { ns: 'editorUi' });
   const confirmText = busy
-    ? '处理中...'
+    ? i18n.t('resourcePanel.busy', { ns: 'editorUi' })
     : isDelete
-      ? '删除'
+      ? i18n.t('resourcePanel.delete', { ns: 'editorUi' })
       : isMove
-        ? '移动'
+        ? i18n.t('resourcePanel.move', { ns: 'editorUi' })
         : isProperties
-          ? '保存'
-          : '确认';
+          ? i18n.t('resourcePanel.save', { ns: 'editorUi' })
+          : i18n.t('resourcePanel.confirm', { ns: 'editorUi' });
   const confirmDisabled =
     propertyLoading ||
     (isCreateFolder
@@ -1550,7 +1762,7 @@ function ResourceOperationDialog({
             onClick={onCancel}
             disabled={busy}
           >
-            关闭
+            {i18n.t('resourcePanel.close', { ns: 'editorUi' })}
           </button>
         </div>
 
@@ -1566,12 +1778,14 @@ function ResourceOperationDialog({
 
         {isProperties && !isFolderProperties ? (
           <label className="block">
-            <span className="mb-1 block text-text-secondary">文件名称</span>
+            <span className="mb-1 block text-text-secondary">
+              {i18n.t('resourcePanel.fileName', { ns: 'editorUi' })}
+            </span>
             <input
               className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
               value={fileNameDraft}
               disabled={busy || propertyLoading}
-              aria-label="文件名称"
+              aria-label={i18n.t('resourcePanel.fileName', { ns: 'editorUi' })}
               onChange={(event) => onFileNameDraftChange(event.target.value)}
               autoFocus
             />
@@ -1581,36 +1795,42 @@ function ResourceOperationDialog({
         {isFolderForm ? (
           <div className="space-y-4">
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-2 gap-y-4">
-              <div className="text-right text-text-secondary">应用名称：</div>
+              <div className="text-right text-text-secondary">
+                {i18n.t('resourcePanel.appNamePrefix', { ns: 'editorUi' })}
+              </div>
               <div>{appName || '-'}</div>
 
               {isCreateFolder ? (
                 <>
-                  <div className="text-right text-text-secondary">当前路径：</div>
+                  <div className="text-right text-text-secondary">
+                    {i18n.t('resourcePanel.currentPathPrefix', { ns: 'editorUi' })}
+                  </div>
                   <div>{currentPath || '-'}</div>
                 </>
               ) : null}
 
               <div className="text-right text-text-secondary">
-                <span className="mr-1 text-red-500">*</span>名称：
+                <span className="mr-1 text-red-500">*</span>
+                {i18n.t('resourcePanel.namePrefix', { ns: 'editorUi' })}
               </div>
               <input
                 className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
                 value={folderNameDraft}
                 disabled={busy}
-                aria-label="文件夹名称"
+                aria-label={i18n.t('resourcePanel.folderName', { ns: 'editorUi' })}
                 onChange={(event) => onFolderNameDraftChange(event.target.value)}
                 autoFocus
               />
 
               <div className="text-right text-text-secondary">
-                <span className="mr-1 text-red-500">*</span>读取权限：
+                <span className="mr-1 text-red-500">*</span>
+                {i18n.t('resourcePanel.readPermissionPrefix', { ns: 'editorUi' })}
               </div>
               <select
                 className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
                 value={folderReadPowerDraft}
                 disabled={busy}
-                aria-label="读取权限"
+                aria-label={i18n.t('resourcePanel.readPermission', { ns: 'editorUi' })}
                 onChange={(event) => onFolderReadPowerDraftChange(event.target.value)}
               >
                 {folderReadPowerOptions.map((option) => (
@@ -1621,13 +1841,14 @@ function ResourceOperationDialog({
               </select>
 
               <div className="text-right text-text-secondary">
-                <span className="mr-1 text-red-500">*</span>写入权限：
+                <span className="mr-1 text-red-500">*</span>
+                {i18n.t('resourcePanel.writePermissionPrefix', { ns: 'editorUi' })}
               </div>
               <select
                 className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
                 value={folderWritePowerDraft}
                 disabled={busy}
-                aria-label="写入权限"
+                aria-label={i18n.t('resourcePanel.writePermission', { ns: 'editorUi' })}
                 onChange={(event) => onFolderWritePowerDraftChange(event.target.value)}
               >
                 {folderWritePowerOptions.map((option) => (
@@ -1638,28 +1859,32 @@ function ResourceOperationDialog({
               </select>
             </div>
             <div className="text-[11px] leading-5 text-text-secondary">
-              读取权限可选静态资源，允许匿名读取。仅平台组件不允许通过文件服务器直接访问。写入权限由后台核对登录用户、租户、项目工作组、文件库所属机构或所有者身份。
+              {i18n.t('resourcePanel.permissionHint', { ns: 'editorUi' })}
             </div>
           </div>
         ) : null}
 
         {isDelete ? (
           <div className="leading-5 text-text-secondary">
-            确认删除“
+            {i18n.t('resourcePanel.deleteStart', { ns: 'editorUi' })}
             <span className="text-text-primary">
               {state.type === 'delete' ? state.item.name : ''}
             </span>
-            ”？删除后无法恢复。
+            {i18n.t('resourcePanel.deleteEnd', { ns: 'editorUi' })}
             {state.type === 'delete' && state.item.kind === 'folder'
-              ? '文件夹中的子文件夹和文件也会一并删除。'
+              ? i18n.t('resourcePanel.deleteChildren', { ns: 'editorUi' })
               : ''}
             {state.type === 'delete' && state.isVersion ? (
               <div className="mt-2 break-all">
-                创建时间：{formatCreationTime(state.item.createTime)}
+                {i18n.t('resourcePanel.creationTime', {
+                  ns: 'editorUi',
+                  time: formatCreationTime(state.item.createTime),
+                })}
                 <br />
-                文件ID：{state.item.id}
+                {i18n.t('resourcePanel.fileIdPrefix', { ns: 'editorUi' })}
+                {state.item.id}
                 <br />
-                只删除此版本。
+                {i18n.t('resourcePanel.deleteVersion', { ns: 'editorUi' })}
               </div>
             ) : null}
           </div>
@@ -1668,7 +1893,9 @@ function ResourceOperationDialog({
         {isMove ? (
           <div className="space-y-2">
             <div className="text-text-secondary">
-              将“{state.type === 'move' ? state.item.name : ''}”移动到：
+              {i18n.t('resourcePanel.moveStart', { ns: 'editorUi' })}
+              {state.type === 'move' ? state.item.name : ''}
+              {i18n.t('resourcePanel.moveEnd', { ns: 'editorUi' })}
             </div>
             <div className="flex flex-wrap items-center gap-1">
               <button
@@ -1676,7 +1903,7 @@ function ResourceOperationDialog({
                 onClick={onMoveRoot}
                 disabled={busy || moveLoading}
               >
-                根目录
+                {i18n.t('resourcePanel.root', { ns: 'editorUi' })}
               </button>
               {moveFolderTrail.map((folder, index) => (
                 <React.Fragment key={folder.id}>
@@ -1692,16 +1919,21 @@ function ResourceOperationDialog({
               ))}
             </div>
             <div className="text-text-secondary">
-              目标目录：/{moveFolderTrail.map((folder) => folder.name).join('/')}
+              {i18n.t('resourcePanel.destinationPrefix', { ns: 'editorUi' })}
+              {moveFolderTrail.map((folder) => folder.name).join('/')}
             </div>
             <div
               className="h-[160px] overflow-auto rounded border border-border-ide p-1"
-              aria-label="目标文件夹列表"
+              aria-label={i18n.t('resourcePanel.destinationList', { ns: 'editorUi' })}
             >
               {moveLoading ? (
-                <div className="p-2 text-text-secondary">正在加载目标目录...</div>
+                <div className="p-2 text-text-secondary">
+                  {i18n.t('resourcePanel.destinationLoading', { ns: 'editorUi' })}
+                </div>
               ) : moveFolders.length === 0 ? (
-                <div className="p-2 text-text-secondary">没有子文件夹，可移动到当前目录</div>
+                <div className="p-2 text-text-secondary">
+                  {i18n.t('resourcePanel.noSubfolders', { ns: 'editorUi' })}
+                </div>
               ) : (
                 moveFolders.map((folder) => (
                   <button
@@ -1732,7 +1964,7 @@ function ResourceOperationDialog({
             onClick={onCancel}
             disabled={busy}
           >
-            取消
+            {i18n.t('resourcePanel.cancel', { ns: 'editorUi' })}
           </button>
           <button
             className={`h-8 rounded px-3 text-[12px] font-medium ${confirmClass}`}
@@ -1887,7 +2119,8 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function extractHostRows(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) throw new Error('文件目录响应格式无效');
+  if (!Array.isArray(value))
+    throw new Error(i18n.t('resourcePanel.invalidDirectory', { ns: 'editorUi' }));
   return value.filter(isPlainRecord);
 }
 
@@ -1897,7 +2130,8 @@ function recordText(record: ResourceMetadata | null, key: string): string {
 }
 
 function formatCreationTime(value: string | number | null): string {
-  if (typeof value === 'number') return new Date(value).toLocaleString('zh-CN', { hour12: false });
+  if (typeof value === 'number')
+    return new Date(value).toLocaleString(i18n.language, { hour12: false });
   return value || '-';
 }
 
@@ -1957,7 +2191,7 @@ function normalizeHostResource(item: Record<string, unknown>): ResourceItem {
   const folderId = typeof item.folderId === 'string' ? item.folderId : '';
   const isFolder = !fileId && typeof item.folderName === 'string';
   const id = isFolder ? folderId : fileId;
-  if (!id) throw new Error('文件目录记录缺少ID');
+  if (!id) throw new Error(i18n.t('resourcePanel.missingId', { ns: 'editorUi' }));
   const name = String(isFolder ? item.folderName : item.fileName);
   const createTime =
     typeof item.createTime === 'string' || typeof item.createTime === 'number'
@@ -1988,40 +2222,40 @@ function normalizeHostResource(item: Record<string, unknown>): ResourceItem {
 function getTypeLabelForKind(kind: ResourceKind): string {
   switch (kind) {
     case 'folder':
-      return '文件夹';
+      return i18n.t('resourcePanel.kinds.folder', { ns: 'editorUi' });
     case 'pdf':
-      return 'PDF 文档';
+      return i18n.t('resourcePanel.kinds.pdf', { ns: 'editorUi' });
     case 'csv':
-      return 'CSV 文件';
+      return i18n.t('resourcePanel.kinds.csv', { ns: 'editorUi' });
     case 'image':
-      return '图片';
+      return i18n.t('resourcePanel.kinds.image', { ns: 'editorUi' });
     case 'json':
-      return 'JSON 文件';
+      return i18n.t('resourcePanel.kinds.json', { ns: 'editorUi' });
     case 'md':
-      return 'MD 文档';
+      return i18n.t('resourcePanel.kinds.md', { ns: 'editorUi' });
     case 'xlsx':
-      return 'XLSX 表格';
+      return i18n.t('resourcePanel.kinds.xlsx', { ns: 'editorUi' });
     case 'drawio':
-      return 'DRAWIO 图表';
+      return i18n.t('resourcePanel.kinds.drawio', { ns: 'editorUi' });
     case 'ts':
-      return 'TS 文件';
+      return i18n.t('resourcePanel.kinds.ts', { ns: 'editorUi' });
     case 'docx':
-      return 'DOCX 文档';
+      return i18n.t('resourcePanel.kinds.docx', { ns: 'editorUi' });
     case 'log':
-      return 'LOG 文件';
+      return i18n.t('resourcePanel.kinds.log', { ns: 'editorUi' });
     case 'zip':
-      return 'ZIP 压缩包';
+      return i18n.t('resourcePanel.kinds.zip', { ns: 'editorUi' });
     case 'py':
-      return 'PY 文件';
+      return i18n.t('resourcePanel.kinds.py', { ns: 'editorUi' });
     case 'sql':
-      return 'SQL 文件';
+      return i18n.t('resourcePanel.kinds.sql', { ns: 'editorUi' });
     case 'pbix':
-      return 'PBIX 报表';
+      return i18n.t('resourcePanel.kinds.pbix', { ns: 'editorUi' });
     case 'sketch':
-      return 'SKETCH 文件';
+      return i18n.t('resourcePanel.kinds.sketch', { ns: 'editorUi' });
     case 'txt':
     default:
-      return 'TXT 文件';
+      return i18n.t('resourcePanel.kinds.txt', { ns: 'editorUi' });
   }
 }
 

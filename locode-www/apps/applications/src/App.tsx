@@ -1,3 +1,5 @@
+import { applicationsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { readApplicationImConfig } from '@shenbi/im/config';
 import {
   Suspense,
@@ -119,7 +121,7 @@ interface MobileRouteResultEntry {
   result: unknown;
 }
 
-const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
+const DEFAULT_DOCUMENT_TITLE = () => applicationsText('runtimeTitle');
 const EMPTY_TENANT_LOGIN_DIRECTORIES: readonly LoginDirectoryOption[] = [];
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 const RUNTIME_ROUTE_QUERY_KEYS = [
@@ -145,6 +147,7 @@ function getRuntimePageShellStyle(page: PageSchema | undefined): CSSProperties |
 }
 
 function RuntimeSpin({ description }: { description: string }) {
+  useCurrentLocale();
   return (
     <Spin className="runtime-spin" size="large" spinning description={description}>
       <div className="runtime-spin-container" />
@@ -159,21 +162,26 @@ function RuntimeErrorResult({
   message?: string | undefined;
   kind?: PageLoadState['errorKind'];
 }) {
+  useCurrentLocale();
   const title =
     kind === 'definition'
-      ? '页面不存在或尚未发布'
+      ? applicationsText('pageDoesNotExistOrHasNot')
       : kind === 'draft'
-        ? '页面草稿不存在或已删除'
+        ? applicationsText('pageDraftDoesNotExistOrHas')
         : kind === 'permission'
-          ? '无权访问此页面'
-          : '页面加载失败';
+          ? applicationsText('youDoNotHaveAccessToThis')
+          : applicationsText('pageFailedToLoad');
   return (
     <Result
       status={
         kind === 'permission' ? '403' : kind === 'definition' || kind === 'draft' ? '404' : '500'
       }
       title={title}
-      subTitle={message === title ? '请联系应用管理员确认页面状态。' : (message ?? '请稍后重试')}
+      subTitle={
+        message === title
+          ? applicationsText('contactTheApplicationAdministratorToCheckThe')
+          : (message ?? applicationsText('pleaseTryAgainLater'))
+      }
     />
   );
 }
@@ -450,7 +458,9 @@ function persistRuntimeAuthContext(routeContext: RuntimeRouteContext): void {
 }
 
 function extractErrorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : '页面加载失败';
+  return error instanceof Error && error.message
+    ? error.message
+    : applicationsText('pageFailedToLoad');
 }
 
 function firstString(
@@ -538,6 +548,7 @@ function getMobileRouteTransitionClassName(
 }
 
 export function App() {
+  const locale = useCurrentLocale();
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
@@ -700,7 +711,7 @@ export function App() {
     async (fileId: string): Promise<PageSchema> => {
       const normalizedFileId = fileId.trim();
       if (!normalizedFileId) {
-        throw new Error('页面文件 ID 为空');
+        throw new Error(applicationsText('pageFileIDIsMissing'));
       }
       if (
         normalizedFileId === loadState.pageId &&
@@ -824,7 +835,12 @@ export function App() {
 
   useEffect(() => {
     if (routeContext.swaggerRoute) {
-      document.title = `${runtimeShellApplicationName ?? routeContext.applicationId ?? '应用'} - 接口文档`;
+      document.title = applicationsText('apiDocumentTitle', {
+        value0:
+          runtimeShellApplicationName ??
+          routeContext.applicationId ??
+          applicationsText('application'),
+      });
       return;
     }
     if (directPageRoute && loadState.page?.name) {
@@ -832,13 +848,19 @@ export function App() {
       return;
     }
     if (documentsRoute) {
-      document.title = `${runtimeShellApplicationName ?? routeContext.applicationId ?? '应用'} - 帮助文档`;
+      document.title = applicationsText('helpDocumentTitle', {
+        value0:
+          runtimeShellApplicationName ??
+          routeContext.applicationId ??
+          applicationsText('application'),
+      });
       return;
     }
     document.title = currentMenuName
-      ? `${runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE} - ${currentMenuName}`
-      : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE);
+      ? `${runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE()} - ${currentMenuName}`
+      : (runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE());
   }, [
+    locale,
     currentMenuName,
     directPageRoute,
     documentsRoute,
@@ -909,7 +931,7 @@ export function App() {
           }
         } else {
           if (!application) {
-            throw new Error('应用信息加载失败');
+            throw new Error(applicationsText('applicationInformationFailedToLoad'));
           }
           resolvedPageId = getApplicationEntryPageId(application);
           if (!resolvedPageId && resolvedApplicationId) {
@@ -917,7 +939,7 @@ export function App() {
             resolvedPageId = findFirstApplicationMenuPageId(modules, resolvedApplicationId);
           }
           if (!resolvedPageId) {
-            throw new Error('应用未配置入口页面');
+            throw new Error(applicationsText('applicationHasNoEntryPage'));
           }
           replaceApplicationEntryUrl(resolvedPageId, resolvedApplicationId!, location, navigate);
           return;
@@ -1185,10 +1207,10 @@ export function App() {
       <div className="runtime-center">
         <div className="runtime-status">
           {isApplicationPreloadPending
-            ? '正在加载应用信息...'
+            ? applicationsText('loadingApplicationInformation')
             : isTenantLoginDirectoriesPending
-              ? '正在加载登录配置...'
-              : '正在校验登录状态...'}
+              ? applicationsText('loadingSignInSettings')
+              : applicationsText('checkingSignInStatus')}
         </div>
       </div>
     );
@@ -1241,7 +1263,7 @@ export function App() {
         directoryMode={
           tenantDirectoriesReady
             ? {
-                label: '企业登录',
+                label: applicationsText('enterpriseSignIn'),
                 hidden: tenantDirectories.length === 0,
                 initialMode: tenantDirectories.length > 0 ? 'ldap' : 'password',
               }
@@ -1259,7 +1281,7 @@ export function App() {
               : {}),
           });
           if (!loggedIn) {
-            throw new Error('登录失败，请检查账号或密码');
+            throw new Error(applicationsText('signInFailedCheckYourAccountAnd'));
           }
         }}
       />
@@ -1270,12 +1292,16 @@ export function App() {
   if (!routeContext.pageId && !routeContext.applicationId) {
     return (
       <>
-        <AdminHeader user={auth.state.user!} onLogout={auth.logout} title="乐扣低代码平台" />
+        <AdminHeader
+          user={auth.state.user!}
+          onLogout={auth.logout}
+          title={applicationsText('locodePlatform')}
+        />
         <div className="runtime-center runtime-center-with-header">
           <Result
             status="404"
             title="404"
-            subTitle="未找到应用入口，请在地址中提供 applicationId 或 pageId"
+            subTitle={applicationsText('noApplicationEntryFoundProvideApplicationIdOr')}
           />
         </div>
       </>
@@ -1287,7 +1313,9 @@ export function App() {
       <Layout className="runtime-swagger-shell">
         <AdminHeader
           title={
-            runtimeShellApplicationName ? `${runtimeShellApplicationName} Swagger` : 'Swagger 文档'
+            runtimeShellApplicationName
+              ? `${runtimeShellApplicationName} Swagger`
+              : applicationsText('swaggerDocumentation')
           }
           user={auth.state.user!}
           onLogout={auth.logout}
@@ -1316,7 +1344,8 @@ export function App() {
             returnToIssue(runtimeShellApplicationId, sourceIssueTaskId, sourceIdeOrigin)
           }
         >
-          返回 Issue #{sourceIssueNo}
+          {applicationsText('backToIssue')}
+          {sourceIssueNo}
         </Button>
       </Space>
     ) : null;
@@ -1361,10 +1390,12 @@ export function App() {
       >
         {issueReturnAction}
         <h1 className="runtime-page-title">
-          {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
+          {loadState.page?.name ??
+            loadState.application?.appName ??
+            applicationsText('applicationPage')}
         </h1>
         {reactPageSource !== undefined ? (
-          <Suspense fallback={<RuntimeSpin description="页面加载中..." />}>
+          <Suspense fallback={<RuntimeSpin description={applicationsText('loadingPage')} />}>
             <ReactPageRuntimeView
               key={loadedRuntimeRouteIdentity ?? routeIdentity}
               source={reactPageProject?.source ?? reactPageSource}
@@ -1448,7 +1479,7 @@ export function App() {
       >
         {issueReturnAction}
         <h1 className="runtime-page-title">
-          {entry.page.name ?? entry.application?.appName ?? '应用页面'}
+          {entry.page.name ?? entry.application?.appName ?? applicationsText('applicationPage')}
         </h1>
         <RuntimePageView
           capabilityStore={capabilityStore}
@@ -1585,7 +1616,7 @@ export function App() {
     if (directPageRoute) {
       return (
         <div className="runtime-direct-page-shell">
-          <RuntimeSpin description="页面加载中..." />
+          <RuntimeSpin description={applicationsText('loadingPage')} />
         </div>
       );
     }
@@ -1603,7 +1634,7 @@ export function App() {
         user={auth.state.user!}
         onLogout={auth.logout}
       >
-        <RuntimeSpin description="页面加载中..." />
+        <RuntimeSpin description={applicationsText('loadingPage')} />
       </ApplicationRuntimeLayout>
     );
   }

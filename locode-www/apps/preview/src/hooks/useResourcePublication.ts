@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { previewText } from '../frontend-i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ResourcePublicationApi,
@@ -76,7 +78,7 @@ export function useResourcePublication(options: Options) {
     } catch (failure) {
       const local = await loadResourcePublicationTargets(vfs, projectId, []).catch(() => undefined);
       if (request === scope.request && !scope.abort.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : '发布状态查询失败');
+        setError(failure instanceof Error ? failure.message : previewText('failedToQueryPublicationStatus'));
         // Keep the names and local IDs, but never present stale publication status as authoritative.
         setTargets((previous) =>
           (local ?? previous).map((target) => ({ ...target, status: undefined })),
@@ -160,7 +162,7 @@ export function useResourcePublication(options: Options) {
 
   const preparePreview = useCallback(
     async (target: ResourcePublicationTarget) => {
-      if (scope.busy) throw new Error('正在保存或发布，请稍后再试');
+      if (scope.busy) throw createDisplayError(() => previewText('savingOrPublishingTryAgainShortly'));
       scope.busy = true;
       setBusy(true);
       try {
@@ -178,7 +180,7 @@ export function useResourcePublication(options: Options) {
 
   const saveDraft = useCallback(
     async (target: ResourcePublicationTarget) => {
-      if (scope.busy) throw new Error('正在保存或发布，请稍后再试');
+      if (scope.busy) throw createDisplayError(() => previewText('savingOrPublishingTryAgainShortly'));
       scope.busy = true;
       setBusy(true);
       try {

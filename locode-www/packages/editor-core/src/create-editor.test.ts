@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRootContainerPageSchema, type PageSchema } from '@shenbi/schema';
 import { createEditor } from './create-editor';
+import { i18n } from '@shenbi/i18n/core';
+import { getEditorCoreDisplayMessage } from './i18n';
 import {
   FILE_TYPE_EXTENSIONS,
   type FileContent,
@@ -233,6 +235,10 @@ function createVersionedMemoryVFS(initial: FileContent): VirtualFileSystemAdapte
 }
 
 describe('createEditor', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('zh-CN');
+  });
+
   function deferred<T>() {
     let resolve!: (value: T) => void;
     let reject!: (error: Error) => void;
@@ -662,6 +668,57 @@ describe('createEditor', () => {
       expect(conflict).toHaveBeenCalledWith(expect.objectContaining({ fileId: 'demo' }));
     },
   );
+
+  it('projects a retained save conflict in both languages without resaving or changing session data', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'locale-conflict' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createGatewaySchema('unsaved-local'),
+      isDirty: true,
+    });
+    await vfs.writeFile('locale-conflict', 'demo', createGatewaySchema('external-change'));
+    const event = vi.fn();
+    editor.eventBus.on('file:externalConflict', event);
+    const atomic = vi.spyOn(vfs, 'writeFileAtomic');
+    const read = vi.spyOn(vfs, 'readFileVersioned');
+    const history = editor.history.getSize();
+    const failure = await editor.commands
+      .execute('tab.saveFile', { fileId: 'demo' })
+      .catch((error: Error) => error);
+    expect(failure).toMatchObject({ code: 'WORKSPACE_SESSION_STALE', fileId: 'demo' });
+    const canonicalMessage = (failure as Error).message;
+    const payload = event.mock.calls[0]![0];
+    const serializedPayload = JSON.stringify(payload);
+    const session = editor.sessions.getSession('demo');
+    const reads = read.mock.calls.length;
+    expect(getEditorCoreDisplayMessage(failure)).toContain('未保存');
+
+    await i18n.changeLanguage('en-US');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('Your unsaved changes are retained');
+    expect(getEditorCoreDisplayMessage(payload)).toBe(getEditorCoreDisplayMessage(failure));
+    expect((failure as Error).message).toBe(canonicalMessage);
+    expect(payload.message).toBe(canonicalMessage);
+    expect(JSON.stringify(payload)).toBe(serializedPayload);
+    expect(Object.keys(payload)).toEqual(['fileId', 'message']);
+    expect(editor.sessions.getSession('demo')).toBe(session);
+    expect(session?.workingContent).toEqual(createGatewaySchema('unsaved-local'));
+    expect(session?.dirty).toBe(true);
+    expect(tabs.getTab('demo')?.isDirty).toBe(true);
+    expect(editor.history.getSize()).toBe(history);
+    expect(read).toHaveBeenCalledTimes(reads);
+    expect(atomic).not.toHaveBeenCalled();
+    expect(event).toHaveBeenCalledTimes(1);
+
+    await i18n.changeLanguage('zh-CN');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('未保存');
+    expect(await vfs.readFile('locale-conflict', 'demo')).toEqual(
+      createGatewaySchema('external-change'),
+    );
+  });
 
   it('uses local CAS to reject a competing write after reading the session baseline', async () => {
     const vfs = createVersionedMemoryVFS(createSchema('base'));

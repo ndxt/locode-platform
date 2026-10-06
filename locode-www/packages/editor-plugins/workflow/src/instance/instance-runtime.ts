@@ -1,3 +1,4 @@
+import { workflowText } from '../i18n';
 import { backendFormatToFlowDocument } from '../flow-backend-format';
 import { flowDocumentToGraph, normalizeFlowDocument } from '../flow-document';
 import type {
@@ -45,27 +46,125 @@ function isFlowNodeType(type: unknown): type is FlowNodeType {
 }
 
 export const FLOW_INSTANCE_NODE_STATE_OPTIONS: FlowInstanceNodeStateOption[] = [
-  { value: 'N', label: '正常', color: 'blue' },
-  { value: 'B', label: '已退回', color: 'orange' },
-  { value: 'C', label: '完成', color: 'success' },
-  { value: 'F', label: '被强制结束', color: 'error' },
-  { value: 'P', label: '暂停', color: 'warning' },
-  { value: 'W', label: '等待子流程返回', color: 'processing' },
-  { value: 'S', label: '等待前置节点完成', color: 'cyan' },
-  { value: 'T', label: '同步节点，等待消息触发', color: 'purple' },
-  { value: 'ready', label: '未运行', color: 'default' },
-  { value: 'pending', label: '未运行', color: 'default' },
-  { value: 'waiting', label: '正常', color: 'blue' },
-  { value: 'complete', label: '完成', color: 'success' },
-  { value: 'suspend', label: '暂停/挂起', color: 'warning' },
-  { value: 'skipped', label: '已跳过', color: 'default' },
-  { value: 'unknown', label: '未知', color: 'default' },
+  {
+    value: 'N',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.normal');
+    },
+    color: 'blue',
+  },
+  {
+    value: 'B',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.returned');
+    },
+    color: 'orange',
+  },
+  {
+    value: 'C',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.complete');
+    },
+    color: 'success',
+  },
+  {
+    value: 'F',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.forciblyEnded');
+    },
+    color: 'error',
+  },
+  {
+    value: 'P',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.paused');
+    },
+    color: 'warning',
+  },
+  {
+    value: 'W',
+    get label() {
+      return workflowText(
+        'instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.waitingForChildWorkflow',
+      );
+    },
+    color: 'processing',
+  },
+  {
+    value: 'S',
+    get label() {
+      return workflowText(
+        'instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.waitingForPrecedingNodes',
+      );
+    },
+    color: 'cyan',
+  },
+  {
+    value: 'T',
+    get label() {
+      return workflowText(
+        'instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.synchronizationNodeWaitingForAnEvent',
+      );
+    },
+    color: 'purple',
+  },
+  {
+    value: 'ready',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.notRun');
+    },
+    color: 'default',
+  },
+  {
+    value: 'pending',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.notRun');
+    },
+    color: 'default',
+  },
+  {
+    value: 'waiting',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.normal');
+    },
+    color: 'blue',
+  },
+  {
+    value: 'complete',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.complete');
+    },
+    color: 'success',
+  },
+  {
+    value: 'suspend',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.pausedSuspended');
+    },
+    color: 'warning',
+  },
+  {
+    value: 'skipped',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.skipped');
+    },
+    color: 'default',
+  },
+  {
+    value: 'unknown',
+    get label() {
+      return workflowText('instanceruntime.FLOW_INSTANCE_NODE_STATE_OPTIONS.label.unknown');
+    },
+    color: 'default',
+  },
 ];
 
 export const FLOW_INSTANCE_NODE_STATE_CONFIG: Record<string, NodeStateConfig> =
   FLOW_INSTANCE_NODE_STATE_OPTIONS.reduce<Record<string, NodeStateConfig>>((record, option) => {
     record[option.value] = {
-      text: option.label,
+      get text() {
+        return option.label;
+      },
       state: option.color ?? 'default',
     };
     return record;
@@ -94,7 +193,7 @@ export function getFlowInstanceNodeStateOption(
 
 export function getFlowInstanceNodeStateLabel(
   value: string | undefined,
-  fallback = '未运行',
+  fallback = workflowText('instanceruntime.getFlowInstanceNodeStateLabel.notRun'),
 ): string {
   const option = getFlowInstanceNodeStateOption(value);
   if (option) {
@@ -451,7 +550,9 @@ export function applyInstanceRuntimeToGraph(
   return {
     document: {
       id: result.flowCode ?? 'flow',
-      name: result.flowCode ?? '工作流程',
+      name:
+        result.flowCode ??
+        workflowText('instanceruntime.applyInstanceRuntimeToGraph.document.name.workflow'),
       type: 'workflow-flow',
       attrs: {},
       nodes: [],

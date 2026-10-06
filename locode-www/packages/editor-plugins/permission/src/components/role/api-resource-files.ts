@@ -1,3 +1,4 @@
+import { permissionText } from '../../i18n';
 import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import type { PermissionApiMethod, PermissionApiResource } from '../../types';
 
@@ -70,7 +71,12 @@ function normalizeRoute(value: unknown): string | undefined {
 }
 
 function getFileName(option: ApiFileOption): string {
-  return option.fileName?.trim() || option.label?.trim() || option.rawValue || '未命名接口';
+  return (
+    option.fileName?.trim() ||
+    option.label?.trim() ||
+    option.rawValue ||
+    permissionText('unnamedAPI')
+  );
 }
 
 function getDisplayName(document: GatewayDocumentLike, option: ApiFileOption): string {
@@ -80,11 +86,11 @@ function getDisplayName(document: GatewayDocumentLike, option: ApiFileOption): s
 function getGroupName(option: ApiFileOption): string {
   const filePath = option.filePath?.trim();
   if (!filePath) {
-    return '接口文件';
+    return permissionText('aPIFiles');
   }
   const segments = filePath.split(/[\\/]/).filter(Boolean);
   if (segments.length <= 1) {
-    return '接口文件';
+    return permissionText('aPIFiles');
   }
   return segments.slice(0, -1).join('/');
 }

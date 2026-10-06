@@ -1,12 +1,11 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileSliders } from 'lucide-react';
 import { App, Button, Popconfirm, Select, Spin, TreeSelect } from 'antd';
 import type { TreeSelectProps } from 'antd';
 import { SwitchField } from '../components/FlowFields';
-import {
-  executeFlowHostCommand,
-  FLOW_HOST_COMMAND_IDS,
-} from '../flow-host-adapter';
+import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useFlowInspectorState } from '../flow-store';
 import type {
   FlowInstanceDetail,
@@ -69,9 +68,7 @@ function buildUnitTree(rows: FlowUnitOption[]): FlowUnitOption[] {
   return roots.map(stripEmptyChildren);
 }
 
-function toTreeData(
-  units: FlowUnitOption[],
-): NonNullable<TreeSelectProps['treeData']> {
+function toTreeData(units: FlowUnitOption[]): NonNullable<TreeSelectProps['treeData']> {
   return units.map((u) => ({
     value: u.value,
     title: u.label,
@@ -91,6 +88,7 @@ function buildDraftFromDetail(detail: FlowInstanceDetail): InstanceConfigDraft {
 }
 
 export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
+  const locale = useCurrentLocale();
   const { message: msgApi } = App.useApp();
   const pluginContext = context.environment?.pluginContext;
   const inspectorState = useFlowInspectorState();
@@ -118,7 +116,7 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
         setUserOptions(users ?? []);
         setUnitTree(toTreeData(buildUnitTree(units ?? [])));
       })
-      .catch(() => { })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, [pluginContext, isInstanceMode]);
 
@@ -139,13 +137,21 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
         : FLOW_HOST_COMMAND_IDS.activateInstance;
       executeFlowHostCommand(pluginContext, cmd, { flowInstId })
         .then(async () => {
-          setDraft((previous) =>
-            previous ? { ...previous, isSuspended: checked } : previous,
-          );
+          setDraft((previous) => (previous ? { ...previous, isSuspended: checked } : previous));
           await onInstanceRefresh?.();
-          msgApi.success(checked ? '已暂停' : '已唤醒');
+          msgApi.success(
+            checked
+              ? workflowText('instanceConfigPanel.handleSuspendToggle.paused')
+              : workflowText('instanceConfigPanel.handleSuspendToggle.resumed'),
+          );
         })
-        .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
+        .catch((err) =>
+          msgApi.error(
+            err instanceof Error
+              ? err.message
+              : workflowText('instanceConfigPanel.handleSuspendToggle.operationFailed'),
+          ),
+        );
     },
     [pluginContext, flowInstId, onInstanceRefresh, msgApi],
   );
@@ -156,13 +162,21 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
       const payload = { flowInstId, timerStatus: checked ? 'P' : 'T' };
       executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateInstance, payload)
         .then(async () => {
-          setDraft((previous) =>
-            previous ? { ...previous, isPauseTimer: checked } : previous,
-          );
+          setDraft((previous) => (previous ? { ...previous, isPauseTimer: checked } : previous));
           await onInstanceRefresh?.();
-          msgApi.success(checked ? '已暂停计时' : '已恢复计时');
+          msgApi.success(
+            checked
+              ? workflowText('instanceConfigPanel.handlePauseTimerToggle.timerPaused')
+              : workflowText('instanceConfigPanel.handlePauseTimerToggle.timerResumed'),
+          );
         })
-        .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
+        .catch((err) =>
+          msgApi.error(
+            err instanceof Error
+              ? err.message
+              : workflowText('instanceConfigPanel.handlePauseTimerToggle.operationFailed'),
+          ),
+        );
     },
     [pluginContext, flowInstId, onInstanceRefresh, msgApi],
   );
@@ -172,15 +186,25 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
     executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.stopInstance, { flowInstId })
       .then(async () => {
         await onInstanceRefresh?.();
-        msgApi.success('已强制结束');
+        msgApi.success(workflowText('instanceConfigPanel.handleForceEnd.forciblyEnded'));
       })
-      .catch((err) => msgApi.error(err instanceof Error ? err.message : '操作失败'));
+      .catch((err) =>
+        msgApi.error(
+          err instanceof Error
+            ? err.message
+            : workflowText('instanceConfigPanel.handleForceEnd.operationFailed'),
+        ),
+      );
   }, [pluginContext, flowInstId, onInstanceRefresh, msgApi]);
 
   if (!isInstanceMode || !instanceDetail) {
     return (
       <div className="flow-inspector">
-        <div className="flow-inspector__empty">打开流程实例后显示实例属性。</div>
+        <div className="flow-inspector__empty">
+          {workflowText(
+            'instanceConfigPanel.InstanceConfigPanel.openAWorkflowInstanceToViewItsProperties',
+          )}
+        </div>
       </div>
     );
   }
@@ -194,7 +218,9 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
           <FileSliders size={14} color="#fff" />
         </div>
         <div className="flow-inspector__title">
-          <span>实例配置</span>
+          <span>
+            {workflowText('instanceConfigPanel.InstanceConfigPanel.instanceConfiguration')}
+          </span>
           <small>WORKFLOW.INSTANCE</small>
         </div>
       </div>
@@ -207,17 +233,19 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
         <>
           {/* ---- 基本信息 ---- */}
           <div className="flow-inspector__section">
-            <div className="flow-inspector__section-title">基本信息</div>
+            <div className="flow-inspector__section-title">
+              {workflowText('instanceConfigPanel.InstanceConfigPanel.basicInformation')}
+            </div>
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">流程实例号</span>
-              <input
-                className="flow-inspector__input"
-                value={flowInstId ?? ''}
-                readOnly
-              />
+              <span className="flow-inspector__field-label">
+                {workflowText('instanceConfigPanel.InstanceConfigPanel.workflowInstanceId')}
+              </span>
+              <input className="flow-inspector__input" value={flowInstId ?? ''} readOnly />
             </label>
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">实例名称</span>
+              <span className="flow-inspector__field-label">
+                {workflowText('instanceConfigPanel.InstanceConfigPanel.instanceName')}
+              </span>
               <input
                 className="flow-inspector__input"
                 value={isReady ? draft.flowOptName : ''}
@@ -225,7 +253,9 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               />
             </label>
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">业务号</span>
+              <span className="flow-inspector__field-label">
+                {workflowText('instanceConfigPanel.InstanceConfigPanel.businessId')}
+              </span>
               <input
                 className="flow-inspector__input"
                 value={isReady ? draft.flowOptTag : ''}
@@ -233,7 +263,9 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               />
             </label>
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">用户</span>
+              <span className="flow-inspector__field-label">
+                {workflowText('instanceConfigPanel.InstanceConfigPanel.users')}
+              </span>
               <Select
                 className="flow-inspector__select"
                 style={{ width: '100%' }}
@@ -243,7 +275,9 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
               />
             </label>
             <label className="flow-inspector__field">
-              <span className="flow-inspector__field-label">机构</span>
+              <span className="flow-inspector__field-label">
+                {workflowText('instanceConfigPanel.InstanceConfigPanel.organization')}
+              </span>
               <TreeSelect
                 className="flow-inspector__select"
                 style={{ width: '100%' }}
@@ -255,27 +289,31 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
             </label>
           </div>
           <div className="flow-inspector__section">
-            <div className="flow-inspector__section-title">状态管理</div>
+            <div className="flow-inspector__section-title">
+              {workflowText('instanceConfigPanel.InstanceConfigPanel.stateManagement')}
+            </div>
             <SwitchField
-              label="暂停"
+              label={workflowText('instanceConfigPanel.InstanceConfigPanel.label.paused')}
               value={isReady && draft.isSuspended}
               onChange={handleSuspendToggle}
             />
             <SwitchField
-              label="暂停计时"
+              label={workflowText('instanceConfigPanel.InstanceConfigPanel.label.pauseTimer')}
               value={isReady && draft.isPauseTimer}
               onChange={handlePauseTimerToggle}
             />
             <div style={{ textAlign: 'right', marginTop: 8 }}>
               <Popconfirm
-                title="确认强制结束该流程实例？"
+                title={workflowText(
+                  'instanceConfigPanel.InstanceConfigPanel.title.forciblyEndThisWorkflowInstance',
+                )}
                 placement="topRight"
-                okText="确认"
-                cancelText="取消"
+                okText={workflowText('confirm')}
+                cancelText={workflowText('cancel')}
                 onConfirm={handleForceEnd}
               >
                 <Button danger size="small">
-                  强制结束
+                  {workflowText('instanceConfigPanel.InstanceConfigPanel.forceEnd')}
                 </Button>
               </Popconfirm>
             </div>

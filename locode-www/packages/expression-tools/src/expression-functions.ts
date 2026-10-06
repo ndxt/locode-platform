@@ -1,3 +1,4 @@
+import { expressionToolsText } from './i18n';
 export interface ExpressionFunctionItem {
   title: string;
   label: string;
@@ -13,273 +14,657 @@ export interface ExpressionFunctionGroup {
 
 export const expressionFunctionGroups: ExpressionFunctionGroup[] = [
   {
-    title: '数值计算',
+    get title() {
+      return expressionToolsText('numericFunctions');
+    },
     key: '0-1',
     children: [
-      { title: '求以10为底的对数（log）', label: 'log', info: '求以10为底的对数', key: '0-1-1' },
-      { title: '求自然对数（ln）', label: 'ln', info: '求自然对数', key: '0-1-2' },
-      { title: '求正弦（sin）', label: 'sin', info: '求正弦', key: '0-1-3' },
-      { title: '求余弦（cos）', label: 'cos', info: '求余弦', key: '0-1-4' },
-      { title: '求正切（tan）', label: 'tan', info: '求正切', key: '0-1-5' },
-      { title: '求余切（ctan）', label: 'ctan', info: '求余切', key: '0-1-6' },
       {
-        title: '指数与幂运算（exp）',
+        get title() {
+          return expressionToolsText('base10LogarithmLog');
+        },
+        label: 'log',
+        get info() {
+          return expressionToolsText('calculateTheBase10Logarithm');
+        },
+        key: '0-1-1',
+      },
+      {
+        get title() {
+          return expressionToolsText('naturalLogarithmLn');
+        },
+        label: 'ln',
+        get info() {
+          return expressionToolsText('calculateTheNaturalLogarithm');
+        },
+        key: '0-1-2',
+      },
+      {
+        get title() {
+          return expressionToolsText('sineSin');
+        },
+        label: 'sin',
+        get info() {
+          return expressionToolsText('calculateTheSine');
+        },
+        key: '0-1-3',
+      },
+      {
+        get title() {
+          return expressionToolsText('cosineCos');
+        },
+        label: 'cos',
+        get info() {
+          return expressionToolsText('calculateTheCosine');
+        },
+        key: '0-1-4',
+      },
+      {
+        get title() {
+          return expressionToolsText('tangentTan');
+        },
+        label: 'tan',
+        get info() {
+          return expressionToolsText('calculateTheTangent');
+        },
+        key: '0-1-5',
+      },
+      {
+        get title() {
+          return expressionToolsText('cotangentCtan');
+        },
+        label: 'ctan',
+        get info() {
+          return expressionToolsText('calculateTheCotangent');
+        },
+        key: '0-1-6',
+      },
+      {
+        get title() {
+          return expressionToolsText('exponentialAndPowerExp');
+        },
         label: 'exp',
-        info: 'exp(x) 返回 e 的 x 次方；exp(a,b) 返回 a 的 b 次方',
+        get info() {
+          return expressionToolsText('expXReturnsEToThePower');
+        },
         key: '0-1-7',
       },
-      { title: '求平方根（sqrt）', label: 'sqrt', info: '求平方根', key: '0-1-8' },
-      { title: '四舍五入（round）', label: 'round', info: '四舍五入', key: '0-1-9' },
       {
-        title: '求整数部分（integer）',
+        get title() {
+          return expressionToolsText('squareRootSqrt');
+        },
+        label: 'sqrt',
+        get info() {
+          return expressionToolsText('calculateTheSquareRoot');
+        },
+        key: '0-1-8',
+      },
+      {
+        get title() {
+          return expressionToolsText('roundingRound');
+        },
+        label: 'round',
+        get info() {
+          return expressionToolsText('roundANumber');
+        },
+        key: '0-1-9',
+      },
+      {
+        get title() {
+          return expressionToolsText('integerPartInteger');
+        },
         label: 'integer',
-        info: '求整数部分 integer (12.34)=12 integer (-12.34)=-12',
+        get info() {
+          return expressionToolsText('getTheIntegerPartInteger1234');
+        },
         key: '0-1-10',
       },
       {
-        title: '求小数部分（frac）',
+        get title() {
+          return expressionToolsText('fractionalPartFrac');
+        },
         label: 'frac',
-        info: '求小数部分 frac (12.34)=0.34 frac (-12.34)=.34',
+        get info() {
+          return expressionToolsText('getTheFractionalPartFrac1234');
+        },
         key: '0-1-11',
       },
       {
-        title: '求位值（byte）',
+        get title() {
+          return expressionToolsText('digitValueByte');
+        },
         label: 'byte',
-        info: '求位值 byte (4321.789,0)=1 byte (4321.789,-2)=8 byte ("4321.789",2)=3',
+        get info() {
+          return expressionToolsText('getADigitValueByte4321789');
+        },
         key: '0-1-12',
       },
-      { title: '转换为数字（toNumber）', label: 'toNumber', info: '转换为数字', key: '0-1-13' },
+      {
+        get title() {
+          return expressionToolsText('convertToNumberToNumber');
+        },
+        label: 'toNumber',
+        get info() {
+          return expressionToolsText('convertToANumber');
+        },
+        key: '0-1-13',
+      },
     ],
   },
   {
-    title: '字符串计算',
+    get title() {
+      return expressionToolsText('stringFunctions');
+    },
     key: '0-2',
     children: [
-      { title: '字符串大写（upcase）', label: 'upcase', info: '字符串大写', key: '0-2-1' },
-      { title: '字符串小写（lowcase）', label: 'lowcase', info: '字符串小写', key: '0-2-2' },
       {
-        title: '求字符串子串（substr）',
+        get title() {
+          return expressionToolsText('uppercaseUpcase');
+        },
+        label: 'upcase',
+        get info() {
+          return expressionToolsText('convertAStringToUppercase');
+        },
+        key: '0-2-1',
+      },
+      {
+        get title() {
+          return expressionToolsText('lowercaseLowcase');
+        },
+        label: 'lowcase',
+        get info() {
+          return expressionToolsText('convertAStringToLowercase');
+        },
+        key: '0-2-2',
+      },
+      {
+        get title() {
+          return expressionToolsText('substringSubstr');
+        },
         label: 'substr',
-        info: '求字符串子串 substr ("123456",2,3)="345"',
+        get info() {
+          return expressionToolsText('getASubstringSubstr12345623');
+        },
         key: '0-2-3',
       },
       {
-        title: '求字符串长度（strlen）',
+        get title() {
+          return expressionToolsText('stringLengthStrlen');
+        },
         label: 'strlen',
-        info: '求字符串长度 strlen ("adffadsd")="8"',
+        get info() {
+          return expressionToolsText('getAStringLengthStrlenAdffadsd8');
+        },
         key: '0-2-4',
       },
-      { title: '左侧补充字符串（lpad）', label: 'lpad', info: '左侧补充字符串', key: '0-2-5' },
-      { title: '右侧补充字符串（rpad）', label: 'rpad', info: '右侧补充字符串', key: '0-2-6' },
       {
-        title: '求子串位置（find）',
+        get title() {
+          return expressionToolsText('leftPaddingLpad');
+        },
+        label: 'lpad',
+        get info() {
+          return expressionToolsText('padAStringOnTheLeft');
+        },
+        key: '0-2-5',
+      },
+      {
+        get title() {
+          return expressionToolsText('rightPaddingRpad');
+        },
+        label: 'rpad',
+        get info() {
+          return expressionToolsText('padAStringOnTheRight');
+        },
+        key: '0-2-6',
+      },
+      {
+        get title() {
+          return expressionToolsText('substringPositionFind');
+        },
         label: 'find',
-        info: '求子串位置 find ("123456","34")=2 find ("123456","35")=-1',
+        get info() {
+          return expressionToolsText('findASubstringPositionFind12345634');
+        },
         key: '0-2-7',
       },
       {
-        title: '求子串个数（frequence）',
+        get title() {
+          return expressionToolsText('substringFrequencyFrequence');
+        },
         label: 'frequence',
-        info: '求子串个数 find ("12345236","23")=2',
+        get info() {
+          return expressionToolsText('countSubstringOccurrencesFind12345236232');
+        },
         key: '0-2-8',
       },
       {
-        title: '转大写数字（capital）',
+        get title() {
+          return expressionToolsText('chineseNumeralConversionCapital');
+        },
         label: 'capital',
-        info: 'capital (123.45)="壹佰贰拾叁点肆伍" capital (123.45, true)="一二三.四五"',
+        get info() {
+          return expressionToolsText('capital12345Capital12345True');
+        },
         key: '0-2-9',
       },
       {
-        title: '连接字符串（strcat）',
+        get title() {
+          return expressionToolsText('concatenateStringsStrcat');
+        },
         label: 'strcat',
-        info: '连接字符串 strcat ("12","34","56")="123456"',
+        get info() {
+          return expressionToolsText('concatenateStringsStrcat123456123456');
+        },
         key: '0-2-10',
       },
       {
-        title: '匹配（match）',
+        get title() {
+          return expressionToolsText('wildcardMatchingMatch');
+        },
         label: 'match',
-        info: '匹配*?为通配符 match ("a??d","abcd")=1',
+        get info() {
+          return expressionToolsText('matchUsingAndWildcardsMatchAD');
+        },
         key: '0-2-11',
       },
       {
-        title: '正则表达式（regexMatch）',
+        get title() {
+          return expressionToolsText('regularExpressionMatchRegexMatch');
+        },
         label: 'regexMatch',
-        info: '正则表达式 regexMatch("^1[3-9]\\\\d(9)$"，"139****0139"）= true',
+        get info() {
+          return expressionToolsText('matchARegularExpressionRegexMatch13');
+        },
         key: '0-2-12',
       },
       {
-        title: '正则表达式匹配部分（regexMatchValue）',
+        get title() {
+          return expressionToolsText('regularExpressionMatchesRegexMatchValue');
+        },
         label: 'regexMatchValue',
-        info: '正则表达式匹配部分 regexMatchValue("a\\\\S","abcdacda2ef") = ["ab", "ac", "a2"]',
+        get info() {
+          return expressionToolsText('extractRegularExpressionMatchesRegexMatchValueAS');
+        },
         key: '0-2-13',
       },
-      { title: '转换为String（toString）', label: 'toString', info: '转换为String', key: '0-2-14' },
+      {
+        get title() {
+          return expressionToolsText('convertToStringToString');
+        },
+        label: 'toString',
+        get info() {
+          return expressionToolsText('convertToAString');
+        },
+        key: '0-2-14',
+      },
     ],
   },
   {
-    title: '数组计算',
+    get title() {
+      return expressionToolsText('arrayFunctions');
+    },
     key: '0-3',
     children: [
       {
-        title: '判断参数是否为空（isEmpty）',
+        get title() {
+          return expressionToolsText('checkEmptyValueIsEmpty');
+        },
         label: 'isEmpty',
-        info: '判断参数是否为空 isempty("")=1',
+        get info() {
+          return expressionToolsText('checkAnEmptyValueIsempty1');
+        },
         key: '0-3-1',
       },
       {
-        title: '判断参数是否不为空（isNotEmpty）',
+        get title() {
+          return expressionToolsText('checkNonEmptyValueIsNotEmpty');
+        },
         label: 'isNotEmpty',
-        info: '判断参数是否不为空 isnotempty("")=0',
+        get info() {
+          return expressionToolsText('checkANonEmptyValueIsnotempty0');
+        },
         key: '0-3-2',
       },
       {
-        title: '求最大值（max）',
+        get title() {
+          return expressionToolsText('maximumMax');
+        },
         label: 'max',
-        info: '求最大值 max (1,2,3,5,4) = 5',
+        get info() {
+          return expressionToolsText('getTheMaximumMax123');
+        },
         key: '0-3-3',
       },
       {
-        title: '求最小值（min）',
+        get title() {
+          return expressionToolsText('minimumMin');
+        },
         label: 'min',
-        info: '求最小值 min (1,2,3,5,4) = 1',
+        get info() {
+          return expressionToolsText('getTheMinimumMin123');
+        },
         key: '0-3-4',
       },
-      { title: '求均值（ave）', label: 'ave', info: '求均值 ave (1,2,3)=2', key: '0-3-5' },
       {
-        title: '计数（count）',
+        get title() {
+          return expressionToolsText('averageAve');
+        },
+        label: 'ave',
+        get info() {
+          return expressionToolsText('getTheAverageAve123');
+        },
+        key: '0-3-5',
+      },
+      {
+        get title() {
+          return expressionToolsText('countCount');
+        },
         label: 'count',
-        info: '计数 count(1,"2",3,"5",1,1,4) = 7',
+        get info() {
+          return expressionToolsText('countValuesCount1235');
+        },
         key: '0-3-6',
       },
       {
-        title: '计数非空参数（countNotNull）',
+        get title() {
+          return expressionToolsText('countNonNullValuesCountNotNull');
+        },
         label: 'countNotNull',
-        info: '计数非空参数 countnotnull(1,,"2",,,,1,1,4) = 5',
+        get info() {
+          return expressionToolsText('countNonNullValuesCountnotnull12');
+        },
         key: '0-3-7',
       },
       {
-        title: '计数空参数（countNull）',
+        get title() {
+          return expressionToolsText('countNullValuesCountNull');
+        },
         label: 'countNull',
-        info: '计数空参数 countnull(1,,"2",,,,1,1,4) = 4',
+        get info() {
+          return expressionToolsText('countNullValuesCountnull121');
+        },
         key: '0-3-8',
       },
-      { title: '求和（sum）', label: 'sum', info: '求和 sum (1,2,3,4,5) = 15', key: '0-3-9' },
-      { title: '求标准偏差（stddev）', label: 'stddev', info: '求标准偏差', key: '0-3-10' },
       {
-        title: '求数组中的一个值（getAt）',
+        get title() {
+          return expressionToolsText('sumSum');
+        },
+        label: 'sum',
+        get info() {
+          return expressionToolsText('getTheSumSum123');
+        },
+        key: '0-3-9',
+      },
+      {
+        get title() {
+          return expressionToolsText('standardDeviationStddev');
+        },
+        label: 'stddev',
+        get info() {
+          return expressionToolsText('calculateTheStandardDeviation');
+        },
+        key: '0-3-10',
+      },
+      {
+        get title() {
+          return expressionToolsText('arrayItemGetAt');
+        },
         label: 'getAt',
-        info: '求数组中的一个值 getat (0,"2","3")= "2" getat (0,2,3)= 2',
+        get info() {
+          return expressionToolsText('getAnArrayItemGetat02');
+        },
         key: '0-3-11',
       },
       {
-        title: '求去掉重复元素的集合（distinct）',
+        get title() {
+          return expressionToolsText('distinctValuesDistinct');
+        },
         label: 'distinct',
-        info: '返回新的去掉重复元素的集合（set）',
+        get info() {
+          return expressionToolsText('returnANewCollectionWithDuplicateValues');
+        },
         key: '0-3-12',
       },
     ],
   },
   {
-    title: '日期计算',
+    get title() {
+      return expressionToolsText('dateFunctions');
+    },
     key: '0-4',
     children: [
       {
-        title: '当前日期[包括时间]（currentDatetime）',
+        get title() {
+          return expressionToolsText('currentDateAndTimeCurrentDatetime');
+        },
         label: 'currentDatetime',
-        info: '当前日期 包括时间',
+        get info() {
+          return expressionToolsText('getTheCurrentDateAndTime');
+        },
         key: '0-4-1',
       },
       {
-        title: '当前日期（currentDate）',
+        get title() {
+          return expressionToolsText('currentDateCurrentDate');
+        },
         label: 'currentDate',
-        info: '当前日期 时间为0点',
+        get info() {
+          return expressionToolsText('getTheCurrentDateAtMidnight');
+        },
         key: '0-4-2',
       },
       {
-        title: '当前时间戳（currentTimestamp）',
+        get title() {
+          return expressionToolsText('currentTimestampCurrentTimestamp');
+        },
         label: 'currentTimestamp',
-        info: '当前时间戳',
+        get info() {
+          return expressionToolsText('getTheCurrentTimestamp');
+        },
         key: '0-4-3',
       },
       {
-        title: '取日期在月中的序号（day）',
+        get title() {
+          return expressionToolsText('dayOfMonthDay');
+        },
         label: 'day',
-        info: '取日期在月中的序号，从1开始',
+        get info() {
+          return expressionToolsText('getTheDayOfMonthStartingAt');
+        },
         key: '0-4-4',
       },
-      { title: '取日期的年份（year）', label: 'year', info: '取日期的年份', key: '0-4-5' },
-      { title: '取日期的月份（month）', label: 'month', info: '取日期的月份', key: '0-4-6' },
       {
-        title: '取日期在当年中的第几周（week）',
+        get title() {
+          return expressionToolsText('yearYear');
+        },
+        label: 'year',
+        get info() {
+          return expressionToolsText('getTheYearOfADate');
+        },
+        key: '0-4-5',
+      },
+      {
+        get title() {
+          return expressionToolsText('monthMonth');
+        },
+        label: 'month',
+        get info() {
+          return expressionToolsText('getTheMonthOfADate');
+        },
+        key: '0-4-6',
+      },
+      {
+        get title() {
+          return expressionToolsText('weekOfYearWeek');
+        },
         label: 'week',
-        info: '取日期在当年中 第几周',
+        get info() {
+          return expressionToolsText('getTheWeekOfYear');
+        },
         key: '0-4-7',
       },
       {
-        title: '取日期的星期几（weekday）',
+        get title() {
+          return expressionToolsText('dayOfWeekWeekday');
+        },
         label: 'weekday',
-        info: '取日期的星期几，周日为0，周一~六为1~6',
+        get info() {
+          return expressionToolsText('getTheDayOfWeekSundayIs');
+        },
         key: '0-4-8',
       },
-      { title: '格式化日期（formatDate）', label: 'formatDate', info: '格式化日期', key: '0-4-9' },
       {
-        title: '求两日期之间的天数[返回整数]（daySpan）',
+        get title() {
+          return expressionToolsText('formatDateFormatDate');
+        },
+        label: 'formatDate',
+        get info() {
+          return expressionToolsText('formatADate');
+        },
+        key: '0-4-9',
+      },
+      {
+        get title() {
+          return expressionToolsText('daysBetweenDatesIntegerDaySpan');
+        },
         label: 'daySpan',
-        info: '求两日期之间的天数，返回整数，计算这个周期中的天数, 包括 beginTime，endTime',
+        get info() {
+          return expressionToolsText('getTheIntegerNumberOfDaysIn');
+        },
         key: '0-4-10',
       },
       {
-        title: '求两日期之间的天数[返回浮点数]（timeSpan）',
+        get title() {
+          return expressionToolsText('daysBetweenDatesDecimalTimeSpan');
+        },
         label: 'timeSpan',
-        info: '求两日期之间的天数，或者转换‘5D3H’这样的字符串',
+        get info() {
+          return expressionToolsText('getTheNumberOfDaysBetweenDates');
+        },
         key: '0-4-11',
       },
-      { title: '加时间段（addTime）', label: 'addTime', info: '加天数', key: '0-4-12' },
-      { title: '加天数（addDays）', label: 'addDays', info: '加天数', key: '0-4-13' },
-      { title: '加月数（addMonths）', label: 'addMonths', info: '加月数', key: '0-4-14' },
-      { title: '加年数（addYears）', label: 'addYears', info: '加年数', key: '0-4-15' },
       {
-        title: '截断日期（truncDate）',
+        get title() {
+          return expressionToolsText('addDurationAddTime');
+        },
+        label: 'addTime',
+        get info() {
+          return expressionToolsText('addDays');
+        },
+        key: '0-4-12',
+      },
+      {
+        get title() {
+          return expressionToolsText('addDaysAddDays');
+        },
+        label: 'addDays',
+        get info() {
+          return expressionToolsText('addDays');
+        },
+        key: '0-4-13',
+      },
+      {
+        get title() {
+          return expressionToolsText('addMonthsAddMonths');
+        },
+        label: 'addMonths',
+        get info() {
+          return expressionToolsText('addMonths');
+        },
+        key: '0-4-14',
+      },
+      {
+        get title() {
+          return expressionToolsText('addYearsAddYears');
+        },
+        label: 'addYears',
+        get info() {
+          return expressionToolsText('addYears');
+        },
+        key: '0-4-15',
+      },
+      {
+        get title() {
+          return expressionToolsText('truncateDateTruncDate');
+        },
         label: 'truncDate',
-        info: '截断日期 第二个参数 Y ，M , D 分别返回一年、月的第一天 ，或者一日的零点',
+        get info() {
+          return expressionToolsText('truncateADateYMAndD');
+        },
         key: '0-4-16',
       },
       {
-        title: '求这个月的最后一天（lastOfMonth）',
+        get title() {
+          return expressionToolsText('lastDayOfMonthLastOfMonth');
+        },
         label: 'lastOfMonth',
-        info: '求这个月的最后一天',
+        get info() {
+          return expressionToolsText('getTheLastDayOfTheMonth');
+        },
         key: '0-4-17',
       },
-      { title: '转换为日期（toDate）', label: 'toDate', info: '转换为日期', key: '0-4-18' },
+      {
+        get title() {
+          return expressionToolsText('convertToDateToDate');
+        },
+        label: 'toDate',
+        get info() {
+          return expressionToolsText('convertToADate');
+        },
+        key: '0-4-18',
+      },
     ],
   },
   {
-    title: '选择函数',
+    get title() {
+      return expressionToolsText('conditionalFunctions');
+    },
     key: '0-5',
     children: [
       {
-        title: '条件判断（if）',
+        get title() {
+          return expressionToolsText('conditionalExpressionIf');
+        },
         label: 'if',
         info: 'if (1,2,3)= 2 if (0,"2","3")= "3"',
         key: '0-5-1',
       },
       {
-        title: '条件匹配（case）',
+        get title() {
+          return expressionToolsText('conditionalMatchingCase');
+        },
         label: 'case',
-        info: '第一个参数是条件，后面匹配值成对出现，不成对的为默认值 case(1,2,3)= null，case(1, 2,3, 1,"5")= "5"，case(0, 1, "2","3")= "3"',
+        get info() {
+          return expressionToolsText('theFirstArgumentIsTheConditionMatching');
+        },
         key: '0-5-2',
       },
-      { title: '空值转换（nvl）', label: 'nvl', info: '空值转换', key: '0-5-3' },
+      {
+        get title() {
+          return expressionToolsText('nullConversionNvl');
+        },
+        label: 'nvl',
+        get info() {
+          return expressionToolsText('convertANullValue');
+        },
+        key: '0-5-3',
+      },
     ],
   },
   {
-    title: '哈希与编码',
+    get title() {
+      return expressionToolsText('hashingAndEncoding');
+    },
     key: '0-6',
     children: [
       {
-        title: 'SHA-256 稳定摘要（sha256）',
+        get title() {
+          return expressionToolsText('stableSHA256DigestSha256');
+        },
         label: 'sha256',
-        info: '字符串按 UTF-8 计算，非字符串按键排序后的 JSON 计算（保留数组顺序）；返回 64 位小写十六进制，空值返回 null',
+        get info() {
+          return expressionToolsText('stringsUseUTF8OtherValuesUse');
+        },
         key: '0-6-1',
       },
     ],

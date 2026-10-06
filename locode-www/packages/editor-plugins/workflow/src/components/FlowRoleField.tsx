@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React from 'react';
 import { FormulaDialog, type FormulaExpressionValue } from '@shenbi/formula-tools';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
@@ -113,6 +115,7 @@ export function FlowRoleOptionsProvider({
   document,
   children,
 }: FlowRoleOptionsProviderProps) {
+  const locale = useCurrentLocale();
   const [roleTypeOptions, setRoleTypeOptions] = React.useState<FlowRoleOption[]>([]);
   const roleOptionsByTypeCacheRef = React.useRef<Map<string, FlowRoleOption[]>>(new Map());
   const roleOptionsByTypeInflightRef = React.useRef<Map<string, Promise<FlowRoleOption[]>>>(
@@ -278,6 +281,7 @@ function PermissionExpressionField({
   error,
   onChange,
 }: PermissionExpressionFieldProps) {
+  const locale = useCurrentLocale();
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
@@ -313,7 +317,9 @@ function PermissionExpressionField({
         <textarea
           value={stringValue}
           disabled={disabled}
-          placeholder="点击编辑权限表达式"
+          placeholder={workflowText(
+            'flowRoleField.PermissionExpressionField.placeholder.clickToEditThePermissionExpression',
+          )}
           className={`flow-config__textarea${error ? ' flow-config__control--invalid' : ''}`}
           aria-invalid={Boolean(error)}
           onClick={() => !disabled && setDialogOpen(true)}
@@ -341,6 +347,7 @@ export function FlowRoleField({
   onChange,
   onPowerExpChange,
 }: FlowRoleFieldProps) {
+  const locale = useCurrentLocale();
   const {
     document,
     roleTypeOptions,
@@ -458,13 +465,13 @@ export function FlowRoleField({
 
   const roleCodeLabel = React.useMemo(() => {
     if (roleCodeFieldKind === 'flow-role') {
-      return '办件角色';
+      return workflowText('flowRoleField.roleCodeLabel.workTeamRole');
     }
     if (roleCodeFieldKind === 'system-role') {
-      return '系统角色';
+      return workflowText('flowRoleField.roleCodeLabel.systemRole');
     }
     return roleTypeLabel;
-  }, [roleCodeFieldKind, roleTypeLabel]);
+  }, [roleCodeFieldKind, roleTypeLabel, locale]);
 
   const handleRoleTypeChange = React.useCallback(
     (value: string) => {
@@ -490,7 +497,7 @@ export function FlowRoleField({
   return (
     <>
       <SelectField
-        label="角色类别"
+        label={workflowText('flowRoleField.FlowRoleField.label.roleType')}
         value={effectiveRoleType}
         disabled={disabled || lockRoleType}
         options={resolvedRoleTypeOptions}
@@ -502,7 +509,7 @@ export function FlowRoleField({
       {roleCodeFieldKind !== 'hidden' ? (
         roleCodeFieldKind === 'permission-expression' ? (
           <PermissionExpressionField
-            label="权限表达式"
+            label={workflowText('flowRoleField.FlowRoleField.label.permissionExpression')}
             value={powerExp}
             disabled={disabled || !effectiveRoleType}
             required

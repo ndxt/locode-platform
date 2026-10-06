@@ -1,6 +1,8 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import { Checkbox, Input, Select, Space, Table, Tag } from 'antd';
 import { versionRecord, versionRows, versionString, type VersionRecord } from './version-commands';
-
 const NATIVE_KEYS: Record<string, string[]> = {
   module: ['moduleId'],
   page: ['pageId'],
@@ -24,26 +26,66 @@ const NATIVE_KEYS: Record<string, string[]> = {
   'flow-variable': ['moduleId', 'varName'],
 };
 const KIND_NAMES: Record<string, string> = {
-  module: '模块',
-  page: '页面',
-  api: '接口',
-  flow: '流程',
-  document: '文档',
-  ontology: '本体',
-  table: '表',
-  relation: '表关系',
-  service: '数据库服务',
-  catalog: '数据字典',
-  rule: '校验规则',
-  formula: '公式',
-  'external-file': '包外文件',
-  role: '角色',
-  'data-scope': '数据范围',
-  i18n: '多语言',
-  'flow-role': '流程角色',
-  'flow-organize': '流程组织',
-  'flow-stage': '流程阶段',
-  'flow-variable': '流程变量',
+  get module() {
+    return i18n.t('kinds.module', { ns: 'pluginAppSettings' });
+  },
+  get page() {
+    return i18n.t('kinds.page', { ns: 'pluginAppSettings' });
+  },
+  get api() {
+    return i18n.t('kinds.api', { ns: 'pluginAppSettings' });
+  },
+  get flow() {
+    return i18n.t('kinds.flow', { ns: 'pluginAppSettings' });
+  },
+  get document() {
+    return i18n.t('kinds.document', { ns: 'pluginAppSettings' });
+  },
+  get ontology() {
+    return i18n.t('kinds.ontology', { ns: 'pluginAppSettings' });
+  },
+  get table() {
+    return i18n.t('kinds.table', { ns: 'pluginAppSettings' });
+  },
+  get relation() {
+    return i18n.t('kinds.relation', { ns: 'pluginAppSettings' });
+  },
+  get service() {
+    return i18n.t('kinds.service', { ns: 'pluginAppSettings' });
+  },
+  get catalog() {
+    return i18n.t('kinds.catalog', { ns: 'pluginAppSettings' });
+  },
+  get rule() {
+    return i18n.t('kinds.rule', { ns: 'pluginAppSettings' });
+  },
+  get formula() {
+    return i18n.t('kinds.formula', { ns: 'pluginAppSettings' });
+  },
+  get 'external-file'() {
+    return i18n.t('kinds.externalFile', { ns: 'pluginAppSettings' });
+  },
+  get role() {
+    return i18n.t('kinds.role', { ns: 'pluginAppSettings' });
+  },
+  get 'data-scope'() {
+    return i18n.t('kinds.dataScope', { ns: 'pluginAppSettings' });
+  },
+  get i18n() {
+    return i18n.t('kinds.i18n', { ns: 'pluginAppSettings' });
+  },
+  get 'flow-role'() {
+    return i18n.t('kinds.flowRole', { ns: 'pluginAppSettings' });
+  },
+  get 'flow-organize'() {
+    return i18n.t('kinds.flowOrganize', { ns: 'pluginAppSettings' });
+  },
+  get 'flow-stage'() {
+    return i18n.t('kinds.flowStage', { ns: 'pluginAppSettings' });
+  },
+  get 'flow-variable'() {
+    return i18n.t('kinds.flowVariable', { ns: 'pluginAppSettings' });
+  },
 };
 export type ImportBindingDraft = {
   target: Record<string, string>;
@@ -53,19 +95,20 @@ export type ImportBindingDraft = {
 export type ImportBindingDrafts = Record<string, ImportBindingDraft>;
 type BindingSource = {
   token: string;
-  source: { kind: string; portableKey: string };
+  source: {
+    kind: string;
+    portableKey: string;
+  };
   name: string;
   nativeKey?: VersionRecord;
   references: VersionRecord[];
   versions: string[];
 };
-
 function bindingNativeKeys(row: BindingSource): string[] {
   if (row.source.kind === 'role' && row.nativeKey && Object.hasOwn(row.nativeKey, 'optApiId'))
     return ['roleCode', 'optApiId'];
   return NATIVE_KEYS[row.source.kind]!;
 }
-
 function sourceToken(key: VersionRecord) {
   return JSON.stringify([key.kind, key.portableKey]);
 }
@@ -101,7 +144,6 @@ export function importBindingSources(source: VersionRecord): BindingSource[] {
   }
   return [...result.values()];
 }
-
 export function importBindingChoices(source: VersionRecord, drafts: ImportBindingDrafts) {
   return importBindingSources(source).flatMap((row) => {
     const draft = drafts[row.token];
@@ -111,9 +153,13 @@ export function importBindingChoices(source: VersionRecord, drafts: ImportBindin
       !fields.every((field) => draft.target[field]?.trim()) ||
       Object.keys(draft.target).some((field) => !fields.includes(field))
     )
-      throw new Error(`请为${row.name}选择目标对象或填写完整的明确绑定原键`);
+      throw createDisplayError(() =>
+        i18n.t('bindings.targetRequired', { ns: 'pluginAppSettings', name: row.name }),
+      );
     if (row.versions.some((version) => !draft.exactVersions[version]?.trim()))
-      throw new Error(`请为${row.name}填写每个来源版本对应的精确目标版本`);
+      throw createDisplayError(() =>
+        i18n.t('bindings.versionRequired', { ns: 'pluginAppSettings', name: row.name }),
+      );
     return [
       {
         source: row.source,
@@ -129,7 +175,6 @@ export function importBindingChoices(source: VersionRecord, drafts: ImportBindin
     ];
   });
 }
-
 export function VersionImportBindings({
   source,
   targets,
@@ -141,6 +186,7 @@ export function VersionImportBindings({
   value: ImportBindingDrafts;
   onChange: (value: ImportBindingDrafts) => void;
 }) {
+  useCurrentLocale();
   const sources = importBindingSources(source);
   const options = versionRows(targets?.resources ?? []);
   const update = (row: BindingSource, draft?: ImportBindingDraft) => {
@@ -152,9 +198,7 @@ export function VersionImportBindings({
   if (!sources.length) return null;
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      <p className="version-help">
-        选择当前项目可访问的已有对象进行复用。包外资源与文件只保留引用；必需的包外项目对象缺失时，服务端会阻止导入。
-      </p>
+      <p className="version-help">{i18n.t('bindings.reuseHelp', { ns: 'pluginAppSettings' })}</p>
       <Table
         size="small"
         pagination={{ pageSize: 8 }}
@@ -162,7 +206,9 @@ export function VersionImportBindings({
         rowKey="token"
         columns={[
           {
-            title: '来源与引用位置',
+            get title() {
+              return i18n.t('bindings.sourceReferences', { ns: 'pluginAppSettings' });
+            },
             render: (_, row) => (
               <Space orientation="vertical">
                 <strong>{row.name}</strong>
@@ -170,14 +216,18 @@ export function VersionImportBindings({
                 {row.references.map((reference, index) => (
                   <span key={index}>
                     {versionString(reference.referencePath)}
-                    {reference.required === true ? '（必需）' : '（可选）'}
+                    {reference.required === true
+                      ? i18n.t('bindings.required', { ns: 'pluginAppSettings' })
+                      : i18n.t('bindings.optional', { ns: 'pluginAppSettings' })}
                   </span>
                 ))}
               </Space>
             ),
           },
           {
-            title: '目标绑定',
+            get title() {
+              return i18n.t('bindings.target', { ns: 'pluginAppSettings' });
+            },
             render: (_, row) => {
               const draft = value[row.token];
               const fields = bindingNativeKeys(row);
@@ -188,9 +238,16 @@ export function VersionImportBindings({
                       allowClear
                       showSearch
                       optionFilterProp="label"
-                      aria-label={`${row.name}目标对象`}
+                      aria-label={i18n.t('bindings.targetObjectLabel', {
+                        ns: 'pluginAppSettings',
+                        name: row.name,
+                      })}
                       style={{ minWidth: 220 }}
-                      placeholder={row.source.kind === 'module' ? '创建独立模块' : '按默认规则预检'}
+                      placeholder={
+                        row.source.kind === 'module'
+                          ? i18n.t('bindings.createModule', { ns: 'pluginAppSettings' })
+                          : i18n.t('bindings.defaultPlan', { ns: 'pluginAppSettings' })
+                      }
                       value={draft ? JSON.stringify(draft.target) : undefined}
                       options={options
                         .filter((target) => {
@@ -219,7 +276,9 @@ export function VersionImportBindings({
                     />
                   )}
                   <details>
-                    <summary>高级：明确绑定原键</summary>
+                    <summary>
+                      {i18n.t('bindings.advancedNativeKey', { ns: 'pluginAppSettings' })}
+                    </summary>
                     <Checkbox
                       checked={draft?.manual === true}
                       onChange={(event) =>
@@ -231,18 +290,26 @@ export function VersionImportBindings({
                         )
                       }
                     >
-                      明确绑定到其他已有{KIND_NAMES[row.source.kind] ?? row.source.kind}
+                      {i18n.t('bindings.bindExisting', { ns: 'pluginAppSettings' })}
+                      {KIND_NAMES[row.source.kind] ?? row.source.kind}
                     </Checkbox>
                     {draft?.manual && (
                       <>
                         <p className="version-help">
-                          填写目标已有对象的原键，由服务端预检核对对象、权限及引用。
+                          {i18n.t('bindings.nativeKeyHelp', { ns: 'pluginAppSettings' })}
                         </p>
                         {fields.map((field) => (
                           <Input
                             key={field}
-                            aria-label={`${row.name}目标${field}`}
-                            placeholder={`目标 ${field}`}
+                            aria-label={i18n.t('bindings.nativeKeyLabel', {
+                              ns: 'pluginAppSettings',
+                              name: row.name,
+                              field: field,
+                            })}
+                            placeholder={i18n.t('bindings.nativeKeyPlaceholder', {
+                              ns: 'pluginAppSettings',
+                              field: field,
+                            })}
                             value={draft.target[field] ?? ''}
                             onChange={(event) =>
                               update(row, {
@@ -259,9 +326,16 @@ export function VersionImportBindings({
                   {row.versions.map((version) => (
                     <Input
                       key={version}
-                      aria-label={`${row.name}来源版本${version}的目标版本`}
-                      addonBefore={`来源版本 ${version}`}
-                      placeholder="精确目标版本（服务端核对）"
+                      aria-label={i18n.t('bindings.versionLabel', {
+                        ns: 'pluginAppSettings',
+                        name: row.name,
+                        version: version,
+                      })}
+                      addonBefore={i18n.t('bindings.sourceVersion', {
+                        ns: 'pluginAppSettings',
+                        version: version,
+                      })}
+                      placeholder={i18n.t('bindings.exactVersion', { ns: 'pluginAppSettings' })}
                       value={draft?.exactVersions[version] ?? ''}
                       onChange={(event) =>
                         update(row, {
@@ -274,7 +348,7 @@ export function VersionImportBindings({
                   ))}
                   {row.versions.length > 0 && (
                     <span className="version-help">
-                      须先明确目标对象，逐项绑定版本；不自动选择最新版本。
+                      {i18n.t('bindings.versionHelp', { ns: 'pluginAppSettings' })}
                     </span>
                   )}
                 </Space>

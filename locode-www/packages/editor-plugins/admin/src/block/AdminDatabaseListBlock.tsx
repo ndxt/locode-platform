@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import { App, Select, type SelectProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -68,21 +70,25 @@ export function AdminDatabaseListBlock({
   value,
   onChange,
   disabledValues = [],
-  placeholder = '请选择资源',
+  placeholder = adminText('selectResources'),
   onOpenChange,
   ...props
 }: AdminDatabaseListBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [options, setOptions] = useState<AdminDatabaseOption[]>([]);
   const [loading, setLoading] = useState(false);
   const pageModule = useMemo(
     () => getAdminPageModule('admin.resource.database') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
   const loadedRef = useRef(false);
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
-  const cacheKey = useMemo(() => getDatabaseOptionsCacheKey(pluginContext), [pluginContext]);
+  const cacheKey = useMemo(
+    () => getDatabaseOptionsCacheKey(pluginContext),
+    [locale, pluginContext],
+  );
 
   valueRef.current = value ?? '';
 
@@ -98,7 +104,7 @@ export function AdminDatabaseListBlock({
           page: { pageSize: -1 },
         });
         if (!result.ok) {
-          throw new Error(result.reason ?? '资源列表读取失败。');
+          throw createDisplayError(() => result.reason ?? adminText('failedToLoadResources'));
         }
         return normalizeOptions(result.data);
       });
@@ -111,7 +117,9 @@ export function AdminDatabaseListBlock({
       loadedRef.current = true;
     } catch (error) {
       databaseOptionsCache.delete(cacheKey);
-      void message.warning(error instanceof Error ? error.message : '资源列表读取失败。');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('failedToLoadResources'),
+      );
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -149,7 +157,7 @@ export function AdminDatabaseListBlock({
       },
       ...nextOptions,
     ];
-  }, [disabledValues, options, value]);
+  }, [locale, disabledValues, options, value]);
 
   return (
     <Select<string>

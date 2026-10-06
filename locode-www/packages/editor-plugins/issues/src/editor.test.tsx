@@ -2,6 +2,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { changeLanguage } from '@shenbi/i18n';
 import type { PluginContext, WorkbenchViewRenderContext } from '@shenbi/editor-plugin-api';
 import { IssueSaveRegistry } from './save-registry';
 import { IssueStore } from './store';
@@ -32,11 +33,12 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vditorCapture.value = '';
   vditorCapture.onChange = undefined;
   vditorCapture.upload = undefined;
+  await changeLanguage('zh-CN');
 });
 
 const vditorCapture = vi.hoisted(() => ({
@@ -87,6 +89,67 @@ function bootstrapResponse(path: string) {
 }
 
 describe('Issue editor integration', () => {
+  it('switches template chrome without rewriting an edited draft or its resource markers', async () => {
+    const setJSON = vi.fn(async () => undefined);
+    const execute = vi.fn(async () => undefined);
+    const context: PluginContext = {
+      commands: { execute },
+      persistence: {
+        getJSON: vi.fn(async () => undefined),
+        setJSON,
+        remove: vi.fn(async () => undefined),
+      },
+      backend: {
+        applicationId: 'app-a',
+        userCode: 'member01',
+        request: async (path) => bootstrapResponse(path) as never,
+      },
+    };
+    render(
+      <IssueComposeView
+        context={context}
+        tab={{
+          fileId: 'workbench:issues.compose:bilingual',
+          fileName: '新建任务',
+          viewId: 'issues.compose',
+          params: { issueTemplateId: 'bug' },
+        }}
+        store={new IssueStore()}
+        saveRegistry={new IssueSaveRegistry()}
+      />,
+    );
+    await screen.findByRole('heading', { name: '新建缺陷' });
+    fireEvent.change(screen.getByPlaceholderText('任务标题'), {
+      target: { value: 'Open 标题保持原样' },
+    });
+    const body =
+      serializeIssueTemplate('bug', {
+        problem: '业务正文 Bold 标题',
+        steps: '1. 执行用户操作',
+        expected: '保留正文',
+        actual: '保留状态',
+      }) + '\n[@页面 订单列表](#locode-resource/page/page-1)';
+    act(() => vditorCapture.onChange?.(body));
+    await waitFor(() => expect(setJSON).toHaveBeenCalled());
+    const persisted = JSON.stringify(setJSON.mock.calls.at(-1));
+    const writeCount = setJSON.mock.calls.length;
+    const syncCount = execute.mock.calls.length;
+    const displayedBody = vditorCapture.value;
+    await act(async () => changeLanguage('en-US'));
+    expect(screen.getByRole('heading', { name: 'New bug' })).toBeTruthy();
+    expect(screen.getByPlaceholderText('Issue title').getAttribute('value')).toBe(
+      'Open 标题保持原样',
+    );
+    expect(screen.getByRole('button', { name: /Save/ })).toBeTruthy();
+    expect(vditorCapture.value).toBe(displayedBody);
+    expect(setJSON).toHaveBeenCalledTimes(writeCount);
+    expect(JSON.stringify(setJSON.mock.calls.at(-1))).toBe(persisted);
+    expect(execute).toHaveBeenCalledTimes(syncCount);
+    await act(async () => changeLanguage('zh-CN'));
+    expect(screen.getByRole('heading', { name: '新建缺陷' })).toBeTruthy();
+    expect(vditorCapture.value).toBe(displayedBody);
+    expect(setJSON).toHaveBeenCalledTimes(writeCount);
+  });
   it('hides the blank template from ordinary members', async () => {
     const context: PluginContext = {
       commands: { execute: vi.fn(async () => undefined) },
@@ -111,8 +174,8 @@ describe('Issue editor integration', () => {
       />,
     );
 
-    expect(await screen.findByRole('button', { name: /Bug 报告/ })).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('button', { name: /空白 Issue/ })).toBeNull());
+    expect(await screen.findByRole('button', { name: /缺陷报告/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /空白任务/ })).toBeNull());
   });
 
   it('uses a structured Bug template and submits normalized Markdown', async () => {
@@ -164,9 +227,9 @@ describe('Issue editor integration', () => {
       />,
     );
 
-    expect(await screen.findByRole('button', { name: /空白 Issue/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Bug 报告/ }));
-    fireEvent.change(screen.getByPlaceholderText('Issue 标题'), {
+    expect(await screen.findByRole('button', { name: /空白任务/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /缺陷报告/ }));
+    fireEvent.change(screen.getByPlaceholderText('任务标题'), {
       target: { value: '保存后列表为空' },
     });
     act(() => {
@@ -233,11 +296,11 @@ describe('Issue editor integration', () => {
       />,
     );
 
-    expect(await screen.findByRole('heading', { name: '新建 Bug' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '新建缺陷' })).toBeTruthy();
     expect(vditorCapture.value).toContain('<!-- locode-issue-template:bug@2 -->');
     expect(vditorCapture.value).toContain('## 复现步骤');
     expect(vditorCapture.value).toContain('#locode-resource/page/page-1');
-    fireEvent.change(screen.getByPlaceholderText('Issue 标题'), {
+    fireEvent.change(screen.getByPlaceholderText('任务标题'), {
       target: { value: '列表展示异常' },
     });
     fireEvent.click(screen.getByRole('button', { name: /保存/ }));

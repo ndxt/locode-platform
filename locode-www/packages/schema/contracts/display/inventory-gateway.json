@@ -1,0 +1,3833 @@
+{
+  "状态": [
+    "gateway/Gateway.FlowStatus#ports/outputs/status/label",
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"state\"/label"
+  ],
+  "最大值": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"max\"/label"
+  ],
+  "最小值": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"min\"/label"
+  ],
+  "字段": [
+    "gateway/Gateway.Encrypt#props/encryptObject/enum/string:\"field\"/label",
+    "gateway/Gateway.Decipher#props/decipherObject/enum/string:\"field\"/label"
+  ],
+  "自动": [
+    "gateway/Gateway.FlowDispatch#props/closeNodeType/enum/string:\"A\"/label"
+  ],
+  "消息": [
+    "gateway/Gateway.Notice#props/msgType/enum/string:\"message\"/label"
+  ],
+  "图片": [
+    "gateway/Gateway.QrCode#ports/outputs/image/label",
+    "gateway/Gateway.ChartImage#ports/outputs/image/label"
+  ],
+  "是否高亮": [
+    "gateway/Gateway.EsQuery#props/queryFields/setter/valueLabel"
+  ],
+  "API 入口节点，接收请求参数": [
+    "gateway/Gateway.Start#description"
+  ],
+  "HTTP 方法镜像，以接口级 taskType 为准": [
+    "gateway/Gateway.Start#props/httpMethod/description"
+  ],
+  "路由镜像，以接口级 routeUrl 为准": [
+    "gateway/Gateway.Start#props/path/description"
+  ],
+  "节点名称，用于生成后台节点 name。": [
+    "gateway/Gateway.Start#props/name/description",
+    "gateway/Gateway.End#props/name/description",
+    "gateway/Gateway.SqlQuery#props/name/description",
+    "gateway/Gateway.Branch#props/name/description",
+    "gateway/Gateway.LoopStart#props/name/description",
+    "gateway/Gateway.LoopEnd#props/name/description",
+    "gateway/Gateway.LoopBreak#props/name/description",
+    "gateway/Gateway.LoopContinue#props/name/description",
+    "gateway/Gateway.Query#props/name/description",
+    "gateway/Gateway.Update#props/name/description",
+    "gateway/Gateway.SqlRun#props/name/description",
+    "gateway/Gateway.SqlAnalyze#props/name/description",
+    "gateway/Gateway.SchemaInspect#props/name/description",
+    "gateway/Gateway.RecordMatch#props/name/description",
+    "gateway/Gateway.JobContext#props/name/description",
+    "gateway/Gateway.JobSubmit#props/name/description",
+    "gateway/Gateway.JobDependency#props/name/description",
+    "gateway/Gateway.JobRunQuery#props/name/description",
+    "gateway/Gateway.JobRunControl#props/name/description",
+    "gateway/Gateway.SqlWrite#props/name/description",
+    "gateway/Gateway.Commit#props/name/description",
+    "gateway/Gateway.Http#props/name/description",
+    "gateway/Gateway.HtmlParse#props/name/description",
+    "gateway/Gateway.CallModule#props/name/description",
+    "gateway/Gateway.DefineData#props/name/description",
+    "gateway/Gateway.Map#props/name/description",
+    "gateway/Gateway.Filter#props/name/description",
+    "gateway/Gateway.Append#props/name/description",
+    "gateway/Gateway.Desensitize#props/name/description",
+    "gateway/Gateway.Assignment#props/name/description",
+    "gateway/Gateway.Check#props/name/description",
+    "gateway/Gateway.Stat#props/name/description",
+    "gateway/Gateway.InterLine#props/name/description",
+    "gateway/Gateway.CrossTable#props/name/description",
+    "gateway/Gateway.Sort#props/name/description",
+    "gateway/Gateway.SortAsTree#props/name/description",
+    "gateway/Gateway.ToTree#props/name/description",
+    "gateway/Gateway.Join#props/name/description",
+    "gateway/Gateway.Union#props/name/description",
+    "gateway/Gateway.Intersect#props/name/description",
+    "gateway/Gateway.Minus#props/name/description",
+    "gateway/Gateway.Compare#props/name/description",
+    "gateway/Gateway.Script#props/name/description",
+    "gateway/Gateway.Encrypt#props/name/description",
+    "gateway/Gateway.Decipher#props/name/description",
+    "gateway/Gateway.Signature#props/name/description",
+    "gateway/Gateway.EsQuery#props/name/description",
+    "gateway/Gateway.EsWrite#props/name/description",
+    "gateway/Gateway.RedisRead#props/name/description",
+    "gateway/Gateway.RedisWrite#props/name/description",
+    "gateway/Gateway.ExcelIn#props/name/description",
+    "gateway/Gateway.ExcelOut#props/name/description",
+    "gateway/Gateway.Zip#props/name/description",
+    "gateway/Gateway.Report#props/name/description",
+    "gateway/Gateway.MarkShade#props/name/description",
+    "gateway/Gateway.QrCode#props/name/description",
+    "gateway/Gateway.FileLoad#props/name/description",
+    "gateway/Gateway.FileSave#props/name/description",
+    "gateway/Gateway.FileDelete#props/name/description",
+    "gateway/Gateway.FileAuth#props/name/description",
+    "gateway/Gateway.ChartImage#props/name/description",
+    "gateway/Gateway.ToPdf#props/name/description",
+    "gateway/Gateway.FtpUpload#props/name/description",
+    "gateway/Gateway.FtpDownload#props/name/description",
+    "gateway/Gateway.FileCheck#props/name/description",
+    "gateway/Gateway.FileMerge#props/name/description",
+    "gateway/Gateway.CsvRead#props/name/description",
+    "gateway/Gateway.CsvWrite#props/name/description",
+    "gateway/Gateway.ObjRead#props/name/description",
+    "gateway/Gateway.ObjWrite#props/name/description",
+    "gateway/Gateway.SqliteOut#props/name/description",
+    "gateway/Gateway.SqliteIn#props/name/description",
+    "gateway/Gateway.CreateFlow#props/name/description",
+    "gateway/Gateway.SubmitFlow#props/name/description",
+    "gateway/Gateway.TaskList#props/name/description",
+    "gateway/Gateway.TaskManager#props/name/description",
+    "gateway/Gateway.FlowRuntime#props/name/description",
+    "gateway/Gateway.FlowStatus#props/name/description",
+    "gateway/Gateway.FlowDispatch#props/name/description",
+    "gateway/Gateway.FlowScript#props/name/description",
+    "gateway/Gateway.FlowQuery#props/name/description",
+    "gateway/Gateway.FlowStats#props/name/description",
+    "gateway/Gateway.FlowView#props/name/description",
+    "gateway/Gateway.UnitFilter#props/name/description",
+    "gateway/Gateway.UserFilter#props/name/description",
+    "gateway/Gateway.UserManager#props/name/description",
+    "gateway/Gateway.UnitManager#props/name/description",
+    "gateway/Gateway.UserRoleM#props/name/description",
+    "gateway/Gateway.UserUnitM#props/name/description",
+    "gateway/Gateway.UserRoleQ#props/name/description",
+    "gateway/Gateway.BasicDataMigration#props/name/description",
+    "gateway/Gateway.UserUnitQ#props/name/description",
+    "gateway/Gateway.Dictionary#props/name/description",
+    "gateway/Gateway.Notice#props/name/description",
+    "gateway/Gateway.LogWrite#props/name/description",
+    "gateway/Gateway.LogQuery#props/name/description",
+    "gateway/Gateway.SerialNumber#props/name/description",
+    "gateway/Gateway.SessionData#props/name/description",
+    "gateway/Gateway.WorkCalendar#props/name/description"
+  ],
+  "节点说明，用于生成后台节点 description。": [
+    "gateway/Gateway.Start#props/description/description",
+    "gateway/Gateway.End#props/description/description",
+    "gateway/Gateway.SqlQuery#props/description/description",
+    "gateway/Gateway.Branch#props/description/description",
+    "gateway/Gateway.LoopStart#props/description/description",
+    "gateway/Gateway.LoopEnd#props/description/description",
+    "gateway/Gateway.LoopBreak#props/description/description",
+    "gateway/Gateway.LoopContinue#props/description/description",
+    "gateway/Gateway.Query#props/description/description",
+    "gateway/Gateway.Update#props/description/description",
+    "gateway/Gateway.SqlRun#props/description/description",
+    "gateway/Gateway.SqlAnalyze#props/description/description",
+    "gateway/Gateway.SchemaInspect#props/description/description",
+    "gateway/Gateway.RecordMatch#props/description/description",
+    "gateway/Gateway.JobContext#props/description/description",
+    "gateway/Gateway.JobSubmit#props/description/description",
+    "gateway/Gateway.JobDependency#props/description/description",
+    "gateway/Gateway.JobRunQuery#props/description/description",
+    "gateway/Gateway.JobRunControl#props/description/description",
+    "gateway/Gateway.SqlWrite#props/description/description",
+    "gateway/Gateway.Commit#props/description/description",
+    "gateway/Gateway.Http#props/description/description",
+    "gateway/Gateway.HtmlParse#props/description/description",
+    "gateway/Gateway.CallModule#props/description/description",
+    "gateway/Gateway.DefineData#props/description/description",
+    "gateway/Gateway.Map#props/description/description",
+    "gateway/Gateway.Filter#props/description/description",
+    "gateway/Gateway.Append#props/description/description",
+    "gateway/Gateway.Desensitize#props/description/description",
+    "gateway/Gateway.Assignment#props/description/description",
+    "gateway/Gateway.Check#props/description/description",
+    "gateway/Gateway.Stat#props/description/description",
+    "gateway/Gateway.InterLine#props/description/description",
+    "gateway/Gateway.CrossTable#props/description/description",
+    "gateway/Gateway.Sort#props/description/description",
+    "gateway/Gateway.SortAsTree#props/description/description",
+    "gateway/Gateway.ToTree#props/description/description",
+    "gateway/Gateway.Join#props/description/description",
+    "gateway/Gateway.Union#props/description/description",
+    "gateway/Gateway.Intersect#props/description/description",
+    "gateway/Gateway.Minus#props/description/description",
+    "gateway/Gateway.Compare#props/description/description",
+    "gateway/Gateway.Script#props/description/description",
+    "gateway/Gateway.Encrypt#props/description/description",
+    "gateway/Gateway.Decipher#props/description/description",
+    "gateway/Gateway.Signature#props/description/description",
+    "gateway/Gateway.EsQuery#props/description/description",
+    "gateway/Gateway.EsWrite#props/description/description",
+    "gateway/Gateway.RedisRead#props/description/description",
+    "gateway/Gateway.RedisWrite#props/description/description",
+    "gateway/Gateway.ExcelIn#props/description/description",
+    "gateway/Gateway.ExcelOut#props/description/description",
+    "gateway/Gateway.Zip#props/description/description",
+    "gateway/Gateway.Report#props/description/description",
+    "gateway/Gateway.MarkShade#props/description/description",
+    "gateway/Gateway.QrCode#props/description/description",
+    "gateway/Gateway.FileLoad#props/description/description",
+    "gateway/Gateway.FileSave#props/description/description",
+    "gateway/Gateway.FileDelete#props/description/description",
+    "gateway/Gateway.FileAuth#props/description/description",
+    "gateway/Gateway.ChartImage#props/description/description",
+    "gateway/Gateway.ToPdf#props/description/description",
+    "gateway/Gateway.FtpUpload#props/description/description",
+    "gateway/Gateway.FtpDownload#props/description/description",
+    "gateway/Gateway.FileCheck#props/description/description",
+    "gateway/Gateway.FileMerge#props/description/description",
+    "gateway/Gateway.CsvRead#props/description/description",
+    "gateway/Gateway.CsvWrite#props/description/description",
+    "gateway/Gateway.ObjRead#props/description/description",
+    "gateway/Gateway.ObjWrite#props/description/description",
+    "gateway/Gateway.SqliteOut#props/description/description",
+    "gateway/Gateway.SqliteIn#props/description/description",
+    "gateway/Gateway.CreateFlow#props/description/description",
+    "gateway/Gateway.SubmitFlow#props/description/description",
+    "gateway/Gateway.TaskList#props/description/description",
+    "gateway/Gateway.TaskManager#props/description/description",
+    "gateway/Gateway.FlowRuntime#props/description/description",
+    "gateway/Gateway.FlowStatus#props/description/description",
+    "gateway/Gateway.FlowDispatch#props/description/description",
+    "gateway/Gateway.FlowScript#props/description/description",
+    "gateway/Gateway.FlowQuery#props/description/description",
+    "gateway/Gateway.FlowStats#props/description/description",
+    "gateway/Gateway.FlowView#props/description/description",
+    "gateway/Gateway.UnitFilter#props/description/description",
+    "gateway/Gateway.UserFilter#props/description/description",
+    "gateway/Gateway.UserManager#props/description/description",
+    "gateway/Gateway.UnitManager#props/description/description",
+    "gateway/Gateway.UserRoleM#props/description/description",
+    "gateway/Gateway.UserUnitM#props/description/description",
+    "gateway/Gateway.UserRoleQ#props/description/description",
+    "gateway/Gateway.BasicDataMigration#props/description/description",
+    "gateway/Gateway.UserUnitQ#props/description/description",
+    "gateway/Gateway.Dictionary#props/description/description",
+    "gateway/Gateway.Notice#props/description/description",
+    "gateway/Gateway.LogWrite#props/description/description",
+    "gateway/Gateway.LogQuery#props/description/description",
+    "gateway/Gateway.SerialNumber#props/description/description",
+    "gateway/Gateway.SessionData#props/description/description",
+    "gateway/Gateway.WorkCalendar#props/description/description"
+  ],
+  "执行节点异常时，是否将异常视为错误并中断流程。": [
+    "gateway/Gateway.Start#props/exceptionAsError/description",
+    "gateway/Gateway.End#props/exceptionAsError/description",
+    "gateway/Gateway.SqlQuery#props/exceptionAsError/description",
+    "gateway/Gateway.Branch#props/exceptionAsError/description",
+    "gateway/Gateway.LoopStart#props/exceptionAsError/description",
+    "gateway/Gateway.LoopEnd#props/exceptionAsError/description",
+    "gateway/Gateway.LoopBreak#props/exceptionAsError/description",
+    "gateway/Gateway.LoopContinue#props/exceptionAsError/description",
+    "gateway/Gateway.Query#props/exceptionAsError/description",
+    "gateway/Gateway.Update#props/exceptionAsError/description",
+    "gateway/Gateway.SqlRun#props/exceptionAsError/description",
+    "gateway/Gateway.SqlAnalyze#props/exceptionAsError/description",
+    "gateway/Gateway.SchemaInspect#props/exceptionAsError/description",
+    "gateway/Gateway.RecordMatch#props/exceptionAsError/description",
+    "gateway/Gateway.JobContext#props/exceptionAsError/description",
+    "gateway/Gateway.JobSubmit#props/exceptionAsError/description",
+    "gateway/Gateway.JobDependency#props/exceptionAsError/description",
+    "gateway/Gateway.JobRunQuery#props/exceptionAsError/description",
+    "gateway/Gateway.JobRunControl#props/exceptionAsError/description",
+    "gateway/Gateway.SqlWrite#props/exceptionAsError/description",
+    "gateway/Gateway.Commit#props/exceptionAsError/description",
+    "gateway/Gateway.Http#props/exceptionAsError/description",
+    "gateway/Gateway.HtmlParse#props/exceptionAsError/description",
+    "gateway/Gateway.CallModule#props/exceptionAsError/description",
+    "gateway/Gateway.DefineData#props/exceptionAsError/description",
+    "gateway/Gateway.Map#props/exceptionAsError/description",
+    "gateway/Gateway.Filter#props/exceptionAsError/description",
+    "gateway/Gateway.Append#props/exceptionAsError/description",
+    "gateway/Gateway.Desensitize#props/exceptionAsError/description",
+    "gateway/Gateway.Assignment#props/exceptionAsError/description",
+    "gateway/Gateway.Check#props/exceptionAsError/description",
+    "gateway/Gateway.Stat#props/exceptionAsError/description",
+    "gateway/Gateway.InterLine#props/exceptionAsError/description",
+    "gateway/Gateway.CrossTable#props/exceptionAsError/description",
+    "gateway/Gateway.Sort#props/exceptionAsError/description",
+    "gateway/Gateway.SortAsTree#props/exceptionAsError/description",
+    "gateway/Gateway.ToTree#props/exceptionAsError/description",
+    "gateway/Gateway.Join#props/exceptionAsError/description",
+    "gateway/Gateway.Union#props/exceptionAsError/description",
+    "gateway/Gateway.Intersect#props/exceptionAsError/description",
+    "gateway/Gateway.Minus#props/exceptionAsError/description",
+    "gateway/Gateway.Compare#props/exceptionAsError/description",
+    "gateway/Gateway.Script#props/exceptionAsError/description",
+    "gateway/Gateway.Encrypt#props/exceptionAsError/description",
+    "gateway/Gateway.Decipher#props/exceptionAsError/description",
+    "gateway/Gateway.Signature#props/exceptionAsError/description",
+    "gateway/Gateway.EsQuery#props/exceptionAsError/description",
+    "gateway/Gateway.EsWrite#props/exceptionAsError/description",
+    "gateway/Gateway.RedisRead#props/exceptionAsError/description",
+    "gateway/Gateway.RedisWrite#props/exceptionAsError/description",
+    "gateway/Gateway.ExcelIn#props/exceptionAsError/description",
+    "gateway/Gateway.ExcelOut#props/exceptionAsError/description",
+    "gateway/Gateway.Zip#props/exceptionAsError/description",
+    "gateway/Gateway.Report#props/exceptionAsError/description",
+    "gateway/Gateway.MarkShade#props/exceptionAsError/description",
+    "gateway/Gateway.QrCode#props/exceptionAsError/description",
+    "gateway/Gateway.FileLoad#props/exceptionAsError/description",
+    "gateway/Gateway.FileSave#props/exceptionAsError/description",
+    "gateway/Gateway.FileDelete#props/exceptionAsError/description",
+    "gateway/Gateway.FileAuth#props/exceptionAsError/description",
+    "gateway/Gateway.ChartImage#props/exceptionAsError/description",
+    "gateway/Gateway.ToPdf#props/exceptionAsError/description",
+    "gateway/Gateway.FtpUpload#props/exceptionAsError/description",
+    "gateway/Gateway.FtpDownload#props/exceptionAsError/description",
+    "gateway/Gateway.FileCheck#props/exceptionAsError/description",
+    "gateway/Gateway.FileMerge#props/exceptionAsError/description",
+    "gateway/Gateway.CsvRead#props/exceptionAsError/description",
+    "gateway/Gateway.CsvWrite#props/exceptionAsError/description",
+    "gateway/Gateway.ObjRead#props/exceptionAsError/description",
+    "gateway/Gateway.ObjWrite#props/exceptionAsError/description",
+    "gateway/Gateway.SqliteOut#props/exceptionAsError/description",
+    "gateway/Gateway.SqliteIn#props/exceptionAsError/description",
+    "gateway/Gateway.CreateFlow#props/exceptionAsError/description",
+    "gateway/Gateway.SubmitFlow#props/exceptionAsError/description",
+    "gateway/Gateway.TaskList#props/exceptionAsError/description",
+    "gateway/Gateway.TaskManager#props/exceptionAsError/description",
+    "gateway/Gateway.FlowRuntime#props/exceptionAsError/description",
+    "gateway/Gateway.FlowStatus#props/exceptionAsError/description",
+    "gateway/Gateway.FlowDispatch#props/exceptionAsError/description",
+    "gateway/Gateway.FlowScript#props/exceptionAsError/description",
+    "gateway/Gateway.FlowQuery#props/exceptionAsError/description",
+    "gateway/Gateway.FlowStats#props/exceptionAsError/description",
+    "gateway/Gateway.FlowView#props/exceptionAsError/description",
+    "gateway/Gateway.UnitFilter#props/exceptionAsError/description",
+    "gateway/Gateway.UserFilter#props/exceptionAsError/description",
+    "gateway/Gateway.UserManager#props/exceptionAsError/description",
+    "gateway/Gateway.UnitManager#props/exceptionAsError/description",
+    "gateway/Gateway.UserRoleM#props/exceptionAsError/description",
+    "gateway/Gateway.UserUnitM#props/exceptionAsError/description",
+    "gateway/Gateway.UserRoleQ#props/exceptionAsError/description",
+    "gateway/Gateway.BasicDataMigration#props/exceptionAsError/description",
+    "gateway/Gateway.UserUnitQ#props/exceptionAsError/description",
+    "gateway/Gateway.Dictionary#props/exceptionAsError/description",
+    "gateway/Gateway.Notice#props/exceptionAsError/description",
+    "gateway/Gateway.LogWrite#props/exceptionAsError/description",
+    "gateway/Gateway.LogQuery#props/exceptionAsError/description",
+    "gateway/Gateway.SerialNumber#props/exceptionAsError/description",
+    "gateway/Gateway.SessionData#props/exceptionAsError/description",
+    "gateway/Gateway.WorkCalendar#props/exceptionAsError/description"
+  ],
+  "节点日志级别：error|info|debug，默认info。": [
+    "gateway/Gateway.Start#props/logLevel/description",
+    "gateway/Gateway.End#props/logLevel/description",
+    "gateway/Gateway.SqlQuery#props/logLevel/description",
+    "gateway/Gateway.Branch#props/logLevel/description",
+    "gateway/Gateway.LoopStart#props/logLevel/description",
+    "gateway/Gateway.LoopEnd#props/logLevel/description",
+    "gateway/Gateway.LoopBreak#props/logLevel/description",
+    "gateway/Gateway.LoopContinue#props/logLevel/description",
+    "gateway/Gateway.Query#props/logLevel/description",
+    "gateway/Gateway.Update#props/logLevel/description",
+    "gateway/Gateway.SqlRun#props/logLevel/description",
+    "gateway/Gateway.SqlAnalyze#props/logLevel/description",
+    "gateway/Gateway.SchemaInspect#props/logLevel/description",
+    "gateway/Gateway.RecordMatch#props/logLevel/description",
+    "gateway/Gateway.JobContext#props/logLevel/description",
+    "gateway/Gateway.JobSubmit#props/logLevel/description",
+    "gateway/Gateway.JobDependency#props/logLevel/description",
+    "gateway/Gateway.JobRunQuery#props/logLevel/description",
+    "gateway/Gateway.JobRunControl#props/logLevel/description",
+    "gateway/Gateway.SqlWrite#props/logLevel/description",
+    "gateway/Gateway.Commit#props/logLevel/description",
+    "gateway/Gateway.Http#props/logLevel/description",
+    "gateway/Gateway.HtmlParse#props/logLevel/description",
+    "gateway/Gateway.CallModule#props/logLevel/description",
+    "gateway/Gateway.DefineData#props/logLevel/description",
+    "gateway/Gateway.Map#props/logLevel/description",
+    "gateway/Gateway.Filter#props/logLevel/description",
+    "gateway/Gateway.Append#props/logLevel/description",
+    "gateway/Gateway.Desensitize#props/logLevel/description",
+    "gateway/Gateway.Assignment#props/logLevel/description",
+    "gateway/Gateway.Check#props/logLevel/description",
+    "gateway/Gateway.Stat#props/logLevel/description",
+    "gateway/Gateway.InterLine#props/logLevel/description",
+    "gateway/Gateway.CrossTable#props/logLevel/description",
+    "gateway/Gateway.Sort#props/logLevel/description",
+    "gateway/Gateway.SortAsTree#props/logLevel/description",
+    "gateway/Gateway.ToTree#props/logLevel/description",
+    "gateway/Gateway.Join#props/logLevel/description",
+    "gateway/Gateway.Union#props/logLevel/description",
+    "gateway/Gateway.Intersect#props/logLevel/description",
+    "gateway/Gateway.Minus#props/logLevel/description",
+    "gateway/Gateway.Compare#props/logLevel/description",
+    "gateway/Gateway.Script#props/logLevel/description",
+    "gateway/Gateway.Encrypt#props/logLevel/description",
+    "gateway/Gateway.Decipher#props/logLevel/description",
+    "gateway/Gateway.Signature#props/logLevel/description",
+    "gateway/Gateway.EsQuery#props/logLevel/description",
+    "gateway/Gateway.EsWrite#props/logLevel/description",
+    "gateway/Gateway.RedisRead#props/logLevel/description",
+    "gateway/Gateway.RedisWrite#props/logLevel/description",
+    "gateway/Gateway.ExcelIn#props/logLevel/description",
+    "gateway/Gateway.ExcelOut#props/logLevel/description",
+    "gateway/Gateway.Zip#props/logLevel/description",
+    "gateway/Gateway.Report#props/logLevel/description",
+    "gateway/Gateway.MarkShade#props/logLevel/description",
+    "gateway/Gateway.QrCode#props/logLevel/description",
+    "gateway/Gateway.FileLoad#props/logLevel/description",
+    "gateway/Gateway.FileSave#props/logLevel/description",
+    "gateway/Gateway.FileDelete#props/logLevel/description",
+    "gateway/Gateway.FileAuth#props/logLevel/description",
+    "gateway/Gateway.ChartImage#props/logLevel/description",
+    "gateway/Gateway.ToPdf#props/logLevel/description",
+    "gateway/Gateway.FtpUpload#props/logLevel/description",
+    "gateway/Gateway.FtpDownload#props/logLevel/description",
+    "gateway/Gateway.FileCheck#props/logLevel/description",
+    "gateway/Gateway.FileMerge#props/logLevel/description",
+    "gateway/Gateway.CsvRead#props/logLevel/description",
+    "gateway/Gateway.CsvWrite#props/logLevel/description",
+    "gateway/Gateway.ObjRead#props/logLevel/description",
+    "gateway/Gateway.ObjWrite#props/logLevel/description",
+    "gateway/Gateway.SqliteOut#props/logLevel/description",
+    "gateway/Gateway.SqliteIn#props/logLevel/description",
+    "gateway/Gateway.CreateFlow#props/logLevel/description",
+    "gateway/Gateway.SubmitFlow#props/logLevel/description",
+    "gateway/Gateway.TaskList#props/logLevel/description",
+    "gateway/Gateway.TaskManager#props/logLevel/description",
+    "gateway/Gateway.FlowRuntime#props/logLevel/description",
+    "gateway/Gateway.FlowStatus#props/logLevel/description",
+    "gateway/Gateway.FlowDispatch#props/logLevel/description",
+    "gateway/Gateway.FlowScript#props/logLevel/description",
+    "gateway/Gateway.FlowQuery#props/logLevel/description",
+    "gateway/Gateway.FlowStats#props/logLevel/description",
+    "gateway/Gateway.FlowView#props/logLevel/description",
+    "gateway/Gateway.UnitFilter#props/logLevel/description",
+    "gateway/Gateway.UserFilter#props/logLevel/description",
+    "gateway/Gateway.UserManager#props/logLevel/description",
+    "gateway/Gateway.UnitManager#props/logLevel/description",
+    "gateway/Gateway.UserRoleM#props/logLevel/description",
+    "gateway/Gateway.UserUnitM#props/logLevel/description",
+    "gateway/Gateway.UserRoleQ#props/logLevel/description",
+    "gateway/Gateway.BasicDataMigration#props/logLevel/description",
+    "gateway/Gateway.UserUnitQ#props/logLevel/description",
+    "gateway/Gateway.Dictionary#props/logLevel/description",
+    "gateway/Gateway.Notice#props/logLevel/description",
+    "gateway/Gateway.LogQuery#props/logLevel/description",
+    "gateway/Gateway.SerialNumber#props/logLevel/description",
+    "gateway/Gateway.SessionData#props/logLevel/description",
+    "gateway/Gateway.WorkCalendar#props/logLevel/description"
+  ],
+  "失败重试次数，0表示不重试，默认0": [
+    "gateway/Gateway.Start#props/retryCount/description",
+    "gateway/Gateway.End#props/retryCount/description",
+    "gateway/Gateway.SqlQuery#props/retryCount/description",
+    "gateway/Gateway.Branch#props/retryCount/description",
+    "gateway/Gateway.LoopStart#props/retryCount/description",
+    "gateway/Gateway.LoopEnd#props/retryCount/description",
+    "gateway/Gateway.LoopBreak#props/retryCount/description",
+    "gateway/Gateway.LoopContinue#props/retryCount/description",
+    "gateway/Gateway.Query#props/retryCount/description",
+    "gateway/Gateway.Update#props/retryCount/description",
+    "gateway/Gateway.SqlRun#props/retryCount/description",
+    "gateway/Gateway.SqlAnalyze#props/retryCount/description",
+    "gateway/Gateway.SchemaInspect#props/retryCount/description",
+    "gateway/Gateway.RecordMatch#props/retryCount/description",
+    "gateway/Gateway.JobContext#props/retryCount/description",
+    "gateway/Gateway.JobSubmit#props/retryCount/description",
+    "gateway/Gateway.JobDependency#props/retryCount/description",
+    "gateway/Gateway.JobRunQuery#props/retryCount/description",
+    "gateway/Gateway.JobRunControl#props/retryCount/description",
+    "gateway/Gateway.SqlWrite#props/retryCount/description",
+    "gateway/Gateway.Commit#props/retryCount/description",
+    "gateway/Gateway.Http#props/retryCount/description",
+    "gateway/Gateway.HtmlParse#props/retryCount/description",
+    "gateway/Gateway.CallModule#props/retryCount/description",
+    "gateway/Gateway.DefineData#props/retryCount/description",
+    "gateway/Gateway.Map#props/retryCount/description",
+    "gateway/Gateway.Filter#props/retryCount/description",
+    "gateway/Gateway.Append#props/retryCount/description",
+    "gateway/Gateway.Desensitize#props/retryCount/description",
+    "gateway/Gateway.Assignment#props/retryCount/description",
+    "gateway/Gateway.Check#props/retryCount/description",
+    "gateway/Gateway.Stat#props/retryCount/description",
+    "gateway/Gateway.InterLine#props/retryCount/description",
+    "gateway/Gateway.CrossTable#props/retryCount/description",
+    "gateway/Gateway.Sort#props/retryCount/description",
+    "gateway/Gateway.SortAsTree#props/retryCount/description",
+    "gateway/Gateway.ToTree#props/retryCount/description",
+    "gateway/Gateway.Join#props/retryCount/description",
+    "gateway/Gateway.Union#props/retryCount/description",
+    "gateway/Gateway.Intersect#props/retryCount/description",
+    "gateway/Gateway.Minus#props/retryCount/description",
+    "gateway/Gateway.Compare#props/retryCount/description",
+    "gateway/Gateway.Script#props/retryCount/description",
+    "gateway/Gateway.Encrypt#props/retryCount/description",
+    "gateway/Gateway.Decipher#props/retryCount/description",
+    "gateway/Gateway.Signature#props/retryCount/description",
+    "gateway/Gateway.EsQuery#props/retryCount/description",
+    "gateway/Gateway.EsWrite#props/retryCount/description",
+    "gateway/Gateway.RedisRead#props/retryCount/description",
+    "gateway/Gateway.RedisWrite#props/retryCount/description",
+    "gateway/Gateway.ExcelIn#props/retryCount/description",
+    "gateway/Gateway.ExcelOut#props/retryCount/description",
+    "gateway/Gateway.Zip#props/retryCount/description",
+    "gateway/Gateway.Report#props/retryCount/description",
+    "gateway/Gateway.MarkShade#props/retryCount/description",
+    "gateway/Gateway.QrCode#props/retryCount/description",
+    "gateway/Gateway.FileLoad#props/retryCount/description",
+    "gateway/Gateway.FileSave#props/retryCount/description",
+    "gateway/Gateway.FileDelete#props/retryCount/description",
+    "gateway/Gateway.FileAuth#props/retryCount/description",
+    "gateway/Gateway.ChartImage#props/retryCount/description",
+    "gateway/Gateway.ToPdf#props/retryCount/description",
+    "gateway/Gateway.FtpUpload#props/retryCount/description",
+    "gateway/Gateway.FtpDownload#props/retryCount/description",
+    "gateway/Gateway.FileCheck#props/retryCount/description",
+    "gateway/Gateway.FileMerge#props/retryCount/description",
+    "gateway/Gateway.CsvRead#props/retryCount/description",
+    "gateway/Gateway.CsvWrite#props/retryCount/description",
+    "gateway/Gateway.ObjRead#props/retryCount/description",
+    "gateway/Gateway.ObjWrite#props/retryCount/description",
+    "gateway/Gateway.SqliteOut#props/retryCount/description",
+    "gateway/Gateway.SqliteIn#props/retryCount/description",
+    "gateway/Gateway.CreateFlow#props/retryCount/description",
+    "gateway/Gateway.SubmitFlow#props/retryCount/description",
+    "gateway/Gateway.TaskList#props/retryCount/description",
+    "gateway/Gateway.TaskManager#props/retryCount/description",
+    "gateway/Gateway.FlowRuntime#props/retryCount/description",
+    "gateway/Gateway.FlowStatus#props/retryCount/description",
+    "gateway/Gateway.FlowDispatch#props/retryCount/description",
+    "gateway/Gateway.FlowScript#props/retryCount/description",
+    "gateway/Gateway.FlowQuery#props/retryCount/description",
+    "gateway/Gateway.FlowStats#props/retryCount/description",
+    "gateway/Gateway.FlowView#props/retryCount/description",
+    "gateway/Gateway.UnitFilter#props/retryCount/description",
+    "gateway/Gateway.UserFilter#props/retryCount/description",
+    "gateway/Gateway.UserManager#props/retryCount/description",
+    "gateway/Gateway.UnitManager#props/retryCount/description",
+    "gateway/Gateway.UserRoleM#props/retryCount/description",
+    "gateway/Gateway.UserUnitM#props/retryCount/description",
+    "gateway/Gateway.UserRoleQ#props/retryCount/description",
+    "gateway/Gateway.BasicDataMigration#props/retryCount/description",
+    "gateway/Gateway.UserUnitQ#props/retryCount/description",
+    "gateway/Gateway.Dictionary#props/retryCount/description",
+    "gateway/Gateway.Notice#props/retryCount/description",
+    "gateway/Gateway.LogWrite#props/retryCount/description",
+    "gateway/Gateway.LogQuery#props/retryCount/description",
+    "gateway/Gateway.SerialNumber#props/retryCount/description",
+    "gateway/Gateway.SessionData#props/retryCount/description",
+    "gateway/Gateway.WorkCalendar#props/retryCount/description"
+  ],
+  "首次重试间隔(毫秒)，默认1000": [
+    "gateway/Gateway.Start#props/retryInterval/description",
+    "gateway/Gateway.End#props/retryInterval/description",
+    "gateway/Gateway.SqlQuery#props/retryInterval/description",
+    "gateway/Gateway.Branch#props/retryInterval/description",
+    "gateway/Gateway.LoopStart#props/retryInterval/description",
+    "gateway/Gateway.LoopEnd#props/retryInterval/description",
+    "gateway/Gateway.LoopBreak#props/retryInterval/description",
+    "gateway/Gateway.LoopContinue#props/retryInterval/description",
+    "gateway/Gateway.Query#props/retryInterval/description",
+    "gateway/Gateway.Update#props/retryInterval/description",
+    "gateway/Gateway.SqlRun#props/retryInterval/description",
+    "gateway/Gateway.SqlAnalyze#props/retryInterval/description",
+    "gateway/Gateway.SchemaInspect#props/retryInterval/description",
+    "gateway/Gateway.RecordMatch#props/retryInterval/description",
+    "gateway/Gateway.JobContext#props/retryInterval/description",
+    "gateway/Gateway.JobSubmit#props/retryInterval/description",
+    "gateway/Gateway.JobDependency#props/retryInterval/description",
+    "gateway/Gateway.JobRunQuery#props/retryInterval/description",
+    "gateway/Gateway.JobRunControl#props/retryInterval/description",
+    "gateway/Gateway.SqlWrite#props/retryInterval/description",
+    "gateway/Gateway.Commit#props/retryInterval/description",
+    "gateway/Gateway.Http#props/retryInterval/description",
+    "gateway/Gateway.HtmlParse#props/retryInterval/description",
+    "gateway/Gateway.CallModule#props/retryInterval/description",
+    "gateway/Gateway.DefineData#props/retryInterval/description",
+    "gateway/Gateway.Map#props/retryInterval/description",
+    "gateway/Gateway.Filter#props/retryInterval/description",
+    "gateway/Gateway.Append#props/retryInterval/description",
+    "gateway/Gateway.Desensitize#props/retryInterval/description",
+    "gateway/Gateway.Assignment#props/retryInterval/description",
+    "gateway/Gateway.Check#props/retryInterval/description",
+    "gateway/Gateway.Stat#props/retryInterval/description",
+    "gateway/Gateway.InterLine#props/retryInterval/description",
+    "gateway/Gateway.CrossTable#props/retryInterval/description",
+    "gateway/Gateway.Sort#props/retryInterval/description",
+    "gateway/Gateway.SortAsTree#props/retryInterval/description",
+    "gateway/Gateway.ToTree#props/retryInterval/description",
+    "gateway/Gateway.Join#props/retryInterval/description",
+    "gateway/Gateway.Union#props/retryInterval/description",
+    "gateway/Gateway.Intersect#props/retryInterval/description",
+    "gateway/Gateway.Minus#props/retryInterval/description",
+    "gateway/Gateway.Compare#props/retryInterval/description",
+    "gateway/Gateway.Script#props/retryInterval/description",
+    "gateway/Gateway.Encrypt#props/retryInterval/description",
+    "gateway/Gateway.Decipher#props/retryInterval/description",
+    "gateway/Gateway.Signature#props/retryInterval/description",
+    "gateway/Gateway.EsQuery#props/retryInterval/description",
+    "gateway/Gateway.EsWrite#props/retryInterval/description",
+    "gateway/Gateway.RedisRead#props/retryInterval/description",
+    "gateway/Gateway.RedisWrite#props/retryInterval/description",
+    "gateway/Gateway.ExcelIn#props/retryInterval/description",
+    "gateway/Gateway.ExcelOut#props/retryInterval/description",
+    "gateway/Gateway.Zip#props/retryInterval/description",
+    "gateway/Gateway.Report#props/retryInterval/description",
+    "gateway/Gateway.MarkShade#props/retryInterval/description",
+    "gateway/Gateway.QrCode#props/retryInterval/description",
+    "gateway/Gateway.FileLoad#props/retryInterval/description",
+    "gateway/Gateway.FileSave#props/retryInterval/description",
+    "gateway/Gateway.FileDelete#props/retryInterval/description",
+    "gateway/Gateway.FileAuth#props/retryInterval/description",
+    "gateway/Gateway.ChartImage#props/retryInterval/description",
+    "gateway/Gateway.ToPdf#props/retryInterval/description",
+    "gateway/Gateway.FtpUpload#props/retryInterval/description",
+    "gateway/Gateway.FtpDownload#props/retryInterval/description",
+    "gateway/Gateway.FileCheck#props/retryInterval/description",
+    "gateway/Gateway.FileMerge#props/retryInterval/description",
+    "gateway/Gateway.CsvRead#props/retryInterval/description",
+    "gateway/Gateway.CsvWrite#props/retryInterval/description",
+    "gateway/Gateway.ObjRead#props/retryInterval/description",
+    "gateway/Gateway.ObjWrite#props/retryInterval/description",
+    "gateway/Gateway.SqliteOut#props/retryInterval/description",
+    "gateway/Gateway.SqliteIn#props/retryInterval/description",
+    "gateway/Gateway.CreateFlow#props/retryInterval/description",
+    "gateway/Gateway.SubmitFlow#props/retryInterval/description",
+    "gateway/Gateway.TaskList#props/retryInterval/description",
+    "gateway/Gateway.TaskManager#props/retryInterval/description",
+    "gateway/Gateway.FlowRuntime#props/retryInterval/description",
+    "gateway/Gateway.FlowStatus#props/retryInterval/description",
+    "gateway/Gateway.FlowDispatch#props/retryInterval/description",
+    "gateway/Gateway.FlowScript#props/retryInterval/description",
+    "gateway/Gateway.FlowQuery#props/retryInterval/description",
+    "gateway/Gateway.FlowStats#props/retryInterval/description",
+    "gateway/Gateway.FlowView#props/retryInterval/description",
+    "gateway/Gateway.UnitFilter#props/retryInterval/description",
+    "gateway/Gateway.UserFilter#props/retryInterval/description",
+    "gateway/Gateway.UserManager#props/retryInterval/description",
+    "gateway/Gateway.UnitManager#props/retryInterval/description",
+    "gateway/Gateway.UserRoleM#props/retryInterval/description",
+    "gateway/Gateway.UserUnitM#props/retryInterval/description",
+    "gateway/Gateway.UserRoleQ#props/retryInterval/description",
+    "gateway/Gateway.BasicDataMigration#props/retryInterval/description",
+    "gateway/Gateway.UserUnitQ#props/retryInterval/description",
+    "gateway/Gateway.Dictionary#props/retryInterval/description",
+    "gateway/Gateway.Notice#props/retryInterval/description",
+    "gateway/Gateway.LogWrite#props/retryInterval/description",
+    "gateway/Gateway.LogQuery#props/retryInterval/description",
+    "gateway/Gateway.SerialNumber#props/retryInterval/description",
+    "gateway/Gateway.SessionData#props/retryInterval/description",
+    "gateway/Gateway.WorkCalendar#props/retryInterval/description"
+  ],
+  "指数退避系数，重试间隔=retryInterval×系数^次数，默认2": [
+    "gateway/Gateway.Start#props/retryBackoff/description",
+    "gateway/Gateway.End#props/retryBackoff/description",
+    "gateway/Gateway.SqlQuery#props/retryBackoff/description",
+    "gateway/Gateway.Branch#props/retryBackoff/description",
+    "gateway/Gateway.LoopStart#props/retryBackoff/description",
+    "gateway/Gateway.LoopEnd#props/retryBackoff/description",
+    "gateway/Gateway.LoopBreak#props/retryBackoff/description",
+    "gateway/Gateway.LoopContinue#props/retryBackoff/description",
+    "gateway/Gateway.Query#props/retryBackoff/description",
+    "gateway/Gateway.Update#props/retryBackoff/description",
+    "gateway/Gateway.SqlRun#props/retryBackoff/description",
+    "gateway/Gateway.SqlAnalyze#props/retryBackoff/description",
+    "gateway/Gateway.SchemaInspect#props/retryBackoff/description",
+    "gateway/Gateway.RecordMatch#props/retryBackoff/description",
+    "gateway/Gateway.JobContext#props/retryBackoff/description",
+    "gateway/Gateway.JobSubmit#props/retryBackoff/description",
+    "gateway/Gateway.JobDependency#props/retryBackoff/description",
+    "gateway/Gateway.JobRunQuery#props/retryBackoff/description",
+    "gateway/Gateway.JobRunControl#props/retryBackoff/description",
+    "gateway/Gateway.SqlWrite#props/retryBackoff/description",
+    "gateway/Gateway.Commit#props/retryBackoff/description",
+    "gateway/Gateway.Http#props/retryBackoff/description",
+    "gateway/Gateway.HtmlParse#props/retryBackoff/description",
+    "gateway/Gateway.CallModule#props/retryBackoff/description",
+    "gateway/Gateway.DefineData#props/retryBackoff/description",
+    "gateway/Gateway.Map#props/retryBackoff/description",
+    "gateway/Gateway.Filter#props/retryBackoff/description",
+    "gateway/Gateway.Append#props/retryBackoff/description",
+    "gateway/Gateway.Desensitize#props/retryBackoff/description",
+    "gateway/Gateway.Assignment#props/retryBackoff/description",
+    "gateway/Gateway.Check#props/retryBackoff/description",
+    "gateway/Gateway.Stat#props/retryBackoff/description",
+    "gateway/Gateway.InterLine#props/retryBackoff/description",
+    "gateway/Gateway.CrossTable#props/retryBackoff/description",
+    "gateway/Gateway.Sort#props/retryBackoff/description",
+    "gateway/Gateway.SortAsTree#props/retryBackoff/description",
+    "gateway/Gateway.ToTree#props/retryBackoff/description",
+    "gateway/Gateway.Join#props/retryBackoff/description",
+    "gateway/Gateway.Union#props/retryBackoff/description",
+    "gateway/Gateway.Intersect#props/retryBackoff/description",
+    "gateway/Gateway.Minus#props/retryBackoff/description",
+    "gateway/Gateway.Compare#props/retryBackoff/description",
+    "gateway/Gateway.Script#props/retryBackoff/description",
+    "gateway/Gateway.Encrypt#props/retryBackoff/description",
+    "gateway/Gateway.Decipher#props/retryBackoff/description",
+    "gateway/Gateway.Signature#props/retryBackoff/description",
+    "gateway/Gateway.EsQuery#props/retryBackoff/description",
+    "gateway/Gateway.EsWrite#props/retryBackoff/description",
+    "gateway/Gateway.RedisRead#props/retryBackoff/description",
+    "gateway/Gateway.RedisWrite#props/retryBackoff/description",
+    "gateway/Gateway.ExcelIn#props/retryBackoff/description",
+    "gateway/Gateway.ExcelOut#props/retryBackoff/description",
+    "gateway/Gateway.Zip#props/retryBackoff/description",
+    "gateway/Gateway.Report#props/retryBackoff/description",
+    "gateway/Gateway.MarkShade#props/retryBackoff/description",
+    "gateway/Gateway.QrCode#props/retryBackoff/description",
+    "gateway/Gateway.FileLoad#props/retryBackoff/description",
+    "gateway/Gateway.FileSave#props/retryBackoff/description",
+    "gateway/Gateway.FileDelete#props/retryBackoff/description",
+    "gateway/Gateway.FileAuth#props/retryBackoff/description",
+    "gateway/Gateway.ChartImage#props/retryBackoff/description",
+    "gateway/Gateway.ToPdf#props/retryBackoff/description",
+    "gateway/Gateway.FtpUpload#props/retryBackoff/description",
+    "gateway/Gateway.FtpDownload#props/retryBackoff/description",
+    "gateway/Gateway.FileCheck#props/retryBackoff/description",
+    "gateway/Gateway.FileMerge#props/retryBackoff/description",
+    "gateway/Gateway.CsvRead#props/retryBackoff/description",
+    "gateway/Gateway.CsvWrite#props/retryBackoff/description",
+    "gateway/Gateway.ObjRead#props/retryBackoff/description",
+    "gateway/Gateway.ObjWrite#props/retryBackoff/description",
+    "gateway/Gateway.SqliteOut#props/retryBackoff/description",
+    "gateway/Gateway.SqliteIn#props/retryBackoff/description",
+    "gateway/Gateway.CreateFlow#props/retryBackoff/description",
+    "gateway/Gateway.SubmitFlow#props/retryBackoff/description",
+    "gateway/Gateway.TaskList#props/retryBackoff/description",
+    "gateway/Gateway.TaskManager#props/retryBackoff/description",
+    "gateway/Gateway.FlowRuntime#props/retryBackoff/description",
+    "gateway/Gateway.FlowStatus#props/retryBackoff/description",
+    "gateway/Gateway.FlowDispatch#props/retryBackoff/description",
+    "gateway/Gateway.FlowScript#props/retryBackoff/description",
+    "gateway/Gateway.FlowQuery#props/retryBackoff/description",
+    "gateway/Gateway.FlowStats#props/retryBackoff/description",
+    "gateway/Gateway.FlowView#props/retryBackoff/description",
+    "gateway/Gateway.UnitFilter#props/retryBackoff/description",
+    "gateway/Gateway.UserFilter#props/retryBackoff/description",
+    "gateway/Gateway.UserManager#props/retryBackoff/description",
+    "gateway/Gateway.UnitManager#props/retryBackoff/description",
+    "gateway/Gateway.UserRoleM#props/retryBackoff/description",
+    "gateway/Gateway.UserUnitM#props/retryBackoff/description",
+    "gateway/Gateway.UserRoleQ#props/retryBackoff/description",
+    "gateway/Gateway.BasicDataMigration#props/retryBackoff/description",
+    "gateway/Gateway.UserUnitQ#props/retryBackoff/description",
+    "gateway/Gateway.Dictionary#props/retryBackoff/description",
+    "gateway/Gateway.Notice#props/retryBackoff/description",
+    "gateway/Gateway.LogWrite#props/retryBackoff/description",
+    "gateway/Gateway.LogQuery#props/retryBackoff/description",
+    "gateway/Gateway.SerialNumber#props/retryBackoff/description",
+    "gateway/Gateway.SessionData#props/retryBackoff/description",
+    "gateway/Gateway.WorkCalendar#props/retryBackoff/description"
+  ],
+  "API 出口节点，返回执行结果": [
+    "gateway/Gateway.End#description"
+  ],
+  "返回类型：状态对象=返回执行状态包装对象；数据结果=返回“返回数据”字段指定的数据；文件结果=返回文件下载/输出结果；原始数据=不做标准包装，按原始值返回；错误结果=按错误响应返回指定内容；调试转储=返回流程调试上下文；模型结果=返回全部流程模型数据。": [
+    "gateway/Gateway.End#props/resultType/description"
+  ],
+  "返回状态": [
+    "gateway/Gateway.End#props/resultType/enum/string:\"state\"/label"
+  ],
+  "返回数据集": [
+    "gateway/Gateway.End#props/resultType/enum/string:\"data\"/label"
+  ],
+  "按原始格式返回": [
+    "gateway/Gateway.End#props/resultType/enum/string:\"raw\"/label"
+  ],
+  "报错信息": [
+    "gateway/Gateway.End#props/resultType/enum/string:\"error\"/label"
+  ],
+  "调试数据": [
+    "gateway/Gateway.End#props/resultType/enum/string:\"dump\"/label"
+  ],
+  "所有模型数据": [
+    "gateway/Gateway.End#props/resultType/enum/string:\"model\"/label"
+  ],
+  "返回数据或数据集引用，resultType 为 data/raw/file/error 时常用": [
+    "gateway/Gateway.End#props/returnData/description"
+  ],
+  "兼容旧字段，等同 resultType": [
+    "gateway/Gateway.End#props/resultOptions/description"
+  ],
+  "返回值": [
+    "gateway/Gateway.End#ports/inputs/result/label"
+  ],
+  "执行 SQL 查询语句": [
+    "gateway/Gateway.SqlQuery#description"
+  ],
+  "数据库ID, 必填": [
+    "gateway/Gateway.SqlQuery#props/databaseId/description"
+  ],
+  "查询 SQL 文本。条件表达式和片段源参数来自配置的 queryParams；默认不追加请求参数。预处理使用不同 SQL 别名，如 [userName:(like)userNameLike| ... :userNameLike]，保留源 key userName；已规范化的 LIKE 模式不要重复预处理。不要直接写 __request_params / __request_body。": [
+    "gateway/Gateway.SqlQuery#props/querySql/description"
+  ],
+  "是否将 HTTP 请求参数整体追加到 SQL 参数 Map，默认false；建议显式配置 queryParams": [
+    "gateway/Gateway.SqlQuery#props/isAppendRequestParams/description"
+  ],
+  "SQL 查询参数 Map。key 包含条件/片段源参数和直接绑定参数，例如 userName/status/pageNo/pageSize；value/template 可从 __request_params 映射。预处理别名 userNameLike 由翻译生成，不再配置同名值，避免最终合并冲突。仅配置别名会使读取源 key 的条件失效。分页 SQL 当前需显式提供 pageNo/pageSize。": [
+    "gateway/Gateway.SqlQuery#props/queryParams/description"
+  ],
+  "参数名": [
+    "gateway/Gateway.SqlQuery#props/queryParams/setter/keyLabel",
+    "gateway/Gateway.Query#props/mapTableHorizontalExample/setter/keyLabel",
+    "gateway/Gateway.Query#props/mapTableTableExample/setter/keyLabel",
+    "gateway/Gateway.SqlRun#props/runParams/setter/keyLabel",
+    "gateway/Gateway.SqlAnalyze#props/sampleParams/setter/keyLabel",
+    "gateway/Gateway.Http#props/parameters/setter/keyLabel",
+    "gateway/Gateway.CreateFlow#props/optParams/setter/keyLabel",
+    "gateway/Gateway.SubmitFlow#props/optParams/setter/keyLabel",
+    "gateway/Gateway.TaskList#props/queryParams/setter/keyLabel",
+    "gateway/Gateway.TaskManager#props/queryParams/setter/keyLabel",
+    "gateway/Gateway.UnitFilter#props/calcParams/setter/keyLabel",
+    "gateway/Gateway.UserFilter#props/calcParams/setter/keyLabel"
+  ],
+  "参数表达式": [
+    "gateway/Gateway.SqlQuery#props/queryParams/setter/valueLabel",
+    "gateway/Gateway.Query#props/queryParams/setter/valueLabel"
+  ],
+  "额外过滤条件 MAP，仅用于替换 SQL 中的 {condition}；不同于参数驱动 SQL 的权限锚点 {table alias}。": [
+    "gateway/Gateway.SqlQuery#props/extraFilters/description"
+  ],
+  "过滤参数与条件": [
+    "gateway/Gateway.SqlQuery#props/extraFilters/setter/keyLabel"
+  ],
+  "过滤语句": [
+    "gateway/Gateway.SqlQuery#props/extraFilters/setter/valueLabel"
+  ],
+  "是否将第一行作为对象返回，默认false": [
+    "gateway/Gateway.SqlQuery#props/firstRowAsObject/description"
+  ],
+  "是否输出离线文件，默认false": [
+    "gateway/Gateway.SqlQuery#props/offlineFile/description"
+  ],
+  "离线文件格式：csv|json|excel，默认csv": [
+    "gateway/Gateway.SqlQuery#props/offlineFileFormat/description"
+  ],
+  "是否按分页查询，默认false": [
+    "gateway/Gateway.SqlQuery#props/isPaging/description"
+  ],
+  "页码，默认1；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageNo": [
+    "gateway/Gateway.SqlQuery#props/pageNo/description"
+  ],
+  "每页数量，默认20；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageSize": [
+    "gateway/Gateway.SqlQuery#props/pageSize/description"
+  ],
+  "是否返回分页数据，仅分页查询时有效，默认false": [
+    "gateway/Gateway.SqlQuery#props/isReturnPageInfo/description"
+  ],
+  "JDBC ResultSet fetch size，可选；不配置时使用驱动默认值": [
+    "gateway/Gateway.SqlQuery#props/fetchSize/description"
+  ],
+  "单次节点允许读取的最大行数，可选；超过时按既有截断/限额语义处理": [
+    "gateway/Gateway.SqlQuery#props/limit/description"
+  ],
+  "JDBC 查询超时时间（秒），可选；与 API deadline 取较小值": [
+    "gateway/Gateway.SqlQuery#props/timeoutSeconds/description"
+  ],
+  "查询参数": [
+    "gateway/Gateway.SqlQuery#ports/inputs/params/label",
+    "gateway/Gateway.Query#ports/inputs/params/label",
+    "gateway/Gateway.JobRunQuery#ports/inputs/params/label",
+    "gateway/Gateway.EsQuery#ports/inputs/params/label"
+  ],
+  "结果集": [
+    "gateway/Gateway.SqlQuery#ports/outputs/rows/label"
+  ],
+  "根据条件走不同路径": [
+    "gateway/Gateway.Branch#description"
+  ],
+  "分支条件列表，真实执行表达式仍然写在边上。": [
+    "gateway/Gateway.Branch#props/conditions/description"
+  ],
+  "分支条件 ID": [
+    "gateway/Gateway.Branch#props/conditions/setter/columns/id/prop/description"
+  ],
+  "分支名称": [
+    "gateway/Gateway.Branch#props/conditions/setter/columns/name/prop/description"
+  ],
+  "布尔条件表达式，结果应为 true/false": [
+    "gateway/Gateway.Branch#props/conditions/setter/columns/expression/prop/description"
+  ],
+  "分支顺序": [
+    "gateway/Gateway.Branch#props/conditions/setter/columns/order/prop/description"
+  ],
+  "是否保留 else 分支出口": [
+    "gateway/Gateway.Branch#props/elseBranch/description"
+  ],
+  "条件": [
+    "gateway/Gateway.Branch#ports/inputs/condition/label"
+  ],
+  "是": [
+    "gateway/Gateway.Branch#ports/outputs/true/label"
+  ],
+  "开始遍历数组或集合，并把当前项送入循环体": [
+    "gateway/Gateway.LoopStart#description"
+  ],
+  "循环方式：forEach|range|traverseTree，默认forEach": [
+    "gateway/Gateway.LoopStart#props/cycleType/description"
+  ],
+  "forEach/traverseTree 的遍历对象，通常为数据集引用": [
+    "gateway/Gateway.LoopStart#props/loopObject/description"
+  ],
+  "支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名": [
+    "gateway/Gateway.LoopStart#props/loopObject/setter/placeholder",
+    "gateway/Gateway.InterLine#props/calcFields/setter/columns/expression/prop/setter/placeholder",
+    "gateway/Gateway.Compare#props/data/setter/placeholder",
+    "gateway/Gateway.Compare#props/data2/setter/placeholder",
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/text/prop/setter/placeholder",
+    "gateway/Gateway.QrCode#props/content/setter/placeholder",
+    "gateway/Gateway.QrCode#props/topText/setter/placeholder",
+    "gateway/Gateway.QrCode#props/downText/setter/placeholder",
+    "gateway/Gateway.FtpUpload#props/filePath/setter/placeholder",
+    "gateway/Gateway.FtpDownload#props/filePath/setter/placeholder",
+    "gateway/Gateway.FtpDownload#props/fileName/setter/placeholder",
+    "gateway/Gateway.CreateFlow#props/flowOptName/setter/placeholder",
+    "gateway/Gateway.CreateFlow#props/flowOptId/setter/placeholder",
+    "gateway/Gateway.CreateFlow#props/flowOptTag/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/nodeInstId/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/nodeOptTag/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/nodeOptDesc/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/approvalOpinion/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/nextApprover/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/flowOptTag/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/flowOptName/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/unitCode/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/userCode/setter/placeholder",
+    "gateway/Gateway.SubmitFlow#props/grantorUser/setter/placeholder",
+    "gateway/Gateway.Notice#props/receivers/setter/placeholder",
+    "gateway/Gateway.Notice#props/subject/setter/placeholder",
+    "gateway/Gateway.Notice#props/content/setter/placeholder",
+    "gateway/Gateway.Notice#props/optTag/setter/placeholder"
+  ],
+  "range 起始值，默认0": [
+    "gateway/Gateway.LoopStart#props/rangeBegin/description"
+  ],
+  "range 结束值（不包含），默认0": [
+    "gateway/Gateway.LoopStart#props/rangeEnd/description"
+  ],
+  "range 步长，默认1": [
+    "gateway/Gateway.LoopStart#props/rangeStep/description"
+  ],
+  "traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst": [
+    "gateway/Gateway.LoopStart#props/traverseType/description"
+  ],
+  "traverseTree 子节点字段名，默认children": [
+    "gateway/Gateway.LoopStart#props/childrenField/description"
+  ],
+  "最大循环次数，默认10000": [
+    "gateway/Gateway.LoopStart#props/maxLoopTimes/description"
+  ],
+  "数据集": [
+    "gateway/Gateway.LoopStart#ports/inputs/items/label",
+    "gateway/Gateway.SqlWrite#props/data/description",
+    "gateway/Gateway.DefineData#ports/outputs/output/label",
+    "gateway/Gateway.QrCode#props/data/description"
+  ],
+  "当前项": [
+    "gateway/Gateway.LoopStart#ports/outputs/item/label"
+  ],
+  "结束当前循环体并输出汇总结果": [
+    "gateway/Gateway.LoopEnd#description"
+  ],
+  "输入": [
+    "gateway/Gateway.LoopEnd#ports/inputs/input/label",
+    "gateway/Gateway.LoopBreak#ports/inputs/input/label",
+    "gateway/Gateway.LoopContinue#ports/inputs/input/label",
+    "gateway/Gateway.Commit#ports/inputs/input/label",
+    "gateway/Gateway.Map#ports/inputs/input/label",
+    "gateway/Gateway.Filter#ports/inputs/input/label",
+    "gateway/Gateway.Append#ports/inputs/input/label",
+    "gateway/Gateway.Desensitize#ports/inputs/input/label",
+    "gateway/Gateway.Assignment#ports/inputs/input/label",
+    "gateway/Gateway.Check#ports/inputs/input/label",
+    "gateway/Gateway.Stat#ports/inputs/input/label",
+    "gateway/Gateway.InterLine#ports/inputs/input/label",
+    "gateway/Gateway.CrossTable#ports/inputs/input/label",
+    "gateway/Gateway.Sort#ports/inputs/input/label",
+    "gateway/Gateway.SortAsTree#ports/inputs/input/label",
+    "gateway/Gateway.ToTree#ports/inputs/input/label",
+    "gateway/Gateway.Script#ports/inputs/input/label",
+    "gateway/Gateway.Encrypt#ports/inputs/input/label",
+    "gateway/Gateway.Decipher#ports/inputs/input/label",
+    "gateway/Gateway.Signature#ports/inputs/input/label",
+    "gateway/Gateway.Zip#ports/inputs/input/label",
+    "gateway/Gateway.MarkShade#ports/inputs/input/label",
+    "gateway/Gateway.FlowScript#ports/inputs/input/label"
+  ],
+  "输出": [
+    "gateway/Gateway.LoopEnd#ports/outputs/output/label",
+    "gateway/Gateway.LoopBreak#ports/outputs/output/label",
+    "gateway/Gateway.LoopContinue#ports/outputs/output/label",
+    "gateway/Gateway.Commit#ports/outputs/output/label",
+    "gateway/Gateway.Map#ports/outputs/output/label",
+    "gateway/Gateway.Filter#ports/outputs/output/label",
+    "gateway/Gateway.Append#ports/outputs/output/label",
+    "gateway/Gateway.Desensitize#ports/outputs/output/label",
+    "gateway/Gateway.Assignment#ports/outputs/output/label",
+    "gateway/Gateway.Check#ports/outputs/output/label",
+    "gateway/Gateway.InterLine#ports/outputs/output/label",
+    "gateway/Gateway.CrossTable#ports/outputs/output/label",
+    "gateway/Gateway.Sort#ports/outputs/output/label",
+    "gateway/Gateway.SortAsTree#ports/outputs/output/label",
+    "gateway/Gateway.Join#ports/outputs/output/label",
+    "gateway/Gateway.Union#ports/outputs/output/label",
+    "gateway/Gateway.Script#ports/outputs/output/label",
+    "gateway/Gateway.Zip#ports/outputs/output/label",
+    "gateway/Gateway.MarkShade#ports/outputs/output/label",
+    "gateway/Gateway.FlowScript#ports/outputs/output/label"
+  ],
+  "提前结束循环并跳到循环外继续执行": [
+    "gateway/Gateway.LoopBreak#description"
+  ],
+  "跳出循环": [
+    "gateway/Gateway.LoopBreak#props/endType/description"
+  ],
+  "跳过当前剩余步骤，直接进入下一次循环": [
+    "gateway/Gateway.LoopContinue#description"
+  ],
+  "进入下一个循环": [
+    "gateway/Gateway.LoopContinue#props/endType/description"
+  ],
+  "根据元数据对象查询，支持单个对象查询和列表查询": [
+    "gateway/Gateway.Query#description"
+  ],
+  "元数据表ID, 必填": [
+    "gateway/Gateway.Query#props/tableId/description"
+  ],
+  "查询类别：get|list，默认get": [
+    "gateway/Gateway.Query#props/queryType/description"
+  ],
+  "级联查询深度，仅 queryType=get 时有效，默认1": [
+    "gateway/Gateway.Query#props/withChildrenDeep/description"
+  ],
+  "queryType=get 时按精确关系路径加载子表，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅查询根对象": [
+    "gateway/Gateway.Query#props/relations/description"
+  ],
+  "queryType=list 时是元数据过滤参数，过滤 key 使用元数据 propertyName 加后台过滤后缀/预处理，例如 `(like)userName_lk`、`status_eq`；列表查询需要显式配置 queryParams，不要开启追加请求参数。queryType=get 生成详情接口时通常不配置 queryParams，而是开启追加请求参数，前台直接传真实主键 propertyName，例如 `userCode`，不要为了通用而改成 `id`，也不要写 `userCode_eq`。排序使用独立 sort/order 配置，可信固定 SQL 片段可用 `orderBy`。分页使用独立 pageNo/pageSize 配置，不要放在 queryParams。value/template 使用后台变量模板语法，例如 `${__request_params.userName}`。不要使用 `_like` 或 `{{ ... }}`。": [
+    "gateway/Gateway.Query#props/queryParams/description"
+  ],
+  "字段名/过滤键": [
+    "gateway/Gateway.Query#props/queryParams/setter/keyLabel"
+  ],
+  "是否将 HTTP 请求参数追加到查询条件。列表查询保持 false 并显式配置 queryParams；单条详情 get 推荐 true 并省略 queryParams": [
+    "gateway/Gateway.Query#props/isAppendRequestParams/description"
+  ],
+  "列表排序字段，使用元数据 propertyName，例如 addTime、userName；除非明确固定排序，建议模板 `=if(__request_params.sort == null || __request_params.sort == '', 'addTime', __request_params.sort)`": [
+    "gateway/Gateway.Query#props/sort/description"
+  ],
+  "列表排序方向，使用 asc 或 desc；除非明确固定排序，建议模板 `=if(__request_params.order == null || __request_params.order == '', 'desc', __request_params.order)`": [
+    "gateway/Gateway.Query#props/order/description"
+  ],
+  "列表分页页码，可绑定 `${__request_params.pageNo}`；为空时使用后台默认1": [
+    "gateway/Gateway.Query#props/pageNo/description"
+  ],
+  "列表分页每页数量，可绑定 `${__request_params.pageSize}`；为空时使用后台默认20": [
+    "gateway/Gateway.Query#props/pageSize/description"
+  ],
+  "是否返回分页数据，仅 queryType=list 时有效，默认false": [
+    "gateway/Gateway.Query#props/isReturnPageInfo/description"
+  ],
+  "结果是否脱敏处理，默认false": [
+    "gateway/Gateway.Query#props/desensitize/description"
+  ],
+  "mapTable 水平布局示例，回写为 key/value 对象 MAP": [
+    "gateway/Gateway.Query#props/mapTableHorizontalExample/description"
+  ],
+  "mapTable 表格布局示例，回写为 key/value 对象 MAP": [
+    "gateway/Gateway.Query#props/mapTableTableExample/description"
+  ],
+  "查询结果": [
+    "gateway/Gateway.Query#ports/outputs/result/label",
+    "gateway/Gateway.EsQuery#ports/outputs/result/label",
+    "gateway/Gateway.FlowQuery#ports/outputs/records/label"
+  ],
+  "根据元数据中的表结构自动更新数据库，支持级联更新": [
+    "gateway/Gateway.Update#description"
+  ],
+  "元数据表ID": [
+    "gateway/Gateway.Update#props/tableId/description",
+    "gateway/Gateway.SqlWrite#props/tableId/description"
+  ],
+  "修改类别": [
+    "gateway/Gateway.Update#props/updateType/description"
+  ],
+  "新建": [
+    "gateway/Gateway.Update#props/updateType/enum/string:\"new\"/label"
+  ],
+  "软删除": [
+    "gateway/Gateway.Update#props/updateType/enum/string:\"softDelete\"/label"
+  ],
+  "版本更新": [
+    "gateway/Gateway.Update#props/updateType/enum/string:\"updateWithVersion\"/label"
+  ],
+  "待更新的数据集。new/update/merge/updateWithVersion 使用对象字段，delete/softDelete 使用主键 Map；都必须使用原始元数据 propertyName，例如 userCode、userName；只有元数据字段名就是 id 时才用 id。不要使用过滤后缀 id_eq / userCode_eq，也不要使用物理列名。删除主键字段应和请求参数同名，例如 userCode -> __request_params.userCode，不要改成 id。": [
+    "gateway/Gateway.Update#props/data/description"
+  ],
+  "级联查询深度": [
+    "gateway/Gateway.Update#props/withChildrenDeep/description"
+  ],
+  "按精确关系路径级联更新，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅更新根对象": [
+    "gateway/Gateway.Update#props/relations/description"
+  ],
+  "更新结果": [
+    "gateway/Gateway.Update#ports/outputs/result/label"
+  ],
+  "执行 SQL，返回 {affectedRows, sql, parameters}；sql 为实际 JDBC SQL，parameters 为按占位符顺序绑定的参数数组。批量执行时 affectedRows 为合计，sql 和 parameters 为逐次执行的对应数组。错误走平台异常通道。": [
+    "gateway/Gateway.SqlRun#description"
+  ],
+  "数据库ID": [
+    "gateway/Gateway.SqlRun#props/databaseId/description"
+  ],
+  "执行单条 SQL 或一次存储过程调用；多条 SQL 请拆分为多个 sql-run 节点": [
+    "gateway/Gateway.SqlRun#props/runSql/description"
+  ],
+  "是否批量执行": [
+    "gateway/Gateway.SqlRun#props/isBatch/description"
+  ],
+  "是否添加请求参数，isBatch = false时有效": [
+    "gateway/Gateway.SqlRun#props/isAppendRequestParams/description"
+  ],
+  "SQL 执行参数 Map；非批量模式下 key 是 SQL 参数名，value 可绑定请求体或请求参数表达式。批量数组执行仍可手写 JSON，但不是默认编辑形态。": [
+    "gateway/Gateway.SqlRun#props/runParams/description"
+  ],
+  "执行结果（affectedRows / sql / parameters）": [
+    "gateway/Gateway.SqlRun#ports/outputs/result/label"
+  ],
+  "对 SQL 文本做纯计算的语义/引用分析，支持参数驱动 SQL 增强语法；不执行 SQL": [
+    "gateway/Gateway.SqlAnalyze#description"
+  ],
+  "待分析的 SQL 文本；支持参数驱动 SQL 增强语法（{table:alias} 外置过滤占位符、[(expr)(params)|stmt] 与 [params|stmt] 内置条件块）": [
+    "gateway/Gateway.SqlAnalyze#props/sql/description"
+  ],
+  "方言提示（mysql/postgresql/oracle 等，可选，当前主要用于标注）": [
+    "gateway/Gateway.SqlAnalyze#props/dialect/description"
+  ],
+  "默认 schema 标注；不拼接进 SQL，不改变原文解析结果": [
+    "gateway/Gateway.SqlAnalyze#props/defaultSchema/description"
+  ],
+  "示例参数 Map；提供时额外输出按这些参数翻译后的实际 SQL（translatedSampleSql），用于预览参数驱动 SQL 的运行形态": [
+    "gateway/Gateway.SqlAnalyze#props/sampleParams/description"
+  ],
+  "仅返回增强语法全展开后的 SQL（resolvedSql），不做语句类型/表/列等结构分析": [
+    "gateway/Gateway.SqlAnalyze#props/expandOnly/description"
+  ],
+  "分析结果": [
+    "gateway/Gateway.SqlAnalyze#ports/outputs/result/label"
+  ],
+  "探查数据源的表/视图、列、主键、外键、索引结构；只读，不依赖元数据表": [
+    "gateway/Gateway.SchemaInspect#description"
+  ],
+  "数据库资源ID": [
+    "gateway/Gateway.SchemaInspect#props/databaseId/description"
+  ],
+  "catalog 名过滤（MySQL 中 catalog=database）；省略探查所有 catalog，MySQL 跨库时用此项限定单库": [
+    "gateway/Gateway.SchemaInspect#props/catalog/description"
+  ],
+  "例如 test；留空表示全部 catalog": [
+    "gateway/Gateway.SchemaInspect#props/catalog/setter/placeholder"
+  ],
+  "schema 名过滤；省略时探查当前连接可访问的全部 schema（系统库默认排除）": [
+    "gateway/Gateway.SchemaInspect#props/schema/description"
+  ],
+  "例如 public；留空表示全部可访问 schema": [
+    "gateway/Gateway.SchemaInspect#props/schema/setter/placeholder"
+  ],
+  "对象名过滤，支持 % 通配，默认 %": [
+    "gateway/Gateway.SchemaInspect#props/objectName/description"
+  ],
+  "例如 user_%": [
+    "gateway/Gateway.SchemaInspect#props/objectName/setter/placeholder"
+  ],
+  "对象类型，逗号分隔，如 TABLE,VIEW；默认 TABLE": [
+    "gateway/Gateway.SchemaInspect#props/objectTypes/description"
+  ],
+  "最大对象数，默认 200，上限 2000；超过截断并标记 truncated=true": [
+    "gateway/Gateway.SchemaInspect#props/maxObjects/description"
+  ],
+  "单个对象每种明细(列/索引/外键)的采集上限，默认 500，上限 5000；超过截断并在对象 truncatedDetails 标记": [
+    "gateway/Gateway.SchemaInspect#props/maxDetailsPerObject/description"
+  ],
+  "是否输出列、主键": [
+    "gateway/Gateway.SchemaInspect#props/includeColumns/description"
+  ],
+  "是否输出索引": [
+    "gateway/Gateway.SchemaInspect#props/includeIndexes/description"
+  ],
+  "是否输出外键": [
+    "gateway/Gateway.SchemaInspect#props/includeForeignKeys/description"
+  ],
+  "是否包含 information_schema/mysql/pg_catalog 等系统 schema": [
+    "gateway/Gateway.SchemaInspect#props/includeSystemSchema/description"
+  ],
+  "调用方声明本次必须可见的 catalog 列表，逗号分隔；元数据未返回其中任一 catalog 时记入 inaccessibleObjects 并令 totalKnown=false，避免权限过滤被误判为对象删除": [
+    "gateway/Gateway.SchemaInspect#props/requiredCatalogs/description"
+  ],
+  "例如 dmp_catalog_a,dmp_catalog_b；留空表示不校验": [
+    "gateway/Gateway.SchemaInspect#props/requiredCatalogs/setter/placeholder"
+  ],
+  "为 true 时附加有界的 indexSummaries/indexColumns/foreignKeyRelations/detailIssues 扁平数组，便于通用 cycle/map 逐行投影，不改变 tables 原有结构": [
+    "gateway/Gateway.SchemaInspect#props/flattenDetails/description"
+  ],
+  "flattenDetails 所有扁平数组共享的总行上限，默认 5000，上限 20000；超限时 flatTruncated=true 并按部分扫描处理": [
+    "gateway/Gateway.SchemaInspect#props/maxFlatDetails/description"
+  ],
+  "结构信息": [
+    "gateway/Gateway.SchemaInspect#ports/outputs/result/label"
+  ],
+  "可解释的相似记录候选匹配，输出加权总分与字段分；不写表、不生成黄金记录": [
+    "gateway/Gateway.RecordMatch#description"
+  ],
+  "左数据集名.变量": [
+    "gateway/Gateway.RecordMatch#props/leftData/description"
+  ],
+  "右数据集名.变量": [
+    "gateway/Gateway.RecordMatch#props/rightData/description"
+  ],
+  "匹配字段配置数组；每项指定左右字段、匹配算法和权重；algorithm 可选 exact/normalized/levenshtein/jaroWinkler/contains，默认 exact；weight 默认 1": [
+    "gateway/Gateway.RecordMatch#props/matchFields/description"
+  ],
+  "添加匹配字段": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/addLabel"
+  ],
+  "请至少添加一个匹配字段。": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/emptyLabel"
+  ],
+  "左字段": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/leftField/label",
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/leftField/label"
+  ],
+  "左数据中的字段名": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/leftField/prop/description"
+  ],
+  "右字段": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/rightField/label",
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/rightField/label"
+  ],
+  "右数据中的字段名": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/rightField/prop/description"
+  ],
+  "匹配算法": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/label"
+  ],
+  "字段相似度算法": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/prop/description"
+  ],
+  "精确匹配": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/prop/enum/string:\"exact\"/label",
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/algorithm/prop/enum/string:\"exact\"/label"
+  ],
+  "标准化匹配": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/prop/enum/string:\"normalized\"/label",
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/algorithm/prop/enum/string:\"normalized\"/label"
+  ],
+  "Levenshtein 相似度": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/prop/enum/string:\"levenshtein\"/label"
+  ],
+  "Jaro-Winkler 相似度": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/prop/enum/string:\"jaroWinkler\"/label"
+  ],
+  "包含匹配": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/algorithm/prop/enum/string:\"contains\"/label"
+  ],
+  "权重": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/weight/label"
+  ],
+  "该字段在总分中的权重，默认 1": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/weight/prop/description"
+  ],
+  "权重:": [
+    "gateway/Gateway.RecordMatch#props/matchFields/setter/columns/weight/summary/prefix"
+  ],
+  "可选阻断字段数组；先按阻断键过滤右侧候选再精比较，把 O(L×R) 降为 O(L×B)；algorithm 只支持 exact/normalized，默认 exact": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/description"
+  ],
+  "添加阻断字段": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/addLabel"
+  ],
+  "未配置阻断字段，将比较全部候选记录。": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/emptyLabel"
+  ],
+  "左数据中的阻断字段名": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/leftField/prop/description"
+  ],
+  "右数据中的阻断字段名": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/rightField/prop/description"
+  ],
+  "阻断算法": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/algorithm/label"
+  ],
+  "阻断算法仅支持精确匹配或标准化匹配": [
+    "gateway/Gateway.RecordMatch#props/blockingFields/setter/columns/algorithm/prop/description"
+  ],
+  "最多精比较候选对数，默认 1000000，上限 5000000；超过直接失败": [
+    "gateway/Gateway.RecordMatch#props/maxCandidatePairs/description"
+  ],
+  "左侧稳定业务键字段；省略时尝试 id/code/key": [
+    "gateway/Gateway.RecordMatch#props/leftKeyField/description"
+  ],
+  "右侧稳定业务键字段；省略时尝试 id/code/key": [
+    "gateway/Gateway.RecordMatch#props/rightKeyField/description"
+  ],
+  "是否在输出中回传左右原始记录，默认 false；敏感数据场景应关闭": [
+    "gateway/Gateway.RecordMatch#props/includeSourceRecords/description"
+  ],
+  "命中阈值 0~1，默认 0.5；加权总分 >= threshold 视为命中": [
+    "gateway/Gateway.RecordMatch#props/threshold/description"
+  ],
+  "每个左记录最多输出的命中候选数，默认 10，上限 1000": [
+    "gateway/Gateway.RecordMatch#props/maxCandidatesPerLeft/description"
+  ],
+  "同集去重模式；为 true 时跳过右序号 <= 左序号的对（leftData 应与 rightData 相同）": [
+    "gateway/Gateway.RecordMatch#props/dedupeMode/description"
+  ],
+  "左数据集": [
+    "gateway/Gateway.RecordMatch#ports/inputs/left/label"
+  ],
+  "右数据集": [
+    "gateway/Gateway.RecordMatch#ports/inputs/right/label"
+  ],
+  "匹配结果": [
+    "gateway/Gateway.RecordMatch#ports/outputs/matched/label"
+  ],
+  "读写作业运行上下文（businessDate/runId/watermark/progress/variables）；仅在作业运行中可用": [
+    "gateway/Gateway.JobContext#description"
+  ],
+  "操作类型：get 读取 / set 写入，默认 get": [
+    "gateway/Gateway.JobContext#props/action/description"
+  ],
+  "写入": [
+    "gateway/Gateway.JobContext#props/action/enum/string:\"set\"/label"
+  ],
+  "上下文键：businessDate | runId | watermark | progress | variables.<name>，必填": [
+    "gateway/Gateway.JobContext#props/key/description"
+  ],
+  "例如 watermark 或 variables.userId": [
+    "gateway/Gateway.JobContext#props/key/setter/placeholder"
+  ],
+  "写入值（表达式），仅 set 时必填": [
+    "gateway/Gateway.JobContext#props/value/description"
+  ],
+  "如 ${lastSyncTime}；get 时忽略": [
+    "gateway/Gateway.JobContext#props/value/setter/placeholder"
+  ],
+  "读取值": [
+    "gateway/Gateway.JobContext#ports/outputs/value/label"
+  ],
+  "只创建平台 JobRun 的 PENDING 实例并立即返回 runId，由 agent 异步执行": [
+    "gateway/Gateway.JobSubmit#description"
+  ],
+  "目标作业 API ID，必须是当前租户可运行的 API": [
+    "gateway/Gateway.JobSubmit#props/optApiId/description"
+  ],
+  "业务日期，可填 yyyy-MM-dd；省略时按目标作业配置和共享时区解析": [
+    "gateway/Gateway.JobSubmit#props/businessDate/description"
+  ],
+  "例如 2026-08-07 或 ${businessDate}": [
+    "gateway/Gateway.JobSubmit#props/businessDate/setter/placeholder"
+  ],
+  "触发类型；DDE 节点只允许手动或上游触发": [
+    "gateway/Gateway.JobSubmit#props/triggerType/description"
+  ],
+  "手动": [
+    "gateway/Gateway.JobSubmit#props/triggerType/enum/string:\"MANUAL\"/label"
+  ],
+  "上游": [
+    "gateway/Gateway.JobSubmit#props/triggerType/enum/string:\"UPSTREAM\"/label"
+  ],
+  "初始作业变量对象；最多 50 个键、总大小 8KiB，不放凭据": [
+    "gateway/Gateway.JobSubmit#props/variables/description"
+  ],
+  "显式幂等请求键；与租户/API组合后参与 dedupe，最长 128 字符": [
+    "gateway/Gateway.JobSubmit#props/requestKey/description"
+  ],
+  "同一逻辑触发使用相同键": [
+    "gateway/Gateway.JobSubmit#props/requestKey/setter/placeholder"
+  ],
+  "提交参数": [
+    "gateway/Gateway.JobSubmit#ports/inputs/params/label"
+  ],
+  "作业运行实例": [
+    "gateway/Gateway.JobSubmit#ports/outputs/run/label"
+  ],
+  "检查或有界等待同租户、同业务日期的上游 JobRun；不重复声明 DAG 配置": [
+    "gateway/Gateway.JobDependency#description"
+  ],
+  "上游作业 API ID，CSV 或数组，最多 50 个；这里只做运行时 sensor，不声明 DAG": [
+    "gateway/Gateway.JobDependency#props/upstreamJobIds/description"
+  ],
+  "例如 job-a,job-b": [
+    "gateway/Gateway.JobDependency#props/upstreamJobIds/setter/placeholder"
+  ],
+  "依赖业务日期；省略时读取当前 JobRun businessDate": [
+    "gateway/Gateway.JobDependency#props/businessDate/description"
+  ],
+  "yyyy-MM-dd 或变量表达式": [
+    "gateway/Gateway.JobDependency#props/businessDate/setter/placeholder"
+  ],
+  "检查模式；check 只查一次，wait 有界等待": [
+    "gateway/Gateway.JobDependency#props/mode/description"
+  ],
+  "只检查": [
+    "gateway/Gateway.JobDependency#props/mode/enum/string:\"check\"/label"
+  ],
+  "等待就绪": [
+    "gateway/Gateway.JobDependency#props/mode/enum/string:\"wait\"/label"
+  ],
+  "是否要求全部上游 SUCCESS；默认是": [
+    "gateway/Gateway.JobDependency#props/requireAll/description"
+  ],
+  "wait 最大等待秒数，必须 1~300；不能无限等待": [
+    "gateway/Gateway.JobDependency#props/timeoutSeconds/description"
+  ],
+  "wait 轮询间隔毫秒，必须 200~10000；默认 1000": [
+    "gateway/Gateway.JobDependency#props/pollIntervalMillis/description"
+  ],
+  "上游 FAILED/CANCELLED 时是否返回错误；默认是": [
+    "gateway/Gateway.JobDependency#props/failOnUpstreamError/description"
+  ],
+  "依赖参数": [
+    "gateway/Gateway.JobDependency#ports/inputs/params/label"
+  ],
+  "依赖状态": [
+    "gateway/Gateway.JobDependency#ports/outputs/dependency/label"
+  ],
+  "只读查询当前租户隔离的 JobRun，支持白名单过滤、精确查询和分页": [
+    "gateway/Gateway.JobRunQuery#description"
+  ],
+  "精确 JobRun ID；指定后优先精确查询": [
+    "gateway/Gateway.JobRunQuery#props/runId/description"
+  ],
+  "作业 API ID 过滤": [
+    "gateway/Gateway.JobRunQuery#props/optApiId/description"
+  ],
+  "单日业务日期过滤，按共享时区归一": [
+    "gateway/Gateway.JobRunQuery#props/businessDate/description"
+  ],
+  "状态白名单 CSV：PENDING,RUNNING,SUCCESS,FAILED,CANCELLED": [
+    "gateway/Gateway.JobRunQuery#props/jobState/description"
+  ],
+  "触发类型白名单 CSV：CRON,MANUAL,UPSTREAM,BACKFILL,RETRY": [
+    "gateway/Gateway.JobRunQuery#props/triggerType/description"
+  ],
+  "页码，从 1 开始；默认 1": [
+    "gateway/Gateway.JobRunQuery#props/pageNo/description"
+  ],
+  "每页条数，默认 20，硬上限 200": [
+    "gateway/Gateway.JobRunQuery#props/pageSize/description"
+  ],
+  "是否显式返回 progress；默认隐藏且单条最多 8KiB": [
+    "gateway/Gateway.JobRunQuery#props/includeProgress/description"
+  ],
+  "运行实例列表": [
+    "gateway/Gateway.JobRunQuery#ports/outputs/runs/label"
+  ],
+  "取消活动 JobRun 或重跑终态 JobRun；pause/resume 当前不支持": [
+    "gateway/Gateway.JobRunControl#description"
+  ],
+  "目标 JobRun ID，必填": [
+    "gateway/Gateway.JobRunControl#props/runId/description"
+  ],
+  "控制动作；当前只支持取消和重跑": [
+    "gateway/Gateway.JobRunControl#props/action/description"
+  ],
+  "重跑": [
+    "gateway/Gateway.JobRunControl#props/action/enum/string:\"rerun\"/label"
+  ],
+  "控制参数": [
+    "gateway/Gateway.JobRunControl#ports/inputs/params/label"
+  ],
+  "控制结果": [
+    "gateway/Gateway.JobRunControl#ports/outputs/result/label"
+  ],
+  "将指定的数据写入到关系型数据库的特定表中": [
+    "gateway/Gateway.SqlWrite#description"
+  ],
+  "数据库中的字段": [
+    "gateway/Gateway.SqlWrite#props/fieldMap/setter/keyLabel"
+  ],
+  "整体提交时的 JDBC batch 大小，默认 1000，范围 1-10000": [
+    "gateway/Gateway.SqlWrite#props/batchSize/description"
+  ],
+  "可选事务边界；省略时由 saveAsWhole 推导": [
+    "gateway/Gateway.SqlWrite#props/transactionMode/description"
+  ],
+  "流程事务": [
+    "gateway/Gateway.SqlWrite#props/transactionMode/enum/string:\"flow\"/label"
+  ],
+  "批次事务": [
+    "gateway/Gateway.SqlWrite#props/transactionMode/enum/string:\"batch\"/label"
+  ],
+  "可选批次错误策略；flow 事务不允许 continue": [
+    "gateway/Gateway.SqlWrite#props/errorPolicy/description"
+  ],
+  "失败停止": [
+    "gateway/Gateway.SqlWrite#props/errorPolicy/enum/string:\"stop\"/label"
+  ],
+  "失败批次回滚并继续": [
+    "gateway/Gateway.SqlWrite#props/errorPolicy/enum/string:\"continue\"/label"
+  ],
+  "插入(insert)": [
+    "gateway/Gateway.SqlWrite#props/writeType/enum/string:\"insert\"/label"
+  ],
+  "合并(merge)": [
+    "gateway/Gateway.SqlWrite#props/writeType/enum/string:\"merge\"/label"
+  ],
+  "更新(update)": [
+    "gateway/Gateway.SqlWrite#props/writeType/enum/string:\"update\"/label"
+  ],
+  "插入忽略(insert ignore)": [
+    "gateway/Gateway.SqlWrite#props/writeType/enum/string:\"insertIgnore\"/label"
+  ],
+  "true | false , 整体提交，还是逐条提交": [
+    "gateway/Gateway.SqlWrite#props/saveAsWhole/description"
+  ],
+  "写入结果标记项， saveAsWhole = false 有效": [
+    "gateway/Gateway.SqlWrite#props/resultTag/description"
+  ],
+  "写入结果信息标记项，一般错误时会添加， saveAsWhole = false 有效": [
+    "gateway/Gateway.SqlWrite#props/resultMsgTag/description"
+  ],
+  "写入结果": [
+    "gateway/Gateway.SqlWrite#ports/outputs/result/label",
+    "gateway/Gateway.EsWrite#ports/outputs/result/label",
+    "gateway/Gateway.RedisWrite#ports/outputs/result/label"
+  ],
+  "手动事务操作，支持提交或回滚数据库操作": [
+    "gateway/Gateway.Commit#description"
+  ],
+  "提交事务": [
+    "gateway/Gateway.Commit#props/optType/enum/string:\"commit\"/label"
+  ],
+  "会滚事务": [
+    "gateway/Gateway.Commit#props/optType/enum/string:\"rollback\"/label"
+  ],
+  "{ databaseType = list //可以是多个数据库 代码 }": [
+    "gateway/Gateway.Commit#props/databaseCodes/description"
+  ],
+  "调用第三方 HTTP(S) REST 服务": [
+    "gateway/Gateway.Http#description"
+  ],
+  "HTTP(S)服务资源ID,必填,在资源管理中配置": [
+    "gateway/Gateway.Http#props/httpServiceId/description"
+  ],
+  "HTTP请求方法:get|post|put|delete,默认post": [
+    "gateway/Gateway.Http#props/method/description"
+  ],
+  "相对URL路径,相对于httpServiceId配置的baseUrl的路径": [
+    "gateway/Gateway.Http#props/url/description"
+  ],
+  "是否继承上游请求参数,默认false": [
+    "gateway/Gateway.Http#props/inheritParameter/description"
+  ],
+  "请求参数MAP": [
+    "gateway/Gateway.Http#props/parameters/description"
+  ],
+  "是否继承上游请求头,默认false": [
+    "gateway/Gateway.Http#props/inheritHeader/description"
+  ],
+  "自定义请求头MAP": [
+    "gateway/Gateway.Http#props/headers/description"
+  ],
+  "header名": [
+    "gateway/Gateway.Http#props/headers/setter/keyLabel"
+  ],
+  "是否继承上游Cookie,默认false": [
+    "gateway/Gateway.Http#props/inheritCookie/description"
+  ],
+  "自定义Cookie MAP": [
+    "gateway/Gateway.Http#props/cookies/description"
+  ],
+  "cookie名": [
+    "gateway/Gateway.Http#props/cookies/setter/keyLabel"
+  ],
+  "请求体类型:multipart|file|json|form|soap,仅POST/PUT有效": [
+    "gateway/Gateway.Http#props/bodyType/description"
+  ],
+  "表单": [
+    "gateway/Gateway.Http#props/bodyType/enum/string:\"form\"/label"
+  ],
+  "请求体内容,根据bodyType格式化": [
+    "gateway/Gateway.Http#props/body/description"
+  ],
+  "文件字段名,文件上传时的表单字段名,仅bodyType=file或multipart时有效": [
+    "gateway/Gateway.Http#props/fileFieldName/description"
+  ],
+  "文件数据,仅bodyType=file或multipart时有效": [
+    "gateway/Gateway.Http#props/file/description"
+  ],
+  "超时时间,单位毫秒,默认300000(5分钟)": [
+    "gateway/Gateway.Http#props/timeOut/description"
+  ],
+  "响应处理方式:json|string|innerJson|file,默认json": [
+    "gateway/Gateway.Http#props/respondType/description"
+  ],
+  "json数据": [
+    "gateway/Gateway.Http#props/respondType/enum/string:\"json\"/label"
+  ],
+  "原始字符串": [
+    "gateway/Gateway.Http#props/respondType/enum/string:\"string\"/label"
+  ],
+  "Locode平台返回的Json": [
+    "gateway/Gateway.Http#props/respondType/enum/string:\"innerJson\"/label"
+  ],
+  "响应结果": [
+    "gateway/Gateway.Http#ports/outputs/response/label"
+  ],
+  "按CSS/XPath选择器从HTML文本中抽取结构化数据": [
+    "gateway/Gateway.HtmlParse#description"
+  ],
+  "HTML来源类型:string(字符串)|file(文件)": [
+    "gateway/Gateway.HtmlParse#props/htmlType/description"
+  ],
+  "HTML字符串数据集,通常为http节点respondType=string的输出": [
+    "gateway/Gateway.HtmlParse#props/htmlString/description"
+  ],
+  "数据集名.变量名": [
+    "gateway/Gateway.HtmlParse#props/htmlString/setter/placeholder",
+    "gateway/Gateway.Map#props/data/description",
+    "gateway/Gateway.Filter#props/data/setter/placeholder",
+    "gateway/Gateway.Stat#props/data/description",
+    "gateway/Gateway.InterLine#props/data/description",
+    "gateway/Gateway.CrossTable#props/data/description",
+    "gateway/Gateway.Sort#props/data/description",
+    "gateway/Gateway.SortAsTree#props/data/description",
+    "gateway/Gateway.ToTree#props/data/description",
+    "gateway/Gateway.Union#props/data/description",
+    "gateway/Gateway.Union#props/data2/description",
+    "gateway/Gateway.Encrypt#props/data/description",
+    "gateway/Gateway.Decipher#props/data/description",
+    "gateway/Gateway.ExcelOut#props/data/description",
+    "gateway/Gateway.ChartImage#props/data/setter/placeholder",
+    "gateway/Gateway.FileMerge#props/file/setter/placeholder",
+    "gateway/Gateway.CsvWrite#props/data/description"
+  ],
+  "HTML文件": [
+    "gateway/Gateway.HtmlParse#props/htmlFile/description"
+  ],
+  "文件ID 或 数据集名.变量名": [
+    "gateway/Gateway.HtmlParse#props/htmlFile/setter/placeholder",
+    "gateway/Gateway.FileSave#props/fileInfo/setter/placeholder"
+  ],
+  "列表项选择器,匹配多个item每个抽一条;留空则整篇抽一条": [
+    "gateway/Gateway.HtmlParse#props/itemSelector/description"
+  ],
+  "字段抽取规则列表": [
+    "gateway/Gateway.HtmlParse#props/fields/description"
+  ],
+  "字段名": [
+    "gateway/Gateway.HtmlParse#props/fields/setter/columns/key/label",
+    "gateway/Gateway.Map#props/fieldMap/setter/keyLabel",
+    "gateway/Gateway.Map#props/normalize/setter/keyLabel",
+    "gateway/Gateway.Append#props/fieldMap/setter/keyLabel",
+    "gateway/Gateway.Desensitize#props/desensitizeFields/setter/columns/key/label",
+    "gateway/Gateway.Check#props/checkRules/setter/columns/checkField/label",
+    "gateway/Gateway.EsQuery#props/queryFields/setter/keyLabel",
+    "gateway/Gateway.EsQuery#props/sortFields/setter/keyLabel"
+  ],
+  "输出字段名": [
+    "gateway/Gateway.HtmlParse#props/fields/setter/columns/key/prop/description"
+  ],
+  "CSS或XPath选择器": [
+    "gateway/Gateway.HtmlParse#props/fields/setter/columns/selector/prop/description"
+  ],
+  "取值方式": [
+    "gateway/Gateway.HtmlParse#props/fields/setter/columns/type/label"
+  ],
+  "type=attr时属性名,如href/src": [
+    "gateway/Gateway.HtmlParse#props/fields/setter/columns/attr/prop/description"
+  ],
+  "下一页元素选择器(可选),配合cycle实现翻页": [
+    "gateway/Gateway.HtmlParse#props/nextPageSelector/description"
+  ],
+  "下一页链接属性名,默认href": [
+    "gateway/Gateway.HtmlParse#props/nextPageAttr/description"
+  ],
+  "数据列表": [
+    "gateway/Gateway.HtmlParse#ports/outputs/rows/label"
+  ],
+  "调用指定子 API 并返回结果数据集": [
+    "gateway/Gateway.CallModule#description"
+  ],
+  "子 API 的 ID": [
+    "gateway/Gateway.CallModule#props/optApiId/description"
+  ],
+  "传给子 API 的请求参数对象": [
+    "gateway/Gateway.CallModule#props/requestParams/description"
+  ],
+  "调用参数": [
+    "gateway/Gateway.CallModule#ports/inputs/params/label"
+  ],
+  "返回结果": [
+    "gateway/Gateway.CallModule#ports/outputs/result/label"
+  ],
+  "根据描述语言生成一个新的数据集": [
+    "gateway/Gateway.DefineData#description"
+  ],
+  "根据描述语言生成新的数据集": [
+    "gateway/Gateway.DefineData#props/jsonValue/description",
+    "gateway/Gateway.Assignment#props/data/description"
+  ],
+  "将对象或数组中的内容通过表达式映射生成新对象或数组": [
+    "gateway/Gateway.Map#description"
+  ],
+  "字段映射关系，key为字段名，value为计算表达式": [
+    "gateway/Gateway.Map#props/fieldMap/description"
+  ],
+  "可选标准化规则：trim、lower、upper、collapseWhitespace、nullIfBlank、string、number、coalesce:默认值；仅允许受限函数": [
+    "gateway/Gateway.Map#props/normalize/description"
+  ],
+  "通过对指定数据集的数据筛选，生成新的数据集": [
+    "gateway/Gateway.Filter#description"
+  ],
+  "原始数据集变量": [
+    "gateway/Gateway.Filter#props/data/description"
+  ],
+  "过滤规则列表": [
+    "gateway/Gateway.Filter#props/filters/description"
+  ],
+  "过滤表达式": [
+    "gateway/Gateway.Filter#props/filters/setter/columns/filter/label"
+  ],
+  "条件过滤表达式": [
+    "gateway/Gateway.Filter#props/filters/setter/columns/filter/prop/description"
+  ],
+  "说明": [
+    "gateway/Gateway.Filter#props/filters/setter/columns/description/label"
+  ],
+  "过滤条件描述": [
+    "gateway/Gateway.Filter#props/filters/setter/columns/description/prop/description"
+  ],
+  "在指定的数据集中添加新的属性或修改属性": [
+    "gateway/Gateway.Append#description"
+  ],
+  "目标数据集，指向需要添加派生字段的数据集": [
+    "gateway/Gateway.Append#props/targetData/description"
+  ],
+  "数据集名.变量名 或表达式": [
+    "gateway/Gateway.Append#props/targetData/setter/placeholder",
+    "gateway/Gateway.Desensitize#props/targetData/setter/placeholder",
+    "gateway/Gateway.Assignment#props/targetData/setter/placeholder",
+    "gateway/Gateway.Check#props/targetData/setter/placeholder"
+  ],
+  "派生字段映射关系，key 为字段名，value 为计算表达式": [
+    "gateway/Gateway.Append#props/fieldMap/description"
+  ],
+  "计算表达式": [
+    "gateway/Gateway.Append#props/fieldMap/setter/valueLabel",
+    "gateway/Gateway.InterLine#props/calcFields/setter/columns/expression/prop/description"
+  ],
+  "对数据中的敏感数据进行脱敏操作": [
+    "gateway/Gateway.Desensitize#description"
+  ],
+  "变量表达式.通常指向一个数据集": [
+    "gateway/Gateway.Desensitize#props/targetData/description"
+  ],
+  "脱敏字段规则；保留字段到规则映射，也可引用运行时 Map 或 field/rule 规则行数组": [
+    "gateway/Gateway.Desensitize#props/desensitizeFields/description"
+  ],
+  "需要脱敏的字段名": [
+    "gateway/Gateway.Desensitize#props/desensitizeFields/setter/columns/key/prop/description"
+  ],
+  "脱敏规则": [
+    "gateway/Gateway.Desensitize#props/desensitizeFields/setter/columns/value/label"
+  ],
+  "固定脱敏规则": [
+    "gateway/Gateway.Desensitize#props/desensitizeFields/setter/columns/value/prop/description"
+  ],
+  "给数据集赋值；直接赋值可创建新的顶层数据集": [
+    "gateway/Gateway.Assignment#description"
+  ],
+  "赋值目标；直接赋值可创建新的顶层数据集，其他方式使用已有目标": [
+    "gateway/Gateway.Assignment#props/targetData/description"
+  ],
+  "赋值方式：assign | append | merge | property | delete，默认assign": [
+    "gateway/Gateway.Assignment#props/assignType/description"
+  ],
+  "直接赋值": [
+    "gateway/Gateway.Assignment#props/assignType/enum/string:\"assign\"/label"
+  ],
+  "追加记录": [
+    "gateway/Gateway.Assignment#props/assignType/enum/string:\"append\"/label"
+  ],
+  "合并属性": [
+    "gateway/Gateway.Assignment#props/assignType/enum/string:\"merge\"/label"
+  ],
+  "属性赋值": [
+    "gateway/Gateway.Assignment#props/assignType/enum/string:\"property\"/label"
+  ],
+  "删除属性": [
+    "gateway/Gateway.Assignment#props/assignType/enum/string:\"delete\"/label"
+  ],
+  "对数据集中的数据按照规则进行校验，返回校验不通过的数据和错误信息": [
+    "gateway/Gateway.Check#description"
+  ],
+  "待校验的数据": [
+    "gateway/Gateway.Check#props/targetData/description"
+  ],
+  "是否在源数据中追加校验结果": [
+    "gateway/Gateway.Check#props/appendResult/description"
+  ],
+  "校验结果属性标签 boolean 值": [
+    "gateway/Gateway.Check#props/resultFieldName/description"
+  ],
+  "是否在源数据中追加校验结果描述": [
+    "gateway/Gateway.Check#props/appendMsg/description"
+  ],
+  "校验结果描述属性标签": [
+    "gateway/Gateway.Check#props/msgFieldName/description"
+  ],
+  "表 ID，可以是多个": [
+    "gateway/Gateway.Check#props/ruleRefTableMate/description"
+  ],
+  "校验规则列表；每项可使用 checkField、ruleId、params，或使用 ruleKey、ruleName、ruleFormula、faultMessage 完整定义运行时规则（两种形式互斥）": [
+    "gateway/Gateway.Check#props/checkRules/description"
+  ],
+  "待校验字段名称": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/checkField/prop/description"
+  ],
+  "规则ID": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleId/label",
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleId/prop/description"
+  ],
+  "运行时规则键": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleKey/label"
+  ],
+  "完整规则的唯一键": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleKey/prop/description"
+  ],
+  "规则名称": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleName/label"
+  ],
+  "完整规则名称": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleName/prop/description"
+  ],
+  "规则公式": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleFormula/label"
+  ],
+  "受限 VariableFormula 公式": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/ruleFormula/prop/description"
+  ],
+  "失败消息": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/faultMessage/label"
+  ],
+  "不通过时的安全提示": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/faultMessage/prop/description"
+  ],
+  "规则参数": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/params/label"
+  ],
+  "应用于规则的参数；{param1:value1, param2:value2}": [
+    "gateway/Gateway.Check#props/checkRules/setter/columns/params/prop/description"
+  ],
+  "对列表数据集进行分组统计，类似 SQL 的 GROUP BY": [
+    "gateway/Gateway.Stat#description"
+  ],
+  "calcFields 列表": [
+    "gateway/Gateway.Stat#props/calcFields/description",
+    "gateway/Gateway.InterLine#props/calcFields/description"
+  ],
+  "目标字段名": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/targetField/label"
+  ],
+  "统计字段": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statField/label"
+  ],
+  "fieldName 被统计的字段名": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statField/prop/description"
+  ],
+  "统计方式": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/label"
+  ],
+  "计数": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"count\"/label"
+  ],
+  "计数不同值": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"countDistinct\"/label"
+  ],
+  "平均值": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"mean\"/label"
+  ],
+  "求和": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"sum\"/label"
+  ],
+  "平方和": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"sumSq\"/label"
+  ],
+  "乘积": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"prod\"/label"
+  ],
+  "对数和": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"sumLog\"/label"
+  ],
+  "几何平均数": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"geometricMean\"/label"
+  ],
+  "方差": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"variance\"/label"
+  ],
+  "合并为数组": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"gather\"/label"
+  ],
+  "字符串连接": [
+    "gateway/Gateway.Stat#props/calcFields/setter/columns/statType/prop/enum/string:\"concat\"/label"
+  ],
+  "显式启用字段质量剖析；启用时 calcFields 可省略": [
+    "gateway/Gateway.Stat#props/profile/description"
+  ],
+  "统计结果": [
+    "gateway/Gateway.Stat#ports/outputs/output/label",
+    "gateway/Gateway.FlowStats#ports/outputs/stats/label"
+  ],
+  "类似 Oracle lag/lead 函数，在同一分组中按排序进行跨行操作": [
+    "gateway/Gateway.InterLine#description"
+  ],
+  "交叉制表，主要功能是行转列": [
+    "gateway/Gateway.CrossTable#description"
+  ],
+  ": 字段名之间的连接字符，默认值为 ：": [
+    "gateway/Gateway.CrossTable#props/filedConcatChar/description"
+  ],
+  "true : false 属性名是否保留旧的字段名 默认为false， 用五月份的销售额为例来说明差别 false 5:sales , true month:5:sales": [
+    "gateway/Gateway.CrossTable#props/fieldContainColumn/description"
+  ],
+  "添加 统计字段： 0 none 没有 1 only total 只有总计 2 明细 3 cube 明细和和总": [
+    "gateway/Gateway.CrossTable#props/appendStatField/description"
+  ],
+  "仅总计": [
+    "gateway/Gateway.CrossTable#props/appendStatField/enum/number:1/label"
+  ],
+  "明细": [
+    "gateway/Gateway.CrossTable#props/appendStatField/enum/number:2/label"
+  ],
+  "明细和总计": [
+    "gateway/Gateway.CrossTable#props/appendStatField/enum/number:3/label"
+  ],
+  "将指定的数据根据排序字段进行排序": [
+    "gateway/Gateway.Sort#description"
+  ],
+  "按照父子关系进行树形排序，生成深度优先遍历的列表": [
+    "gateway/Gateway.SortAsTree#description"
+  ],
+  "数据记录中 从父记录中获取的值的 表达式，和下面的值相等表示父子关系成立": [
+    "gateway/Gateway.SortAsTree#props/parentExpress/description",
+    "gateway/Gateway.ToTree#props/parentExpress/description"
+  ],
+  "数据记录中 从子记录中获取的值的 表达式，和上面的值相等表示子父关系成立": [
+    "gateway/Gateway.SortAsTree#props/childExpress/description",
+    "gateway/Gateway.ToTree#props/childExpress/description"
+  ],
+  "最大树深度，未配置时不额外限制": [
+    "gateway/Gateway.SortAsTree#props/maxDepth/description",
+    "gateway/Gateway.ToTree#props/maxDepth/description"
+  ],
+  "最大节点数，未配置时遵循执行上下文限制": [
+    "gateway/Gateway.SortAsTree#props/maxNodes/description",
+    "gateway/Gateway.ToTree#props/maxNodes/description"
+  ],
+  "将列表数据转换为树形结构的数据集": [
+    "gateway/Gateway.ToTree#description"
+  ],
+  "子记录集的字段名，默认children，它是一个树形结构的数组": [
+    "gateway/Gateway.ToTree#props/childrenFiled/description"
+  ],
+  "树形数据": [
+    "gateway/Gateway.ToTree#ports/outputs/output/label"
+  ],
+  "类似数据库 JOIN 操作，对两个数据集进行左右连接": [
+    "gateway/Gateway.Join#description"
+  ],
+  "数据集名.变量1": [
+    "gateway/Gateway.Join#props/data/description",
+    "gateway/Gateway.Intersect#props/data/description",
+    "gateway/Gateway.Minus#props/data/description"
+  ],
+  "数据集名.变量2": [
+    "gateway/Gateway.Join#props/data2/description",
+    "gateway/Gateway.Intersect#props/data2/description",
+    "gateway/Gateway.Minus#props/data2/description"
+  ],
+  "连接类型：inner|left|right|outer|append，默认inner": [
+    "gateway/Gateway.Join#props/joinType/description"
+  ],
+  "主键映射": [
+    "gateway/Gateway.Join#props/primaryKeyMap/description"
+  ],
+  "data1的属性名": [
+    "gateway/Gateway.Join#props/primaryKeyMap/setter/keyLabel"
+  ],
+  "data2的属性名": [
+    "gateway/Gateway.Join#props/primaryKeyMap/setter/valueLabel"
+  ],
+  "主数据集": [
+    "gateway/Gateway.Join#ports/inputs/left/label",
+    "gateway/Gateway.Minus#ports/inputs/main/label"
+  ],
+  "从数据集": [
+    "gateway/Gateway.Join#ports/inputs/right/label",
+    "gateway/Gateway.Minus#ports/inputs/sub/label"
+  ],
+  "把两个数据集合并成一个新的数据集": [
+    "gateway/Gateway.Union#description"
+  ],
+  "数据集 A": [
+    "gateway/Gateway.Union#ports/inputs/left/label",
+    "gateway/Gateway.Intersect#ports/inputs/left/label"
+  ],
+  "数据集 B": [
+    "gateway/Gateway.Union#ports/inputs/right/label",
+    "gateway/Gateway.Intersect#ports/inputs/right/label"
+  ],
+  "求出两个集合的交集数据，按主键比较": [
+    "gateway/Gateway.Intersect#description"
+  ],
+  "true|false，false:用data2中的数据过滤data中的数据，默认false": [
+    "gateway/Gateway.Intersect#props/unionData/description"
+  ],
+  "主键映射，用于比较两个数据集的主键": [
+    "gateway/Gateway.Intersect#props/primaryKeyMap/description"
+  ],
+  "data的主键属性名": [
+    "gateway/Gateway.Intersect#props/primaryKeyMap/setter/keyLabel",
+    "gateway/Gateway.Minus#props/primaryKeyMap/setter/keyLabel"
+  ],
+  "data2的主键属性名": [
+    "gateway/Gateway.Intersect#props/primaryKeyMap/setter/valueLabel",
+    "gateway/Gateway.Minus#props/primaryKeyMap/setter/valueLabel"
+  ],
+  "交集": [
+    "gateway/Gateway.Intersect#ports/outputs/output/label"
+  ],
+  "求两个集合的差集数据，筛选主数据中主键不在从数据集中的记录": [
+    "gateway/Gateway.Minus#description"
+  ],
+  "主键映射，必填，用于比较两个数据集的主键": [
+    "gateway/Gateway.Minus#props/primaryKeyMap/description"
+  ],
+  "差集": [
+    "gateway/Gateway.Minus#ports/outputs/output/label"
+  ],
+  "比较两个数据集之间的变化": [
+    "gateway/Gateway.Compare#description"
+  ],
+  "第一个对象,变量表达式": [
+    "gateway/Gateway.Compare#props/data/description"
+  ],
+  "第二个对象,变量表达式": [
+    "gateway/Gateway.Compare#props/data2/description"
+  ],
+  "集合比较时用于对齐记录的主键字段；单对象模式不配置": [
+    "gateway/Gateway.Compare#props/keyFields/description"
+  ],
+  "集合比较时需要比较的字段，未配置时比较非主键字段": [
+    "gateway/Gateway.Compare#props/compareFields/description"
+  ],
+  "集合数值比较容差，默认0": [
+    "gateway/Gateway.Compare#props/tolerance/description"
+  ],
+  "集合比较明细上限，默认1000": [
+    "gateway/Gateway.Compare#props/maxDetails/description"
+  ],
+  "旧数据集": [
+    "gateway/Gateway.Compare#ports/inputs/old/label"
+  ],
+  "新数据集": [
+    "gateway/Gateway.Compare#ports/inputs/new/label"
+  ],
+  "比较结果": [
+    "gateway/Gateway.Compare#ports/outputs/output/label"
+  ],
+  "利用 Nashorn（Java 嵌入式 JavaScript 引擎）通过 JS 脚本进行处理": [
+    "gateway/Gateway.Script#description"
+  ],
+  "js/python 脚本，必须包含 runOpt(var bizModel) 函数": [
+    "gateway/Gateway.Script#props/scriptText/description"
+  ],
+  "对数据进行对称加密": [
+    "gateway/Gateway.Encrypt#description"
+  ],
+  "加密对象：field ｜ file ｜ data ： 字段｜文件｜数据": [
+    "gateway/Gateway.Encrypt#props/encryptObject/description"
+  ],
+  "待加密的字段": [
+    "gateway/Gateway.Encrypt#props/plainField/description"
+  ],
+  "加密后的添加的密文字段": [
+    "gateway/Gateway.Encrypt#props/cipherField/description"
+  ],
+  "加密算法：AES | SM2 | SM4 | AES_CBC | SM4_CBC，默认AES": [
+    "gateway/Gateway.Encrypt#props/algorithm/description",
+    "gateway/Gateway.Decipher#props/algorithm/description"
+  ],
+  "密码 algorithm = AES_CBC | SM4_CBC 密码长度为32bytes": [
+    "gateway/Gateway.Encrypt#props/password/description",
+    "gateway/Gateway.Decipher#props/password/description"
+  ],
+  "编码方式：raw | base64 | hex，默认raw": [
+    "gateway/Gateway.Encrypt#props/encodeType/description",
+    "gateway/Gateway.Decipher#props/encodeType/description"
+  ],
+  "加密结果": [
+    "gateway/Gateway.Encrypt#ports/outputs/output/label"
+  ],
+  "对数据进行解密": [
+    "gateway/Gateway.Decipher#description"
+  ],
+  "解密对象：field ｜ file ｜ data ： 字段｜文件｜数据": [
+    "gateway/Gateway.Decipher#props/decipherObject/description"
+  ],
+  "待解密的字段": [
+    "gateway/Gateway.Decipher#props/cipherField/description"
+  ],
+  "解密后的添加的明文字段": [
+    "gateway/Gateway.Decipher#props/plainField/description"
+  ],
+  "解密结果": [
+    "gateway/Gateway.Decipher#ports/outputs/output/label"
+  ],
+  "对文件或数据进行数字签名与验签，支持 SM2_WITH_SM3 算法": [
+    "gateway/Gateway.Signature#description"
+  ],
+  "sign | verify，默认sign": [
+    "gateway/Gateway.Signature#props/optType/description"
+  ],
+  "前面": [
+    "gateway/Gateway.Signature#props/optType/enum/string:\"sign\"/label"
+  ],
+  "验证": [
+    "gateway/Gateway.Signature#props/optType/enum/string:\"verify\"/label"
+  ],
+  "file | data，默认data": [
+    "gateway/Gateway.Signature#props/dataType/description"
+  ],
+  "待签名或者验证的数据，dataType=data时有效": [
+    "gateway/Gateway.Signature#props/data/description"
+  ],
+  "文件数据，dataType=file时有效": [
+    "gateway/Gateway.Signature#props/file/description"
+  ],
+  "签名时是私钥，验证时是公钥": [
+    "gateway/Gateway.Signature#props/password/description"
+  ],
+  "签名值，只有验证时有这个值": [
+    "gateway/Gateway.Signature#props/signatureValue/description"
+  ],
+  "签名值编码方式 raw | base64 | hex，默认HEX": [
+    "gateway/Gateway.Signature#props/encodeType/description"
+  ],
+  "签名结果": [
+    "gateway/Gateway.Signature#ports/outputs/output/label"
+  ],
+  "执行 Elasticsearch 查询": [
+    "gateway/Gateway.EsQuery#description"
+  ],
+  "ES 数据库资源ID": [
+    "gateway/Gateway.EsQuery#props/databaseId/description",
+    "gateway/Gateway.EsWrite#props/databaseId/description"
+  ],
+  "查询的索引名": [
+    "gateway/Gateway.EsQuery#props/index/description"
+  ],
+  "查询关键字": [
+    "gateway/Gateway.EsQuery#props/queryWord/description"
+  ],
+  "最小匹配度": [
+    "gateway/Gateway.EsQuery#props/minimumShouldMath/description"
+  ],
+  "高亮颜色": [
+    "gateway/Gateway.EsQuery#props/highlightColor/description"
+  ],
+  "这个是过滤条件； key为带查询语义后缀的字段名，value或者template为对应的过滤参数": [
+    "gateway/Gateway.EsQuery#props/filterMap/description"
+  ],
+  "字段名(语义后缀)": [
+    "gateway/Gateway.EsQuery#props/filterMap/setter/keyLabel"
+  ],
+  "过滤参数": [
+    "gateway/Gateway.EsQuery#props/filterMap/setter/valueLabel"
+  ],
+  "查询返回的字段列表； key为返回的字段名，value为true|false 是否高亮显示": [
+    "gateway/Gateway.EsQuery#props/queryFields/description"
+  ],
+  "排序字段； key为排序的字段名，value为ASC|DESC 排序方式": [
+    "gateway/Gateway.EsQuery#props/sortFields/description"
+  ],
+  "排序方式": [
+    "gateway/Gateway.EsQuery#props/sortFields/setter/valueLabel"
+  ],
+  "1 页码": [
+    "gateway/Gateway.EsQuery#props/pageNo/description"
+  ],
+  "20 每页数量": [
+    "gateway/Gateway.EsQuery#props/pageSize/description"
+  ],
+  "写入数据到 Elasticsearch": [
+    "gateway/Gateway.EsWrite#description"
+  ],
+  "操作方式 insert | update | delete | merge": [
+    "gateway/Gateway.EsWrite#props/optType/description"
+  ],
+  "主键字段名，所有操作类型都需要：insert/update/merge时为数据中的主键字段名，delete时为要删除的文档ID": [
+    "gateway/Gateway.EsWrite#props/documentId/description"
+  ],
+  "写入的数据": [
+    "gateway/Gateway.EsWrite#props/data/description",
+    "gateway/Gateway.RedisWrite#props/data/description"
+  ],
+  "从 Redis 读取数据": [
+    "gateway/Gateway.RedisRead#description"
+  ],
+  "REDIS 数据库资源ID": [
+    "gateway/Gateway.RedisRead#props/databaseId/description",
+    "gateway/Gateway.RedisWrite#props/databaseId/description"
+  ],
+  "数据的key": [
+    "gateway/Gateway.RedisRead#props/key/description",
+    "gateway/Gateway.RedisWrite#props/key/description"
+  ],
+  "写入数据到 Redis": [
+    "gateway/Gateway.RedisWrite#description"
+  ],
+  "数据有效期": [
+    "gateway/Gateway.RedisWrite#props/expireTime/description"
+  ],
+  "数据有效期单位，可选值：秒（S） | 分钟（M） | 小时（H） | 天（D） | 永不过期（N）": [
+    "gateway/Gateway.RedisWrite#props/expireTimeUnit/description"
+  ],
+  "秒": [
+    "gateway/Gateway.RedisWrite#props/expireTimeUnit/enum/string:\"S\"/label"
+  ],
+  "分钟": [
+    "gateway/Gateway.RedisWrite#props/expireTimeUnit/enum/string:\"M\"/label"
+  ],
+  "小时": [
+    "gateway/Gateway.RedisWrite#props/expireTimeUnit/enum/string:\"H\"/label"
+  ],
+  "天": [
+    "gateway/Gateway.RedisWrite#props/expireTimeUnit/enum/string:\"D\"/label"
+  ],
+  "永不过期": [
+    "gateway/Gateway.RedisWrite#props/expireTimeUnit/enum/string:\"N\"/label"
+  ],
+  "读取 Excel 文件": [
+    "gateway/Gateway.ExcelIn#description"
+  ],
+  "excel文件": [
+    "gateway/Gateway.ExcelIn#props/excelFile/description"
+  ],
+  "sheetName （文字）或者 sheetIndex（数字）": [
+    "gateway/Gateway.ExcelIn#props/sheet/description",
+    "gateway/Gateway.ExcelOut#props/sheetName/description"
+  ],
+  "开始行": [
+    "gateway/Gateway.ExcelIn#props/beginRow/description",
+    "gateway/Gateway.ExcelOut#props/beginRow/description"
+  ],
+  "结束行": [
+    "gateway/Gateway.ExcelIn#props/endRow/description"
+  ],
+  "true | false 标题是否在行头": [
+    "gateway/Gateway.ExcelIn#props/headerInRow/description"
+  ],
+  "标题行 headerInRow = true": [
+    "gateway/Gateway.ExcelIn#props/headerRow/description"
+  ],
+  "开始列 headerInRow = true": [
+    "gateway/Gateway.ExcelIn#props/beginColumn/description"
+  ],
+  "结束列 headerInRow = true": [
+    "gateway/Gateway.ExcelIn#props/endColumn/description"
+  ],
+  "列字段映射": [
+    "gateway/Gateway.ExcelIn#props/columnFieldMap/description",
+    "gateway/Gateway.ExcelOut#props/columnFieldMap/description"
+  ],
+  "列名 AA": [
+    "gateway/Gateway.ExcelIn#props/columnFieldMap/setter/keyLabel"
+  ],
+  "true | false true 合并单元格使用上一行的值， false 为null": [
+    "gateway/Gateway.ExcelIn#props/mergedCellUserUpper/description"
+  ],
+  "写入 Excel 文件": [
+    "gateway/Gateway.ExcelOut#description"
+  ],
+  "导出方式": [
+    "gateway/Gateway.ExcelOut#props/optType/description"
+  ],
+  "追加数据": [
+    "gateway/Gateway.ExcelOut#props/optType/enum/string:\"append\"/label"
+  ],
+  "指定位置": [
+    "gateway/Gateway.ExcelOut#props/optType/enum/string:\"template\"/label"
+  ],
+  "jxls模版": [
+    "gateway/Gateway.ExcelOut#props/optType/enum/string:\"jxls\"/label"
+  ],
+  "excel文件名": [
+    "gateway/Gateway.ExcelOut#props/fileName/description"
+  ],
+  "模版文件": [
+    "gateway/Gateway.ExcelOut#props/templateFile/description"
+  ],
+  "应用ID:templates/模板.xlsx": [
+    "gateway/Gateway.ExcelOut#props/templateFile/setter/placeholder"
+  ],
+  "Excel 模板文件": [
+    "gateway/Gateway.ExcelOut#props/templateFile/setter/resourceLabel"
+  ],
+  "现有excel文件": [
+    "gateway/Gateway.ExcelOut#props/excelFile/description"
+  ],
+  "应用ID:excel/文件.xlsx": [
+    "gateway/Gateway.ExcelOut#props/excelFile/setter/placeholder"
+  ],
+  "Excel 文件": [
+    "gateway/Gateway.ExcelOut#props/excelFile/setter/resourceLabel"
+  ],
+  "合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列": [
+    "gateway/Gateway.ExcelOut#props/mergeCellColumnRange/description"
+  ],
+  "是否作为模版": [
+    "gateway/Gateway.ExcelOut#props/asTemplate/description"
+  ],
+  "列名AA/标题名": [
+    "gateway/Gateway.ExcelOut#props/columnFieldMap/setter/keyLabel"
+  ],
+  "true | false 文件是否转换为pdf": [
+    "gateway/Gateway.ExcelOut#props/toPdf/description",
+    "gateway/Gateway.Report#props/toPdf/description"
+  ],
+  "压缩或解压文件": [
+    "gateway/Gateway.Zip#description"
+  ],
+  "压缩": [
+    "gateway/Gateway.Zip#props/optType/enum/string:\"zip\"/label"
+  ],
+  "解压": [
+    "gateway/Gateway.Zip#props/optType/enum/string:\"unzip\"/label"
+  ],
+  "待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件": [
+    "gateway/Gateway.Zip#props/fileData/description"
+  ],
+  "压缩后文件名 optType = zip": [
+    "gateway/Gateway.Zip#props/fileName/description"
+  ],
+  "生成报表文件": [
+    "gateway/Gateway.Report#description"
+  ],
+  "变量， 数据集就用这个": [
+    "gateway/Gateway.Report#props/data/description",
+    "gateway/Gateway.ChartImage#props/data/description"
+  ],
+  "文书文件名": [
+    "gateway/Gateway.Report#props/fileName/description"
+  ],
+  "Word 模板文件": [
+    "gateway/Gateway.Report#props/templateFile/description",
+    "gateway/Gateway.Report#props/templateFile/setter/resourceLabel"
+  ],
+  "应用ID:blank-cert/templates/模板.docx": [
+    "gateway/Gateway.Report#props/templateFile/setter/placeholder"
+  ],
+  "图片MAP": [
+    "gateway/Gateway.Report#props/pictures/description"
+  ],
+  "图片名": [
+    "gateway/Gateway.Report#props/pictures/setter/keyLabel"
+  ],
+  "图片路径": [
+    "gateway/Gateway.Report#props/pictures/setter/valueLabel"
+  ],
+  "标记数据区域": [
+    "gateway/Gateway.MarkShade#description"
+  ],
+  "图片添加文字": [
+    "gateway/Gateway.MarkShade#props/optType/enum/string:\"imageText\"/label"
+  ],
+  "pdf添加文字底纹": [
+    "gateway/Gateway.MarkShade#props/optType/enum/string:\"pdfText\"/label"
+  ],
+  "pdf添加图片水印": [
+    "gateway/Gateway.MarkShade#props/optType/enum/string:\"pdfImage\"/label"
+  ],
+  "pdf高亮文字": [
+    "gateway/Gateway.MarkShade#props/optType/enum/string:\"textShade\"/label"
+  ],
+  "需要添加水印的文件(S)，目前仅支持图片和pdf": [
+    "gateway/Gateway.MarkShade#props/fileData/description"
+  ],
+  "图片水印文件，仅optType=pdfImage时有效": [
+    "gateway/Gateway.MarkShade#props/imageFile/description"
+  ],
+  "float 水印图片的X坐标，比例值-1 ～ 1 之间，0.5为pdf页面中心": [
+    "gateway/Gateway.MarkShade#props/x/description"
+  ],
+  "y坐标": [
+    "gateway/Gateway.MarkShade#props/y/description"
+  ],
+  "float 水印图片的宽度，<0 为原始图片宽度 , 0~1之间为缩放比例， &bg;1 为实际值": [
+    "gateway/Gateway.MarkShade#props/width/description"
+  ],
+  "float 水印图片的高度，<0 为原始图片高度 , 0~1之间为缩放比例， &bg;1 为实际值": [
+    "gateway/Gateway.MarkShade#props/height/description"
+  ],
+  "string 水印透明度": [
+    "gateway/Gateway.MarkShade#props/opacity/description"
+  ],
+  "int 水印图片的所在页码，-1为所有页面都添加水印，0~N为指定页码添加水印, //-- 以下是 optType = imageText 给图片文件(s)添加文字(S)水印": [
+    "gateway/Gateway.MarkShade#props/page/description"
+  ],
+  "string 水印字体": [
+    "gateway/Gateway.MarkShade#props/fontType/description"
+  ],
+  "宋体": [
+    "gateway/Gateway.MarkShade#props/fontType/enum/string:\"SimSun\"/label",
+    "gateway/Gateway.QrCode#props/downTextFontType/enum/string:\"SimSun\"/label"
+  ],
+  "黑体": [
+    "gateway/Gateway.MarkShade#props/fontType/enum/string:\"SimHei\"/label",
+    "gateway/Gateway.QrCode#props/downTextFontType/enum/string:\"SimHei\"/label"
+  ],
+  "楷体": [
+    "gateway/Gateway.MarkShade#props/fontType/enum/string:\"KaiTi\"/label",
+    "gateway/Gateway.QrCode#props/downTextFontType/enum/string:\"KaiTi\"/label"
+  ],
+  "仿宋": [
+    "gateway/Gateway.MarkShade#props/fontType/enum/string:\"FangSong\"/label",
+    "gateway/Gateway.QrCode#props/downTextFontType/enum/string:\"FangSong\"/label"
+  ],
+  "微软雅黑": [
+    "gateway/Gateway.MarkShade#props/fontType/enum/string:\"Microsoft YaHei\"/label",
+    "gateway/Gateway.QrCode#props/downTextFontType/enum/string:\"Microsoft YaHei\"/label"
+  ],
+  "string 水印字体大小": [
+    "gateway/Gateway.MarkShade#props/fontSize/description"
+  ],
+  "水印颜色": [
+    "gateway/Gateway.MarkShade#props/color/description"
+  ],
+  "文字与位置信息": [
+    "gateway/Gateway.MarkShade#props/textList/description"
+  ],
+  "X坐标": [
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/x/label",
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/x/prop/description"
+  ],
+  "Y做表": [
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/y/label",
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/y/prop/description"
+  ],
+  "文字": [
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/text/label"
+  ],
+  "水印文字": [
+    "gateway/Gateway.MarkShade#props/textList/setter/columns/text/prop/description"
+  ],
+  "水印文字内容": [
+    "gateway/Gateway.MarkShade#props/text/description"
+  ],
+  "string 水印旋转角度": [
+    "gateway/Gateway.MarkShade#props/rotation/description"
+  ],
+  "true | false 水印是否重复": [
+    "gateway/Gateway.MarkShade#props/isRepeat/description"
+  ],
+  "生成二维码": [
+    "gateway/Gateway.QrCode#description"
+  ],
+  "单个二维码": [
+    "gateway/Gateway.QrCode#props/fileType/enum/string:\"single\"/label"
+  ],
+  "多个二维码一个文件": [
+    "gateway/Gateway.QrCode#props/fileType/enum/string:\"allInOne\"/label"
+  ],
+  "转pdf文件": [
+    "gateway/Gateway.QrCode#props/fileType/enum/string:\"pdf\"/label"
+  ],
+  "每行显示的二维码数量，fileType = allInOne": [
+    "gateway/Gateway.QrCode#props/qrsEachRow/description"
+  ],
+  "二维码文件名模版": [
+    "gateway/Gateway.QrCode#props/fileName/description"
+  ],
+  "二维码的内容模版": [
+    "gateway/Gateway.QrCode#props/content/description"
+  ],
+  "二维码的边长（正方形）": [
+    "gateway/Gateway.QrCode#props/height/description"
+  ],
+  "二维码边框的空白边距，单位像素": [
+    "gateway/Gateway.QrCode#props/padding/description"
+  ],
+  "二维码上方的文字模版": [
+    "gateway/Gateway.QrCode#props/topText/description"
+  ],
+  "二维码上方文字的字体大小": [
+    "gateway/Gateway.QrCode#props/topTextFontSize/description"
+  ],
+  "二维码上方文字的字体类型": [
+    "gateway/Gateway.QrCode#props/topTextFontType/description"
+  ],
+  "二维码上方文字的颜色": [
+    "gateway/Gateway.QrCode#props/topTextColor/description"
+  ],
+  "二维码下方的文字模版": [
+    "gateway/Gateway.QrCode#props/downText/description"
+  ],
+  "二维码下方文字的字体大小": [
+    "gateway/Gateway.QrCode#props/downTextFontSize/description"
+  ],
+  "二维码下方文字的字体类型": [
+    "gateway/Gateway.QrCode#props/downTextFontType/description"
+  ],
+  "二维码下方文字颜色": [
+    "gateway/Gateway.QrCode#props/downTextColor/description"
+  ],
+  "二维码的背景色": [
+    "gateway/Gateway.QrCode#props/offColor/description"
+  ],
+  "二维码的色块颜色": [
+    "gateway/Gateway.QrCode#props/onColor/description"
+  ],
+  "二维码边框颜色": [
+    "gateway/Gateway.QrCode#props/frameColor/description"
+  ],
+  "二维码中间的logo图片": [
+    "gateway/Gateway.QrCode#props/logoImage/description"
+  ],
+  "加载文件内容": [
+    "gateway/Gateway.FileLoad#description"
+  ],
+  "[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组": [
+    "gateway/Gateway.FileLoad#props/fileId/description",
+    "gateway/Gateway.FileAuth#props/fileId/description"
+  ],
+  "true | false, 是否是获取预览文件， 默认值为false": [
+    "gateway/Gateway.FileLoad#props/isPreview/description"
+  ],
+  "文件数据对象，包含文件内容和元信息": [
+    "gateway/Gateway.FileSave#props/fileInfo/description"
+  ],
+  "删除文件": [
+    "gateway/Gateway.FileDelete#description"
+  ],
+  "[userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组": [
+    "gateway/Gateway.FileDelete#props/fileId/description",
+    "gateway/Gateway.FileAuth#props/userCode/description"
+  ],
+  "文件权限鉴权": [
+    "gateway/Gateway.FileAuth#description"
+  ],
+  "授权描述": [
+    "gateway/Gateway.FileAuth#props/autoDesc/description"
+  ],
+  "生成图表图片": [
+    "gateway/Gateway.ChartImage#description"
+  ],
+  "图表标题 String": [
+    "gateway/Gateway.ChartImage#props/title/description"
+  ],
+  "图表类型：柱状图 bar, 饼状图 pie, 折线图 line": [
+    "gateway/Gateway.ChartImage#props/chartType/description"
+  ],
+  "饼状图": [
+    "gateway/Gateway.ChartImage#props/chartType/enum/string:\"pie\"/label"
+  ],
+  "图片宽度 int 默认400": [
+    "gateway/Gateway.ChartImage#props/width/description"
+  ],
+  "图片高度 int 默认300": [
+    "gateway/Gateway.ChartImage#props/height/description"
+  ],
+  "{ 图表样式 JSONObject , 这部分比较复杂， }": [
+    "gateway/Gateway.ChartImage#props/style/description"
+  ],
+  "转换为 PDF 文件": [
+    "gateway/Gateway.ToPdf#description"
+  ],
+  "文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式，可以是一个或多个文件": [
+    "gateway/Gateway.ToPdf#props/file/description"
+  ],
+  "文件类型，如 doc、docx、xls、xlsx，当文件名没有扩展名时使用": [
+    "gateway/Gateway.ToPdf#props/fileType/description"
+  ],
+  "上传文件到 FTP": [
+    "gateway/Gateway.FtpUpload#description"
+  ],
+  "FTP 服务器资源ID": [
+    "gateway/Gateway.FtpUpload#props/ftpServerId/description",
+    "gateway/Gateway.FtpDownload#props/ftpServerId/description"
+  ],
+  "文件数据源": [
+    "gateway/Gateway.FtpUpload#props/file/description",
+    "gateway/Gateway.FileCheck#props/file/description"
+  ],
+  "FTP 服务器上的目标路径，默认为根目录 /": [
+    "gateway/Gateway.FtpUpload#props/filePath/description"
+  ],
+  "从 FTP 下载文件": [
+    "gateway/Gateway.FtpDownload#description"
+  ],
+  "FTP 服务器上的文件路径，默认为根目录 /": [
+    "gateway/Gateway.FtpDownload#props/filePath/description"
+  ],
+  "要下载的文件名": [
+    "gateway/Gateway.FtpDownload#props/fileName/description"
+  ],
+  "路径": [
+    "gateway/Gateway.FtpDownload#ports/inputs/path/label"
+  ],
+  "检查文件": [
+    "gateway/Gateway.FileCheck#description"
+  ],
+  "应用ID:目录/文件名": [
+    "gateway/Gateway.FileCheck#props/file/setter/placeholder"
+  ],
+  "检查类型：fileSize(文件大小) | xmlSchema(XML Schema) | imageSize(图片尺寸) |txtTemplate（Txt文件模版) | readability（文件可读性）": [
+    "gateway/Gateway.FileCheck#props/checkType/description"
+  ],
+  "文件大小": [
+    "gateway/Gateway.FileCheck#props/checkType/enum/string:\"fileSize\"/label"
+  ],
+  "图片尺寸": [
+    "gateway/Gateway.FileCheck#props/checkType/enum/string:\"imageSize\"/label"
+  ],
+  "Txt文件模版": [
+    "gateway/Gateway.FileCheck#props/checkType/enum/string:\"txtTemplate\"/label"
+  ],
+  "文件可读性": [
+    "gateway/Gateway.FileCheck#props/checkType/enum/string:\"readability\"/label"
+  ],
+  "规则表达式，用于 fileSize (变量fileSize) 和 imageSize （变量 width、height、dpi ）": [
+    "gateway/Gateway.FileCheck#props/ruleExpr/description"
+  ],
+  "Schema 文件ID，用于 xmlSchema": [
+    "gateway/Gateway.FileCheck#props/schemaFile/description"
+  ],
+  "应用ID:templates/schema.xsd": [
+    "gateway/Gateway.FileCheck#props/schemaFile/setter/placeholder"
+  ],
+  "Schema 文件": [
+    "gateway/Gateway.FileCheck#props/schemaFile/setter/resourceLabel"
+  ],
+  "Txt Template 文件，用于 txtTemplate": [
+    "gateway/Gateway.FileCheck#props/templateFile/description"
+  ],
+  "应用ID:templates/template.txt": [
+    "gateway/Gateway.FileCheck#props/templateFile/setter/placeholder"
+  ],
+  "Txt 模板文件": [
+    "gateway/Gateway.FileCheck#props/templateFile/setter/resourceLabel"
+  ],
+  "合并多个文件": [
+    "gateway/Gateway.FileMerge#description"
+  ],
+  "文件数据源，可以是一个文件，也可以是多个文件": [
+    "gateway/Gateway.FileMerge#props/file/description"
+  ],
+  "文件类型，pdf、txt、jpeg 等 String 目前支持 pdf": [
+    "gateway/Gateway.FileMerge#props/fileType/description"
+  ],
+  "合并后的文件名 String": [
+    "gateway/Gateway.FileMerge#props/fileName/description"
+  ],
+  "文件列表": [
+    "gateway/Gateway.FileMerge#ports/inputs/files/label"
+  ],
+  "合并后的文件": [
+    "gateway/Gateway.FileMerge#ports/outputs/file/label"
+  ],
+  "读取 CSV 文件": [
+    "gateway/Gateway.CsvRead#description"
+  ],
+  "CSV 文件数据源": [
+    "gateway/Gateway.CsvRead#props/file/description"
+  ],
+  "true | false 是否第一行是标题行": [
+    "gateway/Gateway.CsvRead#props/firstRowAsHeader/description",
+    "gateway/Gateway.CsvWrite#props/firstRowAsHeader/description"
+  ],
+  "column1,column2,column3 CSV 文件的列名，多个列用逗号分隔": [
+    "gateway/Gateway.CsvRead#props/header/description"
+  ],
+  "UTF-8 | GBK | GB2312 CSV 文件编码": [
+    "gateway/Gateway.CsvRead#props/charset/description",
+    "gateway/Gateway.CsvWrite#props/charset/description"
+  ],
+  "写入 CSV 文件": [
+    "gateway/Gateway.CsvWrite#description"
+  ],
+  "CSV 文件名（可选，支持模板变量）": [
+    "gateway/Gateway.CsvWrite#props/fileName/description"
+  ],
+  "column1,column2,column3 CSV 文件的列名，多个列用逗号分隔, 可以为空，如果为空使用对象的属性名": [
+    "gateway/Gateway.CsvWrite#props/header/description"
+  ],
+  "读取序列化对象": [
+    "gateway/Gateway.ObjRead#description"
+  ],
+  "文件数据源，支持 JSON 和 XML 格式": [
+    "gateway/Gateway.ObjRead#props/file/description"
+  ],
+  "文件类型，json 或 xml，默认为 json": [
+    "gateway/Gateway.ObjRead#props/fileType/description"
+  ],
+  "写入序列化对象": [
+    "gateway/Gateway.ObjWrite#description"
+  ],
+  "数据源，可以是任何对象": [
+    "gateway/Gateway.ObjWrite#props/data/description"
+  ],
+  "文件类型，如 json、xml，默认为 json； String": [
+    "gateway/Gateway.ObjWrite#props/fileType/description"
+  ],
+  "动态的文件名模版； String": [
+    "gateway/Gateway.ObjWrite#props/fileName/description"
+  ],
+  "XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String": [
+    "gateway/Gateway.ObjWrite#props/rootName/description"
+  ],
+  "XML 是否添加类型属性，默认 false； Boolean": [
+    "gateway/Gateway.ObjWrite#props/addTypeAttr/description"
+  ],
+  "XML 字段是否作为key属性，默认 false； Boolean": [
+    "gateway/Gateway.ObjWrite#props/fieldAsKeyAttr/description"
+  ],
+  "XML是否扁平化处理数组，默认 false； Boolean": [
+    "gateway/Gateway.ObjWrite#props/flattenArray/description"
+  ],
+  "XML 是否忽略null值，true时值为null的字段不生成标签，false时输出空标签；默认 false； Boolean": [
+    "gateway/Gateway.ObjWrite#props/ignoreNullValue/description"
+  ],
+  "XML 是否格式化输出，true时缩进换行便于阅读；默认 true； Boolean": [
+    "gateway/Gateway.ObjWrite#props/prettyFormat/description"
+  ],
+  "输出到 SQLite": [
+    "gateway/Gateway.SqliteOut#description"
+  ],
+  "数据源，支持单表或多表数据": [
+    "gateway/Gateway.SqliteOut#props/data/description"
+  ],
+  "数据模型类型，single(默认) - 列表作为表, multiTables - 多表模式": [
+    "gateway/Gateway.SqliteOut#props/dataModel/description"
+  ],
+  "单表": [
+    "gateway/Gateway.SqliteOut#props/dataModel/enum/string:\"single\"/label",
+    "gateway/Gateway.SqliteIn#props/readType/enum/string:\"singleTable\"/label"
+  ],
+  "多表": [
+    "gateway/Gateway.SqliteOut#props/dataModel/enum/string:\"multiTables\"/label",
+    "gateway/Gateway.SqliteIn#props/readType/enum/string:\"multiTables\"/label"
+  ],
+  "表名，单表模式时必填": [
+    "gateway/Gateway.SqliteOut#props/tableName/description"
+  ],
+  "表主键，支持逗号分隔的复合主键，默认id，单表模式时有效": [
+    "gateway/Gateway.SqliteOut#props/primaryKey/description"
+  ],
+  "主键字段名，多表模式": [
+    "gateway/Gateway.SqliteOut#props/primaryKeyMap/description"
+  ],
+  "主键名": [
+    "gateway/Gateway.SqliteOut#props/primaryKeyMap/setter/valueLabel"
+  ],
+  "默认主键字段名，multiTables 模式下使用，默认为 'id'": [
+    "gateway/Gateway.SqliteOut#props/defaultPrimaryKey/description"
+  ],
+  "导出的数据库文件名，支持动态模板": [
+    "gateway/Gateway.SqliteOut#props/fileName/description"
+  ],
+  "从 SQLite 读取": [
+    "gateway/Gateway.SqliteIn#description"
+  ],
+  "SQLite 数据库文件": [
+    "gateway/Gateway.SqliteIn#props/file/description"
+  ],
+  "读取类型: singleTable(单表)、sql(SQL查询)、multiTables(多表)、allTables(所有表,默认)": [
+    "gateway/Gateway.SqliteIn#props/readType/description"
+  ],
+  "SQL查询": [
+    "gateway/Gateway.SqliteIn#props/readType/enum/string:\"sql\"/label"
+  ],
+  "所有表": [
+    "gateway/Gateway.SqliteIn#props/readType/enum/string:\"allTables\"/label"
+  ],
+  "表名，readType=singleTable 时使用": [
+    "gateway/Gateway.SqliteIn#props/tableName/description"
+  ],
+  "查询SQL，readType=sql 时使用": [
+    "gateway/Gateway.SqliteIn#props/querySQL/description"
+  ],
+  "表名列表(逗号分隔)，readType=multiTables 时使用": [
+    "gateway/Gateway.SqliteIn#props/tableNames/description"
+  ],
+  "创建新流程实例": [
+    "gateway/Gateway.CreateFlow#description"
+  ],
+  "要创建的流程，必填，从内部流程模块（勿删）中选择": [
+    "gateway/Gateway.CreateFlow#props/flowCode/description"
+  ],
+  "业务名称，用于显示在待办列表中，非必填": [
+    "gateway/Gateway.CreateFlow#props/flowOptName/description",
+    "gateway/Gateway.SubmitFlow#props/flowOptName/description"
+  ],
+  "业务主键，必填": [
+    "gateway/Gateway.CreateFlow#props/flowOptId/description"
+  ],
+  "业务标签，用于查询，非必填": [
+    "gateway/Gateway.CreateFlow#props/flowOptTag/description",
+    "gateway/Gateway.SubmitFlow#props/flowOptTag/description"
+  ],
+  "业务所属机构、单位，非必填": [
+    "gateway/Gateway.CreateFlow#props/unitCode/description",
+    "gateway/Gateway.SubmitFlow#props/unitCode/description"
+  ],
+  "创建人员，必填": [
+    "gateway/Gateway.CreateFlow#props/userCode/description",
+    "gateway/Gateway.SubmitFlow#props/userCode/description"
+  ],
+  "流程变量": [
+    "gateway/Gateway.CreateFlow#props/variables/description",
+    "gateway/Gateway.SubmitFlow#props/variables/description",
+    "gateway/Gateway.FlowScript#props/variables/description"
+  ],
+  "变量名": [
+    "gateway/Gateway.CreateFlow#props/variables/setter/keyLabel",
+    "gateway/Gateway.CreateFlow#props/globalVariables/setter/keyLabel",
+    "gateway/Gateway.SubmitFlow#props/variables/setter/keyLabel",
+    "gateway/Gateway.SubmitFlow#props/globalVariables/setter/keyLabel",
+    "gateway/Gateway.FlowRuntime#props/flowVariable/setter/keyLabel"
+  ],
+  "变量值": [
+    "gateway/Gateway.CreateFlow#props/variables/setter/valueLabel",
+    "gateway/Gateway.CreateFlow#props/globalVariables/setter/valueLabel",
+    "gateway/Gateway.SubmitFlow#props/variables/setter/valueLabel",
+    "gateway/Gateway.SubmitFlow#props/globalVariables/setter/valueLabel",
+    "gateway/Gateway.FlowRuntime#props/flowVariable/setter/valueLabel"
+  ],
+  "流程全局变量": [
+    "gateway/Gateway.CreateFlow#props/globalVariables/description",
+    "gateway/Gateway.SubmitFlow#props/globalVariables/description",
+    "gateway/Gateway.FlowScript#props/globalVariables/description"
+  ],
+  "办件角色人员": [
+    "gateway/Gateway.CreateFlow#props/workTeam/description",
+    "gateway/Gateway.SubmitFlow#props/workTeam/description"
+  ],
+  "角色代码": [
+    "gateway/Gateway.CreateFlow#props/workTeam/setter/keyLabel",
+    "gateway/Gateway.CreateFlow#props/flowOrganize/setter/keyLabel",
+    "gateway/Gateway.SubmitFlow#props/workTeam/setter/keyLabel",
+    "gateway/Gateway.SubmitFlow#props/flowOrganize/setter/keyLabel",
+    "gateway/Gateway.FlowRuntime#props/flowTeam/setter/keyLabel"
+  ],
+  "人员代码": [
+    "gateway/Gateway.CreateFlow#props/workTeam/setter/valueLabel",
+    "gateway/Gateway.SubmitFlow#props/workTeam/setter/valueLabel",
+    "gateway/Gateway.FlowRuntime#props/flowTeam/setter/valueLabel"
+  ],
+  "流程机构角色": [
+    "gateway/Gateway.CreateFlow#props/flowOrganize/description",
+    "gateway/Gateway.SubmitFlow#props/flowOrganize/description",
+    "gateway/Gateway.FlowScript#props/flowOrganize/description"
+  ],
+  "机构代码": [
+    "gateway/Gateway.CreateFlow#props/flowOrganize/setter/valueLabel",
+    "gateway/Gateway.SubmitFlow#props/flowOrganize/setter/valueLabel",
+    "gateway/Gateway.FlowRuntime#props/flowOrganize/setter/valueLabel"
+  ],
+  "其他操作参数": [
+    "gateway/Gateway.CreateFlow#props/optParams/description",
+    "gateway/Gateway.SubmitFlow#props/optParams/description"
+  ],
+  "流程实例对象（FlowInstance，含 flowInstId 字段）": [
+    "gateway/Gateway.CreateFlow#ports/outputs/flowId/label"
+  ],
+  "提交流程实例": [
+    "gateway/Gateway.SubmitFlow#description"
+  ],
+  "待提交的流程节点，必填": [
+    "gateway/Gateway.SubmitFlow#props/nodeInstId/description"
+  ],
+  "节点操作标签，非必填，仅用于待办查询": [
+    "gateway/Gateway.SubmitFlow#props/nodeOptTag/description"
+  ],
+  "节点操作描述，非必填, 仅用于待办查询": [
+    "gateway/Gateway.SubmitFlow#props/nodeOptDesc/description"
+  ],
+  "审批结果，非必填；非空时校验并映射到节点操作标签": [
+    "gateway/Gateway.SubmitFlow#props/approvalResult/description"
+  ],
+  "同意": [
+    "gateway/Gateway.SubmitFlow#props/approvalResult/enum/string:\"agree\"/label"
+  ],
+  "有条件同意": [
+    "gateway/Gateway.SubmitFlow#props/approvalResult/enum/string:\"agree2\"/label"
+  ],
+  "审批意见，非必填；非空时映射到节点操作描述": [
+    "gateway/Gateway.SubmitFlow#props/approvalOpinion/description"
+  ],
+  "自由链（approve.mode=F）后加签的下一审批人，非必填": [
+    "gateway/Gateway.SubmitFlow#props/nextApprover/description"
+  ],
+  "驳回动作，非必填；审批拒绝时覆盖节点拒绝策略直接驳回到发起人": [
+    "gateway/Gateway.SubmitFlow#props/rejectAction/description"
+  ],
+  "驳回到发起人（重回首节点）": [
+    "gateway/Gateway.SubmitFlow#props/rejectAction/enum/string:\"toStart\"/label"
+  ],
+  "授权用户 userCode，非必填": [
+    "gateway/Gateway.SubmitFlow#props/grantorUser/description"
+  ],
+  "流程 ID": [
+    "gateway/Gateway.SubmitFlow#ports/inputs/flowId/label",
+    "gateway/Gateway.FlowRuntime#ports/inputs/flowId/label",
+    "gateway/Gateway.FlowStatus#ports/inputs/flowId/label",
+    "gateway/Gateway.FlowDispatch#ports/inputs/flowId/label"
+  ],
+  "获取任务列表": [
+    "gateway/Gateway.TaskList#description"
+  ],
+  "静态待办": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"static\"/label"
+  ],
+  "动态待办": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"dynamic\"/label"
+  ],
+  "委托待办": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"grantor\"/label"
+  ],
+  "静态+委托待办": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"staticGrantor\"/label"
+  ],
+  "用户所有待办": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"all\"/label"
+  ],
+  "用户已办列表": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"complete\"/label"
+  ],
+  "节点任务列表": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"nodeOperators\"/label"
+  ],
+  "机构待办列表": [
+    "gateway/Gateway.TaskList#props/taskType/enum/string:\"unit\"/label"
+  ],
+  "查询过滤条件（static/grantor/dynamic/staticGrantor/all 必须包含 userCode；unit 需 unitCode 或 userCode 至少其一）": [
+    "gateway/Gateway.TaskList#props/queryParams/description"
+  ],
+  "排序字段": [
+    "gateway/Gateway.TaskList#props/sortField/description",
+    "gateway/Gateway.FlowQuery#props/sortField/description"
+  ],
+  "页码，默认1": [
+    "gateway/Gateway.TaskList#props/pageNo/description",
+    "gateway/Gateway.FlowQuery#props/pageNo/description"
+  ],
+  "每页数量，默认20": [
+    "gateway/Gateway.TaskList#props/pageSize/description",
+    "gateway/Gateway.FlowQuery#props/pageSize/description"
+  ],
+  "是否返回分页信息": [
+    "gateway/Gateway.TaskList#props/isReturnPageInfo/description",
+    "gateway/Gateway.FlowQuery#props/isReturnPageInfo/description"
+  ],
+  "任务列表": [
+    "gateway/Gateway.TaskList#ports/outputs/tasks/label"
+  ],
+  "管理任务": [
+    "gateway/Gateway.TaskManager#description"
+  ],
+  "新建任务委托": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"createRelegate\"/label"
+  ],
+  "修改任务委托": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"updateRelegate\"/label"
+  ],
+  "启用/停用任务委托": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"changeRelegateValid\"/label"
+  ],
+  "按模块批量委托": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"batchRelegateByModule\"/label"
+  ],
+  "查询被委托人": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"listGrantee\"/label"
+  ],
+  "查询委托人": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"listGrantor\"/label"
+  ],
+  "委托管理列表": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"listRelegates\"/label"
+  ],
+  "删除任务委托": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"deleteRelegate\"/label"
+  ],
+  "任务转移": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"moveTask\"/label"
+  ],
+  "催办待办": [
+    "gateway/Gateway.TaskManager#props/taskType/enum/string:\"urge\"/label"
+  ],
+  "待办节点实例ID（urge 必填）": [
+    "gateway/Gateway.TaskManager#props/nodeInstId/description"
+  ],
+  "催办人代码（urge 可选，缺省当前用户）": [
+    "gateway/Gateway.TaskManager#props/urgeUserCode/description"
+  ],
+  "原任务处理人代码（moveTask）": [
+    "gateway/Gateway.TaskManager#props/fromUserCode/description"
+  ],
+  "新任务处理人代码（moveTask）": [
+    "gateway/Gateway.TaskManager#props/toUserCode/description"
+  ],
+  "是否包含所有应用（moveTask）": [
+    "gateway/Gateway.TaskManager#props/isAllApp/description"
+  ],
+  "委托人代码（createRelegate/listGrantor/deleteRelegate）": [
+    "gateway/Gateway.TaskManager#props/grantor/description"
+  ],
+  "受委托人代码（createRelegate/listGrantee/deleteRelegate）": [
+    "gateway/Gateway.TaskManager#props/grantee/description"
+  ],
+  "机构代码过滤（moveTask/createRelegate）": [
+    "gateway/Gateway.TaskManager#props/unitCode/description"
+  ],
+  "应用ID过滤（moveTask）（可选，isAllApp=false时默认当前应用）": [
+    "gateway/Gateway.TaskManager#props/applicationId/description"
+  ],
+  "业务模块ID（createRelegate）": [
+    "gateway/Gateway.TaskManager#props/moduleId/description"
+  ],
+  "角色类型（createRelegate/updateRelegate/batchRelegateByModule）": [
+    "gateway/Gateway.TaskManager#props/roleType/description"
+  ],
+  "角色代码（createRelegate/updateRelegate/batchRelegateByModule）": [
+    "gateway/Gateway.TaskManager#props/roleCode/description"
+  ],
+  "委托过期时间（createRelegate/updateRelegate/batchRelegateByModule）": [
+    "gateway/Gateway.TaskManager#props/expireTime/description"
+  ],
+  "委托状态（createRelegate/updateRelegate/batchRelegateByModule 可选默认T；changeRelegateValid 必填；T生效/F失效）": [
+    "gateway/Gateway.TaskManager#props/relegateStatus/description"
+  ],
+  "委托描述（createRelegate/updateRelegate/batchRelegateByModule）": [
+    "gateway/Gateway.TaskManager#props/grantDesc/description"
+  ],
+  "委托ID（updateRelegate/changeRelegateValid/deleteRelegate）": [
+    "gateway/Gateway.TaskManager#props/relegateId/description"
+  ],
+  "流程代码过滤（moveTask）": [
+    "gateway/Gateway.TaskManager#props/flowCode/description"
+  ],
+  "流程业务主键过滤（moveTask）": [
+    "gateway/Gateway.TaskManager#props/flowOptId/description"
+  ],
+  "流程实例ID过滤（moveTask）": [
+    "gateway/Gateway.TaskManager#props/flowInstId/description"
+  ],
+  "流程业务标签过滤（moveTask）": [
+    "gateway/Gateway.TaskManager#props/flowOptTag/description"
+  ],
+  "关联类型（batchRelegateByModule，默认module）": [
+    "gateway/Gateway.TaskManager#props/relateType/description"
+  ],
+  "指定模块": [
+    "gateway/Gateway.TaskManager#props/relateType/enum/string:\"module\"/label"
+  ],
+  "应用全部模块": [
+    "gateway/Gateway.TaskManager#props/relateType/enum/string:\"all\"/label"
+  ],
+  "模块ID列表（batchRelegateByModule，relateType=module 时必填，可多选）": [
+    "gateway/Gateway.TaskManager#props/moduleIds/description"
+  ],
+  "查询过滤条件（listGrantee/listGrantor/listRelegates 分页 pageNo/pageSize 等）": [
+    "gateway/Gateway.TaskManager#props/queryParams/description"
+  ],
+  "任务": [
+    "gateway/Gateway.TaskManager#ports/inputs/task/label"
+  ],
+  "流程运行时操作": [
+    "gateway/Gateway.FlowRuntime#description"
+  ],
+  "流程实例ID（setType=byFlow必填）": [
+    "gateway/Gateway.FlowRuntime#props/flowInstId/description"
+  ],
+  "节点实例ID（setType=byNode必填）": [
+    "gateway/Gateway.FlowRuntime#props/nodeInstId/description"
+  ],
+  "流程变量，value为空则删除对应变量": [
+    "gateway/Gateway.FlowRuntime#props/flowVariable/description"
+  ],
+  "流程角色人员，value为空则删除对应角色": [
+    "gateway/Gateway.FlowRuntime#props/flowTeam/description"
+  ],
+  "流程机构角色，value为空则删除对应机构角色": [
+    "gateway/Gateway.FlowRuntime#props/flowOrganize/description"
+  ],
+  "机构角色": [
+    "gateway/Gateway.FlowRuntime#props/flowOrganize/setter/keyLabel"
+  ],
+  "管理流程实例状态（停止/暂停/激活/删除）与节点状态（暂停/激活/强制修改）": [
+    "gateway/Gateway.FlowStatus#description"
+  ],
+  "关闭流程": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"stopFlow\"/label"
+  ],
+  "暂停流程": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"suspendFlow\"/label"
+  ],
+  "激活流程": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"activateFlow\"/label"
+  ],
+  "删除流程": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"deleteFlow\"/label"
+  ],
+  "暂停节点": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"suspendNode\"/label"
+  ],
+  "激活节点": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"activateNode\"/label"
+  ],
+  "更新节点状态": [
+    "gateway/Gateway.FlowStatus#props/optType/enum/string:\"updateNodeState\"/label"
+  ],
+  "流程实例ID（stopFlow/suspendFlow/activateFlow/deleteFlow必填）": [
+    "gateway/Gateway.FlowStatus#props/flowInstId/description"
+  ],
+  "节点实例ID（suspendNode/activateNode/updateNodeState必填）": [
+    "gateway/Gateway.FlowStatus#props/nodeInstId/description"
+  ],
+  "节点状态 N-正常运行中 B-已回退 C-已完成 F-被强制结束 W-等待子流程返回 P-暂停 S-等待前置节点 T-等待消息触发": [
+    "gateway/Gateway.FlowStatus#props/newState/description"
+  ],
+  "正常运行中": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"N\"/label"
+  ],
+  "已回退": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"B\"/label"
+  ],
+  "已完成": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"C\"/label"
+  ],
+  "被强制结束": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"F\"/label"
+  ],
+  "等待子流程返回": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"W\"/label"
+  ],
+  "暂停": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"P\"/label"
+  ],
+  "等待消息触发": [
+    "gateway/Gateway.FlowStatus#props/newState/enum/string:\"T\"/label"
+  ],
+  "管理原因说明": [
+    "gateway/Gateway.FlowStatus#props/adminDesc/description"
+  ],
+  "流程分发": [
+    "gateway/Gateway.FlowDispatch#description"
+  ],
+  "回退到上一步": [
+    "gateway/Gateway.FlowDispatch#props/optType/enum/string:\"rollbackNode\"/label"
+  ],
+  "回收未启动节点": [
+    "gateway/Gateway.FlowDispatch#props/optType/enum/string:\"reclaimNode\"/label"
+  ],
+  "从指定处重新运行": [
+    "gateway/Gateway.FlowDispatch#props/optType/enum/string:\"resetNode\"/label"
+  ],
+  "添加前置节点": [
+    "gateway/Gateway.FlowDispatch#props/optType/enum/string:\"addPreNode\"/label"
+  ],
+  "流程实例ID（addPreNode必填）": [
+    "gateway/Gateway.FlowDispatch#props/flowInstId/description"
+  ],
+  "节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）": [
+    "gateway/Gateway.FlowDispatch#props/nodeInstId/description"
+  ],
+  "关闭节点类型（resetNode可选，默认A）": [
+    "gateway/Gateway.FlowDispatch#props/closeNodeType/description"
+  ],
+  "不关闭其他节点": [
+    "gateway/Gateway.FlowDispatch#props/closeNodeType/enum/string:\"N\"/label"
+  ],
+  "关闭其他所有节点": [
+    "gateway/Gateway.FlowDispatch#props/closeNodeType/enum/string:\"O\"/label"
+  ],
+  "加签节点代码（addPreNode必填）": [
+    "gateway/Gateway.FlowDispatch#props/nodeCode/description"
+  ],
+  "用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）": [
+    "gateway/Gateway.FlowDispatch#props/userCode/description"
+  ],
+  "加签节点处理机构（addPreNode可选）": [
+    "gateway/Gateway.FlowDispatch#props/unitCode/description"
+  ],
+  "流程脚本运行，支持在流程中执行自定义脚本": [
+    "gateway/Gateway.FlowScript#description"
+  ],
+  "流程脚本内容（工作流专用 DSL，非 JavaScript，语法高亮按 JavaScript 近似处理），支持 setValue/saveValue/saveGlobalValue/saveSuperValue/saveParentValue/setNextOptUser/closeNodes/closeAllIsolatedNodes/closeAllOtherNodes/deleteFlowWorkTeam/assignFlowWorkTeam/deleteFlowOrganize/assignFlowOrganize/runIf/event/parentEvent/sendMessage": [
+    "gateway/Gateway.FlowScript#props/script/description"
+  ],
+  "流程实例ID（必填）": [
+    "gateway/Gateway.FlowScript#props/flowInstId/description"
+  ],
+  "节点实例ID（必填）": [
+    "gateway/Gateway.FlowScript#props/nodeInstId/description"
+  ],
+  "操作用户代码（必填）": [
+    "gateway/Gateway.FlowScript#props/userCode/description"
+  ],
+  "操作用户机构（可选）": [
+    "gateway/Gateway.FlowScript#props/unitCode/description"
+  ],
+  "流程变量名": [
+    "gateway/Gateway.FlowScript#props/variables/setter/keyLabel"
+  ],
+  "流程变量值": [
+    "gateway/Gateway.FlowScript#props/variables/setter/valueLabel"
+  ],
+  "流程全局变量名": [
+    "gateway/Gateway.FlowScript#props/globalVariables/setter/keyLabel"
+  ],
+  "流程全局变量值": [
+    "gateway/Gateway.FlowScript#props/globalVariables/setter/valueLabel"
+  ],
+  "办件角色": [
+    "gateway/Gateway.FlowScript#props/workTeam/description"
+  ],
+  "办件角色代码 roleCode": [
+    "gateway/Gateway.FlowScript#props/workTeam/setter/keyLabel"
+  ],
+  "办件人员，可以是数组": [
+    "gateway/Gateway.FlowScript#props/workTeam/setter/valueLabel"
+  ],
+  "流程机构角色代码 roleCode": [
+    "gateway/Gateway.FlowScript#props/flowOrganize/setter/keyLabel"
+  ],
+  "流程机构，可以是数组": [
+    "gateway/Gateway.FlowScript#props/flowOrganize/setter/valueLabel"
+  ],
+  "其他运行参数": [
+    "gateway/Gateway.FlowScript#props/optParams/description"
+  ],
+  "参数名称": [
+    "gateway/Gateway.FlowScript#props/optParams/setter/keyLabel"
+  ],
+  "按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点": [
+    "gateway/Gateway.FlowQuery#description"
+  ],
+  "查询对象：流程实例或流程节点实例（待办）": [
+    "gateway/Gateway.FlowQuery#props/queryType/description"
+  ],
+  "流程节点（待办）": [
+    "gateway/Gateway.FlowQuery#props/queryType/enum/string:\"node\"/label",
+    "gateway/Gateway.FlowStats#props/statsType/enum/string:\"node\"/label"
+  ],
+  "查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件": [
+    "gateway/Gateway.FlowQuery#props/queryParams/description"
+  ],
+  "条件名": [
+    "gateway/Gateway.FlowQuery#props/queryParams/setter/keyLabel",
+    "gateway/Gateway.FlowStats#props/queryParams/setter/keyLabel"
+  ],
+  "条件值": [
+    "gateway/Gateway.FlowQuery#props/queryParams/setter/valueLabel",
+    "gateway/Gateway.FlowStats#props/queryParams/setter/valueLabel"
+  ],
+  "创建时间": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"createTime\"/label"
+  ],
+  "最后更新时间": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"lastUpdateTime\"/label"
+  ],
+  "流程实例ID": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"flowInstId\"/label"
+  ],
+  "流程代码": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"flowCode\"/label"
+  ],
+  "业务名称": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"flowOptName\"/label"
+  ],
+  "节点实例ID": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"nodeInstId\"/label"
+  ],
+  "节点代码": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"nodeCode\"/label",
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"nodeCode\"/label"
+  ],
+  "节点名称": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"nodeName\"/label",
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"nodeName\"/label"
+  ],
+  "节点状态": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"nodeState\"/label"
+  ],
+  "流程状态": [
+    "gateway/Gateway.FlowQuery#props/sortField/enum/string:\"instState\"/label"
+  ],
+  "升序": [
+    "gateway/Gateway.FlowQuery#props/sortOrder/enum/string:\"asc\"/label"
+  ],
+  "降序": [
+    "gateway/Gateway.FlowQuery#props/sortOrder/enum/string:\"desc\"/label"
+  ],
+  "查询条件": [
+    "gateway/Gateway.FlowQuery#ports/inputs/params/label"
+  ],
+  "按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量": [
+    "gateway/Gateway.FlowStats#description"
+  ],
+  "统计对象：流程实例或流程节点实例（待办）": [
+    "gateway/Gateway.FlowStats#props/statsType/description"
+  ],
+  "统计过滤条件；租户 topUnit 由运行上下文强制提供，条件语义与流程查询组件一致": [
+    "gateway/Gateway.FlowStats#props/queryParams/description"
+  ],
+  "分组字段；可多选。留空时返回满足条件的总数，统计值字段为 total": [
+    "gateway/Gateway.FlowStats#props/groupBy/description"
+  ],
+  "业务/流程": [
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"flowCode\"/label"
+  ],
+  "业务标签": [
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"flowOptTag\"/label"
+  ],
+  "业务模块": [
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"moduleId\"/label"
+  ],
+  "创建年份": [
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"createYear\"/label"
+  ],
+  "创建年月": [
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"createMonth\"/label"
+  ],
+  "创建日期": [
+    "gateway/Gateway.FlowStats#props/groupBy/enum/string:\"createDay\"/label"
+  ],
+  "统计条件": [
+    "gateway/Gateway.FlowStats#ports/inputs/params/label"
+  ],
+  "按当前租户查看流程实例的节点时序列表或流程状态图": [
+    "gateway/Gateway.FlowView#description"
+  ],
+  "流程实例 ID（必填，租户由运行上下文校验）": [
+    "gateway/Gateway.FlowView#props/flowInstId/description"
+  ],
+  "查看类型：节点时序列表、流程状态图或最近变动节点": [
+    "gateway/Gateway.FlowView#props/viewType/description"
+  ],
+  "节点时序列表": [
+    "gateway/Gateway.FlowView#props/viewType/enum/string:\"nodeList\"/label"
+  ],
+  "流程状态图": [
+    "gateway/Gateway.FlowView#props/viewType/enum/string:\"flowGraph\"/label"
+  ],
+  "最近变动节点（增量同步用）": [
+    "gateway/Gateway.FlowView#props/viewType/enum/string:\"lastUpdateNode\"/label"
+  ],
+  "时间段（lastUpdateNode 可选，如 30m / 1h / 2d12h，默认 30m）": [
+    "gateway/Gateway.FlowView#props/timeSpan/description"
+  ],
+  "流程实例 ID": [
+    "gateway/Gateway.FlowView#ports/inputs/flowId/label"
+  ],
+  "流程视图": [
+    "gateway/Gateway.FlowView#ports/outputs/view/label"
+  ],
+  "按单位筛选": [
+    "gateway/Gateway.UnitFilter#description"
+  ],
+  "查询方式：express | properties | roleFormula": [
+    "gateway/Gateway.UnitFilter#props/filterType/description"
+  ],
+  "表达式过滤": [
+    "gateway/Gateway.UnitFilter#props/filterType/enum/string:\"express\"/label",
+    "gateway/Gateway.UserFilter#props/filterType/enum/string:\"express\"/label"
+  ],
+  "属性过滤": [
+    "gateway/Gateway.UnitFilter#props/filterType/enum/string:\"properties\"/label",
+    "gateway/Gateway.UserFilter#props/filterType/enum/string:\"properties\"/label"
+  ],
+  "机构过滤表达式，支持模板变量": [
+    "gateway/Gateway.UnitFilter#props/unitFilter/description"
+  ],
+  "机构属性过滤": [
+    "gateway/Gateway.UnitFilter#props/propertyFilter/description"
+  ],
+  "属性名(支持_lk,_in等后缀)": [
+    "gateway/Gateway.UnitFilter#props/propertyFilter/setter/keyLabel",
+    "gateway/Gateway.UserFilter#props/propertyFilter/setter/keyLabel",
+    "gateway/Gateway.LogQuery#props/queryParams/setter/keyLabel"
+  ],
+  "过滤值": [
+    "gateway/Gateway.UnitFilter#props/propertyFilter/setter/valueLabel",
+    "gateway/Gateway.UserFilter#props/propertyFilter/setter/valueLabel",
+    "gateway/Gateway.LogQuery#props/queryParams/setter/valueLabel"
+  ],
+  "参数列表，支持模板变量": [
+    "gateway/Gateway.UnitFilter#props/calcParams/description",
+    "gateway/Gateway.UserFilter#props/calcParams/description"
+  ],
+  "是否包含子机构": [
+    "gateway/Gateway.UnitFilter#props/includeSubUnits/description"
+  ],
+  "是否包含用户列表": [
+    "gateway/Gateway.UnitFilter#props/includeUsers/description"
+  ],
+  "是否返回树形结构": [
+    "gateway/Gateway.UnitFilter#props/asTree/description"
+  ],
+  "单位列表": [
+    "gateway/Gateway.UnitFilter#ports/outputs/units/label",
+    "gateway/Gateway.UserUnitQ#ports/outputs/units/label"
+  ],
+  "按用户筛选": [
+    "gateway/Gateway.UserFilter#description"
+  ],
+  "查询方式": [
+    "gateway/Gateway.UserFilter#props/filterType/description"
+  ],
+  "用户过滤表达式，支持模板变量": [
+    "gateway/Gateway.UserFilter#props/userFilter/description"
+  ],
+  "用户属性过滤": [
+    "gateway/Gateway.UserFilter#props/propertyFilter/description"
+  ],
+  "角色公式ID": [
+    "gateway/Gateway.UserFilter#props/formulaCode/description"
+  ],
+  "用户列表": [
+    "gateway/Gateway.UserFilter#ports/outputs/users/label"
+  ],
+  "管理用户": [
+    "gateway/Gateway.UserManager#description"
+  ],
+  "操作类型：create(创建用户) | update(更新用户) | delete(删除用户) | changeStatus(启用/禁用用户) | resetPassword(重置密码) | changePassword(修改密码)": [
+    "gateway/Gateway.UserManager#props/optType/description"
+  ],
+  "创建用户": [
+    "gateway/Gateway.UserManager#props/optType/enum/string:\"create\"/label"
+  ],
+  "更新用户": [
+    "gateway/Gateway.UserManager#props/optType/enum/string:\"update\"/label"
+  ],
+  "删除用户": [
+    "gateway/Gateway.UserManager#props/optType/enum/string:\"delete\"/label"
+  ],
+  "启用/禁用用户": [
+    "gateway/Gateway.UserManager#props/optType/enum/string:\"changeStatus\"/label"
+  ],
+  "重置密码": [
+    "gateway/Gateway.UserManager#props/optType/enum/string:\"resetPassword\"/label"
+  ],
+  "修改密码": [
+    "gateway/Gateway.UserManager#props/optType/enum/string:\"changePassword\"/label"
+  ],
+  "用户信息JSON：各 optType 均通过此变量传入对应用户字段（userCode、userName、userStatus[T正常/F禁用]、userPin[新密码明文]、oldUserPin[旧密码明文] 等）": [
+    "gateway/Gateway.UserManager#props/userInfo/description"
+  ],
+  "用户机构关系（unitCode, topUnit等）": [
+    "gateway/Gateway.UserManager#props/userUnit/description"
+  ],
+  "true | false 删除类型：true 物理删除 | false 逻辑删除，默认false，仅 optType=delete 时有效": [
+    "gateway/Gateway.UserManager#props/force/description"
+  ],
+  "管理单位": [
+    "gateway/Gateway.UnitManager#description"
+  ],
+  "操作类型：create(创建机构) | update(更新机构) | delete(删除机构)": [
+    "gateway/Gateway.UnitManager#props/optType/description"
+  ],
+  "创建机构": [
+    "gateway/Gateway.UnitManager#props/optType/enum/string:\"create\"/label"
+  ],
+  "更新机构": [
+    "gateway/Gateway.UnitManager#props/optType/enum/string:\"update\"/label"
+  ],
+  "删除机构": [
+    "gateway/Gateway.UnitManager#props/optType/enum/string:\"delete\"/label"
+  ],
+  " 创建机构时必须包含： - unitInfo: 机构基本信息（unitName, parentUnit, unitType等）  更新机构时必须包含： - unitInfo.unitCode: 机构代码  unitInfo中其他要更新的字段  删除机构时必须包含： - unitInfo.unitCode: 机构代码": [
+    "gateway/Gateway.UnitManager#props/unitInfo/description"
+  ],
+  "单位": [
+    "gateway/Gateway.UnitManager#ports/inputs/unit/label"
+  ],
+  "管理用户角色": [
+    "gateway/Gateway.UserRoleM#description"
+  ],
+  "操作类型：create(创建用户角色关系) | delete(删除用户角色关系)": [
+    "gateway/Gateway.UserRoleM#props/optType/description"
+  ],
+  "创建用户角色关系": [
+    "gateway/Gateway.UserRoleM#props/optType/enum/string:\"create\"/label"
+  ],
+  "删除用户角色关系": [
+    "gateway/Gateway.UserRoleM#props/optType/enum/string:\"delete\"/label"
+  ],
+  "创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode）": [
+    "gateway/Gateway.UserRoleM#props/userRole/description"
+  ],
+  "管理用户单位": [
+    "gateway/Gateway.UserUnitM#description"
+  ],
+  "操作类型：create(创建用户机构关系) | update(更新用户机构关系) | delete(删除用户机构关系)": [
+    "gateway/Gateway.UserUnitM#props/optType/description"
+  ],
+  "创建用户机构关系": [
+    "gateway/Gateway.UserUnitM#props/optType/enum/string:\"create\"/label"
+  ],
+  "更新用户机构关系": [
+    "gateway/Gateway.UserUnitM#props/optType/enum/string:\"update\"/label"
+  ],
+  "删除用户机构关系": [
+    "gateway/Gateway.UserUnitM#props/optType/enum/string:\"delete\"/label"
+  ],
+  " 创建用户机构关系时必须包含： - userUnit: 用户机构关系信息（userCode, unitCode, userStation, userRank等）  更新用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID - userUnit中其他要更新的字段 删除用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID": [
+    "gateway/Gateway.UserUnitM#props/userUnit/description"
+  ],
+  "查询用户角色": [
+    "gateway/Gateway.UserRoleQ#description"
+  ],
+  "查询范围": [
+    "gateway/Gateway.UserRoleQ#props/queryType/description"
+  ],
+  "当前租户下的角色": [
+    "gateway/Gateway.UserRoleQ#props/queryType/enum/string:\"topUnit\"/label"
+  ],
+  "当前应用下的角色": [
+    "gateway/Gateway.UserRoleQ#props/queryType/enum/string:\"application\"/label"
+  ],
+  "角色列表": [
+    "gateway/Gateway.UserRoleQ#ports/outputs/roles/label"
+  ],
+  "按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；rulesPreview/rulesSave 支持 presets + decisions，返回目录/明细模拟统计及数据版本绑定 receipt，保存后统一预检；pause/resume/stop 使用 runId + controlVersion + commandId；configure: rootPlacements[源根]={mode:ROOT} 表示无父机构迁入，{mode:PARENT,parentUnit:目标编码} 表示迁入已有机构下；roots 为原有显式绑定，preserveRootAttributes=true 保留绑定目标资料；仅目标租户管理员可用": [
+    "gateway/Gateway.BasicDataMigration#description"
+  ],
+  "迁移操作": [
+    "gateway/Gateway.BasicDataMigration#props/action/description"
+  ],
+  "迁移总览": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"overview\"/label"
+  ],
+  "配置机构迁入位置与对应关系": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"configure\"/label"
+  ],
+  "发起只读比对": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"compare\"/label"
+  ],
+  "读取差异列表": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"differences\"/label"
+  ],
+  "读取逐字段详情": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"detail\"/label"
+  ],
+  "保存匹配与冲突决议": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"decide\"/label"
+  ],
+  "预览同步范围": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"preview\"/label"
+  ],
+  "启动同步任务": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"synchronize\"/label"
+  ],
+  "同步记录": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"runs\"/label"
+  ],
+  "任务进度": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"run\"/label"
+  ],
+  "安全暂停任务": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"pause\"/label"
+  ],
+  "校验后继续任务": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"resume\"/label"
+  ],
+  "停止并保留已提交数据": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"stop\"/label"
+  ],
+  "逐项结果": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"results\"/label"
+  ],
+  "重新比对后重试": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"retry\"/label"
+  ],
+  "对象与目录汇总": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"workspace\"/label"
+  ],
+  "迁移前后效果": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"effects\"/label"
+  ],
+  "预览多个问题组规则": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"rulesPreview\"/label"
+  ],
+  "保存多个问题组规则": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"rulesSave\"/label"
+  ],
+  "迁移问题分组": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"groups\"/label"
+  ],
+  "预览整组决议": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"groupPreview\"/label"
+  ],
+  "保存整组决议": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"groupDecide\"/label"
+  ],
+  "导出迁移报告": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"report\"/label"
+  ],
+  "迁移SQL定义（禁止直接执行）": [
+    "gateway/Gateway.BasicDataMigration#props/action/enum/string:\"script-definition\"/label"
+  ],
+  "迁移请求对象；应用、租户与来源由服务端确定": [
+    "gateway/Gateway.BasicDataMigration#props/input/description"
+  ],
+  "迁移结果": [
+    "gateway/Gateway.BasicDataMigration#ports/outputs/result/label"
+  ],
+  "查询用户单位": [
+    "gateway/Gateway.UserUnitQ#description"
+  ],
+  "查询方向": [
+    "gateway/Gateway.UserUnitQ#props/queryType/description"
+  ],
+  "查询用户的机构": [
+    "gateway/Gateway.UserUnitQ#props/queryType/enum/string:\"userUnit\"/label"
+  ],
+  "查询机构的用户": [
+    "gateway/Gateway.UserUnitQ#props/queryType/enum/string:\"unitUser\"/label"
+  ],
+  "用户代码，queryType = userUnit": [
+    "gateway/Gateway.UserUnitQ#props/userCode/description"
+  ],
+  "机构代码，queryType = unitUser": [
+    "gateway/Gateway.UserUnitQ#props/unitCode/description"
+  ],
+  "数据字典操作": [
+    "gateway/Gateway.Dictionary#description"
+  ],
+  "字典类别代码": [
+    "gateway/Gateway.Dictionary#props/catalog/description"
+  ],
+  "true | false 是否返回树形结构，默认false": [
+    "gateway/Gateway.Dictionary#props/asTree/description"
+  ],
+  "发送通知": [
+    "gateway/Gateway.Notice#description"
+  ],
+  "发送类型：email(邮件) | inner(内部消息)，默认inner": [
+    "gateway/Gateway.Notice#props/sendType/description"
+  ],
+  "邮件": [
+    "gateway/Gateway.Notice#props/sendType/enum/string:\"email\"/label"
+  ],
+  "即时通讯": [
+    "gateway/Gateway.Notice#props/sendType/enum/string:\"im\"/label"
+  ],
+  "内部消息": [
+    "gateway/Gateway.Notice#props/sendType/enum/string:\"inner\"/label"
+  ],
+  "接收用户类别：system(系统内用户) | extra(系统外用户)": [
+    "gateway/Gateway.Notice#props/userType/description"
+  ],
+  "系统内用户": [
+    "gateway/Gateway.Notice#props/userType/enum/string:\"system\"/label"
+  ],
+  "系统外用户": [
+    "gateway/Gateway.Notice#props/userType/enum/string:\"extra\"/label"
+  ],
+  "接收用户代码列表，多个用逗号分隔": [
+    "gateway/Gateway.Notice#props/receivers/description"
+  ],
+  "消息主题": [
+    "gateway/Gateway.Notice#props/subject/description"
+  ],
+  "消息类别: message 消息、 notify 通知、 warning 警告": [
+    "gateway/Gateway.Notice#props/msgType/description"
+  ],
+  "警告": [
+    "gateway/Gateway.Notice#props/msgType/enum/string:\"warning\"/label",
+    "gateway/Gateway.LogWrite#props/logLevel/enum/number:2/label"
+  ],
+  "关联业务主键": [
+    "gateway/Gateway.Notice#props/optTag/description"
+  ],
+  "其他参数，userType=extra是必填转换为字符串长度不超过500": [
+    "gateway/Gateway.Notice#props/extraParams/description"
+  ],
+  "写入日志": [
+    "gateway/Gateway.LogWrite#description"
+  ],
+  "日志类型：compare(差异比较) | normal(普通日志)，默认normal": [
+    "gateway/Gateway.LogWrite#props/logType/description"
+  ],
+  "差异比较": [
+    "gateway/Gateway.LogWrite#props/logType/enum/string:\"compare\"/label"
+  ],
+  "普通日志": [
+    "gateway/Gateway.LogWrite#props/logType/enum/string:\"normal\"/label"
+  ],
+  "日志级别：0(信息) | 1(错误) | 2(警告) | 3(调试) | 4(同机构可见) | 5(仅自己可见)，默认0": [
+    "gateway/Gateway.LogWrite#props/logLevel/description"
+  ],
+  "错误": [
+    "gateway/Gateway.LogWrite#props/logLevel/enum/number:1/label"
+  ],
+  "业务标签，业务对象的关键字，不能为空": [
+    "gateway/Gateway.LogWrite#props/optTag/description"
+  ],
+  "操作方法，默认使用当前apiId": [
+    "gateway/Gateway.LogWrite#props/optMethod/description"
+  ],
+  "日志内容描述 不能为空": [
+    "gateway/Gateway.LogWrite#props/optContent/description"
+  ],
+  "日志归宿部门": [
+    "gateway/Gateway.LogWrite#props/unitCode/description"
+  ],
+  "新值（更新后的值）": [
+    "gateway/Gateway.LogWrite#props/newValue/description"
+  ],
+  "旧值（更新前的值）": [
+    "gateway/Gateway.LogWrite#props/oldValue/description"
+  ],
+  "查询日志": [
+    "gateway/Gateway.LogQuery#description"
+  ],
+  "日志查询过滤条件": [
+    "gateway/Gateway.LogQuery#props/queryParams/description"
+  ],
+  "日志列表": [
+    "gateway/Gateway.LogQuery#ports/outputs/logs/label"
+  ],
+  "生成流水号": [
+    "gateway/Gateway.SerialNumber#description"
+  ],
+  "序列号代码（必填）": [
+    "gateway/Gateway.SerialNumber#props/codeCode/description"
+  ],
+  "序列号类型：new(生成) | view(预览)，默认new": [
+    "gateway/Gateway.SerialNumber#props/optTye/description"
+  ],
+  "预览": [
+    "gateway/Gateway.SerialNumber#props/optTye/enum/string:\"view\"/label"
+  ],
+  "基准日期类型：Y(年) | M(月) | W(周) | D(日) | N(无周期)，默认Y": [
+    "gateway/Gateway.SerialNumber#props/baseDateType/description"
+  ],
+  "年": [
+    "gateway/Gateway.SerialNumber#props/baseDateType/enum/string:\"Y\"/label"
+  ],
+  "月": [
+    "gateway/Gateway.SerialNumber#props/baseDateType/enum/string:\"M\"/label"
+  ],
+  "周": [
+    "gateway/Gateway.SerialNumber#props/baseDateType/enum/string:\"W\"/label"
+  ],
+  "日": [
+    "gateway/Gateway.SerialNumber#props/baseDateType/enum/string:\"D\"/label"
+  ],
+  "无周期": [
+    "gateway/Gateway.SerialNumber#props/baseDateType/enum/string:\"N\"/label"
+  ],
+  "返回结果中序列号字段名，默认lsh": [
+    "gateway/Gateway.SerialNumber#props/lshField/description"
+  ],
+  "序列号拥有者代码，默认空": [
+    "gateway/Gateway.SerialNumber#props/owner/description"
+  ],
+  "是否使用自定义基准日期，默认false": [
+    "gateway/Gateway.SerialNumber#props/isBaseDate/description"
+  ],
+  "自定义基准日期，默认当前时间": [
+    "gateway/Gateway.SerialNumber#props/codeBaseDate/description"
+  ],
+  "序列号模板，支持变量替换": [
+    "gateway/Gateway.SerialNumber#props/template/description"
+  ],
+  "流水号": [
+    "gateway/Gateway.SerialNumber#ports/outputs/serialNo/label"
+  ],
+  "会话数据操作": [
+    "gateway/Gateway.SessionData#description"
+  ],
+  "操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据)": [
+    "gateway/Gateway.SessionData#props/optType/description"
+  ],
+  "登录": [
+    "gateway/Gateway.SessionData#props/optType/enum/string:\"login\"/label"
+  ],
+  "登出": [
+    "gateway/Gateway.SessionData#props/optType/enum/string:\"logout\"/label"
+  ],
+  "踢掉其他会话": [
+    "gateway/Gateway.SessionData#props/optType/enum/string:\"kickOthers\"/label"
+  ],
+  "修改会话数据": [
+    "gateway/Gateway.SessionData#props/optType/enum/string:\"sessionData\"/label"
+  ],
+  "用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作": [
+    "gateway/Gateway.SessionData#props/userId/description"
+  ],
+  "会话数据JSON，用于sessionData操作": [
+    "gateway/Gateway.SessionData#props/sessionData/description"
+  ],
+  "可选，仅 kickOthers 有效；不填=踢当前操作者其他设备会话（默认，向后兼容），填写=管理员强制踢该用户全部会话": [
+    "gateway/Gateway.SessionData#props/targetUserCode/description"
+  ],
+  "工作日历操作": [
+    "gateway/Gateway.WorkCalendar#description"
+  ],
+  "计算类型：isWorkDay | calcHolidays | calcWorkDays | calcWorkingDeadline | rangeHolidays | rangeWorkDays": [
+    "gateway/Gateway.WorkCalendar#props/calcType/description"
+  ],
+  "判断是否是工作日": [
+    "gateway/Gateway.WorkCalendar#props/calcType/enum/string:\"isWorkDay\"/label"
+  ],
+  "计算假期天数": [
+    "gateway/Gateway.WorkCalendar#props/calcType/enum/string:\"calcHolidays\"/label"
+  ],
+  "计算工作日天数": [
+    "gateway/Gateway.WorkCalendar#props/calcType/enum/string:\"calcWorkDays\"/label"
+  ],
+  "按工作日计算期限": [
+    "gateway/Gateway.WorkCalendar#props/calcType/enum/string:\"calcWorkingDeadline\"/label"
+  ],
+  "获取假期列表": [
+    "gateway/Gateway.WorkCalendar#props/calcType/enum/string:\"rangeHolidays\"/label"
+  ],
+  "获取工作日列表": [
+    "gateway/Gateway.WorkCalendar#props/calcType/enum/string:\"rangeWorkDays\"/label"
+  ],
+  "（开始）日期": [
+    "gateway/Gateway.WorkCalendar#props/startDate/description"
+  ],
+  "结束日期（calcHolidays、calcWorkDays、rangeHolidays、rangeWorkDays时必填）": [
+    "gateway/Gateway.WorkCalendar#props/endDate/description"
+  ],
+  "时间期限，格式如'5D'表示5天（calcWorkingDeadline时必填）": [
+    "gateway/Gateway.WorkCalendar#props/timeLimit/description"
+  ]
+}

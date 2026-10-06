@@ -1,5 +1,10 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { changeLanguage } from '@shenbi/i18n/core';
+afterEach(async () => {
+  cleanup();
+  await changeLanguage('zh-CN');
+});
 import { createShadowDocsViewerPlugin, isShadowDocMatch, resolveShadowDocKind } from './plugin';
 
 function createCanvasRenderContext() {
@@ -81,4 +86,30 @@ describe('createShadowDocsViewerPlugin', () => {
     expect(screen.getByText(/"route": "\/opportunity\/list"/)).toBeInTheDocument();
     expect(screen.getByText(/"opportunityName"/)).toBeInTheDocument();
   });
+});
+
+it('refreshes fixed shadow-document chrome while leaving the user JSON and renderer unchanged', async () => {
+  const plugin = createShadowDocsViewerPlugin();
+  const renderer = plugin.contributes!.canvasRenderers![0]!;
+  const renderIdentity = renderer.render;
+  const content = { title: '用户业务标题' };
+  render(
+    <>
+      {renderer.render({
+        ...createCanvasRenderContext(),
+        file: { id: 'shadow', name: '业务.page.json.txt', type: 'db' },
+        content,
+      })}
+    </>,
+  );
+  const preview = screen.getByText(/用户业务标题/);
+  await act(async () => {
+    await changeLanguage('en-US');
+  });
+  expect(screen.getByText('Page shadow docs')).toBeTruthy();
+  expect(screen.getByText('JSON preview')).toBeTruthy();
+  expect(screen.getByText(/用户业务标题/)).toBe(preview);
+  expect(renderer.render).toBe(renderIdentity);
+  expect(plugin.name).toBe('Shadow docs viewer');
+  expect(content).toEqual({ title: '用户业务标题' });
 });

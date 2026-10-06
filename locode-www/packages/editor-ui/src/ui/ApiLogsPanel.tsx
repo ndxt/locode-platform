@@ -1,3 +1,5 @@
+import { useCurrentLocale, useDisplayMessageState } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React from 'react';
 import {
   CheckCircle2,
@@ -95,7 +97,10 @@ const initialApiLogRecords: ApiLogRecord[] = [
         status: 'success',
         summary: '{ "userId": 10086, "detail": true }',
         inputData: { query: { userId: 10086, detail: true }, body: null },
-        contextData: { traceId: 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77', source: 'console.mock' },
+        contextData: {
+          traceId: 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77',
+          source: 'console.mock',
+        },
       },
       {
         id: 'validate',
@@ -145,7 +150,10 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '6ms',
         status: 'success',
         summary: '组装失败响应体',
-        inputData: { errorCode: 'USER-SERVICE-500', fallbackMessage: '远程服务调用异常，请稍后重试或联系运维' },
+        inputData: {
+          errorCode: 'USER-SERVICE-500',
+          fallbackMessage: '远程服务调用异常，请稍后重试或联系运维',
+        },
         outputData: {
           requestId: 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77',
           status: 'error',
@@ -415,10 +423,30 @@ const initialApiLogRecords: ApiLogRecord[] = [
 ];
 
 const statusTabs: Array<{ id: ApiLogStatus; label: string }> = [
-  { id: 'all', label: '全部' },
-  { id: 'success', label: '成功' },
-  { id: 'error', label: '报错' },
-  { id: 'timeout', label: '超时' },
+  {
+    id: 'all',
+    get label() {
+      return i18n.t('contextUi.logs.all', { ns: 'editorUi' });
+    },
+  },
+  {
+    id: 'success',
+    get label() {
+      return i18n.t('contextUi.logs.success', { ns: 'editorUi' });
+    },
+  },
+  {
+    id: 'error',
+    get label() {
+      return i18n.t('contextUi.logs.error', { ns: 'editorUi' });
+    },
+  },
+  {
+    id: 'timeout',
+    get label() {
+      return i18n.t('contextUi.logs.timeout', { ns: 'editorUi' });
+    },
+  },
 ];
 
 export interface JobRunRecord {
@@ -453,12 +481,15 @@ export interface ApiLogsPanelProps {
 }
 
 export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanelProps = {}) {
+  useCurrentLocale();
   const showJobStatus = taskType === 'T' && Boolean(optApiId) && Boolean(jobController);
   const [records, setRecords] = React.useState<ApiLogRecord[]>(initialApiLogRecords);
   const [selectedId, setSelectedId] = React.useState(initialApiLogRecords[0]?.id ?? null);
   const [statusFilter, setStatusFilter] = React.useState<ApiLogStatus>('all');
   const [searchText, setSearchText] = React.useState('');
-  const [lastActionText, setLastActionText] = React.useState('已加载模拟接口日志');
+  const [lastActionText, setLastActionText] = useDisplayMessageState();
+  const displayedLastActionText =
+    lastActionText || i18n.t('contextUi.logs.loadedMock', { ns: 'editorUi' });
 
   const statusCounts = React.useMemo(
     () => ({
@@ -501,37 +532,55 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
     setSelectedId(initialApiLogRecords[0]?.id ?? null);
     setStatusFilter('all');
     setSearchText('');
-    setLastActionText('已刷新模拟接口日志');
+    setLastActionText(() => i18n.t('contextUi.logs.refreshedMock', { ns: 'editorUi' }));
   }, []);
 
   const handleClear = React.useCallback(() => {
     setRecords([]);
     setSelectedId(null);
-    setLastActionText('已清空接口日志');
+    setLastActionText(() => i18n.t('contextUi.logs.cleared', { ns: 'editorUi' }));
   }, []);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-canvas text-[12px] text-text-primary">
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-ide bg-bg-panel px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="font-semibold">日志与状态查看</span>
-          <span className="hidden truncate text-text-secondary md:inline">{lastActionText}</span>
+          <span className="font-semibold">
+            {i18n.t('contextUi.logs.title', { ns: 'editorUi' })}
+          </span>
+          <span className="hidden truncate text-text-secondary md:inline">
+            {displayedLastActionText}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <PanelToolButton icon={RefreshCw} label="刷新" onClick={handleRefresh} />
-          <PanelToolButton icon={Trash2} label="清空" onClick={handleClear} />
-          <PanelToolButton icon={Settings} label="设置" onClick={() => setLastActionText('已打开设置入口')} />
+          <PanelToolButton
+            icon={RefreshCw}
+            label={i18n.t('refresh', { ns: 'common' })}
+            onClick={handleRefresh}
+          />
+          <PanelToolButton
+            icon={Trash2}
+            label={i18n.t('contextUi.actions.clear', { ns: 'editorUi' })}
+            onClick={handleClear}
+          />
+          <PanelToolButton
+            icon={Settings}
+            label={i18n.t('contextUi.logs.settings', { ns: 'editorUi' })}
+            onClick={() =>
+              setLastActionText(() => i18n.t('contextUi.logs.settingsOpened', { ns: 'editorUi' }))
+            }
+          />
         </div>
       </div>
 
-      {showJobStatus ? (
-        <JobStatusBar optApiId={optApiId!} jobController={jobController!} />
-      ) : null}
+      {showJobStatus ? <JobStatusBar optApiId={optApiId!} jobController={jobController!} /> : null}
 
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-[340px] shrink-0 flex-col border-r border-border-ide bg-bg-panel">
           <div className="shrink-0 border-b border-border-ide p-3">
-            <div className="mb-3 font-semibold">历史执行记录</div>
+            <div className="mb-3 font-semibold">
+              {i18n.t('contextUi.logs.history', { ns: 'editorUi' })}
+            </div>
             <div className="flex gap-2">
               <label className="relative min-w-0 flex-1">
                 <Search
@@ -541,8 +590,8 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
                 <input
                   className="h-8 w-full rounded border border-border-ide bg-bg-panel pl-7 pr-2 text-[12px] outline-none placeholder:text-text-secondary/70 focus:border-primary"
                   value={searchText}
-                  placeholder="搜索请求ID/状态"
-                  aria-label="搜索请求ID或接口名"
+                  placeholder={i18n.t('contextUi.logs.searchRequests', { ns: 'editorUi' })}
+                  aria-label={i18n.t('contextUi.logs.searchApis', { ns: 'editorUi' })}
                   onChange={(event) => setSearchText(event.target.value)}
                 />
               </label>
@@ -550,7 +599,7 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
                 <select
                   className="h-8 w-full appearance-none rounded border border-border-ide bg-bg-panel px-2 pr-7 text-[12px] outline-none focus:border-primary"
                   value={statusFilter}
-                  aria-label="状态筛选"
+                  aria-label={i18n.t('contextUi.logs.statusFilter', { ns: 'editorUi' })}
                   onChange={(event) => setStatusFilter(event.target.value as ApiLogStatus)}
                 >
                   {statusTabs.map((tab) => (
@@ -566,8 +615,8 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
               </label>
               <button
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
-                title="筛选"
-                aria-label="筛选"
+                title={i18n.t('contextUi.logs.filter', { ns: 'editorUi' })}
+                aria-label={i18n.t('contextUi.logs.filter', { ns: 'editorUi' })}
               >
                 <Filter size={14} />
               </button>
@@ -592,10 +641,12 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
           </div>
 
           <div className="grid h-9 shrink-0 grid-cols-[1.1fr_0.9fr_64px_64px] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
-            <span>执行时间</span>
-            <span>请求ID</span>
-            <span>状态</span>
-            <span className="text-right">耗时</span>
+            <span>{i18n.t('contextUi.logs.executionTime', { ns: 'editorUi' })}</span>
+            <span>{i18n.t('contextUi.logs.requestId', { ns: 'editorUi' })}</span>
+            <span>{i18n.t('contextUi.logs.status', { ns: 'editorUi' })}</span>
+            <span className="text-right">
+              {i18n.t('contextUi.logs.duration', { ns: 'editorUi' })}
+            </span>
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto">
@@ -604,7 +655,9 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
                 <button
                   key={record.id}
                   className={`grid h-12 w-full grid-cols-[1.1fr_0.9fr_64px_64px] items-center border-b border-border-ide px-3 text-left transition-colors ${
-                    selectedRecord?.id === record.id ? 'bg-primary/10' : 'hover:bg-text-primary/[0.03]'
+                    selectedRecord?.id === record.id
+                      ? 'bg-primary/10'
+                      : 'hover:bg-text-primary/[0.03]'
                   }`}
                   onClick={() => setSelectedId(record.id)}
                 >
@@ -620,18 +673,20 @@ export function ApiLogsPanel({ optApiId, taskType, jobController }: ApiLogsPanel
               ))
             ) : (
               <div className="flex h-full min-h-[160px] items-center justify-center text-text-secondary">
-                暂无接口日志
+                {i18n.t('contextUi.logs.empty', { ns: 'editorUi' })}
               </div>
             )}
           </div>
 
           <div className="flex h-11 shrink-0 items-center justify-between border-t border-border-ide px-3 text-text-secondary">
-            <span>共 {filteredRecords.length} 条</span>
+            <span>{i18n.t('contextUi.logs.total', { ns: 'editorUi', count: filteredRecords.length })}</span>
             <div className="flex items-center gap-2">
               <button className="h-7 w-7 rounded border border-border-ide hover:bg-text-primary/5">
                 «
               </button>
-              <span className="rounded border border-border-ide px-3 py-1 text-text-primary">1 / 5</span>
+              <span className="rounded border border-border-ide px-3 py-1 text-text-primary">
+                1 / 5
+              </span>
               <button className="h-7 w-7 rounded border border-border-ide hover:bg-text-primary/5">
                 »
               </button>
@@ -656,17 +711,17 @@ function isRunningOrPending(state: string | undefined): boolean {
 function jobStateLabel(state: string | undefined): string {
   switch (state) {
     case 'RUNNING':
-      return '运行中';
+      return i18n.t('contextUi.jobs.running', { ns: 'editorUi' });
     case 'PENDING':
-      return '待执行';
+      return i18n.t('contextUi.jobs.pending', { ns: 'editorUi' });
     case 'SUCCESS':
-      return '成功';
+      return i18n.t('contextUi.logs.success', { ns: 'editorUi' });
     case 'FAILED':
-      return '失败';
+      return i18n.t('contextUi.jobs.failed', { ns: 'editorUi' });
     case 'CANCELLED':
-      return '已取消';
+      return i18n.t('contextUi.jobs.cancelled', { ns: 'editorUi' });
     default:
-      return state ?? '未知';
+      return state ?? i18n.t('contextUi.jobs.unknown', { ns: 'editorUi' });
   }
 }
 
@@ -708,10 +763,12 @@ function formatProgressJson(raw: string): string {
 }
 
 function JobStateBadge({ state, loading }: { state: string | undefined; loading?: boolean }) {
+  useCurrentLocale();
   if (loading) {
     return (
       <span className="inline-flex h-6 items-center gap-1 rounded border border-border-ide bg-bg-canvas px-2 text-[12px] text-text-secondary">
-        <Loader2 size={12} className="animate-spin" /> 加载中
+        <Loader2 size={12} className="animate-spin" />{' '}
+        {i18n.t('contextUi.jobs.loading', { ns: 'editorUi' })}
       </span>
     );
   }
@@ -753,10 +810,11 @@ function JobStatusBar({
   optApiId: string;
   jobController: JobStatusController;
 }) {
+  useCurrentLocale();
   const [runs, setRuns] = React.useState<JobRunRecord[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [actionPending, setActionPending] = React.useState(false);
-  const [hint, setHint] = React.useState<string | null>(null);
+  const [hint, setHint] = useDisplayMessageState();
   const [detailOpen, setDetailOpen] = React.useState(false);
 
   const refresh = React.useCallback(async () => {
@@ -765,7 +823,12 @@ function JobStatusBar({
       const list = await jobController.listRuns(optApiId);
       setRuns(sortRunsDesc(list));
     } catch (error) {
-      setHint(`任务状态刷新失败：${(error as Error)?.message ?? error}`);
+      setHint(() =>
+        i18n.t('contextUi.jobs.refreshFailed', {
+          ns: 'editorUi',
+          message: (error as Error)?.message ?? error,
+        }),
+      );
     } finally {
       setLoading(false);
     }
@@ -782,10 +845,16 @@ function JobStatusBar({
   const activeRun = runs.find((run) => isRunningOrPending(run.jobState));
   const latestRun = runs[0];
   const statusText = activeRun
-    ? `运行中 · ${activeRun.runId.slice(0, 12)}`
+    ? i18n.t('contextUi.jobs.runningWithCount', {
+        ns: 'editorUi',
+        runId: activeRun.runId.slice(0, 12),
+      })
     : latestRun
-      ? `空闲 · 最近 ${jobStateLabel(latestRun.jobState)}`
-      : '空闲 · 暂无运行记录';
+      ? i18n.t('contextUi.jobs.idleLast', {
+          ns: 'editorUi',
+          time: jobStateLabel(latestRun.jobState),
+        })
+      : i18n.t('contextUi.jobs.idleEmpty', { ns: 'editorUi' });
 
   const handleCancel = async () => {
     if (!activeRun) {
@@ -794,10 +863,15 @@ function JobStatusBar({
     try {
       setActionPending(true);
       await jobController.cancel(activeRun.runId);
-      setHint('已请求取消，正在停止…');
+      setHint(() => i18n.t('contextUi.jobs.cancelling', { ns: 'editorUi' }));
       await refresh();
     } catch (error) {
-      setHint(`取消失败：${(error as Error)?.message ?? error}`);
+      setHint(() =>
+        i18n.t('contextUi.jobs.cancelFailed', {
+          ns: 'editorUi',
+          message: (error as Error)?.message ?? error,
+        }),
+      );
     } finally {
       setActionPending(false);
     }
@@ -807,10 +881,15 @@ function JobStatusBar({
     try {
       setActionPending(true);
       await jobController.trigger(optApiId);
-      setHint('已触发，等待执行…');
+      setHint(() => i18n.t('contextUi.jobs.triggered', { ns: 'editorUi' }));
       await refresh();
     } catch (error) {
-      setHint(`触发失败：${(error as Error)?.message ?? error}`);
+      setHint(() =>
+        i18n.t('contextUi.jobs.triggerFailed', {
+          ns: 'editorUi',
+          message: (error as Error)?.message ?? error,
+        }),
+      );
     } finally {
       setActionPending(false);
     }
@@ -819,16 +898,14 @@ function JobStatusBar({
   return (
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-ide bg-bg-panel px-3 py-2 text-[12px]">
-        <span className="font-semibold">任务状态</span>
+        <span className="font-semibold">{i18n.t('contextUi.jobs.status', { ns: 'editorUi' })}</span>
         <JobStateBadge
           state={(activeRun ?? latestRun)?.jobState}
           loading={loading && runs.length === 0}
         />
         <span className="min-w-0 truncate text-text-secondary">{statusText}</span>
         <div className="ml-auto flex items-center gap-2">
-          {hint ? (
-            <span className="max-w-[220px] truncate text-text-secondary">{hint}</span>
-          ) : null}
+          {hint ? <span className="max-w-[220px] truncate text-text-secondary">{hint}</span> : null}
           {activeRun ? (
             <button
               type="button"
@@ -836,7 +913,7 @@ function JobStatusBar({
               onClick={() => void handleCancel()}
               className="inline-flex h-7 items-center gap-1.5 rounded border border-red-200 bg-red-50 px-2 text-[12px] font-medium text-red-600 hover:bg-red-100 disabled:opacity-50"
             >
-              <StopCircle size={13} /> 取消
+              <StopCircle size={13} /> {i18n.t('cancel', { ns: 'common' })}
             </button>
           ) : (
             <button
@@ -845,7 +922,7 @@ function JobStatusBar({
               onClick={() => void handleTrigger()}
               className="inline-flex h-7 items-center gap-1.5 rounded border border-primary/30 bg-primary/10 px-2 text-[12px] font-medium text-primary hover:bg-primary/15 disabled:opacity-50"
             >
-              <Play size={13} /> 手动触发
+              <Play size={13} /> {i18n.t('contextUi.jobs.manualTrigger', { ns: 'editorUi' })}
             </button>
           )}
           <button
@@ -853,7 +930,7 @@ function JobStatusBar({
             onClick={() => setDetailOpen(true)}
             className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
           >
-            <Info size={13} /> 任务详情
+            <Info size={13} /> {i18n.t('contextUi.jobs.detail', { ns: 'editorUi' })}
           </button>
         </div>
       </div>
@@ -880,6 +957,7 @@ function JobRunDetailDrawer({
   onClose: () => void;
   onRefresh: () => void;
 }) {
+  useCurrentLocale();
   const [selectedId, setSelectedId] = React.useState<string | null>(runs[0]?.runId ?? null);
   const selected = runs.find((run) => run.runId === selectedId) ?? runs[0];
 
@@ -896,20 +974,23 @@ function JobRunDetailDrawer({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex h-10 shrink-0 items-center justify-between border-b border-border-ide px-3">
-          <span className="font-semibold">任务详情</span>
+          <span className="font-semibold">
+            {i18n.t('contextUi.jobs.detail', { ns: 'editorUi' })}
+          </span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onRefresh}
               className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
             >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> 刷新
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />{' '}
+              {i18n.t('refresh', { ns: 'common' })}
             </button>
             <button
               type="button"
               onClick={onClose}
               className="inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
-              aria-label="关闭"
+              aria-label={i18n.t('close', { ns: 'common' })}
             >
               <X size={15} />
             </button>
@@ -918,7 +999,8 @@ function JobRunDetailDrawer({
 
         <div className="min-h-0 flex-1 overflow-auto p-3">
           <div className="mb-2 text-[12px] font-medium text-text-secondary">
-            运行记录（{runs.length}）
+            {i18n.t('contextUi.jobs.runRecordsPrefix', { ns: 'editorUi' })}
+            {runs.length}）
           </div>
           {runs.length > 0 ? (
             <div className="mb-3 flex flex-col gap-1">
@@ -945,7 +1027,7 @@ function JobRunDetailDrawer({
             </div>
           ) : (
             <div className="mb-3 flex h-20 items-center justify-center rounded border border-dashed border-border-ide text-text-secondary">
-              暂无运行记录
+              {i18n.t('contextUi.jobs.emptyRecords', { ns: 'editorUi' })}
             </div>
           )}
 
@@ -956,22 +1038,44 @@ function JobRunDetailDrawer({
                 <span className="font-mono text-[11px] text-text-secondary">{selected.runId}</span>
               </div>
               <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-                <InfoItem label="触发类型" value={selected.triggerType ?? '-'} />
-                <InfoItem label="业务日期" value={selected.businessDate ?? '-'} />
-                <InfoItem label="开始时间" value={selected.beginTime ?? '-'} />
-                <InfoItem label="结束时间" value={selected.endTime ?? '-'} />
-                <InfoItem label="重试次数" value={String(selected.retryAttempt ?? 0)} />
-                <InfoItem label="下次重试" value={selected.nextRetryTime ?? '-'} />
+                <InfoItem
+                  label={i18n.t('contextUi.jobs.triggerType', { ns: 'editorUi' })}
+                  value={selected.triggerType ?? '-'}
+                />
+                <InfoItem
+                  label={i18n.t('contextUi.jobs.businessDate', { ns: 'editorUi' })}
+                  value={selected.businessDate ?? '-'}
+                />
+                <InfoItem
+                  label={i18n.t('contextUi.jobs.startTime', { ns: 'editorUi' })}
+                  value={selected.beginTime ?? '-'}
+                />
+                <InfoItem
+                  label={i18n.t('contextUi.jobs.endTime', { ns: 'editorUi' })}
+                  value={selected.endTime ?? '-'}
+                />
+                <InfoItem
+                  label={i18n.t('contextUi.jobs.retryCount', { ns: 'editorUi' })}
+                  value={String(selected.retryAttempt ?? 0)}
+                />
+                <InfoItem
+                  label={i18n.t('contextUi.jobs.nextRetry', { ns: 'editorUi' })}
+                  value={selected.nextRetryTime ?? '-'}
+                />
               </div>
               {selected.errorMessage ? (
                 <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-[12px] text-red-700">
-                  <div className="mb-1 font-semibold">错误信息</div>
+                  <div className="mb-1 font-semibold">
+                    {i18n.t('contextUi.jobs.errorInfo', { ns: 'editorUi' })}
+                  </div>
                   <div className="whitespace-pre-wrap break-all">{selected.errorMessage}</div>
                 </div>
               ) : null}
               {selected.progressJson ? (
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-[12px] text-text-secondary">进度信息</summary>
+                  <summary className="cursor-pointer text-[12px] text-text-secondary">
+                    {i18n.t('contextUi.jobs.progressInfo', { ns: 'editorUi' })}
+                  </summary>
                   <pre className="mt-1 max-h-[200px] overflow-auto rounded border border-border-ide bg-bg-panel p-2 font-mono text-[11px] leading-5 text-blue-600">
                     {formatProgressJson(selected.progressJson)}
                   </pre>
@@ -986,6 +1090,7 @@ function JobRunDetailDrawer({
 }
 
 function ApiLogDetail({ record }: { record: ApiLogRecord }) {
+  useCurrentLocale();
   const defaultExpandedStepId = React.useMemo(() => getDefaultExpandedStepId(record), [record]);
   const [expandedStepIds, setExpandedStepIds] = React.useState<Set<string>>(
     () => new Set(defaultExpandedStepId ? [defaultExpandedStepId] : []),
@@ -1016,16 +1121,36 @@ function ApiLogDetail({ record }: { record: ApiLogRecord }) {
   return (
     <div className="flex min-h-full flex-col gap-3">
       <section className="rounded border border-border-ide bg-bg-panel p-3">
-        <div className="mb-3 font-semibold">基础信息</div>
+        <div className="mb-3 font-semibold">
+          {i18n.t('contextUi.logs.basicInfo', { ns: 'editorUi' })}
+        </div>
         <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-[12px] lg:grid-cols-5">
-          <InfoItem label="接口名称" value={record.apiName} />
-          <InfoItem label="路径" value={record.path} />
-          <InfoItem label="请求方式" value={record.method} />
-          <InfoItem label="执行时间" value={record.executedAt} />
-          <InfoItem label="总耗时" value={record.duration} />
-          <InfoItem className="lg:col-span-4" label="请求ID" value={record.requestId} />
+          <InfoItem
+            label={i18n.t('contextUi.logs.apiName', { ns: 'editorUi' })}
+            value={record.apiName}
+          />
+          <InfoItem label={i18n.t('contextUi.logs.path', { ns: 'editorUi' })} value={record.path} />
+          <InfoItem
+            label={i18n.t('contextUi.logs.method', { ns: 'editorUi' })}
+            value={record.method}
+          />
+          <InfoItem
+            label={i18n.t('contextUi.logs.executionTime', { ns: 'editorUi' })}
+            value={record.executedAt}
+          />
+          <InfoItem
+            label={i18n.t('contextUi.logs.totalDuration', { ns: 'editorUi' })}
+            value={record.duration}
+          />
+          <InfoItem
+            className="lg:col-span-4"
+            label={i18n.t('contextUi.logs.requestId', { ns: 'editorUi' })}
+            value={record.requestId}
+          />
           <div className="flex items-center gap-2">
-            <span className="text-text-secondary">状态：</span>
+            <span className="text-text-secondary">
+              {i18n.t('contextUi.logs.statusPrefix', { ns: 'editorUi' })}
+            </span>
             <StatusBadge status={record.status} />
           </div>
         </div>
@@ -1060,13 +1185,12 @@ function ApiStepRow({
   onToggle: () => void;
   onTabChange: (tab: ApiLogDataTab) => void;
 }) {
+  useCurrentLocale();
   const Icon = step.status === 'success' ? CheckCircle2 : XCircle;
   const availableTabs = getStepDataTabs(step);
   const defaultDataTab = getDefaultDataTab(step, availableTabs);
   const resolvedActiveTab =
-    activeTab && availableTabs.some((tab) => tab.id === activeTab)
-      ? activeTab
-      : defaultDataTab;
+    activeTab && availableTabs.some((tab) => tab.id === activeTab) ? activeTab : defaultDataTab;
   const activeTabConfig = availableTabs.find((tab) => tab.id === resolvedActiveTab);
   return (
     <div className="rounded border border-border-ide bg-bg-panel">
@@ -1077,7 +1201,10 @@ function ApiStepRow({
         onClick={onToggle}
       >
         <div className="flex min-w-0 items-center gap-2 font-semibold">
-          <Icon size={15} className={step.status === 'success' ? 'text-emerald-500' : 'text-red-500'} />
+          <Icon
+            size={15}
+            className={step.status === 'success' ? 'text-emerald-500' : 'text-red-500'}
+          />
           <span className="truncate">{step.name}</span>
         </div>
         <span className="font-mono text-[11px] text-text-secondary">{step.time}</span>
@@ -1119,9 +1246,10 @@ function ApiStepRow({
 }
 
 function EmptyDetail() {
+  useCurrentLocale();
   return (
     <div className="flex h-full min-h-[220px] items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel text-text-secondary">
-      暂无接口日志
+      {i18n.t('contextUi.logs.empty', { ns: 'editorUi' })}
     </div>
   );
 }
@@ -1135,6 +1263,7 @@ function InfoItem({
   value: string;
   className?: string;
 }) {
+  useCurrentLocale();
   return (
     <div className={`min-w-0 ${className}`}>
       <span className="text-text-secondary">{label}：</span>
@@ -1144,7 +1273,13 @@ function InfoItem({
 }
 
 function StatusBadge({ status }: { status: Exclude<ApiLogStatus, 'all'> }) {
-  const label = status === 'success' ? '成功' : status === 'error' ? '报错' : '超时';
+  useCurrentLocale();
+  const label =
+    status === 'success'
+      ? i18n.t('contextUi.logs.success', { ns: 'editorUi' })
+      : status === 'error'
+        ? i18n.t('contextUi.logs.error', { ns: 'editorUi' })
+        : i18n.t('contextUi.logs.timeout', { ns: 'editorUi' });
   const className =
     status === 'success'
       ? 'border-emerald-200 bg-emerald-50 text-emerald-600'
@@ -1152,7 +1287,9 @@ function StatusBadge({ status }: { status: Exclude<ApiLogStatus, 'all'> }) {
         ? 'border-red-200 bg-red-50 text-red-600'
         : 'border-amber-200 bg-amber-50 text-amber-600';
   return (
-    <span className={`inline-flex h-6 items-center rounded border px-2 text-[12px] font-semibold ${className}`}>
+    <span
+      className={`inline-flex h-6 items-center rounded border px-2 text-[12px] font-semibold ${className}`}
+    >
       {label}
     </span>
   );
@@ -1163,7 +1300,9 @@ function getDefaultExpandedStepId(record: ApiLogRecord) {
     return record.steps.find((step) => step.status === 'error')?.id ?? record.steps[0]?.id ?? null;
   }
   return (
-    record.steps.find((step) => step.name === '最终返回')?.id ??
+    record.steps.find(
+      (step) => step.name === i18n.t('contextUi.logs.finalReturn', { ns: 'editorUi' }),
+    )?.id ??
     record.steps[record.steps.length - 1]?.id ??
     null
   );
@@ -1176,16 +1315,40 @@ function getStepDataTabs(step: ApiLogStep): Array<{
 }> {
   const tabs: Array<{ id: ApiLogDataTab; label: string; value: unknown }> = [];
   if (step.inputData !== undefined) {
-    tabs.push({ id: 'input', label: '入参', value: step.inputData });
+    tabs.push({
+      id: 'input',
+      get label() {
+        return i18n.t('contextUi.logs.input', { ns: 'editorUi' });
+      },
+      value: step.inputData,
+    });
   }
   if (step.outputData !== undefined) {
-    tabs.push({ id: 'output', label: '出参', value: step.outputData });
+    tabs.push({
+      id: 'output',
+      get label() {
+        return i18n.t('contextUi.logs.output', { ns: 'editorUi' });
+      },
+      value: step.outputData,
+    });
   }
   if (step.contextData !== undefined) {
-    tabs.push({ id: 'context', label: '上下文', value: step.contextData });
+    tabs.push({
+      id: 'context',
+      get label() {
+        return i18n.t('contextUi.logs.context', { ns: 'editorUi' });
+      },
+      value: step.contextData,
+    });
   }
   if (step.errorData !== undefined) {
-    tabs.push({ id: 'error', label: '错误', value: step.errorData });
+    tabs.push({
+      id: 'error',
+      get label() {
+        return i18n.t('contextUi.logs.errorTab', { ns: 'editorUi' });
+      },
+      value: step.errorData,
+    });
   }
   return tabs;
 }
@@ -1197,7 +1360,10 @@ function getDefaultDataTab(
   if (step.status === 'error' && tabs.some((tab) => tab.id === 'error')) {
     return 'error';
   }
-  if (step.name === '最终返回' && tabs.some((tab) => tab.id === 'output')) {
+  if (
+    step.name === i18n.t('contextUi.logs.finalReturn', { ns: 'editorUi' }) &&
+    tabs.some((tab) => tab.id === 'output')
+  ) {
     return 'output';
   }
   return tabs[0]?.id;
@@ -1205,26 +1371,27 @@ function getDefaultDataTab(
 
 function isStepErrorData(value: unknown): value is NonNullable<ApiLogStep['errorData']> {
   return Boolean(
-    value &&
-      typeof value === 'object' &&
-      'code' in value &&
-      'message' in value &&
-      'stack' in value,
+    value && typeof value === 'object' && 'code' in value && 'message' in value && 'stack' in value,
   );
 }
 
 function ErrorDataBlock({ value }: { value: NonNullable<ApiLogStep['errorData']> }) {
+  useCurrentLocale();
   return (
     <div className="max-h-[260px] overflow-auto rounded border border-red-200 bg-red-50 p-3 text-[12px] text-red-700">
       <div className="mb-1">
-        <span className="font-semibold">错误码：</span>
+        <span className="font-semibold">
+          {i18n.t('contextUi.logs.errorCode', { ns: 'editorUi' })}
+        </span>
         <span className="font-mono font-semibold">{value.code}</span>
       </div>
       <div className="mb-1">
-        <span className="font-semibold">错误信息：</span>
+        <span className="font-semibold">
+          {i18n.t('contextUi.logs.errorMessage', { ns: 'editorUi' })}
+        </span>
         <span>{value.message}</span>
       </div>
-      <div className="font-semibold">异常类型：</div>
+      <div className="font-semibold">{i18n.t('contextUi.logs.errorType', { ns: 'editorUi' })}</div>
       <pre className="mt-1 whitespace-pre-wrap font-mono text-[11px] leading-5 text-red-800">
         {value.stack.join('\n')}
       </pre>
@@ -1250,6 +1417,7 @@ function PanelToolButton({
   label: string;
   onClick: () => void;
 }) {
+  useCurrentLocale();
   return (
     <button
       type="button"

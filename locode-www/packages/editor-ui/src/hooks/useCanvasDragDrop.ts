@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import React from 'react';
 import { DEFAULT_PAGE_ROOT_CONTAINER_ID } from '@shenbi/schema';
 import type { CanvasRendererSidebarPointerDragRequest } from '@shenbi/editor-plugin-api';
@@ -371,14 +372,16 @@ export function useCanvasDragDrop({
       width: stageWidth,
       height: Math.max(stageContentHeightRef.current, STAGE_MIN_HEIGHT),
       variant: 'frame',
-      label: '放到页面根节点',
-      candidateLabel: '页面根',
-      targetLabel: '页面根节点',
+      get label() {
+        return i18n.t('shellChrome.drop.root', { ns: 'editorUi' });
+      },
+      get candidateLabel() { return i18n.t('shellChrome.drop.rootCandidate', { ns: 'editorUi' }); },
+      get targetLabel() { return i18n.t('shellChrome.drop.rootTarget', { ns: 'editorUi' }); },
     };
     return {
       id: 'root',
       indicator,
-      label: indicator.candidateLabel ?? indicator.label ?? '页面根',
+      label: indicator.candidateLabel ?? indicator.label ?? i18n.t('shellChrome.drop.rootCandidate', { ns: 'editorUi' }),
     };
   }, [stageContentHeightRef, stageWidth]);
 

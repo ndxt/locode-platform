@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React from 'react';
 import { App, AutoComplete, Button, Input, Select, Space } from 'antd';
 import { FilePlus2, Plus, Trash2 } from 'lucide-react';
@@ -29,26 +31,97 @@ interface PageBindingValue {
 
 /** from=task 可引用的任务上下文字段（标准保留名） */
 const TASK_CONTEXT_OPTIONS = [
-  { value: 'nodeInstId', label: 'nodeInstId（节点实例）' },
-  { value: 'flowInstId', label: 'flowInstId（流程实例）' },
-  { value: 'userCode', label: 'userCode（办理人）' },
-  { value: 'grantor', label: 'grantor（代办委托人）' },
+  {
+    value: 'nodeInstId',
+    get label() {
+      return workflowText('flowPageBindingField.TASK_CONTEXT_OPTIONS.label.nodeinstidNodeInstance');
+    },
+  },
+  {
+    value: 'flowInstId',
+    get label() {
+      return workflowText(
+        'flowPageBindingField.TASK_CONTEXT_OPTIONS.label.flowinstidWorkflowInstance',
+      );
+    },
+  },
+  {
+    value: 'userCode',
+    get label() {
+      return workflowText('flowPageBindingField.TASK_CONTEXT_OPTIONS.label.usercodeOperator');
+    },
+  },
+  {
+    value: 'grantor',
+    get label() {
+      return workflowText(
+        'flowPageBindingField.TASK_CONTEXT_OPTIONS.label.grantorDelegatingOperator',
+      );
+    },
+  },
 ];
 
 /** from=flow 可引用的流程实例字段 */
 const FLOW_FIELD_OPTIONS = [
-  { value: 'flowOptId', label: 'flowOptId（业务主键）' },
-  { value: 'flowOptName', label: 'flowOptName（业务名称）' },
-  { value: 'flowOptTag', label: 'flowOptTag（业务标签）' },
-  { value: 'flowCode', label: 'flowCode（流程代码）' },
-  { value: 'instState', label: 'instState（实例状态）' },
-  { value: 'unitCode', label: 'unitCode（所属机构）' },
+  {
+    value: 'flowOptId',
+    get label() {
+      return workflowText(
+        'flowPageBindingField.FLOW_FIELD_OPTIONS.label.flowoptidBusinessPrimaryKey',
+      );
+    },
+  },
+  {
+    value: 'flowOptName',
+    get label() {
+      return workflowText('flowPageBindingField.FLOW_FIELD_OPTIONS.label.flowoptnameBusinessName');
+    },
+  },
+  {
+    value: 'flowOptTag',
+    get label() {
+      return workflowText('flowPageBindingField.FLOW_FIELD_OPTIONS.label.flowopttagBusinessTag');
+    },
+  },
+  {
+    value: 'flowCode',
+    get label() {
+      return workflowText('flowPageBindingField.FLOW_FIELD_OPTIONS.label.flowcodeWorkflowCode');
+    },
+  },
+  {
+    value: 'instState',
+    get label() {
+      return workflowText('flowPageBindingField.FLOW_FIELD_OPTIONS.label.inststateInstanceState');
+    },
+  },
+  {
+    value: 'unitCode',
+    get label() {
+      return workflowText('flowPageBindingField.FLOW_FIELD_OPTIONS.label.unitcodeOrganization');
+    },
+  },
 ];
 
 const PARAM_SOURCE_OPTIONS = [
-  { value: 'const', label: '常量' },
-  { value: 'task', label: '任务上下文' },
-  { value: 'flow', label: '流程实例字段' },
+  {
+    value: 'const',
+    get label() {
+      return workflowText('flowPageBindingField.PARAM_SOURCE_OPTIONS.label.constant');
+    },
+  },
+  {
+    value: 'task',
+    get label() {
+      return workflowText('flowPageBindingField.PARAM_SOURCE_OPTIONS.label.taskContext');
+    },
+  },
+  {
+    value: 'flow',
+    get label() {
+      return workflowText('flowPageBindingField.PARAM_SOURCE_OPTIONS.label.workflowInstanceField');
+    },
+  },
 ];
 
 /** optParam 旧格式（k=v&k=v2）解析为参数行 */
@@ -186,6 +259,7 @@ export function FlowPageBindingField({
   onChange: (value: string) => void;
   onOptCodeChange?: (pageId: string) => void;
 }) {
+  const locale = useCurrentLocale();
   const contextValue = React.useContext(FlowBusinessOptionsContext);
   const pluginContext = contextValue?.pluginContext;
   const { message, modal } = App.useApp();
@@ -211,22 +285,42 @@ export function FlowPageBindingField({
   const handleCreateTaskPage = React.useCallback(() => {
     const ctx = pluginContext;
     if (!ctx) {
-      message.warning('插件上下文不可用，无法创建页面');
+      message.warning(
+        workflowText(
+          'flowPageBindingField.handleCreateTaskPage.pluginContextIsUnavailableCannotCreateThePage',
+        ),
+      );
       return;
     }
     modal.confirm({
-      title: '生成工作流办理页',
+      get title() {
+        return workflowText(
+          'flowPageBindingField.handleCreateTaskPage.title.generateWorkflowTaskPage',
+        );
+      },
       content:
-        '将创建一个包含 任务上下文参数 / 表单 / 校验提交动作链骨架 的页面，' +
-        '并把该页面填入本节点的业务操作。提交动作的 gateway API 需要在生成后补选。',
-      okText: '创建',
-      cancelText: '取消',
+        workflowText(
+          'flowPageBindingField.handleCreateTaskPage.content.createAPageContainingTaskContextParametersA',
+        ) +
+        workflowText(
+          'flowPageBindingField.handleCreateTaskPage.content.thePageWillBeAssignedToThisNode',
+        ),
+      get okText() {
+        return workflowText('flowPageBindingField.handleCreateTaskPage.okText.create');
+      },
+      get cancelText() {
+        return workflowText('cancel');
+      },
       onOk: async () => {
         setCreating(true);
         try {
           const storage = getPluginStorageAccess(ctx);
           if (!storage.filesystem) {
-            message.error('文件系统不可用，无法创建页面');
+            message.error(
+              workflowText(
+                'flowPageBindingField.handleCreateTaskPage.onOk.filesystemIsUnavailableCannotCreateThePage',
+              ),
+            );
             return;
           }
           const fileId = await storage.filesystem.createFile(
@@ -242,9 +336,17 @@ export function FlowPageBindingField({
           if (fileId && onOptCodeChange) {
             onOptCodeChange(fileId);
           }
-          message.success('办理页已生成，请在页面编辑器中完善表单与提交 API');
+          message.success(
+            workflowText(
+              'flowPageBindingField.handleCreateTaskPage.onOk.taskPageGeneratedCompleteTheFormAndSubmission',
+            ),
+          );
         } catch (error) {
-          message.error(error instanceof Error ? error.message : '页面创建失败');
+          message.error(
+            error instanceof Error
+              ? error.message
+              : workflowText('flowPageBindingField.handleCreateTaskPage.onOk.pageCreationFailed'),
+          );
         } finally {
           setCreating(false);
         }
@@ -257,7 +359,9 @@ export function FlowPageBindingField({
     return (
       <div style={{ display: 'grid', gap: 4 }}>
         <Field
-          label="操作参数（旧格式）"
+          label={workflowText(
+            'flowPageBindingField.FlowPageBindingField.label.operationParametersLegacyFormat',
+          )}
           value={legacyDraft}
           disabled={disabled}
           textarea
@@ -275,7 +379,7 @@ export function FlowPageBindingField({
             onChange(serializeBinding(converted));
           }}
         >
-          转换为页面绑定格式
+          {workflowText('flowPageBindingField.FlowPageBindingField.convertToPageBindingFormat')}
         </Button>
       </div>
     );
@@ -304,7 +408,9 @@ export function FlowPageBindingField({
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <div className="flow-config__field" data-field="approve-rule">
-        <span className="flow-config__field-label">审批规则</span>
+        <span className="flow-config__field-label">
+          {workflowText('flowPageBindingField.FlowPageBindingField.approvalRule')}
+        </span>
         <ApproveRuleField
           value={current.approve}
           disabled={disabled}
@@ -314,7 +420,9 @@ export function FlowPageBindingField({
         />
       </div>
       <div className="flow-config__field" data-field="mode">
-        <span className="flow-config__field-label">打开方式</span>
+        <span className="flow-config__field-label">
+          {workflowText('flowPageBindingField.FlowPageBindingField.openMode')}
+        </span>
         <Select
           size="small"
           style={{ width: '100%' }}
@@ -322,14 +430,30 @@ export function FlowPageBindingField({
           dropdownMatchSelectWidth={false}
           value={current.mode}
           options={[
-            { value: 'form', label: 'form（办理，可提交）' },
-            { value: 'view', label: 'view（查看，只读）' },
+            {
+              value: 'form',
+              get label() {
+                return workflowText(
+                  'flowPageBindingField.FlowPageBindingField.options.label.formProcessTaskCanSubmit',
+                );
+              },
+            },
+            {
+              value: 'view',
+              get label() {
+                return workflowText(
+                  'flowPageBindingField.FlowPageBindingField.options.label.viewReadOnly',
+                );
+              },
+            },
           ]}
           onChange={(mode) => update({ mode: mode as PageBindingValue['mode'] })}
         />
       </div>
       <FlowBusinessField
-        label="查看页（已办/只读时传给待办，可选）"
+        label={workflowText(
+          'flowPageBindingField.FlowPageBindingField.label.viewPagePassedToTheTaskListFor',
+        )}
         source="page"
         value={current.viewPageId}
         disabled={disabled}
@@ -337,14 +461,20 @@ export function FlowPageBindingField({
       />
       <div className="flow-config__field" data-field="page-params" style={{ overflow: 'hidden' }}>
         <span className="flow-config__field-label">
-          页面参数映射
+          {workflowText('flowPageBindingField.FlowPageBindingField.pageParameterMapping')}
           {pageParamNames
-            ? `（目标页声明了 ${pageParamNames.length} 个参数）`
-            : '（目标页未声明参数，可自由输入）'}
+            ? workflowText('flowPageBindingField.declaredPageParams', {
+                count: pageParamNames.length,
+              })
+            : workflowText(
+                'flowPageBindingField.FlowPageBindingField.theTargetPageHasNoDeclaredParametersEnter',
+              )}
         </span>
         {current.params.length === 0 ? (
           <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
-            跳转时自动附带任务上下文（nodeInstId/flowInstId/userCode）
+            {workflowText(
+              'flowPageBindingField.FlowPageBindingField.automaticallyIncludeTaskContextOnNavigationNodeinstidFlowinstid',
+            )}
           </div>
         ) : null}
         {current.params.map((row, index) => {
@@ -356,7 +486,9 @@ export function FlowPageBindingField({
                 <AutoComplete
                   size="small"
                   style={{ flex: '0 0 32%' }}
-                  placeholder="参数名"
+                  placeholder={workflowText(
+                    'flowPageBindingField.FlowPageBindingField.placeholder.parameterName',
+                  )}
                   disabled={Boolean(disabled)}
                   dropdownMatchSelectWidth={false}
                   value={row.name}
@@ -381,7 +513,9 @@ export function FlowPageBindingField({
                   <Input
                     size="small"
                     style={{ flex: 1 }}
-                    placeholder="常量值"
+                    placeholder={workflowText(
+                      'flowPageBindingField.FlowPageBindingField.placeholder.constantValue',
+                    )}
                     disabled={Boolean(disabled)}
                     value={row.expr}
                     onChange={(e) => updateRow(index, { expr: e.target.value })}
@@ -390,7 +524,15 @@ export function FlowPageBindingField({
                   <Select
                     size="small"
                     style={{ flex: 1 }}
-                    placeholder={row.from === 'task' ? '选择任务字段' : '选择流程字段'}
+                    placeholder={
+                      row.from === 'task'
+                        ? workflowText(
+                            'flowPageBindingField.FlowPageBindingField.placeholder.selectATaskField',
+                          )
+                        : workflowText(
+                            'flowPageBindingField.FlowPageBindingField.placeholder.selectAWorkflowField',
+                          )
+                    }
                     disabled={Boolean(disabled)}
                     dropdownMatchSelectWidth={false}
                     value={row.expr || undefined}
@@ -408,7 +550,7 @@ export function FlowPageBindingField({
               </Space.Compact>
               {unknownName && row.name.trim() ? (
                 <div style={{ color: '#d46b08', fontSize: 12 }}>
-                  参数「{row.name.trim()}」未在目标页 params 中声明，请确认页面已配置该入参
+                  {workflowText('pageBinding.unknownParameter', { name: row.name.trim() })}
                 </div>
               ) : null}
             </div>
@@ -423,7 +565,7 @@ export function FlowPageBindingField({
             update({ params: [...current.params, { name: '', from: 'const', expr: '' }] })
           }
         >
-          添加参数
+          {workflowText('flowPageBindingField.FlowPageBindingField.addParameter')}
         </Button>
       </div>
       <Button
@@ -433,7 +575,7 @@ export function FlowPageBindingField({
         disabled={Boolean(disabled)}
         onClick={handleCreateTaskPage}
       >
-        生成工作流办理页（脚手架）
+        {workflowText('flowPageBindingField.FlowPageBindingField.generateWorkflowTaskPageScaffold')}
       </Button>
     </div>
   );

@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import { App, Button, Form, Input, Popconfirm, Table, Tooltip, type TableColumnsType } from 'antd';
 import { FormulaContent, type FormulaExpressionValue } from '@shenbi/formula-tools';
 import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
@@ -88,7 +90,7 @@ function createDraftExpression(): AdminPermissionExpressionDraft {
   return {
     id: `formula-new-${suffix}`,
     formulaCode: `FORMULA_${suffix.toUpperCase()}`,
-    formulaName: '新建权限表达式',
+    formulaName: adminText('newPermissionExpression'),
     roleFormula: '',
     formulaDesc: '',
     topUnit: '',
@@ -132,6 +134,7 @@ export function AdminPermissionExpressionView({
   invokeHostAction,
   runtimeContext,
 }: AdminPermissionExpressionViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [expressions, setExpressions] = useState<AdminPermissionExpressionRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -143,6 +146,7 @@ export function AdminPermissionExpressionView({
   const [pagination, setPagination] = useState<AdminListPaginationState>(INITIAL_PAGINATION);
   const [draft, setDraft] = useState<AdminPermissionExpressionDraft | null>(null);
   const [detailForm] = Form.useForm<AdminPermissionExpressionFormValues>();
+  useLocaleFormErrors(detailForm);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const invokeHostActionRef = useRef(invokeHostAction);
@@ -207,7 +211,7 @@ export function AdminPermissionExpressionView({
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '权限表达式列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadPermissionExpressions'));
           setExpressions([]);
           setSelectedId('');
           setTotal(0);
@@ -238,14 +242,14 @@ export function AdminPermissionExpressionView({
 
   const selectedExpression = useMemo(
     () => expressions.find((item) => item.id === selectedId) ?? null,
-    [expressions, selectedId],
+    [locale, expressions, selectedId],
   );
 
   const activeExpression = draft ?? selectedExpression;
   const isEditing = Boolean(draft);
   const activeFormulaContentValue = useMemo(
     () => toFormulaContentValue(activeExpression),
-    [activeExpression],
+    [locale, activeExpression],
   );
 
   const activeFormValues = activeExpression
@@ -307,11 +311,11 @@ export function AdminPermissionExpressionView({
     const name = String(values.formulaName ?? draft.formulaName ?? '').trim();
     const expression = String(values.roleFormula ?? draft.roleFormula ?? '').trim();
     if (!name) {
-      notifyWarning('请输入表达式名称。');
+      notifyWarning(adminText('enterAnExpressionName'));
       return;
     }
     if (!expression) {
-      notifyWarning('请输入表达式。');
+      notifyWarning(adminText('enterAnExpression'));
       return;
     }
 
@@ -329,14 +333,16 @@ export function AdminPermissionExpressionView({
         ? await invoke('create', payload)
         : await invoke('update', payload);
       if (!result.ok) {
-        notifyWarning(result.reason ?? '保存权限表达式失败。');
+        notifyWarning(result.reason ?? adminText('failedToSaveThePermissionExpression'));
         return;
       }
       await loadExpressions(filters, pagination, true);
       setDraft(null);
       setSelectedId(payload.formulaCode);
       notifySuccess(
-        draft.id.startsWith('formula-new-') ? '已新增权限表达式。' : '已更新权限表达式。',
+        draft.id.startsWith('formula-new-')
+          ? adminText('permissionExpressionAdded')
+          : adminText('permissionExpressionUpdated'),
       );
     } finally {
       setSaving(false);
@@ -357,12 +363,12 @@ export function AdminPermissionExpressionView({
     async (row: AdminPermissionExpressionRow) => {
       const result = await invoke('delete', { formulaCode: row.formulaCode });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '删除权限表达式失败。');
+        notifyWarning(result.reason ?? adminText('failedToDeleteThePermissionExpression'));
         return;
       }
       await loadExpressions(filters, pagination, true);
       setDraft(null);
-      notifySuccess('已删除权限表达式。');
+      notifySuccess(adminText('permissionExpressionDeleted'));
     },
     [filters, invoke, loadExpressions, notifySuccess, notifyWarning, pagination],
   );
@@ -404,7 +410,7 @@ export function AdminPermissionExpressionView({
   const tableColumns = useMemo<TableColumnsType<AdminPermissionExpressionRow>>(
     () => [
       {
-        title: '编码',
+        title: adminText('code'),
         dataIndex: 'formulaCode',
         key: 'formulaCode',
         ellipsis: true,
@@ -414,7 +420,7 @@ export function AdminPermissionExpressionView({
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title={getAdminCopyTooltip('编码')}>
+              <Tooltip title={getAdminCopyTooltip(adminText('code'))}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -430,21 +436,21 @@ export function AdminPermissionExpressionView({
         ),
       },
       {
-        title: '名称',
+        title: adminText('name'),
         dataIndex: 'formulaName',
         key: 'formulaName',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '表达式',
+        title: adminText('expression'),
         dataIndex: 'roleFormula',
         key: 'roleFormula',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '创建时间',
+        title: adminText('createdAt'),
         dataIndex: 'lastUpdateTime',
         key: 'lastUpdateTime',
         ellipsis: true,
@@ -453,15 +459,17 @@ export function AdminPermissionExpressionView({
       ...(!disableListDelete && !isReadOnly
         ? [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 50,
               className: 'admin-table__actions-cell',
               render: (_: unknown, row: AdminPermissionExpressionRow) => (
                 <span className="admin-table__actions">
-                  <Tooltip title="删除表达式">
+                  <Tooltip title={adminText('deleteExpression')}>
                     <Popconfirm
-                      title={`删除表达式（${row.formulaName || row.formulaCode || ''}）？`}
+                      title={adminText('deleteExpressionConfirm', {
+                        name: row.formulaName || row.formulaCode || '',
+                      })}
                       onConfirm={() => void removeExpression(row)}
                     >
                       <Button
@@ -480,7 +488,7 @@ export function AdminPermissionExpressionView({
           ]
         : []),
     ],
-    [copyFormulaCode, disableListDelete, isReadOnly, removeExpression],
+    [locale, copyFormulaCode, disableListDelete, isReadOnly, removeExpression],
   );
 
   return (
@@ -488,10 +496,10 @@ export function AdminPermissionExpressionView({
       <ResizableSplitPane defaultLeftWidth={650}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>权限表达式列表</span>
+            <span>{adminText('permissionExpressions')}</span>
             {isReadOnly ? null : (
               <div className="admin-menu-tools">
-                <Tooltip title="新建表达式">
+                <Tooltip title={adminText('newExpression')}>
                   <Button size="small" className="admin-icon-button" onClick={openCreate}>
                     <Plus size={14} />
                   </Button>
@@ -504,7 +512,7 @@ export function AdminPermissionExpressionView({
             <Input
               allowClear
               size="small"
-              placeholder="请输入表达式名称"
+              placeholder={adminText('enterExpressionName')}
               value={filtersDraft.formulaName}
               onChange={(event) =>
                 setFiltersDraft((previous) => ({
@@ -523,10 +531,10 @@ export function AdminPermissionExpressionView({
                 icon={<Search size={14} />}
                 onClick={applyFilters}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button size="small" icon={<RotateCcw size={14} />} onClick={resetFilters}>
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -551,7 +559,7 @@ export function AdminPermissionExpressionView({
                 tableLayout="fixed"
                 scroll={{ y: '100%' }}
                 locale={{
-                  emptyText: loading ? '正在加载...' : '暂无数据。',
+                  emptyText: loading ? adminText('loading') : adminText('emptyDataMessage'),
                 }}
                 rowClassName={(record) =>
                   !draft && selectedExpression?.id === record.id ? 'admin-table__row--selected' : ''
@@ -575,17 +583,17 @@ export function AdminPermissionExpressionView({
                 <div className="admin-detail-summary__headline">
                   {isEditing ? (
                     <span className="admin-detail-summary__title">
-                      {draft!.formulaName || '未命名表达式'}
+                      {draft!.formulaName || adminText('unnamedExpression')}
                     </span>
                   ) : (
                     <span className="admin-detail-summary__title">
-                      {activeExpression.formulaName || '未命名表达式'}
+                      {activeExpression.formulaName || adminText('unnamedExpression')}
                     </span>
                   )}
                   <div className="admin-detail-summary__tools">
                     {isReadOnly ? null : isEditing ? (
                       <>
-                        <Tooltip title="保存">
+                        <Tooltip title={adminText('save')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -595,7 +603,7 @@ export function AdminPermissionExpressionView({
                             <Check size={14} />
                           </Button>
                         </Tooltip>
-                        <Tooltip title="取消编辑">
+                        <Tooltip title={adminText('cancelEditing')}>
                           <Button size="small" className="admin-icon-button" onClick={cancelDraft}>
                             <X size={14} />
                           </Button>
@@ -603,7 +611,7 @@ export function AdminPermissionExpressionView({
                       </>
                     ) : (
                       <>
-                        <Tooltip title="编辑表达式">
+                        <Tooltip title={adminText('editExpression')}>
                           <Button size="small" className="admin-icon-button" onClick={openEdit}>
                             <Pencil size={14} />
                           </Button>
@@ -614,7 +622,9 @@ export function AdminPermissionExpressionView({
                 </div>
               </>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧表达式。</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('selectAnExpressionOnTheLeft')}
+              </span>
             )}
           </div>
 
@@ -640,13 +650,13 @@ export function AdminPermissionExpressionView({
                 <div className="admin-form__grid">
                   <Form.Item
                     name="formulaCode"
-                    label="编码"
-                    rules={[{ required: true, message: '请输入编码' }]}
+                    label={adminText('code')}
+                    rules={[{ required: true, message: adminText('enterCode') }]}
                   >
                     <Input
                       size="small"
                       className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                      placeholder="请输入编码（唯一标识）"
+                      placeholder={adminText('enterACodeUniqueIdentifier')}
                       readOnly={!isEditing || !draft?.id.startsWith('formula-new-')}
                     />
                   </Form.Item>
@@ -654,7 +664,7 @@ export function AdminPermissionExpressionView({
                   <Form.Item
                     name="formulaName"
                     hidden
-                    rules={[{ required: true, message: '请输入表达式名称' }]}
+                    rules={[{ required: true, message: adminText('enterExpressionName') }]}
                   >
                     <Input />
                   </Form.Item>
@@ -662,7 +672,7 @@ export function AdminPermissionExpressionView({
                   <Form.Item
                     name="roleFormula"
                     hidden
-                    rules={[{ required: true, message: '请输入表达式' }]}
+                    rules={[{ required: true, message: adminText('enterAnExpression2') }]}
                   >
                     <Input />
                   </Form.Item>
@@ -671,7 +681,7 @@ export function AdminPermissionExpressionView({
                     <Input />
                   </Form.Item>
 
-                  <Form.Item label="表达式" required>
+                  <Form.Item label={adminText('expression')} required>
                     {isEditing ? (
                       <div className="admin-detail-expression">
                         <FormulaContent
@@ -692,7 +702,7 @@ export function AdminPermissionExpressionView({
                   </Form.Item>
 
                   {!isEditing ? (
-                    <Form.Item name="formulaDesc" label="描述">
+                    <Form.Item name="formulaDesc" label={adminText('description')}>
                       <Input.TextArea
                         className="admin-form__control admin-form__control--textarea admin-form__control--readonly"
                         rows={3}
@@ -704,7 +714,7 @@ export function AdminPermissionExpressionView({
               </Form>
             </div>
           ) : (
-            <div className="admin-empty">请选择左侧表达式。</div>
+            <div className="admin-empty">{adminText('selectAnExpressionOnTheLeft')}</div>
           )}
         </div>
       </ResizableSplitPane>

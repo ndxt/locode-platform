@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import type { PluginCommandContribution, PluginContext } from '@shenbi/editor-plugin-api';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
 import { TEST_CENTER_RUN_TARGETS_COMMAND_ID, buildTestCenterOpenViewPayload } from './constants';
@@ -71,9 +72,15 @@ export function createTestCenterRunTargetsCommand(
 ): PluginCommandContribution {
   return {
     id: TEST_CENTER_RUN_TARGETS_COMMAND_ID,
-    title: 'Run Test Center Targets',
-    category: '测试中心',
-    description: '打开测试中心并执行指定页面或接口的已保存测试用例。',
+    get title() {
+      return i18n.t('commands.run', { ns: 'pluginTestCenter' });
+    },
+    get category() {
+      return i18n.t('title', { ns: 'pluginTestCenter' });
+    },
+    get description() {
+      return i18n.t('commands.runDescription', { ns: 'pluginTestCenter' });
+    },
     execute: (context, payload) => runTestCenterTargets(context, store, payload, hostPanelId),
   };
 }

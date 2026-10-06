@@ -1,5 +1,9 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import {
   buildFSTree,
+  createEditorCoreDisplayError,
+  getEditorCoreDisplayMessage,
   resolveFileIdentity,
   cloneSchema,
   EDITOR_UNSAVED_TAB_REASON,
@@ -69,7 +73,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'unknown error';
+  const displayMessage = getEditorCoreDisplayMessage(error);
+  if (displayMessage !== undefined) return displayMessage;
+  return error instanceof Error && error.message
+    ? error.message
+    : i18n.t('workspaceHost.unknownError', { ns: 'editorUi' });
 }
 
 function isCommandNotFoundError(error: unknown): boolean {
@@ -78,12 +86,12 @@ function isCommandNotFoundError(error: unknown): boolean {
 
 function getSharedFileTreeSyncModeLabel(mode: SharedFileTreeSyncMode): string {
   if (mode === 'pullManifest') {
-    return '从 Manifest 同步';
+    return i18n.t('workspaceHost.pullManifest', { ns: 'editorUi' });
   }
   if (mode === 'pushLocal') {
-    return '同步到 Manifest';
+    return i18n.t('workspaceHost.pushManifest', { ns: 'editorUi' });
   }
-  return '合并同步';
+  return i18n.t('workspaceHost.mergeSync', { ns: 'editorUi' });
 }
 
 function formatSharedFileTreeSyncSuccessMessage(
@@ -94,18 +102,27 @@ function formatSharedFileTreeSyncSuccessMessage(
   const changedFileCount = result.changedFileIds.length;
   const skippedFileCount = result.skippedFileIds.length;
   if (!result.localChanged && !result.manifestChanged && skippedFileCount === 0) {
-    return `${label}完成：未发现差异`;
+    return i18n.t('workspaceHost.syncClean', { ns: 'editorUi', value1: label });
   }
   const localChangeText = result.localChanged
     ? changedFileCount > 0
-      ? `本地更新 ${changedFileCount} 项`
-      : '本地已更新'
-    : '本地无变化';
-  const parts = [localChangeText, result.manifestChanged ? 'Manifest 已更新' : 'Manifest 无变化'];
+      ? i18n.t('workspaceHost.localCount', { ns: 'editorUi', value1: changedFileCount })
+      : i18n.t('workspaceHost.localUpdated', { ns: 'editorUi' })
+    : i18n.t('workspaceHost.localUnchanged', { ns: 'editorUi' });
+  const parts = [
+    localChangeText,
+    result.manifestChanged
+      ? i18n.t('workspaceHost.manifestUpdated', { ns: 'editorUi' })
+      : i18n.t('workspaceHost.manifestUnchanged', { ns: 'editorUi' }),
+  ];
   if (skippedFileCount > 0) {
-    parts.push(`跳过 ${skippedFileCount} 项`);
+    parts.push(i18n.t('workspaceHost.skippedCount', { ns: 'editorUi', value1: skippedFileCount }));
   }
-  return `${label}完成：${parts.join('，')}`;
+  return i18n.t('workspaceHost.syncCompleted', {
+    ns: 'editorUi',
+    value1: label,
+    value2: parts.join(i18n.t('workspaceHost.separator', { ns: 'editorUi' })),
+  });
 }
 
 function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
@@ -572,6 +589,7 @@ export function useWorkspaceHost({
   hostCommands,
   activeDocument,
 }: UseWorkspaceHostOptions): WorkspaceHostState {
+  useCurrentLocale();
   const [syncRecoveryOpen, setSyncRecoveryOpen] = useState(false);
   const [syncRecoveryFileId, setSyncRecoveryFileId] = useState<string>();
   const handleOpenSyncRecovery = useCallback((fileId?: string) => {
@@ -631,13 +649,15 @@ export function useWorkspaceHost({
   >();
   const [sharedFileTreeInspectionLoading, setSharedFileTreeInspectionLoading] = useState(false);
   const [sharedFileTreeInspectionError, setSharedFileTreeInspectionError] = useState<
-    string | undefined
+    { message: () => string } | undefined
   >();
   const [workspaceSyncDetails, setWorkspaceSyncDetails] = useState<
     WorkspaceSyncDetails | undefined
   >();
   const [workspaceSyncLoading, setWorkspaceSyncLoading] = useState(false);
-  const [workspaceSyncError, setWorkspaceSyncError] = useState<string | undefined>();
+  const [workspaceSyncError, setWorkspaceSyncError] = useState<
+    { message: () => string } | undefined
+  >();
   const workspaceSyncGenerationRef = useRef(0);
   const workspaceSyncInFlightRef = useRef<Promise<WorkspaceSyncDetails | undefined> | undefined>(
     undefined,
@@ -648,7 +668,7 @@ export function useWorkspaceHost({
   >(undefined);
   const [recycleBinFiles, setRecycleBinFiles] = useState<RecycleFileMetadata[]>([]);
   const [recycleBinLoading, setRecycleBinLoading] = useState(false);
-  const [recycleBinError, setRecycleBinError] = useState<string | undefined>();
+  const [recycleBinError, setRecycleBinError] = useState<{ message: () => string } | undefined>();
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
@@ -677,11 +697,11 @@ export function useWorkspaceHost({
       const result: Record<string, string> = {};
       for (const tab of tabManager.getTabs()) {
         const reason = tab.isGenerating
-          ? '文件正在生成，已跳过'
+          ? i18n.t('workspaceHost.skipGenerating', { ns: 'editorUi' })
           : tab.isDirty || fileEditor.sessions?.getSession(tab.fileId)?.dirty
             ? EDITOR_UNSAVED_TAB_REASON
             : tab.kind === 'file' && tab.loadState === 'loading'
-              ? '文件正在加载，已跳过'
+              ? i18n.t('workspaceHost.skipLoading', { ns: 'editorUi' })
               : undefined;
         if (reason) {
           result[tab.fileId] = reason;
@@ -690,7 +710,8 @@ export function useWorkspaceHost({
       }
       for (const id of fileEditor.sessions?.getDirtyFileIds?.() ?? [])
         result[id] = EDITOR_UNSAVED_SESSION_REASON;
-      for (const id of savingFileIdsRef.current) result[id] = '文件正在保存，已跳过';
+      for (const id of savingFileIdsRef.current)
+        result[id] = i18n.t('workspaceHost.skipSaving', { ns: 'editorUi' });
       return result;
     });
     protectionRefreshRef.current = registration.refresh;
@@ -752,7 +773,12 @@ export function useWorkspaceHost({
       .catch((error) => {
         if (vfsInitializationGenerationRef.current === generation) {
           setVfsInitializationFailed(true);
-          notificationsRef.current.error(`文件同步初始化失败: ${getErrorMessage(error)}`);
+          notificationsRef.current.error(
+            i18n.t('workspaceHost.syncInitFailed', {
+              ns: 'editorUi',
+              value1: getErrorMessage(error),
+            }),
+          );
         }
       });
     return () => {
@@ -798,7 +824,12 @@ export function useWorkspaceHost({
         })
         .catch((error) => {
           if (fsTreeRefreshGenerationRef.current === generation) {
-            notificationsRef.current.error(`文件树刷新失败: ${getErrorMessage(error)}`);
+            notificationsRef.current.error(
+              i18n.t('workspaceHost.treeRefreshFailed', {
+                ns: 'editorUi',
+                value1: getErrorMessage(error),
+              }),
+            );
           }
         })
         .finally(() => {
@@ -878,8 +909,10 @@ export function useWorkspaceHost({
           if (recycleRefreshGenerationRef.current === generation) {
             const message = getErrorMessage(error);
             setRecycleBinFiles([]);
-            setRecycleBinError(message);
-            notificationsRef.current.error(`回收站刷新失败: ${message}`);
+            setRecycleBinError({ message: () => getErrorMessage(error) });
+            notificationsRef.current.error(
+              i18n.t('workspaceHost.recycleRefreshFailed', { ns: 'editorUi', value1: message }),
+            );
           }
         })
         .finally(() => {
@@ -952,7 +985,7 @@ export function useWorkspaceHost({
       })
       .catch((error) => {
         if (workspaceSyncGenerationRef.current === generation) {
-          setWorkspaceSyncError(getErrorMessage(error));
+          setWorkspaceSyncError({ message: () => getErrorMessage(error) });
         }
         throw error;
       })
@@ -1006,8 +1039,8 @@ export function useWorkspaceHost({
           if (!node) {
             tabManager.updateTab(fileId, {
               loadState: 'error',
-              loadError: '资源已不存在或已移入回收站；本地内容已保留',
-              readOnlyReason: '资源已不存在或已移入回收站，请另存副本',
+              loadError: i18n.t('workspaceHost.missingResource', { ns: 'editorUi' }),
+              readOnlyReason: i18n.t('workspaceHost.missingResourceSaveCopy', { ns: 'editorUi' }),
             });
             return;
           }
@@ -1116,9 +1149,10 @@ export function useWorkspaceHost({
   }, [appMode, fileEditor.eventBus, setFsTreeSnapshot]);
 
   useEffect(() => {
-    return fileEditor.eventBus?.on?.('file:externalConflict', ({ fileId, message }) => {
+    return fileEditor.eventBus?.on?.('file:externalConflict', (conflict) => {
+      const { fileId, message } = conflict;
       if (recoveryScopeRef.current.recoveringFileIds.has(fileId)) return;
-      notificationsRef.current.warning(message);
+      notificationsRef.current.warning(getEditorCoreDisplayMessage(conflict) ?? message);
       handleOpenSyncRecovery(fileId);
     });
   }, [fileEditor.eventBus, handleOpenSyncRecovery]);
@@ -1214,11 +1248,11 @@ export function useWorkspaceHost({
       Boolean(activeShellTab?.isGenerating) ||
       isFileTabUnavailable(activeShellTab));
   const shellGenerationReason = workspaceReloadBusy
-    ? '正在检查工作区同步状态，请等待重新加载完成。'
+    ? i18n.t('workspaceHost.checkingSync', { ns: 'editorUi' })
     : projectReplacementBusy
-      ? '正在替换项目工作区，请等待操作回执与目录刷新完成。'
+      ? i18n.t('workspaceHost.replacingWorkspace', { ns: 'editorUi' })
       : isFileTabUnavailable(activeShellTab)
-        ? '文件内容尚未加载完成，请加载成功后操作。'
+        ? i18n.t('workspaceHost.fileNotLoaded', { ns: 'editorUi' })
         : (activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback);
 
   useEffect(() => {
@@ -1321,7 +1355,7 @@ export function useWorkspaceHost({
       content: schema,
     })) as { id?: string } | undefined;
     if (!createdNode?.id) {
-      throw new Error('Failed to materialize current shell page as a tab');
+      throw createDisplayError(() => i18n.t('workspace.errors.materializeTab', { ns: 'editorUi' }));
     }
 
     await fileEditor.commands.execute('tab.open', { fileId: createdNode.id });
@@ -1408,10 +1442,17 @@ export function useWorkspaceHost({
           ...(!shouldRefreshVisibleTree ? { suppressTreeChanged: true } : {}),
         });
         if (isRecord(result) && Array.isArray(result.failures) && result.failures.length > 0) {
-          throw new Error(
-            (result.failures as DeleteNodesResult['failures'])
-              .map((failure) => failure.message)
-              .join('; '),
+          const failures = result.failures as DeleteNodesResult['failures'];
+          throw createEditorCoreDisplayError(
+            failures.map((failure) => failure.message).join('; '),
+            'fs.deleteFailed',
+            {
+              get details() {
+                return failures
+                  .map((failure) => getEditorCoreDisplayMessage(failure) ?? failure.message)
+                  .join('; ');
+              },
+            },
           );
         }
         if (shouldRefreshVisibleTree) {
@@ -1703,7 +1744,9 @@ export function useWorkspaceHost({
                     openTab: false,
                   });
                   if (!isRecord(result) || typeof result.fileId !== 'string') {
-                    throw new Error('设计文档内容为空或格式不受支持，无法打开。');
+                    throw new Error(
+                      i18n.t('workspaceHost.invalidDesignDocument', { ns: 'editorUi' }),
+                    );
                   }
                   return {
                     fileId: result.fileId,
@@ -1842,11 +1885,23 @@ export function useWorkspaceHost({
         if (result.failures.length > 0) {
           const details = result.failures
             .slice(0, 3)
-            .map((failure) => `${failure.nodeId}: ${failure.message}`)
+            .map(
+              (failure) =>
+                `${failure.nodeId}: ${getEditorCoreDisplayMessage(failure) ?? failure.message}`,
+            )
             .join('；');
           const remaining = result.failures.length - 3;
           notificationsRef.current.warning(
-            `批量删除完成：成功 ${result.deletedNodeIds.length} 项，失败 ${result.failures.length} 项。${details}${remaining > 0 ? `；另有 ${remaining} 项失败` : ''}`,
+            i18n.t('workspaceHost.batchDelete', {
+              ns: 'editorUi',
+              value1: result.deletedNodeIds.length,
+              value2: result.failures.length,
+              value3: details,
+              value4:
+                remaining > 0
+                  ? i18n.t('workspaceHost.moreFailures', { ns: 'editorUi', value1: remaining })
+                  : '',
+            }),
           );
         }
       } catch (error) {
@@ -1921,7 +1976,9 @@ export function useWorkspaceHost({
   const handleInspectRemoteFiles = useCallback(
     async (parentId: string | null): Promise<RemoteFileRecoveryPreview> => {
       if (!vfsInitialized || !vfs.inspectRemoteFileRecovery) {
-        throw new Error('当前工作区暂不支持找回后台文件，请确认后台版本或连接后重试。');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.recoveryUnsupported', { ns: 'editorUi' }),
+        );
       }
       return vfs.inspectRemoteFileRecovery(activeProjectId, { parentId, scope: 'consistency' });
     },
@@ -1931,16 +1988,23 @@ export function useWorkspaceHost({
   const handleReadLocalConflictFile = useCallback(
     async (conflictId: string): Promise<FileContent> => {
       if (!vfsInitialized || !vfs.getSyncDetails || !conflictId.startsWith('metadata-alias:')) {
-        throw new Error('当前本地副本不可读取，请刷新同步状态。');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.localCopyUnavailable', { ns: 'editorUi' }),
+        );
       }
       const scope = recoveryScopeRef.current;
       if (scope.projectId !== activeProjectId || scope.vfs !== vfs)
-        throw new Error('工作区已切换。');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.workspaceChanged', { ns: 'editorUi' }),
+        );
       const details = await vfs.getSyncDetails(activeProjectId);
-      if (recoveryScopeRef.current !== scope) throw new Error('工作区已切换。');
+      if (recoveryScopeRef.current !== scope)
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.workspaceChanged', { ns: 'editorUi' }),
+        );
       const conflict = details.conflicts.find((item) => item.id === conflictId);
       if (!conflict || conflict.localContentMissing)
-        throw new Error('本地副本内容已丢失，无法读取。');
+        throw createDisplayError(() => i18n.t('workspaceHost.localCopyLost', { ns: 'editorUi' }));
       // The synced VFS explicitly forbids remote fallback for metadata-alias copies.
       return vfs.readFile(activeProjectId, conflict.fileId);
     },
@@ -1950,11 +2014,13 @@ export function useWorkspaceHost({
   const handleRecoverRemoteFiles = useCallback(
     async (request: RemoteFileRecoveryRequest): Promise<RemoteFileRecoveryResult> => {
       if (!vfsInitialized || !vfs.recoverRemoteFiles) {
-        throw new Error('当前工作区暂不支持找回后台文件，请确认后台版本或连接后重试。');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.recoveryUnsupported', { ns: 'editorUi' }),
+        );
       }
       const scope = recoveryScopeRef.current;
       if (scope.projectId !== activeProjectId || scope.vfs !== vfs) {
-        throw new Error('工作区已切换，请重新检查当前应用。');
+        throw createDisplayError(() => i18n.t('workspaceHost.checkCurrentApp', { ns: 'editorUi' }));
       }
       // Recovery only updates directory references. Do not save tabs or flush the draft outbox.
       const result = (await fileEditor.commands.execute('fs.recoverRemoteFiles', {
@@ -2003,8 +2069,7 @@ export function useWorkspaceHost({
       setSharedFileTreeInspection(inspection);
       return inspection;
     } catch (error) {
-      const message = getErrorMessage(error);
-      setSharedFileTreeInspectionError(message);
+      setSharedFileTreeInspectionError({ message: () => getErrorMessage(error) });
       throw error;
     } finally {
       setSharedFileTreeInspectionLoading(false);
@@ -2014,7 +2079,9 @@ export function useWorkspaceHost({
   const handleSyncSharedFileTree = useCallback(
     async (mode: SharedFileTreeSyncMode): Promise<void> => {
       if (!vfs.syncSharedFileTree) {
-        const error = new Error('VFS shared file tree sync is not supported');
+        const error = createDisplayError(() =>
+          i18n.t('workspace.errors.sharedSyncUnsupported', { ns: 'editorUi' }),
+        );
         notificationsRef.current.error(getErrorMessage(error));
         throw error;
       }
@@ -2037,12 +2104,26 @@ export function useWorkspaceHost({
             remaining.reason)
         ) {
           notificationsRef.current.error(
-            `${getSharedFileTreeSyncModeLabel(mode)}尚未全部完成：待同步 ${remaining.pending}，同步中 ${remaining.syncing}，失败 ${remaining.failed}，冲突 ${remaining.conflicts}。${remaining.reason ?? '请查看同步详情，本地内容已保留。'}`,
+            i18n.t('workspaceHost.syncIncomplete', {
+              ns: 'editorUi',
+              value1: getSharedFileTreeSyncModeLabel(mode),
+              value2: remaining.pending,
+              value3: remaining.syncing,
+              value4: remaining.failed,
+              value5: remaining.conflicts,
+              value6:
+                remaining.reason ?? i18n.t('workspaceHost.syncDetailsHint', { ns: 'editorUi' }),
+            }),
           );
         } else
           notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
       } catch (error) {
-        notificationsRef.current.error(`Manifest 同步失败: ${getErrorMessage(error)}`);
+        notificationsRef.current.error(
+          i18n.t('workspaceHost.manifestSyncFailed', {
+            ns: 'editorUi',
+            value1: getErrorMessage(error),
+          }),
+        );
         throw error;
       }
     },
@@ -2050,7 +2131,10 @@ export function useWorkspaceHost({
   );
 
   const handleRetryWorkspaceSync = useCallback(async () => {
-    if (!vfs.retryWorkspaceSync) throw new Error('当前工作区不支持重新连接同步');
+    if (!vfs.retryWorkspaceSync)
+      throw createDisplayError(() =>
+        i18n.t('workspaceHost.reconnectUnsupported', { ns: 'editorUi' }),
+      );
     try {
       await vfs.retryWorkspaceSync(activeProjectId);
     } finally {
@@ -2061,7 +2145,7 @@ export function useWorkspaceHost({
   const beginRecovery = useCallback((fileIds: string[]) => {
     const { recoveringFileIds } = recoveryScopeRef.current;
     if (fileIds.some((id) => recoveringFileIds.has(id)))
-      throw new Error('文件正在恢复，请等待处理完成');
+      throw createDisplayError(() => i18n.t('workspaceHost.recovering', { ns: 'editorUi' }));
     fileIds.forEach((id) => recoveringFileIds.add(id));
     return () => fileIds.forEach((id) => recoveringFileIds.delete(id));
   }, []);
@@ -2075,7 +2159,7 @@ export function useWorkspaceHost({
     ): Promise<boolean> => {
       const scope = recoveryScopeRef.current;
       if (scope.projectId !== activeProjectId || scope.vfs !== vfs)
-        throw new Error('工作区已切换，请重新打开恢复面板');
+        throw createDisplayError(() => i18n.t('workspaceHost.reopenRecovery', { ns: 'editorUi' }));
       const resolved = await recoverWorkspaceFile({
         beginRecovery,
         vfs,
@@ -2101,11 +2185,15 @@ export function useWorkspaceHost({
                     (tab.kind === 'file' && tab.loadState === 'loading')),
               )
           )
-            throw new Error('文件正在编辑、生成或保存，请完成或撤销修改后再清理');
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.finishBeforeCleanup', { ns: 'editorUi' }),
+            );
         },
         assertScope: () => {
           if (recoveryScopeRef.current !== scope)
-            throw new Error('工作区已切换，请重新打开恢复面板');
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.reopenRecovery', { ns: 'editorUi' }),
+            );
         },
         confirm: async (message) =>
           (await dialogs?.confirmClose?.(message)) ?? window.confirm(message),
@@ -2135,7 +2223,9 @@ export function useWorkspaceHost({
           scope.projectId !== activeProjectId ||
           scope.vfs !== vfs
         )
-          throw new Error('工作区已切换，请重新打开恢复面板');
+          throw createDisplayError(() =>
+            i18n.t('workspaceHost.reopenRecovery', { ns: 'editorUi' }),
+          );
       };
       try {
         return await recoverWorkspaceFiles({
@@ -2162,9 +2252,12 @@ export function useWorkspaceHost({
                     (tab.kind === 'file' && tab.loadState === 'loading')),
               );
             if (protectedFile || ids.some((id) => savingFileIdsRef.current.has(id)))
-              throw Object.assign(new Error('文件正在编辑、生成或保存，请稍后单独处理'), {
-                code: 'WORKSPACE_BATCH_SKIPPED',
-              });
+              throw Object.assign(
+                createDisplayError(() => i18n.t('workspaceHost.processLater', { ns: 'editorUi' })),
+                {
+                  code: 'WORKSPACE_BATCH_SKIPPED',
+                },
+              );
           },
         });
       } finally {
@@ -2188,12 +2281,20 @@ export function useWorkspaceHost({
 
   const handleRetrySyncOperation = useCallback(
     async (operationId: string): Promise<void> => {
-      if (!vfs.retrySyncOperation) throw new Error('VFS sync retry is not supported');
+      if (!vfs.retrySyncOperation)
+        throw createDisplayError(() =>
+          i18n.t('workspace.errors.retryUnsupported', { ns: 'editorUi' }),
+        );
       try {
         await vfs.retrySyncOperation(activeProjectId, operationId);
         await handleRefreshWorkspaceSync();
       } catch (error) {
-        notificationsRef.current.error(`重试同步失败: ${getErrorMessage(error)}`);
+        notificationsRef.current.error(
+          i18n.t('workspaceHost.retrySyncFailed', {
+            ns: 'editorUi',
+            value1: getErrorMessage(error),
+          }),
+        );
         throw error;
       }
     },
@@ -2202,12 +2303,20 @@ export function useWorkspaceHost({
 
   const handleDiscardSyncOperation = useCallback(
     async (operationId: string): Promise<void> => {
-      if (!vfs.discardSyncOperation) throw new Error('VFS sync discard is not supported');
+      if (!vfs.discardSyncOperation)
+        throw createDisplayError(() =>
+          i18n.t('workspace.errors.discardUnsupported', { ns: 'editorUi' }),
+        );
       try {
         await vfs.discardSyncOperation(activeProjectId, operationId);
         await handleRefreshWorkspaceSync();
       } catch (error) {
-        notificationsRef.current.error(`放弃同步任务失败: ${getErrorMessage(error)}`);
+        notificationsRef.current.error(
+          i18n.t('workspaceHost.discardSyncFailed', {
+            ns: 'editorUi',
+            value1: getErrorMessage(error),
+          }),
+        );
         throw error;
       }
     },
@@ -2220,7 +2329,10 @@ export function useWorkspaceHost({
       resolution: 'keep-local' | 'accept-remote',
       options?: WorkspaceConflictResolutionOptions,
     ): Promise<void> => {
-      if (!vfs.resolveConflict) throw new Error('VFS conflict resolution is not supported');
+      if (!vfs.resolveConflict)
+        throw createDisplayError(() =>
+          i18n.t('workspace.errors.conflictUnsupported', { ns: 'editorUi' }),
+        );
       try {
         const scope = recoveryScopeRef.current;
         const assertScope = () => {
@@ -2229,7 +2341,9 @@ export function useWorkspaceHost({
             scope.projectId !== activeProjectId ||
             scope.vfs !== vfs
           )
-            throw new Error('工作区已切换，请刷新同步状态');
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.refreshAfterSwitch', { ns: 'editorUi' }),
+            );
         };
         assertScope();
         const details = await vfs.getSyncDetails?.(activeProjectId);
@@ -2237,14 +2351,23 @@ export function useWorkspaceHost({
         const targetConflict = details?.conflicts.find((item) => item.id === conflictId);
         if (options) {
           if (!targetConflict)
-            throw Object.assign(new Error('冲突已处理或状态已变化，请刷新查看'), {
-              code: 'WORKSPACE_BATCH_SKIPPED',
-            });
+            throw Object.assign(
+              createDisplayError(() => i18n.t('workspaceHost.conflictChanged', { ns: 'editorUi' })),
+              {
+                code: 'WORKSPACE_BATCH_SKIPPED',
+              },
+            );
           if (conflictId.startsWith('metadata-alias:'))
-            throw Object.assign(new Error('旧身份副本须单独核对处理'), {
-              code: 'WORKSPACE_BATCH_SKIPPED',
-            });
-          if (!vfs.resolveFileConflict) throw new Error('当前工作区不支持安全批量处理');
+            throw Object.assign(
+              createDisplayError(() => i18n.t('workspaceHost.checkLegacyCopy', { ns: 'editorUi' })),
+              {
+                code: 'WORKSPACE_BATCH_SKIPPED',
+              },
+            );
+          if (!vfs.resolveFileConflict)
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.batchUnsupported', { ns: 'editorUi' }),
+            );
           await recoverWorkspaceFile({
             beginRecovery,
             vfs,
@@ -2270,9 +2393,14 @@ export function useWorkspaceHost({
                         (tab.kind === 'file' && tab.loadState === 'loading')),
                   );
                 if (protectedFile || ids.some((id) => savingFileIdsRef.current.has(id)))
-                  throw Object.assign(new Error('文件正在编辑、生成或保存，请稍后单独处理'), {
-                    code: 'WORKSPACE_BATCH_SKIPPED',
-                  });
+                  throw Object.assign(
+                    createDisplayError(() =>
+                      i18n.t('workspaceHost.processLater', { ns: 'editorUi' }),
+                    ),
+                    {
+                      code: 'WORKSPACE_BATCH_SKIPPED',
+                    },
+                  );
               },
             },
           });
@@ -2287,23 +2415,38 @@ export function useWorkspaceHost({
           (!conflictId.startsWith('metadata-alias:') || !targetConflict.localContentMissing)
         ) {
           if (!(await handleResolveFileConflict(targetConflict.fileId, resolution)))
-            throw Object.assign(new Error('已取消处理'), { code: 'WORKSPACE_BATCH_SKIPPED' });
+            throw Object.assign(
+              createDisplayError(() => i18n.t('workspaceHost.cancelled', { ns: 'editorUi' })),
+              {
+                code: 'WORKSPACE_BATCH_SKIPPED',
+              },
+            );
           return;
         }
         if (conflictId.startsWith('metadata-alias:')) {
           const scope = recoveryScopeRef.current;
           if (scope.projectId !== activeProjectId || scope.vfs !== vfs) {
-            throw new Error('工作区已切换，请刷新同步状态。');
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.refreshAfterSwitch', { ns: 'editorUi' }),
+            );
           }
-          if (!vfs.getSyncDetails) throw new Error('无法核对本地副本，请刷新同步状态。');
+          if (!vfs.getSyncDetails)
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.cannotCheckCopy', { ns: 'editorUi' }),
+            );
           const details = await vfs.getSyncDetails(activeProjectId);
-          if (recoveryScopeRef.current !== scope) throw new Error('工作区已切换，请刷新同步状态。');
+          if (recoveryScopeRef.current !== scope)
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.refreshAfterSwitch', { ns: 'editorUi' }),
+            );
           const conflict = details.conflicts.find((item) => item.id === conflictId);
           if (!conflict || resolution !== 'accept-remote' || !conflict.localContentMissing) {
-            throw new Error('本地副本状态已变化，请刷新同步状态后查看，不能清理提示。');
+            throw createDisplayError(() => i18n.t('workspaceHost.copyChanged', { ns: 'editorUi' }));
           }
           if (tabManager.getTab(conflict.fileId) || dirtyFileIds.has(conflict.fileId)) {
-            throw new Error('该旧副本仍在编辑器中打开，请先关闭对应标签页，再清理空副本提示。');
+            throw createDisplayError(() =>
+              i18n.t('workspaceHost.closeCopyTab', { ns: 'editorUi' }),
+            );
           }
           // Empty-alias cleanup archives metadata only. Never save or close an editing session.
         }
@@ -2311,7 +2454,12 @@ export function useWorkspaceHost({
         refreshFsTree();
         await handleRefreshWorkspaceSync();
       } catch (error) {
-        notificationsRef.current.error(`处理同步冲突失败: ${getErrorMessage(error)}`);
+        notificationsRef.current.error(
+          i18n.t('workspaceHost.conflictFailed', {
+            ns: 'editorUi',
+            value1: getErrorMessage(error),
+          }),
+        );
         throw error;
       }
     },
@@ -2404,11 +2552,17 @@ export function useWorkspaceHost({
   const reloadWorkspace = useCallback(
     async (reload: () => void, beforeReload?: () => void): Promise<void> => {
       if (appMode !== 'shell' || !vfsInitialized || vfsInitializationFailed || !vfs.getSyncDetails)
-        throw new Error('当前工作区尚不能核对同步状态，请等待加载完成后重试');
-      if (projectReplacementBusyRef.current) throw new Error('项目工作区正在处理，请稍后重试');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.waitForWorkspace', { ns: 'editorUi' }),
+        );
+      if (projectReplacementBusyRef.current)
+        throw createDisplayError(() => i18n.t('workspaceHost.workspaceBusy', { ns: 'editorUi' }));
       const scope = recoveryScopeRef.current;
       const assertClean = () => {
-        if (scope !== recoveryScopeRef.current) throw new Error('当前项目已切换，请在新工作区操作');
+        if (scope !== recoveryScopeRef.current)
+          throw createDisplayError(() =>
+            i18n.t('workspaceHost.projectChanged', { ns: 'editorUi' }),
+          );
         if (
           tabManager
             .getTabs()
@@ -2424,7 +2578,9 @@ export function useWorkspaceHost({
           workspaceReloadStateRef.current.shellDirty ||
           workspaceReloadStateRef.current.documentDirty
         )
-          throw new Error('工作区存在未保存或正在处理的内容，请先保存并完成处理后重新加载');
+          throw createDisplayError(() =>
+            i18n.t('workspaceHost.finishBeforeReload', { ns: 'editorUi' }),
+          );
       };
       assertClean();
       projectReplacementBusyRef.current = true;
@@ -2444,8 +2600,8 @@ export function useWorkspaceHost({
           summary.failed ||
           summary.recoveryRequired
         )
-          throw new Error(
-            '工作区存在待同步、冲突或待恢复内容，请先在文件面板处理同步问题后重新加载',
+          throw createDisplayError(() =>
+            i18n.t('workspaceHost.resolveBeforeReload', { ns: 'editorUi' }),
           );
         // A clean editor may be blocked on an obsolete or missing generation.
         // Reopening establishes a new editor; never relabel its old requests.
@@ -2471,8 +2627,13 @@ export function useWorkspaceHost({
   const withProjectReplacement = useCallback(
     async (generation: string, action: () => Promise<unknown>): Promise<unknown> => {
       if (!vfsInitialized || vfsInitializationFailed || !vfs.withProjectReplacement)
-        throw new Error('当前宿主尚未提供安全导入的工作区冻结能力');
-      if (projectReplacementBusyRef.current) throw new Error('项目工作区正在替换');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.freezeUnsupported', { ns: 'editorUi' }),
+        );
+      if (projectReplacementBusyRef.current)
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.replacingProject', { ns: 'editorUi' }),
+        );
       const tabs = tabManager.getTabs();
       if (
         tabs.some(
@@ -2483,7 +2644,9 @@ export function useWorkspaceHost({
         savingFileIdsRef.current.size ||
         (appMode === 'shell' && shellSnapshot.isDirty)
       )
-        throw new Error('工作区存在未保存、正在加载或正在保存的内容，请先处理后导入');
+        throw createDisplayError(() =>
+          i18n.t('workspaceHost.finishBeforeImport', { ns: 'editorUi' }),
+        );
       projectReplacementBusyRef.current = true;
       setProjectReplacementBusy(true);
       try {
@@ -2501,7 +2664,9 @@ export function useWorkspaceHost({
               expectedSessionDirty: false,
             });
             if (isRecord(closed) && closed.closed === false)
-              throw new Error('文件会话在项目替换期间发生变化，请保留本地内容并重新载入项目');
+              throw createDisplayError(() =>
+                i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }),
+              );
           }
           await fileEditor.commands.execute('editor.restoreSnapshot', {
             snapshot: { schema: createEmptySchema(), isDirty: false },
@@ -2537,7 +2702,7 @@ export function useWorkspaceHost({
     fsTree,
     recycleBinFiles,
     recycleBinLoading,
-    recycleBinError,
+    recycleBinError: recycleBinError?.message(),
     recycleBinSupported,
     fileExplorerExpandedIds,
     fileExplorerFocusedId,
@@ -2595,12 +2760,12 @@ export function useWorkspaceHost({
     handleReadLocalConflictFile,
     sharedFileTreeInspection,
     sharedFileTreeInspectionLoading,
-    sharedFileTreeInspectionError,
+    sharedFileTreeInspectionError: sharedFileTreeInspectionError?.message(),
     handleInspectSharedFileTree,
     handleSyncSharedFileTree,
     workspaceSyncDetails,
     workspaceSyncLoading,
-    workspaceSyncError,
+    workspaceSyncError: workspaceSyncError?.message(),
     handleRefreshWorkspaceSync,
     handleRetrySyncOperation,
     handleRetryWorkspaceSync,

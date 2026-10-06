@@ -25,7 +25,8 @@
     "@stomp/stompjs": "^7.3.0",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
-    "sockjs-client": "^1.6.1"
+    "sockjs-client": "^1.6.1",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

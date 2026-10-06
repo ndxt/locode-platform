@@ -1,9 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { CircleDot } from 'lucide-react';
+import { changeLanguage } from '@shenbi/i18n';
 import { createIssuesPlugin } from './plugin';
 import { ISSUES_ACTIVITY_ITEM_ID, ISSUES_LIST_VIEW_ID, ISSUES_PRIMARY_PANEL_ID } from './constants';
 
 describe('Issues plugin manifest', () => {
+  it('relabels the same contributions and handlers in both locales', async () => {
+    await changeLanguage('zh-CN');
+    const plugin = createIssuesPlugin();
+    const activity = plugin.contributes!.activityBarItems![0]!;
+    const panel = plugin.contributes!.primaryPanels![0]!;
+    const command = plugin.contributes!.commands![0]!;
+    const render = panel.render;
+    const execute = command.execute;
+    expect(activity.label).toBe('任务');
+    expect(command.title).toBe('保存当前任务');
+    expect(Object.getOwnPropertyDescriptor(activity, 'label')?.get).toBeTypeOf('function');
+    await changeLanguage('en-US');
+    expect(activity.label).toBe('Issues');
+    expect(activity.target?.type === 'workbenchMode' && activity.target.label).toBe('Issue list');
+    expect(panel.label).toBe('Issues');
+    expect(command.title).toBe('Save current issue');
+    expect(command.category).toBe('Issues');
+    expect(panel.render).toBe(render);
+    expect(command.execute).toBe(execute);
+    await changeLanguage('zh-CN');
+    expect(activity.label).toBe('任务');
+  });
   it('registers the activity entry, default list and statistics panel', () => {
     const plugin = createIssuesPlugin();
     expect(plugin.contributes?.activityBarItems?.[0]).toMatchObject({

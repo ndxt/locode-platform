@@ -86,10 +86,6 @@ export interface PreviewPluginFactoryContext {
   commands: {
     executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
   };
-  translations: {
-    previewT: (key: string, ...args: unknown[]) => string;
-    filesT: (key: string, ...args: unknown[]) => string;
-  };
   featureFlags: {
     shellMode: boolean;
   };

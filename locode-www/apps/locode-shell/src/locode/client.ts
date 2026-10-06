@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import {
   captureDatabaseProjectGenerations,
   databaseProjectWriteHeaders,
@@ -65,10 +66,18 @@ export interface LocodeTenantRoleInfo {
 }
 
 const LOCODE_TENANT_ROLE_NAME_BY_CODE: Record<string, string> = {
-  tenantOwner: '租户拥有者',
-  tenantAdmin: '租户管理员',
-  orgAdmin: '组织管理员',
-  resourceAdmin: '资源管理员',
+  get tenantOwner() {
+    return shellText('messages.tenantOwner');
+  },
+  get tenantAdmin() {
+    return shellText('messages.tenantAdministrator');
+  },
+  get orgAdmin() {
+    return shellText('messages.organizationAdministrator');
+  },
+  get resourceAdmin() {
+    return shellText('messages.resourceAdministrator');
+  },
 };
 
 const tenantRoleRequests = new Map<string, Promise<LocodeTenantRoleInfo | undefined>>();
@@ -283,13 +292,14 @@ export async function resolveLocodeTenantRole(
         typeof role?.roleName === 'string' && role.roleName.trim()
           ? role.roleName.trim()
           : undefined;
-      const fallbackRoleName = roleCode ? LOCODE_TENANT_ROLE_NAME_BY_CODE[roleCode] : undefined;
       if (!roleCode && !roleName) {
         return undefined;
       }
       return {
         ...(roleCode ? { roleCode } : {}),
-        ...((roleName ?? fallbackRoleName) ? { roleName: roleName ?? fallbackRoleName } : {}),
+        get roleName() {
+          return roleName ?? (roleCode ? LOCODE_TENANT_ROLE_NAME_BY_CODE[roleCode] : undefined);
+        },
       };
     })
     .catch(() => undefined)
@@ -382,7 +392,7 @@ function appendQuery(url: URL, query?: Record<string, unknown>): void {
 
 function extractErrorMessage(payload: unknown): string {
   if (!isRecord(payload)) {
-    return '后台接口调用失败';
+    return shellText('messages.backendRequestFailed');
   }
   const data = isRecord(payload.data) ? payload.data : undefined;
   if (data && typeof data.originMessage === 'string' && data.originMessage.trim()) {
@@ -391,7 +401,7 @@ function extractErrorMessage(payload: unknown): string {
   if (typeof payload.message === 'string' && payload.message.trim()) {
     return payload.message.trim();
   }
-  return '后台接口调用失败';
+  return shellText('messages.backendRequestFailed');
 }
 
 function hasOwnCode(payload: Record<string, unknown>): boolean {
@@ -514,7 +524,7 @@ function createRequestSignal(
     externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
   }
   const timeout = window.setTimeout(
-    () => controller.abort(new DOMException('请求超时', 'TimeoutError')),
+    () => controller.abort(new DOMException(shellText('messages.requestTimedOut'), 'TimeoutError')),
     Math.max(1, timeoutMs),
   );
   return {
@@ -558,7 +568,9 @@ export class LocodeApiClient {
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
     const method = (options.method || 'GET').toUpperCase();
     if (options.captureDatabaseGeneration && method !== 'GET')
-      throw new Error('共享项目基线只能在资源编辑读取时建立');
+      throw shellError(() =>
+        shellText('messages.establishTheSharedProjectBaselineWhenLoadingTheResourceForEditing'),
+      );
     if (options.captureDatabaseGeneration) freezeDatabaseProjectEpoch(this);
     if (
       options.captureDatabaseGeneration &&
@@ -638,7 +650,9 @@ export class LocodeApiClient {
           ? payload.data
           : payload;
       const error = new LocodeApiError(
-        isRecord(errorPayload) ? extractErrorMessage(errorPayload) : `请求失败：${response.status}`,
+        isRecord(errorPayload)
+          ? extractErrorMessage(errorPayload)
+          : shellText('messages.requestFailedParameter', { value1: response.status }),
         response.status,
         errorPayload,
         { httpStatus: response.status },
@@ -668,7 +682,7 @@ export class LocodeApiClient {
       }
       if (options.captureDatabaseGeneration === 'table-owner' && value != null) {
         if (!isRecord(value) || typeof value.serviceId !== 'string')
-          throw new Error('表结构缺少实际资源归属');
+          throw shellError(() => shellText('messages.theTableStructureHasNoResourceOwner'));
         await captureDatabaseProjectGenerations(this, value.serviceId);
       }
       return value as T;
@@ -715,7 +729,9 @@ export class LocodeApiClient {
           payload = undefined;
         }
         throw new LocodeApiError(
-          isRecord(payload) ? extractErrorMessage(payload) : '项目包下载失败',
+          isRecord(payload)
+            ? extractErrorMessage(payload)
+            : shellText('messages.projectArchiveDownloadFailed'),
           response.ok ? 400 : response.status,
           payload,
         );
@@ -724,10 +740,10 @@ export class LocodeApiClient {
       if (nextToken) setAccessToken(nextToken);
       const digest = response.headers.get('X-Archive-SHA256');
       if (!digest || !/^[0-9a-f]{64}$/.test(digest) || !response.body)
-        throw new Error('项目包缺少完整性证明');
+        throw shellError(() => shellText('messages.theProjectArchiveHasNoIntegrityProof'));
       const length = response.headers.get('content-length');
       if (length !== null && (!/^\d+$/.test(length) || Number(length) > maximum))
-        throw new Error('项目包超过下载大小限制');
+        throw shellError(() => shellText('messages.theProjectArchiveExceedsTheDownloadSizeLimit'));
       const reader = response.body.getReader();
       const chunks: Uint8Array<ArrayBuffer>[] = [];
       let size = 0;
@@ -736,23 +752,32 @@ export class LocodeApiClient {
           const { value, done } = await reader.read();
           if (done) break;
           size += value.byteLength;
-          if (size > maximum) throw new Error('项目包超过下载大小限制');
+          if (size > maximum)
+            throw shellError(() =>
+              shellText('messages.theProjectArchiveExceedsTheDownloadSizeLimit'),
+            );
           chunks.push(new Uint8Array(value));
         }
       } finally {
         await reader.cancel();
         reader.releaseLock();
       }
-      if (length !== null && Number(length) !== size) throw new Error('项目包下载不完整');
+      if (length !== null && Number(length) !== size)
+        throw shellError(() => shellText('messages.theProjectArchiveDownloadIsIncomplete'));
       const blob = new Blob(chunks, { type: 'application/zip' });
       if (!globalThis.crypto?.subtle)
-        throw new Error('当前连接不支持项目包摘要校验，请使用安全连接');
+        throw shellError(() =>
+          shellText('messages.thisConnectionCannotVerifyTheArchiveDigestUseASecureConnection'),
+        );
       const actual = Array.from(
         new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
       )
         .map((value) => value.toString(16).padStart(2, '0'))
         .join('');
-      if (actual !== digest) throw new Error('项目包摘要不匹配，请重新下载');
+      if (actual !== digest)
+        throw shellError(() =>
+          shellText('messages.theProjectArchiveDigestDoesNotMatchDownloadItAgain'),
+        );
       return blob;
     } finally {
       requestSignal.cleanup();
@@ -784,7 +809,7 @@ export class LocodeApiClient {
           : {}),
       });
       if (!response.ok) {
-        let message = `请求失败：${response.status}`;
+        let message = shellText('messages.requestFailedParameter', { value1: response.status });
         try {
           const text = await response.text();
           if (text) {

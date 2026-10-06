@@ -1,3 +1,5 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
+import './i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as antd from 'antd';
 import * as Icons from 'lucide-react';
@@ -78,12 +80,14 @@ function formatDiagnosticLocation(diagnostic: {
 }
 
 function createCompileBlockedResult(
-  error: string,
+  error: string | (() => string),
   diagnostics: ReactPageCompileResult['diagnostics'] = [],
 ): ReactPageCompileResult {
   return {
     ok: false,
-    error,
+    get error() {
+      return typeof error === 'function' ? error() : error;
+    },
     diagnostics,
   };
 }
@@ -364,9 +368,11 @@ function collectReactPageProjectExternalImports(
 
 export function getReactPageRuntimeStatusLabel(state: ReactPageRuntimeState): string {
   if (state.externalStatus === 'loading') {
-    return 'Loading';
+    return i18n.t('loading', { ns: 'pluginReactPage' });
   }
-  return state.compiled.ok ? 'Compiled' : 'Error';
+  return state.compiled.ok
+    ? i18n.t('compiled', { ns: 'pluginReactPage' })
+    : i18n.t('error', { ns: 'pluginReactPage' });
 }
 
 export function getReactPageRuntimeStatusClassName(state: ReactPageRuntimeState): string {
@@ -410,7 +416,7 @@ export function useReactPageRuntime(
   const [runtimeExternals, setRuntimeExternals] = useState<Record<string, unknown>>({});
   const [compiledState, setCompiledState] = useState<ReactPageCompiledState>(() => ({
     key: '',
-    result: createCompileBlockedResult('正在编译 React Page...'),
+    result: createCompileBlockedResult(() => i18n.t('compiling', { ns: 'pluginReactPage' })),
   }));
 
   useEffect(() => {
@@ -565,11 +571,13 @@ export function useReactPageRuntime(
       return createCompileBlockedResult(externalModules.error);
     }
     if (externalModules.status === 'loading' || !externalModulesReady) {
-      return createCompileBlockedResult('正在加载 React Page 外部依赖...');
+      return createCompileBlockedResult(() =>
+        i18n.t('loadingDependencies', { ns: 'pluginReactPage' }),
+      );
     }
     return compiledState.key === compileKey
       ? compiledState.result
-      : createCompileBlockedResult('正在编译 React Page...');
+      : createCompileBlockedResult(() => i18n.t('compiling', { ns: 'pluginReactPage' }));
   }, [compileKey, compiledState, externalModules, externalModulesReady]);
 
   return {
@@ -618,6 +626,7 @@ function ReactPageRuntimeContent({
   className?: string | undefined;
   state: ReactPageRuntimeState;
 }) {
+  useCurrentLocale();
   if (state.compiled.ok) {
     const PreviewComponent = state.compiled.component;
     return (

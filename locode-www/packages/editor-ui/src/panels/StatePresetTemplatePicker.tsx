@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Check } from 'lucide-react';
 import type { ContextValueSchema } from '@shenbi/schema';
@@ -30,6 +32,7 @@ export function StatePresetTemplatePicker({
   onResultChange,
   testIdPrefix = 'state-preset',
 }: StatePresetTemplatePickerProps) {
+  useCurrentLocale();
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [selectedFieldKeys, setSelectedFieldKeys] = useState<Set<string>>(() => new Set());
   const [rowSchema, setRowSchema] = useState<ContextValueSchema | null>(null);
@@ -115,7 +118,7 @@ export function StatePresetTemplatePicker({
                   isActive ? 'text-primary' : 'text-text-primary/90',
                 ].join(' ')}
               >
-                {template.label}
+                {i18n.t(`contextUi.presetTemplates.${template.id}.label`, { ns: 'editorUi' })}
               </span>
               {isActive && selectedFieldKeys.size > 0 ? (
                 <span className="shrink-0 rounded bg-primary/10 px-1.5 text-[10px] text-primary">
@@ -127,7 +130,11 @@ export function StatePresetTemplatePicker({
             {/* Template body – only when active */}
             {isActive ? (
               <div className="flex flex-col gap-2 border-t border-border-ide/40 px-2.5 py-2">
-                <div className="text-[10px] text-text-secondary/70">{template.description}</div>
+                <div className="text-[10px] text-text-secondary/70">
+                  {i18n.t(`contextUi.presetTemplates.${template.id}.description`, {
+                    ns: 'editorUi',
+                  })}
+                </div>
 
                 {/* Field list */}
                 <div className="flex flex-col gap-0.5 rounded border border-border-ide/50 bg-bg-panel">
@@ -155,12 +162,20 @@ export function StatePresetTemplatePicker({
                             </span>
                             {field.injectRowSchema ? (
                               <span className="shrink-0 rounded bg-blue-500/10 px-1 text-[10px] text-blue-500">
-                                行数据
+                                {i18n.t('contextUi.preset.rowData', { ns: 'editorUi' })}
                               </span>
                             ) : null}
                           </span>
                           <span className="mt-0.5 block text-[10px] text-text-secondary/70">
-                            {field.label} — {field.description}
+                            {i18n.t(
+                              `contextUi.presetTemplates.${template.id}.fields.${field.key}.label`,
+                              { ns: 'editorUi' },
+                            )}{' '}
+                            —{' '}
+                            {i18n.t(
+                              `contextUi.presetTemplates.${template.id}.fields.${field.key}.description`,
+                              { ns: 'editorUi' },
+                            )}
                           </span>
                         </span>
                       </label>
@@ -176,7 +191,7 @@ export function StatePresetTemplatePicker({
                     onClick={() => setSelectedFieldKeys(new Set(template.fields.map((f) => f.key)))}
                     className="h-[22px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
                   >
-                    全选
+                    {i18n.t('contextUi.actions.selectAll', { ns: 'editorUi' })}
                   </button>
                   <button
                     type="button"
@@ -184,7 +199,7 @@ export function StatePresetTemplatePicker({
                     onClick={() => setSelectedFieldKeys(new Set())}
                     className="h-[22px] rounded px-1.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
                   >
-                    清空
+                    {i18n.t('contextUi.actions.clear', { ns: 'editorUi' })}
                   </button>
 
                   {/* Metadata import trigger for row-schema templates */}
@@ -203,10 +218,10 @@ export function StatePresetTemplatePicker({
                       {rowSchema ? (
                         <>
                           <Check size={10} />
-                          已导入行 Schema
+                          {i18n.t('contextUi.preset.rowImported', { ns: 'editorUi' })}
                         </>
                       ) : (
-                        '导入元数据表字段 →'
+                        i18n.t('contextUi.preset.importMetadata', { ns: 'editorUi' })
                       )}
                     </button>
                   ) : null}

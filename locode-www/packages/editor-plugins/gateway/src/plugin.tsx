@@ -1,3 +1,4 @@
+import { gatewayText } from './i18n';
 import type { GatewayHistoryStore } from './hooks/useGatewayHistory';
 // ---------------------------------------------------------------------------
 // Gateway Plugin Manifest
@@ -67,12 +68,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.gateway',
-    name: 'API 工作流编辑器',
+    get name() {
+      return gatewayText('plugin.name');
+    },
     contributes: {
       fileContextPanels: [
         {
           id: 'components',
-          label: '组件',
+          get label() {
+            return gatewayText('plugin.components');
+          },
           fileTypes: ['api'],
           defaultActive: true,
           order: 10,
@@ -80,7 +85,9 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
         },
         {
           id: 'outline',
-          label: '大纲',
+          get label() {
+            return gatewayText('plugin.outline');
+          },
           fileTypes: ['api'],
           order: 20,
           badgeCount: (context) => getGatewayOutlineBadgeCount(context.file?.id),
@@ -88,7 +95,9 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
         },
         {
           id: 'context',
-          label: '上下文',
+          get label() {
+            return gatewayText('plugin.context');
+          },
           fileTypes: ['api'],
           order: 30,
           badgeCount: (context) => getGatewayContextBadgeCount(context.file?.id),
@@ -144,9 +153,15 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
       commands: [
         {
           id: RESOLVE_GATEWAY_SCHEMA_COMMAND_ID,
-          title: 'Resolve Gateway Schema',
-          category: 'Schema',
-          description: 'Resolve Gateway input and output schema for cross-file diagnostics.',
+          get title() {
+            return gatewayText('plugin.resolveSchema');
+          },
+          get category() {
+            return gatewayText('plugin.schemaCategory');
+          },
+          get description() {
+            return gatewayText('plugin.resolveSchemaDescription');
+          },
           execute: async (context, payload) => {
             const payloadRecord = isRecord(payload) ? payload : {};
             const fileId = typeof payloadRecord.fileId === 'string' ? payloadRecord.fileId : '';

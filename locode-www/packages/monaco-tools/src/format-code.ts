@@ -1,3 +1,4 @@
+import { monacoToolsText } from './i18n';
 import { format as formatPrettier } from 'prettier/standalone';
 import * as babelPlugin from 'prettier/plugins/babel';
 import * as estreePlugin from 'prettier/plugins/estree';
@@ -20,7 +21,7 @@ interface ParamDrivenSegment {
 
 export class UnsupportedCodeFormatError extends Error {
   constructor(language: string) {
-    super(`${language || 'plaintext'} 暂不支持格式化`);
+    super(monacoToolsText('unsupportedFormatting', { value0: language || 'plaintext' }));
     this.name = 'UnsupportedCodeFormatError';
   }
 }

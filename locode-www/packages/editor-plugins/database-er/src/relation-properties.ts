@@ -1,3 +1,4 @@
+import { erText } from './i18n';
 import { normalizeDatabaseIdentifier } from './table-identity';
 import type {
   DatabaseERDocument,
@@ -81,11 +82,11 @@ export function buildRelationPublishRows(
         ...(childMeta ? { childTableId: childMeta.id } : {}),
         relationDetail,
         ...(!relationName
-          ? { disabledReason: '请先填写关联名称' }
+          ? { disabledReason: erText('ui.enterARelationNameFirst') }
           : !Object.keys(relationDetail).length
-            ? { disabledReason: '请先配置关联明细' }
+            ? { disabledReason: erText('ui.configureRelationColumnMappingsFirst') }
             : !parentMeta || !childMeta
-              ? { disabledReason: '请先发布关联两端的表' }
+              ? { disabledReason: erText('ui.publishTheTablesAtBothEndsOfTheRelationFirst') }
               : {}),
       },
     ];

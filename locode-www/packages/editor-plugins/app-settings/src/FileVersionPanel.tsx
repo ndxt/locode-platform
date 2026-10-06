@@ -1,3 +1,7 @@
+import { useDisplayMessageState } from '@shenbi/i18n';
+import { createDisplayError } from '@shenbi/i18n/core';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import React from 'react';
 import { Alert, Button, Empty, Modal, Select, Space, Spin, Tabs, Tag } from 'antd';
 import {
@@ -19,7 +23,6 @@ import {
   type VersionRecord,
 } from './version-commands';
 import './version-style.css';
-
 type Replacement = {
   target: string;
   fileId: string;
@@ -28,33 +31,44 @@ type Replacement = {
   expectedContent: string;
   content: string;
   document: unknown;
-  source: string;
+  source: string | (() => string);
 };
-
-class PreviewBoundary extends React.Component<{ children: React.ReactNode }, { error: string }> {
-  state = { error: '' };
+class PreviewBoundary extends React.Component<
+  {
+    children: React.ReactNode;
+  },
+  {
+    error: Error | null;
+  }
+> {
+  state: { error: Error | null } = { error: null };
   static getDerivedStateFromError(failure: Error) {
-    return { error: failure.message };
+    return { error: failure };
   }
   render() {
     return this.state.error ? (
-      <Alert type="warning" title="此版本无法生成预览，可查看正文" description={this.state.error} />
+      <Alert
+        type="warning"
+        title={i18n.t('fileVersion.previewUnavailable', { ns: 'pluginAppSettings' })}
+        description={this.state.error.message}
+      />
     ) : (
       this.props.children
     );
   }
 }
-
 function currentDocument(value: unknown): FileVersionDocument {
   const row = versionRecord(value);
-  if (typeof row.content !== 'string') throw new Error('当前对象正文格式错误');
+  if (typeof row.content !== 'string')
+    throw createDisplayError(() =>
+      i18n.t('fileVersion.invalidContent', { ns: 'pluginAppSettings' }),
+    );
   if (row.fileType !== 'md') fileVersionJson(row.content);
   return row as unknown as FileVersionDocument;
 }
-
-const flowDefinitionHelp =
-  '单文件仅交换流程定义，保留当前角色、变量、组织及阶段配置。需要迁移这些配置时，请在“版本与发布”中导入整个模块。';
-
+function getFlowDefinitionHelp() {
+  return i18n.t('fileVersion.flowDefinitionHelp', { ns: 'pluginAppSettings' });
+}
 const versionFileTypes = new Set([
   'page',
   'mobile',
@@ -65,14 +79,16 @@ const versionFileTypes = new Set([
   'ontology',
   'document',
 ]);
-
 function preparedContent(preview: VersionRecord, fileType: string): string {
-  if (typeof preview.content !== 'string') throw new Error('版本正文暂不可用，无法下载或采用');
+  if (typeof preview.content !== 'string')
+    throw createDisplayError(() =>
+      i18n.t('fileVersion.contentUnavailable', { ns: 'pluginAppSettings' }),
+    );
   if (fileType !== 'md') fileVersionJson(preview.content);
   return preview.content;
 }
-
 export function FileVersionPanel({ context }: { context: BottomPanelTabRenderContext }) {
+  useCurrentLocale();
   const pluginContext = context.environment?.pluginContext;
   const commandAccess = React.useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
@@ -84,7 +100,10 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   const target = `${pluginContext?.backend?.applicationId ?? ''}:${fileId ?? ''}`;
   const activeTarget = React.useRef(target);
   activeTarget.current = target;
-  const [historyData, setHistory] = React.useState<{ target: string; rows: VersionRecord[] }>({
+  const [historyData, setHistory] = React.useState<{
+    target: string;
+    rows: VersionRecord[];
+  }>({
     target,
     rows: [],
   });
@@ -100,8 +119,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   const [loading, setLoading] = React.useState(false);
   const [reading, setReading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState('');
-  const [notice, setNotice] = React.useState('');
+  const [error, setError] = useDisplayMessageState();
+  const [notice, setNotice] = useDisplayMessageState();
   const [replacement, setReplacement] = React.useState<Replacement>();
   const fileInput = React.useRef<HTMLInputElement>(null);
   const mounted = React.useRef(true);
@@ -121,14 +140,16 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   }, []);
   React.useEffect(() => {
     setBusy(false);
-    setNotice('');
-    setError('');
+    setNotice(() => '');
+    setError(() => '');
     setReplacement(undefined);
   }, [target]);
-
   const invoke = React.useCallback(
     async (command: string, payload?: unknown) => {
-      if (!commandAccess?.canExecute()) throw new Error('当前宿主尚未提供单文件版本能力');
+      if (!commandAccess?.canExecute())
+        throw createDisplayError(() =>
+          i18n.t('fileVersion.hostUnavailable', { ns: 'pluginAppSettings' }),
+        );
       return commandAccess.execute(command, payload);
     },
     [commandAccess],
@@ -138,7 +159,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     const revision = ++historyRevision.current;
     const requestedTarget = target;
     setLoading(true);
-    setError('');
+    setError(() => '');
     try {
       const value = versionRecord(await invoke(COMMANDS.history, { fileId, limit: 100 }));
       if (
@@ -161,7 +182,11 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
         activeTarget.current === requestedTarget &&
         historyRevision.current === revision
       )
-        setError(failure instanceof Error ? failure.message : '读取历史失败');
+        setError(() =>
+          failure instanceof Error
+            ? failure.message
+            : i18n.t('fileVersion.historyFailed', { ns: 'pluginAppSettings' }),
+        );
     } finally {
       if (
         mounted.current &&
@@ -174,7 +199,6 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   React.useEffect(() => {
     void refresh();
   }, [refresh]);
-
   const entry = history.find((row) => row.commitId === selected);
   React.useEffect(() => {
     const revision = ++readRevision.current;
@@ -212,33 +236,44 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
             content: preparedContent(preview, fileType),
             document: preview.document,
           });
-          setError('');
+          setError(() => '');
         }
       } catch (failure) {
         if (isCurrentTarget(requestedTarget) && readRevision.current === revision)
-          setError(failure instanceof Error ? failure.message : '读取版本失败');
+          setError(() =>
+            failure instanceof Error
+              ? failure.message
+              : i18n.t('fileVersion.versionFailed', { ns: 'pluginAppSettings' }),
+          );
       } finally {
         if (isCurrentTarget(requestedTarget) && readRevision.current === revision)
           setReading(false);
       }
     })();
   }, [entry, fileId, fileType, invoke, target, isCurrentTarget, supportsFileVersion]);
-
   const request = async (action: () => Promise<void>) => {
     const requestedTarget = target;
     setBusy(true);
-    setError('');
-    setNotice('');
+    setError(() => '');
+    setNotice(() => '');
     try {
       await action();
     } catch (failure) {
       if (isCurrentTarget(requestedTarget))
-        setError(failure instanceof Error ? failure.message : '操作失败');
+        setError(() =>
+          failure instanceof Error
+            ? failure.message
+            : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
+        );
     } finally {
       if (isCurrentTarget(requestedTarget)) setBusy(false);
     }
   };
-  const prepare = async (content: string, source: string, requestedTarget = target) => {
+  const prepare = async (
+    content: string,
+    source: string | (() => string),
+    requestedTarget = target,
+  ) => {
     if (!fileId || !isCurrentTarget(requestedTarget)) return;
     const format = fileType === 'md' ? 'markdown' : 'native';
     if (fileType !== 'md') fileVersionJson(content);
@@ -264,15 +299,17 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       source,
     });
   };
-
   if (!fileId)
     return (
-      <Empty description="请打开需要管理版本的设计文件" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+      <Empty
+        description={i18n.t('fileVersion.openDesignFile', { ns: 'pluginAppSettings' })}
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+      />
     );
   if (!supportsFileVersion)
     return (
       <Empty
-        description="当前文件类型暂不支持单文件版本操作"
+        description={i18n.t('fileVersion.unsupportedType', { ns: 'pluginAppSettings' })}
         image={Empty.PRESENTED_IMAGE_SIMPLE}
       />
     );
@@ -281,9 +318,14 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       <div className="file-version-panel__toolbar">
         <Space wrap>
           <strong>{context.file?.name}</strong>
-          {branch && historyData.target === target ? <Tag>开发分支：{branch}</Tag> : null}
+          {branch && historyData.target === target ? (
+            <Tag>
+              {i18n.t('git.developmentBranchPrefix', { ns: 'pluginAppSettings' })}
+              {branch}
+            </Tag>
+          ) : null}
           <Button size="small" loading={loading} disabled={busy} onClick={() => void refresh()}>
-            刷新历史
+            {i18n.t('fileVersion.refreshHistory', { ns: 'pluginAppSettings' })}
           </Button>
           <Button
             size="small"
@@ -296,29 +338,42 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               })
             }
           >
-            导出当前内容
+            {i18n.t('fileVersion.exportCurrent', { ns: 'pluginAppSettings' })}
           </Button>
           <Button size="small" disabled={busy} onClick={() => fileInput.current?.click()}>
-            {fileType === 'md' ? '导入 Markdown' : '从 JSON 导入'}
+            {fileType === 'md'
+              ? i18n.t('fileVersion.importMarkdown', { ns: 'pluginAppSettings' })
+              : i18n.t('fileVersion.importJson', { ns: 'pluginAppSettings' })}
           </Button>
           <input
             ref={fileInput}
             type="file"
             accept={fileType === 'md' ? '.md,text/markdown' : '.json,application/json'}
             hidden
-            aria-label={fileType === 'md' ? '导入 Markdown 文档' : '导入单个对象 JSON'}
+            aria-label={
+              fileType === 'md'
+                ? i18n.t('fileVersion.importMarkdownDocument', { ns: 'pluginAppSettings' })
+                : i18n.t('fileVersion.importObjectJson', { ns: 'pluginAppSettings' })
+            }
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = '';
               if (!file) return;
               void request(async () => {
                 if ((fileType !== 'md' && !file.size) || file.size > 16 * 1024 * 1024)
-                  throw new Error('单个文件不能超过 16 MiB，JSON 文件不能为空');
+                  throw createDisplayError(() =>
+                    i18n.t('fileVersion.importSizeLimit', { ns: 'pluginAppSettings' }),
+                  );
                 const content = await file.text();
                 if (!isCurrentTarget(target)) return;
                 await prepare(
                   content,
-                  `${fileType === 'md' ? 'Markdown' : 'JSON'} 文件 ${file.name}`,
+                  () =>
+                    i18n.t('fileVersion.importSource', {
+                      ns: 'pluginAppSettings',
+                      format: fileType === 'md' ? 'Markdown' : 'JSON',
+                      name: file.name,
+                    }),
                   target,
                 );
               });
@@ -326,25 +381,24 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
           />
         </Space>
         <p className="version-help">
-          导出包含当前未保存的改动。导入或恢复仅替换工作副本，核对后请正常保存。历史来自项目 Git
-          提交，普通保存不会自动新增历史。
+          {i18n.t('fileVersion.exchangeHelp', { ns: 'pluginAppSettings' })}
         </p>
       </div>
-      {fileType === 'flow' ? <Alert type="info" showIcon title={flowDefinitionHelp} /> : null}
+      {fileType === 'flow' ? <Alert type="info" showIcon title={getFlowDefinitionHelp()} /> : null}
       {error ? <Alert type="error" showIcon title={error} /> : null}
       {notice ? <Alert type="success" showIcon title={notice} /> : null}
       <div className="file-version-panel__selection">
         <Select
-          aria-label="选择文件历史版本"
+          aria-label={i18n.t('fileVersion.selectHistory', { ns: 'pluginAppSettings' })}
           value={historyData.target === target ? selected : undefined}
           loading={loading}
-          placeholder="该对象暂无 Git 历史"
+          placeholder={i18n.t('fileVersion.noHistory', { ns: 'pluginAppSettings' })}
           style={{ minWidth: 240, flex: 1 }}
           disabled={busy}
           onChange={setSelected}
           options={history.map((row) => ({
             value: versionString(row.commitId),
-            label: `${versionString(row.commitId).slice(0, 8)} · ${versionString(row.message) || '历史版本'}${row.commitTime ? ` · ${String(row.commitTime)}` : ''}`,
+            label: `${versionString(row.commitId).slice(0, 8)} · ${versionString(row.message) || i18n.t('fileVersion.historicalVersion', { ns: 'pluginAppSettings' })}${row.commitTime ? ` · ${String(row.commitTime)}` : ''}`,
           }))}
         />
         <Button
@@ -359,18 +413,21 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               );
           }}
         >
-          下载选择版本
+          {i18n.t('fileVersion.downloadSelected', { ns: 'pluginAppSettings' })}
         </Button>
         <Button
           size="small"
           disabled={!historical || busy || reading}
           onClick={() =>
             void request(async () => {
-              if (historical) await prepare(historical.content, `Git 提交 ${selected}`);
+              if (historical)
+                await prepare(historical.content, () =>
+                  i18n.t('git.commitSource', { ns: 'pluginAppSettings', commit: selected }),
+                );
             })
           }
         >
-          恢复选择版本
+          {i18n.t('fileVersion.restoreSelected', { ns: 'pluginAppSettings' })}
         </Button>
       </div>
       <Spin
@@ -387,13 +444,20 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
             items={[
               {
                 key: 'preview',
-                label: '只读预览',
+                get label() {
+                  return i18n.t('fileVersion.readOnlyPreview', { ns: 'pluginAppSettings' });
+                },
                 children: (
                   <PreviewBoundary key={selected}>
                     {historical.document !== undefined ? (
                       <FileVersionPreview document={historical.document} fileType={fileType} />
                     ) : (
-                      <Alert type="info" title="此版本可下载正文，预览暂不可用" />
+                      <Alert
+                        type="info"
+                        title={i18n.t('fileVersion.downloadWithoutPreview', {
+                          ns: 'pluginAppSettings',
+                        })}
+                      />
                     )}
                   </PreviewBoundary>
                 ),
@@ -402,17 +466,17 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                 key: 'json',
                 label:
                   fileType === 'md'
-                    ? 'Markdown 原文'
+                    ? i18n.t('fileVersion.markdownSource', { ns: 'pluginAppSettings' })
                     : fileType === 'flow'
-                      ? '流程定义 JSON'
-                      : '原始 JSON',
+                      ? i18n.t('fileVersion.flowDefinitionJson', { ns: 'pluginAppSettings' })
+                      : i18n.t('fileVersion.nativeJson', { ns: 'pluginAppSettings' }),
                 children: <pre className="version-file-text">{historical.content}</pre>,
               },
             ]}
           />
         ) : !loading && !reading && !error ? (
           <Empty
-            description="当前对象尚无 Git 历史；仍可导出当前内容或导入文件"
+            description={i18n.t('fileVersion.noHistoryHelp', { ns: 'pluginAppSettings' })}
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         ) : null}
@@ -420,9 +484,12 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       <Modal
         open={Boolean(replacement?.target === target)}
         width="min(960px, 90vw)"
-        title={`确认替换当前对象：${replacement?.fileName ?? ''}`}
-        okText="确认替换工作副本"
-        cancelText="取消"
+        title={i18n.t('fileVersion.replaceTitle', {
+          ns: 'pluginAppSettings',
+          name: replacement?.fileName ?? '',
+        })}
+        okText={i18n.t('fileVersion.confirmReplace', { ns: 'pluginAppSettings' })}
+        cancelText={i18n.t('cancel', { ns: 'common' })}
         confirmLoading={busy}
         onCancel={() => {
           if (!busy) setReplacement(undefined);
@@ -439,7 +506,7 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
             });
             if (isCurrentTarget(replacement.target)) {
               setReplacement(undefined);
-              setNotice('已替换当前对象的工作副本，请核对并保存。');
+              setNotice(() => i18n.t('fileVersion.replacedNotice', { ns: 'pluginAppSettings' }));
             }
           })
         }
@@ -449,18 +516,26 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
             <Alert
               type="warning"
               showIcon
-              title={`将以 ${replacement.source} 替换当前最新内容，包括未保存的改动。`}
-              description="对象身份与归属由宿主保持；确认后仍通过原编辑器保存。确认期间内容发生变化时会拒绝替换。"
+              title={i18n.t('fileVersion.replacementWarning', {
+                ns: 'pluginAppSettings',
+                source:
+                  typeof replacement.source === 'function'
+                    ? replacement.source()
+                    : replacement.source,
+              })}
+              description={i18n.t('fileVersion.replacementHelp', { ns: 'pluginAppSettings' })}
             />
             {replacement.fileType === 'flow' ? (
-              <Alert type="info" showIcon title={flowDefinitionHelp} />
+              <Alert type="info" showIcon title={getFlowDefinitionHelp()} />
             ) : null}
             <Tabs
               className="file-version-tabs"
               items={[
                 {
                   key: 'preview',
-                  label: '导入后预览',
+                  get label() {
+                    return i18n.t('fileVersion.importedPreview', { ns: 'pluginAppSettings' });
+                  },
                   children: (
                     <PreviewBoundary key={replacement.content}>
                       <FileVersionPreview
@@ -472,12 +547,16 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
                 },
                 {
                   key: 'incoming',
-                  label: '待采用内容',
+                  get label() {
+                    return i18n.t('fileVersion.proposedContent', { ns: 'pluginAppSettings' });
+                  },
                   children: <pre className="version-file-text">{replacement.content}</pre>,
                 },
                 {
                   key: 'current',
-                  label: '当前最新内容',
+                  get label() {
+                    return i18n.t('fileVersion.latestContent', { ns: 'pluginAppSettings' });
+                  },
                   children: <pre className="version-file-text">{replacement.expectedContent}</pre>,
                 },
               ]}

@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import React from 'react';
 import { Input } from 'antd';
 import type { ColumnDef } from '../types';
@@ -28,46 +29,49 @@ export function TableDataFieldEditor({
   disabled?: boolean;
   error?: string | undefined;
 }) {
+  useErLocale();
   const key = tableDataFieldKey(column);
   const kind = tableDataValueKind(column);
   return (
     <div className="er-table-data__field-editor" onKeyDown={onKeyDown}>
       <select
-        aria-label={`${key} 值方式`}
+        aria-label={erText('ui.valueMode', { value1: key })}
         value={value.mode}
         disabled={disabled}
         onChange={(event) =>
           onChange({ ...value, mode: event.target.value as TableDataFieldValue['mode'] })
         }
       >
-        <option value="value">填写值</option>
-        {!column.notNull && !column.isPrimaryKey && <option value="null">空值（NULL）</option>}
+        <option value="value">{erText('ui.enterValue')}</option>
+        {!column.notNull && !column.isPrimaryKey && (
+          <option value="null">{erText('ui.nullNULL')}</option>
+        )}
         <option value="default">
           {!isNew
-            ? '保留原值'
+            ? erText('ui.keepOriginalValue')
             : column.defaultValue !== undefined && column.defaultValue !== ''
-              ? '使用默认值'
+              ? erText('ui.useDefaultValue')
               : tableDataGenerated(column)
-                ? '自动生成'
-                : '不设置'}
+                ? erText('ui.generateAutomatically')
+                : erText('ui.notSet')}
         </option>
       </select>
       {value.mode === 'value' &&
         (kind === 'boolean' ? (
           <select
-            aria-label={`${key} 值`}
+            aria-label={erText('ui.value', { value1: key })}
             value={value.text}
             disabled={disabled}
             autoFocus
             onChange={(event) => onChange({ ...value, text: event.target.value })}
           >
-            <option value="">请选择</option>
-            <option value="true">是（true）</option>
-            <option value="false">否（false）</option>
+            <option value="">{erText('ui.select')}</option>
+            <option value="true">{erText('ui.yesTrue')}</option>
+            <option value="false">{erText('ui.noFalse')}</option>
           </select>
         ) : expanded && (kind === 'json' || kind === 'text') ? (
           <Input.TextArea
-            aria-label={`${key} 值`}
+            aria-label={erText('ui.value', { value1: key })}
             value={value.text}
             disabled={disabled}
             autoFocus
@@ -77,7 +81,7 @@ export function TableDataFieldEditor({
           />
         ) : (
           <Input
-            aria-label={`${key} 值`}
+            aria-label={erText('ui.value', { value1: key })}
             disabled={disabled}
             autoFocus
             aria-invalid={Boolean(error)}

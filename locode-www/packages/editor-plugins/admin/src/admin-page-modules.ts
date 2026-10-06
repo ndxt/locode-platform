@@ -1,3 +1,4 @@
+import { adminText } from './i18n';
 import type {
   AdminHostAction,
   AdminPageCapability,
@@ -18,37 +19,51 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   list: {
     action: 'list',
-    label: '查询',
+    get label() {
+      return adminText('query');
+    },
     description: '通过 IDE 宿主命令读取列表或详情数据',
   },
   listAll: {
     action: 'listAll',
-    label: '全部查询',
+    get label() {
+      return adminText('queryAll');
+    },
     description: '通过 IDE 宿主命令读取当前租户下的全部列表数据',
   },
   refresh: {
     action: 'refresh',
-    label: '刷新',
+    get label() {
+      return adminText('refresh');
+    },
     description: '重新拉取当前页面所需的后台数据',
   },
   detail: {
     action: 'detail',
-    label: '详情',
+    get label() {
+      return adminText('detail');
+    },
     description: '通过宿主命令读取后台资源详情',
   },
   create: {
     action: 'create',
-    label: '新增',
+    get label() {
+      return adminText('create');
+    },
     description: '通过宿主命令提交新增后台资源请求',
   },
   update: {
     action: 'update',
-    label: '编辑',
+    get label() {
+      return adminText('edit');
+    },
     description: '通过宿主命令提交后台资源变更请求',
   },
   delete: {
     action: 'delete',
-    label: '删除',
+    get label() {
+      return adminText('delete');
+    },
     description: '通过宿主命令提交后台资源删除请求',
   },
   deletePreview: {
@@ -183,27 +198,37 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   import: {
     action: 'import',
-    label: '导入',
+    get label() {
+      return adminText('import');
+    },
     description: '通过宿主命令提交导入请求',
   },
   export: {
     action: 'export',
-    label: '导出',
+    get label() {
+      return adminText('export');
+    },
     description: '通过宿主命令触发后台导出能力',
   },
   preview: {
     action: 'preview',
-    label: '运行',
+    get label() {
+      return adminText('run');
+    },
     description: '通过宿主命令解析应用运行入口',
   },
   openIde: {
     action: 'openIde',
-    label: '进入 IDE',
+    get label() {
+      return adminText('openIde');
+    },
     description: '通过宿主命令解析应用设计器入口',
   },
   openDocuments: {
     action: 'openDocuments',
-    label: '帮助文档',
+    get label() {
+      return adminText('help');
+    },
     description: '通过宿主命令解析应用帮助文档入口',
   },
   changeManager: {
@@ -363,7 +388,9 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   listTenants: {
     action: 'listTenants',
-    label: '租户信息',
+    get label() {
+      return adminText('tenantInformation');
+    },
     description: '通过宿主命令读取个人租户信息',
   },
   listAvailableTenants: {
@@ -438,7 +465,9 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
   getCurrentTenant: {
     action: 'getCurrentTenant',
-    label: '当前租户',
+    get label() {
+      return adminText('currentTenant');
+    },
     description: '通过宿主命令读取当前租户详情',
   },
   listTenantAdmins: {
@@ -513,189 +542,668 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
   },
 };
 
-function textField(key: string, label: string, placeholder: string): AdminPageQueryField {
-  return { key, label, type: 'text', placeholder };
+function textField(
+  key: string,
+  label: () => string,
+  placeholder: () => string,
+): AdminPageQueryField {
+  return {
+    key,
+    get label() {
+      return label();
+    },
+    type: 'text',
+    get placeholder() {
+      return placeholder();
+    },
+  };
 }
 
-const DEFAULT_QUERY_FIELDS: AdminPageQueryField[] = [textField('keyword', '关键词', '按名称搜索')];
+const DEFAULT_QUERY_FIELDS: AdminPageQueryField[] = [
+  textField(
+    'keyword',
+    () => adminText('keyword'),
+    () => adminText('searchName'),
+  ),
+];
 
 const CATALOG_TYPE_OPTIONS = [
-  { label: '全部', value: '' },
-  { label: '列表', value: 'L' },
-  { label: '树型', value: 'T' },
+  {
+    get label() {
+      return adminText('all');
+    },
+    value: '',
+  },
+  {
+    get label() {
+      return adminText('list');
+    },
+    value: 'L',
+  },
+  {
+    get label() {
+      return adminText('tree');
+    },
+    value: 'T',
+  },
 ];
 
 const DEFAULT_TABLE_COLUMNS: AdminPageListColumn[] = [{ key: 'id', label: 'ID' }];
 
 const UNIT_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('unitName', '名称', '按机构名称搜索'),
-  textField('unitCode', '编码', '按机构编码搜索'),
+  textField(
+    'unitName',
+    () => adminText('name'),
+    () => adminText('searchOrganizationName'),
+  ),
+  textField(
+    'unitCode',
+    () => adminText('code'),
+    () => adminText('searchOrganizationCode'),
+  ),
 ];
 
 const UNIT_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'unitCode', label: '编码', width: 160 },
-  { key: 'unitName', label: '名称', width: 180 },
-  { key: 'unitShortName', label: '简称', width: 120 },
-  { key: 'unitType', label: '类别', width: 100 },
-  { key: 'unitStatus', label: '启用', width: 80 },
-  { key: 'unitDesc', label: '描述' },
+  {
+    key: 'unitCode',
+    get label() {
+      return adminText('code');
+    },
+    width: 160,
+  },
+  {
+    key: 'unitName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
+  {
+    key: 'unitShortName',
+    get label() {
+      return adminText('shortName');
+    },
+    width: 120,
+  },
+  {
+    key: 'unitType',
+    get label() {
+      return adminText('category');
+    },
+    width: 100,
+  },
+  {
+    key: 'unitStatus',
+    get label() {
+      return adminText('enabled');
+    },
+    width: 80,
+  },
+  {
+    key: 'unitDesc',
+    get label() {
+      return adminText('description');
+    },
+  },
 ];
 
 const USER_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('userName', '姓名', '按姓名搜索'),
-  textField('loginName', '登录名', '按登录名搜索'),
-  textField('phoneNumber', '手机', '按手机搜索'),
+  textField(
+    'userName',
+    () => adminText('userName'),
+    () => adminText('searchUserName'),
+  ),
+  textField(
+    'loginName',
+    () => adminText('loginName'),
+    () => adminText('searchLoginName'),
+  ),
+  textField(
+    'phoneNumber',
+    () => adminText('phone'),
+    () => adminText('searchPhone'),
+  ),
 ];
 
 const USER_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'userName', label: '姓名', width: 140 },
-  { key: 'loginName', label: '登录名', width: 140 },
-  { key: 'phoneNumber', label: '手机', width: 140 },
-  { key: 'emailId', label: '邮箱' },
+  {
+    key: 'userName',
+    get label() {
+      return adminText('userName');
+    },
+    width: 140,
+  },
+  {
+    key: 'loginName',
+    get label() {
+      return adminText('loginName');
+    },
+    width: 140,
+  },
+  {
+    key: 'phoneNumber',
+    get label() {
+      return adminText('phone');
+    },
+    width: 140,
+  },
+  {
+    key: 'emailId',
+    get label() {
+      return adminText('email');
+    },
+  },
 ];
 
 const LOG_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('userCode', '操作用户', '按操作用户搜索'),
-  textField('optMethod', '操作方法', '按操作方法搜索'),
-  textField('moduleId', '操作模块', '按操作模块搜索'),
+  textField(
+    'userCode',
+    () => adminText('operator'),
+    () => adminText('searchOperator'),
+  ),
+  textField(
+    'optMethod',
+    () => adminText('operationMethod'),
+    () => adminText('searchOperationMethod'),
+  ),
+  textField(
+    'moduleId',
+    () => adminText('operationModule'),
+    () => adminText('searchOperationModule'),
+  ),
 ];
 
 const LOG_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'optTime', label: '创建时间', width: 180 },
-  { key: 'logLevel', label: '日志级别', width: 100 },
-  { key: 'userName', label: '操作用户', width: 140 },
-  { key: 'optMethod', label: '操作方法', width: 220 },
-  { key: 'moduleId', label: '操作模块', width: 140 },
+  {
+    key: 'optTime',
+    get label() {
+      return adminText('createdAt');
+    },
+    width: 180,
+  },
+  {
+    key: 'logLevel',
+    get label() {
+      return adminText('logLevel');
+    },
+    width: 100,
+  },
+  {
+    key: 'userName',
+    get label() {
+      return adminText('operator');
+    },
+    width: 140,
+  },
+  {
+    key: 'optMethod',
+    get label() {
+      return adminText('operationMethod');
+    },
+    width: 220,
+  },
+  {
+    key: 'moduleId',
+    get label() {
+      return adminText('operationModule');
+    },
+    width: 140,
+  },
 ];
 
 const CALENDAR_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('year', '年份', '例如 2026'),
-  textField('month', '月份', '例如 06'),
+  textField(
+    'year',
+    () => adminText('year'),
+    () => adminText('exampleYear'),
+  ),
+  textField(
+    'month',
+    () => adminText('month'),
+    () => adminText('exampleMonth'),
+  ),
 ];
 
 const CALENDAR_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'workDay', label: '日期', width: 140 },
-  { key: 'dayType', label: '类型', width: 100 },
-  { key: 'workDayDesc', label: '描述' },
-  { key: 'topUnit', label: '租户', width: 140 },
+  {
+    key: 'workDay',
+    get label() {
+      return adminText('date');
+    },
+    width: 140,
+  },
+  {
+    key: 'dayType',
+    get label() {
+      return adminText('type');
+    },
+    width: 100,
+  },
+  {
+    key: 'workDayDesc',
+    get label() {
+      return adminText('description');
+    },
+  },
+  {
+    key: 'topUnit',
+    get label() {
+      return adminText('tenantLabel');
+    },
+    width: 140,
+  },
 ];
 
 const DEPT_USER_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'userName', label: '姓名', width: 120 },
-  { key: 'loginName', label: '登录名', width: 140 },
-  { key: 'unitName', label: '部门机构', width: 180 },
-  { key: 'userStationText', label: '岗位', width: 120 },
-  { key: 'userRankText', label: '职务', width: 120 },
-  { key: 'userPostText', label: '职级', width: 120 },
-  { key: 'relTypeText', label: '关系', width: 120 },
+  {
+    key: 'userName',
+    get label() {
+      return adminText('userName');
+    },
+    width: 120,
+  },
+  {
+    key: 'loginName',
+    get label() {
+      return adminText('loginName');
+    },
+    width: 140,
+  },
+  {
+    key: 'unitName',
+    get label() {
+      return adminText('departmentUnit');
+    },
+    width: 180,
+  },
+  {
+    key: 'userStationText',
+    get label() {
+      return adminText('station');
+    },
+    width: 120,
+  },
+  {
+    key: 'userRankText',
+    get label() {
+      return adminText('jobTitle');
+    },
+    width: 120,
+  },
+  {
+    key: 'userPostText',
+    get label() {
+      return adminText('rank');
+    },
+    width: 120,
+  },
+  {
+    key: 'relTypeText',
+    get label() {
+      return adminText('relation');
+    },
+    width: 120,
+  },
 ];
 
 const AUTHORIZATION_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('roleName', '名称', '按角色名称搜索'),
-  textField('roleCode', '编码', '按角色编码搜索'),
+  textField(
+    'roleName',
+    () => adminText('name'),
+    () => adminText('searchRoleName'),
+  ),
+  textField(
+    'roleCode',
+    () => adminText('code'),
+    () => adminText('searchRoleCode'),
+  ),
 ];
 
 const AUTHORIZATION_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'roleCode', label: '编码', width: 160 },
-  { key: 'roleName', label: '名称', width: 180 },
-  { key: 'roleType', label: '类型', width: 100 },
-  { key: 'roleDesc', label: '描述' },
+  {
+    key: 'roleCode',
+    get label() {
+      return adminText('code');
+    },
+    width: 160,
+  },
+  {
+    key: 'roleName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
+  {
+    key: 'roleType',
+    get label() {
+      return adminText('type');
+    },
+    width: 100,
+  },
+  {
+    key: 'roleDesc',
+    get label() {
+      return adminText('description');
+    },
+  },
 ];
 
 const APK_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('appName', '应用名称', '按应用名称搜索'),
-  textField('apkVersion', '版本号', '按版本号搜索'),
-  textField('apkType', '设备类型', '按设备类型搜索'),
+  textField(
+    'appName',
+    () => adminText('applicationName'),
+    () => adminText('searchApplicationName'),
+  ),
+  textField(
+    'apkVersion',
+    () => adminText('version'),
+    () => adminText('searchVersion'),
+  ),
+  textField(
+    'apkType',
+    () => adminText('deviceType'),
+    () => adminText('searchDeviceType'),
+  ),
 ];
 
 const APK_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'appName', label: '应用名称' },
-  { key: 'apkVersion', label: '版本号', width: 120 },
-  { key: 'apkType', label: '设备类型', width: 120 },
-  { key: 'apkFileSize', label: '安装包大小', width: 130 },
-  { key: 'createTime', label: '创建时间', width: 180 },
+  {
+    key: 'appName',
+    get label() {
+      return adminText('applicationName');
+    },
+  },
+  {
+    key: 'apkVersion',
+    get label() {
+      return adminText('version');
+    },
+    width: 120,
+  },
+  {
+    key: 'apkType',
+    get label() {
+      return adminText('deviceType');
+    },
+    width: 120,
+  },
+  {
+    key: 'apkFileSize',
+    get label() {
+      return adminText('packageSize');
+    },
+    width: 130,
+  },
+  {
+    key: 'createTime',
+    get label() {
+      return adminText('createdAt');
+    },
+    width: 180,
+  },
 ];
 
 const TENANT_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('tenantName', '名称', '按租户名称搜索'),
-  textField('topUnit', '编码', '按租户编码搜索'),
+  textField(
+    'tenantName',
+    () => adminText('name'),
+    () => adminText('searchTenantName'),
+  ),
+  textField(
+    'topUnit',
+    () => adminText('code'),
+    () => adminText('searchTenantCode'),
+  ),
 ];
 
 const TENANT_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'topUnit', label: '编码', width: 160 },
-  { key: 'tenantName', label: '名称', width: 180 },
-  { key: 'tenantStatus', label: '状态', width: 90 },
-  { key: 'ownUser', label: '归属人', width: 140 },
-  { key: 'appNumberLimit', label: '应用数量', width: 100 },
-  { key: 'remarks', label: '描述' },
+  {
+    key: 'topUnit',
+    get label() {
+      return adminText('code');
+    },
+    width: 160,
+  },
+  {
+    key: 'tenantName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
+  {
+    key: 'tenantStatus',
+    get label() {
+      return adminText('status');
+    },
+    width: 90,
+  },
+  {
+    key: 'ownUser',
+    get label() {
+      return adminText('owner');
+    },
+    width: 140,
+  },
+  {
+    key: 'appNumberLimit',
+    get label() {
+      return adminText('applicationCount');
+    },
+    width: 100,
+  },
+  {
+    key: 'remarks',
+    get label() {
+      return adminText('description');
+    },
+  },
 ];
 
 const DATABASE_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('serviceName', '名称', '按数据源名称搜索'),
-  textField('serviceUrl', 'URL', '按 URL 搜索'),
-  textField('serviceType', '类型', '按类型搜索'),
+  textField(
+    'serviceName',
+    () => adminText('name'),
+    () => adminText('searchDataSourceName'),
+  ),
+  textField(
+    'serviceUrl',
+    () => 'URL',
+    () => adminText('searchUrl'),
+  ),
+  textField(
+    'serviceType',
+    () => adminText('type'),
+    () => adminText('searchType'),
+  ),
 ];
 
 const DATABASE_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'serviceName', label: '名称', width: 180 },
+  {
+    key: 'serviceName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
   { key: 'serviceUrl', label: 'URL' },
-  { key: 'username', label: '用户', width: 120 },
-  { key: 'serviceType', label: '类型', width: 120 },
-  { key: 'creator', label: '创建人', width: 100 },
-  { key: 'createTime', label: '创建时间', width: 180 },
+  {
+    key: 'username',
+    get label() {
+      return adminText('user');
+    },
+    width: 120,
+  },
+  {
+    key: 'serviceType',
+    get label() {
+      return adminText('type');
+    },
+    width: 120,
+  },
+  {
+    key: 'creator',
+    get label() {
+      return adminText('createdBy');
+    },
+    width: 100,
+  },
+  {
+    key: 'createTime',
+    get label() {
+      return adminText('createdAt');
+    },
+    width: 180,
+  },
 ];
 
 const DICTIONARY_QUERY_FIELDS: AdminPageQueryField[] = [
   {
     key: 'catalogCode',
-    label: '编码',
+    get label() {
+      return adminText('code');
+    },
     type: 'text',
-    placeholder: '按字典编码搜索',
+    get placeholder() {
+      return adminText('searchDictionaryCode');
+    },
   },
   {
     key: 'catalogName',
-    label: '名称',
+    get label() {
+      return adminText('name');
+    },
     type: 'text',
-    placeholder: '按字典名称搜索',
+    get placeholder() {
+      return adminText('searchDictionaryName');
+    },
   },
   {
     key: 'catalogType',
-    label: '类别',
+    get label() {
+      return adminText('category');
+    },
     type: 'select',
     options: CATALOG_TYPE_OPTIONS,
   },
 ];
 
 const DICTIONARY_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'catalogCode', label: '编码', width: 180 },
-  { key: 'catalogName', label: '名称', width: 180 },
-  { key: 'catalogType', label: '类别', width: 100 },
-  { key: 'catalogDesc', label: '描述' },
-  { key: 'lastUpdateTime', label: '更新时间', width: 180 },
+  {
+    key: 'catalogCode',
+    get label() {
+      return adminText('code');
+    },
+    width: 180,
+  },
+  {
+    key: 'catalogName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
+  {
+    key: 'catalogType',
+    get label() {
+      return adminText('category');
+    },
+    width: 100,
+  },
+  {
+    key: 'catalogDesc',
+    get label() {
+      return adminText('description');
+    },
+  },
+  {
+    key: 'lastUpdateTime',
+    get label() {
+      return adminText('updatedAt');
+    },
+    width: 180,
+  },
 ];
 
 const RULE_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('ruleName', '名称', '按规则名称搜索'),
-  textField('ruleType', '类别', '按规则类别搜索'),
+  textField(
+    'ruleName',
+    () => adminText('name'),
+    () => adminText('searchRuleName'),
+  ),
+  textField(
+    'ruleType',
+    () => adminText('category'),
+    () => adminText('searchRuleCategory'),
+  ),
 ];
 
 const RULE_TABLE_COLUMNS: AdminPageListColumn[] = [
   { key: 'ruleId', label: 'ID', width: 160 },
-  { key: 'ruleName', label: '名称', width: 180 },
-  { key: 'ruleType', label: '类别', width: 120 },
-  { key: 'ruleFormula', label: '表达式' },
-  { key: 'ruleDesc', label: '描述' },
+  {
+    key: 'ruleName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
+  {
+    key: 'ruleType',
+    get label() {
+      return adminText('category');
+    },
+    width: 120,
+  },
+  {
+    key: 'ruleFormula',
+    get label() {
+      return adminText('expression');
+    },
+  },
+  {
+    key: 'ruleDesc',
+    get label() {
+      return adminText('description');
+    },
+  },
 ];
 
 const FORMULA_QUERY_FIELDS: AdminPageQueryField[] = [
-  textField('formulaName', '名称', '按表达式名称搜索'),
+  textField(
+    'formulaName',
+    () => adminText('name'),
+    () => adminText('searchExpressionName'),
+  ),
 ];
 
 const FORMULA_TABLE_COLUMNS: AdminPageListColumn[] = [
-  { key: 'formulaName', label: '名称', width: 180 },
-  { key: 'roleFormula', label: '表达式' },
-  { key: 'formulaDesc', label: '描述' },
-  { key: 'lastUpdateTime', label: '更新时间', width: 180 },
+  {
+    key: 'formulaName',
+    get label() {
+      return adminText('name');
+    },
+    width: 180,
+  },
+  {
+    key: 'roleFormula',
+    get label() {
+      return adminText('expression');
+    },
+  },
+  {
+    key: 'formulaDesc',
+    get label() {
+      return adminText('description');
+    },
+  },
+  {
+    key: 'lastUpdateTime',
+    get label() {
+      return adminText('updatedAt');
+    },
+    width: 180,
+  },
 ];
 
 const ADMIN_BOUNDARY_NOTES = [
@@ -720,15 +1228,58 @@ function buildLayout(config: AdminPageModuleConfig): AdminPageTableLayout {
     columns: config.columns ?? DEFAULT_TABLE_COLUMNS,
     toolbarActions: [
       ...(actionSet.has('create')
-        ? [{ action: 'create' as const, label: '新增', variant: 'primary' as const }]
+        ? [
+            {
+              action: 'create' as const,
+              get label() {
+                return adminText('create');
+              },
+              variant: 'primary' as const,
+            },
+          ]
         : []),
-      ...(actionSet.has('export') ? [{ action: 'export' as const, label: '导出' }] : []),
-      ...(actionSet.has('refresh') ? [{ action: 'refresh' as const, label: '刷新' }] : []),
+      ...(actionSet.has('export')
+        ? [
+            {
+              action: 'export' as const,
+              get label() {
+                return adminText('export');
+              },
+            },
+          ]
+        : []),
+      ...(actionSet.has('refresh')
+        ? [
+            {
+              action: 'refresh' as const,
+              get label() {
+                return adminText('refresh');
+              },
+            },
+          ]
+        : []),
     ],
     rowActions: [
-      ...(actionSet.has('update') ? [{ action: 'update' as const, label: '编辑' }] : []),
+      ...(actionSet.has('update')
+        ? [
+            {
+              action: 'update' as const,
+              get label() {
+                return adminText('edit');
+              },
+            },
+          ]
+        : []),
       ...(actionSet.has('delete')
-        ? [{ action: 'delete' as const, label: '删除', variant: 'danger' as const }]
+        ? [
+            {
+              action: 'delete' as const,
+              get label() {
+                return adminText('delete');
+              },
+              variant: 'danger' as const,
+            },
+          ]
         : []),
     ],
   };
@@ -801,13 +1352,49 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
     ],
     boundaryNotes: APPLICATION_BOUNDARY_NOTES,
     primaryKey: 'applicationId',
-    queryFields: [textField('appName', '应用名称', '按应用名称搜索')],
+    queryFields: [
+      textField(
+        'appName',
+        () => adminText('applicationName'),
+        () => adminText('searchApplicationName'),
+      ),
+    ],
     columns: [
-      { key: 'logoFileId', label: 'Logo', width: 90 },
-      { key: 'appName', label: '应用名称', width: 220 },
-      { key: 'projectManagerName', label: '项目经理', width: 120 },
-      { key: 'creatorName', label: '创建人', width: 110 },
-      { key: 'createTime', label: '创建时间', width: 170 },
+      {
+        key: 'logoFileId',
+        get label() {
+          return adminText('logo');
+        },
+        width: 90,
+      },
+      {
+        key: 'appName',
+        get label() {
+          return adminText('applicationName');
+        },
+        width: 220,
+      },
+      {
+        key: 'projectManagerName',
+        get label() {
+          return adminText('projectManager');
+        },
+        width: 120,
+      },
+      {
+        key: 'creatorName',
+        get label() {
+          return adminText('createdBy');
+        },
+        width: 110,
+      },
+      {
+        key: 'createTime',
+        get label() {
+          return adminText('createdAt');
+        },
+        width: 170,
+      },
     ],
   },
   'admin.system.unit': {
@@ -1064,31 +1651,37 @@ export function getAdminPageModule(viewId: unknown): AdminPageModule | undefined
   if (!config) {
     return undefined;
   }
-  const label =
-    navItem?.label ??
-    (viewId === 'admin.myApplications'
-      ? '我的应用'
-      : viewId === 'admin.personalSettings'
-        ? '个人设置'
-        : viewId);
-  const description =
-    navItem?.description ??
-    (viewId === 'admin.myApplications'
-      ? '查看和管理当前账号可访问的应用入口'
-      : viewId === 'admin.personalSettings'
-        ? '维护当前账号的个人信息、登录会话和租户关系'
-        : '后台管理页面');
   const authorizationScope =
     navItem?.authorizationScope ?? (viewId === 'admin.myApplications' ? 'application' : 'admin');
   return {
     viewId: viewId as AdminViewId,
-    label,
-    description,
+    get label() {
+      return (
+        navItem?.label ??
+        (viewId === 'admin.myApplications'
+          ? adminText('myApplications')
+          : viewId === 'admin.personalSettings'
+            ? adminText('personalSettings')
+            : viewId)
+      );
+    },
+    get description() {
+      return (
+        navItem?.description ??
+        (viewId === 'admin.myApplications'
+          ? adminText('myApplicationsDescription')
+          : viewId === 'admin.personalSettings'
+            ? adminText('personalSettingsDescription')
+            : adminText('adminPage'))
+      );
+    },
     authorizationScope,
     businessDomain: config.businessDomain,
     hostNamespace: config.hostNamespace,
     capabilities: pickCapabilities(config.capabilityActions),
-    layout: buildLayout(config),
+    get layout() {
+      return buildLayout(config);
+    },
     boundaryNotes: config.boundaryNotes,
   };
 }

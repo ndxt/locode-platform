@@ -1,3 +1,4 @@
+import { previewText } from '../frontend-i18n';
 import { useMemo, useRef } from 'react';
 import {
   useWorkspaceHost,
@@ -54,7 +55,7 @@ export function usePreviewWorkspaceState({
       promptEnterFileName: previewT('prompt.enterFileName'),
       promptConfirmClose: previewT('prompt.confirmClose'),
       toolbarUntitled: previewT('toolbar.untitled'),
-      generationLockReasonFallback: 'AI 正在生成此页面，当前页为只读预览。',
+      get generationLockReasonFallback() { return previewText('aIIsGeneratingThisPageTheCurrentPageIsAReadOnlyPreview'); },
       statusNoActiveFile: filesT('status.noActiveFile'),
       statusUnsavedShort: filesT('status.unsavedShort'),
       statusSavingShort: filesT('status.savingShort'),

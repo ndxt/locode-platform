@@ -1,4 +1,5 @@
 import { label, rows, type ModelEntry } from './model-graph';
+import { ontologyText } from './i18n';
 
 /** State identifiers are scoped to one lifecycle. No implied transitions or terminal states. */
 export function lifecycleGraph(model: ModelEntry, lifecycle: ModelEntry) {
@@ -21,7 +22,12 @@ export function lifecycleGraph(model: ModelEntry, lifecycle: ModelEntry) {
     id: `state:${index}`,
     position: { x: (index % 2) * 230, y: Math.floor(index / 2) * 150 },
     data: {
-      label: `${label(values.find((value) => value.id === id)?.label) || id}${id === lifecycle.initial ? '（初始）' : ''}`,
+      label:
+        id === lifecycle.initial
+          ? ontologyText('lifecycle.initialState', {
+              name: label(values.find((value) => value.id === id)?.label) || id,
+            })
+          : label(values.find((value) => value.id === id)?.label) || id,
     },
   }));
   const edges = transitions.flatMap((transition, index) => {
@@ -39,7 +45,7 @@ export function lifecycleGraph(model: ModelEntry, lifecycle: ModelEntry) {
             label:
               label(transition.label) ||
               label(action?.displayName) ||
-              `${label(transition.action)}（动作引用待核对）`,
+              ontologyText('lifecycle.unresolvedAction', { action: label(transition.action) }),
             data: { transition, action },
           }))
       : [];

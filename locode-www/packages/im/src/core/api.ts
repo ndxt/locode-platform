@@ -1,3 +1,4 @@
+import { imText } from '../i18n';
 import type {
   BackendRequest,
   Conversation,
@@ -276,7 +277,7 @@ export class Api {
     const normalizedApplicationId = input.applicationId.trim();
     const normalizedTopUnit = input.topUnit.trim();
     if (!normalizedApplicationId || !normalizedTopUnit) {
-      throw new Error('缺少文件上传所需的项目或租户上下文');
+      throw new Error(imText('theProjectOrTenantContextRequiredFor'));
     }
     const formData = new FormData();
     formData.append('file', input.file);
@@ -293,7 +294,7 @@ export class Api {
     });
     const uploadedFile = collectUploadFiles(payload)[0];
     if (!uploadedFile) {
-      throw new Error('文件上传失败：后台未返回文件信息');
+      throw new Error(imText('fileUploadFailedNoFileInformationWas'));
     }
     const resolvedUrl =
       resolveUploadedFileUrl(uploadedFile) ||
@@ -302,7 +303,7 @@ export class Api {
           `/apis/locode/file/download/file/${encodeURIComponent(uploadedFile.fileId.trim())}`)
         : '');
     if (!resolvedUrl && !uploadedFile.fileId?.trim()) {
-      throw new Error('文件上传失败：后台未返回可访问地址');
+      throw new Error(imText('fileUploadFailedNoAccessibleURLWas'));
     }
     return {
       ...uploadedFile,

@@ -4,6 +4,16 @@ The workflow plugin owns definition/instance rendering, editing, history and bac
 It consumes the pure `@shenbi/workflow-layout` engine shared with external MCP and the built-in agent.
 Layout business rules and ELK routing must not be duplicated in this plugin.
 
+Platform labels and local validation use the shared i18n instance and the paired `workflow`
+namespace. Open canvases, palettes, inspectors, instance panels and existing local form errors
+update when `zh-CN/en-US` changes. Language changes do not rebuild authored document state,
+clear drafts, submit forms, or reset history. Expression custom groups use stable keys independent
+of their translated titles. Node type help is projected by `getFlowNodePresentation`; canonical
+definitions, node/group/stage names, approval macro defaults, task-page schemas, transport enum
+codes, IDs, user expressions, backend messages and log bodies retain their original values.
+Layout diagnostics are presented from explicit `FLOW_LAYOUT_*` codes in the plugin; worker
+results and the shared layout engine remain unchanged. Unknown diagnostic messages remain raw.
+
 Workflow files use the shared Files panel for creation, opening, copying, moving, renaming and
 deletion. The workflow plugin contributes the flow canvas, file context and inspector panels, and
 instance workbench views. Open the instance list from the flow editor's `流程实例` button.

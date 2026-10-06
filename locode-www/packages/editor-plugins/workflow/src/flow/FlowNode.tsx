@@ -1,3 +1,6 @@
+import { getFlowNodePresentation } from '../node-presentation';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React, { useEffect, useRef } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { FloatingTooltip } from '@shenbi/editor-ui';
@@ -208,6 +211,7 @@ function renderNodeBadge(args: {
 }
 
 export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
+  const locale = useCurrentLocale();
   const nodeRef = useRef<HTMLDivElement>(null);
   const portDragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => portDragCleanupRef.current?.(), []);
@@ -235,8 +239,8 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
     typeof data.properties.nodeName === 'string' && data.properties.nodeName.trim()
       ? data.properties.nodeName.trim()
       : '';
-  const originalNodeName = definition.label;
-  const showOriginalNodeName = Boolean(customNodeName && customNodeName !== originalNodeName);
+  const originalNodeName = getFlowNodePresentation(definition).label;
+  const showOriginalNodeName = Boolean(customNodeName && customNodeName !== definition.label);
   const issues = validateFlowNodeProperties(nodeType, data.properties);
   const issueCount = issues.length;
   const ports = readNodePorts(data.ports);
@@ -362,8 +366,13 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
       onClick={handleNodeClick}
     >
       {data.layout?.fixed ? (
-        <span className="flow-node__layout-pin" title="自动布局保持位置；可手动拖动">
-          固定
+        <span
+          className="flow-node__layout-pin"
+          title={workflowText(
+            'flowNode.FlowNodeView.title.automaticLayoutPreservesThisPositionManualDraggingIs',
+          )}
+        >
+          {workflowText('flowNode.FlowNodeView.fixed')}
         </span>
       ) : null}
       {hasPorts ? renderPortHandles(ports, nodeType) : null}
@@ -376,13 +385,21 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
                 className={`flow-node__port-dragger flow-node__port-dragger--${port.kind} flow-node__port-dragger--${port.side} nodrag nopan`}
                 title={
                   port.kind === 'source'
-                    ? '拖动调整出口位置，双击恢复自动'
-                    : '拖动调整入口位置，双击恢复自动'
+                    ? workflowText(
+                        'flowNode.FlowNodeView.title.dragToAdjustTheOutgoingPortDoubleClick',
+                      )
+                    : workflowText(
+                        'flowNode.FlowNodeView.title.dragToAdjustTheIncomingPortDoubleClick',
+                      )
                 }
                 aria-label={
                   port.kind === 'source'
-                    ? '拖动调整出口位置，双击恢复自动'
-                    : '拖动调整入口位置，双击恢复自动'
+                    ? workflowText(
+                        'flowNode.FlowNodeView.aria-label.dragToAdjustTheOutgoingPortDoubleClick',
+                      )
+                    : workflowText(
+                        'flowNode.FlowNodeView.aria-label.dragToAdjustTheIncomingPortDoubleClick',
+                      )
                 }
                 style={getFlowPortHandleStyle(port, nodeType)}
                 onDoubleClick={(event) => handlePortDoubleClick(event, port)}
@@ -425,7 +442,7 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
             variant: 'error',
             text: issueCount > 9 ? '9+' : `${issueCount}`,
             tooltip: issues[0]?.message ?? '',
-            ariaLabel: `校验问题数量：${issueCount}`,
+            ariaLabel: workflowText('flowNode.validationIssueCount', { count: issueCount }),
           })
         : null}
     </div>

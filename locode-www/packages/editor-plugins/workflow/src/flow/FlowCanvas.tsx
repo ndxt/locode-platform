@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import type { WorkflowLayoutOptions, WorkflowLayoutResult } from '@shenbi/workflow-layout';
 import {
   changeFlowLayoutProtection,
@@ -466,6 +468,7 @@ function FlowCanvasInner({
   onGraphChange,
   onSelectElement,
 }: FlowCanvasProps) {
+  const locale = useCurrentLocale();
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
   const [resetManualRoutes, setResetManualRoutes] = useState(false);
   const [showLayoutCandidate, setShowLayoutCandidate] = useState(true);
@@ -538,7 +541,7 @@ function FlowCanvasInner({
     )
       setLayoutPreview(null);
   }, [documentSnapshot, edges, layoutPreview, nodes, stages]);
-  const flowAssetGroups = useMemo(() => buildFlowPaletteAssets(), []);
+  const flowAssetGroups = useMemo(() => buildFlowPaletteAssets(), [locale]);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -678,7 +681,9 @@ function FlowCanvasInner({
       } catch (error) {
         if (controller.signal.aborted) return;
         void message.warning(
-          error instanceof Error ? error.message : '连线重排失败，已保留拖动结果',
+          error instanceof Error
+            ? error.message
+            : workflowText('flowCanvas.commitRoutedGraph.edgeReroutingFailedTheDragResultHasBeen'),
         );
       }
       if (
@@ -1684,7 +1689,11 @@ function FlowCanvasInner({
           });
           nextEdges = edgesRef.current.map((item) => (item.id === edgeId ? routed : item));
         } catch (error) {
-          void message.warning(error instanceof Error ? error.message : '恢复自动连线失败');
+          void message.warning(
+            error instanceof Error
+              ? error.message
+              : workflowText('flowCanvas.handleEdgeRouteChange.failedToRestoreAutomaticRouting'),
+          );
           return;
         }
       }
@@ -2226,7 +2235,13 @@ function FlowCanvasInner({
         });
       } catch (error) {
         if (!(error instanceof DOMException && error.name === 'AbortError'))
-          void message.warning(error instanceof Error ? error.message : '布局失败，已保留原图');
+          void message.warning(
+            error instanceof Error
+              ? error.message
+              : workflowText(
+                  'flowCanvas.handleAutoLayout.layoutFailedTheOriginalGraphHasBeenRetained',
+                ),
+          );
       } finally {
         if (layoutAbortRef.current === controller) {
           layoutAbortRef.current = null;
@@ -2299,10 +2314,10 @@ function FlowCanvasInner({
       {
         id: 'auto-layout',
         title: isAutoLayouting
-          ? '取消布局计算'
+          ? workflowText('flowCanvas.toolbarActions.title.cancelLayoutCalculation')
           : selectedNodeIds.length > 0 || selectedElement.kind === 'stage'
-            ? '整理选中部分'
-            : '整理布局',
+            ? workflowText('flowCanvas.toolbarActions.title.arrangeSelectedArea')
+            : workflowText('flowCanvas.toolbarActions.title.arrangeLayout'),
         icon: <WandSparkles size={14} />,
         disabled: Boolean(suppliedReadOnly),
         onClick: () => {
@@ -2312,19 +2327,25 @@ function FlowCanvasInner({
       },
       {
         id: 'fit',
-        title: '适应画布',
+        get title() {
+          return workflowText('flowCanvas.toolbarActions.title.fitCanvas');
+        },
         icon: <Focus size={14} />,
         onClick: handleFit,
       },
       {
         id: 'center',
-        title: '居中画布',
+        get title() {
+          return workflowText('flowCanvas.toolbarActions.title.centerCanvas');
+        },
         icon: <LocateFixed size={14} />,
         onClick: handleFit,
       },
       {
         id: 'focus-selection',
-        title: '定位选中节点',
+        get title() {
+          return workflowText('flowCanvas.toolbarActions.title.locateSelectedNode');
+        },
         icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
         disabled: selectedNodeIds.length === 0,
         onClick: handleFocusSelection,
@@ -2339,6 +2360,8 @@ function FlowCanvasInner({
       selectedNodeIds.length,
       selectedElement.kind,
       suppliedReadOnly,
+      ,
+      locale,
     ],
   );
 
@@ -2671,7 +2694,11 @@ function FlowCanvasInner({
               getFlowNodeMaxOutgoing(source.data.nodeType) === 1 &&
               edgesRef.current.some((edge) => edge.source === source.id)
             ) {
-              void message.warning('普通节点最多只能有一条出线，请在节点后添加路由节点进行分流。');
+              void message.warning(
+                workflowText(
+                  'flowCanvas.FlowCanvasInner.onConnectEnd.anOrdinaryNodeCanHaveOnlyOneOutgoing',
+                ),
+              );
             }
           }}
           isValidConnection={(connection) =>
@@ -2760,6 +2787,7 @@ function FlowCanvasInner({
 }
 
 export function FlowCanvas(props: FlowCanvasProps) {
+  const locale = useCurrentLocale();
   return (
     <ReactFlowProvider>
       <FlowCanvasInner {...props} />

@@ -208,3 +208,11 @@ its formal native value is null, while editorOptParam preserves the exact empty 
 previous editor dropped it and the previous MCP kept a plain string; this current repair
 chooses the nullable JSONObject meaning supported by NodeInfo and the empty-binding field.
 This is an explicit current contract correction, with no legacy resource or alias branch.
+
+## Platform contract presentation
+
+Canonical contracts remain the authority for runtime behavior, AI descriptions, enum values, defaults and serialization. UI code calls `resolveContractPresentation(contract, locale, domain)` or `resolveActionPresentation(contract, locale)` and renders the returned presentation object. Component domain IDs are explicit (`page`, `mobile`, `gateway`), so equal component names in different domains cannot collide. `resolveContractDisplayText` resolves a single registered ID and JSON-pointer-like property path.
+
+The display whitelist covers captions, help descriptions, setter groups, enum captions, setter placeholders and column captions, event/parameter help and port captions. Namespace keys such as `componentName.button` stay keys. Default values, option values, technical IDs, conditions, generated row templates, child content and AI `descriptionEn` are opaque. Resolution checks the registered Chinese source for the same ID/path before translating; custom user descriptions are not translated by string coincidence.
+
+Recompute presentation with locale in a UI memo dependency. Keep runtime/store/graph references and default-value effects bound to the canonical object. Never feed the presentation object into a document serializer or write translated captions back to page data. Paired resources live under `contracts/display/locales/{zh-CN,en-US}/`; tests require every registered built-in display path in both languages. `contracts/display/generate-inventory.cjs` is a maintainer authoring helper requiring a compiled schema; do not run it while translators edit resources. Review its candidate English and source inventories before accepting translations.

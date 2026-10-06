@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { GripVertical } from 'lucide-react';
@@ -180,6 +181,7 @@ export function SelectionOverlay({
   suppressSelected = false,
   canvasScale = 1,
 }: SelectionOverlayProps) {
+  useCurrentLocale();
   const [hoverRect, setHoverRect] = React.useState<OverlayRect>(EMPTY_RECT);
   const [hoverComponentType, setHoverComponentType] = React.useState('');
   const [hoverBindingName, setHoverBindingName] = React.useState('');
@@ -517,8 +519,8 @@ export function SelectionOverlay({
               {canDragSelected ? (
                 <span
                   className="selection-overlay__drag-handle"
-                  title="拖拽移动"
-                  aria-label="拖拽移动"
+                  title={i18n.t('shellChrome.selection.drag', { ns: 'editorUi' })}
+                  aria-label={i18n.t('shellChrome.selection.drag', { ns: 'editorUi' })}
                   onMouseEnter={() => {
                     if (hoverCloseTimerRef.current) {
                       clearTimeout(hoverCloseTimerRef.current);
@@ -566,7 +568,7 @@ export function SelectionOverlay({
                 <div
                   className="selection-overlay__actions"
                   role="toolbar"
-                  aria-label="Selected Node Actions"
+                  aria-label={i18n.t('shellChrome.selection.actions', { ns: 'editorUi' })}
                 >
                   {visibleActions.map((action) => (
                     <button

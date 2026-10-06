@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useState, useCallback, useMemo } from 'react';
 import type { PagePanelOpenMethodRequest, PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -169,7 +171,14 @@ function parseTypedDefaultInput(
   }
   if (kind === 'number') {
     const value = Number(trimmed);
-    return Number.isFinite(value) ? { value } : { value: 0, error: '请输入有效数字' };
+    return Number.isFinite(value)
+      ? { value }
+      : {
+          value: 0,
+          get error() {
+            return i18n.t('contextUi.errors.number', { ns: 'editorUi' });
+          },
+        };
   }
   if (kind === 'boolean') {
     if (trimmed === 'true') {
@@ -178,22 +187,39 @@ function parseTypedDefaultInput(
     if (trimmed === 'false') {
       return { value: false };
     }
-    return { value: false, error: '布尔值只能是 true 或 false' };
+    return {
+      value: false,
+      get error() {
+        return i18n.t('contextUi.errors.boolean', { ns: 'editorUi' });
+      },
+    };
   }
   if (kind === 'object' || kind === 'array') {
     try {
       const parsed = JSON.parse(raw);
       if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
-        return { value: {}, error: '对象默认值必须是 JSON 对象' };
+        return {
+          value: {},
+          get error() {
+            return i18n.t('contextUi.errors.objectDefault', { ns: 'editorUi' });
+          },
+        };
       }
       if (kind === 'array' && !Array.isArray(parsed)) {
-        return { value: [], error: '数组默认值必须是 JSON 数组' };
+        return {
+          value: [],
+          get error() {
+            return i18n.t('contextUi.errors.arrayDefault', { ns: 'editorUi' });
+          },
+        };
       }
       return { value: parsed };
     } catch {
       return {
         value: defaultValueForKind(kind),
-        error: '默认值不是合法 JSON',
+        get error() {
+          return i18n.t('contextUi.errors.invalidDefaultJson', { ns: 'editorUi' });
+        },
       };
     }
   }
@@ -201,7 +227,12 @@ function parseTypedDefaultInput(
     if (!trimmed || trimmed === 'null') {
       return { value: null };
     }
-    return { value: null, error: '空值类型只能使用 null' };
+    return {
+      value: null,
+      get error() {
+        return i18n.t('contextUi.errors.voidDefault', { ns: 'editorUi' });
+      },
+    };
   }
   if (kind === 'any') {
     return { value: parseDefaultInput(raw, 'param') };
@@ -274,6 +305,7 @@ export function PagePanel({
   pluginContext,
   openMethodRequest,
 }: PagePanelProps) {
+  useCurrentLocale();
   const { t } = useTranslation('editorUi');
   const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
   const diagnosticFileId = fileId ?? schema?.id ?? '';
@@ -391,7 +423,11 @@ export function PagePanel({
     return (
       <div className="flex flex-col h-full bg-bg-sidebar text-text-primary items-center justify-center p-6">
         <span className="text-[12px] text-text-secondary/70 text-center leading-relaxed">
-          {t('pagePanel.noSchema', { defaultValue: '当前文件不是页面类型，无法展示页面数据。' })}
+          {t('pagePanel.noSchema', {
+            get defaultValue() {
+              return i18n.t('contextUi.empty.nonPage', { ns: 'editorUi' });
+            },
+          })}
         </span>
       </div>
     );
@@ -511,7 +547,11 @@ export function PagePanel({
           <input
             type="text"
             data-testid="page-context-search"
-            placeholder={t('pagePanel.searchPlaceholder', { defaultValue: '搜索变量...' })}
+            placeholder={t('pagePanel.searchPlaceholder', {
+              get defaultValue() {
+                return i18n.t('contextUi.search.variables', { ns: 'editorUi' });
+              },
+            })}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full rounded border border-border-ide/50 bg-bg-panel pl-7 pr-2 py-1.5 text-[11px] outline-none placeholder:text-text-secondary/40 focus:border-primary/40"
@@ -534,7 +574,11 @@ export function PagePanel({
       >
         {/* Params */}
         <DataGroup
-          title={t('pagePanel.params', { defaultValue: '页面参数' })}
+          title={t('pagePanel.params', {
+            get defaultValue() {
+              return i18n.t('contextUi.sources.params', { ns: 'editorUi' });
+            },
+          })}
           icon={<Database size={14} strokeWidth={1.5} className="text-primary" />}
           count={paramsEntries.length}
           onAdd={onPatchSchema ? () => handleOpenCreateOverlay('param') : undefined}
@@ -543,7 +587,9 @@ export function PagePanel({
             <EmptyHint
               text={t('pagePanel.empty', {
                 category: t('pagePanel.params'),
-                defaultValue: '暂无页面参数',
+                get defaultValue() {
+                  return i18n.t('contextUi.empty.params', { ns: 'editorUi' });
+                },
               })}
             />
           ) : (
@@ -574,7 +620,9 @@ export function PagePanel({
             <EmptyHint
               text={t('pagePanel.empty', {
                 category: t('pagePanel.stateData'),
-                defaultValue: '暂无状态数据',
+                get defaultValue() {
+                  return i18n.t('contextUi.empty.state', { ns: 'editorUi' });
+                },
               })}
             />
           ) : (
@@ -596,7 +644,11 @@ export function PagePanel({
 
         {/* Methods / Actions */}
         <DataGroup
-          title={t('pagePanel.methods', { defaultValue: '方法' })}
+          title={t('pagePanel.methods', {
+            get defaultValue() {
+              return i18n.t('contextUi.variables.methods', { ns: 'editorUi' });
+            },
+          })}
           icon={
             <Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />
           }
@@ -604,7 +656,13 @@ export function PagePanel({
           onAdd={onPatchSchema ? () => setAddingMethod(true) : undefined}
         >
           {methodEntries.length === 0 && !addingMethod ? (
-            <EmptyHint text={t('pagePanel.noMethods', { defaultValue: '暂无动作或方法' })} />
+            <EmptyHint
+              text={t('pagePanel.noMethods', {
+                get defaultValue() {
+                  return i18n.t('contextUi.empty.methods', { ns: 'editorUi' });
+                },
+              })}
+            />
           ) : (
             <>
               {methodEntries.map(([name, def]) => (
@@ -627,7 +685,9 @@ export function PagePanel({
                     autoFocus
                     type="text"
                     placeholder={t('pagePanel.methodPlaceholder', {
-                      defaultValue: '方法名 (如 onSubmit)',
+                      get defaultValue() {
+                        return i18n.t('contextUi.variables.methodName', { ns: 'editorUi' });
+                      },
                     })}
                     value={newMethodName}
                     onChange={(e) => setNewMethodName(e.target.value)}
@@ -661,7 +721,11 @@ export function PagePanel({
         {/* Computed */}
         {computedEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.computed', { defaultValue: '计算属性' })}
+            title={t('pagePanel.computed', {
+              get defaultValue() {
+                return i18n.t('contextUi.variables.computed', { ns: 'editorUi' });
+              },
+            })}
             icon={<Zap size={14} strokeWidth={1.5} className="text-orange-500" />}
             count={computedEntries.length}
           >
@@ -669,7 +733,11 @@ export function PagePanel({
               <DataItem
                 key={name}
                 name={name}
-                type={t('pagePanel.itemType.computed', { defaultValue: '计算属性' })}
+                type={t('pagePanel.itemType.computed', {
+                  get defaultValue() {
+                    return i18n.t('contextUi.variables.computed', { ns: 'editorUi' });
+                  },
+                })}
                 value={`deps: [${(def as ComputedFieldDef).deps?.join(', ') ?? ''}]`}
               />
             ))}
@@ -679,7 +747,11 @@ export function PagePanel({
         {/* DataSources */}
         {dataSourceEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.dataSources', { defaultValue: '数据源' })}
+            title={t('pagePanel.dataSources', {
+              get defaultValue() {
+                return i18n.t('contextUi.variables.datasources', { ns: 'editorUi' });
+              },
+            })}
             icon={<Globe size={14} strokeWidth={1.5} className="text-blue-500" />}
             count={dataSourceEntries.length}
           >
@@ -691,7 +763,13 @@ export function PagePanel({
                   name={name}
                   type={[
                     ds.api?.method ?? 'GET',
-                    ds.auto ? `(${t('pagePanel.itemType.auto', { defaultValue: '自动' })})` : '',
+                    ds.auto
+                      ? `(${t('pagePanel.itemType.auto', {
+                          get defaultValue() {
+                            return i18n.t('contextUi.variables.auto', { ns: 'editorUi' });
+                          },
+                        })})`
+                      : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -705,7 +783,11 @@ export function PagePanel({
         {/* SyncToUrl */}
         {syncToUrlEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.syncToUrl', { defaultValue: '地址同步' })}
+            title={t('pagePanel.syncToUrl', {
+              get defaultValue() {
+                return i18n.t('contextUi.variables.urlSync', { ns: 'editorUi' });
+              },
+            })}
             icon={<Link size={14} strokeWidth={1.5} className="text-purple-500" />}
             count={syncToUrlEntries.length}
           >
@@ -715,7 +797,11 @@ export function PagePanel({
                 <DataItem
                   key={i}
                   name={sym.stateKey}
-                  type={t('pagePanel.itemType.syncToUrl', { defaultValue: '地址同步' })}
+                  type={t('pagePanel.itemType.syncToUrl', {
+                    get defaultValue() {
+                      return i18n.t('contextUi.variables.urlSync', { ns: 'editorUi' });
+                    },
+                  })}
                   value={`?${sym.queryKey || sym.stateKey}=...`}
                 />
               );
@@ -757,7 +843,7 @@ export function PagePanel({
             <React.Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">
-                  加载逻辑流面板中...
+                  {i18n.t('contextUi.loading.logicFlow', { ns: 'editorUi' })}
                 </div>
               }
             >
@@ -836,15 +922,16 @@ function getDraftRootLabel(
     return explicitName;
   }
   if (draftSchema.kind === 'object' || draftSchema.typeRef) {
-    return '根对象';
+    return i18n.t('contextUi.legend.rootObject', { ns: 'editorUi' });
   }
   if (draftSchema.kind === 'array') {
-    return '根数组';
+    return i18n.t('contextUi.legend.rootArray', { ns: 'editorUi' });
   }
-  return '当前值';
+  return i18n.t('contextUi.legend.currentValue', { ns: 'editorUi' });
 }
 
 function SchemaTypeLegend() {
+  useCurrentLocale();
   const { t } = useTranslation('editorUi');
   const iconClass = 'h-3 w-3 shrink-0';
   const items: Array<{
@@ -854,54 +941,92 @@ function SchemaTypeLegend() {
   }> = [
     {
       key: 'string',
-      label: t('pagePanel.schemaLegend.string', { defaultValue: '字符串' }),
+      label: t('pagePanel.schemaLegend.string', {
+        get defaultValue() {
+          return i18n.t('contextUi.types.string', { ns: 'editorUi' });
+        },
+      }),
       icon: <Type className={`${iconClass} text-slate-500 dark:text-slate-300`} />,
     },
     {
       key: 'number',
-      label: t('pagePanel.schemaLegend.number', { defaultValue: '数值' }),
+      label: t('pagePanel.schemaLegend.number', {
+        get defaultValue() {
+          return i18n.t('contextUi.legend.number', { ns: 'editorUi' });
+        },
+      }),
       icon: <Hash className={`${iconClass} text-blue-500`} />,
     },
     {
       key: 'boolean',
-      label: t('pagePanel.schemaLegend.boolean', { defaultValue: '布尔值' }),
+      label: t('pagePanel.schemaLegend.boolean', {
+        get defaultValue() {
+          return i18n.t('contextUi.legend.boolean', { ns: 'editorUi' });
+        },
+      }),
       icon: <ToggleLeft className={`${iconClass} text-blue-500`} />,
     },
     {
       key: 'object-local',
-      label: t('pagePanel.schemaLegend.objectLocal', { defaultValue: 'Object（本地）' }),
+      label: t('pagePanel.schemaLegend.objectLocal', {
+        get defaultValue() {
+          return i18n.t('contextUi.legend.localObject', { ns: 'editorUi' });
+        },
+      }),
       icon: <Braces className={`${iconClass} text-emerald-600 dark:text-emerald-400`} />,
     },
     {
       key: 'object-extension',
       label: t('pagePanel.schemaLegend.objectExtension', {
-        defaultValue: 'Object（本地扩展）',
+        get defaultValue() {
+          return i18n.t('contextUi.legend.extendedObject', { ns: 'editorUi' });
+        },
       }),
       icon: <Braces className={`${iconClass} text-emerald-600 dark:text-emerald-400`} />,
     },
     {
       key: 'array',
-      label: t('pagePanel.schemaLegend.array', { defaultValue: '数组' }),
+      label: t('pagePanel.schemaLegend.array', {
+        get defaultValue() {
+          return i18n.t('contextUi.types.array', { ns: 'editorUi' });
+        },
+      }),
       icon: <Brackets className={`${iconClass} text-violet-500`} />,
     },
     {
       key: 'ref',
-      label: t('pagePanel.schemaLegend.ref', { defaultValue: '引用类型' }),
+      label: t('pagePanel.schemaLegend.ref', {
+        get defaultValue() {
+          return i18n.t('contextUi.groups.reference', { ns: 'editorUi' });
+        },
+      }),
       icon: <Link className={`${iconClass} text-primary`} />,
     },
     {
       key: 'any',
-      label: t('pagePanel.schemaLegend.any', { defaultValue: '任意类型' }),
+      label: t('pagePanel.schemaLegend.any', {
+        get defaultValue() {
+          return i18n.t('contextUi.legend.any', { ns: 'editorUi' });
+        },
+      }),
       icon: <InfinityIcon className={`${iconClass} text-orange-500`} />,
     },
     {
       key: 'null',
-      label: t('pagePanel.schemaLegend.null', { defaultValue: '空值' }),
+      label: t('pagePanel.schemaLegend.null', {
+        get defaultValue() {
+          return i18n.t('contextUi.types.void', { ns: 'editorUi' });
+        },
+      }),
       icon: <Ban className={`${iconClass} text-text-secondary`} />,
     },
     {
       key: 'readonly',
-      label: t('pagePanel.schemaLegend.readonly', { defaultValue: '只读' }),
+      label: t('pagePanel.schemaLegend.readonly', {
+        get defaultValue() {
+          return i18n.t('contextUi.legend.readOnly', { ns: 'editorUi' });
+        },
+      }),
       icon: <Lock className={`${iconClass} text-text-secondary`} />,
     },
   ];
@@ -909,7 +1034,11 @@ function SchemaTypeLegend() {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-border-ide/60 bg-bg-sidebar/30 px-3 py-2 text-[10px] text-text-secondary">
       <span className="font-medium text-text-secondary">
-        {t('pagePanel.schemaLegend.label', { defaultValue: '图例：' })}
+        {t('pagePanel.schemaLegend.label', {
+          get defaultValue() {
+            return i18n.t('contextUi.legend.title', { ns: 'editorUi' });
+          },
+        })}
       </span>
       {items.map((item) => (
         <span key={item.key} className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -989,6 +1118,7 @@ function VariableDraftPanel({
   pluginContext?: unknown;
   onClose: () => void;
 }) {
+  useCurrentLocale();
   const { t } = useTranslation('editorUi');
   const isState = target === 'state';
   const existingDef =
@@ -1130,10 +1260,17 @@ function VariableDraftPanel({
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-ide bg-bg-sidebar px-4">
         <div className="min-w-0">
           <div className="text-[14px] font-semibold">
-            {mode === 'create' ? (isState ? '新增状态数据' : '新增页面参数') : '编辑变量'}
+            {mode === 'create'
+              ? isState
+                ? i18n.t('contextUi.variables.addState', { ns: 'editorUi' })
+                : i18n.t('contextUi.variables.addParam', { ns: 'editorUi' })
+              : i18n.t('contextUi.variables.edit', { ns: 'editorUi' })}
           </div>
           <div className="mt-0.5 text-[10px] text-text-secondary">
-            {isState ? 'State' : 'Params'} Schema
+            {i18n.t(
+              isState ? 'contextUi.variables.stateSchema' : 'contextUi.variables.paramsSchema',
+              { ns: 'editorUi' },
+            )}
           </div>
         </div>
         <button
@@ -1149,7 +1286,8 @@ function VariableDraftPanel({
         <div className="relative">
           <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
             <label className="text-[11px] font-medium text-text-secondary">
-              变量名称 <span className="text-danger">*</span>
+              {i18n.t('contextUi.variables.name', { ns: 'editorUi' })}
+              <span className="text-danger">*</span>
             </label>
             <div>
               <input
@@ -1157,26 +1295,40 @@ function VariableDraftPanel({
                 data-testid="page-context-variable-name"
                 value={draftName}
                 onChange={(event) => setDraftName(event.target.value)}
-                placeholder={isState ? '变量名 (如 modalVisible)' : '参数名 (如 projectId)'}
+                placeholder={
+                  isState
+                    ? i18n.t('contextUi.variables.stateName', { ns: 'editorUi' })
+                    : i18n.t('contextUi.variables.paramName', { ns: 'editorUi' })
+                }
                 className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
               />
               {duplicateName ? (
                 <div className="mt-1 text-[10px] text-danger">
-                  已存在同名 {isState ? 'State' : 'Param'}
+                  {i18n.t('contextUi.variables.duplicateName', { ns: 'editorUi' })}
+                  {i18n.t(
+                    isState ? 'contextUi.variables.stateLabel' : 'contextUi.variables.paramLabel',
+                    { ns: 'editorUi' },
+                  )}
                 </div>
               ) : null}
             </div>
 
-            <label className="text-[11px] font-medium text-text-secondary">变量描述</label>
+            <label className="text-[11px] font-medium text-text-secondary">
+              {i18n.t('contextUi.variables.description', { ns: 'editorUi' })}
+            </label>
             <input
               value={draftDescription}
               onChange={(event) => setDraftDescription(event.target.value)}
-              placeholder="请输入变量描述（选填）"
+              placeholder={i18n.t('contextUi.variables.descriptionPlaceholder', { ns: 'editorUi' })}
               className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
             />
 
             <label className="text-[11px] font-medium text-text-secondary">
-              {t('pagePanel.rootType', { defaultValue: '根类型' })}{' '}
+              {t('pagePanel.rootType', {
+                get defaultValue() {
+                  return i18n.t('contextUi.variables.rootType', { ns: 'editorUi' });
+                },
+              })}{' '}
               <span className="text-danger">*</span>
             </label>
             <div>
@@ -1194,7 +1346,7 @@ function VariableDraftPanel({
           {typePickerOpen ? (
             <div className="absolute left-0 right-0 top-full z-40 mt-3">
               <SchemaTypePickerPopover
-                title="选择变量类型"
+                title={i18n.t('contextUi.variables.selectType', { ns: 'editorUi' })}
                 typeValue={pendingTypeValue}
                 onTypeValueChange={setPendingTypeValue}
                 executeCommand={executeCommand}
@@ -1217,7 +1369,9 @@ function VariableDraftPanel({
 
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between">
-            <div className="text-[12px] font-semibold text-text-primary">类型结构</div>
+            <div className="text-[12px] font-semibold text-text-primary">
+              {i18n.t('contextUi.variables.structure', { ns: 'editorUi' })}
+            </div>
             <div className="text-[10px] text-text-secondary">
               {getContextSchemaSummary(draftSchema)}
             </div>
@@ -1236,7 +1390,9 @@ function VariableDraftPanel({
 
         <div className="mt-4" data-testid="page-context-default-section">
           <div className="mb-2 flex items-center justify-between">
-            <div className="text-[12px] font-semibold text-text-primary">数据初始值</div>
+            <div className="text-[12px] font-semibold text-text-primary">
+              {i18n.t('contextUi.variables.initialValue', { ns: 'editorUi' })}
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -1248,13 +1404,13 @@ function VariableDraftPanel({
               }}
               className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
             >
-              格式化
+              {i18n.t('contextUi.actions.format', { ns: 'editorUi' })}
             </button>
           </div>
           <textarea
             value={draftDefault}
             onChange={(event) => setDraftDefault(event.target.value)}
-            placeholder="默认值（可选，支持 JSON）"
+            placeholder={i18n.t('contextUi.variables.defaultPlaceholder', { ns: 'editorUi' })}
             className="min-h-[132px] w-full resize-y rounded border border-border-ide bg-bg-sidebar/50 px-3 py-2 font-mono text-[12px] leading-5 text-text-primary outline-none placeholder:text-text-muted focus:border-primary"
           />
           {draftDefaultResult.error ? (
@@ -1269,7 +1425,7 @@ function VariableDraftPanel({
           onClick={onClose}
           className="min-w-[120px] rounded border border-border-ide bg-bg-panel px-4 py-2 text-[12px] text-text-secondary hover:bg-bg-sidebar hover:text-text-primary"
         >
-          取消
+          {i18n.t('cancel', { ns: 'common' })}
         </button>
         <button
           type="button"
@@ -1284,7 +1440,7 @@ function VariableDraftPanel({
           disabled={saveDisabled}
           className="min-w-[140px] rounded bg-primary px-4 py-2 text-[12px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
-          保存
+          {i18n.t('save', { ns: 'common' })}
         </button>
       </div>
     </div>
@@ -1314,6 +1470,7 @@ function formatValue(value: unknown): string {
 // ---------------------------------------------------------------------------
 
 function EmptyHint({ text }: { text: string }) {
+  useCurrentLocale();
   return (
     <div className="rounded-lg border border-dashed border-border-ide px-3 py-3 text-[12px] leading-relaxed text-text-secondary/70">
       {text}
@@ -1334,6 +1491,7 @@ function DataGroup({
   count?: number | undefined;
   onAdd?: (() => void) | undefined;
 }) {
+  useCurrentLocale();
   const [isOpen, setIsOpen] = useState(true);
 
   return (
@@ -1366,7 +1524,7 @@ function DataGroup({
               onAdd();
             }}
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border-ide bg-bg-sidebar text-text-secondary transition-colors hover:border-primary/40 hover:text-primary"
-            title="新增"
+            title={i18n.t('contextUi.actions.new', { ns: 'editorUi' })}
           >
             <Plus size={14} strokeWidth={2} />
           </button>
@@ -1401,13 +1559,17 @@ function DataItem({
   onClick?: (() => void) | undefined;
   onDelete?: (() => void) | undefined;
 }) {
+  useCurrentLocale();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const showValue = value && value !== '—';
   const hasError = errorCount > 0;
   const refCountValue = refCount ?? 0;
   const showRefCount = typeof refCount === 'number';
   const refCountLabel = refCountValue > 99 ? '99+' : String(refCountValue);
-  const refCountTitle = refCountValue === 0 ? '未被引用' : `当前文件中有 ${refCountValue} 处引用`;
+  const refCountTitle =
+    refCountValue === 0
+      ? i18n.t('contextUi.variables.unreferenced', { ns: 'editorUi' })
+      : i18n.t('contextUi.variables.references', { ns: 'editorUi', count: refCountValue });
   return (
     <div
       className={`group relative flex min-h-[28px] flex-col rounded-md border border-transparent px-2 py-1.5 text-[11px] text-text-secondary transition-colors ${onClick ? 'cursor-pointer hover:border-primary/30 hover:bg-primary/5' : 'hover:border-border-ide/30 hover:bg-text-primary/5'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''}`}
@@ -1453,7 +1615,7 @@ function DataItem({
               setConfirmingDelete(true);
             }}
             className="p-1 text-text-secondary/40 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all rounded hover:bg-red-500/10 ml-2"
-            title="删除"
+            title={i18n.t('delete', { ns: 'common' })}
           >
             <Trash2 size={12} strokeWidth={2} />
           </button>
@@ -1464,11 +1626,19 @@ function DataItem({
       {confirmingDelete ? (
         <div className="mt-1 flex flex-col gap-1.5 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
           <div className="text-[11px] font-sans leading-relaxed text-red-600 dark:text-red-400">
-            确认删除 <span className="font-mono font-semibold">{name}</span>？
+            {i18n.t('contextUi.variables.confirmDelete', { ns: 'editorUi' })}
+            <span className="font-mono font-semibold">{name}</span>？
             {refCountValue > 0 ? (
-              <span className="ml-1 font-semibold">当前文件中有 {refCountValue} 处引用。</span>
+              <span className="ml-1 font-semibold">
+                {i18n.t('contextUi.variables.referenceCount', {
+                  ns: 'editorUi',
+                  count: refCountValue,
+                })}
+              </span>
             ) : (
-              <span className="ml-1 text-text-secondary/70">（无引用）</span>
+              <span className="ml-1 text-text-secondary/70">
+                {i18n.t('contextUi.variables.noReferences', { ns: 'editorUi' })}
+              </span>
             )}
           </div>
           <div className="flex justify-end gap-1.5 mt-0.5">
@@ -1482,7 +1652,7 @@ function DataItem({
               className="rounded px-2 py-1 font-sans text-text-secondary hover:bg-text-primary/5 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
-              取消
+              {i18n.t('cancel', { ns: 'common' })}
             </button>
             <button
               type="button"
@@ -1494,7 +1664,12 @@ function DataItem({
               className="rounded bg-red-500/10 px-2 py-1 font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
-              {refCountValue > 0 ? `删除 (${refCountValue} 引用)` : '删除'}
+              {refCountValue > 0
+                ? i18n.t('contextUi.variables.deleteReferences', {
+                    ns: 'editorUi',
+                    count: refCountValue,
+                  })
+                : i18n.t('delete', { ns: 'common' })}
             </button>
           </div>
         </div>

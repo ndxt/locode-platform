@@ -3,6 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoleApiDataPermissionTab } from './RoleApiDataPermissionTab';
+import { i18n } from '@shenbi/i18n';
 import { refreshPermissionRoleEditor } from '../permission-state';
 
 vi.mock('../permission-state', () => ({
@@ -34,6 +35,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.clearAllMocks();
+  void i18n.changeLanguage('zh-CN');
 });
 
 function props(): ComponentProps<typeof RoleApiDataPermissionTab> {
@@ -79,6 +81,39 @@ const refreshButton = () =>
   container.querySelector<HTMLButtonElement>('button[aria-label="刷新权限"]')!;
 
 describe('role permission editor freshness', () => {
+  it('changes chrome while preserving API search, grants, and the backend snapshot', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const values = props();
+    await act(async () => root.render(<RoleApiDataPermissionTab {...values} />));
+    const input = container.querySelector<HTMLInputElement>(
+      'input[placeholder="搜索接口、路径、方法或权限标识"]',
+    )!;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '查');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const refreshCalls = vi.mocked(refreshPermissionRoleEditor).mock.calls.length;
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(
+      container.querySelector(
+        'input[placeholder="Search APIs, paths, methods or permission identifiers"]',
+      ),
+    ).toBe(input);
+    expect(input.value).toBe('查');
+    expect(container.textContent).toContain('1 APIs selected');
+    expect(container.textContent).toContain('查询');
+    expect(refreshPermissionRoleEditor).toHaveBeenCalledTimes(refreshCalls);
+    expect(values.onSave).not.toHaveBeenCalled();
+    expect(values.context.backend?.request).not.toHaveBeenCalled();
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
+    expect(input.value).toBe('查');
+    expect(container.textContent).toContain('已选1 个 API');
+  });
   it('waits for a fresh role snapshot on entry and reloads when reentering the tab', async () => {
     let finish!: () => void;
     vi.mocked(refreshPermissionRoleEditor).mockImplementationOnce(

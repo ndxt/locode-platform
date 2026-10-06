@@ -1,3 +1,4 @@
+import { createEditorCoreDisplayError } from './i18n';
 /** Same-origin coordination for manual metadata repairs. Never stores document contents. */
 export type WorkspaceProtectedFiles = Record<string, string>;
 
@@ -141,7 +142,11 @@ export function assertWorkspaceWritable(scope: string, fileId: string): void {
             storage().removeItem(`${prefix(scope)}repair`);
         })
         .catch(() => undefined);
-    throw new Error('该文件正在核对目录，请稍后重试；本地内容未被覆盖');
+    throw createEditorCoreDisplayError(
+      '该文件正在核对目录，请稍后重试；本地内容未被覆盖',
+      'maintenance.fileBusy',
+      {},
+    );
   }
 }
 
@@ -247,6 +252,10 @@ export async function withWorkspaceMaintenance<T>(
   };
   if (locks()) return locks()!.request(lockName(scope), run);
   if (typeof window !== 'undefined')
-    throw new Error('当前浏览器无法安全协调跨标签修复，请使用支持 Web Locks 的浏览器');
+    throw createEditorCoreDisplayError(
+      '当前浏览器无法安全协调跨标签修复，请使用支持 Web Locks 的浏览器',
+      'maintenance.webLocksRequired',
+      {},
+    );
   return run();
 }

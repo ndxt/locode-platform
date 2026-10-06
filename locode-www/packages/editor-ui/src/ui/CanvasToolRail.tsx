@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { Focus, Hand, LocateFixed, MousePointer2 } from 'lucide-react';
 import type { CanvasToolMode } from '../canvas/types';
@@ -39,24 +40,25 @@ export function CanvasToolRail({
   onFocusSelection,
   actions,
 }: CanvasToolRailProps) {
+  useCurrentLocale();
   const effectivePan = spacePanActive || activeTool === 'pan';
   const effectiveSelect = !spacePanActive && activeTool === 'select';
   const secondaryActions: CanvasToolRailAction[] = actions ?? [
     {
       id: 'fit',
-      title: 'Fit View (Shift+1)',
+      title: i18n.t('shellChrome.tools.fit', { ns: 'editorUi' }),
       icon: <Focus size={14} />,
       onClick: onFit,
     },
     {
       id: 'center',
-      title: 'Center Stage (Shift+2)',
+      title: i18n.t('shellChrome.tools.center', { ns: 'editorUi' }),
       icon: <LocateFixed size={14} />,
       onClick: onCenter,
     },
     {
       id: 'focus-selection',
-      title: 'Focus Selected Node (Shift+3)',
+      title: i18n.t('shellChrome.tools.focusSelection', { ns: 'editorUi' }),
       icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
       disabled: focusSelectionDisabled,
       onClick: onFocusSelection,
@@ -64,15 +66,23 @@ export function CanvasToolRail({
   ];
 
   return (
-    <div className="canvas-tool-rail" role="toolbar" aria-label="Canvas Tools">
+    <div
+      className="canvas-tool-rail"
+      role="toolbar"
+      aria-label={i18n.t('shellChrome.tools.title', { ns: 'editorUi' })}
+    >
       <CanvasChromeButton
-        title="Selection Tool (V)"
+        title={i18n.t('shellChrome.tools.select', { ns: 'editorUi' })}
         active={effectiveSelect}
         onClick={onSelectTool}
       >
         <MousePointer2 size={14} />
       </CanvasChromeButton>
-      <CanvasChromeButton title="Hand Tool (H)" active={effectivePan} onClick={onPanTool}>
+      <CanvasChromeButton
+        title={i18n.t('shellChrome.tools.pan', { ns: 'editorUi' })}
+        active={effectivePan}
+        onClick={onPanTool}
+      >
         <Hand size={14} />
       </CanvasChromeButton>
       <div className="canvas-tool-rail__divider" />

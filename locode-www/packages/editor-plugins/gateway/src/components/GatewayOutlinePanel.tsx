@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import React from 'react';
 import { getPresentedFileProjection, useDiagnosticStore } from '@shenbi/editor-ui';
 import * as LucideIcons from 'lucide-react';
@@ -95,6 +97,7 @@ function OutlineRow({
 }
 
 export function GatewayOutlinePanel() {
+  useCurrentLocale();
   const sidebarState = useGatewaySidebarState();
   const fileId = sidebarState.fileId;
   const nodes = sidebarState.nodes;
@@ -105,7 +108,7 @@ export function GatewayOutlinePanel() {
   void diagnosticUpdatedAt;
 
   if (!fileId || !nodes || !edges) {
-    return <div className="gateway-sidebar__empty">当前没有可展示的大纲。</div>;
+    return <div className="gateway-sidebar__empty">{gatewayText('outline.empty')}</div>;
   }
 
   const projection = getPresentedFileProjection(fileId, 'api');
@@ -129,7 +132,7 @@ export function GatewayOutlinePanel() {
   return (
     <div className="gateway-sidebar">
       <div className="gateway-sidebar__section">
-        <div className="gateway-sidebar__section-title">执行大纲</div>
+        <div className="gateway-sidebar__section-title">{gatewayText('outline.execution')}</div>
         <div className="gateway-outline">
           {outline.tree.map((item) => (
             <OutlineRow

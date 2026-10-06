@@ -1,5 +1,8 @@
 import type { GatewayDocumentSchema, GatewayNodeKind } from './types';
 import { NODE_CONTRACTS, getBranchConditions } from './types';
+import { resolveContractPresentation } from '@shenbi/schema';
+import { i18n } from '@shenbi/i18n';
+import { gatewayText } from './i18n';
 
 export interface GatewayOutlineItem {
   id: string;
@@ -36,7 +39,14 @@ function sortNodesByCanvas(left: GatewayProjectionNode, right: GatewayProjection
 }
 
 function getNodeTypeLabel(kind: GatewayNodeKind): string {
-  return NODE_CONTRACTS[kind]?.displayNameKey ?? kind;
+  const contract = NODE_CONTRACTS[kind];
+  return contract
+    ? (resolveContractPresentation(
+        contract,
+        i18n.language === 'en-US' ? 'en-US' : 'zh-CN',
+        'gateway',
+      ).displayNameKey ?? kind)
+    : kind;
 }
 
 function buildBaseItem(node: GatewayProjectionNode): GatewayOutlineItem {
@@ -66,7 +76,9 @@ function compareBranchEdge(
     if (handleId === 'else') {
       return conditions.length + 1;
     }
-    return conditions.find((condition) => condition.id === handleId)?.order ?? Number.MAX_SAFE_INTEGER;
+    return (
+      conditions.find((condition) => condition.id === handleId)?.order ?? Number.MAX_SAFE_INTEGER
+    );
   };
 
   const orderDiff = resolveOrder(left.sourceHandle) - resolveOrder(right.sourceHandle);
@@ -117,12 +129,14 @@ function buildReferenceItem(
   return {
     id: `${kind}:${node.id}`,
     kind: 'reference',
-    label: kind === 'loop' ? `回到 ${node.label}` : `汇合到 ${node.label}`,
+    label: gatewayText(kind === 'loop' ? 'outline.loopReference' : 'outline.mergeReference', {
+      label: node.label,
+    }),
     typeLabel: getNodeTypeLabel(node.kind),
     nodeKind: node.kind,
     nodeId: node.id,
     icon: NODE_CONTRACTS[node.kind]?.icon,
-    hint: kind === 'loop' ? '循环回边' : '复用已展开节点',
+    hint: gatewayText(kind === 'loop' ? 'outline.loopHint' : 'outline.mergeHint'),
     children: [],
   };
 }
@@ -154,14 +168,26 @@ function walkOutlineNode(
 
   const item = buildBaseItem(node);
   item.children = (outgoing.get(nodeId) ?? [])
-    .map((edge) => walkOutlineNode(edge.target, nodesById, outgoing, renderedNodeIds, activePath, orderedNodeIds))
+    .map((edge) =>
+      walkOutlineNode(
+        edge.target,
+        nodesById,
+        outgoing,
+        renderedNodeIds,
+        activePath,
+        orderedNodeIds,
+      ),
+    )
     .filter((child): child is GatewayOutlineItem => Boolean(child));
 
   activePath.delete(nodeId);
   return item;
 }
 
-function resolveRootNodeIds(nodes: GatewayProjectionNode[], edges: GatewayProjectionEdge[]): string[] {
+function resolveRootNodeIds(
+  nodes: GatewayProjectionNode[],
+  edges: GatewayProjectionEdge[],
+): string[] {
   const indegree = new Map<string, number>();
   for (const node of nodes) {
     indegree.set(node.id, 0);
@@ -185,7 +211,9 @@ function resolveRootNodeIds(nodes: GatewayProjectionNode[], edges: GatewayProjec
     .map((node) => node.id);
 }
 
-export function buildGatewayOutlineProjection(document: Pick<GatewayDocumentSchema, 'nodes' | 'edges'>): GatewayOutlineProjection {
+export function buildGatewayOutlineProjection(
+  document: Pick<GatewayDocumentSchema, 'nodes' | 'edges'>,
+): GatewayOutlineProjection {
   const nodes = [...document.nodes].sort(sortNodesByCanvas);
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const outgoing = buildOutgoingEdgeMap(nodesById, document.edges);
@@ -194,7 +222,16 @@ export function buildGatewayOutlineProjection(document: Pick<GatewayDocumentSche
   const roots = resolveRootNodeIds(nodes, document.edges);
 
   const tree = roots
-    .map((rootId) => walkOutlineNode(rootId, nodesById, outgoing, renderedNodeIds, new Set<string>(), orderedNodeIds))
+    .map((rootId) =>
+      walkOutlineNode(
+        rootId,
+        nodesById,
+        outgoing,
+        renderedNodeIds,
+        new Set<string>(),
+        orderedNodeIds,
+      ),
+    )
     .filter((item): item is GatewayOutlineItem => Boolean(item));
 
   const orphanNodes = nodes.filter((node) => !renderedNodeIds.has(node.id));
@@ -202,8 +239,8 @@ export function buildGatewayOutlineProjection(document: Pick<GatewayDocumentSche
     tree.push({
       id: 'group:orphans',
       kind: 'group',
-      label: '未连接节点',
-      hint: '这些节点当前不在主执行链上',
+      label: gatewayText('outline.orphans'),
+      hint: gatewayText('outline.orphansHint'),
       children: orphanNodes.map((node) => buildBaseItem(node)),
     });
     for (const orphanNode of orphanNodes) {
@@ -214,7 +251,9 @@ export function buildGatewayOutlineProjection(document: Pick<GatewayDocumentSche
   return {
     tree,
     orderedNodeIds,
-    connectedNodeIds: orderedNodeIds.filter((nodeId) => !orphanNodes.some((node) => node.id === nodeId)),
+    connectedNodeIds: orderedNodeIds.filter(
+      (nodeId) => !orphanNodes.some((node) => node.id === nodeId),
+    ),
     orphanNodeIds: orphanNodes.map((node) => node.id),
   };
 }

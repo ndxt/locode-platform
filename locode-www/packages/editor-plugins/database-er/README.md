@@ -39,3 +39,9 @@ V2 `tableDesign` 以 `resources[]` 和每表 `resourceId` 支持多库同屏。�
 插件经回调和宿主命令访问数据，不直接请求后端。Shell 写前重新校验应用资源、正式表 ID、只读标记和完整主键；修改仅提交变动字段。无主键或不能精确表示的主键禁止改删；二进制字段仅查看。超时不重放写请求，保留表单并要求刷新核对。现有后端不返回可靠影响行数或并发版本，因此不宣称行级乐观锁。`apps/preview/er-data-e2e.html` 为内存隔离验收入口，不进入生产构建。
 
 `apps/preview/e2e/er-data.spec.ts` 覆盖真实 ER 面板的滚动尺寸、三等分操作列、行内多行保存、详情栏/深色主题/窄面板、换表关闭保护与部分失败重试；仅操作内存数据。
+
+## Platform display locale
+
+The `pluginDatabaseEr` namespace covers fixed editor controls, connection forms, groups, table and relation properties, column configuration, record editing, batch previews and frontend feedback. Components subscribe to locale for presentation; stores, edit sessions, protection fingerprints, selected rows, query filters, request scopes and document/history identities remain stable. Module-level UI options and operation messages use live getters; local keyed feedback and validation errors render in the current locale.
+
+Database/table/column labels, record values, connections and credentials, raw metadata dictionaries, SQL, backend messages and operation log bodies are user or backend data and remain verbatim. Canonical seeds such as 未命名数据库, 新分组 and the generated primary-key comment 主键 are preserved in saved documents. Built-in field-type captions are selected explicitly by logical type code; enum/value/type codes never change.

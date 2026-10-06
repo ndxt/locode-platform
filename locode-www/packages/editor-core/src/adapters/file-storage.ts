@@ -1,3 +1,4 @@
+import { createEditorCoreDisplayError } from '../i18n';
 import type { PageSchema } from '@shenbi/schema';
 import type { WorkspaceFileSyncStatus } from '../workspace-sync';
 
@@ -151,7 +152,9 @@ export class MemoryFileStorageAdapter implements FileStorageAdapter {
   async read(fileId: string): Promise<PageSchema> {
     const record = this.files.get(fileId);
     if (!record) {
-      throw new Error(`File not found: ${fileId}`);
+      throw createEditorCoreDisplayError(`File not found: ${fileId}`, 'fs.fileNotFound', {
+        fileId: fileId,
+      });
     }
     return cloneSchema(record.schema);
   }

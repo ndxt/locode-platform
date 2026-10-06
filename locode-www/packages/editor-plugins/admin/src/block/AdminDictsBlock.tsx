@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { adminText, useAdminLocale } from '../i18n';
 import { App, Select, type SelectProps } from 'antd';
 import { DATABASE_FIELD_TYPE_OPTIONS } from '@shenbi/schema';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -92,21 +94,22 @@ export function AdminDictsBlock({
   value,
   onChange,
   disabledValues = [],
-  placeholder = '请选择',
+  placeholder = adminText('select'),
   onOpenChange,
   ...props
 }: AdminDictsBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [options, setOptions] = useState<AdminDictionaryOption[]>([]);
   const [loading, setLoading] = useState(false);
   const pageModule = useMemo(
     () => getAdminPageModule('admin.resource.dictionary') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
   const loadedKeyRef = useRef('');
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
-  const normalizedCatalogCode = useMemo(() => catalogCode.trim(), [catalogCode]);
+  const normalizedCatalogCode = useMemo(() => catalogCode.trim(), [locale, catalogCode]);
   const normalizedTopUnit = topUnit?.trim() || pluginContext.backend?.topUnit?.trim() || '';
 
   valueRef.current = value ?? '';
@@ -122,7 +125,7 @@ export function AdminDictsBlock({
       let effectiveCatalogCode = normalizedCatalogCode;
       if (TENANT_PREFIX_DICT_CODES.has(normalizedCatalogCode)) {
         if (!normalizedTopUnit) {
-          throw new Error('当前租户编码为空，无法读取租户字典。');
+          throw createDisplayError(() => adminText('theTenantCodeIsEmptyTenantDictionariesCannotBeLoaded'));
         }
         effectiveCatalogCode = `${normalizedTopUnit}-${normalizedCatalogCode}`;
       }
@@ -136,7 +139,7 @@ export function AdminDictsBlock({
           catalogCode: effectiveCatalogCode,
         });
         if (!result.ok) {
-          throw new Error(result.reason ?? '字典选项读取失败。');
+          throw createDisplayError(() => result.reason ?? adminText('failedToLoadDictionaryOptions'));
         }
         return normalizeOptions(result.data);
       });
@@ -150,7 +153,9 @@ export function AdminDictsBlock({
       if (cacheKey) {
         dictionaryOptionsCache.delete(cacheKey);
       }
-      void message.warning(error instanceof Error ? error.message : '字典选项读取失败。');
+      void message.warning(
+        error instanceof Error ? error.message : adminText('failedToLoadDictionaryOptions'),
+      );
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -196,7 +201,7 @@ export function AdminDictsBlock({
       },
       ...nextOptions,
     ];
-  }, [disabledValues, normalizedCatalogCode, options, value]);
+  }, [locale, disabledValues, normalizedCatalogCode, options, value]);
 
   return (
     <Select<string>

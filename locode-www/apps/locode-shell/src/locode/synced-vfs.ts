@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import { metadataConflictFamily } from './workspace-sync-conflicts';
 import { isUnchangedProjectVersionReceipt } from './project-version-receipt';
 import {
@@ -292,7 +293,11 @@ const AGENT_WRITE_CONFLICT_ERROR_CODE = 'AGENT_WRITE_CONFLICT';
 function createLocalContentMissingError(fileId: string): Error & {
   code: string;
 } {
-  const error = new Error(`本地文件内容已丢失，无法保留本地版本: ${fileId}`) as Error & {
+  const error = shellError(() =>
+    shellText('messages.localContentIsMissingTheLocalVersionCannotBeKeptParameter', {
+      value1: fileId,
+    }),
+  ) as Error & {
     code: string;
   };
   error.code = LOCAL_CONTENT_MISSING_ERROR_CODE;
@@ -320,8 +325,12 @@ function workspaceRevisionConflict(
 ): Error & {
   code: string;
 } {
-  const error = new Error(
-    `文件已被其他操作修改，拒绝覆盖: ${fileId}（期望版本 ${expectedRevision}，当前版本 ${currentRevision}）`,
+  const error = shellError(() =>
+    shellText('messages.theFileWasChangedByAnotherOperationAndCannotBeOverwrittenParameter', {
+      value1: fileId,
+      value2: expectedRevision,
+      value3: currentRevision,
+    }),
   ) as Error & {
     code: string;
   };
@@ -807,15 +816,21 @@ function parseSharedFileTreeManifestRecord(value: unknown): Record<string, unkno
     try {
       parsed = JSON.parse(value);
     } catch (error) {
-      throw new Error(`Shared file tree manifest is not valid JSON: ${errorMessage(error)}`, {
-        cause: error,
-      });
+      throw shellError(
+        () =>
+          shellText('messages.sharedFileTreeManifestIsNotValidJsonParameter', {
+            value1: errorMessage(error),
+          }),
+        {
+          cause: error,
+        },
+      );
     }
     if (isRecord(parsed)) {
       return parsed;
     }
   }
-  throw new Error('Shared file tree manifest must be an object');
+  throw shellError(() => shellText('messages.sharedFileTreeManifestMustBeAnObject'));
 }
 function normalizeSharedFileTreeManifest(
   value: unknown,
@@ -827,29 +842,40 @@ function normalizeSharedFileTreeManifest(
     return createEmptySharedFileTreeManifest(applicationId, updatedBy);
   }
   if (hasOwnKey(raw, 'version') && raw.version !== 1) {
-    throw new Error(`Unsupported shared file tree manifest version: ${String(raw.version)}`);
+    throw shellError(() =>
+      shellText('messages.unsupportedSharedFileTreeManifestVersionParameter', {
+        value1: String(raw.version),
+      }),
+    );
   }
   const manifestApplicationId = firstString(raw, ['applicationId']);
   if (manifestApplicationId && manifestApplicationId !== applicationId) {
-    throw new Error(
-      `Shared file tree manifest application mismatch: ${manifestApplicationId} !== ${applicationId}`,
+    throw shellError(() =>
+      shellText('messages.sharedFileTreeManifestApplicationMismatchParameterParameter', {
+        value1: manifestApplicationId,
+        value2: applicationId,
+      }),
     );
   }
   if (hasOwnKey(raw, 'nodes') && !Array.isArray(raw.nodes)) {
-    throw new Error('Shared file tree manifest nodes must be an array');
+    throw shellError(() => shellText('messages.sharedFileTreeManifestNodesMustBeAnArray'));
   }
   if (hasOwnKey(raw, 'tombstones') && !Array.isArray(raw.tombstones)) {
-    throw new Error('Shared file tree manifest tombstones must be an array');
+    throw shellError(() => shellText('messages.sharedFileTreeManifestTombstonesMustBeAnArray'));
   }
   const nodes = Array.isArray(raw.nodes)
     ? raw.nodes.flatMap((item, index): SharedFileTreeNode[] => {
         if (!isRecord(item)) {
-          throw new Error(`Shared file tree node ${index} must be an object`);
+          throw shellError(() =>
+            shellText('messages.sharedFileTreeNodeParameterMustBeAnObject', { value1: index }),
+          );
         }
         const id = firstString(item, ['id']);
         const name = firstString(item, ['name']);
         if (!id || !name) {
-          throw new Error(`Shared file tree node ${index} is missing id or name`);
+          throw shellError(() =>
+            shellText('messages.sharedFileTreeNodeParameterIsMissingIdOrName', { value1: index }),
+          );
         }
         const now = Date.now();
         const parentId = normalizeParentId(item.parentId);
@@ -871,14 +897,22 @@ function normalizeSharedFileTreeManifest(
         }
         const fileType = firstString(item, ['fileType']);
         if (item.type !== 'file' || !isSharedFileType(fileType)) {
-          throw new Error(`Shared file tree node ${index} has an invalid type or fileType`);
+          throw shellError(() =>
+            shellText('messages.sharedFileTreeNodeParameterHasAnInvalidTypeOrFiletype', {
+              value1: index,
+            }),
+          );
         }
         const docType = firstString(item, ['docType']) ?? documentTypeForFile(fileType);
         if (
           isDocumentFileType(fileType) &&
           (!docType || ['workspace', 'testStats'].includes(docType))
         ) {
-          throw new Error(`Invalid ordinary document type for workspace node ${id}`);
+          throw shellError(() =>
+            shellText('messages.invalidOrdinaryDocumentTypeForWorkspaceNodeParameter', {
+              value1: id,
+            }),
+          );
         }
         const remoteId = firstString(item, ['remoteId']) ?? id;
         const remoteUpdatedAt = firstNumber(item, [
@@ -911,12 +945,18 @@ function normalizeSharedFileTreeManifest(
   const tombstones = Array.isArray(raw.tombstones)
     ? raw.tombstones.flatMap((item, index): SharedFileTreeTombstone[] => {
         if (!isRecord(item)) {
-          throw new Error(`Shared file tree tombstone ${index} must be an object`);
+          throw shellError(() =>
+            shellText('messages.sharedFileTreeTombstoneParameterMustBeAnObject', { value1: index }),
+          );
         }
         const id = firstString(item, ['id']);
         const deletedAt = firstString(item, ['deletedAt']);
         if (!id || !deletedAt) {
-          throw new Error(`Shared file tree tombstone ${index} is missing id or deletedAt`);
+          throw shellError(() =>
+            shellText('messages.sharedFileTreeTombstoneParameterIsMissingIdOrDeletedat', {
+              value1: index,
+            }),
+          );
         }
         const fileType = firstString(item, ['fileType']);
         const remoteId = firstString(item, ['remoteId']);
@@ -949,14 +989,26 @@ function validateSharedFileTreeManifest(manifest: SharedFileTreeManifest): void 
   const remoteIds = new Set<string>();
   for (const node of manifest.nodes) {
     if (nodeById.has(node.id)) {
-      throw new Error(`Shared file tree manifest contains duplicate node id: ${node.id}`);
+      throw shellError(() =>
+        shellText('messages.sharedFileTreeManifestContainsDuplicateNodeIdParameter', {
+          value1: node.id,
+        }),
+      );
     }
     if (/[\\/]/.test(node.name)) {
-      throw new Error(`Shared file tree node name contains a path separator: ${node.id}`);
+      throw shellError(() =>
+        shellText('messages.sharedFileTreeNodeNameContainsAPathSeparatorParameter', {
+          value1: node.id,
+        }),
+      );
     }
     if (node.type === 'file') {
       if (remoteIds.has(node.remoteId)) {
-        throw new Error(`Shared file tree manifest contains duplicate remote id: ${node.remoteId}`);
+        throw shellError(() =>
+          shellText('messages.sharedFileTreeManifestContainsDuplicateRemoteIdParameter', {
+            value1: node.remoteId,
+          }),
+        );
       }
       remoteIds.add(node.remoteId);
     }
@@ -967,12 +1019,19 @@ function validateSharedFileTreeManifest(manifest: SharedFileTreeManifest): void 
   for (const node of manifest.nodes) {
     const path = pathById.get(node.id)?.toLocaleLowerCase();
     if (!path) {
-      throw new Error(`Shared file tree node path could not be resolved: ${node.id}`);
+      throw shellError(() =>
+        shellText('messages.sharedFileTreeNodePathCouldNotBeResolvedParameter', {
+          value1: node.id,
+        }),
+      );
     }
     const ownerId = ownerByPath.get(path);
     if (ownerId) {
-      throw new Error(
-        `Shared file tree manifest contains duplicate path: ${path} (${ownerId}, ${node.id})`,
+      throw shellError(() =>
+        shellText(
+          'messages.sharedFileTreeManifestContainsDuplicatePathParameterParameterParameter',
+          { value1: path, value2: ownerId, value3: node.id },
+        ),
       );
     }
     ownerByPath.set(path, node.id);
@@ -991,17 +1050,27 @@ function buildSharedFileTreeManifestPathMap(
       return cached;
     }
     if (resolving.has(node.id)) {
-      throw new Error(`Shared file tree manifest contains a parent cycle at: ${node.id}`);
+      throw shellError(() =>
+        shellText('messages.sharedFileTreeManifestContainsAParentCycleAtParameter', {
+          value1: node.id,
+        }),
+      );
     }
     resolving.add(node.id);
     let parentPath = '';
     if (node.parentId) {
       const parent = nodeById.get(node.parentId);
       if (!parent) {
-        throw new Error(`Shared file tree node has a missing parent: ${node.id}`);
+        throw shellError(() =>
+          shellText('messages.sharedFileTreeNodeHasAMissingParentParameter', { value1: node.id }),
+        );
       }
       if (parent.type !== 'directory') {
-        throw new Error(`Shared file tree node parent is not a directory: ${node.id}`);
+        throw shellError(() =>
+          shellText('messages.sharedFileTreeNodeParentIsNotADirectoryParameter', {
+            value1: node.id,
+          }),
+        );
       }
       parentPath = resolvePath(parent);
     }
@@ -1291,7 +1360,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       options.baseVfs ??
       new IndexedDBFileSystemAdapter({ syncDigestMigration: draftDigestMigration });
     this.client = options.client ?? new LocodeApiClient();
-    if (!hasWorkspaceSyncPersistence(this.baseVfs)) throw new Error('工作区存储必须支持同步事务');
+    if (!hasWorkspaceSyncPersistence(this.baseVfs))
+      throw shellError(() =>
+        shellText('messages.workspaceStorageMustSupportSynchronizationTransactions'),
+      );
     this.syncPersistence = this.baseVfs;
     this.workspaceSyncClient = new LocodeWorkspaceSyncClient(options.applicationId, this.client);
     this.workspaceBroadcastChannel =
@@ -1666,7 +1738,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
-    if (snapshot.mode !== 'v2') throw new Error('工作区仅支持当前同步协议，请修复开发库后重试');
+    if (snapshot.mode !== 'v2')
+      throw shellError(() =>
+        shellText(
+          'messages.theWorkspaceSupportsOnlyTheCurrentSynchronizationProtocolRepairTheDevelopmentDatabase',
+        ),
+      );
     await this.recoverPreparingWorkspaceOperations(projectId, outbox);
     this.workspaceSyncInitializedProjects.add(projectId);
     await this.applyWorkspaceSyncSnapshot(projectId, snapshot);
@@ -2363,29 +2440,52 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
       const label = node.displayName || node.name;
       let code = 'WORKSPACE_SYNC_TASK_MISSING';
-      let message = `“${label}”有待同步修改，但没有对应同步任务；请重试同步或比较后恢复。`;
+      let message = () =>
+        shellText(
+          'messages.parameterHasPendingChangesWithoutASynchronizationTaskRetrySynchronizationOrCompare',
+          { value1: label },
+        );
       if (!state) {
         code = 'WORKSPACE_SYNC_STATE_MISSING';
-        message = `“${label}”的本地同步基线缺失，请比较本地与远端后选择恢复版本。`;
+        message = () =>
+          shellText(
+            'messages.theLocalSynchronizationBaselineForParameterIsMissingCompareLocalAndRemote',
+            { value1: label },
+          );
       } else if (
         node.type === 'file' &&
         state.pendingChange !== 'metadata' &&
         !localContentAvailable
       ) {
         code = 'WORKSPACE_LOCAL_CONTENT_MISSING';
-        message = `“${label}”仍标记为待同步，但本地没有可用正文；请核对远端草稿后从远端恢复。`;
+        message = () =>
+          shellText(
+            'messages.parameterIsStillPendingSynchronizationButLocalContentIsUnavailableCheckThe',
+            { value1: label },
+          );
       } else if (['conflict', 'recovery', 'error'].includes(status)) {
         code = 'WORKSPACE_FILE_RECOVERY_REQUIRED';
-        message = state.lastError || `“${label}”的同步状态需要恢复，请比较后选择版本。`;
+        message = () =>
+          state.lastError ||
+          shellText(
+            'messages.theSynchronizationStateForParameterNeedsRecoveryCompareAndChooseAVersion',
+            { value1: label },
+          );
       } else if (!hasWorkspaceRecoveryBaseline(node, state)) {
         code = 'WORKSPACE_SYNC_BASELINE_MISSING';
-        message = `“${label}”缺少可核实的远端身份或版本基线，请比较后选择恢复版本。`;
+        message = () =>
+          shellText(
+            'messages.parameterHasNoVerifiedRemoteIdentityOrVersionBaselineCompareBeforeChoosing',
+            { value1: label },
+          );
       }
       issues.push({
         fileId: node.id,
         fileName: label,
         code,
-        message,
+        get message() {
+          return message();
+        },
         localContentAvailable,
         remoteIdentityKnown,
       });
@@ -2406,7 +2506,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       issues.push({
         fileId: state.fileId,
         code: 'WORKSPACE_LOCAL_NODE_MISSING',
-        message: `文件 ${state.fileId} 的本地目录节点缺失，但仍有未完成的同步状态；请核对远端后恢复。`,
+        get message() {
+          return shellText(
+            'messages.theLocalTreeEntryForParameterIsMissingButSynchronizationIsUnfinished',
+            { value1: state.fileId },
+          );
+        },
         localContentAvailable: false,
         remoteIdentityKnown: Boolean(state.remoteId),
       });
@@ -2442,7 +2547,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ? {
             blocked: {
               code: 'WORKSPACE_CONFLICT',
-              message: conflicts[0].reason,
+              get message() {
+                return conflicts[0]?.reason ?? '';
+              },
               fileIds: [conflicts[0].fileId],
             },
           }
@@ -2450,7 +2557,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ? {
               blocked: {
                 code: fileIssues[0].code,
-                message: fileIssues[0].message,
+                get message() {
+                  return fileIssues[0]?.message ?? '';
+                },
                 fileIds: [fileIssues[0].fileId],
               },
             }
@@ -2514,12 +2623,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       summary.recoveryRequired
     ) {
       throw Object.assign(
-        new Error(
-          summary.blocked?.message ||
+        shellError(
+          () =>
+            summary.blocked?.message ||
             summary.lastError ||
             (!summary.online
-              ? '当前离线，草稿尚未同步，请恢复网络后重试'
-              : '草稿同步尚未完成，请查看剩余任务并重试'),
+              ? shellText('messages.theDraftIsNotSynchronizedWhileOfflineReconnectBeforeRetrying')
+              : shellText(
+                  'messages.draftSynchronizationIsIncompleteCheckTheRemainingTasksAndRetry',
+                )),
         ),
         {
           code: 'WORKSPACE_SYNC_INCOMPLETE',
@@ -2618,7 +2730,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     targets: Array<{ resourceId: string; tableName: string }>,
     work: (blocked: Record<string, string>) => Promise<T>,
   ): Promise<T> {
-    if (this.disposed) throw new Error('工作区已关闭');
+    if (this.disposed) throw shellError(() => shellText('messages.theWorkspaceIsClosed'));
     const tree = await this.baseVfs.listTree(projectId);
     const files: FSNodeMetadata[] = [];
     const visit = (nodes: typeof tree) => {
@@ -2678,7 +2790,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               blocked[key(target)] = reason;
           }
         }
-        if (this.disposed) throw new Error('工作区已关闭');
+        if (this.disposed) throw shellError(() => shellText('messages.theWorkspaceIsClosed'));
         return work(blocked);
       },
     );
@@ -2691,12 +2803,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const protectedFiles = await readWorkspaceProtection(this.maintenanceScope(projectId));
     for (const record of await readOutboxMetadata(this.syncPersistence, projectId))
       for (const id of record.aggregateIds)
-        protectedFiles[id] = '有待同步、冲突或结果未确认的操作，已跳过';
+        protectedFiles[id] = shellText(
+          'messages.skippedBecauseSynchronizationConflictsOrUnconfirmedOperationsRemain',
+        );
     for (const conflict of await readConflictMetadata(this.syncPersistence, projectId))
-      protectedFiles[conflict.fileId] = '文件存在同步冲突，已跳过';
+      protectedFiles[conflict.fileId] = shellText(
+        'messages.skippedBecauseTheFileHasASynchronizationConflict',
+      );
     for (const state of await this.syncPersistence.listFileSyncStates(projectId))
       if (!['clean', 'metadata-only'].includes(state.status))
-        protectedFiles[state.fileId] = '本地草稿尚未稳定同步，已跳过';
+        protectedFiles[state.fileId] = shellText(
+          'messages.skippedBecauseTheLocalDraftIsNotFullySynchronized',
+        );
     // A resource-bound editor may use the artifact ID rather than the tree node ID.
     for (const link of await listLocodeDraftLinkMetadata(projectId, this.options.scopeKey)) {
       const reason = protectedFiles[link.fileId] ?? protectedFiles[link.remoteId];
@@ -2732,7 +2850,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
       request.check();
       if (preview.applicationId !== this.options.applicationId)
-        throw new Error('后台返回了其他应用的文件，已停止检查');
+        throw shellError(() =>
+          shellText('messages.theServerReturnedAnotherApplicationSFilesTheCheckWasStopped'),
+        );
       const visibleIds = new Set((await this.listTree(projectId)).map((node) => node.id));
       const protectedFiles = options?.scope ? await this.reconciliationProtection(projectId) : {};
       request.check();
@@ -2773,7 +2893,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     options?: { signal?: AbortSignal },
   ): Promise<RemoteFileRecoveryResult> {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
-    if (!request.idempotencyKey.trim()) throw new Error('找回文件缺少幂等标识，请重新检查');
+    if (!request.idempotencyKey.trim())
+      throw shellError(() =>
+        shellText('messages.theFileRecoveryRequestHasNoIdempotencyIdCheckItAgain'),
+      );
     const signature = JSON.stringify({
       scope: request.scope,
       previewRevision: request.previewRevision,
@@ -2785,7 +2908,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const existing = this.recoveryRequests.get(key);
     if (existing) {
       if (existing.signature !== signature)
-        throw new Error('重试必须使用原来的目录和文件范围，请重新检查');
+        throw shellError(() =>
+          shellText('messages.aRetryMustUseTheOriginalFolderAndFileScopeCheckIt'),
+        );
       return await existing.promise;
     }
     const run = async () => {
@@ -2842,7 +2967,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         journalKey,
       );
       if (previous && previous.signature !== signature)
-        throw new Error('重试必须使用原来的目录和文件范围，请重新检查');
+        throw shellError(() =>
+          shellText('messages.aRetryMustUseTheOriginalFolderAndFileScopeCheckIt'),
+        );
       const journal: WorkspaceRecoveryJournal = previous ?? { signature, batches: [] };
       const targets = [
         ...new Map(input.targets.map((target) => [target.identity, target])).values(),
@@ -2940,8 +3067,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     ...batch.command.items.map(({ identity }) => ({
                       identity,
                       status: 'unknown' as const,
-                      message:
-                        '原批次结果尚未确认且含受保护文件，已停止重发；保留原请求，待文件安全后重试',
+                      get message() {
+                        return shellText(
+                          'messages.theOriginalBatchIsUnconfirmedAndContainsProtectedFilesResendingStoppedKeep',
+                        );
+                      },
                     })),
                   );
                   items.push(
@@ -2950,7 +3080,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                       .map(({ identity }) => ({
                         identity,
                         status: 'skipped' as const,
-                        message: '前一批尚未确认，未执行后续批次',
+                        get message() {
+                          return shellText(
+                            'messages.thePreviousBatchIsUnconfirmedLaterBatchesWereNotRun',
+                          );
+                        },
                       })),
                   );
                   break;
@@ -2963,7 +3097,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               response.applicationId !== this.options.applicationId ||
               response.operationId !== batch.command.operationId
             ) {
-              throw new Error('后台返回的找回结果与本次请求不匹配，请使用原请求重试');
+              throw shellError(() =>
+                shellText('messages.theRecoveryResultDoesNotMatchThisRequestRetryWithTheOriginal'),
+              );
             }
             requireProjectVersion(response);
             if (response.generation !== batch.command.expectedGeneration)
@@ -3007,7 +3143,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             ...targets.slice(offset + WORKSPACE_RECOVERY_BATCH_SIZE).map(({ identity }) => ({
               identity,
               status: 'skipped' as const,
-              message: '前一批尚未完成，请重试或重新检查',
+              get message() {
+                return shellText('messages.thePreviousBatchIsIncompleteRetryOrCheckItAgain');
+              },
             })),
           );
           break;
@@ -3046,7 +3184,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (input.scope) this.notifyWorkspace(projectId, { recycleChanged: true });
       } catch (error) {
         request.check();
-        refreshError = `本地目录刷新失败，请刷新重试：${errorMessage(error)}`;
+        refreshError = shellText(
+          'messages.failedToRefreshTheLocalFileTreeRefreshAndRetryParameter',
+          { value1: errorMessage(error) },
+        );
       }
       return {
         revision,
@@ -3182,7 +3323,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
       if (applied) break;
     }
-    if (!snapshotApplied) throw new Error('工作区目录持续变化，完整目录尚未应用，请刷新重试');
+    if (!snapshotApplied)
+      throw shellError(() =>
+        shellText('messages.theWorkspaceTreeKeepsChangingTheCompleteTreeWasNotAppliedRefresh'),
+      );
     this.workspaceSyncReadyProjects.add(projectId);
     this.workspaceSyncRetryAfterByProject.delete(projectId);
     this.workspaceSyncBootstrapErrorByProject.delete(projectId);
@@ -3409,7 +3553,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
   private async assertMetadataAliasWritable(projectId: string, fileId: string): Promise<void> {
     if (await this.getArchivedMetadataAlias(projectId, fileId)) {
-      throw new Error('此旧文件标识已归档，请从文件树重新打开后台文件；当前修改尚未保存。');
+      throw shellError(() =>
+        shellText('messages.thisOldFileIdWasArchivedReopenTheServerFileFromThe'),
+      );
     }
   }
   private async assertMetadataAliasRemoteReadable(
@@ -3432,7 +3578,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<void> {
     await this.withFileWriteLock(projectId, conflict.fileId, async () => {
       if (!this.syncPersistence.archiveEmptyMetadataAlias) {
-        throw new Error('当前缓存不支持安全清理旧文件提示，请刷新编辑器后重试。');
+        throw shellError(() =>
+          shellText('messages.theCurrentCacheCannotSafelyClearOldFileNoticesRefreshTheEditor'),
+        );
       }
       const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
       if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
@@ -3465,7 +3613,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         hasSharedTombstone(manifest, { id: canonical.id, remoteId: canonical.remoteId }) ||
         hasSharedTombstone(manifest, { id: conflict.fileId, remoteId: link.remoteId })
       ) {
-        throw new Error('后台文件身份已变化或不再有效，请刷新目录后重试，旧副本未清理。');
+        throw shellError(() =>
+          shellText('messages.theServerFileIdentityChangedOrIsInvalidRefreshTheTreeAnd'),
+        );
       }
       // Refresh canonical metadata first; the raw alias guard is retained even after
       // archival so an older browser tab cannot send a late save through its outbox.
@@ -3597,12 +3747,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       snapshot.applicationId !== this.options.applicationId ||
       snapshot.fileTree.applicationId !== this.options.applicationId
     )
-      return { allowed: false, reason: '无法核实当前应用的完整远端目录，已保留本地记录。' };
+      return {
+        allowed: false,
+        get reason() {
+          return shellText('messages.theCompleteRemoteTreeCouldNotBeVerifiedLocalRecordsWereKept');
+        },
+      };
     for (const id of fileIds) {
       if (snapshot.fileTree.nodes.some((node) => node.id === id))
         return {
           allowed: false,
-          reason: '涉及的文件仍在远端目录中，请使用版本恢复处理，不能清理。',
+          get reason() {
+            return shellText('messages.theseFilesAreStillInTheRemoteTreeUseVersionRecoveryInstead');
+          },
         };
       const [node, state, link] = await Promise.all([
         this.baseVfs.getNode(projectId, id),
@@ -3620,7 +3777,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       )
         return {
           allowed: false,
-          reason: '文件身份无法唯一核实，请先检查目录与后台一致性，现有记录已保留。',
+          get reason() {
+            return shellText(
+              'messages.theFileIdentityCannotBeUniquelyVerifiedCheckTreeAndServerConsistency',
+            );
+          },
         };
       const remoteId = [...identities][0];
       if (
@@ -3630,7 +3791,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       )
         return {
           allowed: false,
-          reason: '同一后台对象仍有有效目录记录，请使用旧副本恢复处理，不能按已删除文件清理。',
+          get reason() {
+            return shellText('messages.theServerObjectStillHasAValidTreeEntryUseOldCopy');
+          },
         };
       if (
         link?.remoteExists === false &&
@@ -3639,13 +3802,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       )
         return {
           allowed: false,
-          reason: '这是尚未同步的新文件，不能作为已删除文件清理；请从文件树处理。',
+          get reason() {
+            return shellText('messages.thisNewFileHasNotBeenSynchronizedHandleItInTheFile');
+          },
         };
     }
     return {
       allowed: true,
-      reason:
-        '远端目录已无这些文件。可以备份现有内容和元数据后，清理本地残留记录；不会删除后台数据库或发布任何资源。',
+      get reason() {
+        return shellText('messages.theseFilesAreNoLongerInTheRemoteTreeBackUpTheir');
+      },
     };
   }
 
@@ -3683,7 +3849,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     const file = backup?.files.find((item) => item.fileId === fileId);
     const content = file?.[version];
-    if (content === undefined || !file?.node?.fileType) throw new Error('备份没有可恢复的文件正文');
+    if (content === undefined || !file?.node?.fileType)
+      throw shellError(() => shellText('messages.theBackupHasNoRecoverableFileContent'));
     const nodes = await this.baseVfs.listTree(projectId);
     const parentId =
       file.node.parentId && nodes.some((node) => node.id === file.node!.parentId)
@@ -3694,7 +3861,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     let name = file.node.name + ' (恢复副本)';
     for (let i = 2; names.has(name); i++) name = file.node.name + ' (恢复副本 ' + i + ')';
-    if (!this.syncPersistence.applyWorkspaceRecovery) throw new Error('当前缓存不支持安全恢复');
+    if (!this.syncPersistence.applyWorkspaceRecovery)
+      throw shellError(() => shellText('messages.theCurrentCacheDoesNotSupportSafeRecovery'));
     await this.ensureWorkspaceSyncReady(projectId);
     const id = this.createWorkspaceOperationId();
     const now = Date.now();
@@ -3785,11 +3953,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.notifyWorkspace(projectId, { changedFileIds: plan.affectedFileIds });
     await outbox.flush();
     if ((await this.syncPersistence.getFileSyncState(projectId, id))?.status !== 'clean')
-      throw Object.assign(new Error('恢复副本已保存，后台草稿仍待同步，请处理同步阻塞'), {
-        code: 'WORKSPACE_RECOVERY_PENDING',
-        applied: true,
-        fileIds: plan.affectedFileIds,
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText('messages.theRecoveryCopyWasSavedButTheServerDraftStillNeedsSynchronization'),
+        ),
+        {
+          code: 'WORKSPACE_RECOVERY_PENDING',
+          applied: true,
+          fileIds: plan.affectedFileIds,
+        },
+      );
   }
 
   async reconcileRemoteCopies(projectId: string): Promise<string[]> {
@@ -4035,7 +4208,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               ),
           )
         )
-          throw new Error('核验期间远端版本变化，已保留本地内容与队列，请重新同步');
+          throw shellError(() =>
+            shellText(
+              'messages.theRemoteVersionChangedDuringVerificationLocalContentAndTheQueueWere',
+            ),
+          );
         request.check();
         const applied = await withWorkspaceMaintenance(
           this.maintenanceScope(projectId),
@@ -4125,10 +4302,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<void> {
     const acceptRemote = resolution === 'accept-remote' || resolution === 'accept-deletion';
     if (!this.syncPersistence.applyWorkspaceRecovery)
-      throw new Error('当前缓存不支持安全恢复，请升级编辑器');
+      throw shellError(() =>
+        shellText('messages.theCurrentCacheDoesNotSupportSafeRecoveryUpgradeTheEditor'),
+      );
     const initial = await this.inspectSyncRecovery(projectId, fileId);
     if (resolution === 'accept-deletion' && initial.unknownOperationIds.length)
-      throw new Error('有提交结果尚未确认，请先重试同步核对原请求结果，不能清理。');
+      throw shellError(() =>
+        shellText(
+          'messages.aCommitResultIsUnconfirmedRetrySynchronizationToCheckTheOriginalRequest',
+        ),
+      );
     const expected = { ...(options.expectedLocalRevisions ?? initial.expectedLocalRevisions) };
     if (options.expectedLocalRevision !== undefined)
       expected[fileId] = options.expectedLocalRevision;
@@ -4143,15 +4326,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (resolution !== 'accept-deletion') await outbox.settleUncertain(initial.affectedFileIds);
       const preview = await this.inspectSyncRecovery(projectId, fileId);
       if (resolution === 'accept-deletion' && preview.unknownOperationIds.length)
-        throw new Error('有提交结果尚未确认，请先重试同步核对原请求结果，不能清理。');
+        throw shellError(() =>
+          shellText(
+            'messages.aCommitResultIsUnconfirmedRetrySynchronizationToCheckTheOriginalRequest',
+          ),
+        );
       if (
         preview.affectedFileIds.some(
           (id) => expected[id] === undefined || preview.expectedLocalRevisions[id] !== expected[id],
         )
       )
-        throw Object.assign(new Error('恢复期间本地版本或影响范围发生变化，请重新核对'), {
-          code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-        });
+        throw Object.assign(
+          shellError(() =>
+            shellText('messages.theLocalVersionOrAffectedScopeChangedDuringRecoveryCheckItAgain'),
+          ),
+          {
+            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+          },
+        );
       const records = (await this.syncPersistence.listOutboxRecords(projectId)).filter((record) =>
         record.aggregateIds.some((id) => preview.affectedFileIds.includes(id)),
       );
@@ -4194,9 +4386,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           );
         })
       )
-        throw Object.assign(new Error('远端已不是刚才核对的版本，请重新比较后选择'), {
-          code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-        });
+        throw Object.assign(
+          shellError(() =>
+            shellText('messages.theRemoteVersionChangedCompareTheVersionsAgainBeforeChoosing'),
+          ),
+          {
+            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+          },
+        );
       const manifest = normalizeSharedFileTreeManifest(
         snapshot.fileTree,
         this.options.applicationId,
@@ -4237,11 +4434,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           (item.nodeId && item.nodeId !== id)
         )
           throw Object.assign(
-            new Error('远端版本已变化或正文暂不可用，请重新读取后处理；本地修改仍保留'),
+            shellError(() =>
+              shellText(
+                'messages.theRemoteVersionChangedOrItsContentIsUnavailableReloadBeforeContinuing',
+              ),
+            ),
             { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
           );
         const decoded = this.decodeSharedFileContent(node, item.draft);
-        if (!decoded) throw new Error('无法读取远端正文: ' + node.name);
+        if (!decoded)
+          throw shellError(() => shellText('messages.unableToLoadRemoteContent') + node.name);
         remoteContent.set(id, decoded.content);
         if (decoded.reactPageProject) remoteReactProjects.set(id, decoded.reactPageProject);
       }
@@ -4259,9 +4461,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             );
           })
         )
-          throw Object.assign(new Error('远端版本正在变化，请重新核对'), {
-            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-          });
+          throw Object.assign(
+            shellError(() => shellText('messages.theRemoteVersionIsChangingCheckItAgain')),
+            {
+              code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+            },
+          );
       }
       const backup: WorkspaceSyncRecoveryBackup = {
         id: this.createWorkspaceOperationId(),
@@ -4280,8 +4485,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         !acceptRemote &&
         new Set(aliases.map((alias) => alias.remoteFileId)).size !== aliases.length
       )
-        throw new Error(
-          '同一后台文件存在多个本地副本，请先逐个比较并明确保留的正文；所有副本均已保留',
+        throw shellError(() =>
+          shellText('messages.severalLocalCopiesReferToTheSameServerFileCompareEachAnd'),
         );
       const aliasById = new Map(aliases.map((conflict) => [conflict.fileId, conflict]));
       const contentById = new Map<string, FileContent>();
@@ -4365,7 +4570,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               node.remoteId === canonical.remoteId,
           ).length !== 1
         )
-          throw new Error('后台文件身份不唯一或已变化，已保留本地副本，请先核对文件身份');
+          throw shellError(() =>
+            shellText('messages.theServerFileIdentityIsAmbiguousOrChangedLocalCopiesWereKept'),
+          );
         if (!acceptRemote) {
           const content = contentById.get(alias.fileId);
           if (content === undefined) throw createLocalContentMissingError(alias.fileId);
@@ -4460,7 +4667,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           const deletion = records
             .flatMap((record) => (record.payload as WorkspaceSyncCommitCommand).operations)
             .find((operation) => operation.nodeId === id && operation.kind === 'delete');
-          if (!deletion) throw new Error('本地文件不存在，无法保留本地版本: ' + id);
+          if (!deletion)
+            throw shellError(
+              () => shellText('messages.theLocalFileDoesNotExistItsLocalVersionCannotBeKept') + id,
+            );
           operations.push({
             ...deletion,
             expectedNodeRevision: raw?.nodeRevision,
@@ -4603,9 +4813,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         for (const id of plan.affectedFileIds) {
           if (expected[id] === undefined) {
             if (treeNodes.some((node) => node.id === id))
-              throw Object.assign(new Error('React模块范围已变化，请重新比较'), {
-                code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-              });
+              throw Object.assign(
+                shellError(() => shellText('messages.theReactModuleScopeChangedCompareItAgain')),
+                {
+                  code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+                },
+              );
             expected[id] = -1;
           }
         }
@@ -4737,12 +4950,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ) {
         const summary = await this.getSyncSummary(projectId);
         throw Object.assign(
-          new Error(
-            summary.blocked?.message ??
+          shellError(
+            () =>
+              summary.blocked?.message ??
               summary.lastError ??
               (failure instanceof Error
                 ? failure.message
-                : '本地恢复及两版备份已保存，后台草稿仍待同步，请处理阻塞后重试'),
+                : shellText(
+                    'messages.localRecoveryAndBothVersionBackupsWereSavedButTheServerDraft',
+                  )),
           ),
           {
             code: 'WORKSPACE_RECOVERY_PENDING',
@@ -4979,7 +5195,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const modules = await this.client.request<unknown>(
           `/app/module/list/${encodeURIComponent(this.options.applicationId)}`,
         );
-        if (!Array.isArray(modules)) throw new Error('当前应用模块列表格式不正确');
+        if (!Array.isArray(modules))
+          throw shellError(() => shellText('messages.theApplicationModuleListHasAnInvalidFormat'));
         const common = modules.filter(
           (module) =>
             isRecord(module) &&
@@ -4988,7 +5205,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             typeof module.moduleId === 'string' &&
             module.moduleId.trim(),
         );
-        if (common.length !== 1) throw new Error('无法确认当前应用唯一的通用模块');
+        if (common.length !== 1)
+          throw shellError(() =>
+            shellText('messages.unableToIdentifyAUniqueGeneralModuleInThisApplication'),
+          );
         moduleId = common[0]!.moduleId;
       }
       content = {
@@ -5100,7 +5320,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.assertMetadataAliasRemoteReadable(projectId, fileId);
     await this.ensureWorkspaceSyncReady(projectId);
     if (this.workspaceSyncInitializedProjects.has(projectId) === false) {
-      throw options.localError ?? new Error(`工作区未启用 V2 远端内容加载: ${fileId}`);
+      throw (
+        options.localError ??
+        shellError(() =>
+          shellText('messages.remoteV2ContentLoadingIsNotEnabledParameter', { value1: fileId }),
+        )
+      );
     }
     const [node, state, link] = await Promise.all([
       this.baseVfs.getNode(projectId, fileId),
@@ -5122,7 +5347,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       !state?.remoteId ||
       !canReadRemote
     ) {
-      throw options.localError ?? new Error(`文件不能从远端安全加载: ${fileId}`);
+      throw (
+        options.localError ??
+        shellError(() =>
+          shellText('messages.theFileCannotBeSafelyLoadedFromTheServerParameter', {
+            value1: fileId,
+          }),
+        )
+      );
     }
     const response = await this.workspaceSyncClient.getContents(
       [
@@ -5144,7 +5376,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             item.nodeRevision !== state.remoteNodeRevision)))
     ) {
       if ((options.versionRetry ?? 0) >= 2)
-        throw new Error('远端文件持续变化，请刷新后重试；本地修改未被覆盖');
+        throw shellError(() =>
+          shellText('messages.theRemoteFileKeepsChangingRefreshAndRetryLocalChangesWereKept'),
+        );
       await this.requestRemotePull(projectId, { fresh: true });
       return await this.fetchRemoteWorkspaceFile(projectId, fileId, signal, {
         ...options,
@@ -5152,7 +5386,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
     }
     if (item?.status !== 'ok' || !item.draft) {
-      throw new Error(`远端文件内容不存在: ${node.path}`);
+      throw shellError(() =>
+        shellText('messages.theRemoteFileHasNoContentParameter', { value1: node.path }),
+      );
     }
     const sharedNode: SharedFileTreeFileNode = {
       id: node.id,
@@ -5167,7 +5403,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       updatedAt: node.updatedAt,
     };
     const loaded = this.decodeSharedFileContent(sharedNode, item.draft);
-    if (!loaded) throw new Error(`不支持的远端文件类型: ${node.fileType}`);
+    if (!loaded)
+      throw shellError(() =>
+        shellText('messages.unsupportedRemoteFileTypeParameter', { value1: node.fileType }),
+      );
     if (signal.aborted || this.disposed) {
       throw signal.reason ?? new DOMException('Workspace adapter disposed', 'AbortError');
     }
@@ -5254,16 +5493,25 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       (snapshotNode.nodeRevision !== options?.expectedNodeRevision ||
         snapshotNode.contentRevision !== options?.expectedContentRevision)
     )
-      throw Object.assign(new Error('远端已变化，请刷新比较后选择'), {
-        code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText('messages.theRemoteVersionChangedRefreshAndCompareBeforeChoosing'),
+        ),
+        {
+          code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+        },
+      );
     const source = node ?? snapshotNode;
     if (
       source?.type !== 'file' ||
       (node && isLocalOnlyNode(node)) ||
       !isSharedFileType(source.fileType)
     ) {
-      throw new Error(`文件不支持远端快照读取: ${fileId}`);
+      throw shellError(() =>
+        shellText('messages.remoteSnapshotsAreNotSupportedForThisFileParameter', {
+          value1: fileId,
+        }),
+      );
     }
     const [link, state] = await Promise.all([
       this.loadDraftLink(projectId, fileId).catch(() => undefined),
@@ -5303,9 +5551,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           options.expectedContentRevision &&
           item.contentRevision !== options.expectedContentRevision)
       )
-        throw Object.assign(new Error('远端已变化，请刷新比较后选择'), {
-          code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-        });
+        throw Object.assign(
+          shellError(() =>
+            shellText('messages.theRemoteVersionChangedRefreshAndCompareBeforeChoosing'),
+          ),
+          {
+            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+          },
+        );
       if (!item.contentRevision) {
         const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
         const current = snapshot.fileTree.nodes.find((node) => node.id === fileId);
@@ -5313,13 +5566,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           current?.nodeRevision !== options.expectedNodeRevision ||
           current?.contentRevision !== options.expectedContentRevision
         )
-          throw Object.assign(new Error('远端已变化，请刷新比较后选择'), {
-            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-          });
+          throw Object.assign(
+            shellError(() =>
+              shellText('messages.theRemoteVersionChangedRefreshAndCompareBeforeChoosing'),
+            ),
+            {
+              code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+            },
+          );
       }
       loaded = this.decodeSharedFileContent(sharedNode, item.draft);
     } else loaded = await this.loadSharedFileContent(sharedNode);
-    if (!loaded) throw new Error(`远端文件内容不存在: ${node?.path ?? fileId}`);
+    if (!loaded)
+      throw shellError(() =>
+        shellText('messages.theRemoteFileHasNoContentParameter', { value1: node?.path ?? fileId }),
+      );
     return (
       options?.includeProject && loaded.reactPageProject ? loaded.reactPageProject : loaded.content
     ) as FileContent;
@@ -5343,7 +5604,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.baseVfs.getNode(projectId, fileId),
       this.readFile(projectId, fileId),
     ]);
-    if (!node || node.type !== 'file') throw new Error(`File not found: ${fileId}`);
+    if (!node || node.type !== 'file')
+      throw shellError(() => shellText('messages.fileNotFoundParameter', { value1: fileId }));
     return { node, content, localRevision: node.updatedAt };
   }
   async writeFileAtomic(
@@ -5390,7 +5652,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       'workspace-reconciliation:unavailable',
     );
     if (unavailable?.[fileId] !== undefined)
-      throw new Error('该资源已不存在或已移入回收站，不能保存；本地内容已保留，请另存副本');
+      throw shellError(() =>
+        shellText('messages.theResourceIsMissingOrRecycledAndCannotBeSavedLocalContent'),
+      );
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'flow') {
       const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
@@ -5886,8 +6150,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const source = assertWorkflowFlowSaveIntent(await this.baseVfs.readFile(projectId, nodeId));
       const moduleId = (source.attrs as Record<string, unknown>).moduleId;
       if (typeof moduleId !== 'string' || !moduleId.trim())
-        throw new Error(
-          'FLOW_MODULE_REQUIRED /attrs/moduleId: Autosave requires the actual business owner before rename.',
+        throw shellError(() =>
+          shellText(
+            'messages.flowModuleRequiredAttrsModuleidAutosaveRequiresTheActualBusinessOwnerBefore',
+          ),
         );
     }
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true });
@@ -5998,7 +6264,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<CopyNodeResult> {
     await this.assertMetadataAliasWritable(projectId, nodeId);
     if (!this.baseVfs.copy) {
-      throw new Error('VFS copy is not supported');
+      throw shellError(() => shellText('messages.vfsCopyIsNotSupported'));
     }
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
@@ -6085,7 +6351,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         // editor reads by their local ID must not treat them as deleted files.
         await this.assertMetadataAliasRemoteReadable(projectId, localNode.id);
         if (await this.isRecoveryFile(projectId, localNode)) {
-          throw new Error('资源尚未同步或不存在，请完成同步后重试');
+          throw shellError(() =>
+            shellText(
+              'messages.theResourceIsMissingOrNotSynchronizedCompleteSynchronizationAndRetry',
+            ),
+          );
         }
         if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
         matchFileReference([localNode], reference);
@@ -6100,7 +6370,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
     if (!node?.fileType || (reference.requireRemote && !node.remoteId))
-      throw new Error('资源尚未同步或不存在，请完成同步后重试');
+      throw shellError(() =>
+        shellText('messages.theResourceIsMissingOrNotSynchronizedCompleteSynchronizationAndRetry'),
+      );
     return {
       nodeId: node.id,
       remoteId: node.remoteId,
@@ -6212,7 +6484,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               ['mobile', 'react-page'].includes(String(node.fileType)))),
       );
       if (!tombstone || typeof tombstone.id !== 'string' || typeof tombstone.name !== 'string') {
-        throw new Error('回收文件缺少 workspace 删除记录，请先修复数据：' + target.id);
+        throw shellError(
+          () =>
+            shellText('messages.theRecycledFileHasNoWorkspaceDeletionRecordRepairTheDataFirst') +
+            target.id,
+        );
       }
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 解构用于剔除墓碑字段
       const { deletedAt, deletedBy, nodeRevision, contentRevision, ...node } = tombstone;
@@ -6239,7 +6515,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       operations,
     });
     if (response.status !== 'committed')
-      throw new Error(response.message ?? '恢复失败，请刷新后重试');
+      throw shellError(
+        () => response.message ?? shellText('messages.recoveryFailedRefreshAndRetry'),
+      );
     this.invalidateSharedRecycleRemoteIdsCache();
     await this.refreshRemoteFileTree(projectId);
     this.broadcastWorkspaceChange(projectId, 'committed', response.revision, true);
@@ -6405,7 +6683,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     {
       const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
       if (snapshot.mode !== 'v2') {
-        throw new Error('工作区同步模式已变化，请刷新后重试');
+        throw shellError(() =>
+          shellText('messages.theWorkspaceSynchronizationModeChangedRefreshAndRetry'),
+        );
       }
       return {
         manifest: normalizeSharedFileTreeManifest(
@@ -6459,10 +6739,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           node,
           'skippedLocal',
           link?.visibility === 'recovery'
-            ? `恢复区草稿: ${link.remoteId}`
+            ? shellText('messages.recoveryDraftParameter', { value1: link.remoteId })
             : state || link
-              ? `草稿状态: ${state?.status ?? link?.syncStatus}`
-              : '缺少远端草稿映射',
+              ? shellText('messages.draftStatusParameter', {
+                  value1: state?.status ?? link?.syncStatus,
+                })
+              : shellText('messages.missingRemoteDraftMapping'),
         ),
       );
     }
@@ -6658,15 +6940,29 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             ...(conflict.remoteFileId && nodeById.get(conflict.remoteFileId)
               ? { remoteFilePath: nodeById.get(conflict.remoteFileId)!.path }
               : {}),
-            reason: `${node?.path ?? node?.name ?? conflict.fileId}：${conflict.reason}${
-              conflict.observation || metadataConflictFamily(conflict)
-                ? ` [${conflict.fileId}${conflict.remoteFileId ? ` → ${conflict.remoteFileId}` : ''}；远端节点版本 ${conflict.remoteNodeRevision ?? '未知'}，内容版本 ${conflict.remoteContentRevision ?? '未知'}]`
-                : ''
-            }`,
+            get reason() {
+              if (isAlias && localContentMissing)
+                return shellText(
+                  'messages.theOldLocalRecordForParameterHasNoContentCheckTheServer',
+                  { value1: node.name },
+                );
+              const detail =
+                conflict.observation || metadataConflictFamily(conflict)
+                  ? ' [' +
+                    conflict.fileId +
+                    (conflict.remoteFileId ? ' → ' + conflict.remoteFileId : '') +
+                    '；' +
+                    shellText('messages.remoteNodeRevisionParameterContentRevisionParameter', {
+                      value1: conflict.remoteNodeRevision ?? shellText('messages.unknown'),
+                      value2: conflict.remoteContentRevision ?? shellText('messages.unknown'),
+                    }) +
+                    ']'
+                  : '';
+              return (
+                (node?.path ?? node?.name ?? conflict.fileId) + '：' + conflict.reason + detail
+              );
+            },
             ...(localContentMissing ? { localContentMissing: true } : {}),
-            ...(isAlias && localContentMissing
-              ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }
-              : {}),
           },
         ];
       }),
@@ -7015,15 +7311,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
       if (pageRows.length < RECYCLE_PAGE_SIZE) {
         if (totalRows !== undefined && rows.length < totalRows) {
-          throw new Error(`Recycle pagination ended early: ${path} (${rows.length}/${totalRows})`);
+          throw shellError(() =>
+            shellText('messages.recyclePaginationEndedEarlyParameterParameterParameter', {
+              value1: path,
+              value2: rows.length,
+              value3: totalRows,
+            }),
+          );
         }
         return rows;
       }
       if (pageNo > 1 && addedRows === 0) {
-        throw new Error(`Recycle pagination made no progress: ${path} (page ${pageNo})`);
+        throw shellError(() =>
+          shellText('messages.recyclePaginationMadeNoProgressParameterPageParameter', {
+            value1: path,
+            value2: pageNo,
+          }),
+        );
       }
     }
-    throw new Error(`Recycle pagination exceeded 1000 pages: ${path}`);
+    throw shellError(() =>
+      shellText('messages.recyclePaginationExceeded1000PagesParameter', { value1: path }),
+    );
   }
   /** Validate saved page content and parse React sources without executing user code. */
   async validateResourcePublication(projectId: string, fileId: string): Promise<void> {
@@ -7035,7 +7344,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         node.fileType !== REACT_PAGE_FILE_TYPE &&
         node.fileType !== 'api')
     ) {
-      throw new Error('只能发布页面或接口文件');
+      throw shellError(() => shellText('messages.onlyPagesOrApisCanBePublished'));
     }
     const content = await this.readFile(projectId, fileId);
     if (node.fileType === 'api') {
@@ -7046,20 +7355,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         Array.isArray(document) ||
         Object.keys(document).length === 0
       )
-        throw new Error('接口定义为空或不是有效的 JSON 对象');
+        throw shellError(() =>
+          shellText('messages.theApiDefinitionIsEmptyOrIsNotAValidJsonObject'),
+        );
       if ('type' in document && document.type === 'api-gateway' && !isGatewayDocument(document))
-        throw new Error('接口编排缺少节点数组');
+        throw shellError(() => shellText('messages.theApiGraphHasNoNodeArray'));
       if (isGatewayDocument(document)) {
-        if (!Array.isArray(document.edges)) throw new Error('接口编排缺少连线数组');
-        if (document.nodes.length === 0) throw new Error('接口缺少编排节点');
+        if (!Array.isArray(document.edges))
+          throw shellError(() => shellText('messages.theApiGraphHasNoEdgeArray'));
+        if (document.nodes.length === 0)
+          throw shellError(() => shellText('messages.theApiGraphHasNoNodes'));
         const ids = new Set(document.nodes.map((item) => item.id));
         if (
           ids.size !== document.nodes.length ||
           document.nodes.some((item) => typeof item.id !== 'string' || !item.id.trim())
         )
-          throw new Error('接口节点标识缺失或重复');
+          throw shellError(() => shellText('messages.apiNodeIdsAreMissingOrDuplicated'));
         if (document.edges.some((edge) => !ids.has(edge.source) || !ids.has(edge.target)))
-          throw new Error('接口连线引用了不存在的节点');
+          throw shellError(() => shellText('messages.anApiEdgeReferencesAMissingNode'));
         gatewayDocumentToBackendFlow(document);
       }
       return;
@@ -7076,7 +7389,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     const project = await this.collectReactPageProjectFiles(projectId, node, content);
-    if (!project.source.trim()) throw new Error('React 页面缺少入口源码');
+    if (!project.source.trim())
+      throw shellError(() => shellText('messages.theReactPageHasNoEntrySource'));
     // Parse every saved source file without executing user code or loading external modules.
     const ts = await import('typescript');
     for (const [fileName, source] of Object.entries({
@@ -7112,7 +7426,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       node.type !== 'file' ||
       !['page', 'mobile', REACT_PAGE_FILE_TYPE, 'api'].includes(node.fileType ?? '')
     ) {
-      throw new Error('只能发布页面或接口文件');
+      throw shellError(() => shellText('messages.onlyPagesOrApisCanBePublished'));
     }
     if (node.fileType !== REACT_PAGE_FILE_TYPE) return [fileId];
     const tree = await this.baseVfs.listTree(projectId);
@@ -7309,7 +7623,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     reactProjectOverride?: ReactPageProjectFiles,
   ): Promise<WorkspaceSyncOperation> {
     if (node.type !== 'file' || !isSharedFileType(node.fileType)) {
-      throw new Error(`工作区同步不支持该文件类型: ${node.path}`);
+      throw shellError(() =>
+        shellText('messages.workspaceSynchronizationDoesNotSupportThisFileTypeParameter', {
+          value1: node.path,
+        }),
+      );
     }
     const now = new Date().toISOString();
     const state = await this.syncPersistence?.getFileSyncState(projectId, node.id);
@@ -7321,7 +7639,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const publish = false;
     if (isDocumentFileType(node.fileType)) {
       node = { ...node, docType: node.docType ?? documentTypeForFile(node.fileType) };
-      if (!node.docType) throw new Error('普通文档缺少 docType，不能保存');
+      if (!node.docType)
+        throw shellError(() => shellText('messages.theDocumentHasNoDoctypeAndCannotBeSaved'));
       if (node.fileType === 'ontology' && isRecord(content)) {
         // 文件并发以 workspace contentRevision 为准；领域修订由服务端推进。
         content = {
@@ -7396,11 +7715,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           body?.optApiId !== remoteId ||
           body.applicationId !== this.options.applicationId
         )
-          throw new Error('接口原生身份不属于当前项目');
+          throw shellError(() =>
+            shellText('messages.theNativeApiIdentityDoesNotBelongToThisProject'),
+          );
         if (body.schemaProps != null) {
           const props =
             typeof body.schemaProps === 'string' ? JSON.parse(body.schemaProps) : body.schemaProps;
-          if (!isRecord(props)) throw new Error('接口 schemaProps 格式无效');
+          if (!isRecord(props))
+            throw shellError(() => shellText('messages.invalidApiSchemapropsFormat'));
           previousSchemaProps = props;
         }
       }
@@ -7452,8 +7774,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         id: remoteId,
       }) as unknown as FlowDocumentSchema;
       if (typeof flowDocument.attrs.moduleId !== 'string' || !flowDocument.attrs.moduleId.trim())
-        throw new Error(
-          'FLOW_MODULE_REQUIRED /attrs/moduleId: Autosave requires the actual business owner.',
+        throw shellError(() =>
+          shellText(
+            'messages.flowModuleRequiredAttrsModuleidAutosaveRequiresTheActualBusinessOwner',
+          ),
         );
       draft = {
         ...stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>),
@@ -7500,9 +7824,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
   private writableWorkspaceGeneration(projectId: string, outbox: WorkspaceSyncOutbox): string {
     if (this.workspaceGenerationSnapshotRequiredProjects.has(projectId))
-      throw Object.assign(new Error('项目目录尚未完成当前代数初始化，请完成刷新后保存'), {
-        code: 'PROJECT_GENERATION_NOT_READY',
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText(
+            'messages.theProjectTreeHasNotInitializedForTheCurrentGenerationCompleteRefreshing',
+          ),
+        ),
+        {
+          code: 'PROJECT_GENERATION_NOT_READY',
+        },
+      );
     return outbox.getGeneration();
   }
 
@@ -7510,9 +7841,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     assertWorkspaceWritable(this.maintenanceScope(projectId), '*');
     const outbox = this.workspaceSyncOutboxByProject.get(projectId);
     if (!outbox)
-      throw Object.assign(new Error('项目版本上下文尚未加载，请重新打开工作区后操作'), {
-        code: 'PROJECT_GENERATION_REQUIRED',
-      });
+      throw Object.assign(
+        shellError(() =>
+          shellText('messages.theProjectVersionContextIsNotLoadedReopenTheWorkspace'),
+        ),
+        {
+          code: 'PROJECT_GENERATION_REQUIRED',
+        },
+      );
     return this.writableWorkspaceGeneration(projectId, outbox);
   }
 
@@ -7523,7 +7859,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     onReplaced: () => Promise<void>,
   ): Promise<T> {
     if (this.captureProjectGeneration(projectId) !== expectedGeneration)
-      throw new Error('项目代数与冻结计划不一致，请重新预检');
+      throw shellError(() =>
+        shellText('messages.theProjectGenerationDoesNotMatchTheFrozenPlanRunPreflightAgain'),
+      );
     await this.workspacePullByProject.get(projectId)?.catch(() => undefined);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     // Existing sends finish before taking the maintenance lock (the same lock
@@ -7531,12 +7869,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return outbox.recover(() =>
       withWorkspaceMaintenance(this.maintenanceScope(projectId), ['*'], async () => {
         if (outbox.getGeneration() !== expectedGeneration)
-          throw new Error('项目代数与冻结计划不一致，请重新预检');
+          throw shellError(() =>
+            shellText('messages.theProjectGenerationDoesNotMatchTheFrozenPlanRunPreflightAgain'),
+          );
         const protectedFiles = await this.reconciliationProtection(projectId);
         const records = await readOutboxMetadata(this.syncPersistence, projectId);
         if (records.length || Object.keys(protectedFiles).length)
-          throw new Error(
-            `工作区尚未干净：${Object.values(protectedFiles)[0] ?? '存在未结束的同步操作'}`,
+          throw shellError(() =>
+            shellText('messages.theWorkspaceIsNotCleanParameter', {
+              value1:
+                Object.values(protectedFiles)[0] ??
+                shellText('messages.aSynchronizationOperationIsUnfinished'),
+            }),
           );
         const expectedRevision = await this.syncPersistence.getWorkspaceMeta<string>(
           projectId,
@@ -7546,31 +7890,51 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         try {
           started = true;
           const result = await action();
-          if (!isRecord(result)) throw new Error('项目操作回执无效，请核对原操作');
+          if (!isRecord(result))
+            throw shellError(() =>
+              shellText('messages.theProjectOperationReceiptIsInvalidCheckTheOriginalOperation'),
+            );
           if (result.dbApplied !== true) {
             if (result.state === 'FAILED' && result.dbApplied === false) return result;
-            throw new Error('项目操作尚未确认是否落库，请核对原操作');
+            throw shellError(() =>
+              shellText(
+                'messages.theProjectOperationDatabaseResultIsUnconfirmedCheckTheOriginalOperation',
+              ),
+            );
           }
           const generation = result.generation;
           if (result.changed === false) {
             if (!isUnchangedProjectVersionReceipt(result, expectedGeneration, expectedRevision))
-              throw new Error('项目无变化回执与冻结计数不一致，请核对原操作');
+              throw shellError(() =>
+                shellText(
+                  'messages.theUnchangedProjectReceiptDoesNotMatchTheFrozenCountersCheckThe',
+                ),
+              );
             // No native content or epoch changed. Preserve clean tabs and cache,
             // and release the real maintenance guard without adopting a new epoch.
             return result;
           }
           if (!isProjectCounter(generation) || BigInt(generation) <= BigInt(expectedGeneration))
-            throw new Error('项目操作缺少已提交代数，请核对原操作');
+            throw shellError(() =>
+              shellText(
+                'messages.theProjectOperationHasNoCommittedGenerationCheckTheOriginalOperation',
+              ),
+            );
           // This read follows the original committed receipt. It never changes
           // the generation used by the POST or adopts an unrelated later epoch.
           const snapshot = await this.workspaceSyncClient.getSnapshot();
           if (snapshot.generation !== generation)
-            throw new Error('项目在操作完成后再次变化，请重新载入工作区');
+            throw shellError(() =>
+              shellText('messages.theProjectChangedAgainAfterTheOperationReloadTheWorkspace'),
+            );
           const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
             replaceGeneration: { expectedGeneration },
             notify: false,
           });
-          if (!applied) throw new Error('项目目录替换失败，请重新载入工作区');
+          if (!applied)
+            throw shellError(() =>
+              shellText('messages.projectTreeReplacementFailedReloadTheWorkspace'),
+            );
           await onReplaced();
           outbox.adoptReplacementGeneration(expectedGeneration, generation, snapshot.revision);
           this.workspaceProjectGenerationByProject.set(projectId, generation);
@@ -7956,7 +8320,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isGatewayDocument(content)) {
       return content;
     }
-    throw new Error(`File ${fileId} is not a gateway document`);
+    throw shellError(() =>
+      shellText('messages.fileParameterIsNotAGatewayDocument', { value1: fileId }),
+    );
   }
   private extractQuery(request: Record<string, unknown>): Record<string, unknown> {
     return isRecord(request.query) ? request.query : {};

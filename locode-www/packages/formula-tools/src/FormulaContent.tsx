@@ -1,3 +1,5 @@
+import { formulaToolsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Button, Empty, Input, Spin, Tooltip } from 'antd';
 import {
   BriefcaseBusiness,
@@ -31,17 +33,49 @@ interface FormulaReferenceCard {
 }
 
 const REFERENCE_CARDS: FormulaReferenceCard[] = [
-  { kind: 'user', title: '选择用户', icon: UserRound },
-  { kind: 'organization', title: '选择机构', icon: Building2 },
-  { kind: 'role', title: '选择角色', icon: UsersRound },
-  { kind: 'job', title: '选择职务', icon: BriefcaseBusiness },
+  {
+    kind: 'user',
+    get title() {
+      return formulaToolsText('selectUsers');
+    },
+    icon: UserRound,
+  },
+  {
+    kind: 'organization',
+    get title() {
+      return formulaToolsText('selectOrganizations');
+    },
+    icon: Building2,
+  },
+  {
+    kind: 'role',
+    get title() {
+      return formulaToolsText('selectRoles');
+    },
+    icon: UsersRound,
+  },
+  {
+    kind: 'job',
+    get title() {
+      return formulaToolsText('selectJobs');
+    },
+    icon: BriefcaseBusiness,
+  },
 ];
 
 const REFERENCE_LABELS: Record<FormulaReferenceKind, string> = {
-  user: '用户',
-  organization: '机构',
-  role: '角色',
-  job: '职务',
+  get user() {
+    return formulaToolsText('user');
+  },
+  get organization() {
+    return formulaToolsText('organization');
+  },
+  get role() {
+    return formulaToolsText('role');
+  },
+  get job() {
+    return formulaToolsText('job');
+  },
 };
 
 function getEmptyValue(value: FormulaExpressionValue | null): FormulaExpressionValue {
@@ -94,6 +128,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
     },
     ref,
   ) {
+    useCurrentLocale();
     const [draft, setDraft] = useState<FormulaExpressionValue>(getEmptyValue(value));
     const draftRef = useRef(draft);
     const previousOpenRef = useRef(open);
@@ -198,7 +233,9 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
         setPreviewHits(nextHits);
       } catch (reason) {
         setPreviewHits([]);
-        setPreviewError(reason instanceof Error ? reason.message : '预览计算失败');
+        setPreviewError(
+          reason instanceof Error ? reason.message : formulaToolsText('previewCalculationFailed'),
+        );
       } finally {
         setPreviewLoading(false);
       }
@@ -211,22 +248,22 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
             <section className="formula-tools-expression__card formula-tools-expression__basic">
               <h5>
                 <span />
-                基本信息
+                {formulaToolsText('basicInformation')}
               </h5>
               <label className="formula-tools-expression__field">
                 <span>
-                  <em>*</em> 表达式名称
+                  <em>*</em> {formulaToolsText('expressionName')}
                 </span>
                 <Input
                   value={draft.name}
-                  placeholder="请输入表达式名称"
+                  placeholder={formulaToolsText('enterAnExpressionName')}
                   readOnly={resolvedReadOnly}
                   onChange={(event) => updateDraft({ name: event.target.value })}
                 />
               </label>
               <label className="formula-tools-expression__field">
                 <span>
-                  <em>*</em> 表达式
+                  <em>*</em> {formulaToolsText('expression')}
                 </span>
                 <div className="formula-tools-expression__editor-shell">
                   <MonacoContent
@@ -246,22 +283,29 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
                       }
                     >
                       <CheckCircle2 size={16} />
-                      {expressionValid ? '表达式有效' : '请输入表达式'}
+                      {expressionValid
+                        ? formulaToolsText('expressionIsValid')
+                        : formulaToolsText('enterExpression')}
                     </span>
-                    <span>当前长度：{draft.expression.length}</span>
+                    <span>
+                      {formulaToolsText('currentLength')}
+                      {draft.expression.length}
+                    </span>
                   </div>
                 </div>
-                <small>支持逻辑运算、机构路径、角色和岗位引用</small>
+                <small>
+                  {formulaToolsText('logicalOperatorsOrganizationPathsRoleReferencesAnd')}
+                </small>
               </label>
 
               <div className="formula-tools-expression__quick">
-                <span>快速插入变量</span>
+                <span>{formulaToolsText('quickVariableInsertion')}</span>
                 <div>
                   {FORMULA_QUICK_VARIABLES.map((variable) => (
                     <Tooltip key={variable.key} title={variable.description} placement="top">
                       <button
                         type="button"
-                        title={`插入 ${variable.label}`}
+                        title={formulaToolsText('insertValue', { value0: variable.label })}
                         disabled={resolvedReadOnly}
                         onClick={() => insertText(variable.key)}
                       >
@@ -278,13 +322,13 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
               </div>
 
               <label className="formula-tools-expression__field">
-                <span>描述</span>
+                <span>{formulaToolsText('description')}</span>
                 <Input.TextArea
                   value={draft.description}
                   maxLength={200}
                   rows={3}
                   readOnly={resolvedReadOnly}
-                  placeholder="请输入描述（选填）"
+                  placeholder={formulaToolsText('enterADescriptionOptional')}
                   onChange={(event) => updateDraft({ description: event.target.value })}
                 />
                 <small>{draft.description.length}/200</small>
@@ -293,7 +337,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
               <div className="formula-tools-expression__references">
                 <h5>
                   <span />
-                  快速引用对象
+                  {formulaToolsText('quickObjectReferences')}
                 </h5>
                 <div className="formula-tools-expression__reference-grid">
                   {visibleReferenceCards.map((card) => {
@@ -312,7 +356,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
                   })}
                 </div>
                 <div className="formula-tools-expression__selected">
-                  <span>已选对象</span>
+                  <span>{formulaToolsText('selectedObjects')}</span>
                   <div>
                     {selectedReferences.length > 0 ? (
                       selectedReferences.map((item) => (
@@ -327,14 +371,14 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
                               previous.filter((next) => next.id !== item.id),
                             )
                           }
-                          title="移除已选对象"
+                          title={formulaToolsText('removeSelectedObject')}
                         >
                           {REFERENCE_LABELS[item.kind]}：{item.name}
                           <X size={13} />
                         </button>
                       ))
                     ) : (
-                      <small>暂无已选对象</small>
+                      <small>{formulaToolsText('noSelectedObjects')}</small>
                     )}
                   </div>
                 </div>
@@ -344,7 +388,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
             <aside className="formula-tools-expression__card formula-tools-expression__syntax">
               <h5>
                 <span />
-                语法说明
+                {formulaToolsText('syntaxReference')}
               </h5>
               <div className="formula-tools-expression__syntax-table">
                 {FORMULA_SYNTAX_ROWS.map((row) => (
@@ -357,7 +401,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
               <div className="formula-tools-expression__example">
                 <Lightbulb size={18} />
                 <div>
-                  <strong>示例：</strong>
+                  <strong>{formulaToolsText('example')}</strong>
                   <p>D('D001') and RO('财务角色') and not U('u1001')</p>
                 </div>
               </div>
@@ -368,7 +412,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
             <div className="formula-tools-expression__preview-title">
               <h5>
                 <span />
-                命中结果预览
+                {formulaToolsText('matchingResultsPreview')}
               </h5>
               <Button
                 type="primary"
@@ -376,7 +420,7 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
                 icon={!previewLoading ? <RotateCcw size={15} /> : undefined}
                 onClick={() => void previewUsers()}
               >
-                预览计算
+                {formulaToolsText('calculatePreview')}
               </Button>
             </div>
             {previewError ? (
@@ -385,12 +429,12 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
             <Spin spinning={previewLoading}>
               <div className="formula-tools-expression__preview-table">
                 <div className="formula-tools-expression__preview-head">
-                  <span>序号</span>
-                  <span>用户编码</span>
-                  <span>用户名</span>
-                  <span>登录名</span>
-                  <span>所属机构</span>
-                  <span>命中来源</span>
+                  <span>{formulaToolsText('no')}</span>
+                  <span>{formulaToolsText('userCode')}</span>
+                  <span>{formulaToolsText('userName')}</span>
+                  <span>{formulaToolsText('loginName')}</span>
+                  <span>{formulaToolsText('organization2')}</span>
+                  <span>{formulaToolsText('matchSource')}</span>
                 </div>
                 {previewHits.map((hit, index) => (
                   <div key={`${hit.id}-${index}`}>
@@ -404,10 +448,16 @@ export const FormulaContent = forwardRef<FormulaContentHandle, FormulaContentPro
                 ))}
               </div>
               {previewHits.length === 0 && !previewLoading ? (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无预览结果" />
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={formulaToolsText('noPreviewResults')}
+                />
               ) : null}
             </Spin>
-            <small>共 {previewHits.length} 条数据</small>
+            <small>
+              {formulaToolsText('total')}
+              {previewHits.length} {formulaToolsText('records')}
+            </small>
           </section>
         </div>
 

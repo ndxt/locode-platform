@@ -20,7 +20,8 @@
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "@local/claude-code-agent-runtime": "workspace:*"
+    "@local/claude-code-agent-runtime": "workspace:*",
+    "@shenbi/i18n": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.21.0",

@@ -1,3 +1,5 @@
+import { expressionToolsText } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { Input, Tabs, Tooltip } from 'antd';
 import {
   CalendarDays,
@@ -13,10 +15,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  MonacoContent,
-  type MonacoContentHandle,
-} from '@shenbi/monaco-tools';
+import { MonacoContent, type MonacoContentHandle } from '@shenbi/monaco-tools';
 import { expressionFunctionGroups as defaultExpressionFunctionGroups } from './expression-functions';
 import type {
   ExpressionContentHandle,
@@ -51,18 +50,20 @@ const DEFAULT_EXPRESSION_OPERATORS = [
 
 const DEFAULT_CHECK_VARIABLE: ExpressionVariable = {
   key: 'checkValue',
-  name: '校验值',
+  get name() {
+    return expressionToolsText('validationValue');
+  },
   type: 'checkValue',
   value: '',
   insertText: 'checkValue',
 };
 
 const FUNCTION_GROUP_META: Record<string, { icon: LucideIcon; tone: string }> = {
-  数值计算: { icon: SquareSigma, tone: 'blue' },
-  字符串计算: { icon: Type, tone: 'green' },
-  数组计算: { icon: List, tone: 'purple' },
-  日期计算: { icon: CalendarDays, tone: 'orange' },
-  选择函数: { icon: Star, tone: 'blue' },
+  '0-1': { icon: SquareSigma, tone: 'blue' },
+  '0-2': { icon: Type, tone: 'green' },
+  '0-3': { icon: List, tone: 'purple' },
+  '0-4': { icon: CalendarDays, tone: 'orange' },
+  '0-5': { icon: Star, tone: 'blue' },
 };
 
 function escapeRegExp(value: string): string {
@@ -70,11 +71,11 @@ function escapeRegExp(value: string): string {
 }
 
 function getFunctionSummary(item: ExpressionFunctionItem): string {
-  return item.title.replace(new RegExp(`（${escapeRegExp(item.label)}）$`), '');
+  return item.title.replace(new RegExp(`[（(]${escapeRegExp(item.label)}[）)]$`), '').trim();
 }
 
 function getFunctionGroupMeta(group: ExpressionFunctionGroup) {
-  return FUNCTION_GROUP_META[group.title] ?? { icon: SquareAsterisk, tone: 'blue' };
+  return FUNCTION_GROUP_META[group.key] ?? { icon: SquareAsterisk, tone: 'blue' };
 }
 
 function getOperatorInsertText(operator: string): string {
@@ -85,11 +86,15 @@ function getOperatorInsertText(operator: string): string {
 }
 
 function getVariableInsertText(variable: ExpressionVariable): string {
-  return String(variable.insertText ?? variable.key ?? variable.name ?? variable.label ?? '').trim();
+  return String(
+    variable.insertText ?? variable.key ?? variable.name ?? variable.label ?? '',
+  ).trim();
 }
 
 function getVariableDisplayName(variable: ExpressionVariable): string {
-  return String(variable.name ?? variable.label ?? variable.key ?? variable.insertText ?? '').trim();
+  return String(
+    variable.name ?? variable.label ?? variable.key ?? variable.insertText ?? '',
+  ).trim();
 }
 
 function normalizeCallableName(value: string): string {
@@ -121,7 +126,10 @@ function getVariableCallableName(variable: ExpressionVariable): string {
   return normalizeCallableName(getVariableInsertText(variable) || getVariableDisplayName(variable));
 }
 
-function getVariableCallInsert(variable: ExpressionVariable): { text: string; cursorOffset: number } {
+function getVariableCallInsert(variable: ExpressionVariable): {
+  text: string;
+  cursorOffset: number;
+} {
   const callableName = getVariableCallableName(variable);
   if (callableName.endsWith('()')) {
     return { text: callableName, cursorOffset: callableName.length - 1 };
@@ -169,7 +177,7 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
       params,
       customFunctionGroups,
       variableValueEditable = false,
-      variableValuePlaceholder = '请输入',
+      variableValuePlaceholder = expressionToolsText('enterAValue'),
       readOnly,
       readonly,
       includeDefaultCheckValue = true,
@@ -178,6 +186,7 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
     },
     ref,
   ) {
+    useCurrentLocale();
     const resolvedReadOnly = readOnly ?? readonly ?? false;
     const controlledValue = value !== undefined;
     const [internalValue, setInternalValue] = useState(defaultValue);
@@ -314,8 +323,8 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
                 <i />
                 <i />
               </div>
-              <strong>请选择函数查看说明与示例</strong>
-              <p>在左侧选择函数，查看函数说明、参数及使用示例，将函数插入到表达式中。</p>
+              <strong>{expressionToolsText('selectAFunctionToViewItsDescription')}</strong>
+              <p>{expressionToolsText('selectAFunctionOnTheLeftTo')}</p>
             </div>
           )}
         </div>
@@ -329,14 +338,14 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
             const insertValue = getVariableCallableName(variable);
             const displayName = getVariableDisplayName(variable) || insertValue;
             const variableKey = String(variable.id ?? variable.key ?? variable.name ?? index);
-            const typeText = String(variable.type ?? '未选择类型');
+            const typeText = String(variable.type ?? expressionToolsText('noTypeSelected'));
             const variableInsert = getVariableCallInsert(variable);
             const itemButton = (
               <button
                 key={variableKey}
                 type="button"
                 className="expression-tools-variable-list__item"
-                title={`插入变量 ${variableInsert.text}`}
+                title={expressionToolsText('insertVariable', { value0: variableInsert.text })}
                 onClick={() => insertVariable(variable)}
               >
                 <Variable size={14} />
@@ -361,7 +370,9 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
             );
           })
         ) : (
-          <div className="expression-tools-empty">暂无可用变量，请先填写参数名称。</div>
+          <div className="expression-tools-empty">
+            {expressionToolsText('noVariablesAvailableEnterParameterNamesFirst')}
+          </div>
         )}
       </div>
     );
@@ -370,14 +381,14 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
       <div className="expression-tools">
         <div className="expression-tools-builder">
           <div className="expression-tools-editor-shell">
-              <MonacoContent
-                ref={editorRef}
-                value={draftValue}
-                onChange={updateDraftValue}
-                height={editorHeight}
-                language="validation-expression"
-                readOnly={resolvedReadOnly}
-              />
+            <MonacoContent
+              ref={editorRef}
+              value={draftValue}
+              onChange={updateDraftValue}
+              height={editorHeight}
+              language="validation-expression"
+              readOnly={resolvedReadOnly}
+            />
             <div className="expression-tools-editor-status">
               <span
                 className={
@@ -387,17 +398,24 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
                 }
               >
                 <CheckCircle2 size={16} />
-                {draftValue.trim() ? '表达式有效' : '请输入表达式'}
+                {draftValue.trim()
+                  ? expressionToolsText('expressionIsValid')
+                  : expressionToolsText('enterExpression')}
               </span>
-              <span className="expression-tools-editor-status__shortcut">Ctrl + Enter 换行</span>
+              <span className="expression-tools-editor-status__shortcut">
+                {expressionToolsText('ctrlEnterAddsALineBreak')}
+              </span>
             </div>
           </div>
-          <div className="expression-tools-operators" aria-label="表达式运算符">
+          <div
+            className="expression-tools-operators"
+            aria-label={expressionToolsText('expressionOperators')}
+          >
             {operators.map((operator) => (
               <button
                 key={operator}
                 type="button"
-                title={`插入 ${operator}`}
+                title={expressionToolsText('insertValue', { value0: operator })}
                 onClick={() => insertText(getOperatorInsertText(operator))}
               >
                 {operator}
@@ -410,12 +428,12 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
           items={[
             {
               key: 'functions',
-              label: '函数',
+              label: expressionToolsText('functions'),
               children: functionPanel,
             },
             ...(hasCustomGroups
               ? customFunctionGroups!.map((group) => ({
-                  key: group.title,
+                  key: group.key ?? group.title,
                   label: group.title,
                   children: buildCustomGroupTabItems(
                     group,
@@ -428,7 +446,7 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
               ? [
                   {
                     key: 'variables',
-                    label: '变量',
+                    label: expressionToolsText('variables'),
                     children: variablePanel,
                   },
                 ]
@@ -439,4 +457,3 @@ export const ExpressionContent = forwardRef<ExpressionContentHandle, ExpressionC
     );
   },
 );
-

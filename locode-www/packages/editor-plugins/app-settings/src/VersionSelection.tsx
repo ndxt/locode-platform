@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
 import { Radio, Tree } from 'antd';
 import type { DataNode } from 'antd/es/tree';
 import {
@@ -7,9 +9,7 @@ import {
   type VersionRecord,
   type VersionSelection,
 } from './version-commands';
-
 export const ALL_VERSION_CONTENT: VersionSelection = { mode: 'ALL', nodeIds: [], objectKeys: [] };
-
 export function buildVersionTree(source: VersionRecord): DataNode[] {
   const nodes = versionRows(source.nodes ?? []);
   const byId = new Map<string, DataNode>();
@@ -38,9 +38,17 @@ export function buildVersionTree(source: VersionRecord): DataNode[] {
       isLeaf: true,
     };
   });
-  return [...roots, { key: 'objects', title: '对象及相关配置', children: objects }];
+  return [
+    ...roots,
+    {
+      key: 'objects',
+      get title() {
+        return i18n.t('selection.objectsAndSettings', { ns: 'pluginAppSettings' });
+      },
+      children: objects,
+    },
+  ];
 }
-
 export function selectionFromKeys(keys: string[], source: VersionRecord): VersionSelection {
   const objectKeys = versionRows(source.objects ?? [])
     .map((row) => versionRecord(row.objectKey))
@@ -54,7 +62,6 @@ export function selectionFromKeys(keys: string[], source: VersionRecord): Versio
     objectKeys,
   };
 }
-
 export function VersionSelectionView({
   source,
   selection,
@@ -64,6 +71,7 @@ export function VersionSelectionView({
   selection: VersionSelection;
   onChange: (value: VersionSelection) => void;
 }) {
+  useCurrentLocale();
   return (
     <div className="version-selection">
       <Radio.Group
@@ -76,8 +84,18 @@ export function VersionSelectionView({
           )
         }
         options={[
-          { label: '全部内容', value: 'ALL' },
-          { label: '选择目录或对象', value: 'SELECTED' },
+          {
+            get label() {
+              return i18n.t('selection.allContent', { ns: 'pluginAppSettings' });
+            },
+            value: 'ALL',
+          },
+          {
+            get label() {
+              return i18n.t('selection.selectObjects', { ns: 'pluginAppSettings' });
+            },
+            value: 'SELECTED',
+          },
         ]}
       />
       {selection.mode === 'SELECTED' && (
@@ -97,7 +115,7 @@ export function VersionSelectionView({
         />
       )}
       <p className="version-help">
-        预检会核对所选内容需要的项目对象和包外引用，最终范围以计划为准。
+        {i18n.t('selection.preflightHelp', { ns: 'pluginAppSettings' })}
       </p>
     </div>
   );

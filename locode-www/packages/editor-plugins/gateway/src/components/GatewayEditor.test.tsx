@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import { GatewayEditor } from './GatewayEditor';
 import { RendererDocumentProvider } from '@shenbi/editor-core';
+import { i18n } from '@shenbi/i18n';
 
 const gatewayCanvasSpy = vi.fn();
 
@@ -82,6 +83,20 @@ describe('GatewayEditor', () => {
     });
     expect(onSave).not.toHaveBeenCalled();
     expect(adapter.saveDocument).not.toHaveBeenCalled();
+    const workingDocument = provider.getWorkingDocument();
+    const canvasElement = screen.getByTestId('gateway-canvas');
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(provider.getWorkingDocument()).toEqual(workingDocument);
+    expect(provider.getState()).toMatchObject({ isDirty: true, canUndo: true });
+    expect(screen.getByTestId('gateway-canvas')).toBe(canvasElement);
+    expect(adapter.saveDocument).not.toHaveBeenCalled();
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
+    expect(provider.getWorkingDocument()).toEqual(workingDocument);
+    expect(provider.getState()).toMatchObject({ isDirty: true, canUndo: true });
     await act(async () => provider.undo());
     await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ nodes: [] }));
     expect(provider.getDocument()).toMatchObject({ nodes: [] });

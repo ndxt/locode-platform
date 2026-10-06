@@ -19,7 +19,9 @@ import {
   isDiagnosticPresentationEnabled,
   useDiagnosticStore,
 } from '@shenbi/editor-ui';
-import type { SchemaNode } from '@shenbi/schema';
+import { resolveContractPresentation, type SchemaNode } from '@shenbi/schema';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { gatewayText } from '../i18n';
 import type { GatewayNode, GatewayNodeKind } from '../types';
 import { getBranchConditions, NODE_CONTRACTS } from '../types';
 import { applyGatewayNodeConfigDefaults } from '../gateway-document';
@@ -235,6 +237,7 @@ export function GatewayConfigPanel({
   documentParams,
   onDocumentParamsChange,
 }: GatewayConfigPanelProps) {
+  const locale = useCurrentLocale();
   void documentParams;
   void onDocumentParamsChange;
 
@@ -242,6 +245,9 @@ export function GatewayConfigPanel({
   const nodeId = selectedNode?.id;
   const config = (selectedNode?.data?.config ?? {}) as Record<string, unknown>;
   const contract = kind ? NODE_CONTRACTS[kind] : undefined;
+  const presentation = contract
+    ? resolveContractPresentation(contract, locale, 'gateway')
+    : undefined;
   const diagnosticsVersion = useDiagnosticStore((state) =>
     fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0,
   );
@@ -308,12 +314,18 @@ export function GatewayConfigPanel({
           ) : null}
           <div className="gateway-config-panel__title">
             <div className="gateway-config-panel__name">{selectedNode.data.label}</div>
-            <div className="gateway-config-panel__type">{contract.displayNameKey}</div>
+            <div className="gateway-config-panel__type">{presentation?.displayNameKey}</div>
           </div>
         </div>
         <div className="gateway-config-panel__header-actions">
           {onClose ? (
-            <button type="button" className="gateway-config-panel__close" onClick={onClose}>
+            <button
+              type="button"
+              className="gateway-config-panel__close"
+              onClick={onClose}
+              title={gatewayText('common.close')}
+              aria-label={gatewayText('common.close')}
+            >
               <X size={14} />
             </button>
           ) : null}

@@ -1,3 +1,5 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
+import { useDisplayMessageState } from '@shenbi/i18n';
 import { Button, Checkbox, Empty, Input, Modal, Tooltip, message as antdMessage } from 'antd';
 import { Pencil, RotateCcw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,22 +45,34 @@ const DATA_SCOPE_MODES: Array<{
   value: PermissionDataScopeMode;
   description: string;
 }> = [
-    {
-      label: '全部数据',
-      value: 'all',
-      description: '显式保存为 all，可访问授权接口下的全部业务数据。',
+  {
+    get label() {
+      return permissionText('allData');
     },
-    {
-      label: '不启用',
-      value: 'none',
-      description: '保存为空，数据范围过滤不生效（接口放开）。',
+    value: 'all',
+    get description() {
+      return permissionText('explicitlySaveAllAllowingAccessToAllBusinessDataUnderAuthorizedAPIs');
     },
-    {
-      label: '指定数据范围',
-      value: 'scopes',
-      description: '从应用内已定义的数据范围中选择，多个范围取并集。',
+  },
+  {
+    get label() {
+      return permissionText('RoleApiDataPermissionTabDisabled');
     },
-  ];
+    value: 'none',
+    get description() {
+      return permissionText('saveAnEmptyValueDataScopeFilteringIsDisabledForTheAPI');
+    },
+  },
+  {
+    get label() {
+      return permissionText('selectedDataScopes');
+    },
+    value: 'scopes',
+    get description() {
+      return permissionText('selectScopesDefinedInThisApplicationMultipleScopesFormAUnion');
+    },
+  },
+];
 
 function getRoleApiIds(grants: PermissionRoleApiGrant[], roleId: string): string[] {
   return grants.find((grant) => grant.roleId === roleId)?.apiIds ?? [];
@@ -106,6 +120,7 @@ export function RoleApiDataPermissionTab({
   onOpenDataScopeDefinition,
   onSave,
 }: RoleApiDataPermissionTabProps) {
+  const locale = usePermissionLocale();
   const contextRef = useRef(context);
   contextRef.current = context;
   const backendRequest = context.backend?.request;
@@ -115,7 +130,7 @@ export function RoleApiDataPermissionTab({
   const editorKey = `${topUnit}:${applicationId}:${role.code}`;
   const [refreshedKey, setRefreshedKey] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState('');
+  const [refreshError, setRefreshError] = useDisplayMessageState();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef<string | null>(null);
   const refreshVersion = useRef(0);
@@ -130,8 +145,10 @@ export function RoleApiDataPermissionTab({
       if (version === refreshVersion.current) setRefreshedKey(editorKey);
     } catch (error) {
       if (version === refreshVersion.current) {
-        setRefreshError(
-          error instanceof Error ? error.message : '角色权限读取失败，请刷新后重试。',
+        setRefreshError(() =>
+          error instanceof Error
+            ? error.message
+            : permissionText('failedToLoadRolePermissionsRefreshAndRetry'),
         );
       }
     } finally {
@@ -298,16 +315,16 @@ export function RoleApiDataPermissionTab({
           <Input
             allowClear
             prefix={<Search size={14} />}
-            placeholder="搜索接口、路径、方法或权限标识"
+            placeholder={permissionText('searchAPIsPathsMethodsOrPermissionIdentifiers')}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
           />
-          <span>已选 {checkedApiIds.size} 个接口</span>
+          <span>{permissionText('selectedApis', { count: checkedApiIds.size })}</span>
           {backendMode && (
-            <Tooltip title="刷新权限（重新读取已保存的配置）">
+            <Tooltip title={permissionText('refreshPermissionsReloadSavedConfiguration')}>
               <Button
                 size="small"
-                aria-label="刷新权限"
+                aria-label={permissionText('refreshPermissions')}
                 icon={<RotateCcw size={14} />}
                 loading={refreshing}
                 disabled={saving || refreshing}
@@ -318,8 +335,18 @@ export function RoleApiDataPermissionTab({
         </div>
         <div className="permission-role-api-list">
           {refreshError && <p role="alert">{refreshError}</p>}
-          {!apiResourcesLoaded && <p role="alert">接口清单尚未完整加载，请刷新后再保存权限。</p>}
-          {groupedResources.length === 0 ? <Empty description="没有可授权的接口文件。" /> : null}
+          {!apiResourcesLoaded && (
+            <p role="alert">
+              {permissionText('theAPIListIsIncompleteRefreshBeforeSavingPermissions')}
+            </p>
+          )}
+          {groupedResources.length === 0 ? (
+            <Empty
+              description={permissionText(
+                'RoleApiDataPermissionTabNoAPIFilesAvailableForAuthorization',
+              )}
+            />
+          ) : null}
           {groupedResources.map(([group, resources]) => {
             const checkedCount = resources.filter((resource) =>
               checkedApiIds.has(resource.id),
@@ -330,13 +357,15 @@ export function RoleApiDataPermissionTab({
               <div key={group} className="permission-role-api-group">
                 <div className="permission-role-api-group__head">
                   <Checkbox
-                    aria-label="全选接口"
+                    aria-label={permissionText('selectAllAPIs')}
                     disabled={editingDisabled || resources.length === 0}
                     checked={checked}
                     indeterminate={indeterminate}
                     onChange={(event) => toggleGroup(resources, event.target.checked)}
                   />
-                  <strong>{modules.get(group)?.name || '未分类模块'}</strong>
+                  <strong>
+                    {modules.get(group)?.name || permissionText('uncategorizedModule')}
+                  </strong>
                   <div>
                     {modules.get(group)?.visible && (
                       <Checkbox
@@ -351,10 +380,12 @@ export function RoleApiDataPermissionTab({
                           })
                         }
                       >
-                        菜单可见
+                        {permissionText('menuVisible')}
                       </Checkbox>
                     )}
-                    <span>{checkedCount}/{resources.length}</span>
+                    <span>
+                      {checkedCount}/{resources.length}
+                    </span>
                   </div>
                 </div>
                 {resources.map((resource) => {
@@ -364,8 +395,9 @@ export function RoleApiDataPermissionTab({
                       key={resource.id}
                       role="button"
                       tabIndex={0}
-                      className={`permission-role-api-row ${selected ? 'permission-role-api-row--selected' : ''
-                        }`}
+                      className={`permission-role-api-row ${
+                        selected ? 'permission-role-api-row--selected' : ''
+                      }`}
                       onClick={() => setSelectedApiId(resource.id)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
@@ -404,25 +436,29 @@ export function RoleApiDataPermissionTab({
 
       <div className="permission-role-data-panel">
         <div className="permission-role-data-panel__title">
-          数据范围{selectedResource ? ` - ${selectedResource.group}` : ''}
+          {permissionText('dataScope')}
+          {selectedResource ? ` - ${selectedResource.group}` : ''}
         </div>
         <div className="permission-role-data-panel__target">
           {selectedResource ? (
             <>
               <strong>{selectedResource.name}</strong>
               <span>{selectedResource.path}</span>
-              {!selectedApiChecked ? <em>未授权，勾选接口后数据范围生效</em> : null}
+              {!selectedApiChecked ? (
+                <em>{permissionText('unauthorizedDataScopesTakeEffectAfterSelectingTheAPI')}</em>
+              ) : null}
             </>
           ) : (
-            <span>请选择接口</span>
+            <span>{permissionText('selectAnAPI')}</span>
           )}
         </div>
         <div className="permission-role-data-options">
           {DATA_SCOPE_MODES.map((option) => (
             <div
               key={option.value}
-              className={`permission-role-data-option ${scopeMode === option.value ? 'permission-role-data-option--selected' : ''
-                }`}
+              className={`permission-role-data-option ${
+                scopeMode === option.value ? 'permission-role-data-option--selected' : ''
+              }`}
             >
               <label className="permission-role-data-option__label">
                 <input
@@ -440,21 +476,25 @@ export function RoleApiDataPermissionTab({
               {option.value === 'scopes' ? (
                 <div className="permission-role-data-scope-list">
                   {dataScopeOptionsError ? (
-                    <Empty description={`数据范围加载失败：${dataScopeOptionsError}`}>
+                    <Empty
+                      description={permissionText('loadScopeFailedWithReason', {
+                        reason: dataScopeOptionsError,
+                      })}
+                    >
                       {onRetryDataScopeOptions ? (
                         <Button size="small" onClick={onRetryDataScopeOptions}>
-                          重试
+                          {permissionText('retry')}
                         </Button>
                       ) : null}
                     </Empty>
                   ) : dataScopeOptions.length === 0 ? (
-                    <Empty description="应用内尚未定义数据范围。">
+                    <Empty description={permissionText('thisApplicationHasNoDataScopes')}>
                       {onOpenDataScopeDefinition ? (
                         <Button
                           size="small"
                           onClick={() => onOpenDataScopeDefinition(selectedResource?.moduleId)}
                         >
-                          去定义
+                          {permissionText('defineScopes')}
                         </Button>
                       ) : null}
                     </Empty>
@@ -478,13 +518,13 @@ export function RoleApiDataPermissionTab({
                         >
                           <span title={optionItem.memo || optionItem.code}>{optionItem.name}</span>
                         </Checkbox>
-                        <Tooltip title="修改数据范围">
+                        <Tooltip title={permissionText('editDataScope')}>
                           <Button
                             type="text"
                             size="small"
                             disabled={!optionsEditable || scopeMode !== 'scopes'}
                             icon={<Pencil size={14} />}
-                            aria-label="修改数据范围"
+                            aria-label={permissionText('editDataScope')}
                             onClick={() => openEditForm(optionItem)}
                           />
                         </Tooltip>
@@ -498,13 +538,16 @@ export function RoleApiDataPermissionTab({
         </div>
         <div className="permission-role-data-notice">
           {scopeMode === 'scopes' && scopeCodes.length === 0
-            ? '已选择"指定数据范围"，请至少勾选一个数据范围。'
-            : '多个数据范围取并集；"全部数据"与"不启用"运行时等价，均不注入过滤条件。'}
+            ? permissionText('selectAtLeastOneScopeWhenUsingSelectedDataScopes')
+            : permissionText(
+                'multipleScopesFormAUnionAllDataAndDisabledAreEquivalentAtRuntimeNeither',
+              )}
         </div>
         <div className="permission-role-data-summary">
-          当前范围：{activeMode?.label ?? '未知'}
+          {permissionText('currentScope')}
+          {activeMode?.label ?? permissionText('unknown')}
           {scopeMode === 'scopes' && scopeCodes.length > 0
-            ? `，已选 ${scopeCodes.length} 个数据范围`
+            ? permissionText('scopeSelectedCount', { count: scopeCodes.length })
             : ''}
         </div>
         <Button
@@ -532,14 +575,16 @@ export function RoleApiDataPermissionTab({
                 [...checkedMenuIds],
               );
             } catch (error) {
-              void antdMessage.error(error instanceof Error ? error.message : '权限保存失败。');
+              void antdMessage.error(
+                error instanceof Error ? error.message : permissionText('failedToSavePermissions'),
+              );
             } finally {
               savingRef.current = null;
               setSaving(false);
             }
           }}
         >
-          保存功能与接口权限
+          {permissionText('saveFunctionalAndAPIPermissions')}
         </Button>
 
         <DataScopeEditForm
@@ -557,7 +602,7 @@ export function RoleApiDataPermissionTab({
             try {
               await refreshDataScopeOptions(context, true);
             } catch {
-              void antdMessage.error('数据范围已保存，但选项列表刷新失败。');
+              void antdMessage.error(permissionText('dataScopeSavedButOptionsCouldNotBeRefreshed'));
             }
           }}
         />

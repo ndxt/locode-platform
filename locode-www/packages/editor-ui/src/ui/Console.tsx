@@ -13,7 +13,7 @@ import { ApiLogsPanel, type JobStatusController } from './ApiLogsPanel';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
 import { ResourcePanel } from './ResourcePanel';
-import { i18n } from '@shenbi/i18n';
+import { i18n, useTranslation } from '@shenbi/i18n';
 
 type ConsoleTabId = string;
 
@@ -53,6 +53,7 @@ export function Console({
   /** 作业控制接口，透传给接口日志面板的任务状态区 */
   jobController?: JobStatusController;
 }) {
+  const { t } = useTranslation('editorUi');
   const fileType = activeFile?.fileType ?? panelContext.file?.type;
   const visibleTabIds = getConsoleTabIds(fileType, tabs);
   const showProblems = visibleTabIds.includes('problems');
@@ -128,7 +129,7 @@ export function Console({
         <div
           className="flex gap-4 h-full min-w-0 overflow-x-auto"
           role="tablist"
-          aria-label="底部面板"
+          aria-label={t('bottomPanelChrome.title')}
         >
           {visibleTabIds.map((id) => {
             const contribution = tabs.find((tab) => tab.id === id);
@@ -155,8 +156,10 @@ export function Console({
           <button
             type="button"
             className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
-            aria-label={isMaximized ? '还原控制台' : '最大化控制台'}
-            title={isMaximized ? '还原控制台' : '最大化控制台'}
+            aria-label={
+              isMaximized ? t('bottomPanelChrome.restore') : t('bottomPanelChrome.maximize')
+            }
+            title={isMaximized ? t('bottomPanelChrome.restore') : t('bottomPanelChrome.maximize')}
             onClick={handleToggleMaximize}
           >
             {isMaximized ? <Minimize size={14} /> : <Maximize size={14} />}
@@ -165,7 +168,7 @@ export function Console({
             <button
               type="button"
               className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
-              aria-label="关闭底部面板"
+              aria-label={t('bottomPanelChrome.close')}
               onClick={onClose}
             >
               <X size={14} />

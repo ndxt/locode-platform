@@ -1,9 +1,11 @@
+import { previewText, usePreviewLocale } from './frontend-i18n';
 // Standalone debug entry for GatewayEditor
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { GatewayEditor } from '@shenbi/editor-plugin-gateway';
 
 function GatewayDebugApp() {
+  usePreviewLocale();
   return (
     <div style={{ width: '100%', height: '100%' }}>
       <GatewayEditor />

@@ -172,7 +172,7 @@ it('retains unknown field extensions when configuring precision and name', () =>
     />,
   );
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '申请量' } });
-  fireEvent.click(screen.getByRole('button', { name: '确认' }));
+  fireEvent.click(screen.getByRole('button', { name: '确定' }));
   expect(change.mock.calls[0]![0].objects[0].properties[1]).toEqual({
     ...model.objects[0]!.properties[1],
     displayName: '申请量',
@@ -237,12 +237,12 @@ it('does not apply a rename if the dialog closes during its final reference chec
     />,
   );
   await waitFor(() =>
-    expect((screen.getByRole('button', { name: '确认' }) as HTMLButtonElement).disabled).toBe(
+    expect((screen.getByRole('button', { name: '确定' }) as HTMLButtonElement).disabled).toBe(
       false,
     ),
   );
   fireEvent.change(screen.getByLabelText('新 ID'), { target: { value: 'submit2' } });
-  fireEvent.click(screen.getByRole('button', { name: '确认' }));
+  fireEvent.click(screen.getByRole('button', { name: '确定' }));
   expect(loadSources).toHaveBeenCalledTimes(2);
   view.unmount();
   await act(async () => finish([]));

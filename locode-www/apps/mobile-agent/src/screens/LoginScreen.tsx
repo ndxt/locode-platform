@@ -1,3 +1,5 @@
+import { mobileText, mobileError, displayMobileMessage, type MobileMessage } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n/core';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,16 +17,17 @@ import { colors, sharedStyles } from '../styles';
 import type { LoginScreenProps } from '../types';
 
 export function LoginScreen({ navigation, route }: LoginScreenProps) {
+  useCurrentLocale();
   const { qrPayload } = route.params;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [checkCode, setCheckCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | MobileMessage>('');
 
   async function submit() {
     if (!username.trim() || !password) {
-      setError('请输入账号和密码。');
+      setError({ key: 'accountRequired' });
       return;
     }
     setSubmitting(true);
@@ -39,7 +42,7 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
       const claim = await claimPairing(qrPayload, login.token);
       navigation.replace('Chat', { qrPayload, claim, token: login.token });
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '登录或配对失败。');
+      setError(mobileError(nextError, 'loginFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -52,16 +55,16 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
     >
       <View style={[sharedStyles.content, styles.content]}>
         <View style={[sharedStyles.panel, styles.form]}>
-          <Text style={sharedStyles.title}>Locode 账号验证</Text>
+          <Text style={sharedStyles.title}>{mobileText('accountVerification')}</Text>
           <Text style={[sharedStyles.subtitle, styles.description]}>
-            只有与桌面端相同的账号才能接入当前 AI 对话。
+            {mobileText('sameAccountRequired')}
           </Text>
           <TextInput
             style={sharedStyles.input}
             value={username}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="账号"
+            placeholder={mobileText('account')}
             placeholderTextColor="#9b9288"
             onChangeText={setUsername}
           />
@@ -69,7 +72,7 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
             style={sharedStyles.input}
             value={password}
             secureTextEntry
-            placeholder="密码"
+            placeholder={mobileText('password')}
             placeholderTextColor="#9b9288"
             onChangeText={setPassword}
           />
@@ -77,11 +80,11 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
             style={sharedStyles.input}
             value={checkCode}
             autoCapitalize="none"
-            placeholder="验证码（如需要）"
+            placeholder={mobileText('verificationCode')}
             placeholderTextColor="#9b9288"
             onChangeText={setCheckCode}
           />
-          {error && <Text style={sharedStyles.error}>{error}</Text>}
+          {error && <Text style={sharedStyles.error}>{displayMobileMessage(error)}</Text>}
           <TouchableOpacity
             style={[sharedStyles.button, submitting ? styles.disabled : undefined]}
             disabled={submitting}
@@ -90,7 +93,7 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
             {submitting ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Text style={sharedStyles.buttonText}>登录并接入</Text>
+              <Text style={sharedStyles.buttonText}>{mobileText('signIn')}</Text>
             )}
           </TouchableOpacity>
         </View>

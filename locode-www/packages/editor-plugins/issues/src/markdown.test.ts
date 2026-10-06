@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { changeLanguage } from '@shenbi/i18n';
+import { createIssueTemplateMarkdown, serializeIssueTemplate } from './templates';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
   canonicalizeIssueMarkdown,
@@ -30,6 +32,23 @@ const context: PluginContext = {
 };
 
 describe('Issue Markdown markers', () => {
+  it('localizes resource hint chrome while keeping protocols and canonical template data', async () => {
+    await changeLanguage('zh-CN');
+    const scaffold = createIssueTemplateMarkdown('bug');
+    const serialized = serializeIssueTemplate('bug', { problem: 'Open 中文业务正文' });
+    const hint = createResourceHint(context);
+    const chinese = await hint('订单');
+    expect(chinese[0]?.html).toContain('页面');
+    await changeLanguage('en-US');
+    const english = await hint('订单');
+    expect(english[0]?.html).toContain('Page');
+    expect(english[0]?.html).toContain('订单列表（新）');
+    expect(english[0]?.value).toBe(chinese[0]?.value);
+    expect(english[0]?.value).toContain('@页面');
+    expect(createIssueTemplateMarkdown('bug')).toBe(scaffold);
+    expect(serializeIssueTemplate('bug', { problem: 'Open 中文业务正文' })).toBe(serialized);
+    await changeLanguage('zh-CN');
+  });
   it('keeps stable ids while resolving renames and deleted resources', () => {
     const markdown = `${createResourceMarker('page', 'page-1', '订单列表')}\n[@接口 已删除](#locode-resource/api/missing)`;
     expect(resolveResourceReferences(markdown, context)).toMatchObject([

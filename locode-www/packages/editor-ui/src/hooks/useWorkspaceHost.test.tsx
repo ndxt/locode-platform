@@ -2,10 +2,13 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DocumentSessionManager,
+  createEditorCoreDisplayError,
+  getEditorCoreDisplayMessage,
   TabManager,
   type EditorStateSnapshot,
   type WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
+import { i18n } from '@shenbi/i18n/core';
 import type { PageSchema } from '@shenbi/schema';
 import { useWorkspaceHost } from './useWorkspaceHost';
 
@@ -152,8 +155,34 @@ function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetai
 }
 
 describe('useWorkspaceHost', () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('refreshes a retained sync inspection error without inspecting again or losing editor state', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const failure = createEditorCoreDisplayError('Node not found: 用户节点', 'fs.nodeNotFound', {
+      nodeId: '用户节点',
+    });
+    const details = vi.fn(async () => cleanSyncDetails());
+    const view = renderWorkspaceReload(details);
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    details.mockRejectedValueOnce(failure);
+    await act(async () => {
+      await expect(view.result.current.handleRefreshWorkspaceSync()).rejects.toBe(failure);
+    });
+    expect(view.result.current.workspaceSyncError).toBe(getEditorCoreDisplayMessage(failure));
+    const count = details.mock.calls.length;
+    const session = view.sessions.getSession('inactive');
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+    expect(view.result.current.workspaceSyncError).toBe('File or directory not found: 用户节点');
+    expect(details).toHaveBeenCalledTimes(count);
+    expect(view.sessions.getSession('inactive')).toBe(session);
+    expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
+    expect(failure.message).toBe('Node not found: 用户节点');
   });
 
   it('reloads a clean generation-blocked workspace after the version guard without mutating local content', async () => {

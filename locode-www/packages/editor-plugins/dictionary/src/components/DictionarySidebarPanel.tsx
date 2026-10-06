@@ -1,3 +1,4 @@
+import { dictionaryText, useDictionaryLocale } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import {
@@ -29,41 +30,80 @@ interface DictionaryNavigationItem {
 }
 
 const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
-  { id: 'dictionary.resources', label: '数据与资源', description: '项目资源配置', icon: Database },
+  {
+    id: 'dictionary.resources',
+    get label() {
+      return dictionaryText('dataAndResources');
+    },
+    get description() {
+      return dictionaryText('projectResourceConfiguration');
+    },
+    icon: Database,
+  },
   {
     id: 'permission.menu',
-    label: '业务模块',
-    description: '业务页面、上下文与数据范围',
+    get label() {
+      return dictionaryText('businessModules');
+    },
+    get description() {
+      return dictionaryText('businessDescription');
+    },
     icon: Menu,
   },
   {
     id: 'dictionary.dict',
-    label: '数据字典',
-    description: '业务枚举、字段值和显示文本',
+    get label() {
+      return dictionaryText('dictionary');
+    },
+    get description() {
+      return dictionaryText('dictionaryDescription');
+    },
     icon: BookA,
   },
   {
     id: 'dictionary.validation',
-    label: '校验规则',
-    description: '字段规则、格式和有效性约束',
+    get label() {
+      return dictionaryText('validationRule');
+    },
+    get description() {
+      return dictionaryText('validationDescription');
+    },
     icon: ListChecks,
   },
-  { id: 'permission.role', label: '角色管理', description: '角色授权与成员范围', icon: UserCog },
+  {
+    id: 'permission.role',
+    get label() {
+      return dictionaryText('roleManagement');
+    },
+    get description() {
+      return dictionaryText('roleDescription');
+    },
+    icon: UserCog,
+  },
   {
     id: 'permission.grant',
-    label: '权限管理',
-    description: '角色与业务、接口授权矩阵',
+    get label() {
+      return dictionaryText('permissionManagement');
+    },
+    get description() {
+      return dictionaryText('permissionDescription');
+    },
     icon: SquareCheck,
   },
   {
     id: 'dictionary.permissionExpression',
-    label: '权限表达式',
-    description: '权限判断和访问控制表达式',
+    get label() {
+      return dictionaryText('permissionExpression');
+    },
+    get description() {
+      return dictionaryText('expressionDescription');
+    },
     icon: FileTerminal,
   },
 ];
 
 export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps) {
+  useDictionaryLocale();
   const pluginContext = context.environment.pluginContext;
   const commandAccess = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
@@ -95,7 +135,9 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
     if (currentViewId || context.file?.type === 'db' || context.file?.type === 'menu') return;
     void commandAccess.execute('workbench.openView', {
       viewId: 'dictionary.resources',
-      label: '数据与资源',
+      get label() {
+        return dictionaryText('dataAndResources');
+      },
     });
   }, [commandAccess, currentViewId, context.file?.type]);
 
@@ -106,12 +148,19 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
           <BookA size={18} />
         </div>
         <div>
-          <div className="dictionary-sidebar__brand-title">配置与管理</div>
-          <div className="dictionary-sidebar__brand-subtitle">项目资源、业务与访问权限</div>
+          <div className="dictionary-sidebar__brand-title">
+            {dictionaryText('configurationAndManagement')}
+          </div>
+          <div className="dictionary-sidebar__brand-subtitle">
+            {dictionaryText('configurationDescription')}
+          </div>
         </div>
       </div>
 
-      <nav className="dictionary-sidebar__nav" aria-label="配置与管理">
+      <nav
+        className="dictionary-sidebar__nav"
+        aria-label={dictionaryText('configurationAndManagement')}
+      >
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeViewId === item.id;

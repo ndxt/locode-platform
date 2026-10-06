@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { Box } from 'lucide-react';
@@ -36,6 +38,7 @@ function resolveExitOffset(index: number, count: number): string {
 }
 
 export function FlowGroupNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) {
+  const locale = useCurrentLocale();
   const { onSelectNode } = useFlowCanvasCallbacks();
   const width = readNumber(data.properties.width, 360);
   const height = readNumber(data.properties.height, 220);
@@ -61,8 +64,11 @@ export function FlowGroupNodeView({ id, data, selected }: NodeProps<FlowCanvasNo
       onClick={handleNodeClick}
     >
       {data.layout?.fixed ? (
-        <span className="flow-group-node__layout-pin" title="区域及成员受保护">
-          固定区域
+        <span
+          className="flow-group-node__layout-pin"
+          title={workflowText('flowGroupNode.FlowGroupNodeView.title.areaAndMembersAreProtected')}
+        >
+          {workflowText('flowGroupNode.FlowGroupNodeView.fixedArea')}
         </span>
       ) : null}
       <Handle
@@ -78,7 +84,17 @@ export function FlowGroupNodeView({ id, data, selected }: NodeProps<FlowCanvasNo
         <span className="flow-group-node__name">{name}</span>
       </div>
       {description ? <div className="flow-group-node__desc">{description}</div> : null}
-      {(exits.length > 0 ? exits : [{ id: 'exit-1', name: '出口 1' }]).map((exit, index, list) => (
+      {(exits.length > 0
+        ? exits
+        : [
+            {
+              id: 'exit-1',
+              get name() {
+                return workflowText('flowGroupNode.FlowGroupNodeView.name.exit1');
+              },
+            },
+          ]
+      ).map((exit, index, list) => (
         <Handle
           key={exit.id}
           id={buildFlowGroupExitHandleId(exit.id)}

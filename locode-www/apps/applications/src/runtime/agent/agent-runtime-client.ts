@@ -1,3 +1,4 @@
+import { applicationsText } from '../../i18n';
 import type { ApiCandidate, NavigationCandidate } from './capability-store';
 import type { AgentFormObject, AgentParameterOptions, AgentAnalysisView } from '@shenbi/schema';
 import { getAccessToken } from '../../../../locode-shell/src/locode/client';
@@ -514,7 +515,7 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
   if (eventName === 'error') {
     return {
       type: 'error',
-      error: typeof data.error === 'string' ? data.error : '请求失败',
+      error: typeof data.error === 'string' ? data.error : applicationsText('requestFailed'),
       ...(typeof data.status === 'number' ? { status: data.status } : {}),
     };
   }

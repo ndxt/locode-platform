@@ -13,7 +13,7 @@ import {
   Rocket,
   Zap,
 } from 'lucide-react';
-import { i18n } from '@shenbi/i18n';
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import type { PageDebugTraceEntry } from '../store/pageDebugStore';
 
 // ---------------------------------------------------------------------------
@@ -161,12 +161,18 @@ function scopeKindIcon(kind: string, size = 12) {
 
 function scopeKindLabel(kind: string): string {
   switch (kind) {
-    case 'lifecycle': return 'Lifecycle';
-    case 'method': return 'Method';
-    case 'watcher': return 'Watcher';
-    case 'datasource': return 'DataSource';
-    case 'event': return 'Event';
-    default: return kind;
+    case 'lifecycle':
+      return i18n.t('console.timeline.scope.lifecycle', { ns: 'editorUi' });
+    case 'method':
+      return i18n.t('console.timeline.scope.method', { ns: 'editorUi' });
+    case 'watcher':
+      return i18n.t('console.timeline.scope.watcher', { ns: 'editorUi' });
+    case 'datasource':
+      return i18n.t('console.timeline.scope.datasource', { ns: 'editorUi' });
+    case 'event':
+      return i18n.t('console.timeline.scope.event', { ns: 'editorUi' });
+    default:
+      return kind;
   }
 }
 
@@ -191,10 +197,18 @@ function formatActionLabel(step: TimelineStep): string {
 
 function durationBadge(step: TimelineStep) {
   if (step.status === 'error') {
-    return <span className="rounded bg-red-500/15 px-1.5 text-[9px] font-bold text-red-400">ERROR</span>;
+    return (
+      <span className="rounded bg-red-500/15 px-1.5 text-[9px] font-bold text-red-400">
+        {i18n.t('console.timeline.error', { ns: 'editorUi' })}
+      </span>
+    );
   }
   if (step.status === 'paused') {
-    return <span className="rounded bg-amber-500/15 px-1.5 text-[9px] font-bold text-amber-400 animate-pulse">PAUSED</span>;
+    return (
+      <span className="rounded bg-amber-500/15 px-1.5 text-[9px] font-bold text-amber-400 animate-pulse">
+        {i18n.t('console.timeline.paused', { ns: 'editorUi' })}
+      </span>
+    );
   }
   if (step.status === 'completed' && step.duration !== null) {
     return (
@@ -217,6 +231,7 @@ interface DebugTimelineProps {
 }
 
 export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: DebugTimelineProps) {
+  useCurrentLocale();
   const groups = React.useMemo(() => buildExecutionGroups(entries), [entries]);
   const listRef = React.useRef<HTMLDivElement>(null);
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(new Set());
@@ -241,8 +256,15 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
     return (
       <div className="flex h-full flex-col items-center justify-center p-4 text-text-muted opacity-60">
         <PlayCircle size={28} className="text-text-muted/40 mb-2" />
-        <div className="text-[11px]">{i18n.t('console.pageDebug.empty', { ns: 'editorUi', defaultValue: 'No action trace recorded.' })}</div>
-        <div className="mt-1 text-[10px]">Actions during debug will appear here</div>
+        <div className="text-[11px]">
+          {i18n.t('console.pageDebug.empty', {
+            ns: 'editorUi',
+            defaultValue: 'No action trace recorded.',
+          })}
+        </div>
+        <div className="mt-1 text-[10px]">
+          {i18n.t('console.timeline.hint', { ns: 'editorUi' })}
+        </div>
       </div>
     );
   }
@@ -252,7 +274,9 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
       {/* Virtual "Page Mounted" entry */}
       <div className="flex items-center gap-2 bg-emerald-500/5 border-b border-border-ide/40 px-4 py-1.5">
         <Rocket size={12} className="text-emerald-400" />
-        <span className="text-[11px] font-bold text-emerald-400">Page Mounted</span>
+        <span className="text-[11px] font-bold text-emerald-400">
+          {i18n.t('console.timeline.mounted', { ns: 'editorUi' })}
+        </span>
         <span className="text-[10px] text-text-muted font-mono">
           {groups.length > 0 ? formatTimestamp(groups[0]!.timestamp) : ''}
         </span>
@@ -290,7 +314,7 @@ export function DebugTimeline({ entries, selectedEntryId, onSelectEntry }: Debug
               </span>
               <div className="flex-1" />
               <span className="text-[10px] text-text-muted">
-                {group.steps.length} step{group.steps.length > 1 ? 's' : ''}
+                {i18n.t('console.timeline.steps', { ns: 'editorUi', count: group.steps.length })}
               </span>
               {group.totalDuration > 0 && (
                 <span className="rounded bg-bg-panel px-1.5 text-[9px] font-bold text-text-secondary border border-border-ide/30">

@@ -1,3 +1,4 @@
+import { imText } from '../i18n';
 import { Client, type IMessage, type StompHeaders, type StompSubscription } from '@stomp/stompjs';
 import type {
   Message,
@@ -95,7 +96,7 @@ export class StompClient {
         type: 'error',
         payload: {
           msgType: 'E',
-          content: '即时通讯客户端加载失败',
+          content: imText('theChatClientFailedToLoad'),
         },
       });
       return;
@@ -129,7 +130,7 @@ export class StompClient {
           type: 'error',
           payload: {
             msgType: 'E',
-            content: frame.headers.message || '即时通讯连接异常',
+            content: frame.headers.message || imText('theChatConnectionEncounteredAnError'),
           },
         });
       },

@@ -303,6 +303,10 @@ export interface InspectorTabRequestOptions {
 
 export interface WorkbenchViewContribution extends OrderedContribution {
   label: string;
+  /** Fixed platform tabs may display the live view label without changing stored tab names. */
+  useViewLabelForTab?: boolean;
+  /** Project a platform tab label from its existing context without changing stored user titles. */
+  getTabLabel?: (tab: WorkbenchViewRenderContext) => string;
   icon?: React.ComponentType<ActivityBarItemIconProps>;
   modeId?: WorkbenchModeId;
   /**

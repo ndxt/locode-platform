@@ -1,3 +1,5 @@
+import { i18n } from './i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import React, { Suspense, useEffect, useRef } from 'react';
 import { Alert, Button, Card, Segmented, Skeleton, Statistic } from 'antd';
 import {
@@ -32,12 +34,28 @@ const LazyIssueDistributionChart = React.lazy(() =>
   import('./StatsCharts').then((m) => ({ default: m.IssueDistributionChart })),
 );
 
-const ISSUE_TYPE_NAMES: Record<string, string> = { B: 'Bug', F: '功能', T: '任务' };
+const ISSUE_TYPE_NAMES: Record<string, string> = {
+  B: 'Bug',
+  get F() {
+    return i18n.t('issues.feature', { ns: 'pluginProjectStats' });
+  },
+  get T() {
+    return i18n.t('issues.task', { ns: 'pluginProjectStats' });
+  },
+};
 const ISSUE_PRIORITY_NAMES: Record<string, string> = {
-  H: '高',
-  M: '中',
-  L: '低',
-  C: '常规',
+  get H() {
+    return i18n.t('priority.high', { ns: 'pluginProjectStats' });
+  },
+  get M() {
+    return i18n.t('priority.medium', { ns: 'pluginProjectStats' });
+  },
+  get L() {
+    return i18n.t('priority.low', { ns: 'pluginProjectStats' });
+  },
+  get C() {
+    return i18n.t('priority.normal', { ns: 'pluginProjectStats' });
+  },
 };
 
 export interface StatsOverviewProps {
@@ -56,6 +74,7 @@ function ArtifactCard({
   children?: React.ReactNode;
   loading?: boolean;
 }) {
+  useCurrentLocale();
   const Icon = type === 'file' ? File : getFileIcon(artifactTypes[type]);
   const color = type === 'file' ? '#eab308' : getFileColor(artifactTypes[type]);
   return (
@@ -86,6 +105,7 @@ function ArtifactCard({
 }
 
 function ArtifactTitle({ children }: { children: React.ReactNode }) {
+  useCurrentLocale();
   return <span className="project-stats__kpi-title">{children}</span>;
 }
 
@@ -98,6 +118,7 @@ function ChartTitle({
   children: React.ReactNode;
   description: string;
 }) {
+  useCurrentLocale();
   return (
     <div className="project-stats__chart-heading">
       <Icon size={16} aria-hidden="true" style={{ marginTop: 5 }} />
@@ -110,8 +131,13 @@ function ChartTitle({
 }
 
 function ChartSkeleton() {
+  useCurrentLocale();
   return (
-    <div className="project-stats__chart-skeleton" role="status" aria-label="图表加载中">
+    <div
+      className="project-stats__chart-skeleton"
+      role="status"
+      aria-label={i18n.t('charts.loading', { ns: 'pluginProjectStats' })}
+    >
       <Skeleton
         active
         title={false}
@@ -122,21 +148,47 @@ function ChartSkeleton() {
 }
 
 function DraftBadge({ count }: { count: number | undefined }) {
+  useCurrentLocale();
   if (!count || count <= 0) return null;
-  return <span className="project-stats__draft-badge">草稿 {formatCount(count)}</span>;
+  return (
+    <span className="project-stats__draft-badge">
+      {i18n.t('tests.draft', { ns: 'pluginProjectStats' })} {formatCount(count)}
+    </span>
+  );
 }
 
 function TestCaseSegmentBar({ snapshot }: { snapshot: ProjectStatsSnapshot }) {
+  useCurrentLocale();
   const tests = snapshot.tests;
   const segments = [
-    { label: '通过', value: tests?.passed ?? 0, className: 'is-passed' },
-    { label: '失败', value: tests?.failed ?? 0, className: 'is-failed' },
-    { label: '跳过', value: tests?.skipped ?? 0, className: 'is-skipped' },
-    { label: '未跑', value: tests?.notRun ?? 0, className: 'is-not-run' },
+    {
+      label: i18n.t('tests.passed', { ns: 'pluginProjectStats' }),
+      value: tests?.passed ?? 0,
+      className: 'is-passed',
+    },
+    {
+      label: i18n.t('status.failed', { ns: 'pluginProjectStats' }),
+      value: tests?.failed ?? 0,
+      className: 'is-failed',
+    },
+    {
+      label: i18n.t('tests.skipped', { ns: 'pluginProjectStats' }),
+      value: tests?.skipped ?? 0,
+      className: 'is-skipped',
+    },
+    {
+      label: i18n.t('tests.notRun', { ns: 'pluginProjectStats' }),
+      value: tests?.notRun ?? 0,
+      className: 'is-not-run',
+    },
   ];
   const total = segments.reduce((sum, segment) => sum + Math.max(0, segment.value), 0);
   if (!tests || total <= 0) {
-    return <div className="project-stats__empty-hint">暂无测试用例数据</div>;
+    return (
+      <div className="project-stats__empty-hint">
+        {i18n.t('empty.tests', { ns: 'pluginProjectStats' })}
+      </div>
+    );
   }
   return (
     <div className="project-stats__segment">
@@ -169,6 +221,7 @@ function TestCaseSegmentBar({ snapshot }: { snapshot: ProjectStatsSnapshot }) {
 }
 
 export function StatsOverview({ context, store }: StatsOverviewProps): React.ReactElement {
+  useCurrentLocale();
   const snapshot = useProjectStatsStore(store);
   // PluginContext 引用随布局状态变化，加载 effect 不得依赖 context（latest-ref 模式）。
   const contextRef = useRef(context);
@@ -190,9 +243,9 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
   const issues = snapshot.issues;
   // Top 接口的后端窗口与趋势不同：day 为滚动 24 小时，month 为前一月同日零点至今。
   const topRangeLabel = {
-    day: '近 24 小时',
-    week: '7 天前零点至今',
-    month: '上月同日零点至今',
+    day: i18n.t('range.last24Hours', { ns: 'pluginProjectStats' }),
+    week: i18n.t('range.weekDescription', { ns: 'pluginProjectStats' }),
+    month: i18n.t('range.monthDescription', { ns: 'pluginProjectStats' }),
   }[snapshot.statType];
 
   return (
@@ -201,11 +254,13 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
         <div>
           <h1>
             <LayoutDashboard size={20} className="project-stats__title-icon" />
-            项目统计
+            {i18n.t('title', { ns: 'pluginProjectStats' })}
           </h1>
           <p>
-            工件规模、API 运行与开发任务概览
-            {snapshot.updatedAt ? ` · 更新于 ${snapshot.updatedAt}` : ''}
+            {i18n.t('description', { ns: 'pluginProjectStats' })}
+            {snapshot.updatedAt
+              ? i18n.t('updatedAt', { ns: 'pluginProjectStats', time: snapshot.updatedAt })
+              : ''}
           </p>
         </div>
         <div className="project-stats__header-actions">
@@ -216,7 +271,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
             options={API_STAT_TYPE_OPTIONS}
           />
           <Button size="small" icon={<RefreshCw size={14} />} onClick={handleRefresh}>
-            刷新
+            {i18n.t('refresh', { ns: 'common' })}
           </Button>
         </div>
       </header>
@@ -236,7 +291,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
             <Alert
               type="warning"
               showIcon
-              message="工件统计不可用"
+              message={i18n.t('errors.artifactsUnavailable', { ns: 'pluginProjectStats' })}
               description={snapshot.errors.basics}
             />
           </Card>
@@ -246,46 +301,57 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               <Statistic
                 title={
                   <ArtifactTitle>
-                    接口 <DraftBadge count={snapshot.drafts.apiDrafts} />
+                    {i18n.t('artifacts.api', { ns: 'pluginProjectStats' })}
+                    <DraftBadge count={snapshot.drafts.apiDrafts} />
                   </ArtifactTitle>
                 }
                 value={formatCount(summary?.apiCount)}
-                suffix="个"
+                suffix={i18n.t('units.artifacts', { ns: 'pluginProjectStats' })}
               />
             </ArtifactCard>
             <ArtifactCard type="page" loading={snapshot.loading.basics}>
               <Statistic
                 title={
                   <ArtifactTitle>
-                    页面 <DraftBadge count={snapshot.drafts.pageDrafts} />
+                    {i18n.t('artifacts.page', { ns: 'pluginProjectStats' })}
+                    <DraftBadge count={snapshot.drafts.pageDrafts} />
                   </ArtifactTitle>
                 }
                 value={formatCount(summary?.pageCount)}
-                suffix="个"
+                suffix={i18n.t('units.artifacts', { ns: 'pluginProjectStats' })}
               />
             </ArtifactCard>
             <ArtifactCard type="flow" loading={snapshot.loading.basics}>
               <Statistic
                 title={
                   <ArtifactTitle>
-                    流程 <DraftBadge count={snapshot.drafts.flowDrafts} />
+                    {i18n.t('artifacts.flow', { ns: 'pluginProjectStats' })}
+                    <DraftBadge count={snapshot.drafts.flowDrafts} />
                   </ArtifactTitle>
                 }
                 value={formatCount(summary?.flowCount)}
-                suffix="个"
+                suffix={i18n.t('units.artifacts', { ns: 'pluginProjectStats' })}
               />
               <div className="project-stats__kpi-footnote">
-                模块 {formatCount(summary?.moduleCount)} 个
+                {i18n.t('moduleCount', {
+                  ns: 'pluginProjectStats',
+                  formattedCount: formatCount(summary?.moduleCount),
+                })}
               </div>
             </ArtifactCard>
             <ArtifactCard type="file" loading={snapshot.loading.basics}>
               <Statistic
-                title={<ArtifactTitle>文件</ArtifactTitle>}
+                title={
+                  <ArtifactTitle>
+                    {i18n.t('artifacts.file', { ns: 'pluginProjectStats' })}
+                  </ArtifactTitle>
+                }
                 value={formatCount(snapshot.files?.fileCount)}
-                suffix="个"
+                suffix={i18n.t('units.artifacts', { ns: 'pluginProjectStats' })}
               />
               <div className="project-stats__kpi-footnote">
-                总大小 {formatBytes(snapshot.files?.totalSize)}
+                {i18n.t('artifacts.totalSize', { ns: 'pluginProjectStats' })}
+                {formatBytes(snapshot.files?.totalSize)}
               </div>
             </ArtifactCard>
             <Card className="project-stats__kpi-card project-stats__kpi-card--wide" hoverable>
@@ -293,16 +359,16 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 <Statistic
                   title={
                     <span>
-                      测试用例{' '}
+                      {i18n.t('artifacts.tests', { ns: 'pluginProjectStats' })}{' '}
                       <span className="project-stats__draft-badge">
-                        通过{' '}
+                        {i18n.t('tests.passed', { ns: 'pluginProjectStats' })}{' '}
                         {formatPercent(snapshot.tests?.passed ?? 0, snapshot.tests?.total ?? 0) ??
                           '—'}
                       </span>
                     </span>
                   }
                   value={formatCount(snapshot.tests?.total)}
-                  suffix="条"
+                  suffix={i18n.t('units.records', { ns: 'pluginProjectStats' })}
                 />
                 <TestCaseSegmentBar snapshot={snapshot} />
               </div>
@@ -315,20 +381,39 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
         <div className="project-stats__section-heading">
           <h2 className="project-stats__section-title">
             <Server size={20} aria-hidden="true" />
-            API 运行
+            {i18n.t('api.runtime', { ns: 'pluginProjectStats' })}
           </h2>
-          <dl className="project-stats__runtime-summary" aria-label="调用汇总">
+          <dl
+            className="project-stats__runtime-summary"
+            aria-label={i18n.t('api.callSummary', { ns: 'pluginProjectStats' })}
+          >
             {[
-              { label: '今日', value: summary?.todaySum, tone: 'today' },
-              { label: '昨日', value: summary?.yesterdaySum, tone: 'yesterday' },
-              { label: '近 7 天', value: summary?.weekSum, tone: 'week' },
-              { label: '近 30 天', value: summary?.monthSum, tone: 'month' },
+              {
+                label: i18n.t('range.today', { ns: 'pluginProjectStats' }),
+                value: summary?.todaySum,
+                tone: 'today',
+              },
+              {
+                label: i18n.t('range.yesterday', { ns: 'pluginProjectStats' }),
+                value: summary?.yesterdaySum,
+                tone: 'yesterday',
+              },
+              {
+                label: i18n.t('range.last7Days', { ns: 'pluginProjectStats' }),
+                value: summary?.weekSum,
+                tone: 'week',
+              },
+              {
+                label: i18n.t('range.last30Days', { ns: 'pluginProjectStats' }),
+                value: summary?.monthSum,
+                tone: 'month',
+              },
             ].map(({ label, value, tone }) => (
               <div key={tone} className={`project-stats__runtime-metric is-${tone}`}>
                 <dt>{label}</dt>
                 <dd>
                   <strong>{formatCount(value)}</strong>
-                  <span>次</span>
+                  <span>{i18n.t('units.calls', { ns: 'pluginProjectStats' })}</span>
                 </dd>
               </div>
             ))}
@@ -338,7 +423,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           <Alert
             type="warning"
             showIcon
-            message="调用统计不可用（可能未配置 Elasticsearch）"
+            message={i18n.t('errors.callsUnavailable', { ns: 'pluginProjectStats' })}
             description={snapshot.errors.runtime}
           />
         ) : (
@@ -347,9 +432,9 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               title={
                 <ChartTitle
                   icon={TrendingUp}
-                  description="纵轴为成功 / 失败数据处理条数，非调用次数"
+                  description={i18n.t('api.trendDescription', { ns: 'pluginProjectStats' })}
                 >
-                  调用趋势
+                  {i18n.t('api.trend', { ns: 'pluginProjectStats' })}
                 </ChartTitle>
               }
               className="project-stats__chart-card"
@@ -357,7 +442,9 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               {snapshot.loading.runtime ? (
                 <ChartSkeleton />
               ) : snapshot.trend.length === 0 ? (
-                <div className="project-stats__empty-hint">所选时间范围内暂无调用</div>
+                <div className="project-stats__empty-hint">
+                  {i18n.t('empty.calls', { ns: 'pluginProjectStats' })}
+                </div>
               ) : (
                 <Suspense fallback={<ChartSkeleton />}>
                   <div className="project-stats__trend-fill">
@@ -370,15 +457,19 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               title={
                 <ChartTitle
                   icon={Activity}
-                  description="调用次数与失败调用次数分别取前 5 名；调用次数包含失败，缺少条形表示未入该榜，并非 0 次。"
-                >{`接口活跃/失败调用排行（${topRangeLabel}）`}</ChartTitle>
+                  description={i18n.t('api.rankingDescription', { ns: 'pluginProjectStats' })}
+                >
+                  {i18n.t('api.ranking', { ns: 'pluginProjectStats', range: topRangeLabel })}
+                </ChartTitle>
               }
               className="project-stats__chart-card"
             >
               {snapshot.loading.runtime ? (
                 <ChartSkeleton />
               ) : snapshot.topActive.length === 0 && snapshot.topFailed.length === 0 ? (
-                <div className="project-stats__empty-hint">所选时间范围内暂无调用数据</div>
+                <div className="project-stats__empty-hint">
+                  {i18n.t('empty.callData', { ns: 'pluginProjectStats' })}
+                </div>
               ) : (
                 <Suspense fallback={<ChartSkeleton />}>
                   <LazyTopApiBarChart active={snapshot.topActive} failed={snapshot.topFailed} />
@@ -393,21 +484,44 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
         <div className="project-stats__section-heading">
           <h2 className="project-stats__section-title">
             <FolderCode size={20} aria-hidden="true" />
-            开发任务
+            {i18n.t('issues.developmentTasks', { ns: 'pluginProjectStats' })}
           </h2>
-          <dl className="project-stats__runtime-summary" aria-label="任务状态">
+          <dl
+            className="project-stats__runtime-summary"
+            aria-label={i18n.t('issues.status', { ns: 'pluginProjectStats' })}
+          >
             {[
-              { label: '全部', value: issues?.totals.totalCount, tone: 'today' },
-              { label: '开放', value: issues?.totals.openCount, tone: 'week' },
-              { label: '已关闭', value: issues?.totals.closedCount, tone: 'yesterday' },
-              { label: '未分配', value: issues?.totals.unassignedCount, tone: 'unassigned' },
-              { label: '我的', value: issues?.totals.mineCount, tone: 'month' },
+              {
+                label: i18n.t('issues.all', { ns: 'pluginProjectStats' }),
+                value: issues?.totals.totalCount,
+                tone: 'today',
+              },
+              {
+                label: i18n.t('issues.open', { ns: 'pluginProjectStats' }),
+                value: issues?.totals.openCount,
+                tone: 'week',
+              },
+              {
+                label: i18n.t('issues.closedStatus', { ns: 'pluginProjectStats' }),
+                value: issues?.totals.closedCount,
+                tone: 'yesterday',
+              },
+              {
+                label: i18n.t('issues.unassigned', { ns: 'pluginProjectStats' }),
+                value: issues?.totals.unassignedCount,
+                tone: 'unassigned',
+              },
+              {
+                label: i18n.t('issues.mine', { ns: 'pluginProjectStats' }),
+                value: issues?.totals.mineCount,
+                tone: 'month',
+              },
             ].map(({ label, value, tone }) => (
               <div key={tone} className={`project-stats__runtime-metric is-${tone}`}>
                 <dt>{label}</dt>
                 <dd>
                   <strong>{formatCount(snapshot.errors.issues ? undefined : value)}</strong>
-                  <span>条</span>
+                  <span>{i18n.t('units.records', { ns: 'pluginProjectStats' })}</span>
                 </dd>
               </div>
             ))}
@@ -417,7 +531,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           <Alert
             type="warning"
             showIcon
-            message="开发任务统计不可用"
+            message={i18n.t('errors.issuesUnavailable', { ns: 'pluginProjectStats' })}
             description={snapshot.errors.issues}
           />
         ) : snapshot.loading.issues || !issues ? (
@@ -430,9 +544,9 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               title={
                 <ChartTitle
                   icon={ChartNoAxesCombined}
-                  description="按日展示近 30 天新建与关闭的任务数，观察任务新增与完成情况。"
+                  description={i18n.t('issues.trendDescription', { ns: 'pluginProjectStats' })}
                 >
-                  新建/关闭趋势（近 30 天）
+                  {i18n.t('issues.trend', { ns: 'pluginProjectStats' })}
                 </ChartTitle>
               }
               className="project-stats__chart-card"
@@ -447,21 +561,33 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               title={
                 <ChartTitle
                   icon={ChartPie}
-                  description="按类型与优先级分别统计任务数量；同一任务参与两个维度统计，数量不叠加。"
+                  description={i18n.t('issues.distributionDescription', {
+                    ns: 'pluginProjectStats',
+                  })}
                 >
-                  类型/优先级分布
+                  {i18n.t('issues.distribution', { ns: 'pluginProjectStats' })}
                 </ChartTitle>
               }
               className="project-stats__chart-card"
             >
               {issues.byType.length === 0 && issues.byPriority.length === 0 ? (
-                <div className="project-stats__empty-hint">暂无任务</div>
+                <div className="project-stats__empty-hint">
+                  {i18n.t('empty.issues', { ns: 'pluginProjectStats' })}
+                </div>
               ) : (
                 <Suspense fallback={<ChartSkeleton />}>
                   <LazyIssueDistributionChart
                     groups={[
-                      { type: '类型', data: issues.byType, nameMap: ISSUE_TYPE_NAMES },
-                      { type: '优先级', data: issues.byPriority, nameMap: ISSUE_PRIORITY_NAMES },
+                      {
+                        type: i18n.t('issues.type', { ns: 'pluginProjectStats' }),
+                        data: issues.byType,
+                        nameMap: ISSUE_TYPE_NAMES,
+                      },
+                      {
+                        type: i18n.t('issues.priority', { ns: 'pluginProjectStats' }),
+                        data: issues.byPriority,
+                        nameMap: ISSUE_PRIORITY_NAMES,
+                      },
                     ]}
                   />
                 </Suspense>

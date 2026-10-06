@@ -1,35 +1,114 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { Field, SelectField, SwitchField } from './FlowFields';
 import { FlowBusinessField } from './FlowBusinessField';
 import type { FlowDeadlineFieldProps, FlowTimeConstraintOption } from '../types';
 
 export const FLOW_EXPIRE_OPTIONS: FlowTimeConstraintOption[] = [
-  { value: 'O', label: '不处理' },
-  { value: 'N', label: '仅通知' },
-  { value: 'C', label: '强制提交' },
-  { value: 'E', label: '终止流程' },
-  { value: 'A', label: '调用API' },
+  {
+    value: 'O',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_EXPIRE_OPTIONS.label.noAction');
+    },
+  },
+  {
+    value: 'N',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_EXPIRE_OPTIONS.label.notifyOnly');
+    },
+  },
+  {
+    value: 'C',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_EXPIRE_OPTIONS.label.forceSubmission');
+    },
+  },
+  {
+    value: 'E',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_EXPIRE_OPTIONS.label.terminateWorkflow');
+    },
+  },
+  {
+    value: 'A',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_EXPIRE_OPTIONS.label.callApi');
+    },
+  },
 ];
 
 export const FLOW_LIMIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
-  { value: 'N', label: '无期限' },
-  { value: 'F', label: '实例固定期限' },
-  { value: 'C', label: '节点固定期限' },
-  { value: 'H', label: '继承其他节点期限' },
+  {
+    value: 'N',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_LIMIT_TYPE_OPTIONS.label.noTimeLimit');
+    },
+  },
+  {
+    value: 'F',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_LIMIT_TYPE_OPTIONS.label.fixedInstanceTimeLimit');
+    },
+  },
+  {
+    value: 'C',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_LIMIT_TYPE_OPTIONS.label.fixedNodeTimeLimit');
+    },
+  },
+  {
+    value: 'H',
+    get label() {
+      return workflowText(
+        'flowDeadlineField.FLOW_LIMIT_TYPE_OPTIONS.label.inheritAnotherNodeSTimeLimit',
+      );
+    },
+  },
 ];
 
 export const FLOW_IGNORE_LIMIT_TYPE_OPTION: FlowTimeConstraintOption[] = [
-  { value: 'I', label: '忽略' },
+  {
+    value: 'I',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_IGNORE_LIMIT_TYPE_OPTION.label.ignore');
+    },
+  },
 ];
 
 export const FLOW_INHERIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
-  { value: '0', label: '不继承' },
-  { value: '1', label: '继承前一节点' },
-  { value: '2', label: '继承指定节点' },
+  {
+    value: '0',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_INHERIT_TYPE_OPTIONS.label.doNotInherit');
+    },
+  },
+  {
+    value: '1',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_INHERIT_TYPE_OPTIONS.label.inheritPreviousNode');
+    },
+  },
+  {
+    value: '2',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_INHERIT_TYPE_OPTIONS.label.inheritSpecifiedNode');
+    },
+  },
 ];
 
 export const FLOW_CAN_IGNORE_OPTIONS: FlowTimeConstraintOption[] = [
-  { value: 'T', label: '可以' },
-  { value: 'F', label: '不可以' },
+  {
+    value: 'T',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_CAN_IGNORE_OPTIONS.label.allowed');
+    },
+  },
+  {
+    value: 'F',
+    get label() {
+      return workflowText('flowDeadlineField.FLOW_CAN_IGNORE_OPTIONS.label.notAllowed');
+    },
+  },
 ];
 
 function isBlank(value: unknown): boolean {
@@ -48,6 +127,7 @@ export function FlowDeadlineField({
   required = true,
   onChange,
 }: FlowDeadlineFieldProps) {
+  const locale = useCurrentLocale();
   const inheritType = typeof values.inheritType === 'string' ? values.inheritType : '';
   const expireOpt = typeof values.expireOpt === 'string' ? values.expireOpt : '';
   const shouldShowTimeLimit =
@@ -56,24 +136,30 @@ export function FlowDeadlineField({
     expireOpt !== 'O' && (warningVisibility === 'always' || Boolean(expireOpt));
   const timeLimitError =
     fieldError?.('timeLimit') ??
-    (required && shouldShowTimeLimit && isBlank(values.timeLimit) ? '请输入期限设置' : undefined);
+    (required && shouldShowTimeLimit && isBlank(values.timeLimit)
+      ? workflowText('flowDeadlineField.timeLimitError.enterATimeLimit')
+      : undefined);
   const warningError =
     fieldError?.('warningParam') ??
-    (shouldShowWarning && isBlank(values.warningParam) ? '请输入提前预警时间' : undefined);
+    (shouldShowWarning && isBlank(values.warningParam)
+      ? workflowText('flowDeadlineField.warningError.enterTheAdvanceWarningTime')
+      : undefined);
   const expireCallApiError =
     fieldError?.('expireCallApi') ??
-    (expireOpt === 'A' && isBlank(values.expireCallApi) ? '请选择接口 API' : undefined);
+    (expireOpt === 'A' && isBlank(values.expireCallApi)
+      ? workflowText('flowDeadlineField.expireCallApiError.selectAnApi')
+      : undefined);
   const inheritNodeCodeError =
     fieldError?.('inheritNodeCode') ??
     (required && inheritType === '2' && isBlank(values.inheritNodeCode)
-      ? '请选择继承节点'
+      ? workflowText('flowDeadlineField.inheritNodeCodeError.selectANodeToInheritFrom')
       : undefined);
 
   return (
     <>
       {showLimitType ? (
         <SelectField
-          label="期限类别"
+          label={workflowText('flowDeadlineField.FlowDeadlineField.label.timeLimitType')}
           value={values.limitType}
           options={
             showIgnoreLimitOption
@@ -85,9 +171,9 @@ export function FlowDeadlineField({
       ) : null}
       {shouldShowTimeLimit ? (
         <Field
-          label="期限设置"
+          label={workflowText('flowDeadlineField.FlowDeadlineField.label.timeLimit')}
           value={values.timeLimit}
-          placeholder="如 3D4H30M"
+          placeholder={workflowText('flowDeadlineField.FlowDeadlineField.placeholder.eG3d4h30m')}
           required={required}
           error={timeLimitError}
           onChange={(value) => onChange({ timeLimit: value })}
@@ -96,14 +182,14 @@ export function FlowDeadlineField({
       {showInherit ? (
         <>
           <SelectField
-            label="时间继承"
+            label={workflowText('flowDeadlineField.FlowDeadlineField.label.timeInheritance')}
             value={values.inheritType}
             options={FLOW_INHERIT_TYPE_OPTIONS}
             onChange={(value) => onChange({ inheritType: value })}
           />
           {inheritType === '2' ? (
             <Field
-              label="继承节点"
+              label={workflowText('flowDeadlineField.FlowDeadlineField.label.inheritedNode')}
               value={values.inheritNodeCode}
               required={required}
               error={inheritNodeCodeError}
@@ -115,16 +201,18 @@ export function FlowDeadlineField({
       {showExpire ? (
         <>
           <SelectField
-            label="逾期处理"
+            label={workflowText('flowDeadlineField.FlowDeadlineField.label.overdueAction')}
             value={values.expireOpt}
             options={FLOW_EXPIRE_OPTIONS}
             onChange={(value) => onChange({ expireOpt: value })}
           />
           {shouldShowWarning ? (
             <Field
-              label="提前预警时间"
+              label={workflowText('flowDeadlineField.FlowDeadlineField.label.advanceWarningTime')}
               value={values.warningParam}
-              placeholder="如 3D4H30M"
+              placeholder={workflowText(
+                'flowDeadlineField.FlowDeadlineField.placeholder.eG3d4h30m',
+              )}
               required
               error={warningError}
               onChange={(value) => onChange({ warningParam: value })}
@@ -132,7 +220,7 @@ export function FlowDeadlineField({
           ) : null}
           {expireOpt === 'A' ? (
             <FlowBusinessField
-              label="接口 API"
+              label={workflowText('flowDeadlineField.FlowDeadlineField.label.api')}
               source="api"
               value={values.expireCallApi}
               required
@@ -144,7 +232,9 @@ export function FlowDeadlineField({
       ) : null}
       {showCanIgnore ? (
         <SwitchField
-          label="可以忽略运行"
+          label={workflowText(
+            'flowDeadlineField.FlowDeadlineField.label.allowExecutionToBeSkipped',
+          )}
           value={values.canIgnore === true}
           onChange={(value) => onChange({ canIgnore: value })}
         />

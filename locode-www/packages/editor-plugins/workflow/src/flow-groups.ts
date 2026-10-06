@@ -1,3 +1,4 @@
+import { workflowText } from './i18n';
 import type {
   FlowDocumentEdge,
   FlowDocumentGroup,
@@ -73,7 +74,7 @@ export function collectFlowGroupRouteIssues(
       issues.push({
         groupId: group.id,
         field: 'entryNodeId',
-        message: `分组“${label}”需要指定内部入口节点`,
+        message: workflowText('flow-groups.groupEntryRequired', { name: label }),
       });
     }
     for (const edge of groupEdges) {
@@ -86,7 +87,7 @@ export function collectFlowGroupRouteIssues(
           groupId: group.id,
           edgeId: edge.id,
           field: 'exits',
-          message: `分组“${label}”的出口需要指定内部出口节点`,
+          message: workflowText('flow-groups.groupExitRequired', { name: label }),
         });
       }
     }

@@ -1,6 +1,7 @@
 /* @vitest-environment jsdom */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { changeLanguage } from '@shenbi/i18n';
 import { Button } from 'antd';
 import { createPortal } from 'react-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,12 +67,13 @@ vi.mock('@shenbi/monaco-tools', () => ({
   ),
 }));
 
-afterEach(() => {
+afterEach(async () => {
   externalDepsMock.loadReactPageExternalDependency.mockReset();
   externalDepsMock.loadReactPageExternalModules.mockReset();
   externalDepsMock.readReactPageExternalConfig.mockReset();
   externalDepsMock.readReactPageExternalConfig.mockReturnValue({});
   cleanup();
+  await changeLanguage('zh-CN');
 });
 
 function createDocumentContext(): CanvasRendererDocumentContext & {
@@ -95,6 +97,46 @@ function createDocumentContext(): CanvasRendererDocumentContext & {
 }
 
 describe('ReactPageEditor', () => {
+  it('updates bilingual editor chrome while keeping unsaved TSX and the document subscriptions', async () => {
+    await changeLanguage('zh-CN');
+    const source = createReactPageTemplate('我的页面');
+    const document = createDocumentContext();
+    render(
+      <ReactPageEditor
+        file={{ id: 'i18n-page', name: '我的页面', type: 'react-page' }}
+        content={source}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{ selection: {}, editing: {}, overlay: {}, interaction: {} }}
+        document={document}
+      />,
+    );
+    const input = screen.getByLabelText('React page source');
+    const edited = `${source}\nconst userDraft = '未保存';`;
+    fireEvent.change(input, { target: { value: edited } });
+    await waitFor(() =>
+      expect(screen.getByTestId('react-page-compile-status').textContent).toBe('编译成功'),
+    );
+    expect(document.markDirty).toHaveBeenLastCalledWith(true);
+    const subscriptionCount = vi.mocked(document.onSaveRequest).mock.calls.length;
+    const markDirtyCount = vi.mocked(document.markDirty).mock.calls.length;
+    await act(async () => {
+      await changeLanguage('en-US');
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('react-page-compile-status').textContent).toBe('Compiled'),
+    );
+    expect(
+      screen.getByRole('separator', { name: 'Resize the React Page code and canvas areas' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('React page source')).toBe(input);
+    expect((input as HTMLTextAreaElement).value).toBe(edited);
+    expect(document.replaceDocument).toHaveBeenLastCalledWith(edited);
+    expect(vi.mocked(document.markDirty).mock.calls.length).toBe(markDirtyCount);
+    expect(vi.mocked(document.onSaveRequest).mock.calls.length).toBe(subscriptionCount);
+    expect(screen.getAllByText('我的页面')).toHaveLength(2);
+  });
+
   it('uses a TSX Monaco model URI for react page source', () => {
     const source = createReactPageTemplate('Demo');
 
@@ -455,7 +497,7 @@ export default function Page({ React }: ReactPageProps) {
         ['dayjs'],
         expect.objectContaining({ config: {} }),
       );
-      expect(screen.getByTestId('react-page-compile-status').textContent).toBe('Compiled');
+      expect(screen.getByTestId('react-page-compile-status').textContent).toBe('编译成功');
     });
   });
 });

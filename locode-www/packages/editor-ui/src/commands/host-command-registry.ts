@@ -57,14 +57,14 @@ export interface HostCommandRegistryOptions {
   setActiveCanvasTool: (value: CanvasToolMode) => void;
   hasCanvasSelection: boolean;
   canvasScale: number;
-  t: (key: string) => string;
+  t: (key: string, values?: Record<string, unknown>) => string;
 }
 
 function createDelegatedCommand(
   id: string,
-  title: string,
-  category: string,
-  description: string,
+  title: () => string,
+  category: () => string,
+  description: () => string,
   aliases: string[],
   keywords: string[],
   shortcut: string | undefined,
@@ -77,11 +77,17 @@ function createDelegatedCommand(
   }
   return {
     id,
-    title,
-    category,
+    get title() {
+      return title();
+    },
+    get category() {
+      return category();
+    },
     aliases,
     keywords,
-    description,
+    get description() {
+      return description();
+    },
     when,
     priority: 50,
     execute: (payload) => execute(id, payload),
@@ -100,11 +106,17 @@ export function createHostCommandRegistry(
   const commands: Array<HostCommandDefinition | undefined> = [
     {
       id: 'commandPalette.open',
-      title: t('hostCommands.openCommandPalette'),
-      category: t('hostCommands.category.workbench'),
+      get title() {
+        return t('hostCommands.openCommandPalette');
+      },
+      get category() {
+        return t('hostCommands.category.workbench');
+      },
       aliases: ['show commands', 'open palette'],
       keywords: ['commands', 'search', 'palette'],
-      description: 'Open the command palette to search and run commands.',
+      get description() {
+        return t('hostCommands.description.openCommandPalette');
+      },
       shortcut: 'Mod+Shift+P',
       when: '!inputFocused',
       priority: 100,
@@ -115,12 +127,17 @@ export function createHostCommandRegistry(
     options.canOpenSearch && options.setShowSearch
       ? {
           id: 'search.open',
-          title: t('hostCommands.openSearch'),
-          category: t('hostCommands.category.workbench'),
+          get title() {
+            return t('hostCommands.openSearch');
+          },
+          get category() {
+            return t('hostCommands.category.workbench');
+          },
           aliases: ['search files', 'search text', 'find file', 'open file'],
           keywords: ['file', 'text', 'content', 'search', 'find', 'goto'],
-          description:
-            'Search workspace file names, paths, or file contents and open matching files.',
+          get description() {
+            return t('hostCommands.description.openSearch');
+          },
           shortcut: 'Mod+Shift+F',
           extraShortcuts: ['Mod+P'],
           when: '!inputFocused',
@@ -133,11 +150,17 @@ export function createHostCommandRegistry(
     options.canOpenComponentQuickInsert && options.openComponentQuickInsert
       ? {
           id: 'componentQuickInsert.open',
-          title: t('hostCommands.openComponentQuickInsert'),
-          category: t('hostCommands.category.workbench'),
+          get title() {
+            return t('hostCommands.openComponentQuickInsert');
+          },
+          get category() {
+            return t('hostCommands.category.workbench');
+          },
           aliases: ['quick insert component', 'insert component'],
           keywords: ['component', 'insert', 'quick', 'palette'],
-          description: 'Open the component quick insert panel.',
+          get description() {
+            return t('hostCommands.description.openComponentQuickInsert');
+          },
           shortcut: 'Alt+N',
           when: 'editorFocused && !inputFocused',
           priority: 90,
@@ -148,9 +171,9 @@ export function createHostCommandRegistry(
       : undefined,
     createDelegatedCommand(
       'editor.undo',
-      t('hostCommands.undo'),
-      t('hostCommands.category.edit'),
-      'Undo the most recent change.',
+      () => t('hostCommands.undo'),
+      () => t('hostCommands.category.edit'),
+      () => t('hostCommands.description.undo'),
       ['undo change'],
       ['history', 'back'],
       'Mod+Z',
@@ -158,9 +181,9 @@ export function createHostCommandRegistry(
     ),
     createDelegatedCommand(
       'editor.redo',
-      t('hostCommands.redo'),
-      t('hostCommands.category.edit'),
-      'Redo the most recent undone change.',
+      () => t('hostCommands.redo'),
+      () => t('hostCommands.category.edit'),
+      () => t('hostCommands.description.redo'),
       ['redo change'],
       ['history', 'forward'],
       'Mod+Shift+Z',
@@ -168,9 +191,9 @@ export function createHostCommandRegistry(
     ),
     createDelegatedCommand(
       'file.saveSchema',
-      t('hostCommands.saveFile'),
-      t('hostCommands.category.file'),
-      'Save the current schema.',
+      () => t('hostCommands.saveFile'),
+      () => t('hostCommands.category.file'),
+      () => t('hostCommands.description.saveFile'),
       ['save'],
       ['schema', 'persist'],
       'Mod+S',
@@ -179,9 +202,9 @@ export function createHostCommandRegistry(
     ),
     createDelegatedCommand(
       'file.saveAs',
-      t('hostCommands.saveAs'),
-      t('hostCommands.category.file'),
-      'Save the current schema as a new file.',
+      () => t('hostCommands.saveAs'),
+      () => t('hostCommands.category.file'),
+      () => t('hostCommands.description.saveAs'),
       ['save as'],
       ['schema', 'export'],
       'Mod+Shift+S',
@@ -190,11 +213,17 @@ export function createHostCommandRegistry(
     ),
     {
       id: 'files.revealNode',
-      title: 'Reveal In Files',
-      category: t('hostCommands.category.file'),
+      get title() {
+        return t('hostCommands.revealInFiles');
+      },
+      get category() {
+        return t('hostCommands.category.file');
+      },
       aliases: ['reveal file', 'show in files'],
       keywords: ['files', 'tree', 'reveal', 'locate'],
-      description: 'Reveal a file or folder in the files panel.',
+      get description() {
+        return t('hostCommands.description.revealInFiles');
+      },
       priority: 60,
       execute: (payload) => {
         const record = isRecord(payload) ? payload : {};
@@ -214,11 +243,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'workbench.openPrimaryPanel',
-      title: 'Open Primary Panel',
-      category: t('hostCommands.category.workbench'),
+      get title() {
+        return t('hostCommands.openPrimaryPanel');
+      },
+      get category() {
+        return t('hostCommands.category.workbench');
+      },
       aliases: ['open sidebar panel', 'show primary panel'],
       keywords: ['sidebar', 'panel', 'activity', 'workbench'],
-      description: 'Open a primary sidebar panel by id.',
+      get description() {
+        return t('hostCommands.description.openPrimaryPanel');
+      },
       priority: 60,
       execute: (payload) => {
         const record = isRecord(payload) ? payload : {};
@@ -232,11 +267,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'workbench.openAuxiliaryPanel',
-      title: 'Open Auxiliary Panel',
-      category: t('hostCommands.category.workbench'),
+      get title() {
+        return t('hostCommands.openAuxiliaryPanel');
+      },
+      get category() {
+        return t('hostCommands.category.workbench');
+      },
       aliases: ['open assistant panel', 'show ai agents'],
       keywords: ['assistant', 'auxiliary', 'panel', 'ai'],
-      description: 'Open an auxiliary panel by id without toggling it closed.',
+      get description() {
+        return t('hostCommands.description.openAuxiliaryPanel');
+      },
       priority: 60,
       execute: (payload) => {
         const record = isRecord(payload) ? payload : {};
@@ -247,11 +288,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'workbench.enterMode',
-      title: 'Enter Workbench Mode',
-      category: t('hostCommands.category.workbench'),
+      get title() {
+        return t('hostCommands.enterWorkbenchMode');
+      },
+      get category() {
+        return t('hostCommands.category.workbench');
+      },
       aliases: ['switch workbench mode', 'enter admin mode'],
       keywords: ['mode', 'admin', 'workbench', 'activity'],
-      description: 'Switch the workbench shell to a named mode.',
+      get description() {
+        return t('hostCommands.description.enterWorkbenchMode');
+      },
       priority: 60,
       execute: (payload) => {
         if (!options.enterWorkbenchMode) {
@@ -265,11 +312,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'layout.toggleSidebar',
-      title: t('hostCommands.toggleSidebar'),
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.toggleSidebar');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['toggle sidebar', 'left panel'],
       keywords: ['sidebar', 'layout', 'navigation'],
-      description: 'Toggle the visibility of the left sidebar.',
+      get description() {
+        return t('hostCommands.description.toggleSidebar');
+      },
       shortcut: 'Mod+B',
       when: '!inputFocused',
       priority: 10,
@@ -279,11 +332,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'layout.toggleFileContextPanel',
-      title: t('hostCommands.toggleFileContextPanel'),
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.toggleFileContextPanel');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['toggle file context sidebar', 'toggle component panel', 'component sidebar'],
       keywords: ['file context', 'components', 'outline', 'workflow', 'gateway', 'layout'],
-      description: 'Toggle the visibility of the active file context sidebar.',
+      get description() {
+        return t('hostCommands.description.toggleFileContextPanel');
+      },
       enabledWhen: 'fileContextPanelAvailable',
       when: '!inputFocused',
       priority: 10,
@@ -296,11 +355,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'layout.toggleConsole',
-      title: options.showConsole ? t('hostCommands.hideConsole') : t('hostCommands.showConsole'),
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return options.showConsole ? t('hostCommands.hideConsole') : t('hostCommands.showConsole');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['toggle console', 'bottom panel'],
       keywords: ['console', 'layout', 'logs'],
-      description: 'Toggle the visibility of the bottom console panel.',
+      get description() {
+        return t('hostCommands.description.toggleConsole');
+      },
       shortcut: 'Mod+J',
       when: 'designerWorkbenchMode && !inputFocused',
       priority: 10,
@@ -310,13 +375,19 @@ export function createHostCommandRegistry(
     },
     {
       id: 'layout.toggleInspector',
-      title: options.showInspector
-        ? t('hostCommands.hideInspector')
-        : t('hostCommands.showInspector'),
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return options.showInspector
+          ? t('hostCommands.hideInspector')
+          : t('hostCommands.showInspector');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['toggle inspector', 'right panel'],
       keywords: ['inspector', 'layout', 'properties'],
-      description: 'Toggle the visibility of the right inspector panel.',
+      get description() {
+        return t('hostCommands.description.toggleInspector');
+      },
       shortcut: 'Mod+Shift+I',
       when: 'designerWorkbenchMode && !inputFocused',
       priority: 10,
@@ -327,13 +398,19 @@ export function createHostCommandRegistry(
     options.hasAssistantPanel
       ? {
           id: 'layout.toggleAssistantPanel',
-          title: options.showAssistantPanel
-            ? t('hostCommands.hideAssistantPanel')
-            : t('hostCommands.showAssistantPanel'),
-          category: t('hostCommands.category.layout'),
+          get title() {
+            return options.showAssistantPanel
+              ? t('hostCommands.hideAssistantPanel')
+              : t('hostCommands.showAssistantPanel');
+          },
+          get category() {
+            return t('hostCommands.category.layout');
+          },
           aliases: ['toggle assistant', 'toggle auxiliary panel'],
           keywords: ['assistant', 'auxiliary', 'layout'],
-          description: 'Toggle the visibility of the assistant panel.',
+          get description() {
+            return t('hostCommands.description.toggleAssistantPanel');
+          },
           shortcut: 'Mod+Shift+A',
           when: '!inputFocused',
           priority: 10,
@@ -344,13 +421,19 @@ export function createHostCommandRegistry(
       : undefined,
     {
       id: 'layout.toggleMaximize',
-      title: options.isMaximized
-        ? t('hostCommands.restoreLayout')
-        : t('hostCommands.maximizeCenter'),
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return options.isMaximized
+          ? t('hostCommands.restoreLayout')
+          : t('hostCommands.maximizeCenter');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['maximize editor', 'restore panels'],
       keywords: ['maximize', 'layout', 'focus'],
-      description: 'Maximize or restore the center editing area.',
+      get description() {
+        return t('hostCommands.description.toggleMaximize');
+      },
       when: '!inputFocused',
       priority: 10,
       execute: () => {
@@ -359,11 +442,19 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.tool.select',
-      title: options.activeCanvasTool === 'select' ? 'Selection Tool' : 'Switch to Selection Tool',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return options.activeCanvasTool === 'select'
+          ? t('hostCommands.selectionTool')
+          : t('hostCommands.switchSelectionTool');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['select tool', 'pointer tool'],
       keywords: ['canvas', 'tool', 'select', 'pointer'],
-      description: 'Activate the selection tool for editing the canvas.',
+      get description() {
+        return t('hostCommands.description.selectTool');
+      },
       shortcut: 'V',
       when: '!inputFocused',
       enabledWhen: '!canvasSelectToolActive',
@@ -374,11 +465,19 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.tool.pan',
-      title: options.activeCanvasTool === 'pan' ? 'Hand Tool' : 'Switch to Hand Tool',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return options.activeCanvasTool === 'pan'
+          ? t('hostCommands.handTool')
+          : t('hostCommands.switchHandTool');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['hand tool', 'pan tool'],
       keywords: ['canvas', 'tool', 'pan', 'hand'],
-      description: 'Activate the hand tool to move around the infinite canvas.',
+      get description() {
+        return t('hostCommands.description.panTool');
+      },
       shortcut: 'H',
       when: '!inputFocused',
       enabledWhen: '!canvasPanToolActive',
@@ -389,11 +488,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.zoomIn',
-      title: `Zoom In (${Math.round(options.canvasScale * 100)}%)`,
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.zoomIn', { scale: Math.round(options.canvasScale * 100) });
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['zoom in canvas'],
       keywords: ['canvas', 'zoom', 'scale'],
-      description: 'Zoom in the canvas viewport.',
+      get description() {
+        return t('hostCommands.description.zoomIn');
+      },
       shortcut: 'Mod+=',
       when: '!inputFocused',
       priority: 10,
@@ -403,11 +508,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.zoomOut',
-      title: 'Zoom Out',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.zoomOut');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['zoom out canvas'],
       keywords: ['canvas', 'zoom', 'scale'],
-      description: 'Zoom out the canvas viewport.',
+      get description() {
+        return t('hostCommands.description.zoomOut');
+      },
       shortcut: 'Mod+-',
       when: '!inputFocused',
       priority: 10,
@@ -417,11 +528,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.resetZoom',
-      title: 'Reset Zoom',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.resetZoom');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['canvas 100 percent'],
       keywords: ['canvas', 'zoom', 'reset'],
-      description: 'Reset the canvas zoom to 100%.',
+      get description() {
+        return t('hostCommands.description.resetZoom');
+      },
       shortcut: 'Mod+0',
       when: '!inputFocused',
       priority: 10,
@@ -431,11 +548,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.fitView',
-      title: 'Fit Canvas',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.fitView');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['fit canvas', 'fit view'],
       keywords: ['canvas', 'fit', 'viewport'],
-      description: 'Fit the page into the current canvas viewport.',
+      get description() {
+        return t('hostCommands.description.fitView');
+      },
       shortcut: 'Shift+1',
       when: '!inputFocused',
       priority: 10,
@@ -445,11 +568,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.centerStage',
-      title: 'Center Stage',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.centerStage');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['center canvas', 'center stage'],
       keywords: ['canvas', 'center', 'stage', 'viewport'],
-      description: 'Center the stage in the current canvas viewport without changing zoom.',
+      get description() {
+        return t('hostCommands.description.centerStage');
+      },
       shortcut: 'Shift+2',
       when: '!inputFocused',
       priority: 10,
@@ -459,11 +588,17 @@ export function createHostCommandRegistry(
     },
     {
       id: 'canvas.focusSelection',
-      title: 'Focus Selected Node',
-      category: t('hostCommands.category.layout'),
+      get title() {
+        return t('hostCommands.focusSelection');
+      },
+      get category() {
+        return t('hostCommands.category.layout');
+      },
       aliases: ['focus selected', 'scroll to selection'],
       keywords: ['canvas', 'selection', 'focus', 'center'],
-      description: 'Center the currently selected node in the viewport.',
+      get description() {
+        return t('hostCommands.description.focusSelection');
+      },
       shortcut: 'Shift+3',
       when: '!inputFocused',
       enabledWhen: 'hasCanvasSelection',

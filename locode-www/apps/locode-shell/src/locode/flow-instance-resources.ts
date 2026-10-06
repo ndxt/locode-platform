@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type {
   FlowInstanceCreateInput,
   FlowInstanceGraphResult,
@@ -143,7 +144,7 @@ function extractFlowDocument(value: unknown): unknown {
 function getFlowInstId(payload: { flowInstId?: string | undefined }): string {
   const flowInstId = payload.flowInstId?.trim();
   if (!flowInstId) {
-    throw new Error('流程实例代码 flowInstId 不能为空');
+    throw shellError(() => shellText('messages.workflowInstanceCodeFlowinstidIsRequired'));
   }
   return flowInstId;
 }
@@ -151,7 +152,7 @@ function getFlowInstId(payload: { flowInstId?: string | undefined }): string {
 function getNodeInstId(payload: { nodeInstId?: string | undefined }): string {
   const nodeInstId = payload.nodeInstId?.trim();
   if (!nodeInstId) {
-    throw new Error('节点实例代码 nodeInstId 不能为空');
+    throw shellError(() => shellText('messages.nodeInstanceCodeNodeinstidIsRequired'));
   }
   return nodeInstId;
 }
@@ -324,7 +325,7 @@ export class LocodeFlowInstanceApi {
       this.invalidateInstanceNodeRecords(flowInstId);
       return;
     }
-    throw new Error('暂不支持的流程实例更新操作');
+    throw shellError(() => shellText('messages.thisWorkflowInstanceUpdateOperationIsNotSupported'));
   }
 
   async listInstanceRoles(payload: FlowInstanceOperationPayload): Promise<FlowInstanceRole[]> {
@@ -339,10 +340,10 @@ export class LocodeFlowInstanceApi {
     const roleCode = payload.roleCode?.trim();
     const userCode = payload.userCode?.trim();
     if (!roleCode) {
-      throw new Error('角色代码 roleCode 不能为空');
+      throw shellError(() => shellText('messages.roleCodeRolecodeIsRequired'));
     }
     if (!userCode) {
-      throw new Error('用户代码 userCode 不能为空');
+      throw shellError(() => shellText('messages.userCodeUsercodeIsRequired'));
     }
     await this.client.request('/flow/engine/workTeam/single', {
       method: 'POST',
@@ -360,7 +361,7 @@ export class LocodeFlowInstanceApi {
     const roleCode = payload.roleCode?.trim();
     const userCode = payload.userCode?.trim();
     if (!roleCode) {
-      throw new Error('角色代码 roleCode 不能为空');
+      throw shellError(() => shellText('messages.roleCodeRolecodeIsRequired'));
     }
     const path = userCode
       ? `/flow/engine/workTeam/${encodePath(flowInstId)}/${encodePath(roleCode)}/${encodePath(userCode)}`
@@ -381,7 +382,7 @@ export class LocodeFlowInstanceApi {
     const flowInstId = getFlowInstId(payload);
     const varName = payload.varName?.trim();
     if (!varName) {
-      throw new Error('变量名称 varName 不能为空');
+      throw shellError(() => shellText('messages.variableNameVarnameIsRequired'));
     }
     await this.client.request('/flow/engine/flowVariable', {
       method: 'POST',
@@ -399,7 +400,7 @@ export class LocodeFlowInstanceApi {
     const flowInstId = getFlowInstId(payload);
     const varName = payload.varName?.trim();
     if (!varName) {
-      throw new Error('变量名称 varName 不能为空');
+      throw shellError(() => shellText('messages.variableNameVarnameIsRequired'));
     }
     await this.client.request('/flow/engine/flowVariable', {
       method: 'DELETE',
@@ -538,7 +539,7 @@ export class LocodeFlowInstanceApi {
     const flowInstId = getFlowInstId(payload);
     const nodeId = payload.nodeId.trim();
     if (!nodeId) {
-      throw new Error('节点代码 nodeId 不能为空');
+      throw shellError(() => shellText('messages.nodeCodeNodeidIsRequired'));
     }
     if (!payload.nodeInstId?.trim()) {
       return { flowInstId, nodeId, records: [] };
@@ -589,7 +590,7 @@ export class LocodeFlowInstanceApi {
     const nodeInstId = getNodeInstId(payload);
     const newState = payload.newState?.trim();
     if (!newState) {
-      throw new Error('节点状态 newState 不能为空');
+      throw shellError(() => shellText('messages.nodeStateNewstateIsRequired'));
     }
     await this.client.request(
       `/flow/manager/node/${encodePath(nodeInstId)}/state/${encodePath(newState)}`,
@@ -639,10 +640,10 @@ export class LocodeFlowInstanceApi {
   async moveInstanceNodeTasks(payload: FlowInstanceNodeTaskMovePayload): Promise<void> {
     const nodeInstId = getNodeInstId(payload);
     if (!payload.applicationId?.trim()) {
-      throw new Error('应用代码 applicationId 不能为空');
+      throw shellError(() => shellText('messages.applicationCodeApplicationidIsRequired'));
     }
     if (!payload.toUser?.trim()) {
-      throw new Error('目标用户 toUser 不能为空');
+      throw shellError(() => shellText('messages.recipientTouserIsRequired'));
     }
     await this.client.request('/flow/task/moveSelectedUserTaskTo', {
       method: 'POST',
@@ -671,7 +672,7 @@ export class LocodeFlowInstanceApi {
 
   async listFlowUserLogs(userCode: string): Promise<FlowLogEntry[]> {
     if (!userCode?.trim()) {
-      throw new Error('用户代码 userCode 不能为空');
+      throw shellError(() => shellText('messages.userCodeUsercodeIsRequired'));
     }
     const response = await this.client.request<unknown>(
       `/flow/manager/userLogs/${userCode.trim()}`,
@@ -682,7 +683,7 @@ export class LocodeFlowInstanceApi {
   async listFlowNodeLogs(flowInstId: string, nodeInstId: string): Promise<FlowLogEntry[]> {
     const id = getFlowInstId({ flowInstId });
     if (!nodeInstId?.trim()) {
-      throw new Error('节点实例代码 nodeInstId 不能为空');
+      throw shellError(() => shellText('messages.nodeInstanceCodeNodeinstidIsRequired'));
     }
     const response = await this.client.request<unknown>(
       `/flow/manager/nodeLogs/${id}/${nodeInstId.trim()}`,

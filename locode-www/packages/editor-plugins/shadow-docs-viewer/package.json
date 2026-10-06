@@ -13,7 +13,8 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
-    "@shenbi/editor-plugin-api": "workspace:*"
+    "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

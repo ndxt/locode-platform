@@ -170,7 +170,7 @@ describe('GatewayInspectorPropsTab', () => {
     );
 
     expect(screen.queryByText('逻辑条件')).not.toBeInTheDocument();
-    const editor = screen.getByLabelText('props json');
+    const editor = screen.getByLabelText('属性 JSON');
     expect(editor).toHaveValue(
       JSON.stringify(
         {

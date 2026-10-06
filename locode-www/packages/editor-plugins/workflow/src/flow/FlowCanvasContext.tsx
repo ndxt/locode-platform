@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import React, { createContext, useContext } from 'react';
 import type { FlowCanvasCallbacks } from '../types';
 
@@ -10,6 +11,7 @@ export function FlowCanvasProvider({
   value: FlowCanvasCallbacks;
   children: React.ReactNode;
 }) {
+  const locale = useCurrentLocale();
   return <FlowCanvasContext.Provider value={value}>{children}</FlowCanvasContext.Provider>;
 }
 

@@ -31,7 +31,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
   return [
     {
       id: 'props',
-      label: t('panel.props'),
+      get label() {
+        return t('panel.props');
+      },
       icon: SlidersHorizontal,
       fileTypes: ['page', 'mobile'],
       order: 10,
@@ -65,7 +67,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
     },
     {
       id: 'events',
-      label: t('panel.events'),
+      get label() {
+        return t('panel.events');
+      },
       icon: MousePointerClick,
       fileTypes: ['page', 'mobile'],
       order: 20,
@@ -103,7 +107,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
     },
     {
       id: 'logic',
-      label: t('panel.logic'),
+      get label() {
+        return t('panel.logic');
+      },
       icon: Shield,
       fileTypes: ['page', 'mobile'],
       order: 30,
@@ -122,7 +128,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
     },
     {
       id: 'style',
-      label: t('panel.style'),
+      get label() {
+        return t('panel.style');
+      },
       icon: Palette,
       fileTypes: ['page', 'mobile'],
       order: 40,

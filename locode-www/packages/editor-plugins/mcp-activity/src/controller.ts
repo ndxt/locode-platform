@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n } from './i18n';
 import type {
   McpActivityEventV1,
   McpActivityTarget,
@@ -468,14 +470,18 @@ export function createMcpActivityController(
     try {
       await runtime.syncWorkspace?.(activity);
     } catch (error) {
-      const message = error instanceof Error ? error.message : '同步最新工作区失败';
+      const message =
+        error instanceof Error ? error.message : i18n.t('errors.sync', { ns: 'pluginMcpActivity' });
       for (const target of activity.targets) {
         updateTargetOutcome(activity.operationId, target.targetId, {
           outcome: 'failed',
           message,
         });
       }
-      runtime.notify?.('error', `MCP 已完成写入，但工作区同步失败：${message}`);
+      runtime.notify?.(
+        'error',
+        i18n.t('notice.syncFailed', { ns: 'pluginMcpActivity', message: message }),
+      );
       return;
     }
     // Every window keeps its local workspace and activity history current. Only the elected owner
@@ -518,14 +524,23 @@ export function createMcpActivityController(
     if (conflictCount > 0) {
       runtime.notify?.(
         'warning',
-        `MCP 已更新 ${count} 个资源，其中 ${conflictCount} 个存在本地冲突`,
+        i18n.t('notice.conflicts', {
+          ns: 'pluginMcpActivity',
+          count: count,
+          conflicts: conflictCount,
+        }),
       );
     } else if (failureCount > 0) {
-      runtime.notify?.('warning', `MCP 已完成，${failureCount} 个资源暂时无法打开`);
+      runtime.notify?.(
+        'warning',
+        i18n.t('notice.unavailable', { ns: 'pluginMcpActivity', count: failureCount }),
+      );
     } else {
       runtime.notify?.(
         'success',
-        activatePrimary ? `MCP 已更新 ${count} 个资源` : `MCP 已完成 ${count} 个资源，点击活动查看`,
+        activatePrimary
+          ? i18n.t('notice.updated', { ns: 'pluginMcpActivity', count: count })
+          : i18n.t('notice.completed', { ns: 'pluginMcpActivity', count: count }),
       );
     }
   };
@@ -591,7 +606,10 @@ export function createMcpActivityController(
           commandExecutorWaiters.add(ready);
         });
       }
-      if (!commandExecutor) throw new Error('编辑器工作台尚未就绪');
+      if (!commandExecutor)
+        throw createDisplayError(() =>
+          i18n.t('errors.workbenchNotReady', { ns: 'pluginMcpActivity' }),
+        );
       return await commandExecutor(commandId, payload);
     },
     ingest: (activities) => {
@@ -651,7 +669,10 @@ export function createMcpActivityController(
       } catch (error) {
         updateTargetOutcome(operationId, targetId, {
           outcome: 'failed',
-          message: error instanceof Error ? error.message : '同步最新工作区失败',
+          message:
+            error instanceof Error
+              ? error.message
+              : i18n.t('errors.sync', { ns: 'pluginMcpActivity' }),
         });
         return false;
       }
@@ -667,7 +688,9 @@ export function createMcpActivityController(
       const record = records.find((item) => item.operationId === operationId);
       const storedTarget = record?.targets.find((item) => item.target.targetId === targetId);
       if (!runtime?.readConflictComparison || !record || !storedTarget) {
-        throw new Error('当前冲突不支持比较');
+        throw createDisplayError(() =>
+          i18n.t('errors.comparisonUnsupported', { ns: 'pluginMcpActivity' }),
+        );
       }
       const activity: McpActivityEventV1 = {
         schemaVersion: 1,
@@ -711,7 +734,11 @@ export function createMcpActivityController(
           )
             return item;
           changed = true;
-          return { ...item, outcome: 'background' as const, message: '已处理草稿冲突' };
+          return {
+            ...item,
+            outcome: 'background' as const,
+            message: i18n.t('notice.conflictResolved', { ns: 'pluginMcpActivity' }),
+          };
         });
         return targets.some((item, index) => item !== record.targets[index])
           ? {

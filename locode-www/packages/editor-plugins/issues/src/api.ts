@@ -1,3 +1,4 @@
+import { issueText } from './i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type {
   IssueCapabilities,
@@ -41,7 +42,7 @@ function request<T>(
   options?: Parameters<NonNullable<PluginContext['backend']>['request']>[1],
 ): Promise<T> {
   if (!context.backend?.request || !context.backend.applicationId) {
-    return Promise.reject(new Error('当前项目尚未连接 Issue 后台。'));
+    return Promise.reject(new Error(issueText('errors.notConnected')));
   }
   return context.backend.request<T>(path, options).then(unwrap);
 }

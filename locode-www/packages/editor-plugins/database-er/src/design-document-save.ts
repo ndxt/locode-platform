@@ -1,3 +1,4 @@
+import { ErDisplayError, erMessage } from './i18n';
 import type { DatabaseERDocument } from './types';
 import { migrateTableDesign, type TableDesignV2 } from './table-design-migration';
 import { tableIdentityKey } from './table-identity';
@@ -16,7 +17,9 @@ export function serializeDesignDocument(document: DatabaseERDocument): TableDesi
     const resourceId =
       node.data.resourceId ?? (resources.length === 1 ? resources[0]!.resourceId : undefined);
     if (!resourceId || !resources.some((r) => r.resourceId === resourceId))
-      throw new Error(`表 ${node.data.tableName} 缺少明确的数据库身份`);
+      throw new ErDisplayError(
+        erMessage('ui.tableHasNoExplicitDatabaseIdentity', { value1: node.data.tableName }),
+      );
     const original = originals.get(tableIdentityKey(resourceId, node.data.tableName));
     const sources = { ...original?.sources };
     if (node.data.draftTableId)

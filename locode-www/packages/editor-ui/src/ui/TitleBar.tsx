@@ -11,7 +11,6 @@ import {
   Sparkles,
   Maximize,
   Minimize,
-  Languages,
   LogOut,
   ChevronDown,
   Monitor,
@@ -21,9 +20,10 @@ import {
   FolderOpen,
   Search,
 } from 'lucide-react';
-import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
+import { i18n, type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { locodeLogoUrl } from '../assets/branding';
 
 type ProjectSyncStatus = 'normal' | 'cloud' | 'deleted';
@@ -53,7 +53,7 @@ function getProjectStatusMeta(status?: ProjectSyncStatus): {
 } | null {
   if (status === 'cloud') {
     return {
-      label: '云端',
+      label: i18n.t('titleBar.projectCloud', { ns: 'editorUi' }),
       style: {
         background: 'rgba(75, 158, 250, 0.14)',
         color: 'var(--color-primary)',
@@ -62,7 +62,7 @@ function getProjectStatusMeta(status?: ProjectSyncStatus): {
   }
   if (status === 'normal') {
     return {
-      label: '正常',
+      label: i18n.t('titleBar.projectNormal', { ns: 'editorUi' }),
       style: {
         background: 'rgba(46, 204, 113, 0.15)',
         color: '#6ee7b7',
@@ -246,10 +246,8 @@ export function TitleBar({
     setFailedAvatarUrl(undefined);
   }, [userAvatarUrl]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false);
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const languageDropdownRef = useRef<HTMLDivElement>(null);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
   const isTenantSwitcher = switcherVariant === 'tenant';
   const activeProject = [...(projectList ?? []), ...(tenantApplications ?? [])].find(
@@ -262,12 +260,6 @@ export function TitleBar({
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsDropdownOpen(false);
-      }
-      if (
-        languageDropdownRef.current &&
-        !languageDropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsLanguageDropdownOpen(false);
       }
       if (
         projectDropdownRef.current &&
@@ -287,10 +279,6 @@ export function TitleBar({
     { id: 'light', name: t('titleBar.themeOption.light') },
     { id: 'cursor', name: t('titleBar.themeOption.cursor') },
     { id: 'webstorm-dark', name: t('titleBar.themeOption.webstormDark') },
-  ];
-  const locales: { id: SupportedLocale; name: string }[] = [
-    { id: 'zh-CN', name: '简体中文' },
-    { id: 'en-US', name: 'English' },
   ];
   const handleOpenDocuments = () => {
     if (onOpenDocuments) {
@@ -334,7 +322,7 @@ export function TitleBar({
   const tenantChip = tenantLabel ? (
     onOpenTenantWorkbench && topUnit?.trim() ? (
       <TooltipButton
-        label="返回租户工作台"
+        label={t('titleBar.returnTenantWorkbench')}
         onClick={onOpenTenantWorkbench}
         className="min-w-0 max-w-[220px] px-2 py-1.5 rounded border-0 bg-transparent text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-bg-activity-bar hover:text-text-primary transition-colors cursor-pointer"
       >
@@ -523,7 +511,7 @@ export function TitleBar({
                                   <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
                                     {p.applicationId ? null : (
                                       <span className="flex items-center gap-1">
-                                        <Monitor size={9} /> 本地项目
+                                        <Monitor size={9} /> {t('titleBar.localProject')}
                                       </span>
                                     )}
                                     {p.applicationId && tenantLabel ? (
@@ -638,7 +626,7 @@ export function TitleBar({
         ) : null}
         {onOpenSwaggerDocs ? (
           <TooltipButton
-            label="Swagger 文档"
+            label={t('titleBar.swaggerDocs')}
             onClick={onOpenSwaggerDocs}
             className="p-1.5 rounded transition-colors text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
           >
@@ -751,46 +739,10 @@ export function TitleBar({
             >
               {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
             </TooltipButton>
-
-            <div className="relative" ref={languageDropdownRef}>
-              <TooltipButton
-                label={t('titleBar.changeLanguage')}
-                aria-label={t('statusBar.language')}
-                onClick={() => setIsLanguageDropdownOpen(!isLanguageDropdownOpen)}
-                className={`flex items-center gap-1.5 p-1.5 rounded transition-colors ${
-                  isLanguageDropdownOpen
-                    ? 'bg-bg-panel text-primary'
-                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'
-                }`}
-              >
-                <Languages size={16} />
-              </TooltipButton>
-
-              {isLanguageDropdownOpen && (
-                <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
-                  <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
-                    {t('titleBar.selectLanguage')}
-                  </div>
-                  {locales.map((option) => (
-                    <button
-                      key={option.id}
-                      onClick={() => {
-                        onChangeLocale(option.id);
-                        setIsLanguageDropdownOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
-                    >
-                      <div className="w-4 flex justify-center">
-                        {locale === option.id ? <Check size={14} className="text-primary" /> : null}
-                      </div>
-                      {option.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </>
         ) : null}
+
+        <LanguageSwitcher locale={locale} onChangeLocale={onChangeLocale} />
 
         <div className="relative" ref={dropdownRef}>
           <TooltipButton

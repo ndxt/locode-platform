@@ -9,6 +9,7 @@ import type {
   ContractCommandEnumResult,
   ContractProp,
   ContextValueSchema,
+  SchemaTypeMismatch,
 } from '@shenbi/schema';
 import {
   collectContextSchemaTypeMismatches,
@@ -30,13 +31,65 @@ import {
 import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
 import { getNodeContract, getNodeInputs, getNodeOutputs } from './types';
 import { isPortTypeCompatible } from './validation';
+import { gatewayText } from './i18n';
 
 export const GATEWAY_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.gateway';
 
 const COMMAND_ENUM_SELECTED_VALUE_MISSING_CODE = 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING';
 const COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_CODE = 'GW_COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY';
-const COMMAND_ENUM_SELECTED_VALUE_MISSING_MESSAGE = '当前选择的数据不存在或无可用数据，请重新选择';
-const COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_MESSAGE = '当前无可用数据，请重新选择';
+const COMMAND_ENUM_SELECTED_VALUE_MISSING_MESSAGE = messageText('diagnostics.selectionMissing');
+const COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_MESSAGE = messageText('diagnostics.optionsEmpty');
+
+interface GatewayDiagnosticMessage {
+  readonly kind: 'gateway-ui-message';
+  readonly key: string;
+  readonly values: Record<string, unknown>;
+}
+
+function messageText(key: string, values: Record<string, unknown> = {}): GatewayDiagnosticMessage {
+  return { kind: 'gateway-ui-message', key, values };
+}
+
+function renderMessage(message: string | GatewayDiagnosticMessage): string {
+  if (typeof message === 'string') return message;
+  const values = Object.fromEntries(
+    Object.entries(message.values).map(([key, value]) => [
+      key,
+      value &&
+      typeof value === 'object' &&
+      (value as GatewayDiagnosticMessage).kind === 'gateway-ui-message'
+        ? renderMessage(value as GatewayDiagnosticMessage)
+        : value,
+    ]),
+  );
+  return gatewayText(message.key, values);
+}
+
+/** Translate only engine-owned mismatch categories; retain technical type IDs and paths. */
+function mismatchMessage(mismatch: SchemaTypeMismatch | undefined): GatewayDiagnosticMessage {
+  if (!mismatch) return messageText('diagnostics.incompatibleType');
+  const { actual, expected, path, reason } = mismatch;
+  if (actual.nullable && !expected.nullable)
+    return messageText('diagnostics.nullability', { path });
+  if (expected.customType && actual.customType !== expected.customType) {
+    return messageText('diagnostics.customType', {
+      path,
+      actual: actual.customType ?? actual.kind,
+      expected: expected.customType,
+    });
+  }
+  if (reason === 'Required property is missing')
+    return messageText('diagnostics.requiredProperty', { path });
+  if (actual.kind !== expected.kind)
+    return messageText('diagnostics.typeKinds', {
+      path,
+      actual: actual.kind,
+      expected: expected.kind,
+    });
+  if (reason === 'Enum values are outside the target value set')
+    return messageText('diagnostics.enumMismatch', { path });
+  return messageText('diagnostics.incompatibleType');
+}
 
 type CommandEnumPrimitive = string | number | boolean;
 
@@ -195,16 +248,23 @@ function buildChain(context: DiagnosticProviderContext) {
 function createDiagnostic(
   context: DiagnosticProviderContext,
   code: string,
-  message: string,
+  message: string | GatewayDiagnosticMessage,
   anchors?: EditorDiagnosticAnchor | undefined,
   typeContext?: EditorDiagnostic['typeContext'] | undefined,
   level: EditorDiagnostic['level'] = 'error',
 ): EditorDiagnostic {
   return {
-    id: [context.file.id, code, anchors?.nodeId ?? anchors?.fieldKey ?? 'file', message].join(':'),
+    id: [
+      context.file.id,
+      code,
+      anchors?.nodeId ?? anchors?.fieldKey ?? 'file',
+      JSON.stringify(message),
+    ].join(':'),
     level,
     code,
-    message,
+    get message() {
+      return renderMessage(message);
+    },
     file: context.file,
     ...(anchors ? { anchors } : {}),
     ...(typeContext ? { typeContext } : {}),
@@ -228,7 +288,10 @@ function collectDocumentIdDiagnostics(
     createDiagnostic(
       context,
       'gateway-document-id-mismatch',
-      `接口文档 id (${document.id}) 与真实 fileId (${context.file.id}) 不一致，页面调用应以真实 fileId 为准。`,
+      messageText('diagnostics.documentIdMismatch', {
+        documentId: document.id,
+        fileId: context.file.id,
+      }),
       { fileId: context.file.id },
       undefined,
       'warning',
@@ -409,7 +472,7 @@ function createUnavailableContextDiagnostic(
   node: GatewayDocumentSchema['nodes'][number],
   fieldKey: string,
   reference: string,
-  messagePrefix?: string,
+  messagePrefix?: string | GatewayDiagnosticMessage,
 ): EditorDiagnostic | undefined {
   const reason = getGatewayReservedVariableUnavailableReason(document, reference);
   if (!reason) {
@@ -418,9 +481,18 @@ function createUnavailableContextDiagnostic(
   return createDiagnostic(
     context,
     'GW_REF_NOT_AVAILABLE_FOR_TASK_TYPE',
-    messagePrefix
-      ? `${node.label} ${messagePrefix} 引用了当前接口类型不可用的上下文：${reference}。${reason}`
-      : `${node.label} 引用了当前接口类型不可用的上下文：${reference}。${reason}`,
+    messageText(
+      messagePrefix ? 'diagnostics.unavailableContextWithPrefix' : 'diagnostics.unavailableContext',
+      {
+        label: node.label,
+        prefix: messagePrefix,
+        reference,
+        reason: messageText('context.reservedUnavailable', {
+          root: getSchemaPathSegments(reference)[0],
+          label: messageText(`context.reserved.${getSchemaPathSegments(reference)[0]}`),
+        }),
+      },
+    ),
     createNodeAnchor(context.file.id, node.id, fieldKey),
   );
 }
@@ -460,35 +532,50 @@ function collectMetaDiagnostics(
   const meta = document.meta;
   if (!meta?.taskType) {
     output.push(
-      createDiagnostic(context, 'GW_META_TASK_TYPE_REQUIRED', '接口类型未配置', {
-        fileId: context.file.id,
-        fieldKey: 'taskType',
-      }),
+      createDiagnostic(
+        context,
+        'GW_META_TASK_TYPE_REQUIRED',
+        messageText('diagnostics.taskTypeRequired'),
+        {
+          fileId: context.file.id,
+          fieldKey: 'taskType',
+        },
+      ),
     );
   }
   if (isHttpGatewayTaskType(meta?.taskType as GatewayTaskType | undefined)) {
     if (!meta?.routeUrl?.trim()) {
       output.push(
-        createDiagnostic(context, 'GW_META_ROUTE_REQUIRED', 'HTTP 接口必须配置路由地址', {
-          fileId: context.file.id,
-          fieldKey: 'routeUrl',
-        }),
+        createDiagnostic(
+          context,
+          'GW_META_ROUTE_REQUIRED',
+          messageText('diagnostics.routeRequired'),
+          {
+            fileId: context.file.id,
+            fieldKey: 'routeUrl',
+          },
+        ),
       );
     }
     if (!meta?.requestBodyType?.trim()) {
       output.push(
-        createDiagnostic(context, 'GW_META_BODY_TYPE_REQUIRED', 'HTTP 接口必须配置请求体类型', {
-          fileId: context.file.id,
-          fieldKey: 'requestBodyType',
-        }),
+        createDiagnostic(
+          context,
+          'GW_META_BODY_TYPE_REQUIRED',
+          messageText('diagnostics.bodyTypeRequired'),
+          {
+            fileId: context.file.id,
+            fieldKey: 'requestBodyType',
+          },
+        ),
       );
     }
   }
   if (meta?.taskType === 'T') {
     const nonNegativeFields: Array<[string, string]> = [
-      ['jobRetryCount', '重试次数'],
-      ['jobRetryIntervalSeconds', '重试间隔秒'],
-      ['jobTimeoutSeconds', '超时秒数'],
+      ['jobRetryCount', 'diagnostics.fields.retryCount'],
+      ['jobRetryIntervalSeconds', 'diagnostics.fields.retryInterval'],
+      ['jobTimeoutSeconds', 'diagnostics.fields.timeout'],
     ];
     for (const [fieldKey, label] of nonNegativeFields) {
       const raw = meta[fieldKey as keyof typeof meta];
@@ -506,7 +593,10 @@ function collectMetaDiagnostics(
           createDiagnostic(
             context,
             `GW_META_${fieldKey.toUpperCase()}_INVALID`,
-            `${label}必须是非负${integerRequired ? '整数' : '数值'}`,
+            messageText(
+              integerRequired ? 'diagnostics.nonNegativeInteger' : 'diagnostics.nonNegativeNumber',
+              { label: messageText(label) },
+            ),
             {
               fileId: context.file.id,
               fieldKey,
@@ -539,7 +629,7 @@ function collectRequiredNodeDiagnostics(
           createDiagnostic(
             context,
             `GW_NODE_REQUIRED_${node.kind}_${field}`,
-            `${node.label} 缺少必填配置：${field}`,
+            messageText('diagnostics.requiredConfig', { label: node.label, field }),
             createNodeAnchor(context.file.id, node.id, field),
           ),
         );
@@ -673,9 +763,14 @@ function collectConnectionDiagnostics(
 
     if (!sourceNode || !targetNode) {
       output.push(
-        createDiagnostic(context, 'GW_EDGE_NODE_MISSING', `连线 ${edge.id} 指向了不存在的节点`, {
-          fileId: context.file.id,
-        }),
+        createDiagnostic(
+          context,
+          'GW_EDGE_NODE_MISSING',
+          messageText('diagnostics.edgeNodeMissing', { edgeId: edge.id }),
+          {
+            fileId: context.file.id,
+          },
+        ),
       );
       continue;
     }
@@ -685,7 +780,7 @@ function collectConnectionDiagnostics(
         createDiagnostic(
           context,
           'GW_EDGE_SELF_LOOP',
-          `${sourceNode.label} 存在非法自环`,
+          messageText('diagnostics.selfLoop', { label: sourceNode.label }),
           createNodeAnchor(context.file.id, sourceNode.id),
         ),
       );
@@ -705,7 +800,7 @@ function collectConnectionDiagnostics(
         createDiagnostic(
           context,
           'GW_EDGE_PORT_MISSING',
-          `连线 ${edge.id} 使用了不存在的端口`,
+          messageText('diagnostics.edgePortMissing', { edgeId: edge.id }),
           createNodeAnchor(context.file.id, !sourcePort ? sourceNode.id : targetNode.id),
         ),
       );
@@ -717,7 +812,10 @@ function collectConnectionDiagnostics(
         createDiagnostic(
           context,
           'GW_EDGE_TYPE_MISMATCH',
-          `${sourceNode.label} 到 ${targetNode.label} 的连线端口类型不兼容`,
+          messageText('diagnostics.edgeTypeMismatch', {
+            source: sourceNode.label,
+            target: targetNode.label,
+          }),
           createNodeAnchor(context.file.id, targetNode.id),
         ),
       );
@@ -740,7 +838,7 @@ function collectConnectionDiagnostics(
       createDiagnostic(
         context,
         'GW_EDGE_MULTI_INPUT',
-        `${node.label} 的输入端口只能连接一条上游边`,
+        messageText('diagnostics.multipleInputEdges', { label: node.label }),
         createNodeAnchor(context.file.id, node.id),
       ),
     );
@@ -778,7 +876,11 @@ function collectStructuredReferenceDiagnostics(
       createDiagnostic(
         context,
         code,
-        `${node.label} 的 ${label} 类型不正确：${mismatches[0]?.reason ?? '类型不兼容'}`,
+        messageText('diagnostics.inputTypeMismatch', {
+          label: node.label,
+          field: messageText(label),
+          reason: mismatchMessage(mismatches[0]),
+        }),
         createNodeAnchor(context.file.id, node.id, fieldKey),
         {
           actual: resolved.schema,
@@ -799,7 +901,7 @@ function collectStructuredReferenceDiagnostics(
         'data',
         createArrayContextSchema(createAnyContextSchema()),
         'GW_TYPE_MISMATCH_FILTER_INPUT',
-        '原始数据集',
+        'diagnostics.fields.sourceDataset',
       );
     }
     if (node.kind === 'update') {
@@ -808,7 +910,7 @@ function collectStructuredReferenceDiagnostics(
         'data',
         createObjectContextSchema({}, { allowUnknownChildren: true }),
         'GW_TYPE_MISMATCH_UPDATE_INPUT',
-        '待更新数据',
+        'diagnostics.fields.updateData',
       );
     }
 
@@ -827,7 +929,10 @@ function collectStructuredReferenceDiagnostics(
           if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, typedReference.reference)) {
             const rowPrefix =
               typeof typedReference.rowIndex === 'number'
-                ? `第 ${typedReference.rowIndex + 1} 行${typedReference.rowKey ? `（${typedReference.rowKey}）` : ''}`
+                ? messageText('diagnostics.row', {
+                    index: typedReference.rowIndex + 1,
+                    key: typedReference.rowKey ? `（${typedReference.rowKey}）` : '',
+                  })
                 : '';
             output.push(
               createUnavailableContextDiagnostic(
@@ -842,8 +947,15 @@ function collectStructuredReferenceDiagnostics(
                   context,
                   'GW_TYPED_VALUE_REF_NOT_FOUND',
                   rowPrefix
-                    ? `${node.label} ${rowPrefix} 引用了不存在的返回数据源：${typedReference.reference}`
-                    : `${node.label} 引用了不存在的返回数据源：${typedReference.reference}`,
+                    ? messageText('diagnostics.returnReferenceWithPrefix', {
+                        label: node.label,
+                        prefix: rowPrefix,
+                        reference: typedReference.reference,
+                      })
+                    : messageText('diagnostics.returnReference', {
+                        label: node.label,
+                        reference: typedReference.reference,
+                      }),
                   createNodeAnchor(context.file.id, node.id, fieldKey),
                 ),
             );
@@ -863,7 +975,10 @@ function collectStructuredReferenceDiagnostics(
               createDiagnostic(
                 context,
                 'GW_REF_NOT_FOUND',
-                `${node.label} 引用了不存在的上下文字段：${reference}`,
+                messageText('diagnostics.contextReferenceMissing', {
+                  label: node.label,
+                  reference,
+                }),
                 createNodeAnchor(context.file.id, node.id, fieldKey),
               ),
           );
@@ -885,7 +1000,7 @@ function collectStructuredReferenceDiagnostics(
               createDiagnostic(
                 context,
                 'GW_FILE_REF_NOT_FOUND',
-                `${node.label} 引用了不存在的文件变量：${reference}`,
+                messageText('diagnostics.fileReferenceMissing', { label: node.label, reference }),
                 createNodeAnchor(context.file.id, node.id, fieldKey),
               ),
           );
@@ -908,15 +1023,29 @@ function collectStructuredReferenceDiagnostics(
                 fieldKey,
                 reference,
                 typeof mapReference.rowIndex === 'number'
-                  ? `第 ${mapReference.rowIndex + 1} 行${mapReference.rowKey ? `（${mapReference.rowKey}）` : ''}`
-                  : `的字段映射 ${mapKey}`,
+                  ? messageText('diagnostics.row', {
+                      index: mapReference.rowIndex + 1,
+                      key: mapReference.rowKey ? `（${mapReference.rowKey}）` : '',
+                    })
+                  : messageText('diagnostics.mapping', { field: mapKey }),
               ) ??
                 createDiagnostic(
                   context,
                   'GW_MAP_REF_NOT_FOUND',
                   typeof mapReference.rowIndex === 'number'
-                    ? `${node.label} 第 ${mapReference.rowIndex + 1} 行${mapReference.rowKey ? `（${mapReference.rowKey}）` : ''} 引用了不存在的字段：${reference}`
-                    : `${node.label} 的字段映射 ${mapKey} 引用了不存在的字段：${reference}`,
+                    ? messageText('diagnostics.fieldReferenceWithPrefix', {
+                        label: node.label,
+                        reference,
+                        prefix: messageText('diagnostics.row', {
+                          index: mapReference.rowIndex + 1,
+                          key: mapReference.rowKey ? `（${mapReference.rowKey}）` : '',
+                        }),
+                      })
+                    : messageText('diagnostics.fieldReferenceWithPrefix', {
+                        label: node.label,
+                        reference,
+                        prefix: messageText('diagnostics.mapping', { field: mapKey }),
+                      }),
                   createNodeAnchor(context.file.id, node.id, fieldKey),
                 ),
             );
@@ -976,12 +1105,19 @@ function collectStructuredReferenceDiagnostics(
                   node,
                   fieldKey,
                   reference,
-                  `第 ${rowIndex + 1} 行的 ${column.key}`,
+                  messageText('diagnostics.rowField', { index: rowIndex + 1, field: column.key }),
                 ) ??
                   createDiagnostic(
                     context,
                     'GW_LIST_REF_NOT_FOUND',
-                    `${node.label} 第 ${rowIndex + 1} 行的 ${column.key} 引用了不存在的字段：${reference}`,
+                    messageText('diagnostics.fieldReferenceWithPrefix', {
+                      label: node.label,
+                      prefix: messageText('diagnostics.rowField', {
+                        index: rowIndex + 1,
+                        field: column.key,
+                      }),
+                      reference,
+                    }),
                     createNodeAnchor(context.file.id, node.id, fieldKey),
                   ),
               );
@@ -1015,7 +1151,10 @@ function collectStructuredReferenceDiagnostics(
               createDiagnostic(
                 context,
                 'GW_CHECK_FIELD_NOT_FOUND',
-                `${node.label} 校验规则引用了不存在的字段：${checkField}`,
+                messageText('diagnostics.validationFieldMissing', {
+                  label: node.label,
+                  field: checkField,
+                }),
                 createNodeAnchor(context.file.id, node.id, 'checkRules'),
               ),
             );
@@ -1046,7 +1185,7 @@ function collectContextParseDiagnostics(
         createDiagnostic(
           context,
           'GW_CONTEXT_PARSE_DEFINE_DATA',
-          `${node.label} 的 JSON 数据无法解析，相关上下文推导会退化为宽松对象`,
+          messageText('diagnostics.jsonParseFailed', { label: node.label }),
           createNodeAnchor(context.file.id, node.id, 'jsonValue'),
         ),
       );

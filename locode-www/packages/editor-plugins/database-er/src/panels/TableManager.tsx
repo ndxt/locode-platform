@@ -1,3 +1,11 @@
+import {
+  erText,
+  useErLocale,
+  erFieldTypeLabel,
+  erMessage,
+  useErMessageState,
+  ErDisplayError,
+} from '../i18n';
 import { normalizeDatabaseIdentifier } from '../table-identity';
 import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
 import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
@@ -196,8 +204,8 @@ function renderColumnLayoutControl(hasChanges: boolean) {
       className={`er-table-drawer__column-layout-button${
         hasChanges ? ' er-table-drawer__column-layout-button--changed' : ''
       }`}
-      title={hasChanges ? '列设置已调整' : '列设置'}
-      aria-label={hasChanges ? '列设置已调整' : '列设置'}
+      title={hasChanges ? erText('ui.columnLayoutChanged') : erText('ui.columnLayout')}
+      aria-label={hasChanges ? erText('ui.columnLayoutChanged') : erText('ui.columnLayout')}
       aria-pressed={hasChanges}
       onMouseDown={(event) => {
         event.preventDefault();
@@ -255,7 +263,9 @@ const READONLY_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--readonly';
 const CHANGED_STRUCTURE_CELL_CLASS = 'er-table-drawer__rdg-cell--changed';
 const DEFAULT_VALUE_WARNING_CELL_CLASS = 'er-table-drawer__rdg-cell--default-warning';
 const DEFAULT_VALUE_WARNING_TEXT_CLASS = 'er-table-drawer__cell-text--default-warning';
-const DEFAULT_VALUE_WARNING_TITLE = "字符串默认值按 SQL 表达式发布；普通文本请写成 'abc'。";
+function defaultValueWarningTitle() {
+  return erText('ui.stringDefaultsArePublishedAsSQLExpressionsQuotePlainTextForExample');
+}
 const STRUCTURE_NAME_COLUMN_INDEX = 1;
 const STRUCTURE_EDIT_KEYS: StructureColumnKey[] = [
   'name',
@@ -636,7 +646,7 @@ function buildFieldTypeOptions(fieldTypeLabels: FieldTypeLabelMap | undefined) {
   };
 
   DATABASE_FIELD_TYPE_OPTIONS.forEach(({ value, label }) =>
-    addOption(value, getFieldTypeLabel(fieldTypeLabels, value) ?? label),
+    addOption(value, getFieldTypeLabel(fieldTypeLabels, value) ?? erFieldTypeLabel(value) ?? label),
   );
   return [...options.entries()].map(([value, label]) => ({ value, label }));
 }
@@ -652,7 +662,7 @@ function renderDefaultReadonlyCell(row: Pick<ColumnDef, 'defaultValue' | 'fieldT
     ]
       .filter(Boolean)
       .join(' '),
-    hasWarning ? DEFAULT_VALUE_WARNING_TITLE : undefined,
+    hasWarning ? defaultValueWarningTitle() : undefined,
   );
 }
 
@@ -669,6 +679,7 @@ function ColumnTypeEditor({
 }: RenderEditCellProps<EditableDisplayColumn> & {
   options: Array<{ value: string; label: string }>;
 }) {
+  useErLocale();
   return (
     <select
       autoFocus
@@ -730,6 +741,7 @@ export function TableManager({
   canEditTableIdentity,
   onSaveProperties,
 }: TableManagerProps) {
+  const locale = useErLocale();
   const [activeTab, setActiveTab] = useDatabaseEditState(editSession, 'activeTab', 'structure');
   const dataTabVisited = useRef(false);
   const remoteDataVisited = useRef(false);
@@ -756,7 +768,7 @@ export function TableManager({
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
   const [pendingNameEditRowId, setPendingNameEditRowId] = useState<string | null>(null);
   const [structureGridResetKey, setStructureGridResetKey] = useState(0);
-  const [structureSaveError, setStructureSaveError] = useState<string | undefined>();
+  const [structureSaveError, setStructureSaveError] = useErMessageState();
   const [isSavingColumns, setIsSavingColumns] = useDatabaseEditState(
     editSession,
     'savingColumns',
@@ -870,7 +882,10 @@ export function TableManager({
   const selectedRowHasChanges = Boolean(
     selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
   );
-  const fieldTypeOptions = useMemo(() => buildFieldTypeOptions(fieldTypeLabels), [fieldTypeLabels]);
+  const fieldTypeOptions = useMemo(
+    () => buildFieldTypeOptions(fieldTypeLabels),
+    [locale, fieldTypeLabels],
+  );
   const metadataColumnsByName = useMemo(
     () =>
       new Map(
@@ -896,10 +911,10 @@ export function TableManager({
     !isPublishingTable &&
     Boolean(onPublishTable);
   const publishButtonTitle = canPublishStructure
-    ? '发布表结构到真实库'
+    ? erText('ui.publishTableDefinitionToPhysicalDatabase')
     : hasStructureChanges
-      ? '请先保存草稿改动'
-      : publishDisabledReason || '当前表结构草稿没有待发布变更。';
+      ? erText('ui.saveDraftChangesFirst')
+      : publishDisabledReason || erText('ui.thisTableDraftHasNoChangesToPublish');
 
   useEffect(() => {
     if (activeTab === 'data' && !canShowRemoteDataTab) {
@@ -1159,7 +1174,13 @@ export function TableManager({
         setSavedRows(nextRows);
         editSession?.report('structure', { dirty: false, saving: false });
       }
-      setStructureSaveError(error instanceof Error ? error.message : '保存表结构失败');
+      setStructureSaveError(
+        error instanceof ErDisplayError
+          ? error.displayMessage
+          : error instanceof Error
+            ? error.message
+            : erMessage('ui.failedToSaveTheTableDefinition'),
+      );
     } finally {
       editSession?.report('structure', {
         dirty: Boolean(
@@ -1181,7 +1202,13 @@ export function TableManager({
     try {
       await Promise.resolve(onPublishTable());
     } catch (error) {
-      setStructureSaveError(error instanceof Error ? error.message : '发布表结构失败');
+      setStructureSaveError(
+        error instanceof ErDisplayError
+          ? error.displayMessage
+          : error instanceof Error
+            ? error.message
+            : erMessage('ui.failedToPublishTheTableDefinition'),
+      );
     }
   };
 
@@ -1245,7 +1272,7 @@ export function TableManager({
       },
       {
         key: 'name',
-        name: '名称',
+        name: erText('ui.name'),
         width: 220,
         minWidth: 140,
         resizable: true,
@@ -1267,7 +1294,7 @@ export function TableManager({
       },
       {
         key: 'label',
-        name: '中文名',
+        name: erText('ui.displayName'),
         width: 180,
         minWidth: 120,
         resizable: true,
@@ -1283,7 +1310,7 @@ export function TableManager({
       },
       {
         key: 'fieldType',
-        name: '类型',
+        name: erText('ui.type'),
         width: 140,
         minWidth: 120,
         resizable: true,
@@ -1300,7 +1327,7 @@ export function TableManager({
       },
       {
         key: 'length',
-        name: '长度',
+        name: erText('ui.length'),
         width: 82,
         minWidth: 72,
         resizable: true,
@@ -1319,7 +1346,7 @@ export function TableManager({
       },
       {
         key: 'scale',
-        name: '精度',
+        name: erText('ui.precision'),
         width: 82,
         minWidth: 72,
         resizable: true,
@@ -1338,7 +1365,7 @@ export function TableManager({
       },
       {
         key: 'isPrimaryKey',
-        name: '主键',
+        name: erText('ui.primaryKey'),
         width: 60,
         cellClass: (row) =>
           getStructureCellClass(
@@ -1361,7 +1388,7 @@ export function TableManager({
       },
       {
         key: 'notNull',
-        name: '非空',
+        name: erText('ui.notNull'),
         width: 60,
         cellClass: (row) =>
           getStructureCellClass(
@@ -1388,7 +1415,7 @@ export function TableManager({
       },
       {
         key: 'autoIncrement',
-        name: '自增',
+        name: erText('ui.autoIncrement'),
         width: 60,
         cellClass: (row) => getStructureCellClass(row, 'autoIncrement', true),
         renderCell: ({ row }) => (
@@ -1399,7 +1426,7 @@ export function TableManager({
       },
       {
         key: 'defaultValue',
-        name: '默认值',
+        name: erText('ui.defaultValue'),
         width: 120,
         minWidth: 100,
         resizable: true,
@@ -1420,7 +1447,7 @@ export function TableManager({
       },
       {
         key: 'comment',
-        name: '备注',
+        name: erText('ui.notes'),
         width: 180,
         minWidth: 140,
         resizable: true,
@@ -1436,7 +1463,7 @@ export function TableManager({
       },
       {
         key: '__metadataConfig',
-        name: '配置',
+        name: erText('ui.configuration'),
         width: 72,
         minWidth: 72,
         resizable: false,
@@ -1448,13 +1475,13 @@ export function TableManager({
               <Button
                 type="text"
                 size="small"
-                aria-label={`配置字段 ${row.name}`}
+                aria-label={erText('ui.configureColumn', { value1: row.name })}
                 title={
                   readOnly
-                    ? '当前表只读，不能修改字段配置'
+                    ? erText('ui.thisTableIsReadOnlyColumnConfigurationCannotBeChanged')
                     : enabled
-                      ? '配置生成规则与引用数据'
-                      : '该字段尚未纳入元数据，暂不可配置'
+                      ? erText('ui.configureGenerationRulesAndReferenceData')
+                      : erText('ui.thisColumnIsNotYetRegisteredInMetadataAndCannotBeConfigured')
                 }
                 icon={<Settings2 size={14} />}
                 disabled={!enabled}
@@ -1470,6 +1497,7 @@ export function TableManager({
       },
     ],
     [
+      locale,
       canEditStructure,
       effectiveReadOnly,
       fieldTypeLabels,
@@ -1573,20 +1601,20 @@ export function TableManager({
       },
       {
         key: 'name',
-        name: '名称',
+        name: erText('ui.name'),
         width: 180,
         resizable: true,
         renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.name)),
       },
       {
         key: 'role',
-        name: '角色',
+        name: erText('ui.role'),
         width: 160,
         resizable: true,
         renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.role)),
       },
     ],
-    [hasDataColumnLayoutChanges],
+    [locale, hasDataColumnLayoutChanges],
   );
 
   const handleEditableCellClick = (
@@ -1675,51 +1703,64 @@ export function TableManager({
           }
         />
       </div>
-      <div className="er-table-drawer__table-footer" aria-label="表结构操作区">
+      <div
+        className="er-table-drawer__table-footer"
+        aria-label={erText('ui.tableDefinitionOperations2')}
+      >
         {canEditStructure ? (
           <>
             <div className="er-table-drawer__footer-actions">
               <button
                 type="button"
                 className="er-table-drawer__footer-button er-table-drawer__footer-button--add"
-                title="新增字段"
-                aria-label="新增字段"
+                title={erText('ui.addColumn')}
+                aria-label={erText('ui.addColumn')}
                 onClick={handleAddColumn}
               >
                 <Plus size={14} />
-                <span>新增</span>
+                <span>{erText('ui.add')}</span>
               </button>
               <button
                 type="button"
                 className="er-table-drawer__footer-button er-table-drawer__footer-button--danger"
-                title={selectedStructureRowId ? '删除选中字段' : '请先点击行号选中字段'}
-                aria-label="删除选中字段"
+                title={
+                  selectedStructureRowId
+                    ? erText('ui.deleteSelectedColumn')
+                    : erText('ui.clickARowNumberToSelectAColumnFirst')
+                }
+                aria-label={erText('ui.deleteSelectedColumn')}
                 disabled={
                   !selectedStructureRowId || selectedStructureRow?.__editStatus === 'deleted'
                 }
                 onClick={() => handleRemoveColumn(selectedStructureRowId)}
               >
                 <Trash2 size={14} />
-                <span>删除</span>
+                <span>{erText('ui.delete')}</span>
               </button>
               <button
                 type="button"
                 className="er-table-drawer__footer-button er-table-drawer__footer-button--undo"
                 title={
-                  selectedRowHasChanges ? '撤销选中字段未保存改动' : '当前选中字段没有未保存改动'
+                  selectedRowHasChanges
+                    ? erText('ui.undoUnsavedChangesToTheSelectedColumn')
+                    : erText('ui.theSelectedColumnHasNoUnsavedChanges')
                 }
-                aria-label="撤销"
+                aria-label={erText('ui.undo')}
                 disabled={!selectedRowHasChanges || isSavingColumns}
                 onClick={handleUndoColumns}
               >
                 <Undo2 size={14} />
-                <span>撤销</span>
+                <span>{erText('ui.undo')}</span>
               </button>
               <button
                 type="button"
                 className="er-table-drawer__footer-button er-table-drawer__footer-button--primary"
-                title={canSaveStructure ? '保存表结构草稿' : saveDisabledReason || '暂无改动'}
-                aria-label="保存"
+                title={
+                  canSaveStructure
+                    ? erText('ui.saveTableDefinitionDraft')
+                    : saveDisabledReason || erText('ui.noChanges')
+                }
+                aria-label={erText('ui.save')}
                 disabled={!canSaveStructure}
                 onClick={() => {
                   void handleSaveColumns();
@@ -1730,13 +1771,13 @@ export function TableManager({
                 ) : (
                   <Save size={14} />
                 )}
-                <span>保存</span>
+                <span>{erText('ui.save')}</span>
               </button>
               <button
                 type="button"
                 className="er-table-drawer__footer-button er-table-drawer__footer-button--publish"
                 title={publishButtonTitle}
-                aria-label="发布"
+                aria-label={erText('ui.publish2')}
                 disabled={!canPublishStructure}
                 onClick={() => {
                   void handlePublishColumns();
@@ -1747,7 +1788,7 @@ export function TableManager({
                 ) : (
                   <Upload size={14} />
                 )}
-                <span>发布</span>
+                <span>{erText('ui.publish2')}</span>
               </button>
             </div>
             {structureSaveError ? (
@@ -1761,7 +1802,9 @@ export function TableManager({
 
   const renderDataGrid = (rows: TableDataRow[], rowKey: (row: TableDataRow) => React.Key) => (
     <div className="er-table-drawer__grid-shell er-table-drawer__grid-shell--data">
-      {tableDataLoading ? <div className="er-table-drawer__grid-loading">加载中...</div> : null}
+      {tableDataLoading ? (
+        <div className="er-table-drawer__grid-loading">{erText('ui.loading')}</div>
+      ) : null}
       <DataGrid
         className="er-table-drawer__rdg rdg-light er-table-drawer__table--plain"
         columns={dataGridColumns}
@@ -1786,7 +1829,7 @@ export function TableManager({
   );
 
   const tableDataFooter = (
-    <div className="er-table-drawer__table-footer" aria-label="表数据操作区" />
+    <div className="er-table-drawer__table-footer" aria-label={erText('ui.tableDataOperations')} />
   );
 
   const dataPanel = useRemoteTableData ? (
@@ -1805,7 +1848,8 @@ export function TableManager({
         {...tableDataActions}
         mutationDisabledReason={
           !hasRemoteTableDataSource && !tableDataLoading
-            ? tableDataUnavailableReason || '数据源暂不可用，请刷新核对；本地修改已保留。'
+            ? tableDataUnavailableReason ||
+              erText('ui.theDataSourceIsUnavailableRefreshAndVerifyLocalChangesArePreserved')
             : tableDataActions?.mutationDisabledReason
         }
       />
@@ -1814,20 +1858,20 @@ export function TableManager({
         <Alert
           type="info"
           showIcon
-          message="表数据暂不可读取"
+          message={erText('ui.tableDataIsUnavailable')}
           description={
             tableDataUnavailableReason ??
-            '当前表尚未登记有效元数据，请先检查或同步元数据。这不代表表内没有数据。'
+            erText('ui.thisTableHasNoValidMetadataRegistrationCheckOrSynchronizeMetadataFirst')
           }
         />
         {canSyncMetadataAction ? (
           <Button style={{ marginTop: 12 }} onClick={onSyncMetadata} icon={<Download size={14} />}>
-            检查并同步元数据
+            {erText('ui.checkAndSynchronizeMetadata')}
           </Button>
         ) : null}
         {onRefreshTableData ? (
           <Button style={{ margin: 12 }} onClick={onRefreshTableData}>
-            重新检查
+            {erText('ui.checkAgain')}
           </Button>
         ) : null}
       </div>
@@ -1858,9 +1902,9 @@ export function TableManager({
             marginBottom: '8px',
           }}
         >
-          <span style={{ fontWeight: 600, fontSize: '13px' }}>SQL查询</span>
+          <span style={{ fontWeight: 600, fontSize: '13px' }}>{erText('ui.sqlQuery')}</span>
           <Button size="small" type="primary" icon={<Play size={12} />}>
-            执行
+            {erText('ui.run')}
           </Button>
         </div>
         <textarea
@@ -1905,7 +1949,10 @@ export function TableManager({
         flexDirection: 'column',
       }}
     >
-      <Alert type="info" message="保存草稿后，打开发布预览查看本次发布的 SQL，再确认执行。" />
+      <Alert
+        type="info"
+        message={erText('ui.saveTheDraftOpenThePublishingPreviewToInspectTheSQLThen')}
+      />
       {structureSaveError && <Alert type="error" message={structureSaveError} />}
       <Button
         icon={<FileCode2 size={14} />}
@@ -1915,7 +1962,7 @@ export function TableManager({
         title={publishButtonTitle}
         onClick={() => void handlePublishColumns()}
       >
-        查看发布预览
+        {erText('ui.viewPublishingPreview')}
       </Button>
       {!canPublishStructure && <p>{publishButtonTitle}</p>}
     </div>
@@ -1967,8 +2014,8 @@ export function TableManager({
             {canSyncMetadataAction ? (
               <button
                 type="button"
-                title="同步到元数据"
-                aria-label="同步到元数据"
+                title={erText('ui.synchronizeToMetadata')}
+                aria-label={erText('ui.synchronizeToMetadata')}
                 className="er-table-drawer__header-action"
                 disabled={Boolean(isSyncingMetadata)}
                 onClick={onSyncMetadata}
@@ -1988,7 +2035,7 @@ export function TableManager({
             label: (
               <>
                 <Settings2 size={14} />
-                属性
+                {erText('ui.properties')}
               </>
             ),
           },
@@ -1997,7 +2044,7 @@ export function TableManager({
             label: (
               <>
                 <TableProperties size={14} />
-                表结构
+                {erText('ui.tableDefinition')}
               </>
             ),
           },
@@ -2008,7 +2055,7 @@ export function TableManager({
                   label: (
                     <>
                       <Database size={14} />
-                      表数据
+                      {erText('ui.tableData')}
                     </>
                   ),
                 },
@@ -2028,14 +2075,14 @@ export function TableManager({
               ]
             : []),
         ]}
-        tabsLabel="表详情"
+        tabsLabel={erText('ui.tableDetails')}
         activeTab={activeTab}
         onTabChange={setActiveTab}
       >
         {missingDraftActions ? (
           <Alert
             type="warning"
-            message="共享草稿不存在，当前表仅可查看。创建草稿后才能修改。"
+            message={erText('ui.thereIsNoSharedDraftThisTableCanOnlyBeViewedUntil')}
             description={
               <div className="flex flex-col gap-2">
                 <div className="flex gap-2">
@@ -2044,7 +2091,7 @@ export function TableManager({
                     disabled={missingDraftActions.disabled || missingDraftActions.creating}
                     onClick={missingDraftActions.onRemove}
                   >
-                    移除当前文件引用
+                    {erText('ui.removeReferenceFromCurrentFile')}
                   </Button>
                   <Button
                     type="primary"
@@ -2057,7 +2104,7 @@ export function TableManager({
                     title={missingDraftActions.createDisabledReason}
                     onClick={() => void missingDraftActions.onCreate()}
                   >
-                    创建共享草稿
+                    {erText('ui.createSharedDraft')}
                   </Button>
                 </div>
                 {missingDraftActions.error ?? missingDraftActions.createDisabledReason}
@@ -2078,7 +2125,9 @@ export function TableManager({
             editSession={editSession}
             draftFingerprint={documentNode?.data.draftFingerprint}
             values={tableProperties ?? toTablePropertyValues(displayNode.data)}
-            resourceName={resourceName ?? displayNode.data.resourceId ?? '当前数据库'}
+            resourceName={
+              resourceName ?? displayNode.data.resourceId ?? erText('ui.currentDatabase')
+            }
             resourceOptions={resourceOptions}
             canRename={canEditTableIdentity ?? displayNode.data.publishStatus === 'N'}
             readOnly={Boolean(readOnly)}

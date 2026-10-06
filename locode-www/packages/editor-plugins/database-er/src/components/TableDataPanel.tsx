@@ -1,3 +1,4 @@
+import { erText, useErLocale } from '../i18n';
 import type { DatabaseEditSession } from '../edit-sessions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Empty, Input, Modal, Pagination, Tooltip } from 'antd';
@@ -76,6 +77,7 @@ function IconAction({
   tone?: 'view' | 'edit' | 'delete';
   onClick: () => void;
 }) {
+  useErLocale();
   return (
     <Tooltip title={reason || title}>
       <span className={tone ? 'er-table-data__action er-table-data__action--' + tone : ''}>
@@ -94,9 +96,11 @@ function IconAction({
 
 // Remount the editing session on identity changes; late completions cannot update another table.
 export function TableDataPanel(props: TableDataPanelProps) {
+  useErLocale();
   return <TableDataPanelSession key={props.tableKey} {...props} />;
 }
 function TableDataPanelSession(props: TableDataPanelProps) {
+  useErLocale();
   const {
     tableName,
     columns,
@@ -112,10 +116,12 @@ function TableDataPanelSession(props: TableDataPanelProps) {
     onDelete,
   } = props;
   const disabledReason = readOnly
-    ? '当前表为只读，不能修改数据。'
+    ? erText('ui.thisTableIsReadOnlyItsRecordsCannotBeChanged')
     : mutationDisabledReason ||
       tableDataColumnError(columns) ||
-      (!columns.length ? '缺少表字段元数据，暂不能修改数据。' : undefined);
+      (!columns.length
+        ? erText('ui.tableColumnMetadataIsMissingRecordsCannotBeChangedYet')
+        : undefined);
   const edit = useTableDataEditing({ ...props, disabledReason });
   const { saving, notice } = edit;
   const viewport = useTableDataViewport();
@@ -211,10 +217,12 @@ function TableDataPanelSession(props: TableDataPanelProps) {
     if (field) {
       if (field.mode === 'null') return 'NULL';
       if (field.mode === 'value') return field.text;
-      if (isNew(item)) return column.autoIncrement ? '自动生成' : 'DEFAULT';
+      if (isNew(item)) return column.autoIncrement ? erText('ui.generateAutomatically') : 'DEFAULT';
     }
     const resolved = resolveTableDataValue(column, item.row);
-    return resolved.ambiguous ? '字段映射不明确' : formatTableDataValue(resolved.value);
+    return resolved.ambiguous
+      ? erText('ui.columnMappingIsAmbiguous')
+      : formatTableDataValue(resolved.value);
   };
   const focusCell = (id: string, field: string) => {
     requestAnimationFrame(() => {
@@ -421,13 +429,13 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               <>
                 <span
                   className={
-                    text === 'NULL' || text === 'DEFAULT' || text === '未返回'
+                    text === 'NULL' || text === 'DEFAULT' || text === erText('ui.notReturned')
                       ? 'er-table-data__null'
                       : ''
                   }
                   title={text}
                 >
-                  {text || '空字符串'}
+                  {text || erText('ui.emptyString')}
                 </span>
                 {cellError && (
                   <span role="alert" className="er-table-data__field-error">
@@ -443,7 +451,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
   });
   tableColumns.push({
     key: '__actions',
-    title: '操作',
+    title: erText('ui.actions'),
     width: 126,
     fixed: 'right',
     render: (_: unknown, item: TableDataGridRow) => {
@@ -454,14 +462,14 @@ function TableDataPanelSession(props: TableDataPanelProps) {
         <div className="er-table-data__row-actions">
           <IconAction
             tone="view"
-            title="查看记录"
+            title={erText('ui.viewRecord')}
             icon={<Eye size={15} />}
             disabled={saving}
             onClick={() => showRecord(item)}
           />
           <IconAction
             tone="edit"
-            title="编辑记录"
+            title={erText('ui.editRecord')}
             reason={reason}
             icon={<Pencil size={15} />}
             disabled={!columns.some((column) => canEdit(item, column))}
@@ -469,7 +477,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
           />
           <IconAction
             tone="delete"
-            title={draft?.deleted ? '撤销删除' : '删除记录'}
+            title={draft?.deleted ? erText('ui.undoDeletion') : erText('ui.deleteRecord')}
             reason={reason}
             icon={draft?.deleted ? <Undo2 size={15} /> : <Trash2 size={15} />}
             disabled={locked || Boolean(reason) || (!isNew(item) && !onDelete)}
@@ -487,7 +495,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
     <section
       ref={root}
       className="er-table-data"
-      aria-label={tableName + ' 表数据'}
+      aria-label={tableName + erText('ui.tableData')}
       onBlurCapture={(event) => {
         const source = event.target as HTMLElement;
         const target = event.relatedTarget as HTMLElement | null;
@@ -499,13 +507,13 @@ function TableDataPanelSession(props: TableDataPanelProps) {
       }}
     >
       <div className="er-table-data__toolbar">
-        <strong>表数据</strong>
+        <strong>{erText('ui.tableData')}</strong>
         <span className="er-table-data__table-name" title={tableName}>
           {tableName}
         </span>
         <div className="er-table-data__toolbar-actions">
           <IconAction
-            title="新增记录"
+            title={erText('ui.addRecord')}
             reason={disabledReason}
             icon={<Plus size={16} />}
             disabled={locked || Boolean(disabledReason) || !onCreate}
@@ -525,13 +533,13 @@ function TableDataPanelSession(props: TableDataPanelProps) {
             }}
           />
           <IconAction
-            title="筛选记录"
+            title={erText('ui.filterRecords')}
             icon={<Filter size={16} />}
             disabled={saving || loading}
             onClick={() => setFilterOpen((value) => !value)}
           />
           <IconAction
-            title="刷新数据"
+            title={erText('ui.refreshData')}
             icon={<RefreshCw size={16} />}
             disabled={saving || loading || !onRefresh}
             onClick={() => {
@@ -551,12 +559,12 @@ function TableDataPanelSession(props: TableDataPanelProps) {
           }}
         >
           <select
-            aria-label="筛选字段"
+            aria-label={erText('ui.filterColumn')}
             value={filterField}
             onChange={(event) => setFilterField(event.target.value)}
             disabled={saving || loading}
           >
-            <option value="">全部记录</option>
+            <option value="">{erText('ui.allRecords')}</option>
             {columns.map((column) => (
               <option key={tableDataFieldKey(column)} value={tableDataFieldKey(column)}>
                 {tableDataFieldLabel(column)} · {tableDataFieldKey(column)}
@@ -564,23 +572,25 @@ function TableDataPanelSession(props: TableDataPanelProps) {
             ))}
           </select>
           <select
-            aria-label="筛选条件"
+            aria-label={erText('ui.filterCondition')}
             value={filterOperator}
             disabled={!filterField || saving || loading}
             onChange={(event) => setFilterOperator(event.target.value as FilterOperator)}
           >
-            <option value="eq">等于</option>
-            <option value="like">匹配（LIKE）</option>
-            <option value="null">为空（NULL）</option>
-            <option value="notNull">不为空</option>
+            <option value="eq">{erText('ui.equals')}</option>
+            <option value="like">{erText('ui.matchesLIKE')}</option>
+            <option value="null">{erText('ui.isNullNULL')}</option>
+            <option value="notNull">{erText('ui.isNotNull')}</option>
           </select>
           {filterOperator !== 'null' && filterOperator !== 'notNull' && (
             <Input
-              aria-label="筛选值"
+              aria-label={erText('ui.filterValue')}
               value={filterValue}
               disabled={!filterField || saving || loading}
               placeholder={
-                filterOperator === 'like' ? '% 匹配多个字符，_ 匹配单个字符' : '输入精确匹配值'
+                filterOperator === 'like'
+                  ? erText('ui.matchesMultipleCharactersMatchesASingleCharacter')
+                  : erText('ui.enterAnExactMatchValue')
               }
               onChange={(event) => setFilterValue(event.target.value)}
             />
@@ -588,15 +598,15 @@ function TableDataPanelSession(props: TableDataPanelProps) {
           <Button
             htmlType="submit"
             size="small"
-            aria-label="应用筛选"
-            title="应用筛选"
+            aria-label={erText('ui.applyFilter')}
+            title={erText('ui.applyFilter')}
             icon={<Search size={14} />}
             disabled={!onQueryChange || saving || loading}
           />
           <Button
             size="small"
-            aria-label="清除筛选"
-            title="清除筛选"
+            aria-label={erText('ui.clearFilter')}
+            title={erText('ui.clearFilter')}
             icon={<X size={14} />}
             disabled={saving || loading}
             onClick={() => {
@@ -612,7 +622,14 @@ function TableDataPanelSession(props: TableDataPanelProps) {
       )}
 
       {disabledReason && <Alert type="info" showIcon message={disabledReason} />}
-      {error && <Alert type="error" showIcon message="读取表数据失败" description={error} />}
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          message={erText('ui.failedToLoadTableRecords')}
+          description={error}
+        />
+      )}
       <div ref={body} className={'er-table-data__body' + (narrow ? ' is-narrow' : '')}>
         <div ref={viewport.ref} className="er-table-data__grid">
           <ErDataTable<TableDataGridRow>
@@ -632,11 +649,13 @@ function TableDataPanelSession(props: TableDataPanelProps) {
             }}
             locale={{
               emptyText: loading ? (
-                <div role="status">正在读取表数据…</div>
+                <div role="status">{erText('ui.loadingTableRecords')}</div>
               ) : (
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={error ? '数据加载失败，请刷新重试' : '暂无数据'}
+                  description={
+                    error ? erText('ui.failedToLoadDataRefreshAndRetry') : erText('ui.noData')
+                  }
                 />
               ),
             }}
@@ -648,7 +667,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               <div
                 className="er-table-data__splitter"
                 role="separator"
-                aria-label="调整详情宽度"
+                aria-label={erText('ui.resizeDetails')}
                 aria-orientation="vertical"
                 aria-valuenow={Math.round(resolvedDetailWidth)}
                 aria-valuemin={280}
@@ -669,12 +688,12 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               />
             )}
             <aside
-              aria-label="记录详情"
+              aria-label={erText('ui.recordDetails')}
               className="er-table-data__details"
               style={narrow ? undefined : { width: resolvedDetailWidth }}
             >
               <div className="er-table-data__details-header">
-                <div role="tablist" aria-label="详情视图">
+                <div role="tablist" aria-label={erText('ui.detailsView')}>
                   <button
                     type="button"
                     role="tab"
@@ -685,7 +704,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                       setDetailTab('record');
                     }}
                   >
-                    记录
+                    {erText('ui.record')}
                   </button>
                   <button
                     type="button"
@@ -693,11 +712,11 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                     aria-selected={detailTab === 'value'}
                     onClick={() => setDetailTab('value')}
                   >
-                    值
+                    {erText('ui.value2')}
                   </button>
                 </div>
                 <IconAction
-                  title="关闭详情"
+                  title={erText('ui.closeDetails')}
                   icon={<X size={15} />}
                   onClick={() => {
                     edit.commitActive();
@@ -708,7 +727,10 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               </div>
               <div className="er-table-data__details-content">
                 {!selected ? (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择一条记录查看详情" />
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={erText('ui.selectARecordToViewItsDetails')}
+                  />
                 ) : detailTab === 'record' ? (
                   <dl className="er-table-data__record">
                     {rowColumns.map((column) => (
@@ -727,7 +749,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                         </dt>
                         <dd>
                           {valueText(selected, column) || (
-                            <span className="er-table-data__null">空字符串</span>
+                            <span className="er-table-data__null">{erText('ui.emptyString')}</span>
                           )}
                         </dd>
                       </div>
@@ -740,7 +762,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                       <code>{selection?.field}</code>
                       <small>
                         {selectedColumn.type}
-                        {selectedColumn.isPrimaryKey ? ' · 主键只读' : ''}
+                        {selectedColumn.isPrimaryKey ? erText('ui.primaryKeyIsReadOnly') : ''}
                       </small>
                     </div>
                     {detailEditing && edit.active ? (
@@ -765,7 +787,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                               setDetailEditing(false);
                             }}
                           >
-                            应用到表格
+                            {erText('ui.applyToTable')}
                           </Button>
                           <Button
                             size="small"
@@ -776,7 +798,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                               setDetailEditing(false);
                             }}
                           >
-                            取消输入
+                            {erText('ui.cancelInput')}
                           </Button>
                         </div>
                       </>
@@ -791,7 +813,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
                           disabled={!canEdit(selected, selectedColumn)}
                           onClick={() => beginEdit(selected, selectedColumn, true)}
                         >
-                          编辑值
+                          {erText('ui.editValue')}
                         </Button>
                       </>
                     )}
@@ -805,8 +827,10 @@ function TableDataPanelSession(props: TableDataPanelProps) {
       {failed && (
         <div role="alert" className="er-table-data__error-summary">
           <span>
-            {failed.status === 'unknown' ? '写入结果尚未确认，已暂停重复提交' : '保存失败'}：
-            {failed.error}
+            {failed.status === 'unknown'
+              ? erText('ui.theWriteResultIsUnconfirmedRepeatedSubmissionIsPaused')
+              : erText('ui.saveFailed')}
+            ：{failed.error}
           </span>
           <Button
             size="small"
@@ -818,7 +842,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               if (item) showRecord(item);
             }}
           >
-            查看失败记录
+            {erText('ui.viewFailedRecord')}
           </Button>
           {failed.status === 'unknown' && (
             <Button
@@ -826,7 +850,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               disabled={saving || loading || !onRefresh}
               onClick={edit.refreshVerification}
             >
-              刷新核对
+              {erText('ui.refreshAndVerify')}
             </Button>
           )}
         </div>
@@ -834,29 +858,31 @@ function TableDataPanelSession(props: TableDataPanelProps) {
       {edit.hasUnknown && edit.verification === 'ready' && (
         <div className="er-table-data__verification">
           <details>
-            <summary>查看最新查询结果（本页 {result?.rows.length ?? 0} 条）</summary>
+            <summary>
+              {erText('ui.viewTheLatestQueryResultsThisPage')}
+              {result?.rows.length ?? 0}
+              {erText('ui.records')}
+            </summary>
             <pre>{JSON.stringify(result?.rows ?? [], null, 2)}</pre>
           </details>
-          <span>请核对目标记录；自动主键新增可能不在本页，不能仅凭本页未找到就重复新增。</span>
+          <span>{erText('ui.verifyTheTargetRecordNewRecordsWithGeneratedKeysMayBeOn')}</span>
           <Button size="small" onClick={() => edit.resolveUnknown(true)}>
-            已核对：修改已生效
+            {erText('ui.verifiedChangesTookEffect')}
           </Button>
           <Button size="small" onClick={() => edit.resolveUnknown(false)}>
-            已核对：未执行，允许重试
+            {erText('ui.verifiedNotExecutedRetryIsAllowed')}
           </Button>
         </div>
       )}
       <div className="er-table-data__savebar">
         <span role="status" className="er-table-data__save-status">
           {edit.dirty
-            ? '待新增 ' +
-              counts.created +
-              ' · 修改 ' +
-              counts.updated +
-              ' · 删除 ' +
-              counts.deleted +
-              (edit.active ? ' · 正在编辑' : '')
-            : notice || '双击单元格编辑，修改后统一保存'}
+            ? erText('data.pendingCounts', {
+                created: counts.created,
+                updated: counts.updated,
+                deleted: counts.deleted,
+              }) + (edit.active ? erText('ui.editing') : '')
+            : notice || erText('ui.doubleClickACellToEditSaveAllChangesTogether')}
           {edit.dirty && notice ? ' · ' + notice : ''}
         </span>
         <Button
@@ -865,12 +891,12 @@ function TableDataPanelSession(props: TableDataPanelProps) {
           icon={<Undo2 size={14} />}
           onClick={edit.discard}
         >
-          撤销全部
+          {erText('ui.undoAll')}
         </Button>
         <Button
           size="small"
           type="primary"
-          aria-label="保存修改"
+          aria-label={erText('ui.saveChanges')}
           loading={saving}
           disabled={!edit.dirty || loading || edit.hasUnknown || Boolean(disabledReason)}
           icon={<Save size={14} />}
@@ -878,28 +904,28 @@ function TableDataPanelSession(props: TableDataPanelProps) {
             void edit.save();
           }}
         >
-          保存修改
+          {erText('ui.saveChanges')}
         </Button>
       </div>
       <div className="er-table-data__pagination">
         {total === undefined ? (
           <>
             <span>
-              第 {query.pageNo} 页 · 本页 {result?.rows.length ?? 0} 条
+              {erText('data.pageSummary', { page: query.pageNo, count: result?.rows.length ?? 0 })}
             </span>
             <Button
               size="small"
               disabled={query.pageNo <= 1 || loading || saving || !onQueryChange}
               onClick={() => changeQuery({ ...query, pageNo: query.pageNo - 1 })}
             >
-              上一页
+              {erText('ui.previousPage')}
             </Button>
             <Button
               size="small"
               disabled={!hasNext || loading || saving || !onQueryChange}
               onClick={() => changeQuery({ ...query, pageNo: query.pageNo + 1 })}
             >
-              下一页
+              {erText('ui.nextPage')}
             </Button>
           </>
         ) : (
@@ -910,7 +936,7 @@ function TableDataPanelSession(props: TableDataPanelProps) {
             total={total}
             showSizeChanger
             pageSizeOptions={[20, 50, 100]}
-            showTotal={(count) => `共 ${count} 条`}
+            showTotal={(count) => erText('ui.recordsTotal', { value1: count })}
             disabled={loading || saving || !onQueryChange}
             onChange={(pageNo, pageSize) =>
               changeQuery({ ...query, pageNo: pageSize !== query.pageSize ? 1 : pageNo, pageSize })
@@ -921,14 +947,14 @@ function TableDataPanelSession(props: TableDataPanelProps) {
 
       <Modal
         open={edit.leaveOpen}
-        title="还有未保存的数据修改"
+        title={erText('ui.thereAreUnsavedRecordChanges')}
         width={440}
         maskClosable={false}
         closable={!saving}
         onCancel={() => edit.finishLeave(false)}
         footer={[
           <Button key="stay" disabled={saving} onClick={() => edit.finishLeave(false)}>
-            继续编辑
+            {erText('ui.continueEditing')}
           </Button>,
           <Button
             key="discard"
@@ -939,12 +965,12 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               edit.finishLeave(true);
             }}
           >
-            放弃修改
+            {erText('ui.discardChanges')}
           </Button>,
           <Button
             key="save"
             type="primary"
-            aria-label="保存后离开"
+            aria-label={erText('ui.saveAndLeave')}
             loading={saving}
             disabled={loading || edit.hasUnknown}
             onClick={() => {
@@ -953,13 +979,20 @@ function TableDataPanelSession(props: TableDataPanelProps) {
               });
             }}
           >
-            保存后离开
+            {erText('ui.saveAndLeave')}
           </Button>,
         ]}
       >
-        <p>离开前保存或放弃本地修改。保存将直接更新数据库中的记录。</p>
-        {edit.hasUnknown && <p>请求可能已经生效；放弃本地暂存不会撤销数据库中已执行的修改。</p>}
-        {failed && <p role="alert">{failed.error}。请继续编辑并处理后再离开。</p>}
+        <p>{erText('ui.saveOrDiscardLocalChangesBeforeLeavingSavingUpdatesRecordsInThe')}</p>
+        {edit.hasUnknown && (
+          <p>{erText('ui.theRequestMayAlreadyHaveTakenEffectDiscardingLocalChangesDoesNot')}</p>
+        )}
+        {failed && (
+          <p role="alert">
+            {failed.error}
+            {erText('ui.continueEditingAndResolveTheIssueBeforeLeaving')}
+          </p>
+        )}
       </Modal>
     </section>
   );

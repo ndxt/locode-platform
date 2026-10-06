@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { Button, Checkbox, Input } from 'antd';
 import { ChevronDown, ChevronRight, Folder, Menu, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -56,6 +57,7 @@ function collectExpandableMenuIds(items: PermissionMenuItem[]): string[] {
 }
 
 export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuPermissionTabProps) {
+  const locale = usePermissionLocale();
   const [keyword, setKeyword] = useState('');
   const validMenuIds = useMemo(() => new Set(collectMenuIds(menus)), [menus]);
   const [expandedIds, setExpandedIds] = useState(() => new Set(collectExpandableMenuIds(menus)));
@@ -162,27 +164,27 @@ export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuP
         <Input
           allowClear
           prefix={<Search size={14} />}
-          placeholder="搜索菜单、路由、文件或权限标识"
+          placeholder={permissionText('searchMenusRoutesFilesOrPermissionIdentifiers')}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
-        <span>已选 {checkedIds.size} 个菜单</span>
+        <span>{permissionText('selectedMenus', { count: checkedIds.size })}</span>
         <Button type="primary" onClick={() => onSave([...checkedIds])}>
-          保存菜单权限
+          {permissionText('saveMenuPermissions')}
         </Button>
       </div>
       <div className="permission-role-menu-tree">
         <div className="permission-role-menu-tree__head">
-          <span>菜单名称</span>
-          <span>路由</span>
-          <span>权限标识</span>
-          <span>文件名</span>
+          <span>{permissionText('menuName')}</span>
+          <span>{permissionText('route')}</span>
+          <span>{permissionText('permissionIdentifier')}</span>
+          <span>{permissionText('fileName')}</span>
         </div>
         <div className="permission-role-menu-tree__body">
           {filteredMenus.length > 0 ? (
             filteredMenus.map((item) => renderMenuNode(item))
           ) : (
-            <div className="permission-role-empty">没有匹配的菜单。</div>
+            <div className="permission-role-empty">{permissionText('noMatchingMenus')}</div>
           )}
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { mobileText, displayMobileMessage, type MobileMessage } from '../i18n';
+import { useCurrentLocale } from '@shenbi/i18n/core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,6 +41,7 @@ const EMPTY_SNAPSHOT: MobileAgentSnapshot = {
 };
 
 export function ChatScreen({ route }: ChatScreenProps) {
+  useCurrentLocale();
   const { claim } = route.params;
   const [snapshot, setSnapshot] = useState<MobileAgentSnapshot>({
     ...EMPTY_SNAPSHOT,
@@ -48,7 +51,7 @@ export function ChatScreen({ route }: ChatScreenProps) {
   });
   const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
   const [composer, setComposer] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | MobileMessage>('');
   const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>({});
   const socketRef = useRef<WebSocket | undefined>(undefined);
   const closedRef = useRef(false);
@@ -76,7 +79,7 @@ export function ChatScreen({ route }: ChatScreenProps) {
         setError('');
       };
       socket.onmessage = (event) => handleSocketMessage(event.data);
-      socket.onerror = () => setError('WebSocket 连接异常。');
+      socket.onerror = () => setError({ key: 'socketError' });
       socket.onclose = () => {
         if (closedRef.current) return;
         setConnectionState('offline');
@@ -110,7 +113,7 @@ export function ChatScreen({ route }: ChatScreenProps) {
     if (message.type === 'host_offline' || message.type === 'pairing_expired') {
       closedRef.current = true;
       setConnectionState('closed');
-      setError(message.reason ?? '桌面端连接已失效，请重新扫码。');
+      setError(message.reason ?? { key: 'desktopExpired' });
       socketRef.current?.close();
     }
   }
@@ -118,7 +121,7 @@ export function ChatScreen({ route }: ChatScreenProps) {
   function sendCommand(command: MobileSocketCommand) {
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      setError('当前未连接桌面端。');
+      setError({ key: 'desktopDisconnected' });
       return;
     }
     socket.send(JSON.stringify(command));
@@ -157,18 +160,22 @@ export function ChatScreen({ route }: ChatScreenProps) {
     <View style={sharedStyles.screen}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.sessionTitle}>{snapshot.sessionTitle || '当前对话'}</Text>
+          <Text style={styles.sessionTitle}>
+            {snapshot.sessionTitle || mobileText('currentChat')}
+          </Text>
           <Text style={styles.sessionMeta}>
             {snapshot.projectId} / {snapshot.sessionId}
           </Text>
         </View>
         <ConnectionBadge state={connectionState} running={snapshot.running} />
       </View>
-      {error && <Text style={[sharedStyles.error, styles.banner]}>{error}</Text>}
+      {error && (
+        <Text style={[sharedStyles.error, styles.banner]}>{displayMobileMessage(error)}</Text>
+      )}
       <ScrollView style={styles.messages} contentContainerStyle={styles.messagesContent}>
         {snapshot.items.length === 0 ? (
           <View style={[sharedStyles.panel, styles.empty]}>
-            <Text style={sharedStyles.subtitle}>等待桌面端同步当前对话。</Text>
+            <Text style={sharedStyles.subtitle}>{mobileText('waitingForChat')}</Text>
           </View>
         ) : (
           snapshot.items.map((item) => <TimelineCard key={item.id} item={item} />)
@@ -193,7 +200,9 @@ export function ChatScreen({ route }: ChatScreenProps) {
             style={[sharedStyles.secondaryButton, styles.stopButton]}
             onPress={() => sendCommand({ type: 'stop_run' })}
           >
-            <Text style={[sharedStyles.secondaryButtonText, styles.stopText]}>停止</Text>
+            <Text style={[sharedStyles.secondaryButtonText, styles.stopText]}>
+              {mobileText('stop')}
+            </Text>
           </TouchableOpacity>
         )}
         <TextInput
@@ -201,7 +210,9 @@ export function ChatScreen({ route }: ChatScreenProps) {
           value={composer}
           multiline
           editable={connected && snapshot.canSend}
-          placeholder={connected ? '输入回复...' : '等待连接...'}
+          placeholder={
+            connected ? mobileText('replyPlaceholder') : mobileText('connectionPlaceholder')
+          }
           placeholderTextColor="#9b9288"
           onChangeText={setComposer}
         />
@@ -210,7 +221,7 @@ export function ChatScreen({ route }: ChatScreenProps) {
           disabled={!canSend}
           onPress={sendText}
         >
-          <Text style={sharedStyles.buttonText}>发送</Text>
+          <Text style={sharedStyles.buttonText}>{mobileText('send')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -218,16 +229,17 @@ export function ChatScreen({ route }: ChatScreenProps) {
 }
 
 function ConnectionBadge({ state, running }: { state: ConnectionState; running: boolean }) {
+  useCurrentLocale();
   const label =
     state === 'connected'
       ? running
-        ? '运行中'
-        : '已连接'
+        ? mobileText('running')
+        : mobileText('connected')
       : state === 'connecting'
-        ? '连接中'
+        ? mobileText('connecting')
         : state === 'offline'
-          ? '重连中'
-          : '已断开';
+          ? mobileText('reconnecting')
+          : mobileText('disconnected');
   return (
     <View style={styles.badge}>
       {state === 'connecting' || state === 'offline' ? (
@@ -239,6 +251,7 @@ function ConnectionBadge({ state, running }: { state: ConnectionState; running: 
 }
 
 function TimelineCard({ item }: { item: TimelineItem }) {
+  useCurrentLocale();
   const accent =
     item.type === 'assistant'
       ? colors.primary
@@ -272,15 +285,18 @@ function PermissionCard({
   onDeny(): void;
   onSubmitAnswers(): void;
 }) {
+  useCurrentLocale();
   const hasQuestions = questions.length > 0;
   const canSubmitQuestions = hasQuestions && questions.every((q) => answers[q.question]?.trim());
   return (
     <View style={[sharedStyles.panel, styles.permission]}>
-      <Text style={styles.permissionTitle}>{hasQuestions ? '需要回答问题' : '需要确认'}</Text>
+      <Text style={styles.permissionTitle}>
+        {hasQuestions ? mobileText('answersNeeded') : mobileText('confirmationNeeded')}
+      </Text>
       {!hasQuestions && (
         <>
           <Text style={styles.permissionMessage}>
-            {permission.message || permission.toolName || '桌面端请求确认。'}
+            {permission.message || permission.toolName || mobileText('desktopConfirmation')}
           </Text>
           <Text style={styles.permissionInput}>{formatUnknown(permission.input)}</Text>
         </>
@@ -307,7 +323,7 @@ function PermissionCard({
             <TextInput
               style={[sharedStyles.input, styles.questionInput]}
               value={answers[question.question] ?? ''}
-              placeholder="自定义答案"
+              placeholder={mobileText('customAnswer')}
               placeholderTextColor="#9b9288"
               onChangeText={(value) => onAnswerChange(question.question, value)}
             />
@@ -320,15 +336,17 @@ function PermissionCard({
             disabled={!canSubmitQuestions}
             onPress={onSubmitAnswers}
           >
-            <Text style={sharedStyles.buttonText}>提交答案</Text>
+            <Text style={sharedStyles.buttonText}>{mobileText('submitAnswers')}</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity style={sharedStyles.button} onPress={onAllow}>
-            <Text style={sharedStyles.buttonText}>允许一次</Text>
+            <Text style={sharedStyles.buttonText}>{mobileText('allowOnce')}</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity style={sharedStyles.secondaryButton} onPress={onDeny}>
-          <Text style={[sharedStyles.secondaryButtonText, styles.denyText]}>拒绝</Text>
+          <Text style={[sharedStyles.secondaryButtonText, styles.denyText]}>
+            {mobileText('deny')}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -368,21 +386,21 @@ function parseAskQuestions(input: unknown): AskQuestion[] {
 function labelForItem(item: TimelineItem): string {
   switch (item.type) {
     case 'user':
-      return '我';
+      return mobileText('me');
     case 'assistant':
       return 'AI';
     case 'thinking':
-      return '思考';
+      return mobileText('thinking');
     case 'tool':
-      return `工具 ${String(item.toolName ?? '')}`;
+      return mobileText('toolLabel', { name: String(item.toolName ?? '') });
     case 'permission':
-      return '确认';
+      return mobileText('confirmation');
     case 'system':
-      return '系统';
+      return mobileText('system');
     case 'runtime_error':
-      return '错误';
+      return mobileText('error');
     case 'result':
-      return '结果';
+      return mobileText('result');
     default:
       return String(item.type);
   }

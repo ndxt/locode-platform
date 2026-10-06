@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { adminText, useAdminLocale } from '../i18n';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { getAdminPageModule } from '../admin-page-modules';
 import { findAdminNavigationGroupByViewId, findAdminNavigationItem } from '../admin-navigation';
@@ -30,6 +31,7 @@ export function AdminWorkbenchView({
   pluginContext,
   runtimeContext,
 }: AdminWorkbenchViewProps) {
+  const locale = useAdminLocale();
   const pageModule = useMemo(() => getAdminPageModule(viewId), [viewId]);
   const commandAccess = useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const activeGroup = findAdminNavigationGroupByViewId(viewId);
@@ -53,8 +55,8 @@ export function AdminWorkbenchView({
     if (!pageModule || canAccessCurrentView) {
       return undefined;
     }
-    return getAdminViewPermissionDenialReason(pageModule.viewId) ?? '您暂无权限访问该页面';
-  }, [canAccessCurrentView, pageModule]);
+    return getAdminViewPermissionDenialReason(pageModule.viewId) ?? adminText('accessDenied');
+  }, [canAccessCurrentView, pageModule, locale]);
   const ActiveGroupIcon = filteredActiveGroup?.icon;
 
   const openView = useCallback(
@@ -176,11 +178,11 @@ export function AdminWorkbenchView({
             </div>
             <div>
               <div className="admin-sidebar__brand-title">{filteredActiveGroup.label}</div>
-              <div className="admin-sidebar__brand-subtitle">治理业务独立于设计器</div>
+              <div className="admin-sidebar__brand-subtitle">{adminText('governanceSubtitle')}</div>
             </div>
           </div>
 
-          <nav className="admin-sidebar__nav" aria-label="后台管理功能导航">
+          <nav className="admin-sidebar__nav" aria-label={adminText('navigationAria')}>
             <div className="admin-sidebar__group-items">
               {filteredActiveGroup.items.map((item) => {
                 const ItemIcon = item.icon;

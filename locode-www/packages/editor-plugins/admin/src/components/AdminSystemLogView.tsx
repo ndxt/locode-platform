@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -32,9 +33,24 @@ import type {
 import '../styles/admin-view.css';
 
 const LOG_LEVEL_OPTIONS = [
-  { label: '全部', value: '' },
-  { label: '操作日志', value: '0' },
-  { label: '错误日志', value: '1' },
+  {
+    get label() {
+      return adminText('all');
+    },
+    value: '',
+  },
+  {
+    get label() {
+      return adminText('operationLogs');
+    },
+    value: '0',
+  },
+  {
+    get label() {
+      return adminText('errorLogs');
+    },
+    value: '1',
+  },
 ];
 
 const EMPTY_FILTERS: AdminSystemLogFilters = {
@@ -134,8 +150,8 @@ function formatLogTime(value: string): string {
 }
 
 function formatLogLevel(value: string): string {
-  if (value === '0') return '操作日志';
-  if (value === '1') return '错误日志';
+  if (value === '0') return adminText('operationLogs');
+  if (value === '1') return adminText('errorLogs');
   return value || '-';
 }
 
@@ -146,6 +162,7 @@ export function AdminSystemLogView({
   readOnly = false,
   invokeHostAction,
 }: AdminSystemLogViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [logs, setLogs] = useState<AdminSystemLogRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -225,7 +242,7 @@ export function AdminSystemLogView({
         });
         if (sequence !== listSequenceRef.current) return;
         if (!result.ok) {
-          notifyWarning(result.reason ?? '系统日志列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadSystemLogs'));
           setLogs([]);
           setSelectedId('');
           setSelectedLog(null);
@@ -265,7 +282,7 @@ export function AdminSystemLogView({
         const result = await invoke('detail', { logId: log.logId });
         if (sequence !== detailSequenceRef.current) return;
         if (!result.ok) {
-          notifyWarning(result.reason ?? '日志详情读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadLogDetails'));
           return;
         }
         const payload = unwrapPayload(result.data);
@@ -351,10 +368,10 @@ export function AdminSystemLogView({
       beginDate: batchDate.format('YYYY-MM-DD'),
     });
     if (!result.ok) {
-      notifyWarning(result.reason ?? '批量删除失败。');
+      notifyWarning(result.reason ?? adminText('bulkDeletionFailed'));
       return;
     }
-    notifySuccess('批量删除成功。');
+    notifySuccess(adminText('bulkDeletionCompleted'));
     setBatchOpen(false);
     setBatchDate(null);
     setBatchSum(0);
@@ -364,47 +381,47 @@ export function AdminSystemLogView({
   const logTableColumns = useMemo<TableColumnsType<AdminSystemLogRow>>(
     () => [
       {
-        title: '创建时间',
+        title: adminText('createdAt'),
         dataIndex: 'optTime',
         key: 'optTime',
         ellipsis: true,
         render: (value: string | undefined) => formatLogTime(value ?? ''),
       },
       {
-        title: '日志级别',
+        title: adminText('logLevel'),
         dataIndex: 'logLevel',
         key: 'logLevel',
         align: 'center',
         render: (value: string | undefined) => formatLogLevel(value ?? ''),
       },
       {
-        title: '操作用户',
+        title: adminText('operator'),
         dataIndex: 'userName',
         key: 'userName',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '操作方法',
+        title: adminText('operationMethod'),
         dataIndex: 'optMethod',
         key: 'optMethod',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '操作模块',
+        title: adminText('operationModule'),
         dataIndex: 'moduleId',
         key: 'moduleId',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
     ],
-    [],
+    [locale],
   );
 
   const activeLog = useMemo(
     () => selectedLog ?? logs.find((item) => item.id === selectedId) ?? null,
-    [selectedLog, logs, selectedId],
+    [locale, selectedLog, logs, selectedId],
   );
 
   useEffect(() => {
@@ -426,7 +443,7 @@ export function AdminSystemLogView({
       <ResizableSplitPane>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>系统日志</span>
+            <span>{adminText('systemLog')}</span>
             <div className="admin-menu-tools">
               {!readOnly ? (
                 <Popover
@@ -439,7 +456,7 @@ export function AdminSystemLogView({
                   content={
                     <div className="admin-system-log-page__batch-popover">
                       <div className="admin-system-log-page__batch-row">
-                        <span>从</span>
+                        <span>{adminText('from')}</span>
                         <DatePicker
                           value={batchDate}
                           allowClear={false}
@@ -451,17 +468,22 @@ export function AdminSystemLogView({
                           style={{ width: 130 }}
                           onChange={(nextDate) => void handleBatchDateChange(nextDate)}
                         />
-                        <span>之前</span>
+                        <span>{adminText('before')}</span>
                       </div>
                       {batchDate ? (
                         <div className="admin-system-log-page__batch-info">
-                          <span>共 {batchLoading ? '...' : batchSum} 条日志</span>
+                          <span>
+                            {adminText('total')}
+                            {batchLoading ? '...' : batchSum} {adminText('logs')}
+                          </span>
                           <Popconfirm
-                            title={`确认删除 ${batchDate.format('YYYY-MM-DD')} 之前的所有日志？`}
+                            title={adminText('deleteLogsBeforeConfirm', {
+                              date: batchDate.format('YYYY-MM-DD'),
+                            })}
                             onConfirm={() => void handleBatchDelete()}
                           >
                             <Button size="small" danger disabled={batchSum === 0 || batchLoading}>
-                              删除
+                              {adminText('delete')}
                             </Button>
                           </Popconfirm>
                         </div>
@@ -469,7 +491,7 @@ export function AdminSystemLogView({
                     </div>
                   }
                 >
-                  <Tooltip title="批量删除日志">
+                  <Tooltip title={adminText('deleteLogsInBulk')}>
                     <Button
                       size="small"
                       danger
@@ -497,7 +519,7 @@ export function AdminSystemLogView({
             <Input
               allowClear
               size="small"
-              placeholder="操作方法"
+              placeholder={adminText('operationMethod')}
               value={filtersDraft.optMethod}
               onChange={(event) =>
                 setFiltersDraft((prev) => ({
@@ -510,7 +532,7 @@ export function AdminSystemLogView({
             <Input
               allowClear
               size="small"
-              placeholder="操作模块"
+              placeholder={adminText('operationModule')}
               value={filtersDraft.moduleId}
               onChange={(event) =>
                 setFiltersDraft((prev) => ({
@@ -522,9 +544,9 @@ export function AdminSystemLogView({
             />
             <Select
               size="small"
-              placeholder="日志级别"
+              placeholder={adminText('logLevel')}
               value={filtersDraft.logLevel || undefined}
-              options={LOG_LEVEL_OPTIONS}
+              options={LOG_LEVEL_OPTIONS.map((option) => ({ ...option }))}
               onChange={(value) =>
                 setFiltersDraft((prev) => ({
                   ...prev,
@@ -546,10 +568,10 @@ export function AdminSystemLogView({
                 icon={<Search size={14} />}
                 onClick={applyFilters}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button size="small" icon={<RotateCcw size={14} />} onClick={resetFilters}>
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -574,7 +596,7 @@ export function AdminSystemLogView({
                 tableLayout="fixed"
                 scroll={{ y: '100%' }}
                 locale={{
-                  emptyText: loading ? '正在加载...' : '暂无数据。',
+                  emptyText: loading ? adminText('loading') : adminText('emptyDataMessage'),
                 }}
                 rowClassName={(record) =>
                   selectedId === record.id ? 'admin-table__row--selected' : ''
@@ -590,7 +612,7 @@ export function AdminSystemLogView({
 
         <div className="admin-detail-panel">
           <div className="admin-detail-summary">
-            <span className="admin-detail-summary__title">日志详情</span>
+            <span className="admin-detail-summary__title">{adminText('logDetails')}</span>
           </div>
 
           {activeLog ? (
@@ -601,7 +623,7 @@ export function AdminSystemLogView({
                 <Form layout="vertical" className="admin-form--compact admin-form--readonly">
                   <div className="admin-form__grid">
                     <div className="admin-form__grid__cols__2">
-                      <Form.Item label="日志编号">
+                      <Form.Item label={adminText('logId')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -609,7 +631,7 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                      <Form.Item label="操作时间">
+                      <Form.Item label={adminText('operationTime')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -617,7 +639,7 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                      <Form.Item label="日志级别">
+                      <Form.Item label={adminText('logLevel')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -625,7 +647,7 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                      <Form.Item label="操作用户">
+                      <Form.Item label={adminText('operator')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -633,7 +655,7 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                      <Form.Item label="操作方法">
+                      <Form.Item label={adminText('operationMethod')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -641,7 +663,7 @@ export function AdminSystemLogView({
                           readOnly
                         />
                       </Form.Item>
-                      <Form.Item label="操作模块">
+                      <Form.Item label={adminText('operationModule')}>
                         <Input
                           size="small"
                           className="admin-form__control admin-form__control--input admin-form__control--readonly"
@@ -650,7 +672,7 @@ export function AdminSystemLogView({
                         />
                       </Form.Item>
                     </div>
-                    <Form.Item label="操作信息">
+                    <Form.Item label={adminText('operationInformation')}>
                       <Input.TextArea
                         className="admin-form__control admin-form__control--textarea admin-form__control--readonly"
                         readOnly
@@ -663,7 +685,7 @@ export function AdminSystemLogView({
               )}
             </div>
           ) : (
-            <div className="admin-empty">请选择左侧日志。</div>
+            <div className="admin-empty">{adminText('selectALogOnTheLeft')}</div>
           )}
         </div>
       </ResizableSplitPane>

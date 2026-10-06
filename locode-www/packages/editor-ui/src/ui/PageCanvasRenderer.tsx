@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from 'lucide-react';
 import type {
@@ -230,6 +231,7 @@ function hasPointerMovedBeyondThreshold(
 }
 
 export function PageCanvasRenderer(props: PageCanvasRendererProps) {
+  const locale = useCurrentLocale();
   const { surface, canvasHost, file, document: documentContext, content, environment } = props;
   const pluginDocument = environment.pluginContext?.document;
   const {
@@ -344,10 +346,14 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const stageDebugIndicator = debugVisualActive ? (
     <div
       className={`stage-debug-indicator${debugPaused ? ' stage-debug-indicator--paused' : ''}${debugActive ? '' : ' stage-debug-indicator--exit'}`}
-      aria-label={debugPaused ? 'Debug Paused' : 'Debug Running'}
+      aria-label={
+        debugPaused
+          ? i18n.t('shellChrome.pageCanvas.paused', { ns: 'editorUi' })
+          : i18n.t('shellChrome.pageCanvas.running', { ns: 'editorUi' })
+      }
     >
       <span className="stage-debug-indicator__dot" />
-      <span>{debugPaused ? 'PAUSED' : 'DEBUG RUNNING'}</span>
+      <span>{debugPaused ? i18n.t('shellChrome.pageCanvas.paused', { ns: 'editorUi' }) : i18n.t('shellChrome.pageCanvas.running', { ns: 'editorUi' })}</span>
       <span className="stage-debug-indicator__epoch">#{debugRunEpoch}</span>
     </div>
   ) : null;
@@ -357,7 +363,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     debugActive && debugPaused ? (
       <div className="stage-pause-overlay">
         <div className="stage-pause-overlay__card">
-          <div className="stage-pause-overlay__title">⏸ Paused on Breakpoint</div>
+          <div className="stage-pause-overlay__title">
+            {i18n.t('shellChrome.pageCanvas.breakpoint', { ns: 'editorUi' })}
+          </div>
           {debugPauseActionKey ? (
             <div className="stage-pause-overlay__scope">{debugPauseActionKey}</div>
           ) : null}
@@ -676,7 +684,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     if (canDuplicateSelectedNode !== false) {
       actions.push({
         id: 'canvas.duplicateSelectedNode',
-        title: 'Duplicate',
+        title: i18n.t('shellChrome.selection.duplicate', { ns: 'editorUi' }),
         icon: <Copy size={12} />,
         onRun: () => undefined,
       });
@@ -684,7 +692,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     if (canMoveSelectedNodeUp !== false) {
       actions.push({
         id: 'canvas.moveSelectedNodeUp',
-        title: 'Move Up',
+        title: i18n.t('shellChrome.selection.moveUp', { ns: 'editorUi' }),
         icon: <ArrowUp size={12} />,
         onRun: () => undefined,
       });
@@ -692,7 +700,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     if (canMoveSelectedNodeDown !== false) {
       actions.push({
         id: 'canvas.moveSelectedNodeDown',
-        title: 'Move Down',
+        title: i18n.t('shellChrome.selection.moveDown', { ns: 'editorUi' }),
         icon: <ArrowDown size={12} />,
         onRun: () => undefined,
       });
@@ -700,7 +708,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     if (canDeleteSelectedNode !== false) {
       actions.push({
         id: 'canvas.deleteSelectedNode',
-        title: 'Delete',
+        title: i18n.t('delete', { ns: 'common' }),
         icon: <Trash2 size={12} />,
         onRun: () => undefined,
       });
@@ -712,6 +720,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     canMoveSelectedNodeDown,
     canMoveSelectedNodeUp,
     externalOverlayActions,
+    locale,
   ]);
 
   const patchViewport = React.useCallback(
@@ -1022,7 +1031,9 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 top: canvasDragPreview.clientY + 48,
               }}
             >
-              <span className="canvas-drag-target-options__label">切换到</span>
+              <span className="canvas-drag-target-options__label">
+                {i18n.t('shellChrome.pageCanvas.switchTo', { ns: 'editorUi' })}
+              </span>
               {alternateDropCandidates.map((candidate) => (
                 <button
                   key={candidate.id}

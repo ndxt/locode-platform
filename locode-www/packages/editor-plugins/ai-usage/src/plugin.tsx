@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import React from 'react';
 import { BarChart3 } from 'lucide-react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
@@ -11,12 +12,17 @@ export function createAiUsagePlugin(options: CreateAiUsagePluginOptions): Editor
 
   return defineEditorPlugin({
     id: options.id ?? 'shenbi.plugin.ai-usage',
-    name: options.name ?? 'AI Usage',
+    get name() {
+      return options.name ?? i18n.t('pluginName', { ns: 'pluginAiUsage' });
+    },
     contributes: {
       workbenchViews: [
         {
           id: AI_USAGE_STATS_VIEW_ID,
-          label: 'AI 使用统计',
+          useViewLabelForTab: true,
+          get label() {
+            return i18n.t('title', { ns: 'pluginAiUsage' });
+          },
           icon: BarChart3,
           order: 10,
           render: () => <AiUsageStatsView store={store} />,

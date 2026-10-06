@@ -1,3 +1,5 @@
+import { applicationsText } from '../../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { AgentReceiptData } from './AgentReceiptData';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Alert, Button, Space } from 'antd';
@@ -36,6 +38,7 @@ export function AgentFormPanel({
   onChanged?(): void;
   panelRef: Ref<AgentFormPanelHandle>;
 }) {
+  useCurrentLocale();
   const { t } = useTranslation('agentChat');
   const [form, setForm] = useState<AgentRuntimeForm>();
   const [values, setValues] = useState<AgentFormObject>({});
@@ -86,8 +89,7 @@ export function AgentFormPanel({
         }
         return true;
       } catch {
-        if (alive.current)
-          setError('输入已保留，暂时无法同步。请重试；若权限或接口已变化，请重新办理。');
+        if (alive.current) setError(applicationsText('yourInputIsSavedButCannotBe'));
         return false;
       }
     })();
@@ -127,7 +129,7 @@ export function AgentFormPanel({
         setValues(restored);
         setLoaded(true);
         if (cached && cached.revision !== saved.revision)
-          setError('草稿已在其他位置更新，已载入最新版本；旧的本地修改未覆盖它。');
+          setError(applicationsText('theDraftWasUpdatedElsewhereTheLatest'));
       })
       .catch(() => {
         if (!cancelled) {
@@ -164,7 +166,7 @@ export function AgentFormPanel({
       latest.current.dirty = false;
       if (alive.current) onCancelled();
     } catch {
-      if (alive.current) setError('取消失败，可能已在其他位置更新，请重新打开会话。');
+      if (alive.current) setError(applicationsText('cancellationFailedTheDraftMayHaveChanged'));
     }
   };
   const actionStep = async (operation: 'submit' | 'refresh') => {
@@ -200,8 +202,8 @@ export function AgentFormPanel({
             latest.current.form = unresolved;
             setForm(unresolved);
           }
-          setError('提交响应未收到，请查看状态或到业务页面核对；不会自动重复提交。');
-        } else setError('状态暂不可用，请检查权限和接口版本。');
+          setError(applicationsText('noSubmissionResponseWasReceivedCheckThe'));
+        } else setError(applicationsText('statusIsTemporarilyUnavailableCheckPermissionsAnd'));
       }
     } finally {
       actionPending.current = false;
@@ -219,13 +221,15 @@ export function AgentFormPanel({
     execution?.status === 'received' && typeof payload?.code === 'number' && payload.code !== 0;
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      <strong>{form?.title || '补充参数'}</strong>
+      <strong>{form?.title || applicationsText('additionalParameters')}</strong>
       {error && <Alert type="warning" title={error} />}
-      {!loaded && <span>正在读取参数…</span>}
+      {!loaded && <span>{applicationsText('loadingParameters')}</span>}
       {form && (
         <>
           <Button onClick={() => setCollapsed((value) => !value)}>
-            {collapsed ? '展开信息' : '收起信息'}
+            {collapsed
+              ? applicationsText('expandInformation')
+              : applicationsText('collapseInformation')}
           </Button>
           {!collapsed && (
             <AgentActionForm
@@ -256,10 +260,10 @@ export function AgentFormPanel({
                 }
                 onClick={() => void actionStep('submit')}
               >
-                提交
+                {applicationsText('submit')}
               </Button>
               <Button disabled={busy || acting} onClick={() => void cancel()}>
-                取消
+                {applicationsText('cancel')}
               </Button>
             </Space>
           )}
@@ -269,38 +273,35 @@ export function AgentFormPanel({
                 type={payload?.code === 0 ? 'info' : 'warning'}
                 title={
                   execution.asyncRun && payload?.code === 0
-                    ? '异步请求已受理，业务结果待核实'
+                    ? applicationsText('theAsynchronousRequestWasAcceptedTheBusiness')
                     : typeof payload?.message === 'string' && payload.message
                       ? payload.message
-                      : '已收到接口返回'
+                      : applicationsText('aPIResponseReceived')
                 }
               />
               {execution.asyncRun && payload?.code === 0 && (
                 <span>
-                  此回执仅表示受理。请通过已有业务状态查询或业务页面核实结果。
-                  {typeof payload.message === 'string' ? ` 后台返回：${payload.message}` : ''}
+                  {applicationsText('thisReceiptOnlyConfirmsAcceptanceVerifyThe')}
+                  {typeof payload.message === 'string'
+                    ? applicationsText('serverResponse', { value0: payload.message })
+                    : ''}
                 </span>
               )}
               {payload?.data !== undefined && <AgentReceiptData value={payload.data} />}
-              {rejected && (
-                <span>输入已保留。请根据返回信息修正；重新提交前核对原操作是否已部分生效。</span>
-              )}
+              {rejected && <span>{applicationsText('yourInputIsSavedCorrectItUsing')}</span>}
               <Button disabled={busy || acting} onClick={() => void cancel()}>
-                关闭
+                {applicationsText('close')}
               </Button>
             </>
           )}
           {execution && execution.status !== 'received' && (
             <>
-              <Alert
-                type="warning"
-                title="本次调用结果尚未确认，请查看状态或在业务页面核对；不要重新发起相同操作。"
-              />
+              <Alert type="warning" title={applicationsText('theResultHasNotBeenConfirmedCheck')} />
               <Button disabled={busy || acting} onClick={() => void actionStep('refresh')}>
-                查看状态
+                {applicationsText('checkStatus')}
               </Button>
               <Button disabled={busy || acting} onClick={() => void cancel()}>
-                关闭卡片（不撤销业务）
+                {applicationsText('closeCardDoesNotUndoTheOperation')}
               </Button>
             </>
           )}
@@ -308,7 +309,7 @@ export function AgentFormPanel({
       )}
       {!form && loaded && fallbackRevision && (
         <Button disabled={busy} onClick={() => void cancel()}>
-          取消当前操作
+          {applicationsText('cancelCurrentOperation')}
         </Button>
       )}
       {!form && loaded && (

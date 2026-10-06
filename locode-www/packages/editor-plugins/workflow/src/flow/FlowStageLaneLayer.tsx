@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import type { FlowProtectionAction } from '../flow-layout-protection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Columns3, Hand, Trash2 } from 'lucide-react';
@@ -51,7 +53,7 @@ interface StageDragState {
 function getStageName(stage: FlowStage, index: number): string {
   return typeof stage.stageName === 'string' && stage.stageName.trim()
     ? stage.stageName.trim()
-    : `阶段 ${index + 1}`;
+    : workflowText('flowStageLaneLayer.stageFallback', { index: index + 1 });
 }
 
 function getStageColor(stage: FlowStage): string {
@@ -122,6 +124,7 @@ export function FlowStageLaneLayer({
   onStageProtection,
   onStageLayout,
 }: FlowStageLaneLayerProps) {
+  const locale = useCurrentLocale();
   const dragStateRef = useRef<StageDragState | null>(null);
   const previewFrameRef = useRef<number | null>(null);
   const pendingPreviewRef = useRef<FlowStage[] | null>(null);
@@ -342,7 +345,12 @@ export function FlowStageLaneLayer({
                   <span className="flow-stage-lane__meta">
                     <span className="flow-stage-lane__code">{stageCode}</span>
                     {timeLimit ? (
-                      <span className="flow-stage-lane__deadline" title={`期限 ${timeLimit}`}>
+                      <span
+                        className="flow-stage-lane__deadline"
+                        title={workflowText('flowStageLaneLayer.stageTimeLimit', {
+                          limit: timeLimit,
+                        })}
+                      >
                         <Clock size={10} />
                         <span>{timeLimit}</span>
                       </span>
@@ -358,20 +366,28 @@ export function FlowStageLaneLayer({
                     onStageProtection?.(stageCode, stage.layout?.fixed ? 'unfix' : 'fix')
                   }
                 >
-                  {stage.layout?.fixed ? '取消固定泳道' : '固定泳道区域'}
+                  {stage.layout?.fixed
+                    ? workflowText('flowStageLaneLayer.FlowStageLaneLayer.unfixStageLane')
+                    : workflowText('flowStageLaneLayer.FlowStageLaneLayer.fixStageLaneArea')}
                 </button>
                 <button onClick={() => onStageProtection?.(stageCode, 'allow-auto')}>
-                  允许自动安排
+                  {workflowText('flowStageLaneLayer.FlowStageLaneLayer.allowAutomaticPositioning')}
                 </button>
-                <button onClick={() => onStageLayout?.(stageCode)}>整理泳道内容…</button>
+                <button onClick={() => onStageLayout?.(stageCode)}>
+                  {workflowText('flowStageLaneLayer.FlowStageLaneLayer.arrangeStageLaneContent')}
+                </button>
               </div>
             ) : null}
             {layer === 'controls' && !readOnly ? (
               <button
                 type="button"
                 className="flow-stage-lane__reorder nopan"
-                title="拖拽调整阶段顺序"
-                aria-label={`拖拽调整阶段 ${getStageName(stage, index)} 顺序`}
+                title={workflowText(
+                  'flowStageLaneLayer.FlowStageLaneLayer.title.dragToReorderStages',
+                )}
+                aria-label={workflowText('flowStageLaneLayer.reorderStage', {
+                  name: getStageName(stage, index),
+                })}
                 onPointerDown={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -404,8 +420,10 @@ export function FlowStageLaneLayer({
               <button
                 type="button"
                 className="flow-stage-lane__delete nopan"
-                title="删除阶段"
-                aria-label={`删除阶段 ${getStageName(stage, index)}`}
+                title={workflowText('flowStageLaneLayer.FlowStageLaneLayer.title.deleteStage')}
+                aria-label={workflowText('flowStageLaneLayer.deleteStage', {
+                  name: getStageName(stage, index),
+                })}
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -488,8 +506,24 @@ export function FlowStageLaneLayer({
                 key={`divider-${dividerIndex}`}
                 type="button"
                 className={`flow-stage-lane__divider flow-stage-lane__divider--hitbox flow-stage-lane__divider--${direction} nopan`}
-                title={direction === 'vertical' ? '拖拽调整阶段高度' : '拖拽调整阶段宽度'}
-                aria-label={direction === 'vertical' ? '拖拽调整阶段高度' : '拖拽调整阶段宽度'}
+                title={
+                  direction === 'vertical'
+                    ? workflowText(
+                        'flowStageLaneLayer.FlowStageLaneLayer.title.dragToAdjustStageHeight',
+                      )
+                    : workflowText(
+                        'flowStageLaneLayer.FlowStageLaneLayer.title.dragToAdjustStageWidth',
+                      )
+                }
+                aria-label={
+                  direction === 'vertical'
+                    ? workflowText(
+                        'flowStageLaneLayer.FlowStageLaneLayer.aria-label.dragToAdjustStageHeight',
+                      )
+                    : workflowText(
+                        'flowStageLaneLayer.FlowStageLaneLayer.aria-label.dragToAdjustStageWidth',
+                      )
+                }
                 style={hitboxStyle}
                 onPointerDown={(event) => {
                   event.preventDefault();

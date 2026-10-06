@@ -16,6 +16,56 @@ describe('defineEditorPlugin', () => {
 });
 
 describe('collectPluginContributes', () => {
+  it('preserves live text getters and contribution identities without reading display text', () => {
+    let label = '保存';
+    const readText = vi.fn(() => label);
+    const execute = vi.fn();
+    const render = vi.fn(() => null);
+    const command = {
+      id: 'live.save',
+      get title() {
+        return readText();
+      },
+      execute,
+    };
+    const getTabLabel = vi.fn((tab: { fileName: string }) => tab.fileName + label);
+    const view = {
+      id: 'live.view',
+      getTabLabel,
+      get label() {
+        return readText();
+      },
+      render,
+    };
+    const menu = {
+      id: 'live.menu',
+      get label() {
+        return readText();
+      },
+      commandId: command.id,
+      target: 'toolbar-start' as const,
+    };
+    const plugin = defineEditorPlugin({
+      id: 'live.plugin',
+      name: 'Live Plugin',
+      contributes: { commands: [command], workbenchViews: [view], menus: [menu] },
+    });
+    const resolved = collectPluginContributes([plugin]);
+
+    expect(readText).not.toHaveBeenCalled();
+    expect(getTabLabel).not.toHaveBeenCalled();
+    expect(resolved.commands[0]).toBe(command);
+    expect(resolved.workbenchViews[0]).toBe(view);
+    expect(resolved.menus[0]).toBe(menu);
+    expect(resolved.commands[0]?.title).toBe('保存');
+    label = 'Save';
+    expect(resolved.commands[0]?.title).toBe('Save');
+    expect(resolved.workbenchViews[0]?.label).toBe('Save');
+    expect(resolved.menus[0]?.label).toBe('Save');
+    expect(resolved.commands[0]?.execute).toBe(execute);
+    expect(resolved.workbenchViews[0]?.render).toBe(render);
+  });
+
   it('聚合并按 id 覆盖贡献项', () => {
     const execute = vi.fn();
     const plugins = [

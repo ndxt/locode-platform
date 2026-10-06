@@ -1,3 +1,4 @@
+import { erText } from './i18n';
 import type { DatabaseCompareKind, DraftPublishStatus, PhysicalDriftStatus } from './types';
 
 export function canSyncMetadata(
@@ -54,10 +55,10 @@ export function isReadonlyColumnCompareKind(compareKind: DatabaseCompareKind | u
 
 export function getPublishActionLabel(status?: DraftPublishStatus) {
   if (status === 'N') {
-    return '发布表';
+    return erText('ui.publishTable');
   }
   if (status === 'W') {
-    return '发布修改';
+    return erText('ui.publishChanges');
   }
-  return '发布该表';
+  return erText('ui.publishThisTable');
 }

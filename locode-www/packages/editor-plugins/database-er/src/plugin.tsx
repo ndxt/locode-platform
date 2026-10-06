@@ -1,3 +1,4 @@
+import { erText } from './i18n';
 import type { DatabaseEditSessions } from './edit-sessions';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { DatabaseGroupPanel } from './panels/DatabaseGroupPanel';
@@ -10,12 +11,16 @@ import {
 export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) =>
   defineEditorPlugin({
     id: 'database-er',
-    name: 'Database ER Diagram',
+    get name() {
+      return erText('ui.databaseERDiagram');
+    },
     contributes: {
       fileContextPanels: [
         {
           id: 'database.groups',
-          label: '分组',
+          get label() {
+            return erText('ui.groups');
+          },
           fileTypes: ['db'],
           defaultActive: true,
           render: (context) => <DatabaseGroupPanel context={context} />,
@@ -31,10 +36,15 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) =>
       commands: [
         {
           id: OPEN_RESOURCE_EDITOR_COMMAND_ID,
-          title: '打开数据库资源编辑器',
-          category: '数据库',
-          description:
-            '以全局模态框创建或编辑数据库资源连接；resolve 于模态框关闭时（saved 表示是否保存）。',
+          get title() {
+            return erText('ui.openDatabaseResourceEditor');
+          },
+          get category() {
+            return erText('ui.database');
+          },
+          get description() {
+            return erText('ui.createOrEditDatabaseResourceConnectionsInAGlobalDialogResolvesWhen');
+          },
           execute: (context, payload) => requestDatabaseResourceEditor(context, payload),
         },
       ],

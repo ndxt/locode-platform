@@ -1,3 +1,5 @@
+import { createDisplayError } from '@shenbi/i18n/core';
+import { i18n, useCurrentLocale, useDisplayMessageState } from '@shenbi/i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { History } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
@@ -16,7 +18,10 @@ interface JsonDocumentEditorProps {
 
 function parseDocument(source: string): object {
   const value: unknown = JSON.parse(source);
-  if (!value || typeof value !== 'object') throw new Error('文档正文必须是 JSON 对象或数组');
+  if (!value || typeof value !== 'object')
+    throw createDisplayError(() =>
+      i18n.t('shellChrome.document.jsonObjectRequired', { ns: 'editorUi' }),
+    );
   return value;
 }
 
@@ -34,7 +39,7 @@ export function useJsonDocumentSession({
 }: JsonDocumentSessionOptions) {
   const serialized = typeof content === 'string' ? content : JSON.stringify(content ?? {}, null, 2);
   const [source, setSource] = useState(serialized);
-  const [error, setError] = useState('');
+  const [error, setError] = useDisplayMessageState();
   const history = useRef(new History(serialized, { maxSize: 100 }));
   const historyInitialized = useRef(false);
   if (!historyInitialized.current) {
@@ -78,7 +83,11 @@ export function useJsonDocumentSession({
         value = parseDocument(text);
         setError('');
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'JSON 格式不正确');
+        setError(() =>
+          cause instanceof Error
+            ? cause.message
+            : i18n.t('shellChrome.document.invalidJson', { ns: 'editorUi' }),
+        );
       }
       // Keep incomplete JSON in the host working copy too; saving still requires valid JSON.
       lastEmitted.current = JSON.stringify(value);
@@ -125,7 +134,7 @@ export function useJsonDocumentSession({
           }
         },
         replace: (content) => {
-          if (readOnlyReason) throw new Error(readOnlyReason);
+          if (readOnlyReason) throw createDisplayError(() => readOnlyReason);
           const text = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
           parseDocument(text);
           commitEdit();
@@ -171,9 +180,12 @@ export function useJsonDocumentSession({
           document.markClean?.();
           setError('');
         } catch (cause) {
-          const message = cause instanceof Error ? cause.message : 'JSON 格式不正确';
-          setError(message);
-          throw new Error(message);
+          const message =
+            cause instanceof Error
+              ? cause.message
+              : i18n.t('shellChrome.document.invalidJson', { ns: 'editorUi' });
+          setError(() => (cause instanceof Error ? cause.message : message));
+          throw createDisplayError(() => message);
         }
       }),
     [document, readOnlyReason, commitEdit],
@@ -204,6 +216,7 @@ export function JsonDocumentEditor({
   formActivation,
   formLabel = '模型表单',
 }: JsonDocumentEditorProps) {
+  useCurrentLocale();
   const { source, parsed, error, change } = useJsonDocumentSession({
     content,
     document,
@@ -216,9 +229,18 @@ export function JsonDocumentEditor({
   return (
     <div className="flex flex-1 flex-col min-h-0 p-3 gap-2">
       {readOnlyReason && <div role="status">{readOnlyReason}</div>}
-      {error && <div role="alert">JSON 格式错误：{error}</div>}
+      {error && (
+        <div role="alert">
+          {i18n.t('shellChrome.json.invalid', { ns: 'editorUi' })}
+          {error}
+        </div>
+      )}
       {renderForm && (
-        <div className="flex gap-2" role="group" aria-label="模型编辑视图">
+        <div
+          className="flex gap-2"
+          role="group"
+          aria-label={i18n.t('shellChrome.json.modelView', { ns: 'editorUi' })}
+        >
           <button aria-pressed={view === 'form'} disabled={!parsed} onClick={() => setView('form')}>
             {formLabel}
           </button>
@@ -235,7 +257,7 @@ export function JsonDocumentEditor({
         )
       ) : (
         <textarea
-          aria-label="文档 JSON"
+          aria-label={i18n.t('shellChrome.json.document', { ns: 'editorUi' })}
           className="flex-1 min-h-0 font-mono p-3 bg-transparent border rounded"
           spellCheck={false}
           readOnly={Boolean(readOnlyReason)}

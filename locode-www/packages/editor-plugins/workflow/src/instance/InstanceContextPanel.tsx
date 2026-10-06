@@ -1,3 +1,6 @@
+import { useRefreshWorkflowFormErrors } from '../form-locale';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
 import { App, Form, Input, Modal, Popconfirm, Select, Table } from 'antd';
@@ -97,8 +100,10 @@ function renderEmpty(text: string) {
 }
 
 export function InstanceContextPanel({ context }: { context: InspectorTabRenderContext }) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<Partial<InstanceRoleDraft & InstanceVariableDraft>>();
+  useRefreshWorkflowFormErrors(form);
   const pluginContext = context.environment?.pluginContext;
   const inspectorState = useFlowInspectorState();
   const flowInstId = inspectorState.flowInstId;
@@ -143,7 +148,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
       );
       setUserOptions(nextUsers ?? []);
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '用户列表加载失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceContextPanel.loadUsers.failedToLoadUsers'),
+      );
     } finally {
       setLoadingUsers(false);
     }
@@ -164,7 +173,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         );
         setRoles(nextRoles ?? []);
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '角色列表加载失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceContextPanel.loadRoles.failedToLoadRoles'),
+        );
       } finally {
         setLoadingRoles(false);
       }
@@ -187,7 +200,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         );
         setVariables(nextVariables ?? []);
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '变量列表加载失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceContextPanel.loadVariables.failedToLoadVariables'),
+        );
       } finally {
         setLoadingVariables(false);
       }
@@ -219,10 +236,14 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
           roleCode,
           ...(userCode ? { userCode } : {}),
         });
-        message.success('删除成功');
+        message.success(workflowText('instanceContextPanel.removeRole.deletedSuccessfully'));
         await loadRoles(true);
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '删除失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceContextPanel.removeRole.deletionFailed'),
+        );
       }
     },
     [flowInstId, loadRoles, message, pluginContext],
@@ -240,10 +261,14 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
           varName,
           ...(runToken ? { runToken } : {}),
         });
-        message.success('删除成功');
+        message.success(workflowText('instanceContextPanel.removeVariable.deletedSuccessfully'));
         await loadVariables(true);
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '删除失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceContextPanel.removeVariable.deletionFailed'),
+        );
       }
     },
     [flowInstId, loadVariables, message, pluginContext],
@@ -251,24 +276,44 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
 
   const roleColumns = useMemo<ColumnsType<FlowInstanceRole>>(
     () => [
-      { title: '角色代码', dataIndex: 'roleCode', ellipsis: true, render: getString },
       {
-        title: '用户',
+        get title() {
+          return workflowText('instanceContextPanel.roleColumns.title.roleCode');
+        },
+        dataIndex: 'roleCode',
+        ellipsis: true,
+        render: getString,
+      },
+      {
+        get title() {
+          return workflowText('instanceContextPanel.roleColumns.title.users');
+        },
         dataIndex: 'userName',
         ellipsis: true,
         render: (value, row) => getString(value || row.userCode),
       },
-      { title: '令牌', dataIndex: 'runToken', ellipsis: true, render: getString },
       {
-        title: '操作',
+        get title() {
+          return workflowText('instanceContextPanel.roleColumns.title.token');
+        },
+        dataIndex: 'runToken',
+        ellipsis: true,
+        render: getString,
+      },
+      {
+        get title() {
+          return workflowText('instanceContextPanel.roleColumns.title.actions');
+        },
         key: 'operation',
         className: 'flow-context__operation-head',
         render: (_, row) => (
           <div className="flow-context__operation-cell">
             <Popconfirm
-              title={`确定删除角色「${getString(row.roleCode) || '角色'}」吗？`}
-              okText="删除"
-              cancelText="取消"
+              title={workflowText('instanceContextPanel.confirmDeleteRole', {
+                name: getString(row.roleCode) || workflowText('context.roleFallback'),
+              })}
+              okText={workflowText('delete')}
+              cancelText={workflowText('cancel')}
               okButtonProps={{ danger: true, size: 'small' }}
               cancelButtonProps={{ size: 'small' }}
               placement="left"
@@ -278,7 +323,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               <button
                 type="button"
                 className="flow-context__icon-button flow-context__icon-button--danger"
-                title="删除"
+                title={workflowText('delete')}
                 disabled={!canOperate}
               >
                 <Trash2 size={13} />
@@ -288,24 +333,49 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         ),
       },
     ],
-    [canOperate, removeRole],
+    [canOperate, removeRole, locale],
   );
 
   const variableColumns = useMemo<ColumnsType<FlowInstanceVariable>>(
     () => [
-      { title: '变量名称', dataIndex: 'varName', ellipsis: true, render: getString },
-      { title: '变量值', dataIndex: 'varValue', ellipsis: true, render: getString },
-      { title: '令牌', dataIndex: 'runToken', ellipsis: true, render: getString },
       {
-        title: '操作',
+        get title() {
+          return workflowText('instanceContextPanel.variableColumns.title.variableName');
+        },
+        dataIndex: 'varName',
+        ellipsis: true,
+        render: getString,
+      },
+      {
+        get title() {
+          return workflowText('instanceContextPanel.variableColumns.title.variableValue');
+        },
+        dataIndex: 'varValue',
+        ellipsis: true,
+        render: getString,
+      },
+      {
+        get title() {
+          return workflowText('instanceContextPanel.variableColumns.title.token');
+        },
+        dataIndex: 'runToken',
+        ellipsis: true,
+        render: getString,
+      },
+      {
+        get title() {
+          return workflowText('instanceContextPanel.variableColumns.title.actions');
+        },
         key: 'operation',
         className: 'flow-context__operation-head',
         render: (_, row) => (
           <div className="flow-context__operation-cell">
             <Popconfirm
-              title={`确定删除变量「${getString(row.varName) || '变量'}」吗？`}
-              okText="删除"
-              cancelText="取消"
+              title={workflowText('instanceContextPanel.confirmDeleteVariable', {
+                name: getString(row.varName) || workflowText('context.variableFallback'),
+              })}
+              okText={workflowText('delete')}
+              cancelText={workflowText('cancel')}
               okButtonProps={{ danger: true, size: 'small' }}
               cancelButtonProps={{ size: 'small' }}
               placement="left"
@@ -315,7 +385,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               <button
                 type="button"
                 className="flow-context__icon-button flow-context__icon-button--danger"
-                title="删除"
+                title={workflowText('delete')}
                 disabled={!canOperate}
               >
                 <Trash2 size={13} />
@@ -325,7 +395,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         ),
       },
     ],
-    [canOperate, removeVariable],
+    [canOperate, removeVariable, locale],
   );
 
   const submitEditor = async () => {
@@ -347,7 +417,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
           userCode,
           ...(draft.runToken.trim() ? { runToken: draft.runToken.trim() } : {}),
         });
-        message.success('新增成功');
+        message.success(workflowText('instanceContextPanel.submitEditor.createdSuccessfully'));
         setEditor(null);
         await loadRoles(true);
         return;
@@ -361,18 +431,26 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
         varValue: draft.varValue,
         ...(draft.runToken.trim() ? { runToken: draft.runToken.trim() } : {}),
       });
-      message.success('保存成功');
+      message.success(workflowText('instanceContextPanel.submitEditor.savedSuccessfully'));
       setEditor(null);
       await loadVariables(true);
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '操作失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceContextPanel.submitEditor.operationFailed'),
+      );
     }
   };
 
   if (!flowInstId) {
     return (
       <div className="flow-context">
-        <div className="flow-outline__empty">打开流程实例后显示上下文。</div>
+        <div className="flow-outline__empty">
+          {workflowText(
+            'instanceContextPanel.InstanceContextPanel.openAWorkflowInstanceToViewItsContext',
+          )}
+        </div>
       </div>
     );
   }
@@ -382,13 +460,13 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
       <section className="flow-context__section">
         <div className="flow-context__section-header">
           <button type="button" className="flow-context__section-toggle">
-            <span>角色列表</span>
+            <span>{workflowText('instanceContextPanel.InstanceContextPanel.roles')}</span>
           </button>
           <div className="flow-context__section-actions">
             <button
               type="button"
               className="flow-context__text-button flow-context__text-button--primary"
-              title="新增"
+              title={workflowText('instanceContextPanel.InstanceContextPanel.title.new')}
               disabled={!canOperate}
               onClick={() =>
                 setEditor({ kind: 'role', draft: { roleCode: '', userCode: '', runToken: '' } })
@@ -399,7 +477,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
             <button
               type="button"
               className="flow-context__text-button"
-              title="刷新"
+              title={workflowText('refresh')}
               disabled={loadingRoles}
               onClick={() => void loadRoles(true)}
             >
@@ -420,7 +498,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
             loading={loadingRoles}
             pagination={false}
             size="small"
-            locale={{ emptyText: renderEmpty('暂无角色') }}
+            locale={{
+              emptyText: renderEmpty(
+                workflowText('instanceContextPanel.InstanceContextPanel.locale.emptyText.noRoles'),
+              ),
+            }}
           />
         </div>
       </section>
@@ -428,13 +510,13 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
       <section className="flow-context__section">
         <div className="flow-context__section-header">
           <button type="button" className="flow-context__section-toggle">
-            <span>变量列表</span>
+            <span>{workflowText('instanceContextPanel.InstanceContextPanel.variables')}</span>
           </button>
           <div className="flow-context__section-actions">
             <button
               type="button"
               className="flow-context__text-button flow-context__text-button--primary"
-              title="新增"
+              title={workflowText('instanceContextPanel.InstanceContextPanel.title.new')}
               disabled={!canOperate}
               onClick={() =>
                 setEditor({ kind: 'variable', draft: { varName: '', varValue: '', runToken: '' } })
@@ -445,7 +527,7 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
             <button
               type="button"
               className="flow-context__text-button"
-              title="刷新"
+              title={workflowText('refresh')}
               disabled={loadingVariables}
               onClick={() => void loadVariables(true)}
             >
@@ -466,7 +548,13 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
             loading={loadingVariables}
             pagination={false}
             size="small"
-            locale={{ emptyText: renderEmpty('暂无变量') }}
+            locale={{
+              emptyText: renderEmpty(
+                workflowText(
+                  'instanceContextPanel.InstanceContextPanel.locale.emptyText.noVariables',
+                ),
+              ),
+            }}
           />
         </div>
       </section>
@@ -474,7 +562,11 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
       {editor ? (
         <Modal
           mask={{ blur: true, closable: false }}
-          title={editor.kind === 'role' ? '新增角色' : '新增变量'}
+          title={
+            editor.kind === 'role'
+              ? workflowText('instanceContextPanel.InstanceContextPanel.title.addRole')
+              : workflowText('instanceContextPanel.InstanceContextPanel.title.addVariable')
+          }
           open
           centered
           onOk={() => void submitEditor()}
@@ -505,21 +597,41 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               <>
                 <Form.Item
                   name="roleCode"
-                  label="角色代码"
-                  rules={[{ required: true, message: '请输入角色代码' }]}
+                  label={workflowText('instanceContextPanel.InstanceContextPanel.label.roleCode')}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return workflowText(
+                          'instanceContextPanel.InstanceContextPanel.rules.message.enterARoleCode',
+                        );
+                      },
+                    },
+                  ]}
                 >
                   <Input />
                 </Form.Item>
                 <Form.Item
                   name="userCode"
-                  label="用户"
-                  rules={[{ required: true, message: '请选择用户' }]}
+                  label={workflowText('instanceContextPanel.InstanceContextPanel.label.users')}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return workflowText(
+                          'instanceContextPanel.InstanceContextPanel.rules.message.selectAUser',
+                        );
+                      },
+                    },
+                  ]}
                 >
                   <Select
                     allowClear
                     showSearch
                     popupMatchSelectWidth={false}
-                    placeholder="请选择用户"
+                    placeholder={workflowText(
+                      'instanceContextPanel.InstanceContextPanel.placeholder.selectAUser',
+                    )}
                     loading={loadingUsers}
                     optionFilterProp="label"
                     options={userSelectOptions}
@@ -527,8 +639,17 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
                 </Form.Item>
                 <Form.Item
                   name="runToken"
-                  label="令牌"
-                  rules={[{ required: true, message: '请输入令牌' }]}
+                  label={workflowText('instanceContextPanel.InstanceContextPanel.label.token')}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return workflowText(
+                          'instanceContextPanel.InstanceContextPanel.rules.message.enterAToken',
+                        );
+                      },
+                    },
+                  ]}
                 >
                   <Input />
                 </Form.Item>
@@ -537,22 +658,53 @@ export function InstanceContextPanel({ context }: { context: InspectorTabRenderC
               <>
                 <Form.Item
                   name="varName"
-                  label="变量名称"
-                  rules={[{ required: true, message: '请输入变量名称' }]}
+                  label={workflowText(
+                    'instanceContextPanel.InstanceContextPanel.label.variableName',
+                  )}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return workflowText(
+                          'instanceContextPanel.InstanceContextPanel.rules.message.enterAVariableName',
+                        );
+                      },
+                    },
+                  ]}
                 >
                   <Input />
                 </Form.Item>
                 <Form.Item
                   name="varValue"
-                  label="变量值"
-                  rules={[{ required: true, message: '请输入变量值' }]}
+                  label={workflowText(
+                    'instanceContextPanel.InstanceContextPanel.label.variableValue',
+                  )}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return workflowText(
+                          'instanceContextPanel.InstanceContextPanel.rules.message.enterAVariableValue',
+                        );
+                      },
+                    },
+                  ]}
                 >
                   <Input />
                 </Form.Item>
                 <Form.Item
                   name="runToken"
-                  label="令牌"
-                  rules={[{ required: true, message: '请输入令牌' }]}
+                  label={workflowText('instanceContextPanel.InstanceContextPanel.label.token')}
+                  rules={[
+                    {
+                      required: true,
+                      get message() {
+                        return workflowText(
+                          'instanceContextPanel.InstanceContextPanel.rules.message.enterAToken',
+                        );
+                      },
+                    },
+                  ]}
                 >
                   <Input />
                 </Form.Item>

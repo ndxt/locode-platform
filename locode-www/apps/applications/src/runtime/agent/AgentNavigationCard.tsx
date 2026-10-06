@@ -1,3 +1,5 @@
+import { applicationsText } from '../../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Space } from 'antd';
 import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
@@ -28,6 +30,7 @@ export function AgentNavigationCard({
   onOpen: (target: AgentNavigationTarget) => Promise<void>;
   onSave?: ((target: AgentNavigationTarget) => Promise<AgentNavigationTarget>) | undefined;
 }) {
+  useCurrentLocale();
   let cache = scope ? edits.get(scope) : undefined;
   if (scope && !cache) {
     cache = new Map();
@@ -72,8 +75,7 @@ export function AgentNavigationCard({
         if (alive.current) setError('');
         return true;
       } catch {
-        if (alive.current)
-          setError('输入已保留，暂时无法同步。请重试；若页面或权限已变化，请重新选择入口。');
+        if (alive.current) setError(applicationsText('yourInputIsSavedButCannotBe2'));
         return false;
       }
     })();
@@ -110,7 +112,9 @@ export function AgentNavigationCard({
   );
   const issue =
     target.parameterIssue ||
-    (compiled && !compiled.supported ? '页面参数契约暂不支持，请使用应用页面入口。' : '');
+    (compiled && !compiled.supported
+      ? applicationsText('thePageParameterContractIsNotSupported')
+      : '');
   const missing = compiled?.supported
     ? validateAgentFormValues(compiled.form, values, 'submit')
     : [];
@@ -118,7 +122,7 @@ export function AgentNavigationCard({
     <Space orientation="vertical" style={{ width: '100%' }}>
       <span>
         {target.title}
-        {option ? `（选项 ${option}）` : ''}
+        {option ? applicationsText('navigationOption', { value0: option }) : ''}
       </span>
       {target.description && <span>{target.description}</span>}
       {error && (
@@ -127,7 +131,7 @@ export function AgentNavigationCard({
           title={error}
           action={
             <Button disabled={busy || opening} onClick={() => void flush()}>
-              重试同步
+              {applicationsText('retrySynchronization')}
             </Button>
           }
         />
@@ -157,7 +161,11 @@ export function AgentNavigationCard({
           <Button
             aria-label={
               option
-                ? `打开：${target.title}（选项 ${option}）${target.description ?? ''}`
+                ? applicationsText('openNavigationTarget', {
+                    value0: target.title,
+                    value1: option,
+                    value2: target.description ?? '',
+                  })
                 : undefined
             }
             disabled={opening || busy || missing.length > 0}
@@ -178,10 +186,10 @@ export function AgentNavigationCard({
             }}
           >
             {target.source === 'menu'
-              ? '进入菜单'
+              ? applicationsText('openMenu')
               : target.source === 'task'
-                ? '打开待办'
-                : '打开页面'}
+                ? applicationsText('openTask')
+                : applicationsText('openPage')}
             ：{target.title}
           </Button>
         </>

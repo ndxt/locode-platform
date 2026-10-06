@@ -24,13 +24,15 @@ import {
   getContractPropEntries,
   isContractEnumOptionVisible,
   isContractPropVisible,
+  resolveContractPresentation,
 } from '@shenbi/schema';
 import type {
   EventAssistNavigateTarget,
   EventAssistOpenRequest,
   PluginContext,
 } from '@shenbi/editor-plugin-api';
-import { i18n, useTranslation } from '@shenbi/i18n';
+import { i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import './i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
 import {
@@ -88,6 +90,10 @@ import {
 } from './calendar-attendance-preset';
 import './SetterPanel.css';
 
+function setterText(key: string, options?: Record<string, unknown>): string {
+  return i18n.t(key, { ns: 'pluginSetter', ...options });
+}
+
 function SetterHelpTooltip({
   propName,
   description,
@@ -130,8 +136,16 @@ function SetterHelpTooltip({
                 whiteSpace: 'normal',
               }}
             >
-              <div>属性：{propName}</div>
-              {description ? <div>说明：{description}</div> : null}
+              <div>
+                {setterText('ui.propertyPrefix')}
+                {propName}
+              </div>
+              {description ? (
+                <div>
+                  {setterText('ui.descriptionPrefix')}
+                  {description}
+                </div>
+              ) : null}
             </div>,
             document.body,
           )
@@ -194,6 +208,16 @@ export function SetterPanel({
   onEventAssistNavigate,
   eventAssistOpenRequest,
 }: SetterPanelProps) {
+  const locale = useCurrentLocale();
+  const displayDomain = contract?.componentType.startsWith('Gateway.')
+    ? 'gateway'
+    : contract?.runtimeType?.startsWith('antdMobile.')
+      ? 'mobile'
+      : (schema?.surface ?? 'page');
+  const presentationContract = useMemo(
+    () => (contract ? resolveContractPresentation(contract, locale, displayDomain) : undefined),
+    [contract, displayDomain, locale],
+  );
   const inheritedPresentation = React.useContext(SetterDiagnosticPresentationContext);
   let panel: React.ReactNode = null;
 
@@ -202,6 +226,7 @@ export function SetterPanel({
       <PropsSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
+        {...(presentationContract ? { presentationContract } : {})}
         {...(schema ? { schema } : {})}
         {...(fieldErrors ? { fieldErrors } : {})}
         {...(onPatchSchema ? { onPatchSchema } : {})}
@@ -219,7 +244,7 @@ export function SetterPanel({
     panel = (
       <StyleSetter
         {...(selectedNode ? { selectedNode } : {})}
-        {...(contract ? { contract } : {})}
+        {...(presentationContract ? { contract: presentationContract } : {})}
         {...(schema ? { schema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchStyle ? { onPatchStyle } : {})}
@@ -230,6 +255,7 @@ export function SetterPanel({
       <EventSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
+        {...(presentationContract ? { presentationContract } : {})}
         {...(schema ? { schema } : {})}
         {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
@@ -454,12 +480,12 @@ const SETTER_TEXT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas`;
 const SETTER_SELECT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas appearance-none`;
 const SETTER_EXPRESSION_FOCUS_EXPAND_CLASS =
   'expression-editor--expand-on-focus setter-expression-input--focus-expand';
-const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string; icon: string }> = [
-  { key: 'all', label: '全部', icon: 'SlidersHorizontal' },
-  { key: 'data', label: '数据', icon: 'Box' },
-  { key: 'style', label: '样式', icon: 'Palette' },
-  { key: 'interaction', label: '交互', icon: 'MousePointer2' },
-  { key: 'advanced', label: '高级', icon: 'Shield' },
+const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; labelKey: string; icon: string }> = [
+  { key: 'all', labelKey: 'ui.group.all', icon: 'SlidersHorizontal' },
+  { key: 'data', labelKey: 'ui.group.data', icon: 'Box' },
+  { key: 'style', labelKey: 'ui.group.style', icon: 'Palette' },
+  { key: 'interaction', labelKey: 'ui.group.interaction', icon: 'MousePointer2' },
+  { key: 'advanced', labelKey: 'ui.group.advanced', icon: 'Shield' },
 ];
 const TABLE_VISUAL_STYLE_KEYS = new Set([
   'bordered',
@@ -548,7 +574,7 @@ function BooleanSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
-      title={checked ? '已开启' : '已关闭'}
+      title={setterText(checked ? 'ui.enabled' : 'ui.disabled')}
       disabled={disabled}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
         checked
@@ -992,20 +1018,20 @@ function getSetterGroupSummary(
 ): string | undefined {
   if (node.component === 'Table' && group.key === 'columns') {
     const columns = getNodePropCurrentValue(node, 'columns', []);
-    return `${Array.isArray(columns) ? columns.length : 0} 列`;
+    return setterText('ui.columnCount', { count: Array.isArray(columns) ? columns.length : 0 });
   }
   if (node.component === 'Descriptions' && group.key === 'items') {
-    return `${getDescriptionsItemChildren(node).length} 项`;
+    return setterText('ui.itemCount', { count: getDescriptionsItemChildren(node).length });
   }
   const configuredCount = entries.filter(([propName, propMeta]) =>
     isPropConfigured(node, propName, propMeta),
   ).length;
-  return configuredCount > 0 ? `${configuredCount} 项` : undefined;
+  return configuredCount > 0 ? setterText('ui.itemCount', { count: configuredCount }) : undefined;
 }
 
 function appendSetterGroupSummaryCount(summary: string | undefined, count: number): string {
-  const current = summary?.match(/^(\d+)\s*项$/)?.[1];
-  return `${(current ? Number(current) : 0) + count} 项`;
+  const current = summary?.match(/^(\d+)/)?.[1];
+  return setterText('ui.itemCount', { count: (current ? Number(current) : 0) + count });
 }
 
 function getSetterGroupToggleControl(
@@ -1370,6 +1396,7 @@ function CalendarTemplateField({
 interface PropsSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  presentationContract?: ComponentContract;
   schema?: PageSchema | undefined;
   fieldErrors?: Record<string, string | undefined>;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
@@ -1386,6 +1413,7 @@ interface PropsSetterProps {
 function PropsSetter({
   selectedNode,
   contract,
+  presentationContract,
   schema,
   fieldErrors = {},
   onPatchSchema,
@@ -1408,6 +1436,10 @@ function PropsSetter({
   const propsRecord = useMemo(
     () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
     [contract?.props],
+  );
+  const presentationProps = useMemo(
+    () => contractPropsToRecord(presentationContract?.props),
+    [presentationContract?.props],
   );
 
   useEffect(() => {
@@ -1485,18 +1517,22 @@ function PropsSetter({
       if (stylePropNames.has(propName)) {
         continue;
       }
-      entries.push(entry);
+      entries.push([propName, presentationProps[propName] ?? entry[1]]);
     }
     return entries;
-  }, [contract, selectedNode?.component, visiblePropEntries]);
+  }, [contract, presentationProps, selectedNode?.component, visiblePropEntries]);
 
   const hasSetterGroups = Boolean(contract?.setterGroups?.length);
   const groupedPropEntries = useMemo(
     () =>
       contract
-        ? buildResolvedSetterGroups(contract, propEntriesForRender, t('panel.basicProps'))
+        ? buildResolvedSetterGroups(
+            presentationContract ?? contract,
+            propEntriesForRender,
+            t('panel.basicProps'),
+          )
         : [],
-    [contract, propEntriesForRender, t],
+    [contract, presentationContract, propEntriesForRender, t],
   );
   const normalizedGroupSearch = groupSearch.trim().toLowerCase();
   const visibleGroupedPropEntries = useMemo(() => {
@@ -1590,8 +1626,12 @@ function PropsSetter({
   const childrenField =
     showChildrenField && contract.children ? (
       <ChildrenField
-        label={contract.children.description ?? '内容'}
-        description={contract.children.description}
+        label={
+          presentationContract?.children?.description ??
+          contract.children.description ??
+          t('propLabels.children')
+        }
+        description={presentationContract?.children?.description ?? contract.children.description}
         schema={schema}
         value={drafts.__children__ ?? formatChildrenValue(selectedNode.children, childrenDefault)}
         currentValue={selectedNode.children}
@@ -1663,9 +1703,9 @@ function PropsSetter({
                         className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
                       />
                       <input
-                        aria-label="搜索属性"
+                        aria-label={t('ui.searchProperties')}
                         value={groupSearch}
-                        placeholder="搜索属性..."
+                        placeholder={t('ui.searchPropertiesPlaceholder')}
                         onChange={(event) => setGroupSearch(event.target.value)}
                         className="h-7 w-full min-w-0 rounded border border-border-ide bg-bg-sidebar pl-7 pr-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
                       />
@@ -1681,7 +1721,7 @@ function PropsSetter({
                       }`}
                     >
                       <SlidersHorizontal size={12} />
-                      <span>只看已配置</span>
+                      <span>{t('ui.onlyConfigured')}</span>
                     </button>
                   </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -1701,7 +1741,7 @@ function PropsSetter({
                           }`}
                         >
                           <Icon size={12} className="shrink-0" />
-                          <span>{filter.label}</span>
+                          <span>{t(filter.labelKey)}</span>
                         </button>
                       );
                     })}
@@ -1820,7 +1860,9 @@ function PropsSetter({
                         {canToggleGroupOpen ? (
                           <button
                             type="button"
-                            aria-label={`${groupOpen ? '收起' : '展开'}${group.label}`}
+                            aria-label={t(groupOpen ? 'ui.collapse' : 'ui.expand', {
+                              label: group.label,
+                            })}
                             className="flex size-6 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary"
                             onClick={toggleGroupOpen}
                           >
@@ -2132,7 +2174,9 @@ function PropsGroup({
                 <div className="flex items-center gap-1">
                   <span className="text-[10px] uppercase text-text-secondary">{propName}</span>
                   {propMeta.required && <span className="text-red-400 text-[10px]">*</span>}
-                  <span className="text-[9px] text-text-muted ml-auto">EXPRESSION</span>
+                  <span className="text-[9px] text-text-muted ml-auto">
+                    {t('ui.expressionBadge')}
+                  </span>
                 </div>
                 <VariableSelectInput
                   mode="single"
@@ -3298,7 +3342,7 @@ async function executeProjectFileCommand(
   payload?: unknown,
 ): Promise<unknown> {
   if (!pluginContext?.commands?.execute) {
-    throw new Error('当前环境不支持应用文件库命令');
+    throw new Error(setterText('files.commandUnavailable'));
   }
   return pluginContext.commands.execute(commandId, payload);
 }
@@ -3416,7 +3460,7 @@ function FileResourceField({
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const fileName = resolveDisplayFileName(currentKind, currentRawValue);
-  const resourceLabel = setter?.resourceLabel ?? '文件';
+  const resourceLabel = setter?.resourceLabel ?? t('files.resourceLabel');
   const canUseFileActions = hasFileCommands && currentKind !== 'variable' && !readOnly;
   const canOpenFile =
     hasFileCommands && currentKind !== 'variable' && Boolean(currentRawValue.trim());
@@ -3444,7 +3488,9 @@ function FileResourceField({
       setBrowserTrail(trail);
       setBrowserItems(items);
     } catch (error) {
-      setBrowserError(error instanceof Error ? error.message : '读取文件夹失败');
+      setBrowserError(
+        error instanceof Error ? error.message : setterText('files.readFolderFailed'),
+      );
     } finally {
       setBrowserLoading(false);
     }
@@ -3459,13 +3505,15 @@ function FileResourceField({
       const libraryId = library.libraryId;
       const folderId = library.folderId || libraryId;
       if (!libraryId || !folderId) {
-        throw new Error('未找到当前应用文件库');
+        throw new Error(setterText('files.libraryMissing'));
       }
       await loadBrowserFolder(libraryId, folderId, '', [
         { folderId, folderPath: '', name: libraryId },
       ]);
     } catch (error) {
-      setBrowserError(error instanceof Error ? error.message : '读取应用文件库失败');
+      setBrowserError(
+        error instanceof Error ? error.message : setterText('files.readLibraryFailed'),
+      );
       setBrowserLoading(false);
     }
   };
@@ -3497,7 +3545,7 @@ function FileResourceField({
     setActionError('');
     try {
       const fileId = await resolveCurrentFileId();
-      if (!fileId) throw new Error('未找到可下载文件');
+      if (!fileId) throw new Error(setterText('files.downloadFileMissing'));
       const url = await executeProjectFileCommand(
         pluginContext,
         PROJECT_FILE_COMMAND_IDS.downloadUrl,
@@ -3509,7 +3557,7 @@ function FileResourceField({
       );
       openExternalUrl(url);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : '下载失败');
+      setActionError(error instanceof Error ? error.message : setterText('files.downloadFailed'));
     } finally {
       setActionBusy(false);
     }
@@ -3520,7 +3568,7 @@ function FileResourceField({
     setActionError('');
     try {
       const fileId = await resolveCurrentFileId();
-      if (!fileId) throw new Error('未找到可预览文件');
+      if (!fileId) throw new Error(setterText('files.previewFileMissing'));
       const url = await executeProjectFileCommand(
         pluginContext,
         PROJECT_FILE_COMMAND_IDS.previewUrl,
@@ -3531,7 +3579,7 @@ function FileResourceField({
       );
       openExternalUrl(url);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : '预览失败，可尝试下载查看');
+      setActionError(error instanceof Error ? error.message : setterText('files.previewFailed'));
     } finally {
       setActionBusy(false);
     }
@@ -3579,10 +3627,10 @@ function FileResourceField({
       } else if (resultFileId) {
         onCommit(buildFileValuePayload('fileId', resultFileId));
       } else {
-        throw new Error('上传成功但未返回文件标识');
+        throw new Error(setterText('files.uploadIdMissing'));
       }
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : '上传失败');
+      setActionError(error instanceof Error ? error.message : setterText('files.uploadFailed'));
     } finally {
       setActionBusy(false);
     }
@@ -3599,7 +3647,7 @@ function FileResourceField({
           {canReset ? (
             <button
               type="button"
-              aria-label={`${t(`propLabels.${label}`, label)}-reset`}
+              aria-label={setterText('ui.resetLabel', { label: t(`propLabels.${label}`, label) })}
               onClick={onReset}
               className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
             >
@@ -3612,7 +3660,7 @@ function FileResourceField({
       <div className="grid grid-cols-[72px_1fr] items-center gap-2">
         <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
         <select
-          aria-label={`${propKey}-file-kind`}
+          aria-label={setterText('ui.fileKindLabel', { label: propKey })}
           value={currentKind}
           disabled={readOnly}
           onChange={(event) => {
@@ -3635,10 +3683,10 @@ function FileResourceField({
               <FileText size={16} className="mt-0.5 text-primary" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] text-text-primary">
-                  {fileName || `未选择${resourceLabel}`}
+                  {fileName || t('files.notSelected', { resourceLabel })}
                 </div>
                 <div className="mt-1 break-all text-[10px] text-text-secondary">
-                  {currentRawValue || setter?.placeholder || '应用ID:目录/文件名'}
+                  {currentRawValue || setter?.placeholder || t('files.pathPlaceholder')}
                 </div>
               </div>
             </div>
@@ -3649,7 +3697,8 @@ function FileResourceField({
             value={currentRawValue}
             readOnly={readOnly}
             placeholder={
-              setter?.placeholder ?? (currentKind === 'filePath' ? '应用ID:目录/文件名' : '文件ID')
+              setter?.placeholder ??
+              (currentKind === 'filePath' ? t('files.pathPlaceholder') : t('files.idPlaceholder'))
             }
             onChange={(event) => commitRawValue(event.target.value)}
             onBlur={(event) => commitRawValue(event.target.value)}
@@ -3664,7 +3713,7 @@ function FileResourceField({
               className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FolderOpen size={12} />
-              选择文件
+              {t('files.select')}
             </button>
             <button
               type="button"
@@ -3673,7 +3722,7 @@ function FileResourceField({
               className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Upload size={12} />
-              上传替换
+              {t('files.uploadReplace')}
             </button>
             <button
               type="button"
@@ -3682,7 +3731,7 @@ function FileResourceField({
               className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Download size={12} />
-              下载
+              {t('files.download')}
             </button>
             <button
               type="button"
@@ -3691,7 +3740,7 @@ function FileResourceField({
               className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-primary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Eye size={12} />
-              预览
+              {t('files.preview')}
             </button>
             <button
               type="button"
@@ -3700,21 +3749,19 @@ function FileResourceField({
               className="inline-flex items-center gap-1 rounded border border-border-ide px-2 py-1 text-[11px] text-text-secondary hover:bg-bg-activity-bar disabled:cursor-not-allowed disabled:opacity-50"
             >
               <X size={12} />
-              清空
+              {t('files.clear')}
             </button>
           </div>
           <input
             ref={uploadInputRef}
-            aria-label={`${propKey}-upload`}
+            aria-label={setterText('ui.uploadLabel', { label: propKey })}
             type="file"
             accept={setter?.accept}
             className="hidden"
             onChange={handleUpload}
           />
           {!hasFileCommands ? (
-            <div className="text-[11px] text-text-secondary">
-              当前环境没有应用文件库命令，已降级为手动输入。
-            </div>
+            <div className="text-[11px] text-text-secondary">{t('files.manualEntryNotice')}</div>
           ) : null}
         </div>
       ) : null}
@@ -3725,7 +3772,7 @@ function FileResourceField({
           schema={undefined}
           externalOptions={normalizeTypedValueVariableOptions(variableOptions, currentRawValue)}
           value={currentRawValue}
-          placeholder={setter?.placeholder ?? '数据集名.变量名'}
+          placeholder={setter?.placeholder ?? t('files.variablePlaceholder')}
           ariaLabel={propKey}
           allowedCategories={['gateway']}
           allowMissingSelections={true}
@@ -3745,7 +3792,9 @@ function FileResourceField({
         <div className="rounded border border-border-ide bg-bg-sidebar p-2 shadow-sm">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-text-primary">选择{resourceLabel}</div>
+              <div className="text-[11px] font-medium text-text-primary">
+                {t('files.selectResource', { resourceLabel })}
+              </div>
               <div className="truncate text-[10px] text-text-secondary">
                 {browserLibraryId}:{browserFolderPath || '/'}
               </div>
@@ -3754,7 +3803,7 @@ function FileResourceField({
               type="button"
               onClick={() => setBrowserOpen(false)}
               className="rounded p-1 text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary"
-              aria-label={`${propKey}-close-browser`}
+              aria-label={setterText('ui.closeBrowserLabel', { label: propKey })}
             >
               <X size={14} />
             </button>
@@ -3780,7 +3829,7 @@ function FileResourceField({
           </div>
           {browserLoading ? (
             <div className="rounded border border-dashed border-border-ide p-3 text-center text-[11px] text-text-secondary">
-              正在读取文件...
+              {t('files.loading')}
             </div>
           ) : null}
           {browserError ? (
@@ -3788,7 +3837,7 @@ function FileResourceField({
           ) : null}
           {!browserLoading && browserItems.length === 0 ? (
             <div className="rounded border border-dashed border-border-ide p-3 text-center text-[11px] text-text-secondary">
-              当前目录暂无文件
+              {t('files.emptyFolder')}
             </div>
           ) : null}
           {!browserLoading && browserItems.length > 0 ? (
@@ -3895,8 +3944,8 @@ function TypedValueField({
           {canReset ? (
             <button
               type="button"
-              aria-label={`${t(`propLabels.${label}`, label)}-reset`}
-              title="重置"
+              aria-label={setterText('ui.resetLabel', { label: t(`propLabels.${label}`, label) })}
+              title={setterText('ui.reset')}
               onClick={() => {
                 setPendingListRowDeleteIndex(undefined);
                 onReset?.();
@@ -3915,7 +3964,7 @@ function TypedValueField({
             {t('typedValue.kind')}
           </span>
           <select
-            aria-label={`${propKey}-typed-kind`}
+            aria-label={setterText('ui.valueKindLabel', { label: propKey })}
             value={currentKind}
             disabled={readOnly}
             onChange={(event) => {
@@ -4065,8 +4114,8 @@ function TypedValueField({
             {!readOnly ? (
               <button
                 type="button"
-                aria-label={`${propKey}-add`}
-                title="新增"
+                aria-label={setterText('ui.addLabel', { label: propKey })}
+                title={setterText('ui.add')}
                 onClick={() => {
                   setPendingListRowDeleteIndex(undefined);
                   commitListRows([...currentListRows, createDefaultTypedValueListAsMapRow()]);
@@ -4194,7 +4243,10 @@ function TypedValueField({
                   pendingListRowDeleteIndex === rowIndex ? (
                     <div className="absolute -right-1 -top-1 z-10 flex items-center gap-1 rounded border border-border-ide bg-bg-canvas/95 p-0.5 shadow-sm">
                       <select
-                        aria-label={buildStructuredFieldId(propKey, rowIndex, 'typed-kind')}
+                        aria-label={setterText('ui.valueKindRowLabel', {
+                          label: propKey,
+                          index: rowIndex + 1,
+                        })}
                         value={row.kind}
                         disabled={readOnly}
                         onChange={(event) => {
@@ -4213,8 +4265,11 @@ function TypedValueField({
                         <>
                           <button
                             type="button"
-                            aria-label={`${propKey}-confirm-remove-${rowIndex}`}
-                            title="确认删除"
+                            aria-label={setterText('ui.confirmDeleteLabel', {
+                              label: propKey,
+                              index: rowIndex + 1,
+                            })}
+                            title={setterText('ui.confirmDelete')}
                             className="inline-flex size-5 items-center justify-center rounded text-red-400 hover:text-red-300 hover:bg-red-500/10"
                             onClick={() => {
                               setPendingListRowDeleteIndex(undefined);
@@ -4229,8 +4284,11 @@ function TypedValueField({
                           </button>
                           <button
                             type="button"
-                            aria-label={`${propKey}-cancel-remove-${rowIndex}`}
-                            title="取消删除"
+                            aria-label={setterText('ui.cancelDeleteLabel', {
+                              label: propKey,
+                              index: rowIndex + 1,
+                            })}
+                            title={setterText('ui.cancelDelete')}
                             className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
                             onClick={() => setPendingListRowDeleteIndex(undefined)}
                           >
@@ -4240,8 +4298,11 @@ function TypedValueField({
                       ) : (
                         <button
                           type="button"
-                          aria-label={`${propKey}-remove-${rowIndex}`}
-                          title="删除"
+                          aria-label={setterText('ui.deleteLabel', {
+                            label: propKey,
+                            index: rowIndex + 1,
+                          })}
+                          title={setterText('ui.delete')}
                           className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-red-300 hover:bg-red-500/10"
                           onClick={() => setPendingListRowDeleteIndex(rowIndex)}
                         >
@@ -4323,8 +4384,8 @@ function MapTableField({
           {canReset ? (
             <button
               type="button"
-              aria-label={`${propKey}-reset`}
-              title="重置"
+              aria-label={setterText('ui.resetLabel', { label: propKey })}
+              title={setterText('ui.reset')}
               onClick={() => {
                 setPendingDeleteIndex(undefined);
                 onReset?.();
@@ -4337,8 +4398,8 @@ function MapTableField({
           {!readOnly ? (
             <button
               type="button"
-              aria-label={`${propKey}-add`}
-              title="新增"
+              aria-label={setterText('ui.addLabel', { label: propKey })}
+              title={setterText('ui.add')}
               onClick={() => {
                 setPendingDeleteIndex(undefined);
                 commitEntries([
@@ -4357,7 +4418,7 @@ function MapTableField({
       <div className="flex flex-col gap-2">
         {entries.length === 0 ? (
           <div className="rounded border border-border-ide bg-bg-sidebar px-2 py-2 text-[11px] text-text-secondary">
-            No mappings
+            {setterText('ui.noMappings')}
           </div>
         ) : null}
         <div
@@ -4624,7 +4685,10 @@ function MapTableField({
                 <div className="absolute -right-1 -top-1 z-10 flex items-center gap-1 rounded border border-border-ide bg-bg-canvas/95 p-0.5 shadow-sm">
                   {showValueKindSelector ? (
                     <select
-                      aria-label={buildStructuredFieldId(propKey, index, 'value-kind')}
+                      aria-label={setterText('ui.valueKindRowLabel', {
+                        label: propKey,
+                        index: index + 1,
+                      })}
                       className="h-5 w-[58px] rounded border-0 bg-transparent px-1 !text-[12px] text-text-primary outline-none"
                       style={{ fontSize: 12, lineHeight: '16px' }}
                       value={entry.kind}
@@ -4653,8 +4717,11 @@ function MapTableField({
                     <>
                       <button
                         type="button"
-                        aria-label={`${propKey}-confirm-remove-${index}`}
-                        title="确认删除"
+                        aria-label={setterText('ui.confirmDeleteLabel', {
+                          label: propKey,
+                          index: index + 1,
+                        })}
+                        title={setterText('ui.confirmDelete')}
                         className="inline-flex size-5 items-center justify-center rounded text-red-400 hover:text-red-300 hover:bg-red-500/10"
                         onClick={() => {
                           setPendingDeleteIndex(undefined);
@@ -4665,8 +4732,11 @@ function MapTableField({
                       </button>
                       <button
                         type="button"
-                        aria-label={`${propKey}-cancel-remove-${index}`}
-                        title="取消删除"
+                        aria-label={setterText('ui.cancelDeleteLabel', {
+                          label: propKey,
+                          index: index + 1,
+                        })}
+                        title={setterText('ui.cancelDelete')}
                         className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
                         onClick={() => setPendingDeleteIndex(undefined)}
                       >
@@ -4676,8 +4746,11 @@ function MapTableField({
                   ) : (
                     <button
                       type="button"
-                      aria-label={`${propKey}-remove-${index}`}
-                      title="删除"
+                      aria-label={setterText('ui.deleteLabel', {
+                        label: propKey,
+                        index: index + 1,
+                      })}
+                      title={setterText('ui.delete')}
                       className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-red-300 hover:bg-red-500/10"
                       onClick={() => setPendingDeleteIndex(index)}
                     >
@@ -4844,11 +4917,11 @@ function ContractStructuredField({
             {canReset ? (
               <button
                 type="button"
-                aria-label={`${label}-reset`}
+                aria-label={setterText('ui.resetLabel', { label: label })}
                 onClick={onReset}
                 className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
               >
-                Reset
+                {setterText('ui.reset')}
               </button>
             ) : null}
             {!readOnly ? (
@@ -4857,13 +4930,13 @@ function ContractStructuredField({
                 onClick={() => onCommit([...items, ''])}
                 className="text-[11px] text-primary hover:text-blue-300"
               >
-                Add
+                {setterText('ui.add')}
               </button>
             ) : null}
           </div>
         </div>
         {items.length === 0 ? (
-          <div className="text-[11px] text-text-secondary">No items</div>
+          <div className="text-[11px] text-text-secondary">{setterText('ui.noItems')}</div>
         ) : null}
         {items.map((item, index) => (
           <div key={buildStructuredFieldId(label, index)} className="flex items-center gap-2">
@@ -4882,11 +4955,11 @@ function ContractStructuredField({
             {!readOnly ? (
               <button
                 type="button"
-                aria-label={`${label}-remove-${index}`}
+                aria-label={setterText('ui.deleteLabel', { label: label, index: index + 1 })}
                 className="text-[11px] text-red-400 hover:text-red-300"
                 onClick={() => onCommit(items.filter((_, itemIndex) => itemIndex !== index))}
               >
-                Remove
+                {setterText('ui.delete')}
               </button>
             ) : null}
           </div>
@@ -4977,11 +5050,11 @@ function ContractStructuredField({
             {canReset ? (
               <button
                 type="button"
-                aria-label={`${label}-reset`}
+                aria-label={setterText('ui.resetLabel', { label: label })}
                 onClick={onReset}
                 className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
               >
-                Reset
+                {setterText('ui.reset')}
               </button>
             ) : null}
             {!readOnly ? (
@@ -4990,12 +5063,14 @@ function ContractStructuredField({
                 onClick={() => onCommit([...rows, { ...rowTemplate }])}
                 className="text-[11px] text-primary hover:text-blue-300"
               >
-                Add
+                {setterText('ui.add')}
               </button>
             ) : null}
           </div>
         </div>
-        {rows.length === 0 ? <div className="text-[11px] text-text-secondary">No rows</div> : null}
+        {rows.length === 0 ? (
+          <div className="text-[11px] text-text-secondary">{setterText('ui.noRows')}</div>
+        ) : null}
         {rows.map((row, rowIndex) => (
           <div
             key={buildStructuredFieldId(label, rowIndex)}
@@ -5078,13 +5153,13 @@ function ContractStructuredField({
             {!readOnly ? (
               <button
                 type="button"
-                aria-label={`${label}-remove-${rowIndex}`}
+                aria-label={setterText('ui.deleteLabel', { label: label, index: rowIndex + 1 })}
                 className="self-end text-[11px] text-red-400 hover:text-red-300"
                 onClick={() =>
                   onCommit(rows.filter((_, currentIndex) => currentIndex !== rowIndex))
                 }
               >
-                Remove
+                {setterText('ui.delete')}
               </button>
             ) : null}
           </div>
@@ -5615,7 +5690,7 @@ function CompactObjectField({
           ariaLabel={ariaLabel}
           value={displayValue}
           language={resolveCodeLanguage(fieldSetterConfig, objectValue)}
-          title={`${label} ${fieldLabel} 编辑`}
+          title={setterText('ui.editFields', { label, fieldLabel })}
           placeholder={fieldSetterConfig?.placeholder ?? field.prop.description ?? fieldLabel}
           readOnly={readOnly || Boolean(fieldSetterConfig?.readOnly)}
           controlClassName="border-border-ide focus:border-primary/50 focus:ring-primary/20"
@@ -5736,7 +5811,7 @@ function CompactObjectField({
             {canReset && onReset ? (
               <button
                 type="button"
-                aria-label={`${label}-reset`}
+                aria-label={setterText('ui.resetLabel', { label: label })}
                 onClick={onReset}
                 className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary"
               >
@@ -7173,9 +7248,9 @@ function StyleSetter({
           />
         </SetterGroup>
       ) : null}
-      <SetterGroup title="Style JSON">
+      <SetterGroup title={t('ui.styleJson')}>
         <textarea
-          aria-label="style json"
+          aria-label={t('ui.styleJson')}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={(event) => {
@@ -7203,6 +7278,7 @@ function StyleSetter({
 interface EventSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  presentationContract?: ComponentContract;
   schema?: PageSchema;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
@@ -8112,7 +8188,7 @@ function EventSettingGroup({
         {action}
         <button
           type="button"
-          aria-label={`${open ? '收起' : '展开'}${title}`}
+          aria-label={setterText(open ? 'ui.collapse' : 'ui.expand', { label: title })}
           className="flex size-6 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary"
           onClick={onToggle}
         >
@@ -8241,7 +8317,6 @@ function EventSettingRow({
             <MethodBindInput
               value={methodValue}
               methods={methods}
-              placeholder="bind method..."
               ariaLabel={methodAriaLabel}
               className="min-w-0 flex-1"
               onChange={onMethodChange}
@@ -8357,7 +8432,6 @@ function WatcherEventRow({
         <MethodBindInput
           value={methodValue}
           methods={methods}
-          placeholder="bind method..."
           ariaLabel={methodAriaLabel}
           className="w-full"
           onChange={onMethodChange}
@@ -8395,6 +8469,7 @@ function WatcherEventRow({
 function EventSetter({
   selectedNode,
   contract,
+  presentationContract,
   schema,
   onPatchSchema,
   onPatchProps,
@@ -8795,7 +8870,9 @@ function EventSetter({
     const methodValue = readBoundMethodName(actions);
     const enabled = eventMeta[eventName]?.enabled !== false;
     const configured = isActionChainConfigured(actions) || eventMeta[eventName]?.enabled === false;
-    const contractDescription = contract?.events?.[eventName]?.description;
+    const contractDescription =
+      presentationContract?.events?.[eventName]?.description ??
+      contract?.events?.[eventName]?.description;
     return {
       eventName,
       Icon: resolveComponentEventIcon(eventName),
@@ -9052,7 +9129,7 @@ function PropsJsonSetter({
         </div>
         <div className="flex flex-col gap-2 p-2">
           <textarea
-            aria-label="props json"
+            aria-label={t('ui.propsJson')}
             value={propsJsonDraft}
             onChange={(event) => setPropsJsonDraft(event.target.value)}
             onBlur={(event) => {
@@ -9861,7 +9938,7 @@ function PropertyField({
         {canReset ? (
           <button
             type="button"
-            aria-label={`${displayLabel}-reset`}
+            aria-label={setterText('ui.resetLabel', { label: displayLabel })}
             onClick={onReset}
             className="ml-2 rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
           >
@@ -10111,7 +10188,7 @@ function PropertyField({
             ariaLabel={ariaLabel}
             value={displayValue}
             language={codeLanguage}
-            title={`${displayLabel} 编辑`}
+            title={t('ui.edit', { label: displayLabel })}
             placeholder={setterConfig?.placeholder ?? description ?? label}
             readOnly={readOnly}
             controlClassName={controlClassName}

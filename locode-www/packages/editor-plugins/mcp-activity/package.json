@@ -19,7 +19,8 @@
   "dependencies": {
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/locode-mcp-activity": "workspace:*",
-    "@shenbi/monaco-tools": "workspace:*"
+    "@shenbi/monaco-tools": "workspace:*",
+    "@shenbi/i18n": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

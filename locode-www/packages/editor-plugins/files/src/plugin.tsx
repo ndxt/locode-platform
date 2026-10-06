@@ -24,7 +24,8 @@ export interface CreateFilesPluginOptions extends CreateFilesSidebarTabOptions {
 
 export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPluginManifest {
   const panelId = options.panelId ?? 'files';
-  const panelLabel = options.panelLabel ?? options.label ?? i18n.t('title', { ns: 'pluginFiles' });
+  const getPanelLabel = () =>
+    options.panelLabel ?? options.label ?? i18n.t('title', { ns: 'pluginFiles' });
   const renderPrimaryPanel =
     options.renderPrimaryPanel ??
     (() => (
@@ -40,12 +41,16 @@ export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPlug
     ));
   return defineEditorPlugin({
     id: options.id ?? 'shenbi.plugin.files',
-    name: options.name ?? i18n.t('pluginName', { ns: 'pluginFiles' }),
+    get name() {
+      return options.name ?? i18n.t('pluginName', { ns: 'pluginFiles' });
+    },
     contributes: {
       activityBarItems: [
         {
           id: options.activityItemId ?? 'files',
-          label: options.activityLabel ?? panelLabel,
+          get label() {
+            return options.activityLabel ?? getPanelLabel();
+          },
           icon: FolderOpen,
           order: options.activityOrder ?? 30,
           active: true,
@@ -57,7 +62,9 @@ export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPlug
       primaryPanels: [
         {
           id: panelId,
-          label: panelLabel,
+          get label() {
+            return getPanelLabel();
+          },
           order: options.order ?? 35,
           render: renderPrimaryPanel,
         },

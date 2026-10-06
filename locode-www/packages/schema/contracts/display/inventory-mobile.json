@@ -1,0 +1,4271 @@
+{
+  "间距方向": [
+    "mobile/Space#props/direction/description"
+  ],
+  "是否自动换行，仅在 horizontal 时有效": [
+    "mobile/Space#props/wrap/description"
+  ],
+  "列数": [
+    "mobile/Selector#props/columns/description",
+    "mobile/ImageUploader#props/columns/description"
+  ],
+  "间距": [
+    "mobile/Grid#props/style/setter/columns/--gap/label",
+    "mobile/Space#props/style/setter/columns/--gap/label",
+    "mobile/Checkbox#props/style/setter/columns/--gap/label",
+    "mobile/Radio#props/style/setter/columns/--gap/label",
+    "mobile/Selector#props/style/setter/columns/--gap/label",
+    "mobile/ImageUploader#props/style/shape/--gap/description"
+  ],
+  "基础": [
+    "mobile/AutoCenter#setterGroups/basic/label",
+    "mobile/Divider#setterGroups/basic/label",
+    "mobile/Grid#setterGroups/basic/label",
+    "mobile/Grid.Item#setterGroups/basic/label",
+    "mobile/SafeArea#setterGroups/basic/label",
+    "mobile/Space#setterGroups/basic/label",
+    "mobile/Button#setterGroups/basic/label",
+    "mobile/CapsuleTabs#setterGroups/basic/label",
+    "mobile/CapsuleTabs.Tab#setterGroups/basic/label",
+    "mobile/IndexBar#setterGroups/basic/label",
+    "mobile/IndexBar.Panel#setterGroups/basic/label",
+    "mobile/JumboTabs#setterGroups/basic/label",
+    "mobile/JumboTabs.Tab#setterGroups/basic/label",
+    "mobile/NavBar#setterGroups/basic/label",
+    "mobile/SideBar#setterGroups/basic/label",
+    "mobile/SideBar.Item#setterGroups/basic/label",
+    "mobile/TabBar#setterGroups/basic/label",
+    "mobile/TabBar.Item#setterGroups/basic/label",
+    "mobile/Tabs#setterGroups/basic/label",
+    "mobile/Tabs.Tab#setterGroups/basic/label",
+    "mobile/Cascader#setterGroups/basic/label",
+    "mobile/CascaderView#setterGroups/basic/label",
+    "mobile/CheckList#setterGroups/basic/label",
+    "mobile/CheckList.Item#setterGroups/basic/label",
+    "mobile/Checkbox#setterGroups/basic/label",
+    "mobile/Checkbox.Group#setterGroups/basic/label",
+    "mobile/Form#setterGroups/basic/label",
+    "mobile/Form.Item#setterGroups/basic/label",
+    "mobile/Form.Header#setterGroups/basic/label",
+    "mobile/Input#setterGroups/basic/label",
+    "mobile/Picker#setterGroups/basic/label",
+    "mobile/CascadePicker#setterGroups/basic/label",
+    "mobile/DatePicker#setterGroups/basic/label",
+    "mobile/PickerView#setterGroups/basic/label",
+    "mobile/Radio#setterGroups/basic/label",
+    "mobile/Radio.Group#setterGroups/basic/label",
+    "mobile/Rate#setterGroups/basic/label",
+    "mobile/SearchBar#setterGroups/basic/label",
+    "mobile/Selector#setterGroups/basic/label",
+    "mobile/Slider#setterGroups/basic/label",
+    "mobile/Stepper#setterGroups/basic/label",
+    "mobile/Switch#setterGroups/basic/label",
+    "mobile/TextArea#setterGroups/basic/label",
+    "mobile/Avatar#setterGroups/basic/label",
+    "mobile/Card#setterGroups/basic/label",
+    "mobile/Collapse#setterGroups/basic/label",
+    "mobile/Collapse.Panel#setterGroups/basic/label",
+    "mobile/Ellipsis#setterGroups/basic/label",
+    "mobile/FloatingPanel#setterGroups/basic/label",
+    "mobile/Image#setterGroups/basic/label",
+    "mobile/ImageViewer#setterGroups/basic/label",
+    "mobile/ImageViewer.Multi#setterGroups/basic/label",
+    "mobile/InfiniteScroll#setterGroups/basic/label",
+    "mobile/List#setterGroups/basic/label",
+    "mobile/List.Item#setterGroups/basic/label",
+    "mobile/PageIndicator#setterGroups/basic/label",
+    "mobile/Segmented#setterGroups/basic/label",
+    "mobile/Steps#setterGroups/basic/label",
+    "mobile/Steps.Step#setterGroups/basic/label",
+    "mobile/Swiper#setterGroups/basic/label",
+    "mobile/Swiper.Item#setterGroups/basic/label",
+    "mobile/Tag#setterGroups/basic/label",
+    "mobile/WaterMark#setterGroups/basic/label",
+    "mobile/Footer#setterGroups/basic/label",
+    "mobile/ActionSheet#setterGroups/basic/label",
+    "mobile/Dialog#setterGroups/basic/label",
+    "mobile/Empty#setterGroups/basic/label",
+    "mobile/ErrorBlock#setterGroups/basic/label",
+    "mobile/Mask#setterGroups/basic/label",
+    "mobile/Modal#setterGroups/basic/label",
+    "mobile/Popover#setterGroups/basic/label",
+    "mobile/Popup#setterGroups/basic/label",
+    "mobile/ProgressBar#setterGroups/basic/label",
+    "mobile/ProgressCircle#setterGroups/basic/label",
+    "mobile/PullToRefresh#setterGroups/basic/label",
+    "mobile/Result#setterGroups/basic/label",
+    "mobile/Skeleton#setterGroups/basic/label",
+    "mobile/SwipeAction#setterGroups/basic/label",
+    "mobile/Toast#setterGroups/basic/label",
+    "mobile/Badge#setterGroups/basic/label",
+    "mobile/NoticeBar#setterGroups/basic/label",
+    "mobile/ConfigProvider#setterGroups/basic/label",
+    "mobile/Calendar#setterGroups/basic/label",
+    "mobile/CalendarPicker#setterGroups/basic/label",
+    "mobile/CalendarPickerView#setterGroups/basic/label",
+    "mobile/Dropdown#setterGroups/basic/label",
+    "mobile/Dropdown.Item#setterGroups/basic/label",
+    "mobile/FloatingBubble#setterGroups/basic/label",
+    "mobile/ImageUploader#setterGroups/basic/label",
+    "mobile/NumberKeyboard#setterGroups/basic/label",
+    "mobile/PasscodeInput#setterGroups/basic/label",
+    "mobile/ResultPage#setterGroups/basic/label",
+    "mobile/ResultPage.Card#setterGroups/basic/label",
+    "mobile/TreeSelect#setterGroups/basic/label",
+    "mobile/VirtualInput#setterGroups/basic/label"
+  ],
+  "状态": [
+    "mobile/Button#setterGroups/state/label",
+    "mobile/CapsuleTabs.Tab#setterGroups/state/label",
+    "mobile/JumboTabs.Tab#setterGroups/state/label",
+    "mobile/SideBar.Item#setterGroups/state/label",
+    "mobile/Tabs.Tab#setterGroups/state/label",
+    "mobile/CascaderView#setterGroups/state/label",
+    "mobile/CheckList#setterGroups/state/label",
+    "mobile/CheckList.Item#setterGroups/state/label",
+    "mobile/Checkbox#setterGroups/state/label",
+    "mobile/Checkbox.Group#setterGroups/state/label",
+    "mobile/Input#setterGroups/state/label",
+    "mobile/PickerView#setterGroups/state/label",
+    "mobile/Radio#setterGroups/state/label",
+    "mobile/Radio.Group#setterGroups/state/label",
+    "mobile/Rate#setterGroups/state/label",
+    "mobile/SearchBar#setterGroups/state/label",
+    "mobile/Selector#setterGroups/state/label",
+    "mobile/Slider#setterGroups/state/label",
+    "mobile/Stepper#setterGroups/state/label",
+    "mobile/Switch#setterGroups/state/label",
+    "mobile/TextArea#setterGroups/state/label",
+    "mobile/Avatar#setterGroups/state/label",
+    "mobile/Collapse.Panel#setterGroups/state/label",
+    "mobile/Image#setterGroups/state/label",
+    "mobile/List.Item#setterGroups/state/label",
+    "mobile/Segmented#setterGroups/state/label",
+    "mobile/Steps.Step#setterGroups/state/label",
+    "mobile/PullToRefresh#setterGroups/state/label",
+    "mobile/Calendar#setterGroups/state/label",
+    "mobile/CalendarPicker#setterGroups/state/label",
+    "mobile/CalendarPickerView#setterGroups/state/label",
+    "mobile/Dropdown#setterGroups/state/label",
+    "mobile/Dropdown.Item#setterGroups/state/label",
+    "mobile/FloatingBubble#setterGroups/state/label",
+    "mobile/ImageUploader#setterGroups/state/label",
+    "mobile/NumberKeyboard#setterGroups/state/label",
+    "mobile/PasscodeInput#setterGroups/state/label",
+    "mobile/ResultPage#setterGroups/state/label",
+    "mobile/ResultPage.Card#setterGroups/state/label",
+    "mobile/TreeSelect#setterGroups/state/label",
+    "mobile/VirtualInput#setterGroups/state/label"
+  ],
+  "外观": [
+    "mobile/Divider#setterGroups/appearance/label",
+    "mobile/Grid#setterGroups/appearance/label",
+    "mobile/Space#setterGroups/appearance/label",
+    "mobile/Button#setterGroups/appearance/label",
+    "mobile/IndexBar#setterGroups/appearance/label",
+    "mobile/NavBar#setterGroups/appearance/label",
+    "mobile/SideBar#setterGroups/appearance/label",
+    "mobile/Tabs#setterGroups/appearance/label",
+    "mobile/Cascader#setterGroups/appearance/label",
+    "mobile/CascaderView#setterGroups/appearance/label",
+    "mobile/CheckList#setterGroups/appearance/label",
+    "mobile/Checkbox#setterGroups/appearance/label",
+    "mobile/Form#setterGroups/appearance/label",
+    "mobile/Form.Item#setterGroups/appearance/label",
+    "mobile/Input#setterGroups/appearance/label",
+    "mobile/Picker#setterGroups/appearance/label",
+    "mobile/CascadePicker#setterGroups/appearance/label",
+    "mobile/DatePicker#setterGroups/appearance/label",
+    "mobile/PickerView#setterGroups/appearance/label",
+    "mobile/Radio#setterGroups/appearance/label",
+    "mobile/Rate#setterGroups/appearance/label",
+    "mobile/SearchBar#setterGroups/appearance/label",
+    "mobile/Selector#setterGroups/appearance/label",
+    "mobile/Slider#setterGroups/appearance/label",
+    "mobile/Stepper#setterGroups/appearance/label",
+    "mobile/Switch#setterGroups/appearance/label",
+    "mobile/TextArea#setterGroups/appearance/label",
+    "mobile/Avatar#setterGroups/appearance/label",
+    "mobile/Card#setterGroups/appearance/label",
+    "mobile/Collapse#setterGroups/appearance/label",
+    "mobile/Collapse.Panel#setterGroups/appearance/label",
+    "mobile/FloatingPanel#setterGroups/appearance/label",
+    "mobile/Image#setterGroups/appearance/label",
+    "mobile/List#setterGroups/appearance/label",
+    "mobile/List.Item#setterGroups/appearance/label",
+    "mobile/PageIndicator#setterGroups/appearance/label",
+    "mobile/Segmented#setterGroups/appearance/label",
+    "mobile/Steps#setterGroups/appearance/label",
+    "mobile/Swiper#setterGroups/appearance/label",
+    "mobile/Tag#setterGroups/appearance/label",
+    "mobile/Footer#setterGroups/appearance/label",
+    "mobile/ActionSheet#setterGroups/appearance/label",
+    "mobile/Dialog#setterGroups/appearance/label",
+    "mobile/Empty#setterGroups/appearance/label",
+    "mobile/ErrorBlock#setterGroups/appearance/label",
+    "mobile/Mask#setterGroups/appearance/label",
+    "mobile/Modal#setterGroups/appearance/label",
+    "mobile/Popover#setterGroups/appearance/label",
+    "mobile/Popup#setterGroups/appearance/label",
+    "mobile/ProgressBar#setterGroups/appearance/label",
+    "mobile/ProgressCircle#setterGroups/appearance/label",
+    "mobile/Result#setterGroups/appearance/label",
+    "mobile/Skeleton#setterGroups/appearance/label",
+    "mobile/SwipeAction#setterGroups/appearance/label",
+    "mobile/Toast#setterGroups/appearance/label",
+    "mobile/Badge#setterGroups/appearance/label",
+    "mobile/NoticeBar#setterGroups/appearance/label",
+    "mobile/Calendar#setterGroups/appearance/label",
+    "mobile/CalendarPicker#setterGroups/appearance/label",
+    "mobile/CalendarPickerView#setterGroups/appearance/label",
+    "mobile/Dropdown#setterGroups/appearance/label",
+    "mobile/Dropdown.Item#setterGroups/appearance/label",
+    "mobile/FloatingBubble#setterGroups/appearance/label",
+    "mobile/ImageUploader#setterGroups/appearance/label",
+    "mobile/NumberKeyboard#setterGroups/appearance/label",
+    "mobile/PasscodeInput#setterGroups/appearance/label",
+    "mobile/ResultPage#setterGroups/appearance/label",
+    "mobile/ResultPage.Card#setterGroups/appearance/label",
+    "mobile/TreeSelect#setterGroups/appearance/label",
+    "mobile/VirtualInput#setterGroups/appearance/label"
+  ],
+  "高级能力": [
+    "mobile/AutoCenter#setterGroups/advanced/label",
+    "mobile/Divider#setterGroups/advanced/label",
+    "mobile/Grid#setterGroups/advanced/label",
+    "mobile/Grid.Item#setterGroups/advanced/label",
+    "mobile/SafeArea#setterGroups/advanced/label",
+    "mobile/Space#setterGroups/advanced/label",
+    "mobile/Button#setterGroups/advanced/label",
+    "mobile/CapsuleTabs#setterGroups/advanced/label",
+    "mobile/CapsuleTabs.Tab#setterGroups/advanced/label",
+    "mobile/IndexBar#setterGroups/advanced/label",
+    "mobile/IndexBar.Panel#setterGroups/advanced/label",
+    "mobile/JumboTabs#setterGroups/advanced/label",
+    "mobile/JumboTabs.Tab#setterGroups/advanced/label",
+    "mobile/NavBar#setterGroups/advanced/label",
+    "mobile/SideBar#setterGroups/advanced/label",
+    "mobile/SideBar.Item#setterGroups/advanced/label",
+    "mobile/TabBar#setterGroups/advanced/label",
+    "mobile/TabBar.Item#setterGroups/advanced/label",
+    "mobile/Tabs#setterGroups/advanced/label",
+    "mobile/Tabs.Tab#setterGroups/advanced/label",
+    "mobile/Cascader#setterGroups/advanced/label",
+    "mobile/CascaderView#setterGroups/advanced/label",
+    "mobile/Checkbox#setterGroups/advanced/label",
+    "mobile/Form#setterGroups/advanced/label",
+    "mobile/Form.Item#setterGroups/advanced/label",
+    "mobile/Form.Header#setterGroups/advanced/label",
+    "mobile/Input#setterGroups/advanced/label",
+    "mobile/Picker#setterGroups/advanced/label",
+    "mobile/CascadePicker#setterGroups/advanced/label",
+    "mobile/DatePicker#setterGroups/advanced/label",
+    "mobile/PickerView#setterGroups/advanced/label",
+    "mobile/Radio#setterGroups/advanced/label",
+    "mobile/SearchBar#setterGroups/advanced/label",
+    "mobile/Selector#setterGroups/advanced/label",
+    "mobile/Slider#setterGroups/advanced/label",
+    "mobile/Switch#setterGroups/advanced/label",
+    "mobile/TextArea#setterGroups/advanced/label",
+    "mobile/Avatar#setterGroups/advanced/label",
+    "mobile/Card#setterGroups/advanced/label",
+    "mobile/Collapse#setterGroups/advanced/label",
+    "mobile/Collapse.Panel#setterGroups/advanced/label",
+    "mobile/Ellipsis#setterGroups/advanced/label",
+    "mobile/FloatingPanel#setterGroups/advanced/label",
+    "mobile/Image#setterGroups/advanced/label",
+    "mobile/ImageViewer#setterGroups/advanced/label",
+    "mobile/ImageViewer.Multi#setterGroups/advanced/label",
+    "mobile/InfiniteScroll#setterGroups/advanced/label",
+    "mobile/List#setterGroups/advanced/label",
+    "mobile/List.Item#setterGroups/advanced/label",
+    "mobile/PageIndicator#setterGroups/advanced/label",
+    "mobile/Segmented#setterGroups/advanced/label",
+    "mobile/Steps#setterGroups/advanced/label",
+    "mobile/Steps.Step#setterGroups/advanced/label",
+    "mobile/Swiper#setterGroups/advanced/label",
+    "mobile/Swiper.Item#setterGroups/advanced/label",
+    "mobile/Tag#setterGroups/advanced/label",
+    "mobile/WaterMark#setterGroups/advanced/label",
+    "mobile/Footer#setterGroups/advanced/label",
+    "mobile/ActionSheet#setterGroups/advanced/label",
+    "mobile/Dialog#setterGroups/advanced/label",
+    "mobile/Empty#setterGroups/advanced/label",
+    "mobile/ErrorBlock#setterGroups/advanced/label",
+    "mobile/Mask#setterGroups/advanced/label",
+    "mobile/Modal#setterGroups/advanced/label",
+    "mobile/Popover#setterGroups/advanced/label",
+    "mobile/Popup#setterGroups/advanced/label",
+    "mobile/ProgressBar#setterGroups/advanced/label",
+    "mobile/ProgressCircle#setterGroups/advanced/label",
+    "mobile/PullToRefresh#setterGroups/advanced/label",
+    "mobile/Result#setterGroups/advanced/label",
+    "mobile/Skeleton#setterGroups/advanced/label",
+    "mobile/Toast#setterGroups/advanced/label",
+    "mobile/Badge#setterGroups/advanced/label",
+    "mobile/NoticeBar#setterGroups/advanced/label",
+    "mobile/ConfigProvider#setterGroups/advanced/label",
+    "mobile/Calendar#setterGroups/advanced/label",
+    "mobile/CalendarPicker#setterGroups/advanced/label",
+    "mobile/CalendarPickerView#setterGroups/advanced/label",
+    "mobile/Dropdown#setterGroups/advanced/label",
+    "mobile/Dropdown.Item#setterGroups/advanced/label",
+    "mobile/FloatingBubble#setterGroups/advanced/label",
+    "mobile/ImageUploader#setterGroups/advanced/label",
+    "mobile/NumberKeyboard#setterGroups/advanced/label",
+    "mobile/PasscodeInput#setterGroups/advanced/label",
+    "mobile/ResultPage#setterGroups/advanced/label",
+    "mobile/ResultPage.Card#setterGroups/advanced/label",
+    "mobile/TreeSelect#setterGroups/advanced/label",
+    "mobile/VirtualInput#setterGroups/advanced/label"
+  ],
+  "按钮文本或子节点": [
+    "mobile/Button#children/description"
+  ],
+  "自定义关闭按钮图标": [
+    "mobile/Popup#props/closeIcon/description",
+    "mobile/NoticeBar#props/closeIcon/description"
+  ],
+  "文本内容": [
+    "mobile/Ellipsis#props/content/description"
+  ],
+  "点击事件": [
+    "mobile/Grid.Item#events/onClick/description",
+    "mobile/Space#events/onClick/description",
+    "mobile/Button#events/onClick/description"
+  ],
+  "标题内容": [
+    "mobile/List#props/header/description"
+  ],
+  "当前激活 tab 面板的 key": [
+    "mobile/CapsuleTabs#props/activeKey/description",
+    "mobile/JumboTabs#props/activeKey/description",
+    "mobile/Tabs#props/activeKey/description"
+  ],
+  "标签": [
+    "mobile/Footer#setterGroups/chips/label"
+  ],
+  "切换面板的回调": [
+    "mobile/CapsuleTabs#events/onChange/description",
+    "mobile/JumboTabs#events/onChange/description",
+    "mobile/SideBar#events/onChange/description",
+    "mobile/TabBar#events/onChange/description",
+    "mobile/Tabs#events/onChange/description"
+  ],
+  "被隐藏时是否渲染 DOM 结构": [
+    "mobile/CapsuleTabs.Tab#props/forceRender/description",
+    "mobile/JumboTabs.Tab#props/forceRender/description",
+    "mobile/Tabs.Tab#props/forceRender/description",
+    "mobile/Collapse.Panel#props/forceRender/description"
+  ],
+  "是否禁用": [
+    "mobile/Button#props/disabled/description",
+    "mobile/CapsuleTabs.Tab#props/disabled/description",
+    "mobile/JumboTabs.Tab#props/disabled/description",
+    "mobile/SideBar.Item#props/disabled/description",
+    "mobile/Tabs.Tab#props/disabled/description",
+    "mobile/CheckList#props/disabled/description",
+    "mobile/CheckList.Item#props/disabled/description",
+    "mobile/Checkbox#props/disabled/description",
+    "mobile/Input#props/disabled/description",
+    "mobile/Radio#props/disabled/description",
+    "mobile/Slider#props/disabled/description",
+    "mobile/Stepper#props/disabled/description",
+    "mobile/Switch#props/disabled/description",
+    "mobile/List.Item#props/disabled/description",
+    "mobile/Segmented#props/disabled/description"
+  ],
+  "是否允许多选": [
+    "mobile/CheckList#props/multiple/description",
+    "mobile/Selector#props/multiple/description"
+  ],
+  "步骤条方向": [
+    "mobile/Steps#props/direction/description"
+  ],
+  "标题": [
+    "mobile/Cascader#props/title/description",
+    "mobile/Picker#props/title/description",
+    "mobile/CascadePicker#props/title/description",
+    "mobile/DatePicker#props/title/description",
+    "mobile/Steps.Step#props/title/description",
+    "mobile/ErrorBlock#props/title/description",
+    "mobile/Result#props/title/description",
+    "mobile/Dropdown.Item#props/title/description",
+    "mobile/ResultPage#props/title/description"
+  ],
+  "根节点类名": [
+    "mobile/AutoCenter#props/className/description",
+    "mobile/Divider#props/className/description",
+    "mobile/Grid#props/className/description",
+    "mobile/Grid.Item#props/className/description",
+    "mobile/SafeArea#props/className/description",
+    "mobile/Space#props/className/description",
+    "mobile/CapsuleTabs#props/className/description",
+    "mobile/CapsuleTabs.Tab#props/className/description",
+    "mobile/IndexBar#props/className/description",
+    "mobile/IndexBar.Panel#props/className/description",
+    "mobile/JumboTabs#props/className/description",
+    "mobile/JumboTabs.Tab#props/className/description",
+    "mobile/NavBar#props/className/description",
+    "mobile/SideBar#props/className/description",
+    "mobile/SideBar.Item#props/className/description",
+    "mobile/TabBar#props/className/description",
+    "mobile/TabBar.Item#props/className/description",
+    "mobile/Tabs#props/className/description",
+    "mobile/Tabs.Tab#props/className/description",
+    "mobile/Checkbox#props/className/description",
+    "mobile/Form#props/className/description",
+    "mobile/Form.Item#props/className/description",
+    "mobile/Form.Header#props/className/description",
+    "mobile/Input#props/className/description",
+    "mobile/Radio#props/className/description",
+    "mobile/SearchBar#props/className/description",
+    "mobile/Switch#props/className/description",
+    "mobile/TextArea#props/className/description",
+    "mobile/Avatar#props/className/description",
+    "mobile/Card#props/className/description",
+    "mobile/Collapse#props/className/description",
+    "mobile/Collapse.Panel#props/className/description",
+    "mobile/Ellipsis#props/className/description",
+    "mobile/FloatingPanel#props/className/description",
+    "mobile/Image#props/className/description",
+    "mobile/InfiniteScroll#props/className/description",
+    "mobile/List#props/className/description",
+    "mobile/List.Item#props/className/description",
+    "mobile/PageIndicator#props/className/description",
+    "mobile/Segmented#props/className/description",
+    "mobile/Steps#props/className/description",
+    "mobile/Steps.Step#props/className/description",
+    "mobile/Swiper#props/className/description",
+    "mobile/Swiper.Item#props/className/description",
+    "mobile/Tag#props/className/description",
+    "mobile/WaterMark#props/className/description",
+    "mobile/Footer#props/className/description"
+  ],
+  "字段默认值": [
+    "mobile/Form.Item#props/initialValue/description"
+  ],
+  "默认值": [
+    "mobile/Input#props/defaultValue/description",
+    "mobile/Stepper#props/defaultValue/description",
+    "mobile/TextArea#props/defaultValue/description"
+  ],
+  "指定当前是否选中": [
+    "mobile/Checkbox#props/checked/description",
+    "mobile/Radio#props/checked/description"
+  ],
+  "初始是否选中": [
+    "mobile/Checkbox#props/defaultChecked/description",
+    "mobile/Radio#props/defaultChecked/description"
+  ],
+  "默认选中的选项": [
+    "mobile/Checkbox.Group#props/defaultValue/description",
+    "mobile/Radio.Group#props/defaultValue/description"
+  ],
+  "最大值": [
+    "mobile/Slider#props/max/description",
+    "mobile/Stepper#props/max/description"
+  ],
+  "最小值": [
+    "mobile/Slider#props/min/description",
+    "mobile/Stepper#props/min/description"
+  ],
+  "是否只读": [
+    "mobile/CheckList#props/readOnly/description",
+    "mobile/CheckList.Item#props/readOnly/description",
+    "mobile/Input#props/readOnly/description",
+    "mobile/Rate#props/readOnly/description"
+  ],
+  "默认选中的值": [
+    "mobile/Segmented#props/defaultValue/description"
+  ],
+  "是否允许再次点击后清除": [
+    "mobile/Rate#props/allowClear/description",
+    "mobile/Calendar#props/allowClear/description",
+    "mobile/CalendarPicker#props/allowClear/description",
+    "mobile/CalendarPickerView#props/allowClear/description"
+  ],
+  "是否允许半选": [
+    "mobile/Rate#props/allowHalf/description"
+  ],
+  "自定义字符": [
+    "mobile/Rate#props/character/description"
+  ],
+  "刻度标记": [
+    "mobile/Slider#props/marks/description"
+  ],
+  "选中时的内容": [
+    "mobile/Switch#props/checkedText/description"
+  ],
+  "非选中时的内容": [
+    "mobile/Switch#props/uncheckedText/description"
+  ],
+  "当前选中的值": [
+    "mobile/Segmented#props/value/description"
+  ],
+  "自定义上传按钮": [
+    "mobile/ImageUploader#children/description"
+  ],
+  "图片地址": [
+    "mobile/Image#props/src/description"
+  ],
+  "图片样式": [
+    "mobile/Empty#props/imageStyle/description"
+  ],
+  "图片描述": [
+    "mobile/Avatar#props/alt/description",
+    "mobile/Image#props/alt/description"
+  ],
+  "图片高度": [
+    "mobile/WaterMark#props/imageHeight/description"
+  ],
+  "图片宽度": [
+    "mobile/WaterMark#props/imageWidth/description"
+  ],
+  "卡片内容": [
+    "mobile/ResultPage.Card#children/description"
+  ],
+  "默认是否显隐": [
+    "mobile/Popover#props/defaultVisible/description"
+  ],
+  "背景色": [
+    "mobile/Button#props/style/setter/columns/--background-color/label",
+    "mobile/SideBar#props/style/setter/columns/--background-color/label",
+    "mobile/SearchBar#props/style/setter/columns/--background/label",
+    "mobile/Selector#props/style/setter/columns/--color/label",
+    "mobile/Segmented#props/style/setter/columns/--segmented-background/label",
+    "mobile/Tag#props/style/setter/columns/--background-color/label",
+    "mobile/Footer#props/style/setter/columns/--background-color/label",
+    "mobile/Badge#props/style/setter/columns/--color/label",
+    "mobile/NoticeBar#props/style/shape/--background-color/description"
+  ],
+  "选项变化时的回调函数": [
+    "mobile/Segmented#events/onChange/description"
+  ],
+  "是否可关闭": [
+    "mobile/NoticeBar#props/closeable/description"
+  ],
+  "取消按钮文字": [
+    "mobile/Cascader#props/cancelText/description",
+    "mobile/Picker#props/cancelText/description",
+    "mobile/CascadePicker#props/cancelText/description"
+  ],
+  "自定义 icon": [
+    "mobile/Result#props/icon/description",
+    "mobile/ResultPage#props/icon/description"
+  ],
+  "按钮大小": [
+    "mobile/Button#props/size/description"
+  ],
+  "文字样式": [
+    "mobile/WaterMark#props/fontStyle/description",
+    "mobile/WaterMark#setterGroups/text/label"
+  ],
+  "文本自动居中对齐。": [
+    "mobile/AutoCenter#description"
+  ],
+  "内容不够整行宽度，或达到满宽后需要保持自然排版时使用。": [
+    "mobile/AutoCenter#usageScenario"
+  ],
+  "根节点样式对象": [
+    "mobile/AutoCenter#props/style/description",
+    "mobile/Divider#props/style/description",
+    "mobile/Grid.Item#props/style/description",
+    "mobile/CapsuleTabs#props/style/description",
+    "mobile/CapsuleTabs.Tab#props/style/description",
+    "mobile/IndexBar.Panel#props/style/description",
+    "mobile/JumboTabs#props/style/description",
+    "mobile/JumboTabs.Tab#props/style/description",
+    "mobile/SideBar.Item#props/style/description",
+    "mobile/TabBar#props/style/description",
+    "mobile/TabBar.Item#props/style/description",
+    "mobile/Tabs.Tab#props/style/description",
+    "mobile/Form.Item#props/style/description",
+    "mobile/Form.Header#props/style/description",
+    "mobile/Collapse#props/style/description",
+    "mobile/Collapse.Panel#props/style/description",
+    "mobile/Ellipsis#props/style/description",
+    "mobile/InfiniteScroll#props/style/description",
+    "mobile/Steps.Step#props/style/description",
+    "mobile/Swiper.Item#props/style/description"
+  ],
+  "自动居中的文本或子节点": [
+    "mobile/AutoCenter#children/description"
+  ],
+  "区隔内容的分割线。": [
+    "mobile/Divider#description"
+  ],
+  "对不同章节的文本段落进行分割，或对行内文字、链接进行分割时使用。": [
+    "mobile/Divider#usageScenario"
+  ],
+  "水平还是垂直类型": [
+    "mobile/Divider#props/direction/description"
+  ],
+  "内容位置，仅在 direction 为 horizontal 时有效": [
+    "mobile/Divider#props/contentPosition/description"
+  ],
+  "分割线中间展示的文本或节点": [
+    "mobile/Divider#children/description"
+  ],
+  "用于业务中多个子功能的导航。": [
+    "mobile/Grid#description"
+  ],
+  "在推荐性质较强的移动端页面中作为功能入口使用，例如首页宫格导航。": [
+    "mobile/Grid#usageScenario"
+  ],
+  "列数，官方组件必填；编辑器新建默认 3": [
+    "mobile/Grid#props/columns/description"
+  ],
+  "格子之间的间距，可为 number、string 或 [水平, 垂直]": [
+    "mobile/Grid#props/gap/description"
+  ],
+  "根节点样式对象，支持 Grid CSS 变量": [
+    "mobile/Grid#props/style/description"
+  ],
+  "格子间距，对应 --gap": [
+    "mobile/Grid#props/style/shape/--gap/description",
+    "mobile/Grid#props/style/setter/columns/--gap/prop/description"
+  ],
+  "水平方向的格子间距，对应 --gap-horizontal": [
+    "mobile/Grid#props/style/shape/--gap-horizontal/description",
+    "mobile/Grid#props/style/setter/columns/--gap-horizontal/prop/description"
+  ],
+  "垂直方向的格子间距，对应 --gap-vertical": [
+    "mobile/Grid#props/style/shape/--gap-vertical/description",
+    "mobile/Grid#props/style/setter/columns/--gap-vertical/prop/description"
+  ],
+  "水平间距": [
+    "mobile/Grid#props/style/setter/columns/--gap-horizontal/label",
+    "mobile/Space#props/style/setter/columns/--gap-horizontal/label",
+    "mobile/ImageUploader#props/style/shape/--gap-horizontal/description"
+  ],
+  "垂直间距": [
+    "mobile/Grid#props/style/setter/columns/--gap-vertical/label",
+    "mobile/Space#props/style/setter/columns/--gap-vertical/label",
+    "mobile/ImageUploader#props/style/shape/--gap-vertical/description"
+  ],
+  "Grid.Item 子节点列表": [
+    "mobile/Grid#children/description"
+  ],
+  "Grid 中的单个格子。": [
+    "mobile/Grid.Item#description"
+  ],
+  "需要在 Grid 中配置单个功能入口、内容块或跨列格子时使用。": [
+    "mobile/Grid.Item#usageScenario"
+  ],
+  "格子跨度": [
+    "mobile/Grid.Item#props/span/description"
+  ],
+  "格子内容": [
+    "mobile/Grid.Item#children/description"
+  ],
+  "在全面屏下提供自适应的边距调整。": [
+    "mobile/SafeArea#description"
+  ],
+  "网页全屏展示，需要自动适配顶部刘海区或底部手势区时使用。": [
+    "mobile/SafeArea#usageScenario"
+  ],
+  "安全区的位置，官方组件必填；编辑器新建默认 bottom": [
+    "mobile/SafeArea#props/position/description"
+  ],
+  "根节点样式对象，支持 SafeArea CSS 变量": [
+    "mobile/SafeArea#props/style/description"
+  ],
+  "安全区显示倍数，对应 --multiple": [
+    "mobile/SafeArea#props/style/shape/--multiple/description",
+    "mobile/SafeArea#props/style/setter/columns/--multiple/prop/description"
+  ],
+  "倍数": [
+    "mobile/SafeArea#props/style/setter/columns/--multiple/label"
+  ],
+  "SafeArea 不渲染子节点": [
+    "mobile/SafeArea#children/description"
+  ],
+  "元素排列中保持相同的宽度。": [
+    "mobile/Space#description"
+  ],
+  "多个元素需要按照水平或垂直方向保持相同间距时使用。": [
+    "mobile/Space#usageScenario"
+  ],
+  "交叉轴对齐方式": [
+    "mobile/Space#props/align/description"
+  ],
+  "主轴对齐方式": [
+    "mobile/Space#props/justify/description"
+  ],
+  "是否渲染为块级元素": [
+    "mobile/Space#props/block/description",
+    "mobile/Checkbox#props/block/description",
+    "mobile/Radio#props/block/description"
+  ],
+  "根节点样式对象，支持 Space CSS 变量": [
+    "mobile/Space#props/style/description"
+  ],
+  "间距大小，对应 --gap": [
+    "mobile/Space#props/style/shape/--gap/description",
+    "mobile/Space#props/style/setter/columns/--gap/prop/description",
+    "mobile/Selector#props/style/shape/--gap/description",
+    "mobile/Selector#props/style/setter/columns/--gap/prop/description"
+  ],
+  "水平方向的间距大小，对应 --gap-horizontal": [
+    "mobile/Space#props/style/shape/--gap-horizontal/description",
+    "mobile/Space#props/style/setter/columns/--gap-horizontal/prop/description"
+  ],
+  "垂直方向的间距大小，对应 --gap-vertical": [
+    "mobile/Space#props/style/shape/--gap-vertical/description",
+    "mobile/Space#props/style/setter/columns/--gap-vertical/prop/description"
+  ],
+  "按间距排列的子元素列表": [
+    "mobile/Space#children/description"
+  ],
+  "用于开始一个即时操作。": [
+    "mobile/Button#description"
+  ],
+  "标记或封装一组操作命令，响应用户点击并触发业务逻辑。": [
+    "mobile/Button#usageScenario"
+  ],
+  "按钮颜色": [
+    "mobile/Button#props/color/description"
+  ],
+  "填充模式": [
+    "mobile/Button#props/fill/description",
+    "mobile/Tag#props/fill/description"
+  ],
+  "是否是块级元素": [
+    "mobile/Button#props/block/description"
+  ],
+  "是否处于加载状态，'auto' 会监听 onClick 的 Promise 状态": [
+    "mobile/Button#props/loading/description"
+  ],
+  "加载状态下额外展示的文字": [
+    "mobile/Button#props/loadingText/description"
+  ],
+  "加载状态下的 icon 图标节点，不配置时使用默认 DotLoading": [
+    "mobile/Button#props/loadingIcon/description"
+  ],
+  "原生 button 元素的 type 属性": [
+    "mobile/Button#props/type/description"
+  ],
+  "原生 button 元素 id": [
+    "mobile/Button#props/id/description"
+  ],
+  "关联的原生 form 元素 id": [
+    "mobile/Button#props/form/description"
+  ],
+  "按钮样式对象，支持 Ant Design Mobile Button CSS 变量": [
+    "mobile/Button#props/style/description"
+  ],
+  "按钮文字颜色，对应 --text-color": [
+    "mobile/Button#props/style/shape/--text-color/description",
+    "mobile/Button#props/style/setter/columns/--text-color/prop/description"
+  ],
+  "按钮背景颜色，对应 --background-color": [
+    "mobile/Button#props/style/shape/--background-color/description",
+    "mobile/Button#props/style/setter/columns/--background-color/prop/description"
+  ],
+  "按钮圆角大小，对应 --border-radius": [
+    "mobile/Button#props/style/shape/--border-radius/description",
+    "mobile/Button#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "按钮边框宽度，对应 --border-width": [
+    "mobile/Button#props/style/shape/--border-width/description",
+    "mobile/Button#props/style/setter/columns/--border-width/prop/description"
+  ],
+  "按钮边框样式，对应 --border-style": [
+    "mobile/Button#props/style/shape/--border-style/description",
+    "mobile/Button#props/style/setter/columns/--border-style/prop/description"
+  ],
+  "按钮边框颜色，对应 --border-color": [
+    "mobile/Button#props/style/shape/--border-color/description",
+    "mobile/Button#props/style/setter/columns/--border-color/prop/description"
+  ],
+  "文字色": [
+    "mobile/Button#props/style/setter/columns/--text-color/label",
+    "mobile/Selector#props/style/setter/columns/--text-color/label",
+    "mobile/Tag#props/style/setter/columns/--text-color/label"
+  ],
+  "边框宽度": [
+    "mobile/Button#props/style/setter/columns/--border-width/label",
+    "mobile/Switch#props/style/setter/columns/--border-width/label"
+  ],
+  "边框样式": [
+    "mobile/Button#props/style/setter/columns/--border-style/label"
+  ],
+  "边框色": [
+    "mobile/Button#props/style/setter/columns/--border-color/label",
+    "mobile/Tag#props/style/setter/columns/--border-color/label"
+  ],
+  "加载": [
+    "mobile/Button#setterGroups/loading/label"
+  ],
+  "鼠标按下事件": [
+    "mobile/Button#events/onMouseDown/description"
+  ],
+  "鼠标抬起事件": [
+    "mobile/Button#events/onMouseUp/description"
+  ],
+  "触摸开始事件": [
+    "mobile/Button#events/onTouchStart/description"
+  ],
+  "触摸结束事件": [
+    "mobile/Button#events/onTouchEnd/description"
+  ],
+  "内容组之间进行导航切换的胶囊样式选项卡。": [
+    "mobile/CapsuleTabs#description"
+  ],
+  "选项卡的另一种样式，用在展示型界面的列表或模块中。": [
+    "mobile/CapsuleTabs#usageScenario"
+  ],
+  "初始化选中面板的 key；未设置 activeKey 时生效": [
+    "mobile/CapsuleTabs#props/defaultActiveKey/description",
+    "mobile/JumboTabs#props/defaultActiveKey/description",
+    "mobile/Tabs#props/defaultActiveKey/description"
+  ],
+  "CapsuleTabs.Tab 子节点列表": [
+    "mobile/CapsuleTabs#children/description"
+  ],
+  "CapsuleTabs 中的单个胶囊选项卡面板。": [
+    "mobile/CapsuleTabs.Tab#description"
+  ],
+  "需要为 CapsuleTabs 定义一个标题、key 和对应内容面板时使用。": [
+    "mobile/CapsuleTabs.Tab#usageScenario"
+  ],
+  "对应 activeKey 的 key，作为 React child key 使用": [
+    "mobile/CapsuleTabs.Tab#props/key/description",
+    "mobile/JumboTabs.Tab#props/key/description",
+    "mobile/SideBar.Item#props/key/description",
+    "mobile/TabBar.Item#props/key/description",
+    "mobile/Tabs.Tab#props/key/description"
+  ],
+  "选项卡头显示文字或节点": [
+    "mobile/CapsuleTabs.Tab#props/title/description",
+    "mobile/JumboTabs.Tab#props/title/description",
+    "mobile/Tabs.Tab#props/title/description"
+  ],
+  "不可见时是否销毁 DOM 结构": [
+    "mobile/CapsuleTabs.Tab#props/destroyOnClose/description",
+    "mobile/JumboTabs.Tab#props/destroyOnClose/description",
+    "mobile/Tabs.Tab#props/destroyOnClose/description",
+    "mobile/Cascader#props/destroyOnClose/description",
+    "mobile/Picker#props/destroyOnClose/description",
+    "mobile/CascadePicker#props/destroyOnClose/description",
+    "mobile/DatePicker#props/destroyOnClose/description",
+    "mobile/Collapse.Panel#props/destroyOnClose/description",
+    "mobile/ActionSheet#props/destroyOnClose/description",
+    "mobile/Dialog#props/destroyOnClose/description",
+    "mobile/Mask#props/destroyOnClose/description",
+    "mobile/Modal#props/destroyOnClose/description",
+    "mobile/Popup#props/destroyOnClose/description"
+  ],
+  "选项卡面板内容": [
+    "mobile/CapsuleTabs.Tab#children/description",
+    "mobile/JumboTabs.Tab#children/description",
+    "mobile/Tabs.Tab#children/description"
+  ],
+  "根据字母 A 到 Z 排列内容。": [
+    "mobile/IndexBar#description"
+  ],
+  "适用于列表的分类显示和快速定位。": [
+    "mobile/IndexBar#usageScenario"
+  ],
+  "是否开启锚点自动吸顶": [
+    "mobile/IndexBar#props/sticky/description"
+  ],
+  "根节点样式对象，支持 IndexBar CSS 变量": [
+    "mobile/IndexBar#props/style/description"
+  ],
+  "锚点自动吸顶时与顶部的距离，对应 --sticky-offset-top": [
+    "mobile/IndexBar#props/style/shape/--sticky-offset-top/description",
+    "mobile/IndexBar#props/style/setter/columns/--sticky-offset-top/prop/description"
+  ],
+  "吸顶偏移": [
+    "mobile/IndexBar#props/style/setter/columns/--sticky-offset-top/label"
+  ],
+  "IndexBar.Panel 子节点列表": [
+    "mobile/IndexBar#children/description"
+  ],
+  "当锚点变化时回调": [
+    "mobile/IndexBar#events/onIndexChange/description"
+  ],
+  "IndexBar 中的单个索引分组面板。": [
+    "mobile/IndexBar.Panel#description"
+  ],
+  "需要为 IndexBar 定义索引、侧边索引显示内容和主内容区分组标题时使用。": [
+    "mobile/IndexBar.Panel#usageScenario"
+  ],
+  "索引，不可以重复": [
+    "mobile/IndexBar.Panel#props/index/description"
+  ],
+  "左侧主内容区的分组标题，默认取 index": [
+    "mobile/IndexBar.Panel#props/title/description"
+  ],
+  "右侧索引条中的显示内容，默认取 index 的第一个字符": [
+    "mobile/IndexBar.Panel#props/brief/description"
+  ],
+  "分组面板内容": [
+    "mobile/IndexBar.Panel#children/description"
+  ],
+  "内容组之间进行导航切换的复杂选项卡。": [
+    "mobile/JumboTabs#description"
+  ],
+  "选项需要有进一步描述时，用在展示型界面的列表或模块中。": [
+    "mobile/JumboTabs#usageScenario"
+  ],
+  "JumboTabs.Tab 子节点列表": [
+    "mobile/JumboTabs#children/description"
+  ],
+  "JumboTabs 中的单个复杂选项卡面板。": [
+    "mobile/JumboTabs.Tab#description"
+  ],
+  "需要为 JumboTabs 定义标题、描述、key 和对应内容面板时使用。": [
+    "mobile/JumboTabs.Tab#usageScenario"
+  ],
+  "选项卡描述文字或节点": [
+    "mobile/JumboTabs.Tab#props/description/description"
+  ],
+  "为页面提供全局性的导航功能。": [
+    "mobile/NavBar#description"
+  ],
+  "需要显示当前页面内容的标题和操作时使用。": [
+    "mobile/NavBar#usageScenario"
+  ],
+  "返回区域的文字；设为 null 时返回区域和 backIcon 都不渲染": [
+    "mobile/NavBar#props/back/description"
+  ],
+  "是否显示返回箭头，也可以传入自定义 ReactNode": [
+    "mobile/NavBar#props/backIcon/description"
+  ],
+  "左侧内容，渲染在返回区域的右侧": [
+    "mobile/NavBar#props/left/description"
+  ],
+  "右侧内容": [
+    "mobile/NavBar#props/right/description"
+  ],
+  "根节点样式对象，支持 NavBar CSS 变量": [
+    "mobile/NavBar#props/style/description"
+  ],
+  "导航栏高度，对应 --height": [
+    "mobile/NavBar#props/style/shape/--height/description",
+    "mobile/NavBar#props/style/setter/columns/--height/prop/description"
+  ],
+  "导航栏下边框，对应 --border-bottom": [
+    "mobile/NavBar#props/style/shape/--border-bottom/description",
+    "mobile/NavBar#props/style/setter/columns/--border-bottom/prop/description"
+  ],
+  "下边框": [
+    "mobile/NavBar#props/style/setter/columns/--border-bottom/label"
+  ],
+  "导航栏标题": [
+    "mobile/NavBar#children/description"
+  ],
+  "点击返回区域后的回调": [
+    "mobile/NavBar#events/onBack/description"
+  ],
+  "垂直展示导航栏。": [
+    "mobile/SideBar#description"
+  ],
+  "需要用户快速导航至某一项内容集合，并在多个内容之间来回切换时使用。": [
+    "mobile/SideBar#usageScenario"
+  ],
+  "当前激活 item 的 key": [
+    "mobile/SideBar#props/activeKey/description",
+    "mobile/TabBar#props/activeKey/description"
+  ],
+  "初始化选中 item 的 key；未设置 activeKey 时生效": [
+    "mobile/SideBar#props/defaultActiveKey/description",
+    "mobile/TabBar#props/defaultActiveKey/description"
+  ],
+  "根节点样式对象，支持 SideBar CSS 变量": [
+    "mobile/SideBar#props/style/description"
+  ],
+  "侧边导航宽度，对应 --width": [
+    "mobile/SideBar#props/style/shape/--width/description",
+    "mobile/SideBar#props/style/setter/columns/--width/prop/description"
+  ],
+  "侧边导航高度，对应 --height": [
+    "mobile/SideBar#props/style/shape/--height/description",
+    "mobile/SideBar#props/style/setter/columns/--height/prop/description"
+  ],
+  "当前激活 item 的圆角，对应 --item-border-radius": [
+    "mobile/SideBar#props/style/shape/--item-border-radius/description",
+    "mobile/SideBar#props/style/setter/columns/--item-border-radius/prop/description"
+  ],
+  "背景颜色，对应 --background-color": [
+    "mobile/SideBar#props/style/shape/--background-color/description",
+    "mobile/SideBar#props/style/setter/columns/--background-color/prop/description",
+    "mobile/Tag#props/style/shape/--background-color/description",
+    "mobile/Tag#props/style/setter/columns/--background-color/prop/description"
+  ],
+  "激活圆角": [
+    "mobile/SideBar#props/style/setter/columns/--item-border-radius/label"
+  ],
+  "SideBar.Item 子节点列表": [
+    "mobile/SideBar#children/description"
+  ],
+  "SideBar 中的单个导航项。": [
+    "mobile/SideBar.Item#description"
+  ],
+  "需要为侧边导航定义单个分类入口、标题和徽标时使用。": [
+    "mobile/SideBar.Item#usageScenario"
+  ],
+  "显示内容": [
+    "mobile/SideBar.Item#props/title/description"
+  ],
+  "徽标内容": [
+    "mobile/SideBar.Item#props/badge/description"
+  ],
+  "SideBar.Item 内容由 title 和 badge 属性提供": [
+    "mobile/SideBar.Item#children/description"
+  ],
+  "页面底部导航标签。": [
+    "mobile/TabBar#description"
+  ],
+  "适用于在不同页面之间进行切换。": [
+    "mobile/TabBar#usageScenario"
+  ],
+  "是否开启安全区适配": [
+    "mobile/TabBar#props/safeArea/description",
+    "mobile/ActionSheet#props/safeArea/description",
+    "mobile/NumberKeyboard#props/safeArea/description"
+  ],
+  "TabBar.Item 子节点列表": [
+    "mobile/TabBar#children/description"
+  ],
+  "TabBar 中的单个导航项。": [
+    "mobile/TabBar.Item#description"
+  ],
+  "需要为底部导航栏定义单个入口、图标、标题和徽标时使用。": [
+    "mobile/TabBar.Item#usageScenario"
+  ],
+  "标题文字或节点": [
+    "mobile/TabBar.Item#props/title/description"
+  ],
+  "徽标内容，同 Badge 的 content 属性": [
+    "mobile/TabBar.Item#props/badge/description"
+  ],
+  "图标节点；函数式 active 图标后续由图标资源能力增强": [
+    "mobile/TabBar.Item#props/icon/description"
+  ],
+  "TabBar.Item 内容由 title、icon 和 badge 属性提供": [
+    "mobile/TabBar.Item#children/description"
+  ],
+  "点击事件的回调": [
+    "mobile/TabBar.Item#events/onClick/description"
+  ],
+  "内容组之间进行导航切换。": [
+    "mobile/Tabs#description"
+  ],
+  "当前内容需要分成同层级结构的组，进行内容切换展示时使用。": [
+    "mobile/Tabs#usageScenario"
+  ],
+  "激活 tab 下划线的模式": [
+    "mobile/Tabs#props/activeLineMode/description"
+  ],
+  "选项卡头部是否拉伸": [
+    "mobile/Tabs#props/stretch/description"
+  ],
+  "文档排版方向": [
+    "mobile/Tabs#props/direction/description"
+  ],
+  "根节点样式对象，支持 Tabs CSS 变量": [
+    "mobile/Tabs#props/style/description"
+  ],
+  "固定模式下当前激活 tab 下划线宽度，对应 --fixed-active-line-width": [
+    "mobile/Tabs#props/style/shape/--fixed-active-line-width/description",
+    "mobile/Tabs#props/style/setter/columns/--fixed-active-line-width/prop/description"
+  ],
+  "当前激活 tab 下划线高度，对应 --active-line-height": [
+    "mobile/Tabs#props/style/shape/--active-line-height/description",
+    "mobile/Tabs#props/style/setter/columns/--active-line-height/prop/description"
+  ],
+  "当前激活 tab 下划线圆角，对应 --active-line-border-radius": [
+    "mobile/Tabs#props/style/shape/--active-line-border-radius/description",
+    "mobile/Tabs#props/style/setter/columns/--active-line-border-radius/prop/description"
+  ],
+  "选项卡头文字大小，对应 --title-font-size": [
+    "mobile/Tabs#props/style/shape/--title-font-size/description",
+    "mobile/Tabs#props/style/setter/columns/--title-font-size/prop/description"
+  ],
+  "tab 内容区 padding，对应 --content-padding": [
+    "mobile/Tabs#props/style/shape/--content-padding/description",
+    "mobile/Tabs#props/style/setter/columns/--content-padding/prop/description"
+  ],
+  "当前激活 tab 选项文字颜色，对应 --active-title-color": [
+    "mobile/Tabs#props/style/shape/--active-title-color/description",
+    "mobile/Tabs#props/style/setter/columns/--active-title-color/prop/description"
+  ],
+  "当前激活 tab 下划线颜色，对应 --active-line-color": [
+    "mobile/Tabs#props/style/shape/--active-line-color/description",
+    "mobile/Tabs#props/style/setter/columns/--active-line-color/prop/description"
+  ],
+  "线颜色": [
+    "mobile/Tabs#props/style/setter/columns/--active-line-color/label"
+  ],
+  "标题激活色": [
+    "mobile/Tabs#props/style/setter/columns/--active-title-color/label"
+  ],
+  "线高度": [
+    "mobile/Tabs#props/style/setter/columns/--active-line-height/label"
+  ],
+  "线圆角": [
+    "mobile/Tabs#props/style/setter/columns/--active-line-border-radius/label"
+  ],
+  "固定线宽": [
+    "mobile/Tabs#props/style/setter/columns/--fixed-active-line-width/label"
+  ],
+  "标题字号": [
+    "mobile/Tabs#props/style/setter/columns/--title-font-size/label",
+    "mobile/Picker#props/style/setter/columns/--title-font-size/label",
+    "mobile/CascadePicker#props/style/setter/columns/--title-font-size/label",
+    "mobile/DatePicker#props/style/setter/columns/--title-font-size/label",
+    "mobile/Steps#props/style/setter/columns/--title-font-size/label"
+  ],
+  "内容内距": [
+    "mobile/Tabs#props/style/setter/columns/--content-padding/label"
+  ],
+  "Tabs.Tab 子节点列表": [
+    "mobile/Tabs#children/description"
+  ],
+  "Tabs 中的单个选项卡面板。": [
+    "mobile/Tabs.Tab#description"
+  ],
+  "需要为 Tabs 定义一个标题、key 和对应内容面板时使用。": [
+    "mobile/Tabs.Tab#usageScenario"
+  ],
+  "以弹层形式完成层级数据选择。": [
+    "mobile/Cascader#description"
+  ],
+  "地区、组织、分类等层级选项需要逐级选择时使用。": [
+    "mobile/Cascader#usageScenario"
+  ],
+  "级联数据": [
+    "mobile/Cascader#props/options/description",
+    "mobile/CascaderView#props/options/description",
+    "mobile/TreeSelect#props/options/description"
+  ],
+  "选中项": [
+    "mobile/Cascader#props/value/description",
+    "mobile/CascaderView#props/value/description",
+    "mobile/CheckList#props/value/description",
+    "mobile/Picker#props/value/description",
+    "mobile/CascadePicker#props/value/description",
+    "mobile/PickerView#props/value/description",
+    "mobile/Selector#props/value/description",
+    "mobile/TreeSelect#props/value/description"
+  ],
+  "默认选中项": [
+    "mobile/Cascader#props/defaultValue/description",
+    "mobile/CascaderView#props/defaultValue/description",
+    "mobile/CheckList#props/defaultValue/description",
+    "mobile/Picker#props/defaultValue/description",
+    "mobile/CascadePicker#props/defaultValue/description",
+    "mobile/PickerView#props/defaultValue/description",
+    "mobile/TreeSelect#props/defaultValue/description"
+  ],
+  "未选中时的提示文案，支持 string 或函数": [
+    "mobile/Cascader#props/placeholder/description",
+    "mobile/CascaderView#props/placeholder/description"
+  ],
+  "是否开启骨架屏": [
+    "mobile/Cascader#props/loading/description",
+    "mobile/CascaderView#props/loading/description"
+  ],
+  "自定义 options 中 label/value/disabled/children 字段": [
+    "mobile/Cascader#props/fieldNames/description",
+    "mobile/CascaderView#props/fieldNames/description"
+  ],
+  "选中图标": [
+    "mobile/Cascader#props/activeIcon/description",
+    "mobile/CascaderView#props/activeIcon/description",
+    "mobile/CheckList#props/activeIcon/description"
+  ],
+  "自定义选项渲染函数": [
+    "mobile/Cascader#props/optionRender/description",
+    "mobile/CascaderView#props/optionRender/description"
+  ],
+  "根节点样式对象，支持 CascaderView CSS 变量": [
+    "mobile/Cascader#props/style/description",
+    "mobile/CascaderView#props/style/description"
+  ],
+  "整体高度，对应 --height": [
+    "mobile/Cascader#props/style/shape/--height/description",
+    "mobile/Cascader#props/style/setter/columns/--height/prop/description",
+    "mobile/CascaderView#props/style/shape/--height/description",
+    "mobile/CascaderView#props/style/setter/columns/--height/prop/description",
+    "mobile/PickerView#props/style/shape/--height/description",
+    "mobile/PickerView#props/style/setter/columns/--height/prop/description"
+  ],
+  "是否显示级联选择": [
+    "mobile/Cascader#props/visible/description"
+  ],
+  "确定按钮文字": [
+    "mobile/Cascader#props/confirmText/description",
+    "mobile/Picker#props/confirmText/description",
+    "mobile/CascadePicker#props/confirmText/description"
+  ],
+  "是否强制渲染内容": [
+    "mobile/Cascader#props/forceRender/description",
+    "mobile/Picker#props/forceRender/description",
+    "mobile/CascadePicker#props/forceRender/description",
+    "mobile/DatePicker#props/forceRender/description",
+    "mobile/ActionSheet#props/forceRender/description",
+    "mobile/Dialog#props/forceRender/description",
+    "mobile/Mask#props/forceRender/description",
+    "mobile/Modal#props/forceRender/description",
+    "mobile/Popup#props/forceRender/description",
+    "mobile/CalendarPicker#props/forceRender/description",
+    "mobile/NumberKeyboard#props/forceRender/description"
+  ],
+  "弹层": [
+    "mobile/Cascader#setterGroups/popup/label",
+    "mobile/Picker#setterGroups/popup/label",
+    "mobile/CascadePicker#setterGroups/popup/label",
+    "mobile/DatePicker#setterGroups/popup/label",
+    "mobile/ActionSheet#setterGroups/popup/label",
+    "mobile/Dialog#setterGroups/popup/label",
+    "mobile/Mask#setterGroups/popup/label",
+    "mobile/Modal#setterGroups/popup/label",
+    "mobile/Popover#setterGroups/popup/label",
+    "mobile/Popup#setterGroups/popup/label",
+    "mobile/Toast#setterGroups/popup/label"
+  ],
+  "所选项渲染内容，可配置函数或展示节点": [
+    "mobile/Cascader#children/description",
+    "mobile/DatePicker#children/description"
+  ],
+  "确认时触发": [
+    "mobile/Cascader#events/onConfirm/description",
+    "mobile/Picker#events/onConfirm/description",
+    "mobile/CascadePicker#events/onConfirm/description",
+    "mobile/DatePicker#events/onConfirm/description"
+  ],
+  "选项改变时触发": [
+    "mobile/Cascader#events/onSelect/description",
+    "mobile/CascaderView#events/onChange/description",
+    "mobile/CheckList#events/onChange/description",
+    "mobile/Picker#events/onSelect/description",
+    "mobile/CascadePicker#events/onSelect/description",
+    "mobile/DatePicker#events/onSelect/description",
+    "mobile/PickerView#events/onChange/description",
+    "mobile/Selector#events/onChange/description"
+  ],
+  "切换面板时触发": [
+    "mobile/Cascader#events/onTabsChange/description",
+    "mobile/CascaderView#events/onTabsChange/description",
+    "mobile/Collapse#events/onChange/description"
+  ],
+  "取消时触发": [
+    "mobile/Cascader#events/onCancel/description",
+    "mobile/Picker#events/onCancel/description",
+    "mobile/CascadePicker#events/onCancel/description"
+  ],
+  "确认和取消时都会触发关闭事件": [
+    "mobile/Cascader#events/onClose/description",
+    "mobile/Picker#events/onClose/description",
+    "mobile/CascadePicker#events/onClose/description"
+  ],
+  "直接嵌入页面的级联选择视图。": [
+    "mobile/CascaderView#description"
+  ],
+  "不需要弹层，页面内固定展示层级选择器时使用。": [
+    "mobile/CascaderView#usageScenario"
+  ],
+  "CascaderView 由 options 渲染": [
+    "mobile/CascaderView#children/description"
+  ],
+  "列表形态的单选或多选选择。": [
+    "mobile/CheckList#description"
+  ],
+  "移动端选项较多，需要按列表展示并勾选时使用。": [
+    "mobile/CheckList#usageScenario"
+  ],
+  "列表右侧区域渲染函数": [
+    "mobile/CheckList#props/extra/description"
+  ],
+  "CheckList.Item 子节点列表": [
+    "mobile/CheckList#children/description"
+  ],
+  "CheckList 中的单个选项。": [
+    "mobile/CheckList.Item#description"
+  ],
+  "需要为可勾选列表定义选项值和选项内容时使用。": [
+    "mobile/CheckList.Item#usageScenario"
+  ],
+  "选项值": [
+    "mobile/CheckList.Item#props/value/description"
+  ],
+  "选项内容": [
+    "mobile/CheckList.Item#children/description"
+  ],
+  "复选框，用于表达多选或确认。": [
+    "mobile/Checkbox#description"
+  ],
+  "用户需要从若干项中选择多个，或确认协议等布尔状态时使用。": [
+    "mobile/Checkbox#usageScenario"
+  ],
+  "携带的标识值，用于 Group 模式": [
+    "mobile/Checkbox#props/value/description",
+    "mobile/Radio#props/value/description"
+  ],
+  "是否展示半选样式": [
+    "mobile/Checkbox#props/indeterminate/description"
+  ],
+  "自定义 icon 图标渲染函数": [
+    "mobile/Checkbox#props/icon/description",
+    "mobile/Radio#props/icon/description"
+  ],
+  "input 元素 id": [
+    "mobile/Checkbox#props/id/description",
+    "mobile/Input#props/id/description",
+    "mobile/Radio#props/id/description"
+  ],
+  "根节点样式对象，支持 Checkbox CSS 变量": [
+    "mobile/Checkbox#props/style/description"
+  ],
+  "勾选图标大小，对应 --icon-size": [
+    "mobile/Checkbox#props/style/shape/--icon-size/description",
+    "mobile/Checkbox#props/style/setter/columns/--icon-size/prop/description",
+    "mobile/Radio#props/style/shape/--icon-size/description",
+    "mobile/Radio#props/style/setter/columns/--icon-size/prop/description"
+  ],
+  "右侧文字描述大小，对应 --font-size": [
+    "mobile/Checkbox#props/style/shape/--font-size/description",
+    "mobile/Checkbox#props/style/setter/columns/--font-size/prop/description",
+    "mobile/Radio#props/style/shape/--font-size/description",
+    "mobile/Radio#props/style/setter/columns/--font-size/prop/description"
+  ],
+  "图标和文字描述间距，对应 --gap": [
+    "mobile/Checkbox#props/style/shape/--gap/description",
+    "mobile/Checkbox#props/style/setter/columns/--gap/prop/description",
+    "mobile/Radio#props/style/shape/--gap/description",
+    "mobile/Radio#props/style/setter/columns/--gap/prop/description"
+  ],
+  "图标大小": [
+    "mobile/Checkbox#props/style/setter/columns/--icon-size/label",
+    "mobile/Radio#props/style/setter/columns/--icon-size/label",
+    "mobile/Steps#props/style/setter/columns/--icon-size/label"
+  ],
+  "字号": [
+    "mobile/Checkbox#props/style/setter/columns/--font-size/label",
+    "mobile/Input#props/style/setter/columns/--font-size/label",
+    "mobile/Radio#props/style/setter/columns/--font-size/label",
+    "mobile/TextArea#props/style/setter/columns/--font-size/label",
+    "mobile/VirtualInput#props/style/shape/--font-size/description"
+  ],
+  "复选框文字内容": [
+    "mobile/Checkbox#children/description"
+  ],
+  "变化时触发": [
+    "mobile/Checkbox#events/onChange/description",
+    "mobile/Checkbox.Group#events/onChange/description",
+    "mobile/Radio#events/onChange/description",
+    "mobile/Radio.Group#events/onChange/description",
+    "mobile/Stepper#events/onChange/description"
+  ],
+  "Checkbox 复选框组。": [
+    "mobile/Checkbox.Group#description"
+  ],
+  "需要管理一组选中的复选项时使用。": [
+    "mobile/Checkbox.Group#usageScenario"
+  ],
+  "指定选中的选项": [
+    "mobile/Checkbox.Group#props/value/description",
+    "mobile/Radio.Group#props/value/description"
+  ],
+  "是否整组禁用": [
+    "mobile/Checkbox.Group#props/disabled/description",
+    "mobile/Radio.Group#props/disabled/description"
+  ],
+  "Checkbox 子节点列表": [
+    "mobile/Checkbox.Group#children/description"
+  ],
+  "移动端表单，用于组织、校验和提交输入项。": [
+    "mobile/Form#description"
+  ],
+  "需要收集、校验并提交用户输入时使用。": [
+    "mobile/Form#usageScenario"
+  ],
+  "表单名称，会作为字段 id 前缀": [
+    "mobile/Form#props/name/description"
+  ],
+  "布局模式": [
+    "mobile/Form#props/layout/description"
+  ],
+  "表单模式，支持默认和卡片两种模式": [
+    "mobile/Form#props/mode/description"
+  ],
+  "是否禁用整个表单": [
+    "mobile/Form#props/disabled/description"
+  ],
+  "表单尾部内容，常用于提交按钮": [
+    "mobile/Form#props/footer/description"
+  ],
+  "表单默认值，只在初始化和重置时生效": [
+    "mobile/Form#props/initialValues/description"
+  ],
+  "是否展示错误反馈": [
+    "mobile/Form#props/hasFeedback/description",
+    "mobile/Form.Item#props/hasFeedback/description"
+  ],
+  "字段被删除时是否保留字段值": [
+    "mobile/Form#props/preserve/description",
+    "mobile/Form.Item#props/preserve/description"
+  ],
+  "必填/选填标记样式": [
+    "mobile/Form#props/requiredMarkStyle/description"
+  ],
+  "验证提示模板": [
+    "mobile/Form#props/validateMessages/description"
+  ],
+  "统一设置字段触发验证的时机，支持 string 或 string[]": [
+    "mobile/Form#props/validateTrigger/description"
+  ],
+  "根节点样式对象，支持 Form CSS 变量": [
+    "mobile/Form#props/style/description"
+  ],
+  "表单容器底部边框，对应 --border-bottom": [
+    "mobile/Form#props/style/shape/--border-bottom/description",
+    "mobile/Form#props/style/setter/columns/--border-bottom/prop/description"
+  ],
+  "表单项之间边框，对应 --border-inner": [
+    "mobile/Form#props/style/shape/--border-inner/description",
+    "mobile/Form#props/style/setter/columns/--border-inner/prop/description"
+  ],
+  "表单容器顶部边框，对应 --border-top": [
+    "mobile/Form#props/style/shape/--border-top/description",
+    "mobile/Form#props/style/setter/columns/--border-top/prop/description"
+  ],
+  "水平布局标签宽度，对应 --prefix-width": [
+    "mobile/Form#props/style/shape/--prefix-width/description",
+    "mobile/Form#props/style/setter/columns/--prefix-width/prop/description"
+  ],
+  "顶部边框": [
+    "mobile/Form#props/style/setter/columns/--border-top/label",
+    "mobile/List#props/style/setter/columns/--border-top/label"
+  ],
+  "底部边框": [
+    "mobile/Form#props/style/setter/columns/--border-bottom/label",
+    "mobile/List#props/style/setter/columns/--border-bottom/label"
+  ],
+  "内部分割": [
+    "mobile/Form#props/style/setter/columns/--border-inner/label",
+    "mobile/List#props/style/setter/columns/--border-inner/label"
+  ],
+  "标签宽度": [
+    "mobile/Form#props/style/setter/columns/--prefix-width/label"
+  ],
+  "Form.Item / Form.Header 子节点列表": [
+    "mobile/Form#children/description"
+  ],
+  "提交表单且数据验证成功后触发": [
+    "mobile/Form#events/onFinish/description"
+  ],
+  "提交表单且数据验证失败后触发": [
+    "mobile/Form#events/onFinishFailed/description"
+  ],
+  "字段值更新时触发": [
+    "mobile/Form#events/onValuesChange/description"
+  ],
+  "字段更新时触发": [
+    "mobile/Form#events/onFieldsChange/description"
+  ],
+  "Form 中的单个字段容器。": [
+    "mobile/Form.Item#description"
+  ],
+  "需要为输入控件绑定字段名、标签、说明、校验和点击行为时使用。": [
+    "mobile/Form.Item#usageScenario"
+  ],
+  "字段名，支持 string、number 或路径数组": [
+    "mobile/Form.Item#props/name/description"
+  ],
+  "标签名": [
+    "mobile/Form.Item#props/label/description"
+  ],
+  "布局模式，不配置时继承父级 Form": [
+    "mobile/Form.Item#props/layout/description"
+  ],
+  "表单控件部分的位置": [
+    "mobile/Form.Item#props/childElementPosition/description"
+  ],
+  "提示文本": [
+    "mobile/Form.Item#props/help/description",
+    "mobile/Input#props/placeholder/description",
+    "mobile/SearchBar#props/placeholder/description",
+    "mobile/TextArea#props/placeholder/description",
+    "mobile/VirtualInput#props/placeholder/description"
+  ],
+  "列表项描述区域": [
+    "mobile/Form.Item#props/description/description"
+  ],
+  "右侧额外内容": [
+    "mobile/Form.Item#props/extra/description"
+  ],
+  "是否展示箭头或自定义箭头": [
+    "mobile/Form.Item#props/arrow/description"
+  ],
+  "是否禁用，不配置时继承父级 Form": [
+    "mobile/Form.Item#props/disabled/description"
+  ],
+  "是否隐藏整个字段": [
+    "mobile/Form.Item#props/hidden/description"
+  ],
+  "是否展示必填样式，不包含校验逻辑": [
+    "mobile/Form.Item#props/required/description"
+  ],
+  "字段校验规则": [
+    "mobile/Form.Item#props/rules/description"
+  ],
+  "依赖字段列表": [
+    "mobile/Form.Item#props/dependencies/description"
+  ],
+  "不使用样式，只使用字段管理": [
+    "mobile/Form.Item#props/noStyle/description"
+  ],
+  "设置收集字段值变更的时机": [
+    "mobile/Form.Item#props/trigger/description"
+  ],
+  "设置字段校验的时机，支持 string 或 string[]": [
+    "mobile/Form.Item#props/validateTrigger/description"
+  ],
+  "子节点的值属性，例如 Switch 使用 'checked'": [
+    "mobile/Form.Item#props/valuePropName/description"
+  ],
+  "字段控件，通常只放置一个输入组件": [
+    "mobile/Form.Item#children/description"
+  ],
+  "点击字段行时触发，并可获取子控件 Ref": [
+    "mobile/Form.Item#events/onClick/description"
+  ],
+  "Form 表单项分组标题。": [
+    "mobile/Form.Header#description"
+  ],
+  "需要把表单项拆分为多个分组并展示分组标题时使用。": [
+    "mobile/Form.Header#usageScenario"
+  ],
+  "分组标题内容": [
+    "mobile/Form.Header#children/description"
+  ],
+  "单行文本输入框。": [
+    "mobile/Input#description"
+  ],
+  "输入姓名、编号、关键词、手机号等短文本时使用。": [
+    "mobile/Input#usageScenario"
+  ],
+  "输入值": [
+    "mobile/Input#props/value/description",
+    "mobile/SearchBar#props/value/description",
+    "mobile/TextArea#props/value/description",
+    "mobile/VirtualInput#props/value/description"
+  ],
+  "是否启用清除图标": [
+    "mobile/Input#props/clearable/description",
+    "mobile/SearchBar#props/clearable/description",
+    "mobile/VirtualInput#props/clearable/description"
+  ],
+  "是否只在聚焦时显示清除图标": [
+    "mobile/Input#props/onlyShowClearWhenFocus/description",
+    "mobile/SearchBar#props/onlyShowClearWhenFocus/description"
+  ],
+  "最小值，仅 type 为 number 时生效": [
+    "mobile/Input#props/min/description"
+  ],
+  "最大值，仅 type 为 number 时生效": [
+    "mobile/Input#props/max/description"
+  ],
+  "自定义清除图标": [
+    "mobile/Input#props/clearIcon/description"
+  ],
+  "根节点样式对象，支持 Input CSS 变量": [
+    "mobile/Input#props/style/description"
+  ],
+  "文字颜色，对应 --color": [
+    "mobile/Input#props/style/shape/--color/description",
+    "mobile/Input#props/style/setter/columns/--color/prop/description",
+    "mobile/TextArea#props/style/shape/--color/description",
+    "mobile/TextArea#props/style/setter/columns/--color/prop/description"
+  ],
+  "字号，对应 --font-size": [
+    "mobile/Input#props/style/shape/--font-size/description",
+    "mobile/Input#props/style/setter/columns/--font-size/prop/description",
+    "mobile/TextArea#props/style/shape/--font-size/description",
+    "mobile/TextArea#props/style/setter/columns/--font-size/prop/description"
+  ],
+  "占位文字颜色，对应 --placeholder-color": [
+    "mobile/Input#props/style/shape/--placeholder-color/description",
+    "mobile/Input#props/style/setter/columns/--placeholder-color/prop/description",
+    "mobile/SearchBar#props/style/shape/--placeholder-color/description",
+    "mobile/SearchBar#props/style/setter/columns/--placeholder-color/prop/description",
+    "mobile/TextArea#props/style/shape/--placeholder-color/description",
+    "mobile/TextArea#props/style/setter/columns/--placeholder-color/prop/description"
+  ],
+  "文字对齐方式，对应 --text-align": [
+    "mobile/Input#props/style/shape/--text-align/description",
+    "mobile/Input#props/style/setter/columns/--text-align/prop/description",
+    "mobile/TextArea#props/style/shape/--text-align/description",
+    "mobile/TextArea#props/style/setter/columns/--text-align/prop/description"
+  ],
+  "文字颜色": [
+    "mobile/Input#props/style/setter/columns/--color/label",
+    "mobile/TextArea#props/style/setter/columns/--color/label",
+    "mobile/NoticeBar#props/style/shape/--text-color/description",
+    "mobile/VirtualInput#props/style/shape/--color/description"
+  ],
+  "占位颜色": [
+    "mobile/Input#props/style/setter/columns/--placeholder-color/label",
+    "mobile/SearchBar#props/style/setter/columns/--placeholder-color/label",
+    "mobile/TextArea#props/style/setter/columns/--placeholder-color/label"
+  ],
+  "文字对齐": [
+    "mobile/Input#props/style/setter/columns/--text-align/label",
+    "mobile/TextArea#props/style/setter/columns/--text-align/label"
+  ],
+  "Input 不接收子节点": [
+    "mobile/Input#children/description"
+  ],
+  "输入框内容变化时触发": [
+    "mobile/Input#events/onChange/description",
+    "mobile/SearchBar#events/onChange/description"
+  ],
+  "点击清除按钮后触发": [
+    "mobile/Input#events/onClear/description",
+    "mobile/SearchBar#events/onClear/description"
+  ],
+  "按下回车时触发": [
+    "mobile/Input#events/onEnterPress/description"
+  ],
+  "滚轮式选择一个或多个选项。": [
+    "mobile/Picker#description"
+  ],
+  "选项较多且适合移动端滚动选择时使用。": [
+    "mobile/Picker#usageScenario"
+  ],
+  "配置每一列的选项": [
+    "mobile/Picker#props/columns/description",
+    "mobile/CascadePicker#props/columns/description",
+    "mobile/PickerView#props/columns/description"
+  ],
+  "是否显示选择器": [
+    "mobile/Picker#props/visible/description",
+    "mobile/CascadePicker#props/visible/description"
+  ],
+  "点击背景蒙层后是否关闭": [
+    "mobile/Picker#props/closeOnMaskClick/description",
+    "mobile/CascadePicker#props/closeOnMaskClick/description",
+    "mobile/ActionSheet#props/closeOnMaskClick/description",
+    "mobile/Dialog#props/closeOnMaskClick/description",
+    "mobile/Modal#props/closeOnMaskClick/description",
+    "mobile/Popup#props/closeOnMaskClick/description",
+    "mobile/CalendarPicker#props/closeOnMaskClick/description"
+  ],
+  "是否允许鼠标滚轮选择": [
+    "mobile/Picker#props/mouseWheel/description",
+    "mobile/CascadePicker#props/mouseWheel/description",
+    "mobile/DatePicker#props/mouseWheel/description",
+    "mobile/PickerView#props/mouseWheel/description"
+  ],
+  "是否处于加载状态": [
+    "mobile/Picker#props/loading/description",
+    "mobile/CascadePicker#props/loading/description",
+    "mobile/PickerView#props/loading/description"
+  ],
+  "加载状态下展示的内容": [
+    "mobile/Picker#props/loadingContent/description",
+    "mobile/CascadePicker#props/loadingContent/description",
+    "mobile/PickerView#props/loadingContent/description"
+  ],
+  "自定义渲染每列展示的内容": [
+    "mobile/Picker#props/renderLabel/description",
+    "mobile/CascadePicker#props/renderLabel/description",
+    "mobile/DatePicker#props/renderLabel/description",
+    "mobile/PickerView#props/renderLabel/description"
+  ],
+  "Popup 弹层容器类名": [
+    "mobile/Picker#props/popupClassName/description",
+    "mobile/CascadePicker#props/popupClassName/description"
+  ],
+  "Popup 弹层容器样式": [
+    "mobile/Picker#props/popupStyle/description",
+    "mobile/CascadePicker#props/popupStyle/description"
+  ],
+  "根节点样式对象，支持 Picker CSS 变量": [
+    "mobile/Picker#props/style/description",
+    "mobile/CascadePicker#props/style/description"
+  ],
+  "确定和取消按钮字号，对应 --header-button-font-size": [
+    "mobile/Picker#props/style/shape/--header-button-font-size/description",
+    "mobile/Picker#props/style/setter/columns/--header-button-font-size/prop/description",
+    "mobile/CascadePicker#props/style/shape/--header-button-font-size/description",
+    "mobile/CascadePicker#props/style/setter/columns/--header-button-font-size/prop/description",
+    "mobile/DatePicker#props/style/shape/--header-button-font-size/description",
+    "mobile/DatePicker#props/style/setter/columns/--header-button-font-size/prop/description"
+  ],
+  "选择项字号，对应 --item-font-size": [
+    "mobile/Picker#props/style/shape/--item-font-size/description",
+    "mobile/Picker#props/style/setter/columns/--item-font-size/prop/description",
+    "mobile/CascadePicker#props/style/shape/--item-font-size/description",
+    "mobile/CascadePicker#props/style/setter/columns/--item-font-size/prop/description",
+    "mobile/DatePicker#props/style/shape/--item-font-size/description",
+    "mobile/DatePicker#props/style/setter/columns/--item-font-size/prop/description",
+    "mobile/PickerView#props/style/shape/--item-font-size/description",
+    "mobile/PickerView#props/style/setter/columns/--item-font-size/prop/description"
+  ],
+  "选择项高度，对应 --item-height": [
+    "mobile/Picker#props/style/shape/--item-height/description",
+    "mobile/Picker#props/style/setter/columns/--item-height/prop/description",
+    "mobile/CascadePicker#props/style/shape/--item-height/description",
+    "mobile/CascadePicker#props/style/setter/columns/--item-height/prop/description",
+    "mobile/DatePicker#props/style/shape/--item-height/description",
+    "mobile/DatePicker#props/style/setter/columns/--item-height/prop/description",
+    "mobile/PickerView#props/style/shape/--item-height/description",
+    "mobile/PickerView#props/style/setter/columns/--item-height/prop/description"
+  ],
+  "标题字号，对应 --title-font-size": [
+    "mobile/Picker#props/style/shape/--title-font-size/description",
+    "mobile/Picker#props/style/setter/columns/--title-font-size/prop/description",
+    "mobile/CascadePicker#props/style/shape/--title-font-size/description",
+    "mobile/CascadePicker#props/style/setter/columns/--title-font-size/prop/description",
+    "mobile/DatePicker#props/style/shape/--title-font-size/description",
+    "mobile/DatePicker#props/style/setter/columns/--title-font-size/prop/description",
+    "mobile/Steps#props/style/shape/--title-font-size/description",
+    "mobile/Steps#props/style/setter/columns/--title-font-size/prop/description"
+  ],
+  "按钮字号": [
+    "mobile/Picker#props/style/setter/columns/--header-button-font-size/label",
+    "mobile/CascadePicker#props/style/setter/columns/--header-button-font-size/label",
+    "mobile/DatePicker#props/style/setter/columns/--header-button-font-size/label"
+  ],
+  "选项字号": [
+    "mobile/Picker#props/style/setter/columns/--item-font-size/label",
+    "mobile/CascadePicker#props/style/setter/columns/--item-font-size/label",
+    "mobile/DatePicker#props/style/setter/columns/--item-font-size/label",
+    "mobile/PickerView#props/style/setter/columns/--item-font-size/label"
+  ],
+  "选项高度": [
+    "mobile/Picker#props/style/setter/columns/--item-height/label",
+    "mobile/CascadePicker#props/style/setter/columns/--item-height/label",
+    "mobile/DatePicker#props/style/setter/columns/--item-height/label",
+    "mobile/PickerView#props/style/setter/columns/--item-height/label"
+  ],
+  "Picker children 是运行时渲染函数；PageSchema 不使用普通 children 承载文本": [
+    "mobile/Picker#children/description",
+    "mobile/CascadePicker#children/description"
+  ],
+  "Picker 系列中的级联选择弹层。": [
+    "mobile/CascadePicker#description"
+  ],
+  "层级选项需要在滚轮弹层中逐列选择时使用。": [
+    "mobile/CascadePicker#usageScenario"
+  ],
+  "树形选项数据": [
+    "mobile/CascadePicker#props/options/description"
+  ],
+  "Picker 系列中的日期时间选择弹层。": [
+    "mobile/DatePicker#description"
+  ],
+  "日期、时间、月份、季度等时间值需要移动端滚轮选择时使用。": [
+    "mobile/DatePicker#usageScenario"
+  ],
+  "选中值": [
+    "mobile/DatePicker#props/value/description"
+  ],
+  "默认选中值": [
+    "mobile/DatePicker#props/defaultValue/description"
+  ],
+  "最小值，默认十年前": [
+    "mobile/DatePicker#props/min/description"
+  ],
+  "最大值，默认十年后": [
+    "mobile/DatePicker#props/max/description"
+  ],
+  "选择精度": [
+    "mobile/DatePicker#props/precision/description"
+  ],
+  "是否显示日期选择器": [
+    "mobile/DatePicker#props/visible/description"
+  ],
+  "是否展示“至今”": [
+    "mobile/DatePicker#props/tillNow/description"
+  ],
+  "过滤可供选择的时间": [
+    "mobile/DatePicker#props/filter/description"
+  ],
+  "根节点样式对象，支持 DatePicker CSS 变量": [
+    "mobile/DatePicker#props/style/description"
+  ],
+  "直接嵌入页面的滚轮选择视图。": [
+    "mobile/PickerView#description"
+  ],
+  "需要在页面内长期展示选择器，不使用弹层时使用。": [
+    "mobile/PickerView#usageScenario"
+  ],
+  "根节点样式对象，支持 PickerView CSS 变量": [
+    "mobile/PickerView#props/style/description"
+  ],
+  "PickerView 由 columns 渲染": [
+    "mobile/PickerView#children/description"
+  ],
+  "单选框，用于表达互斥选择。": [
+    "mobile/Radio#description"
+  ],
+  "用户必须从互斥选项中选择单项时使用。": [
+    "mobile/Radio#usageScenario"
+  ],
+  "根节点样式对象，支持 Radio CSS 变量": [
+    "mobile/Radio#props/style/description"
+  ],
+  "单选框文字内容": [
+    "mobile/Radio#children/description"
+  ],
+  "Radio 单选框组。": [
+    "mobile/Radio.Group#description"
+  ],
+  "需要管理一组选项中唯一选中的值时使用。": [
+    "mobile/Radio.Group#usageScenario"
+  ],
+  "Radio 子节点列表": [
+    "mobile/Radio.Group#children/description"
+  ],
+  "用星级等形式表达评分。": [
+    "mobile/Rate#description"
+  ],
+  "评价、满意度、等级选择等评分场景。": [
+    "mobile/Rate#usageScenario"
+  ],
+  "当前评分": [
+    "mobile/Rate#props/value/description"
+  ],
+  "默认评分": [
+    "mobile/Rate#props/defaultValue/description"
+  ],
+  "星形总数": [
+    "mobile/Rate#props/count/description"
+  ],
+  "根节点样式对象，支持 Rate CSS 变量": [
+    "mobile/Rate#props/style/description"
+  ],
+  "填充色，对应 --active-color": [
+    "mobile/Rate#props/style/shape/--active-color/description",
+    "mobile/Rate#props/style/setter/columns/--active-color/prop/description"
+  ],
+  "星形大小，对应 --star-size": [
+    "mobile/Rate#props/style/shape/--star-size/description",
+    "mobile/Rate#props/style/setter/columns/--star-size/prop/description"
+  ],
+  "原始填充色，对应 --inactive-color": [
+    "mobile/Rate#props/style/shape/--inactive-color/description",
+    "mobile/Rate#props/style/setter/columns/--inactive-color/prop/description"
+  ],
+  "半选原始填充色，对应 --inactive-color-half": [
+    "mobile/Rate#props/style/shape/--inactive-color-half/description",
+    "mobile/Rate#props/style/setter/columns/--inactive-color-half/prop/description"
+  ],
+  "填充色": [
+    "mobile/Rate#props/style/setter/columns/--active-color/label",
+    "mobile/Slider#props/style/setter/columns/--fill-color/label",
+    "mobile/ProgressBar#props/style/setter/columns/--fill-color/label",
+    "mobile/ProgressCircle#props/style/setter/columns/--fill-color/label"
+  ],
+  "原始色": [
+    "mobile/Rate#props/style/setter/columns/--inactive-color/label"
+  ],
+  "半选原始色": [
+    "mobile/Rate#props/style/setter/columns/--inactive-color-half/label"
+  ],
+  "Rate 不接收子节点": [
+    "mobile/Rate#children/description"
+  ],
+  "选择时触发": [
+    "mobile/Rate#events/onChange/description"
+  ],
+  "搜索场景专用输入框。": [
+    "mobile/SearchBar#description"
+  ],
+  "需要快速缩小信息范围、触发搜索或筛选时使用。": [
+    "mobile/SearchBar#usageScenario"
+  ],
+  "取消按钮文案": [
+    "mobile/SearchBar#props/cancelText/description"
+  ],
+  "输入最大字符数": [
+    "mobile/SearchBar#props/maxLength/description"
+  ],
+  "点击取消按钮后是否清空输入框": [
+    "mobile/SearchBar#props/clearOnCancel/description"
+  ],
+  "是否显示取消按钮，支持 boolean 或函数": [
+    "mobile/SearchBar#props/showCancelButton/description"
+  ],
+  "自定义搜索图标": [
+    "mobile/SearchBar#props/searchIcon/description"
+  ],
+  "根节点样式对象，支持 SearchBar CSS 变量": [
+    "mobile/SearchBar#props/style/description"
+  ],
+  "搜索框背景色，对应 --background": [
+    "mobile/SearchBar#props/style/shape/--background/description",
+    "mobile/SearchBar#props/style/setter/columns/--background/prop/description"
+  ],
+  "搜索框圆角，对应 --border-radius": [
+    "mobile/SearchBar#props/style/shape/--border-radius/description",
+    "mobile/SearchBar#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "搜索框高度，对应 --height": [
+    "mobile/SearchBar#props/style/shape/--height/description",
+    "mobile/SearchBar#props/style/setter/columns/--height/prop/description"
+  ],
+  "搜索框左侧 padding，对应 --padding-left": [
+    "mobile/SearchBar#props/style/shape/--padding-left/description",
+    "mobile/SearchBar#props/style/setter/columns/--padding-left/prop/description"
+  ],
+  "左内距": [
+    "mobile/SearchBar#props/style/setter/columns/--padding-left/label",
+    "mobile/List#props/style/setter/columns/--padding-left/label"
+  ],
+  "SearchBar 不接收子节点": [
+    "mobile/SearchBar#children/description"
+  ],
+  "输入框回车时触发": [
+    "mobile/SearchBar#events/onSearch/description"
+  ],
+  "点击取消按钮时触发": [
+    "mobile/SearchBar#events/onCancel/description"
+  ],
+  "输入框获得焦点时触发": [
+    "mobile/SearchBar#events/onFocus/description",
+    "mobile/Stepper#events/onFocus/description"
+  ],
+  "输入框失去焦点时触发": [
+    "mobile/SearchBar#events/onBlur/description",
+    "mobile/Stepper#events/onBlur/description"
+  ],
+  "标签块形态的单选或多选。": [
+    "mobile/Selector#description"
+  ],
+  "筛选条件、规格选择、兴趣标签等需要块状选项时使用。": [
+    "mobile/Selector#usageScenario"
+  ],
+  "可选项列表": [
+    "mobile/Selector#props/options/description"
+  ],
+  "默认项": [
+    "mobile/Selector#props/defaultValue/description"
+  ],
+  "是否全部禁止选中": [
+    "mobile/Selector#props/disabled/description"
+  ],
+  "自定义 options 中 label/value/disabled 字段名": [
+    "mobile/Selector#props/fieldNames/description"
+  ],
+  "是否显示对勾角标": [
+    "mobile/Selector#props/showCheckMark/description"
+  ],
+  "根节点样式对象，支持 Selector CSS 变量": [
+    "mobile/Selector#props/style/description"
+  ],
+  "边框样式，对应 --border": [
+    "mobile/Selector#props/style/shape/--border/description"
+  ],
+  "选项圆角，对应 --border-radius": [
+    "mobile/Selector#props/style/shape/--border-radius/description",
+    "mobile/Selector#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "选中边框样式，对应 --checked-border": [
+    "mobile/Selector#props/style/shape/--checked-border/description"
+  ],
+  "选中背景色，对应 --checked-color": [
+    "mobile/Selector#props/style/shape/--checked-color/description",
+    "mobile/Selector#props/style/setter/columns/--checked-color/prop/description"
+  ],
+  "选中文字颜色，对应 --checked-text-color": [
+    "mobile/Selector#props/style/shape/--checked-text-color/description",
+    "mobile/Selector#props/style/setter/columns/--checked-text-color/prop/description"
+  ],
+  "背景色，对应 --color": [
+    "mobile/Selector#props/style/shape/--color/description",
+    "mobile/Selector#props/style/setter/columns/--color/prop/description"
+  ],
+  "选项 padding，对应 --padding": [
+    "mobile/Selector#props/style/shape/--padding/description",
+    "mobile/Selector#props/style/setter/columns/--padding/prop/description"
+  ],
+  "文字颜色，对应 --text-color": [
+    "mobile/Selector#props/style/shape/--text-color/description",
+    "mobile/Selector#props/style/setter/columns/--text-color/prop/description",
+    "mobile/Tag#props/style/shape/--text-color/description",
+    "mobile/Tag#props/style/setter/columns/--text-color/prop/description"
+  ],
+  "水平间距，对应 --gap-horizontal": [
+    "mobile/Selector#props/style/shape/--gap-horizontal/description"
+  ],
+  "垂直间距，对应 --gap-vertical": [
+    "mobile/Selector#props/style/shape/--gap-vertical/description"
+  ],
+  "选中背景": [
+    "mobile/Selector#props/style/setter/columns/--checked-color/label"
+  ],
+  "选中文字": [
+    "mobile/Selector#props/style/setter/columns/--checked-text-color/label"
+  ],
+  "内距": [
+    "mobile/Selector#props/style/setter/columns/--padding/label"
+  ],
+  "Selector 由 options 渲染": [
+    "mobile/Selector#children/description"
+  ],
+  "通过滑动选择数值或范围。": [
+    "mobile/Slider#description"
+  ],
+  "音量、价格、比例、阈值等连续值输入时使用。": [
+    "mobile/Slider#usageScenario"
+  ],
+  "当前值，支持 number 或 [number, number]": [
+    "mobile/Slider#props/value/description"
+  ],
+  "默认值；range 模式下通常为 [0, 0]": [
+    "mobile/Slider#props/defaultValue/description"
+  ],
+  "步距": [
+    "mobile/Slider#props/step/description"
+  ],
+  "是否为双滑块": [
+    "mobile/Slider#props/range/description"
+  ],
+  "是否显示刻度": [
+    "mobile/Slider#props/ticks/description"
+  ],
+  "拖动时是否显示悬浮提示，支持 boolean 或函数": [
+    "mobile/Slider#props/popover/description"
+  ],
+  "popover 是否常驻显示": [
+    "mobile/Slider#props/residentPopover/description"
+  ],
+  "滑块图标": [
+    "mobile/Slider#props/icon/description"
+  ],
+  "根节点样式对象，支持 Slider CSS 变量": [
+    "mobile/Slider#props/style/description"
+  ],
+  "填充颜色，对应 --fill-color": [
+    "mobile/Slider#props/style/shape/--fill-color/description",
+    "mobile/Slider#props/style/setter/columns/--fill-color/prop/description",
+    "mobile/ProgressBar#props/style/shape/--fill-color/description",
+    "mobile/ProgressBar#props/style/setter/columns/--fill-color/prop/description",
+    "mobile/ProgressCircle#props/style/shape/--fill-color/description",
+    "mobile/ProgressCircle#props/style/setter/columns/--fill-color/prop/description"
+  ],
+  "Slider 不接收子节点": [
+    "mobile/Slider#children/description"
+  ],
+  "拖拽滑块时触发": [
+    "mobile/Slider#events/onChange/description"
+  ],
+  "触摸结束时触发": [
+    "mobile/Slider#events/onAfterChange/description"
+  ],
+  "通过加减按钮输入数字。": [
+    "mobile/Stepper#description"
+  ],
+  "商品数量、人数、次数等离散数值调整时使用。": [
+    "mobile/Stepper#usageScenario"
+  ],
+  "当前数，支持 number/null 或 stringMode 下的 string": [
+    "mobile/Stepper#props/value/description"
+  ],
+  "每次增加或减少的值": [
+    "mobile/Stepper#props/step/description"
+  ],
+  "格式化到小数点后固定位数": [
+    "mobile/Stepper#props/digits/description"
+  ],
+  "是否允许内容为空": [
+    "mobile/Stepper#props/allowEmpty/description"
+  ],
+  "输入框是否只读": [
+    "mobile/Stepper#props/inputReadOnly/description"
+  ],
+  "是否开启高精度字符值模式": [
+    "mobile/Stepper#props/stringMode/description"
+  ],
+  "格式化展示数值": [
+    "mobile/Stepper#props/formatter/description"
+  ],
+  "将输入解析为对应数字": [
+    "mobile/Stepper#props/parser/description"
+  ],
+  "根节点样式对象，支持 Stepper CSS 变量": [
+    "mobile/Stepper#props/style/description"
+  ],
+  "输入框 Focus 状态边框，对应 --active-border": [
+    "mobile/Stepper#props/style/shape/--active-border/description"
+  ],
+  "组件四周边框，对应 --border": [
+    "mobile/Stepper#props/style/shape/--border/description"
+  ],
+  "组件内部边框，对应 --border-inner": [
+    "mobile/Stepper#props/style/shape/--border-inner/description"
+  ],
+  "组件整体圆角，对应 --border-radius": [
+    "mobile/Stepper#props/style/shape/--border-radius/description",
+    "mobile/Stepper#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "左右两侧按钮背景色，对应 --button-background-color": [
+    "mobile/Stepper#props/style/shape/--button-background-color/description",
+    "mobile/Stepper#props/style/setter/columns/--button-background-color/prop/description"
+  ],
+  "左右两侧按钮文字大小，对应 --button-font-size": [
+    "mobile/Stepper#props/style/shape/--button-font-size/description"
+  ],
+  "左右两侧按钮文字颜色，对应 --button-text-color": [
+    "mobile/Stepper#props/style/shape/--button-text-color/description",
+    "mobile/Stepper#props/style/setter/columns/--button-text-color/prop/description"
+  ],
+  "左右两侧按钮宽度，对应 --button-width": [
+    "mobile/Stepper#props/style/shape/--button-width/description",
+    "mobile/Stepper#props/style/setter/columns/--button-width/prop/description"
+  ],
+  "组件整体高度，对应 --height": [
+    "mobile/Stepper#props/style/shape/--height/description",
+    "mobile/Stepper#props/style/setter/columns/--height/prop/description"
+  ],
+  "输入框背景色，对应 --input-background-color": [
+    "mobile/Stepper#props/style/shape/--input-background-color/description",
+    "mobile/Stepper#props/style/setter/columns/--input-background-color/prop/description"
+  ],
+  "输入框文字颜色，对应 --input-font-color": [
+    "mobile/Stepper#props/style/shape/--input-font-color/description",
+    "mobile/Stepper#props/style/setter/columns/--input-font-color/prop/description"
+  ],
+  "输入框文字大小，对应 --input-font-size": [
+    "mobile/Stepper#props/style/shape/--input-font-size/description"
+  ],
+  "输入框宽度，对应 --input-width": [
+    "mobile/Stepper#props/style/shape/--input-width/description",
+    "mobile/Stepper#props/style/setter/columns/--input-width/prop/description"
+  ],
+  "输入宽度": [
+    "mobile/Stepper#props/style/setter/columns/--input-width/label"
+  ],
+  "按钮宽度": [
+    "mobile/Stepper#props/style/setter/columns/--button-width/label"
+  ],
+  "按钮背景": [
+    "mobile/Stepper#props/style/setter/columns/--button-background-color/label"
+  ],
+  "按钮文字": [
+    "mobile/Stepper#props/style/setter/columns/--button-text-color/label"
+  ],
+  "输入背景": [
+    "mobile/Stepper#props/style/setter/columns/--input-background-color/label"
+  ],
+  "输入文字": [
+    "mobile/Stepper#props/style/setter/columns/--input-font-color/label"
+  ],
+  "Stepper 不接收子节点": [
+    "mobile/Stepper#children/description"
+  ],
+  "表示开启或关闭状态。": [
+    "mobile/Switch#description"
+  ],
+  "即时切换布尔设置，且无需额外确认时使用。": [
+    "mobile/Switch#usageScenario"
+  ],
+  "指定当前是否打开": [
+    "mobile/Switch#props/checked/description"
+  ],
+  "初始是否打开": [
+    "mobile/Switch#props/defaultChecked/description"
+  ],
+  "根节点样式对象，支持 Switch CSS 变量": [
+    "mobile/Switch#props/style/description"
+  ],
+  "边框宽度，对应 --border-width": [
+    "mobile/Switch#props/style/shape/--border-width/description",
+    "mobile/Switch#props/style/setter/columns/--border-width/prop/description"
+  ],
+  "选中填充颜色，对应 --checked-color": [
+    "mobile/Switch#props/style/shape/--checked-color/description",
+    "mobile/Switch#props/style/setter/columns/--checked-color/prop/description"
+  ],
+  "高度，对应 --height": [
+    "mobile/Switch#props/style/shape/--height/description",
+    "mobile/Switch#props/style/setter/columns/--height/prop/description",
+    "mobile/Skeleton#props/style/shape/--height/description"
+  ],
+  "宽度，对应 --width": [
+    "mobile/Switch#props/style/shape/--width/description",
+    "mobile/Switch#props/style/setter/columns/--width/prop/description",
+    "mobile/Skeleton#props/style/shape/--width/description"
+  ],
+  "选中颜色": [
+    "mobile/Switch#props/style/setter/columns/--checked-color/label"
+  ],
+  "Switch 不接收子节点": [
+    "mobile/Switch#children/description"
+  ],
+  "变化时触发；返回 Promise 时会自动显示加载状态": [
+    "mobile/Switch#events/onChange/description"
+  ],
+  "多行文本输入框。": [
+    "mobile/TextArea#description"
+  ],
+  "备注、描述、反馈、地址等较长文本输入时使用。": [
+    "mobile/TextArea#usageScenario"
+  ],
+  "行数": [
+    "mobile/TextArea#props/rows/description"
+  ],
+  "最大字符数": [
+    "mobile/TextArea#props/maxLength/description"
+  ],
+  "自适应内容高度，支持 boolean 或 { minRows, maxRows }": [
+    "mobile/TextArea#props/autoSize/description"
+  ],
+  "是否显示字数，支持自定义渲染函数": [
+    "mobile/TextArea#props/showCount/description"
+  ],
+  "textarea 元素 id": [
+    "mobile/TextArea#props/id/description"
+  ],
+  "根节点样式对象，支持 TextArea CSS 变量": [
+    "mobile/TextArea#props/style/description"
+  ],
+  "字数统计文字对齐，对应 --count-text-align": [
+    "mobile/TextArea#props/style/shape/--count-text-align/description",
+    "mobile/TextArea#props/style/setter/columns/--count-text-align/prop/description"
+  ],
+  "禁用状态文字颜色，对应 --disabled-color": [
+    "mobile/TextArea#props/style/shape/--disabled-color/description",
+    "mobile/TextArea#props/style/setter/columns/--disabled-color/prop/description"
+  ],
+  "统计对齐": [
+    "mobile/TextArea#props/style/setter/columns/--count-text-align/label"
+  ],
+  "禁用颜色": [
+    "mobile/TextArea#props/style/setter/columns/--disabled-color/label"
+  ],
+  "TextArea 不接收子节点": [
+    "mobile/TextArea#children/description"
+  ],
+  "文本域内容变化时触发": [
+    "mobile/TextArea#events/onChange/description"
+  ],
+  "用来代表用户或事物。": [
+    "mobile/Avatar#description"
+  ],
+  "需要更加直观地展现人物或事物特征时使用。": [
+    "mobile/Avatar#usageScenario"
+  ],
+  "头像的图片地址": [
+    "mobile/Avatar#props/src/description"
+  ],
+  "图片填充模式": [
+    "mobile/Avatar#props/fit/description",
+    "mobile/Image#props/fit/description",
+    "mobile/ImageUploader#props/imageFit/description"
+  ],
+  "占位图，不配置时使用默认占位图": [
+    "mobile/Avatar#props/fallback/description"
+  ],
+  "是否懒加载图片": [
+    "mobile/Avatar#props/lazy/description",
+    "mobile/Image#props/lazy/description"
+  ],
+  "根节点样式对象，支持 Avatar CSS 变量": [
+    "mobile/Avatar#props/style/description"
+  ],
+  "头像大小，对应 --size": [
+    "mobile/Avatar#props/style/shape/--size/description",
+    "mobile/Avatar#props/style/setter/columns/--size/prop/description"
+  ],
+  "头像圆角，对应 --border-radius": [
+    "mobile/Avatar#props/style/shape/--border-radius/description",
+    "mobile/Avatar#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "Avatar 内容由 src 和 fallback 提供": [
+    "mobile/Avatar#children/description"
+  ],
+  "头像点击事件": [
+    "mobile/Avatar#events/onClick/description"
+  ],
+  "图片加载失败时触发": [
+    "mobile/Avatar#events/onError/description"
+  ],
+  "图片加载完成时触发": [
+    "mobile/Avatar#events/onLoad/description"
+  ],
+  "通用卡片容器。": [
+    "mobile/Card#description"
+  ],
+  "承载文字、列表、图片、段落等内容，便于用户浏览内容时使用。": [
+    "mobile/Card#usageScenario"
+  ],
+  "header 左边区域": [
+    "mobile/Card#props/title/description"
+  ],
+  "header 左边图标": [
+    "mobile/Card#props/icon/description"
+  ],
+  "header 右边区域": [
+    "mobile/Card#props/extra/description"
+  ],
+  "header 自定义类名": [
+    "mobile/Card#props/headerClassName/description"
+  ],
+  "header 自定义样式": [
+    "mobile/Card#props/headerStyle/description"
+  ],
+  "body 自定义类名": [
+    "mobile/Card#props/bodyClassName/description"
+  ],
+  "body 自定义样式": [
+    "mobile/Card#props/bodyStyle/description"
+  ],
+  "根节点样式对象，支持 Card CSS 变量": [
+    "mobile/Card#props/style/description"
+  ],
+  "卡片圆角大小，对应 --adm-card-border-radius": [
+    "mobile/Card#props/style/shape/--adm-card-border-radius/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-border-radius/prop/description"
+  ],
+  "卡片水平内边距，对应 --adm-card-padding-inline": [
+    "mobile/Card#props/style/shape/--adm-card-padding-inline/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-padding-inline/prop/description"
+  ],
+  "header 分割线宽度，对应 --adm-card-header-border-width": [
+    "mobile/Card#props/style/shape/--adm-card-header-border-width/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-header-border-width/prop/description"
+  ],
+  "header 分割线颜色，对应 --adm-card-header-border-color": [
+    "mobile/Card#props/style/shape/--adm-card-header-border-color/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-header-border-color/prop/description"
+  ],
+  "header 水平间隙，对应 --adm-card-header-gap": [
+    "mobile/Card#props/style/shape/--adm-card-header-gap/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-header-gap/prop/description"
+  ],
+  "header 垂直内边距，对应 --adm-card-header-padding-block": [
+    "mobile/Card#props/style/shape/--adm-card-header-padding-block/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-header-padding-block/prop/description"
+  ],
+  "body 垂直内边距，对应 --adm-card-body-padding-block": [
+    "mobile/Card#props/style/shape/--adm-card-body-padding-block/description",
+    "mobile/Card#props/style/setter/columns/--adm-card-body-padding-block/prop/description"
+  ],
+  "水平内距": [
+    "mobile/Card#props/style/setter/columns/--adm-card-padding-inline/label"
+  ],
+  "头部分割线宽": [
+    "mobile/Card#props/style/setter/columns/--adm-card-header-border-width/label"
+  ],
+  "头部分割线色": [
+    "mobile/Card#props/style/setter/columns/--adm-card-header-border-color/label"
+  ],
+  "头部间隙": [
+    "mobile/Card#props/style/setter/columns/--adm-card-header-gap/label"
+  ],
+  "头部垂直内距": [
+    "mobile/Card#props/style/setter/columns/--adm-card-header-padding-block/label"
+  ],
+  "内容垂直内距": [
+    "mobile/Card#props/style/setter/columns/--adm-card-body-padding-block/label"
+  ],
+  "卡片 body 内容": [
+    "mobile/Card#children/description"
+  ],
+  "卡片点击事件": [
+    "mobile/Card#events/onClick/description"
+  ],
+  "header 区域点击事件": [
+    "mobile/Card#events/onHeaderClick/description"
+  ],
+  "body 区域点击事件": [
+    "mobile/Card#events/onBodyClick/description"
+  ],
+  "可以折叠/展开的内容区域。": [
+    "mobile/Collapse#description"
+  ],
+  "对复杂区域进行分组和隐藏，保持页面整洁时使用。": [
+    "mobile/Collapse#usageScenario"
+  ],
+  "是否开启手风琴模式": [
+    "mobile/Collapse#props/accordion/description"
+  ],
+  "当前展开面板 key；手风琴为 string|null，非手风琴为 string[]": [
+    "mobile/Collapse#props/activeKey/description"
+  ],
+  "默认展开面板 key；手风琴为 string|null，非手风琴为 string[]": [
+    "mobile/Collapse#props/defaultActiveKey/description"
+  ],
+  "自定义箭头图标": [
+    "mobile/Collapse#props/arrowIcon/description",
+    "mobile/Collapse.Panel#props/arrowIcon/description",
+    "mobile/Dropdown#props/arrowIcon/description",
+    "mobile/Dropdown.Item#props/arrowIcon/description"
+  ],
+  "Collapse.Panel 子节点列表": [
+    "mobile/Collapse#children/description"
+  ],
+  "Collapse 中的单个折叠面板。": [
+    "mobile/Collapse.Panel#description"
+  ],
+  "需要为折叠面板定义标题、key、状态和面板内容时使用。": [
+    "mobile/Collapse.Panel#usageScenario"
+  ],
+  "唯一标识符，作为 React child key 使用": [
+    "mobile/Collapse.Panel#props/key/description"
+  ],
+  "标题栏左侧内容": [
+    "mobile/Collapse.Panel#props/title/description"
+  ],
+  "是否为禁用状态": [
+    "mobile/Collapse.Panel#props/disabled/description"
+  ],
+  "折叠面板内容": [
+    "mobile/Collapse.Panel#children/description"
+  ],
+  "标题栏点击事件": [
+    "mobile/Collapse.Panel#events/onClick/description"
+  ],
+  "展示空间不足时，隐去部分内容并用省略号替代。": [
+    "mobile/Ellipsis#description"
+  ],
+  "文本内容长度或高度超过列宽、行高，或自适应变窄时使用。": [
+    "mobile/Ellipsis#usageScenario"
+  ],
+  "省略位置": [
+    "mobile/Ellipsis#props/direction/description"
+  ],
+  "展示几行": [
+    "mobile/Ellipsis#props/rows/description"
+  ],
+  "展开操作的文案": [
+    "mobile/Ellipsis#props/expandText/description"
+  ],
+  "收起操作的文案": [
+    "mobile/Ellipsis#props/collapseText/description"
+  ],
+  "是否默认展开": [
+    "mobile/Ellipsis#props/defaultExpanded/description"
+  ],
+  "阻止展开/收起操作冒泡的事件列表": [
+    "mobile/Ellipsis#props/stopPropagationForActionButtons/description"
+  ],
+  "展开收起": [
+    "mobile/Ellipsis#setterGroups/expand/label"
+  ],
+  "Ellipsis 内容由 content 属性提供": [
+    "mobile/Ellipsis#children/description"
+  ],
+  "点击文本内容时触发": [
+    "mobile/Ellipsis#events/onContentClick/description"
+  ],
+  "展开或收起的回调": [
+    "mobile/Ellipsis#events/onExpand/description"
+  ],
+  "内容型浮动面板。": [
+    "mobile/FloatingPanel#description"
+  ],
+  "用户可自由上下滑动浏览内容，常用于地图导航或半屏详情时使用。": [
+    "mobile/FloatingPanel#usageScenario"
+  ],
+  "可拖拽至哪些高度，单位 px": [
+    "mobile/FloatingPanel#props/anchors/description"
+  ],
+  "面板出现方向": [
+    "mobile/FloatingPanel#props/placement/description"
+  ],
+  "是否处理面板内容区域的拖拽事件": [
+    "mobile/FloatingPanel#props/handleDraggingOfContent/description"
+  ],
+  "根节点样式对象，支持 FloatingPanel CSS 变量": [
+    "mobile/FloatingPanel#props/style/description"
+  ],
+  "面板头部圆角，对应 --border-radius": [
+    "mobile/FloatingPanel#props/style/shape/--border-radius/description",
+    "mobile/FloatingPanel#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "面板头部高度，对应 --header-height": [
+    "mobile/FloatingPanel#props/style/shape/--header-height/description",
+    "mobile/FloatingPanel#props/style/setter/columns/--header-height/prop/description"
+  ],
+  "面板 z-index，对应 --z-index": [
+    "mobile/FloatingPanel#props/style/shape/--z-index/description",
+    "mobile/FloatingPanel#props/style/setter/columns/--z-index/prop/description"
+  ],
+  "头部高度": [
+    "mobile/FloatingPanel#props/style/setter/columns/--header-height/label"
+  ],
+  "层级": [
+    "mobile/FloatingPanel#props/style/setter/columns/--z-index/label",
+    "mobile/WaterMark#props/style/setter/columns/--z-index/label",
+    "mobile/Mask#props/style/setter/columns/--z-index/label",
+    "mobile/Popup#props/style/setter/columns/--z-index/label"
+  ],
+  "浮动面板内容": [
+    "mobile/FloatingPanel#children/description"
+  ],
+  "高度变化时触发": [
+    "mobile/FloatingPanel#events/onHeightChange/description"
+  ],
+  "可预览的图片。": [
+    "mobile/Image#description"
+  ],
+  "需要展示图片，或加载大图时显示 loading、加载失败时做容错处理时使用。": [
+    "mobile/Image#usageScenario"
+  ],
+  "图片宽度，数字按 px 处理": [
+    "mobile/Image#props/width/description"
+  ],
+  "图片高度，数字按 px 处理": [
+    "mobile/Image#props/height/description"
+  ],
+  "加载时的占位": [
+    "mobile/Image#props/placeholder/description"
+  ],
+  "加载失败的占位": [
+    "mobile/Image#props/fallback/description"
+  ],
+  "是否允许用户拖拽图片": [
+    "mobile/Image#props/draggable/description"
+  ],
+  "原生 img crossOrigin 属性": [
+    "mobile/Image#props/crossOrigin/description"
+  ],
+  "原生 img decoding 属性": [
+    "mobile/Image#props/decoding/description"
+  ],
+  "原生 img loading 属性": [
+    "mobile/Image#props/loading/description"
+  ],
+  "原生 img referrerPolicy 属性": [
+    "mobile/Image#props/referrerPolicy/description"
+  ],
+  "原生 img sizes 属性": [
+    "mobile/Image#props/sizes/description"
+  ],
+  "原生 img srcSet 属性": [
+    "mobile/Image#props/srcSet/description"
+  ],
+  "原生 img useMap 属性": [
+    "mobile/Image#props/useMap/description"
+  ],
+  "原生 img id 属性": [
+    "mobile/Image#props/id/description"
+  ],
+  "根节点样式对象，支持 Image CSS 变量": [
+    "mobile/Image#props/style/description"
+  ],
+  "图片宽度，对应 --width": [
+    "mobile/Image#props/style/shape/--width/description",
+    "mobile/Image#props/style/setter/columns/--width/prop/description"
+  ],
+  "图片高度，对应 --height": [
+    "mobile/Image#props/style/shape/--height/description",
+    "mobile/Image#props/style/setter/columns/--height/prop/description"
+  ],
+  "原生属性": [
+    "mobile/Image#setterGroups/native/label"
+  ],
+  "Image 内容由 src、placeholder 和 fallback 提供": [
+    "mobile/Image#children/description"
+  ],
+  "图片点击事件": [
+    "mobile/Image#events/onClick/description"
+  ],
+  "容器点击事件": [
+    "mobile/Image#events/onContainerClick/description"
+  ],
+  "加载失败时触发": [
+    "mobile/Image#events/onError/description"
+  ],
+  "图片加载完时触发": [
+    "mobile/Image#events/onLoad/description"
+  ],
+  "通过放大查看图片全貌。": [
+    "mobile/ImageViewer#description"
+  ],
+  "需要点开图片查看细节，配合缩略图使用。": [
+    "mobile/ImageViewer#usageScenario"
+  ],
+  "图片资源 url": [
+    "mobile/ImageViewer#props/image/description"
+  ],
+  "是否显示": [
+    "mobile/ImageViewer#props/visible/description",
+    "mobile/ImageViewer.Multi#props/visible/description",
+    "mobile/ActionSheet#props/visible/description",
+    "mobile/Dialog#props/visible/description",
+    "mobile/Mask#props/visible/description",
+    "mobile/Modal#props/visible/description",
+    "mobile/Popup#props/visible/description",
+    "mobile/CalendarPicker#props/visible/description"
+  ],
+  "最大缩放比例，可为 number 或 'auto'": [
+    "mobile/ImageViewer#props/maxZoom/description",
+    "mobile/ImageViewer.Multi#props/maxZoom/description"
+  ],
+  "语义化 class，支持 { mask, body }": [
+    "mobile/ImageViewer#props/classNames/description",
+    "mobile/ImageViewer.Multi#props/classNames/description"
+  ],
+  "遮罩层属性，例如 { onClick }": [
+    "mobile/ImageViewer#props/mask/description",
+    "mobile/ImageViewer.Multi#props/mask/description"
+  ],
+  "渲染底部额外内容": [
+    "mobile/ImageViewer#props/renderFooter/description",
+    "mobile/ImageViewer.Multi#props/renderFooter/description"
+  ],
+  "自定义渲染内容": [
+    "mobile/ImageViewer#props/imageRender/description",
+    "mobile/ImageViewer.Multi#props/imageRender/description"
+  ],
+  "指定挂载的 HTML 节点": [
+    "mobile/ImageViewer#props/getContainer/description",
+    "mobile/ImageViewer.Multi#props/getContainer/description",
+    "mobile/ActionSheet#props/getContainer/description",
+    "mobile/Dialog#props/getContainer/description",
+    "mobile/Mask#props/getContainer/description",
+    "mobile/Modal#props/getContainer/description",
+    "mobile/Popup#props/getContainer/description",
+    "mobile/Toast#props/getContainer/description"
+  ],
+  "浮层": [
+    "mobile/ImageViewer#setterGroups/overlay/label",
+    "mobile/ImageViewer.Multi#setterGroups/overlay/label"
+  ],
+  "ImageViewer 内容由 image 和渲染函数提供": [
+    "mobile/ImageViewer#children/description"
+  ],
+  "关闭时触发": [
+    "mobile/ImageViewer#events/onClose/description",
+    "mobile/ImageViewer.Multi#events/onClose/description",
+    "mobile/ActionSheet#events/onClose/description",
+    "mobile/Dialog#events/onClose/description",
+    "mobile/Modal#events/onClose/description",
+    "mobile/Popup#events/onClose/description",
+    "mobile/NoticeBar#events/onClose/description",
+    "mobile/CalendarPicker#events/onClose/description"
+  ],
+  "完全关闭后触发": [
+    "mobile/ImageViewer#events/afterClose/description",
+    "mobile/ImageViewer.Multi#events/afterClose/description",
+    "mobile/ActionSheet#events/afterClose/description",
+    "mobile/Dialog#events/afterClose/description",
+    "mobile/Mask#events/afterClose/description",
+    "mobile/Modal#events/afterClose/description",
+    "mobile/Popup#events/afterClose/description",
+    "mobile/Toast#events/afterClose/description"
+  ],
+  "支持多张图片切换的图片查看器。": [
+    "mobile/ImageViewer.Multi#description"
+  ],
+  "需要预览多张图片并支持切换索引时使用。": [
+    "mobile/ImageViewer.Multi#usageScenario"
+  ],
+  "图片资源 url 列表": [
+    "mobile/ImageViewer.Multi#props/images/description"
+  ],
+  "默认显示第几张图片": [
+    "mobile/ImageViewer.Multi#props/defaultIndex/description"
+  ],
+  "ImageViewer.Multi 内容由 images 和渲染函数提供": [
+    "mobile/ImageViewer.Multi#children/description"
+  ],
+  "切换图片时触发": [
+    "mobile/ImageViewer.Multi#events/onIndexChange/description"
+  ],
+  "列表滚动到底部自动加载更多数据。": [
+    "mobile/InfiniteScroll#description"
+  ],
+  "用户想看到新的数据时，可以上滑页面自动加载数据。": [
+    "mobile/InfiniteScroll#usageScenario"
+  ],
+  "是否还有更多内容": [
+    "mobile/InfiniteScroll#props/hasMore/description"
+  ],
+  "触发加载事件的滚动触底距离阈值，单位 px": [
+    "mobile/InfiniteScroll#props/threshold/description"
+  ],
+  "加载更多的回调函数，必须返回 Promise": [
+    "mobile/InfiniteScroll#props/loadMore/description"
+  ],
+  "自定义指引内容；不配置时使用默认加载/失败/无更多提示": [
+    "mobile/InfiniteScroll#children/description"
+  ],
+  "通用列表。": [
+    "mobile/List#description"
+  ],
+  "以列表形式干净高效地承载文字、图片、段落等内容时使用。": [
+    "mobile/List#usageScenario"
+  ],
+  "列表模式，支持默认和卡片两种模式": [
+    "mobile/List#props/mode/description"
+  ],
+  "根节点样式对象，支持 List CSS 变量": [
+    "mobile/List#props/style/description"
+  ],
+  "点击时的背景颜色，对应 --active-background-color": [
+    "mobile/List#props/style/shape/--active-background-color/description",
+    "mobile/List#props/style/setter/columns/--active-background-color/prop/description",
+    "mobile/List.Item#props/style/shape/--active-background-color/description",
+    "mobile/List.Item#props/style/setter/columns/--active-background-color/prop/description"
+  ],
+  "列表项 align-items，对应 --align-items": [
+    "mobile/List#props/style/shape/--align-items/description",
+    "mobile/List#props/style/setter/columns/--align-items/prop/description",
+    "mobile/List.Item#props/style/shape/--align-items/description",
+    "mobile/List.Item#props/style/setter/columns/--align-items/prop/description"
+  ],
+  "列表容器底部边框，对应 --border-bottom": [
+    "mobile/List#props/style/shape/--border-bottom/description",
+    "mobile/List#props/style/setter/columns/--border-bottom/prop/description"
+  ],
+  "列表项底部边框，对应 --border-inner": [
+    "mobile/List#props/style/shape/--border-inner/description",
+    "mobile/List#props/style/setter/columns/--border-inner/prop/description"
+  ],
+  "列表容器顶部边框，对应 --border-top": [
+    "mobile/List#props/style/shape/--border-top/description",
+    "mobile/List#props/style/setter/columns/--border-top/prop/description"
+  ],
+  "extra 部分最大宽度，对应 --extra-max-width": [
+    "mobile/List#props/style/shape/--extra-max-width/description",
+    "mobile/List#props/style/setter/columns/--extra-max-width/prop/description"
+  ],
+  "Body 内容字体大小，对应 --font-size": [
+    "mobile/List#props/style/shape/--font-size/description",
+    "mobile/List#props/style/setter/columns/--font-size/prop/description"
+  ],
+  "头部字体大小，对应 --header-font-size": [
+    "mobile/List#props/style/shape/--header-font-size/description",
+    "mobile/List#props/style/setter/columns/--header-font-size/prop/description"
+  ],
+  "列表项和列表头部左侧 padding，对应 --padding-left": [
+    "mobile/List#props/style/shape/--padding-left/description",
+    "mobile/List#props/style/setter/columns/--padding-left/prop/description"
+  ],
+  "列表项和列表头部右侧 padding，对应 --padding-right": [
+    "mobile/List#props/style/shape/--padding-right/description",
+    "mobile/List#props/style/setter/columns/--padding-right/prop/description"
+  ],
+  "prefix 部分右侧 padding，对应 --prefix-padding-right": [
+    "mobile/List#props/style/shape/--prefix-padding-right/description",
+    "mobile/List#props/style/setter/columns/--prefix-padding-right/prop/description"
+  ],
+  "prefix 部分宽度，对应 --prefix-width": [
+    "mobile/List#props/style/shape/--prefix-width/description",
+    "mobile/List#props/style/setter/columns/--prefix-width/prop/description",
+    "mobile/List.Item#props/style/shape/--prefix-width/description",
+    "mobile/List.Item#props/style/setter/columns/--prefix-width/prop/description"
+  ],
+  "点击背景": [
+    "mobile/List#props/style/setter/columns/--active-background-color/label",
+    "mobile/List.Item#props/style/setter/columns/--active-background-color/label"
+  ],
+  "右侧最大宽": [
+    "mobile/List#props/style/setter/columns/--extra-max-width/label"
+  ],
+  "内容字号": [
+    "mobile/List#props/style/setter/columns/--font-size/label"
+  ],
+  "头部字号": [
+    "mobile/List#props/style/setter/columns/--header-font-size/label"
+  ],
+  "右内距": [
+    "mobile/List#props/style/setter/columns/--padding-right/label"
+  ],
+  "左侧间距": [
+    "mobile/List#props/style/setter/columns/--prefix-padding-right/label"
+  ],
+  "左侧宽度": [
+    "mobile/List#props/style/setter/columns/--prefix-width/label",
+    "mobile/List.Item#props/style/setter/columns/--prefix-width/label"
+  ],
+  "List.Item 子节点列表": [
+    "mobile/List#children/description"
+  ],
+  "List 中的单个列表项。": [
+    "mobile/List.Item#description"
+  ],
+  "需要为列表定义标题、描述、左侧区域、右侧区域和点击行为时使用。": [
+    "mobile/List.Item#usageScenario"
+  ],
+  "列表项中间上部的标题区域": [
+    "mobile/List.Item#props/title/description"
+  ],
+  "列表项中间下部的描述区域": [
+    "mobile/List.Item#props/description/description"
+  ],
+  "列表项左侧区域": [
+    "mobile/List.Item#props/prefix/description"
+  ],
+  "列表项右侧区域": [
+    "mobile/List.Item#props/extra/description"
+  ],
+  "是否显示点击效果": [
+    "mobile/List.Item#props/clickable/description"
+  ],
+  "右侧是否显示箭头图标，也支持自定义节点": [
+    "mobile/List.Item#props/arrowIcon/description"
+  ],
+  "根节点样式对象，支持 List.Item CSS 变量": [
+    "mobile/List.Item#props/style/description"
+  ],
+  "区域": [
+    "mobile/List.Item#setterGroups/slots/label"
+  ],
+  "列表项中间主内容区域": [
+    "mobile/List.Item#children/description"
+  ],
+  "列表项点击事件": [
+    "mobile/List.Item#events/onClick/description"
+  ],
+  "指示当前显示的是多页面视图的哪一页。": [
+    "mobile/PageIndicator#description"
+  ],
+  "适用于表示当前内容区块可以横向滚动翻页。": [
+    "mobile/PageIndicator#usageScenario"
+  ],
+  "总页数，官方组件必填；编辑器新建默认 3": [
+    "mobile/PageIndicator#props/total/description"
+  ],
+  "当前页，从 0 开始计数": [
+    "mobile/PageIndicator#props/current/description"
+  ],
+  "根节点样式对象，支持 PageIndicator CSS 变量": [
+    "mobile/PageIndicator#props/style/description"
+  ],
+  "非当前页颜色，对应 --dot-color": [
+    "mobile/PageIndicator#props/style/shape/--dot-color/description",
+    "mobile/PageIndicator#props/style/setter/columns/--dot-color/prop/description"
+  ],
+  "当前页颜色，对应 --active-dot-color": [
+    "mobile/PageIndicator#props/style/shape/--active-dot-color/description",
+    "mobile/PageIndicator#props/style/setter/columns/--active-dot-color/prop/description"
+  ],
+  "非当前页大小，对应 --dot-size": [
+    "mobile/PageIndicator#props/style/shape/--dot-size/description",
+    "mobile/PageIndicator#props/style/setter/columns/--dot-size/prop/description"
+  ],
+  "当前页大小，对应 --active-dot-size": [
+    "mobile/PageIndicator#props/style/shape/--active-dot-size/description",
+    "mobile/PageIndicator#props/style/setter/columns/--active-dot-size/prop/description"
+  ],
+  "非当前页圆角，对应 --dot-border-radius": [
+    "mobile/PageIndicator#props/style/shape/--dot-border-radius/description",
+    "mobile/PageIndicator#props/style/setter/columns/--dot-border-radius/prop/description"
+  ],
+  "当前页圆角，对应 --active-dot-border-radius": [
+    "mobile/PageIndicator#props/style/shape/--active-dot-border-radius/description",
+    "mobile/PageIndicator#props/style/setter/columns/--active-dot-border-radius/prop/description"
+  ],
+  "页码指示器小圆点间距，对应 --dot-spacing": [
+    "mobile/PageIndicator#props/style/shape/--dot-spacing/description",
+    "mobile/PageIndicator#props/style/setter/columns/--dot-spacing/prop/description"
+  ],
+  "点颜色": [
+    "mobile/PageIndicator#props/style/setter/columns/--dot-color/label"
+  ],
+  "激活点颜色": [
+    "mobile/PageIndicator#props/style/setter/columns/--active-dot-color/label"
+  ],
+  "点大小": [
+    "mobile/PageIndicator#props/style/setter/columns/--dot-size/label"
+  ],
+  "激活点大小": [
+    "mobile/PageIndicator#props/style/setter/columns/--active-dot-size/label"
+  ],
+  "点圆角": [
+    "mobile/PageIndicator#props/style/setter/columns/--dot-border-radius/label"
+  ],
+  "激活点圆角": [
+    "mobile/PageIndicator#props/style/setter/columns/--active-dot-border-radius/label"
+  ],
+  "点间距": [
+    "mobile/PageIndicator#props/style/setter/columns/--dot-spacing/label"
+  ],
+  "PageIndicator 内容由 total 和 current 生成": [
+    "mobile/PageIndicator#children/description"
+  ],
+  "分段控制器。": [
+    "mobile/Segmented#description"
+  ],
+  "展示多个选项并允许用户选择单个选项，切换后关联区域内容发生变化时使用。": [
+    "mobile/Segmented#usageScenario"
+  ],
+  "数据化配置选项，可为 string[]、number[] 或 SegmentedItemType[]": [
+    "mobile/Segmented#props/options/description"
+  ],
+  "将宽度调整为父元素宽度": [
+    "mobile/Segmented#props/block/description"
+  ],
+  "根节点样式对象，支持 Segmented CSS 变量": [
+    "mobile/Segmented#props/style/description"
+  ],
+  "背景色，对应 --segmented-background": [
+    "mobile/Segmented#props/style/shape/--segmented-background/description",
+    "mobile/Segmented#props/style/setter/columns/--segmented-background/prop/description"
+  ],
+  "分段项文本颜色，对应 --segmented-item-color": [
+    "mobile/Segmented#props/style/shape/--segmented-item-color/description",
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-color/prop/description"
+  ],
+  "被选中分段背景色，对应 --segmented-item-selected-background": [
+    "mobile/Segmented#props/style/shape/--segmented-item-selected-background/description",
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-selected-background/prop/description"
+  ],
+  "被选中分段项文本颜色，对应 --segmented-item-selected-color": [
+    "mobile/Segmented#props/style/shape/--segmented-item-selected-color/description",
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-selected-color/prop/description"
+  ],
+  "禁用分段项文本颜色，对应 --segmented-item-disabled-color": [
+    "mobile/Segmented#props/style/shape/--segmented-item-disabled-color/description",
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-disabled-color/prop/description"
+  ],
+  "项文字色": [
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-color/label"
+  ],
+  "选中背景色": [
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-selected-background/label"
+  ],
+  "选中文字色": [
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-selected-color/label"
+  ],
+  "禁用文字色": [
+    "mobile/Segmented#props/style/setter/columns/--segmented-item-disabled-color/label"
+  ],
+  "Segmented 内容由 options 属性提供": [
+    "mobile/Segmented#children/description"
+  ],
+  "引导用户按照流程完成任务的导航条。": [
+    "mobile/Steps#description"
+  ],
+  "任务复杂或存在先后关系，需要分解成一系列步骤时使用。": [
+    "mobile/Steps#usageScenario"
+  ],
+  "指定当前步骤，从 0 开始计数": [
+    "mobile/Steps#props/current/description"
+  ],
+  "根节点样式对象，支持 Steps CSS 变量": [
+    "mobile/Steps#props/style/description"
+  ],
+  "描述字号，对应 --description-font-size": [
+    "mobile/Steps#props/style/shape/--description-font-size/description",
+    "mobile/Steps#props/style/setter/columns/--description-font-size/prop/description"
+  ],
+  "指示器和文字内容额外间距，对应 --indicator-margin-right": [
+    "mobile/Steps#props/style/shape/--indicator-margin-right/description",
+    "mobile/Steps#props/style/setter/columns/--indicator-margin-right/prop/description"
+  ],
+  "指示器图标大小，对应 --icon-size": [
+    "mobile/Steps#props/style/shape/--icon-size/description",
+    "mobile/Steps#props/style/setter/columns/--icon-size/prop/description"
+  ],
+  "描述字号": [
+    "mobile/Steps#props/style/setter/columns/--description-font-size/label"
+  ],
+  "指示器间距": [
+    "mobile/Steps#props/style/setter/columns/--indicator-margin-right/label"
+  ],
+  "Steps.Step 子节点列表": [
+    "mobile/Steps#children/description"
+  ],
+  "Steps 中的单个步骤。": [
+    "mobile/Steps.Step#description"
+  ],
+  "需要为 Steps 定义标题、描述、图标和状态时使用。": [
+    "mobile/Steps.Step#usageScenario"
+  ],
+  "步骤详情描述": [
+    "mobile/Steps.Step#props/description/description"
+  ],
+  "步骤图标": [
+    "mobile/Steps.Step#props/icon/description"
+  ],
+  "指定状态；不配置时由 Steps.current 自动指定": [
+    "mobile/Steps.Step#props/status/description"
+  ],
+  "Steps.Step 内容由 title、description 和 icon 提供": [
+    "mobile/Steps.Step#children/description"
+  ],
+  "一组轮播的区域。": [
+    "mobile/Swiper#description"
+  ],
+  "一组平级内容需要以轮播形式收纳和展现时使用。": [
+    "mobile/Swiper#usageScenario"
+  ],
+  "初始位置": [
+    "mobile/Swiper#props/defaultIndex/description"
+  ],
+  "是否允许手势滑动": [
+    "mobile/Swiper#props/allowTouchMove/description"
+  ],
+  "是否自动切换；'reverse' 表示反向自动切换": [
+    "mobile/Swiper#props/autoplay/description"
+  ],
+  "自动切换间隔，单位 ms": [
+    "mobile/Swiper#props/autoplayInterval/description"
+  ],
+  "是否循环": [
+    "mobile/Swiper#props/loop/description"
+  ],
+  "滑块宽度百分比": [
+    "mobile/Swiper#props/slideSize/description"
+  ],
+  "滑块轨道整体偏移量百分比": [
+    "mobile/Swiper#props/trackOffset/description"
+  ],
+  "是否在边界两边卡住，避免出现空白": [
+    "mobile/Swiper#props/stuckAtBoundary/description"
+  ],
+  "是否启用橡皮筋效果": [
+    "mobile/Swiper#props/rubberband/description"
+  ],
+  "自定义指示器；设为 false 可隐藏": [
+    "mobile/Swiper#props/indicator/description"
+  ],
+  "PageIndicator 的 color、style、className 属性": [
+    "mobile/Swiper#props/indicatorProps/description"
+  ],
+  "虚拟滚动时渲染总数，需要配合 renderProps children 使用": [
+    "mobile/Swiper#props/total/description"
+  ],
+  "阻止冒泡的事件列表：mouseup、mousemove、mousedown": [
+    "mobile/Swiper#props/stopPropagation/description"
+  ],
+  "根节点样式对象，支持 Swiper CSS 变量": [
+    "mobile/Swiper#props/style/description"
+  ],
+  "Swiper 宽度，对应 --width": [
+    "mobile/Swiper#props/style/shape/--width/description",
+    "mobile/Swiper#props/style/setter/columns/--width/prop/description"
+  ],
+  "Swiper 高度，对应 --height": [
+    "mobile/Swiper#props/style/shape/--height/description",
+    "mobile/Swiper#props/style/setter/columns/--height/prop/description"
+  ],
+  "整体组件圆角，对应 --border-radius": [
+    "mobile/Swiper#props/style/shape/--border-radius/description",
+    "mobile/Swiper#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "轨道区域 padding，对应 --track-padding": [
+    "mobile/Swiper#props/style/shape/--track-padding/description",
+    "mobile/Swiper#props/style/setter/columns/--track-padding/prop/description"
+  ],
+  "轨道内距": [
+    "mobile/Swiper#props/style/setter/columns/--track-padding/label"
+  ],
+  "指示器": [
+    "mobile/Swiper#setterGroups/indicator/label"
+  ],
+  "Swiper.Item 子节点列表": [
+    "mobile/Swiper#children/description"
+  ],
+  "切换时触发": [
+    "mobile/Swiper#events/onIndexChange/description"
+  ],
+  "Swiper 中的单个滑块。": [
+    "mobile/Swiper.Item#description"
+  ],
+  "需要为 Swiper 定义单页轮播内容时使用。": [
+    "mobile/Swiper.Item#usageScenario"
+  ],
+  "滑块内容": [
+    "mobile/Swiper.Item#children/description"
+  ],
+  "点击滑块时触发": [
+    "mobile/Swiper.Item#events/onClick/description"
+  ],
+  "进行标记和分类的小标签。": [
+    "mobile/Tag#description"
+  ],
+  "标记事物属性、维度或进行分类时使用。": [
+    "mobile/Tag#usageScenario"
+  ],
+  "标签色，可为 'default' | 'primary' | 'success' | 'warning' | 'danger' 或自定义颜色": [
+    "mobile/Tag#props/color/description"
+  ],
+  "是否圆角": [
+    "mobile/Tag#props/round/description",
+    "mobile/ProgressBar#props/rounded/description"
+  ],
+  "根节点样式对象，支持 Tag CSS 变量": [
+    "mobile/Tag#props/style/description"
+  ],
+  "边框颜色，对应 --border-color": [
+    "mobile/Tag#props/style/shape/--border-color/description",
+    "mobile/Tag#props/style/setter/columns/--border-color/prop/description"
+  ],
+  "圆角大小，对应 --border-radius": [
+    "mobile/Tag#props/style/shape/--border-radius/description",
+    "mobile/Tag#props/style/setter/columns/--border-radius/prop/description"
+  ],
+  "标签文本或子节点": [
+    "mobile/Tag#children/description"
+  ],
+  "标签点击事件": [
+    "mobile/Tag#events/onClick/description"
+  ],
+  "页面上添加特定的文字或图案。": [
+    "mobile/WaterMark#description"
+  ],
+  "适用于防止信息盗用。": [
+    "mobile/WaterMark#usageScenario"
+  ],
+  "水印文字内容，可为 string 或 string[]": [
+    "mobile/WaterMark#props/content/description"
+  ],
+  "图片源，优先使用图片渲染水印": [
+    "mobile/WaterMark#props/image/description"
+  ],
+  "水印文字颜色": [
+    "mobile/WaterMark#props/fontColor/description"
+  ],
+  "字体": [
+    "mobile/WaterMark#props/fontFamily/description"
+  ],
+  "字重，可为 normal、light、weight 或 number": [
+    "mobile/WaterMark#props/fontWeight/description"
+  ],
+  "文字大小": [
+    "mobile/WaterMark#props/fontSize/description"
+  ],
+  "是否覆盖整个页面": [
+    "mobile/WaterMark#props/fullPage/description"
+  ],
+  "水印之间的水平间距": [
+    "mobile/WaterMark#props/gapX/description"
+  ],
+  "水印之间的垂直间距": [
+    "mobile/WaterMark#props/gapY/description"
+  ],
+  "水印宽度": [
+    "mobile/WaterMark#props/width/description"
+  ],
+  "水印高度": [
+    "mobile/WaterMark#props/height/description"
+  ],
+  "水印绘制时旋转角度，单位度": [
+    "mobile/WaterMark#props/rotate/description"
+  ],
+  "追加的水印元素 z-index": [
+    "mobile/WaterMark#props/zIndex/description"
+  ],
+  "根节点样式对象，支持 WaterMark CSS 变量": [
+    "mobile/WaterMark#props/style/description"
+  ],
+  "水印浮层 z-index，对应 --z-index": [
+    "mobile/WaterMark#props/style/shape/--z-index/description",
+    "mobile/WaterMark#props/style/setter/columns/--z-index/prop/description"
+  ],
+  "图片水印": [
+    "mobile/WaterMark#setterGroups/image/label"
+  ],
+  "WaterMark 内容由 content 或 image 属性提供": [
+    "mobile/WaterMark#children/description"
+  ],
+  "页面底部信息描述。": [
+    "mobile/Footer#description"
+  ],
+  "适用于页面底部品牌、版权、帮助链接等信息描述。": [
+    "mobile/Footer#usageScenario"
+  ],
+  "带分割线的顶部内容": [
+    "mobile/Footer#props/label/description"
+  ],
+  "普通内容部分": [
+    "mobile/Footer#props/content/description"
+  ],
+  "链接内容列表，元素结构为 { text, href }": [
+    "mobile/Footer#props/links/description"
+  ],
+  "底部标签列表，元素结构为 { text, type }，type 可为 'plain' 或 'link'": [
+    "mobile/Footer#props/chips/description"
+  ],
+  "根节点样式对象，支持 Footer CSS 变量": [
+    "mobile/Footer#props/style/description"
+  ],
+  "页脚背景色，对应 --background-color": [
+    "mobile/Footer#props/style/shape/--background-color/description",
+    "mobile/Footer#props/style/setter/columns/--background-color/prop/description"
+  ],
+  "Footer 内容由 label、links、content 和 chips 属性提供": [
+    "mobile/Footer#children/description"
+  ],
+  "点击底部标签触发，仅在标签 type 为 'link' 时生效": [
+    "mobile/Footer#events/onChipClick/description"
+  ],
+  "点击链接触发，拦截 a 标签的 href 跳转": [
+    "mobile/Footer#events/onLinkClick/description"
+  ],
+  "从底部弹出一组选项操作。": [
+    "mobile/ActionSheet#description"
+  ],
+  "移动端需要让用户从多个动作中选择，尤其是分享、更多操作、危险操作时使用。": [
+    "mobile/ActionSheet#usageScenario"
+  ],
+  "面板选项列表": [
+    "mobile/ActionSheet#props/actions/description"
+  ],
+  "取消按钮文字，为空则不显示": [
+    "mobile/ActionSheet#props/cancelText/description"
+  ],
+  "顶部额外区域": [
+    "mobile/ActionSheet#props/extra/description"
+  ],
+  "点击选项后是否关闭": [
+    "mobile/ActionSheet#props/closeOnAction/description"
+  ],
+  "弹出层类名": [
+    "mobile/ActionSheet#props/popupClassName/description",
+    "mobile/CalendarPicker#props/popupClassName/description"
+  ],
+  "语义化结构 style，支持 body 和 mask": [
+    "mobile/ActionSheet#props/styles/description"
+  ],
+  "ActionSheet 由 actions 渲染": [
+    "mobile/ActionSheet#children/description"
+  ],
+  "点击选项时触发": [
+    "mobile/ActionSheet#events/onAction/description"
+  ],
+  "点击背景蒙层时触发": [
+    "mobile/ActionSheet#events/onMaskClick/description",
+    "mobile/CalendarPicker#events/onMaskClick/description"
+  ],
+  "用于强提示、确认或少量输入。": [
+    "mobile/Dialog#description"
+  ],
+  "需要阻断流程并要求用户确认、取消或阅读重要信息时使用。": [
+    "mobile/Dialog#usageScenario"
+  ],
+  "Dialog 操作按钮列表": [
+    "mobile/Dialog#props/actions/description"
+  ],
+  "Dialog 标题": [
+    "mobile/Dialog#props/title/description"
+  ],
+  "Dialog 内容": [
+    "mobile/Dialog#props/content/description"
+  ],
+  "图片 URL": [
+    "mobile/Dialog#props/image/description",
+    "mobile/Modal#props/image/description"
+  ],
+  "是否禁用 body 滚动": [
+    "mobile/Dialog#props/disableBodyScroll/description",
+    "mobile/Mask#props/disableBodyScroll/description",
+    "mobile/Modal#props/disableBodyScroll/description",
+    "mobile/Popup#props/disableBodyScroll/description"
+  ],
+  "阻止冒泡的事件列表": [
+    "mobile/Dialog#props/stopPropagation/description",
+    "mobile/Mask#props/stopPropagation/description",
+    "mobile/Modal#props/stopPropagation/description",
+    "mobile/Popover#props/stopPropagation/description",
+    "mobile/Popup#props/stopPropagation/description",
+    "mobile/SwipeAction#props/stopPropagation/description",
+    "mobile/Toast#props/stopPropagation/description"
+  ],
+  "点击操作按钮后是否关闭": [
+    "mobile/Dialog#props/closeOnAction/description",
+    "mobile/Modal#props/closeOnAction/description"
+  ],
+  "内容区域类名": [
+    "mobile/Dialog#props/bodyClassName/description",
+    "mobile/Modal#props/bodyClassName/description",
+    "mobile/Popup#props/bodyClassName/description"
+  ],
+  "内容区域样式": [
+    "mobile/Dialog#props/bodyStyle/description",
+    "mobile/Modal#props/bodyStyle/description",
+    "mobile/Popup#props/bodyStyle/description"
+  ],
+  "遮罩类名": [
+    "mobile/Dialog#props/maskClassName/description",
+    "mobile/Modal#props/maskClassName/description",
+    "mobile/Popup#props/maskClassName/description",
+    "mobile/Toast#props/maskClassName/description"
+  ],
+  "遮罩样式": [
+    "mobile/Dialog#props/maskStyle/description",
+    "mobile/Modal#props/maskStyle/description",
+    "mobile/Popup#props/maskStyle/description",
+    "mobile/Toast#props/maskStyle/description"
+  ],
+  "Dialog 内容由 content/header/actions 提供": [
+    "mobile/Dialog#children/description"
+  ],
+  "完全展示后触发": [
+    "mobile/Dialog#events/afterShow/description",
+    "mobile/Mask#events/afterShow/description",
+    "mobile/Modal#events/afterShow/description",
+    "mobile/Popup#events/afterShow/description"
+  ],
+  "点击操作按钮时触发": [
+    "mobile/Dialog#events/onAction/description",
+    "mobile/Modal#events/onAction/description",
+    "mobile/SwipeAction#events/onAction/description"
+  ],
+  "展示无数据或无结果状态。": [
+    "mobile/Empty#description"
+  ],
+  "列表、搜索、页面模块没有内容时使用。": [
+    "mobile/Empty#usageScenario"
+  ],
+  "图片下方的描述文字": [
+    "mobile/Empty#props/description/description"
+  ],
+  "自定义图片，为 string 时表示图片 URL": [
+    "mobile/Empty#props/image/description"
+  ],
+  "Empty 不接收子节点": [
+    "mobile/Empty#children/description"
+  ],
+  "展示网络、页面或业务异常状态。": [
+    "mobile/ErrorBlock#description"
+  ],
+  "页面加载失败、服务异常、无权限等需要给出异常说明时使用。": [
+    "mobile/ErrorBlock#usageScenario"
+  ],
+  "默认错误类型": [
+    "mobile/ErrorBlock#props/status/description"
+  ],
+  "是否为整页异常": [
+    "mobile/ErrorBlock#props/fullPage/description"
+  ],
+  "图片": [
+    "mobile/ErrorBlock#props/image/description"
+  ],
+  "根节点样式对象，支持 ErrorBlock CSS 变量": [
+    "mobile/ErrorBlock#props/style/description"
+  ],
+  "图片高度，对应 --image-height": [
+    "mobile/ErrorBlock#props/style/shape/--image-height/description"
+  ],
+  "图片宽度，对应 --image-width": [
+    "mobile/ErrorBlock#props/style/shape/--image-width/description"
+  ],
+  "整页模式图片高度": [
+    "mobile/ErrorBlock#props/style/shape/--image-height-full-page/description"
+  ],
+  "整页模式图片宽度": [
+    "mobile/ErrorBlock#props/style/shape/--image-width-full-page/description"
+  ],
+  "ErrorBlock 不接收子节点": [
+    "mobile/ErrorBlock#children/description"
+  ],
+  "覆盖页面背景并突出前景内容。": [
+    "mobile/Mask#description"
+  ],
+  "自定义弹层、抽屉、引导等需要遮罩背景时使用。": [
+    "mobile/Mask#usageScenario"
+  ],
+  "背景蒙层颜色，支持 'black'、'white' 或自定义颜色": [
+    "mobile/Mask#props/color/description"
+  ],
+  "透明度，支持 'default'、'thin'、'thick' 或 number": [
+    "mobile/Mask#props/opacity/description"
+  ],
+  "根节点样式对象，支持 Mask CSS 变量": [
+    "mobile/Mask#props/style/description"
+  ],
+  "元素 z-index，对应 --z-index": [
+    "mobile/Mask#props/style/shape/--z-index/description",
+    "mobile/Mask#props/style/setter/columns/--z-index/prop/description",
+    "mobile/Popover#props/style/shape/--z-index/description",
+    "mobile/Popup#props/style/shape/--z-index/description",
+    "mobile/Popup#props/style/setter/columns/--z-index/prop/description"
+  ],
+  "遮罩中展示的前景内容": [
+    "mobile/Mask#children/description"
+  ],
+  "点击蒙层自身触发": [
+    "mobile/Mask#events/onMaskClick/description"
+  ],
+  "移动端弹窗容器。": [
+    "mobile/Modal#description"
+  ],
+  "展示需要用户关注的内容、表单或操作区域时使用。": [
+    "mobile/Modal#usageScenario"
+  ],
+  "Modal 操作按钮列表": [
+    "mobile/Modal#props/actions/description"
+  ],
+  "Modal 标题": [
+    "mobile/Modal#props/title/description"
+  ],
+  "Modal 内容": [
+    "mobile/Modal#props/content/description"
+  ],
+  "Modal 内容由 content/header/actions 提供": [
+    "mobile/Modal#children/description"
+  ],
+  "依附触发元素展示浮层内容。": [
+    "mobile/Popover#description"
+  ],
+  "更多操作、局部说明、轻量菜单等不适合全屏弹出时使用。": [
+    "mobile/Popover#usageScenario"
+  ],
+  "弹出内容": [
+    "mobile/Popover#props/content/description"
+  ],
+  "受控模式下是否展示弹出内容": [
+    "mobile/Popover#props/visible/description"
+  ],
+  "气泡框位置": [
+    "mobile/Popover#props/placement/description"
+  ],
+  "亮色或黑色模式": [
+    "mobile/Popover#props/mode/description"
+  ],
+  "触发方式": [
+    "mobile/Popover#props/trigger/description"
+  ],
+  "隐藏时是否销毁 tooltip 内容": [
+    "mobile/Popover#props/destroyOnHide/description"
+  ],
+  "根节点样式对象，支持 Popover CSS 变量": [
+    "mobile/Popover#props/style/description"
+  ],
+  "箭头尺寸，对应 --arrow-size": [
+    "mobile/Popover#props/style/shape/--arrow-size/description"
+  ],
+  "触发 Popover 的元素": [
+    "mobile/Popover#children/description"
+  ],
+  "显示隐藏时触发": [
+    "mobile/Popover#events/onVisibleChange/description"
+  ],
+  "从屏幕边缘弹出的通用容器。": [
+    "mobile/Popup#description"
+  ],
+  "底部面板、筛选面板、编辑面板、详情抽屉等场景。": [
+    "mobile/Popup#usageScenario"
+  ],
+  "弹出位置": [
+    "mobile/Popup#props/position/description"
+  ],
+  "是否展示蒙层": [
+    "mobile/Popup#props/mask/description"
+  ],
+  "是否支持滑动关闭": [
+    "mobile/Popup#props/closeOnSwipe/description"
+  ],
+  "容器样式，支持 Popup CSS 变量": [
+    "mobile/Popup#props/style/description"
+  ],
+  "弹出层内容": [
+    "mobile/Popup#children/description"
+  ],
+  "点击蒙层触发": [
+    "mobile/Popup#events/onMaskClick/description"
+  ],
+  "点击容器时触发": [
+    "mobile/Popup#events/onClick/description"
+  ],
+  "线性展示任务进度。": [
+    "mobile/ProgressBar#description"
+  ],
+  "上传、加载、流程完成度等需要百分比进度时使用。": [
+    "mobile/ProgressBar#usageScenario"
+  ],
+  "进度条百分比": [
+    "mobile/ProgressBar#props/percent/description"
+  ],
+  "是否显示进度文字，支持自定义渲染": [
+    "mobile/ProgressBar#props/text/description"
+  ],
+  "根节点样式对象，支持 ProgressBar CSS 变量": [
+    "mobile/ProgressBar#props/style/description"
+  ],
+  "轨道颜色，对应 --track-color": [
+    "mobile/ProgressBar#props/style/shape/--track-color/description",
+    "mobile/ProgressBar#props/style/setter/columns/--track-color/prop/description",
+    "mobile/ProgressCircle#props/style/shape/--track-color/description",
+    "mobile/ProgressCircle#props/style/setter/columns/--track-color/prop/description"
+  ],
+  "轨道宽度，对应 --track-width": [
+    "mobile/ProgressBar#props/style/shape/--track-width/description",
+    "mobile/ProgressBar#props/style/setter/columns/--track-width/prop/description",
+    "mobile/ProgressCircle#props/style/shape/--track-width/description",
+    "mobile/ProgressCircle#props/style/setter/columns/--track-width/prop/description"
+  ],
+  "文字内容宽度，对应 --text-width": [
+    "mobile/ProgressBar#props/style/shape/--text-width/description"
+  ],
+  "轨道色": [
+    "mobile/ProgressBar#props/style/setter/columns/--track-color/label",
+    "mobile/ProgressCircle#props/style/setter/columns/--track-color/label"
+  ],
+  "轨道宽": [
+    "mobile/ProgressBar#props/style/setter/columns/--track-width/label",
+    "mobile/ProgressCircle#props/style/setter/columns/--track-width/label"
+  ],
+  "ProgressBar 不接收子节点": [
+    "mobile/ProgressBar#children/description"
+  ],
+  "环形展示任务进度。": [
+    "mobile/ProgressCircle#description"
+  ],
+  "空间较小或需要强调完成度的进度展示时使用。": [
+    "mobile/ProgressCircle#usageScenario"
+  ],
+  "进度圈百分比": [
+    "mobile/ProgressCircle#props/percent/description"
+  ],
+  "根节点样式对象，支持 ProgressCircle CSS 变量": [
+    "mobile/ProgressCircle#props/style/description"
+  ],
+  "画布宽高，对应 --size": [
+    "mobile/ProgressCircle#props/style/shape/--size/description"
+  ],
+  "进度圈中心自定义信息": [
+    "mobile/ProgressCircle#children/description"
+  ],
+  "下拉手势触发内容刷新。": [
+    "mobile/PullToRefresh#description"
+  ],
+  "移动端列表和页面需要符合用户习惯的刷新交互时使用。": [
+    "mobile/PullToRefresh#usageScenario"
+  ],
+  "是否禁用下拉刷新": [
+    "mobile/PullToRefresh#props/disabled/description"
+  ],
+  "头部提示内容区高度，单位 px": [
+    "mobile/PullToRefresh#props/headHeight/description"
+  ],
+  "触发刷新需要下拉的距离，单位 px": [
+    "mobile/PullToRefresh#props/threshold/description"
+  ],
+  "完成后延迟消失时间，单位 ms": [
+    "mobile/PullToRefresh#props/completeDelay/description"
+  ],
+  "下拉提示文案": [
+    "mobile/PullToRefresh#props/pullingText/description"
+  ],
+  "释放提示文案": [
+    "mobile/PullToRefresh#props/canReleaseText/description"
+  ],
+  "刷新中提示文案": [
+    "mobile/PullToRefresh#props/refreshingText/description"
+  ],
+  "完成提示文案": [
+    "mobile/PullToRefresh#props/completeText/description"
+  ],
+  "根据下拉状态自定义提示文案": [
+    "mobile/PullToRefresh#props/renderText/description"
+  ],
+  "触发刷新时的处理函数，必须返回 Promise": [
+    "mobile/PullToRefresh#props/onRefresh/description"
+  ],
+  "可下拉刷新的内容": [
+    "mobile/PullToRefresh#children/description"
+  ],
+  "展示操作完成后的结果反馈。": [
+    "mobile/Result#description"
+  ],
+  "支付成功、提交失败、审核结果等页面级结果态。": [
+    "mobile/Result#usageScenario"
+  ],
+  "状态类型": [
+    "mobile/Result#props/status/description",
+    "mobile/ResultPage#props/status/description"
+  ],
+  "Result 不接收子节点": [
+    "mobile/Result#children/description"
+  ],
+  "加载过程中展示内容占位。": [
+    "mobile/Skeleton#description"
+  ],
+  "页面或列表正在加载，想减少空白等待感时使用。": [
+    "mobile/Skeleton#usageScenario"
+  ],
+  "是否启用动画效果": [
+    "mobile/Skeleton#props/animated/description"
+  ],
+  "根节点样式对象，支持 Skeleton CSS 变量": [
+    "mobile/Skeleton#props/style/description"
+  ],
+  "圆角，对应 --border-radius": [
+    "mobile/Skeleton#props/style/shape/--border-radius/description"
+  ],
+  "Skeleton 不接收子节点": [
+    "mobile/Skeleton#children/description"
+  ],
+  "列表项左右滑动露出操作。": [
+    "mobile/SwipeAction#description"
+  ],
+  "消息、订单、记录等列表项需要删除、置顶、更多操作时使用。": [
+    "mobile/SwipeAction#usageScenario"
+  ],
+  "左侧操作按钮列表": [
+    "mobile/SwipeAction#props/leftActions/description"
+  ],
+  "右侧操作按钮列表": [
+    "mobile/SwipeAction#props/rightActions/description"
+  ],
+  "点击操作按钮时是否自动归位": [
+    "mobile/SwipeAction#props/closeOnAction/description"
+  ],
+  "点击其他区域时是否自动归位": [
+    "mobile/SwipeAction#props/closeOnTouchOutside/description"
+  ],
+  "根节点样式对象，支持 SwipeAction CSS 变量": [
+    "mobile/SwipeAction#props/style/description"
+  ],
+  "背景颜色，对应 --background": [
+    "mobile/SwipeAction#props/style/shape/--background/description"
+  ],
+  "可滑动操作的列表项内容": [
+    "mobile/SwipeAction#children/description"
+  ],
+  "按钮完全出现时触发": [
+    "mobile/SwipeAction#events/onActionsReveal/description"
+  ],
+  "滑动条归位时触发": [
+    "mobile/SwipeAction#events/onClose/description"
+  ],
+  "轻量全局反馈提示。": [
+    "mobile/Toast#description"
+  ],
+  "操作成功、失败、加载中等不需要阻断用户的短反馈。": [
+    "mobile/Toast#usageScenario"
+  ],
+  "Toast 文本内容": [
+    "mobile/Toast#props/content/description"
+  ],
+  "Toast 图标，支持 'success'、'fail'、'loading' 或自定义节点": [
+    "mobile/Toast#props/icon/description"
+  ],
+  "提示持续时间，0 表示不自动关闭": [
+    "mobile/Toast#props/duration/description"
+  ],
+  "垂直方向显示位置": [
+    "mobile/Toast#props/position/description"
+  ],
+  "是否允许背景点击": [
+    "mobile/Toast#props/maskClickable/description"
+  ],
+  "Toast 为命令式提示能力，内容由 content 提供": [
+    "mobile/Toast#children/description"
+  ],
+  "在元素旁展示数量、状态或小标记。": [
+    "mobile/Badge#description"
+  ],
+  "消息未读数、状态点、标签提醒等需要突出提示时使用。": [
+    "mobile/Badge#usageScenario"
+  ],
+  "徽标内容；为空不显示，使用 Badge.dot 可显示小红点": [
+    "mobile/Badge#props/content/description"
+  ],
+  "徽标背景色，等效于 --color": [
+    "mobile/Badge#props/color/description"
+  ],
+  "是否增加描边": [
+    "mobile/Badge#props/bordered/description"
+  ],
+  "Badge wrap 自定义类名": [
+    "mobile/Badge#props/wrapperClassName/description"
+  ],
+  "Badge wrap 自定义样式": [
+    "mobile/Badge#props/wrapperStyle/description"
+  ],
+  "根节点样式对象，支持 Badge CSS 变量": [
+    "mobile/Badge#props/style/description"
+  ],
+  "徽标背景色，对应 --color": [
+    "mobile/Badge#props/style/shape/--color/description"
+  ],
+  "相对于最右边向左偏移，对应 --right": [
+    "mobile/Badge#props/style/shape/--right/description"
+  ],
+  "相对于最上边向下偏移，对应 --top": [
+    "mobile/Badge#props/style/shape/--top/description"
+  ],
+  "徽标背景色": [
+    "mobile/Badge#props/style/setter/columns/--color/prop/description"
+  ],
+  "右偏移": [
+    "mobile/Badge#props/style/setter/columns/--right/label",
+    "mobile/Badge#props/style/setter/columns/--right/prop/description"
+  ],
+  "上偏移": [
+    "mobile/Badge#props/style/setter/columns/--top/label",
+    "mobile/Badge#props/style/setter/columns/--top/prop/description"
+  ],
+  "被徽标包裹的内容": [
+    "mobile/Badge#children/description"
+  ],
+  "展示横向通告或提醒信息。": [
+    "mobile/NoticeBar#description"
+  ],
+  "系统公告、风险提示、活动通知等需要醒目展示时使用。": [
+    "mobile/NoticeBar#usageScenario"
+  ],
+  "公告内容": [
+    "mobile/NoticeBar#props/content/description"
+  ],
+  "通告栏类型": [
+    "mobile/NoticeBar#props/color/description"
+  ],
+  "左侧广播图标": [
+    "mobile/NoticeBar#props/icon/description"
+  ],
+  "额外操作区域，显示在关闭按钮左侧": [
+    "mobile/NoticeBar#props/extra/description"
+  ],
+  "开始滚动延迟，单位 ms": [
+    "mobile/NoticeBar#props/delay/description"
+  ],
+  "滚动速度，单位 px/s": [
+    "mobile/NoticeBar#props/speed/description"
+  ],
+  "是否多行展示": [
+    "mobile/NoticeBar#props/wrap/description"
+  ],
+  "边框可见性，支持 'block' 或 boolean": [
+    "mobile/NoticeBar#props/bordered/description"
+  ],
+  "根节点样式对象，支持 NoticeBar CSS 变量": [
+    "mobile/NoticeBar#props/style/description"
+  ],
+  "边框颜色": [
+    "mobile/NoticeBar#props/style/shape/--border-color/description"
+  ],
+  "文字字号": [
+    "mobile/NoticeBar#props/style/shape/--font-size/description"
+  ],
+  "整体高度": [
+    "mobile/NoticeBar#props/style/shape/--height/description"
+  ],
+  "左侧图标字号": [
+    "mobile/NoticeBar#props/style/shape/--icon-font-size/description"
+  ],
+  "圆角大小": [
+    "mobile/NoticeBar#props/style/shape/--adm-notice-bar-border-radius/description"
+  ],
+  "边框粗细": [
+    "mobile/NoticeBar#props/style/shape/--adm-notice-bar-border-width/description"
+  ],
+  "NoticeBar 内容由 content 提供": [
+    "mobile/NoticeBar#children/description"
+  ],
+  "为组件树提供全局配置。": [
+    "mobile/ConfigProvider#description"
+  ],
+  "需要设置国际化、主题、挂载容器或组件默认图标等全局行为时使用。": [
+    "mobile/ConfigProvider#usageScenario"
+  ],
+  "本地化文案配置": [
+    "mobile/ConfigProvider#props/locale/description"
+  ],
+  "CheckList 配置，例如 activeIcon": [
+    "mobile/ConfigProvider#props/checkList/description"
+  ],
+  "Collapse 配置，例如 arrowIcon": [
+    "mobile/ConfigProvider#props/collapse/description"
+  ],
+  "Dropdown 配置，例如 arrowIcon": [
+    "mobile/ConfigProvider#props/dropdown/description"
+  ],
+  "Form 配置，例如 helpIcon": [
+    "mobile/ConfigProvider#props/form/description"
+  ],
+  "Input 配置，例如 clearIcon": [
+    "mobile/ConfigProvider#props/input/description"
+  ],
+  "List 配置，例如 arrowIcon": [
+    "mobile/ConfigProvider#props/list/description"
+  ],
+  "NavBar 配置，例如 backIcon": [
+    "mobile/ConfigProvider#props/navBar/description"
+  ],
+  "NoticeBar 配置，例如 icon/closeIcon": [
+    "mobile/ConfigProvider#props/noticeBar/description"
+  ],
+  "Popup 配置，例如 closeIcon": [
+    "mobile/ConfigProvider#props/popup/description"
+  ],
+  "Result 配置，例如 success/error/info/waiting/warning 图标": [
+    "mobile/ConfigProvider#props/result/description"
+  ],
+  "SearchBar 配置，例如 searchIcon": [
+    "mobile/ConfigProvider#props/searchBar/description"
+  ],
+  "全局弹层挂载容器": [
+    "mobile/ConfigProvider#props/getContainer/description"
+  ],
+  "组件配置": [
+    "mobile/ConfigProvider#setterGroups/components/label"
+  ],
+  "被全局配置包裹的移动端内容": [
+    "mobile/ConfigProvider#children/description"
+  ],
+  "展示日历并支持单日或范围选择。": [
+    "mobile/Calendar#description"
+  ],
+  "需要在页面中展示完整日历、做日期或日期范围选择时使用。": [
+    "mobile/Calendar#usageScenario"
+  ],
+  "选择的日期，单选为 Date|null，范围为 [Date, Date]|null": [
+    "mobile/Calendar#props/value/description",
+    "mobile/CalendarPicker#props/value/description",
+    "mobile/CalendarPickerView#props/value/description"
+  ],
+  "默认选择的日期": [
+    "mobile/Calendar#props/defaultValue/description",
+    "mobile/CalendarPicker#props/defaultValue/description",
+    "mobile/CalendarPickerView#props/defaultValue/description"
+  ],
+  "选择模式，不设置表示不支持选择": [
+    "mobile/Calendar#props/selectionMode/description",
+    "mobile/CalendarPicker#props/selectionMode/description",
+    "mobile/CalendarPickerView#props/selectionMode/description"
+  ],
+  "可选择范围的最小值": [
+    "mobile/Calendar#props/min/description",
+    "mobile/CalendarPicker#props/min/description",
+    "mobile/CalendarPickerView#props/min/description"
+  ],
+  "可选择范围的最大值": [
+    "mobile/Calendar#props/max/description",
+    "mobile/CalendarPicker#props/max/description",
+    "mobile/CalendarPickerView#props/max/description"
+  ],
+  "每周以周几作为第一天": [
+    "mobile/Calendar#props/weekStartsOn/description",
+    "mobile/CalendarPicker#props/weekStartsOn/description",
+    "mobile/CalendarPickerView#props/weekStartsOn/description"
+  ],
+  "日期顶部信息渲染函数": [
+    "mobile/Calendar#props/renderTop/description",
+    "mobile/CalendarPicker#props/renderTop/description",
+    "mobile/CalendarPickerView#props/renderTop/description"
+  ],
+  "日期底部信息渲染函数": [
+    "mobile/Calendar#props/renderBottom/description",
+    "mobile/CalendarPicker#props/renderBottom/description",
+    "mobile/CalendarPickerView#props/renderBottom/description"
+  ],
+  "标注信息渲染函数": [
+    "mobile/Calendar#props/renderLabel/description",
+    "mobile/CalendarPicker#props/renderLabel/description",
+    "mobile/CalendarPickerView#props/renderLabel/description"
+  ],
+  "自定义日期渲染函数": [
+    "mobile/Calendar#props/renderDate/description",
+    "mobile/CalendarPicker#props/renderDate/description",
+    "mobile/CalendarPickerView#props/renderDate/description"
+  ],
+  "判断日期是否可选": [
+    "mobile/Calendar#props/shouldDisableDate/description",
+    "mobile/CalendarPicker#props/shouldDisableDate/description",
+    "mobile/CalendarPickerView#props/shouldDisableDate/description"
+  ],
+  "可切换到的最早日期页": [
+    "mobile/Calendar#props/minPage/description"
+  ],
+  "可切换到的最晚日期页": [
+    "mobile/Calendar#props/maxPage/description"
+  ],
+  "上一月按钮": [
+    "mobile/Calendar#props/prevMonthButton/description"
+  ],
+  "下一月按钮": [
+    "mobile/Calendar#props/nextMonthButton/description"
+  ],
+  "上一年按钮": [
+    "mobile/Calendar#props/prevYearButton/description"
+  ],
+  "下一年按钮": [
+    "mobile/Calendar#props/nextYearButton/description"
+  ],
+  "自定义日期单元格渲染函数": [
+    "mobile/Calendar#props/cellRender/description"
+  ],
+  "Calendar 由日期数据渲染": [
+    "mobile/Calendar#children/description"
+  ],
+  "选择日期变化时触发": [
+    "mobile/Calendar#events/onChange/description",
+    "mobile/CalendarPicker#events/onChange/description",
+    "mobile/CalendarPickerView#events/onChange/description"
+  ],
+  "切换月或年时触发": [
+    "mobile/Calendar#events/onPageChange/description"
+  ],
+  "弹层式日历选择器。": [
+    "mobile/CalendarPicker#description"
+  ],
+  "需要从弹层中选择日期或日期范围时使用。": [
+    "mobile/CalendarPicker#usageScenario"
+  ],
+  "日期选择器标题": [
+    "mobile/CalendarPicker#props/title/description",
+    "mobile/CalendarPickerView#props/title/description"
+  ],
+  "确认按钮文案": [
+    "mobile/CalendarPicker#props/confirmText/description"
+  ],
+  "弹层容器样式": [
+    "mobile/CalendarPicker#props/popupStyle/description"
+  ],
+  "弹层内部样式": [
+    "mobile/CalendarPicker#props/popupBodyStyle/description"
+  ],
+  "CalendarPickerView 由日期数据渲染": [
+    "mobile/CalendarPicker#children/description",
+    "mobile/CalendarPickerView#children/description"
+  ],
+  "点击确认按钮时触发": [
+    "mobile/CalendarPicker#events/onConfirm/description"
+  ],
+  "内嵌式日历选择视图。": [
+    "mobile/CalendarPickerView#description"
+  ],
+  "需要在页面内固定展示日期选择器时使用。": [
+    "mobile/CalendarPickerView#usageScenario"
+  ],
+  "下拉菜单容器。": [
+    "mobile/Dropdown#description"
+  ],
+  "顶部筛选、排序和轻量菜单需要从导航区域下拉展开时使用。": [
+    "mobile/Dropdown#usageScenario"
+  ],
+  "激活的 Item key": [
+    "mobile/Dropdown#props/activeKey/description"
+  ],
+  "默认激活的 Item key": [
+    "mobile/Dropdown#props/defaultActiveKey/description"
+  ],
+  "点击外部区域后是否自动隐藏": [
+    "mobile/Dropdown#props/closeOnClickAway/description"
+  ],
+  "点击遮罩后是否自动隐藏": [
+    "mobile/Dropdown#props/closeOnMaskClick/description"
+  ],
+  "自定义弹窗父容器": [
+    "mobile/Dropdown#props/getContainer/description"
+  ],
+  "Dropdown.Item 子节点列表": [
+    "mobile/Dropdown#children/description"
+  ],
+  "activeKey 变化时触发": [
+    "mobile/Dropdown#events/onChange/description"
+  ],
+  "Dropdown 中的单个下拉项。": [
+    "mobile/Dropdown.Item#description"
+  ],
+  "需要为下拉菜单定义标题、key 和展开内容时使用。": [
+    "mobile/Dropdown.Item#usageScenario"
+  ],
+  "唯一值": [
+    "mobile/Dropdown.Item#props/key/description"
+  ],
+  "是否高亮": [
+    "mobile/Dropdown.Item#props/highlight/description"
+  ],
+  "不可见时是否销毁 DOM": [
+    "mobile/Dropdown.Item#props/destroyOnClose/description",
+    "mobile/NumberKeyboard#props/destroyOnClose/description"
+  ],
+  "隐藏时是否渲染 DOM": [
+    "mobile/Dropdown.Item#props/forceRender/description"
+  ],
+  "下拉展开内容": [
+    "mobile/Dropdown.Item#children/description"
+  ],
+  "可拖动的悬浮气泡。": [
+    "mobile/FloatingBubble#description"
+  ],
+  "需要在页面上提供可移动的快捷入口或悬浮操作时使用。": [
+    "mobile/FloatingBubble#usageScenario"
+  ],
+  "可拖动方向": [
+    "mobile/FloatingBubble#props/axis/description"
+  ],
+  "自动磁吸到边界": [
+    "mobile/FloatingBubble#props/magnetic/description"
+  ],
+  "默认偏移位置": [
+    "mobile/FloatingBubble#props/defaultOffset/description"
+  ],
+  "偏移位置": [
+    "mobile/FloatingBubble#props/offset/description"
+  ],
+  "根节点样式对象，支持 FloatingBubble CSS 变量": [
+    "mobile/FloatingBubble#props/style/description"
+  ],
+  "气泡背景色": [
+    "mobile/FloatingBubble#props/style/shape/--background/description"
+  ],
+  "气泡圆角": [
+    "mobile/FloatingBubble#props/style/shape/--border-radius/description"
+  ],
+  "屏幕边缘最小间距": [
+    "mobile/FloatingBubble#props/style/shape/--edge-distance/description"
+  ],
+  "气泡大小": [
+    "mobile/FloatingBubble#props/style/shape/--size/description"
+  ],
+  "气泡层级": [
+    "mobile/FloatingBubble#props/style/shape/--z-index/description"
+  ],
+  "气泡内容": [
+    "mobile/FloatingBubble#children/description"
+  ],
+  "偏移位置变化时触发": [
+    "mobile/FloatingBubble#events/onOffsetChange/description"
+  ],
+  "图片上传选择器。": [
+    "mobile/ImageUploader#description"
+  ],
+  "需要上传头像、凭证、评价图片等移动端图片资源时使用。": [
+    "mobile/ImageUploader#usageScenario"
+  ],
+  "已上传文件列表": [
+    "mobile/ImageUploader#props/value/description"
+  ],
+  "默认已上传文件列表": [
+    "mobile/ImageUploader#props/defaultValue/description"
+  ],
+  "上传方法，返回上传结果": [
+    "mobile/ImageUploader#props/upload/description"
+  ],
+  "文件类型": [
+    "mobile/ImageUploader#props/accept/description"
+  ],
+  "是否支持选择多张图片": [
+    "mobile/ImageUploader#props/multiple/description"
+  ],
+  "最多上传数量，0 表示不限制": [
+    "mobile/ImageUploader#props/maxCount/description"
+  ],
+  "是否支持预览": [
+    "mobile/ImageUploader#props/preview/description"
+  ],
+  "是否展示删除按钮": [
+    "mobile/ImageUploader#props/deletable/description"
+  ],
+  "是否展示上传按钮": [
+    "mobile/ImageUploader#props/showUpload/description"
+  ],
+  "是否展示上传失败图片": [
+    "mobile/ImageUploader#props/showFailed/description"
+  ],
+  "是否禁用上传按钮": [
+    "mobile/ImageUploader#props/disableUpload/description"
+  ],
+  "文件读取前回调": [
+    "mobile/ImageUploader#props/beforeUpload/description"
+  ],
+  "删除前回调，可阻止删除": [
+    "mobile/ImageUploader#props/onDelete/description"
+  ],
+  "自定义上传列表项": [
+    "mobile/ImageUploader#props/renderItem/description"
+  ],
+  "根节点样式对象，支持 ImageUploader CSS 变量": [
+    "mobile/ImageUploader#props/style/description"
+  ],
+  "图片和上传按钮大小": [
+    "mobile/ImageUploader#props/style/shape/--cell-size/description"
+  ],
+  "已上传文件列表变化时触发": [
+    "mobile/ImageUploader#events/onChange/description"
+  ],
+  "用户选择图片数量超出限制时触发": [
+    "mobile/ImageUploader#events/onCountExceed/description"
+  ],
+  "点击预览图片时触发": [
+    "mobile/ImageUploader#events/onPreview/description"
+  ],
+  "图片上传队列变化时触发": [
+    "mobile/ImageUploader#events/onUploadQueueChange/description"
+  ],
+  "数字键盘。": [
+    "mobile/NumberKeyboard#description"
+  ],
+  "需要配合虚拟输入框、金额、验证码等数字输入场景时使用。": [
+    "mobile/NumberKeyboard#usageScenario"
+  ],
+  "是否展示": [
+    "mobile/NumberKeyboard#props/visible/description"
+  ],
+  "键盘标题": [
+    "mobile/NumberKeyboard#props/title/description"
+  ],
+  "完成按钮文案，null 不展示": [
+    "mobile/NumberKeyboard#props/confirmText/description"
+  ],
+  "点击确定时是否自动关闭": [
+    "mobile/NumberKeyboard#props/closeOnConfirm/description"
+  ],
+  "自定义按钮": [
+    "mobile/NumberKeyboard#props/customKey/description"
+  ],
+  "是否乱序键盘": [
+    "mobile/NumberKeyboard#props/randomOrder/description"
+  ],
+  "是否展示收起键盘箭头": [
+    "mobile/NumberKeyboard#props/showCloseButton/description"
+  ],
+  "指定挂载 HTML 节点": [
+    "mobile/NumberKeyboard#props/getContainer/description"
+  ],
+  "NumberKeyboard 不接收子节点": [
+    "mobile/NumberKeyboard#children/description"
+  ],
+  "输入内容时触发": [
+    "mobile/NumberKeyboard#events/onInput/description"
+  ],
+  "删除内容时触发": [
+    "mobile/NumberKeyboard#events/onDelete/description"
+  ],
+  "点击确定按钮时触发": [
+    "mobile/NumberKeyboard#events/onConfirm/description"
+  ],
+  "点击关闭时触发": [
+    "mobile/NumberKeyboard#events/onClose/description"
+  ],
+  "键盘完全弹出后触发": [
+    "mobile/NumberKeyboard#events/afterShow/description"
+  ],
+  "键盘完全收起后触发": [
+    "mobile/NumberKeyboard#events/afterClose/description"
+  ],
+  "密码/验证码输入框。": [
+    "mobile/PasscodeInput#description"
+  ],
+  "需要输入短信验证码、支付密码等固定长度字符时使用。": [
+    "mobile/PasscodeInput#usageScenario"
+  ],
+  "受控值": [
+    "mobile/PasscodeInput#props/value/description"
+  ],
+  "非受控值": [
+    "mobile/PasscodeInput#props/defaultValue/description"
+  ],
+  "输入框长度": [
+    "mobile/PasscodeInput#props/length/description"
+  ],
+  "是否展示明文": [
+    "mobile/PasscodeInput#props/plain/description"
+  ],
+  "是否展示光标": [
+    "mobile/PasscodeInput#props/caret/description"
+  ],
+  "是否有错": [
+    "mobile/PasscodeInput#props/error/description"
+  ],
+  "格子是否彼此分离": [
+    "mobile/PasscodeInput#props/seperated/description"
+  ],
+  "输入框方向": [
+    "mobile/PasscodeInput#props/direction/description"
+  ],
+  "原生键盘类型": [
+    "mobile/PasscodeInput#props/inputMode/description"
+  ],
+  "自定义键盘组件": [
+    "mobile/PasscodeInput#props/keyboard/description"
+  ],
+  "外层样式，支持 PasscodeInput CSS 变量": [
+    "mobile/PasscodeInput#props/style/description"
+  ],
+  "PasscodeInput 不接收子节点": [
+    "mobile/PasscodeInput#children/description"
+  ],
+  "输入时触发": [
+    "mobile/PasscodeInput#events/onChange/description"
+  ],
+  "填写完成时触发": [
+    "mobile/PasscodeInput#events/onFill/description"
+  ],
+  "结果页面。": [
+    "mobile/ResultPage#description"
+  ],
+  "需要展示更完整的成功、失败、处理中等结果页时使用。": [
+    "mobile/ResultPage#usageScenario"
+  ],
+  "详细信息，超过三条自动折叠": [
+    "mobile/ResultPage#props/details/description"
+  ],
+  "主要操作按钮文字": [
+    "mobile/ResultPage#props/primaryButtonText/description"
+  ],
+  "辅助操作按钮文字": [
+    "mobile/ResultPage#props/secondaryButtonText/description"
+  ],
+  "根节点样式对象，支持 ResultPage CSS 变量": [
+    "mobile/ResultPage#props/style/description"
+  ],
+  "顶部背景颜色": [
+    "mobile/ResultPage#props/style/shape/--head-background-color/description"
+  ],
+  "页面内容，推荐 ResultPage.Card / Card": [
+    "mobile/ResultPage#children/description"
+  ],
+  "点击主要操作按钮后触发": [
+    "mobile/ResultPage#events/onPrimaryButtonClick/description"
+  ],
+  "点击辅助操作按钮后触发": [
+    "mobile/ResultPage#events/onSecondaryButtonClick/description"
+  ],
+  "ResultPage 中的卡片容器。": [
+    "mobile/ResultPage.Card#description"
+  ],
+  "需要在结果页面中承载详细数据或后续说明时使用。": [
+    "mobile/ResultPage.Card#usageScenario"
+  ],
+  "树形级联选择器。": [
+    "mobile/TreeSelect#description"
+  ],
+  "需要在左右层级结构中选择分类、组织或地区等树形数据时使用。": [
+    "mobile/TreeSelect#usageScenario"
+  ],
+  "自定义 options 字段名": [
+    "mobile/TreeSelect#props/fieldNames/description"
+  ],
+  "TreeSelect 由 options 渲染": [
+    "mobile/TreeSelect#children/description"
+  ],
+  "value 变化时触发": [
+    "mobile/TreeSelect#events/onChange/description"
+  ],
+  "虚拟输入框。": [
+    "mobile/VirtualInput#description"
+  ],
+  "需要配合 NumberKeyboard 实现安全数字输入、金额输入或验证码输入时使用。": [
+    "mobile/VirtualInput#usageScenario"
+  ],
+  "光标配置": [
+    "mobile/VirtualInput#props/cursor/description"
+  ],
+  "根节点样式对象，支持 VirtualInput CSS 变量": [
+    "mobile/VirtualInput#props/style/description"
+  ],
+  "光标颜色": [
+    "mobile/VirtualInput#props/style/shape/--caret-color/description"
+  ],
+  "光标宽度": [
+    "mobile/VirtualInput#props/style/shape/--caret-width/description"
+  ],
+  "禁用文字颜色": [
+    "mobile/VirtualInput#props/style/shape/--disabled-color/description"
+  ],
+  "占位文字颜色": [
+    "mobile/VirtualInput#props/style/shape/--placeholder-color/description"
+  ],
+  "文字对齐方式": [
+    "mobile/VirtualInput#props/style/shape/--text-align/description"
+  ],
+  "VirtualInput 不接收子节点": [
+    "mobile/VirtualInput#children/description"
+  ],
+  "点击清除按钮时触发": [
+    "mobile/VirtualInput#events/onClear/description"
+  ]
+}

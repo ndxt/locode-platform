@@ -1,3 +1,4 @@
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import './editor-drawer.css';
@@ -39,6 +40,7 @@ export function EditorDrawer({
   onTabChange,
   tabsLabel = '详情',
 }: EditorDrawerProps) {
+  useCurrentLocale();
   const [height, setHeight] = useState(() => resolveEditorDrawerHeight(initialHeight));
   const drawer = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; height: number; cursor: string; select: string } | null>(null);
@@ -77,13 +79,13 @@ export function EditorDrawer({
       ref={drawer}
       className={`editor-drawer ${className}`}
       style={{ height }}
-      aria-label="字段详情抽屉"
+      aria-label={i18n.t('shellChrome.drawer.title', { ns: 'editorUi' })}
     >
       <div
         className="editor-drawer__resize-handle"
         role="separator"
         tabIndex={0}
-        aria-label="调整抽屉高度"
+        aria-label={i18n.t('shellChrome.drawer.resize', { ns: 'editorUi' })}
         aria-orientation="horizontal"
         aria-valuenow={height}
         aria-valuemin={320}
@@ -117,8 +119,8 @@ export function EditorDrawer({
           <button
             className="editor-drawer__close"
             type="button"
-            aria-label="关闭"
-            title="关闭"
+            aria-label={i18n.t('shellChrome.drawer.close', { ns: 'editorUi' })}
+            title={i18n.t('shellChrome.drawer.close', { ns: 'editorUi' })}
             onClick={onClose}
           >
             <X size={14} />

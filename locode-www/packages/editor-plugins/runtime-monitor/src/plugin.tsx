@@ -1,3 +1,4 @@
+import { i18n } from './i18n';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { Activity, FileText, ScrollText } from 'lucide-react';
 import {
@@ -14,13 +15,17 @@ import './styles.css';
 export function createRuntimeMonitorPlugin() {
   return defineEditorPlugin({
     id: 'shenbi.plugin.runtime-monitor',
-    name: 'Runtime Monitor',
+    get name() {
+      return i18n.t('pluginName', { ns: 'pluginRuntimeMonitor' });
+    },
     version: '0.1.0',
     contributes: {
       activityBarItems: [
         {
           id: RUNTIME_MONITOR_PANEL_ID,
-          label: '运行与监控',
+          get label() {
+            return i18n.t('navigation.runtime', { ns: 'pluginRuntimeMonitor' });
+          },
           icon: Activity,
           order: 100,
           section: 'main',
@@ -32,15 +37,20 @@ export function createRuntimeMonitorPlugin() {
         {
           id: RUNTIME_MONITOR_PANEL_ID,
           modeId: 'ide',
-          label: '运行与监控',
+          get label() {
+            return i18n.t('navigation.runtime', { ns: 'pluginRuntimeMonitor' });
+          },
           render: (context) => <RuntimeMonitorSidebar context={context} />,
         },
       ],
       workbenchViews: [
         {
           id: RUNTIME_API_LOGS_VIEW_ID,
+          useViewLabelForTab: true,
           modeId: 'ide',
-          label: '接口日志',
+          get label() {
+            return i18n.t('logs.api', { ns: 'pluginRuntimeMonitor' });
+          },
           icon: ScrollText,
           render: (context) => (
             <RuntimeApiLogsView key={context.backend?.applicationId} context={context} />
@@ -48,8 +58,11 @@ export function createRuntimeMonitorPlugin() {
         },
         {
           id: RUNTIME_SYSTEM_LOGS_VIEW_ID,
+          useViewLabelForTab: true,
           modeId: 'ide',
-          label: '系统日志',
+          get label() {
+            return i18n.t('logs.system', { ns: 'pluginRuntimeMonitor' });
+          },
           icon: FileText,
           render: (context) => (
             <RuntimeSystemLogsView key={context.backend?.applicationId} context={context} />

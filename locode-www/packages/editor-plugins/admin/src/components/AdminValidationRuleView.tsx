@@ -1,3 +1,5 @@
+import { useLocaleFormErrors } from '@shenbi/i18n';
+import { adminText, useAdminLocale } from '../i18n';
 import {
   App,
   Button,
@@ -41,11 +43,21 @@ const INITIAL_PAGINATION: AdminListPaginationState = {
 };
 
 const RULE_TYPE_LABELS: Record<string, string> = {
-  yw: '业务类型',
-  sz: '数值校验',
-  sc: '字符串校验',
-  rl: '字段属性关系',
-  qt: '其他类别',
+  get yw() {
+    return adminText('businessType');
+  },
+  get sz() {
+    return adminText('numericValidation');
+  },
+  get sc() {
+    return adminText('stringValidation');
+  },
+  get rl() {
+    return adminText('fieldRelationships');
+  },
+  get qt() {
+    return adminText('otherCategories');
+  },
 };
 
 const RULE_TYPE_OPTIONS = ['yw', 'sz', 'sc', 'rl', 'qt'] as const;
@@ -149,7 +161,7 @@ function createDraftRule(topUnit = ''): AdminValidationRuleEditingDraft {
     draftId: `rule-draft-new-${suffix}`,
     id: `rule-new-${suffix}`,
     ruleId: `RULE_${suffix.toUpperCase()}`,
-    ruleName: '新建校验规则',
+    ruleName: adminText('newValidationRule'),
     ruleType: '',
     ruleFormula: '',
     faultMessage: '',
@@ -194,7 +206,7 @@ function toFormValues(
 
 function formatRuleType(value: string): string {
   const normalized = value.trim();
-  return RULE_TYPE_LABELS[normalized] ?? (normalized || '未分类');
+  return RULE_TYPE_LABELS[normalized] ?? (normalized || adminText('uncategorized'));
 }
 
 function formatParamType(value?: string): string {
@@ -219,6 +231,7 @@ export function AdminValidationRuleView({
   invokeHostAction,
   runtimeContext,
 }: AdminValidationRuleViewProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [rules, setRules] = useState<AdminValidationRuleRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -231,6 +244,7 @@ export function AdminValidationRuleView({
   const [draft, setDraft] = useState<AdminValidationRuleEditingDraft | null>(null);
   const [ruleTypeValues, setRuleTypeValues] = useState<string[]>([]);
   const [detailForm] = Form.useForm<AdminValidationRuleFormValues>();
+  useLocaleFormErrors(detailForm);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const invokeHostActionRef = useRef(invokeHostAction);
@@ -291,7 +305,7 @@ export function AdminValidationRuleView({
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '校验规则列表读取失败。');
+          notifyWarning(result.reason ?? adminText('failedToLoadValidationRuleList'));
           setRules([]);
           setRuleTypeValues([]);
           setSelectedId('');
@@ -327,7 +341,7 @@ export function AdminValidationRuleView({
       label: formatRuleType(value),
       value,
     }));
-  }, [ruleTypeValues]);
+  }, [locale, ruleTypeValues]);
 
   useEffect(() => {
     void loadRules(filters, pagination);
@@ -338,7 +352,7 @@ export function AdminValidationRuleView({
       if (!ruleId) return;
       const result = await invoke('detail', { record: { ruleId } });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '校验规则详情读取失败。');
+        notifyWarning(result.reason ?? adminText('failedToLoadValidationRuleDetails'));
         return;
       }
       const detail = normalizeRule(unwrapPayload(result.data));
@@ -352,7 +366,7 @@ export function AdminValidationRuleView({
 
   const selectedRule = useMemo(
     () => rules.find((item) => item.id === selectedId) ?? null,
-    [rules, selectedId],
+    [locale, rules, selectedId],
   );
 
   const activeRule = draft ?? selectedRule;
@@ -435,11 +449,11 @@ export function AdminValidationRuleView({
         continue;
       }
       if (!name) {
-        notifyWarning('请输入参数名称。');
+        notifyWarning(adminText('enterAParameterName'));
         return;
       }
       if (!type) {
-        notifyWarning('请选择参数类型。');
+        notifyWarning(adminText('selectAParameterType'));
         return;
       }
       params.push({
@@ -469,13 +483,17 @@ export function AdminValidationRuleView({
         ? await invoke('create', payload)
         : await invoke('update', payload);
       if (!result.ok) {
-        notifyWarning(result.reason ?? '保存校验规则失败。');
+        notifyWarning(result.reason ?? adminText('failedToSaveTheValidationRule'));
         return;
       }
       await loadRules(filters, pagination, true);
       setDraft(null);
       setSelectedId(payload.ruleId);
-      notifySuccess(draft.id.startsWith('rule-new-') ? '已新增校验规则。' : '已更新校验规则。');
+      notifySuccess(
+        draft.id.startsWith('rule-new-')
+          ? adminText('validationRuleAdded')
+          : adminText('validationRuleUpdated'),
+      );
     } finally {
       setSaving(false);
     }
@@ -495,12 +513,12 @@ export function AdminValidationRuleView({
     async (rule: AdminValidationRuleRow) => {
       const result = await invoke('delete', { ruleId: rule.ruleId });
       if (!result.ok) {
-        notifyWarning(result.reason ?? '删除校验规则失败。');
+        notifyWarning(result.reason ?? adminText('failedToDeleteTheValidationRule'));
         return;
       }
       await loadRules(filters, pagination, true);
       setDraft(null);
-      notifySuccess('已删除校验规则。');
+      notifySuccess(adminText('validationRuleDeleted'));
     },
     [filters, invoke, loadRules, notifySuccess, notifyWarning, pagination],
   );
@@ -580,7 +598,7 @@ export function AdminValidationRuleView({
   const validationRuleTableColumns = useMemo<TableColumnsType<AdminValidationRuleRow>>(
     () => [
       {
-        title: '规则编码',
+        title: adminText('ruleCode'),
         dataIndex: 'ruleId',
         key: 'ruleId',
         ellipsis: true,
@@ -590,7 +608,7 @@ export function AdminValidationRuleView({
               {value || '-'}
             </span>
             {value ? (
-              <Tooltip title={getAdminCopyTooltip('规则编码')}>
+              <Tooltip title={getAdminCopyTooltip(adminText('ruleCode'))}>
                 <Button
                   size="small"
                   className="admin-icon-button"
@@ -606,14 +624,14 @@ export function AdminValidationRuleView({
         ),
       },
       {
-        title: '规则名称',
+        title: adminText('ruleName'),
         dataIndex: 'ruleName',
         key: 'ruleName',
         ellipsis: true,
         render: (value: string | undefined) => value || '-',
       },
       {
-        title: '类型',
+        title: adminText('type'),
         dataIndex: 'ruleType',
         key: 'ruleType',
         width: 90,
@@ -622,7 +640,7 @@ export function AdminValidationRuleView({
         render: (value: string | undefined) => (value ? formatRuleType(value) : '-'),
       },
       {
-        title: '规则表达式',
+        title: adminText('ruleExpression'),
         dataIndex: 'ruleFormula',
         key: 'ruleFormula',
         ellipsis: true,
@@ -631,15 +649,17 @@ export function AdminValidationRuleView({
       ...(!disableListDelete && !isReadOnly
         ? [
             {
-              title: '操作',
+              title: adminText('operations'),
               key: 'actions',
               width: 50,
               className: 'admin-table__actions-cell',
               render: (_: unknown, rule: AdminValidationRuleRow) => (
                 <span className="admin-table__actions">
-                  <Tooltip title="删除规则">
+                  <Tooltip title={adminText('deleteRule')}>
                     <Popconfirm
-                      title={`删除规则（${rule.ruleName || rule.ruleId || ''}）？`}
+                      title={adminText('deleteValidationRuleConfirm', {
+                        name: rule.ruleName || rule.ruleId || '',
+                      })}
                       onConfirm={() => void removeRule(rule)}
                     >
                       <Button
@@ -658,7 +678,7 @@ export function AdminValidationRuleView({
           ]
         : []),
     ],
-    [copyRuleId, disableListDelete, isReadOnly, removeRule],
+    [locale, copyRuleId, disableListDelete, isReadOnly, removeRule],
   );
 
   return (
@@ -666,10 +686,10 @@ export function AdminValidationRuleView({
       <ResizableSplitPane defaultLeftWidth={650}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
-            <span>校验规则列表</span>
+            <span>{adminText('validationRules')}</span>
             {isReadOnly ? null : (
               <div className="admin-menu-tools">
-                <Tooltip title="新建规则">
+                <Tooltip title={adminText('newRule')}>
                   <Button size="small" className="admin-icon-button" onClick={openCreate}>
                     <Plus size={14} />
                   </Button>
@@ -682,7 +702,7 @@ export function AdminValidationRuleView({
             <Input
               allowClear
               size="small"
-              placeholder="请输入规则名称"
+              placeholder={adminText('enterARuleName')}
               value={filtersDraft.ruleName}
               onChange={(event) =>
                 setFiltersDraft((previous) => ({
@@ -699,7 +719,7 @@ export function AdminValidationRuleView({
               allowClear
               showSearch
               popupMatchSelectWidth={false}
-              placeholder="请选择规则类别"
+              placeholder={adminText('selectARuleCategory')}
               value={filtersDraft.ruleType || undefined}
               options={ruleTypeOptions}
               onChange={(value) =>
@@ -716,10 +736,10 @@ export function AdminValidationRuleView({
                 icon={<Search size={14} />}
                 onClick={applyFilters}
               >
-                搜索
+                {adminText('search')}
               </Button>
               <Button size="small" icon={<RotateCcw size={14} />} onClick={resetFilters}>
-                重置
+                {adminText('reset')}
               </Button>
             </div>
           </div>
@@ -744,7 +764,7 @@ export function AdminValidationRuleView({
                 tableLayout="fixed"
                 scroll={{ y: '100%' }}
                 locale={{
-                  emptyText: loading ? '正在加载...' : '暂无数据。',
+                  emptyText: loading ? adminText('loading') : adminText('emptyDataMessage'),
                 }}
                 rowClassName={(record) =>
                   !draft && selectedRule?.id === record.id ? 'admin-table__row--selected' : ''
@@ -767,12 +787,12 @@ export function AdminValidationRuleView({
               <>
                 <div className="admin-detail-summary__headline">
                   <span className="admin-detail-summary__title">
-                    {activeRule.ruleName || '未命名规则'}
+                    {activeRule.ruleName || adminText('unnamedRule')}
                   </span>
                   <div className="admin-detail-summary__tools">
                     {isReadOnly ? null : isEditing ? (
                       <>
-                        <Tooltip title="保存">
+                        <Tooltip title={adminText('save')}>
                           <Button
                             size="small"
                             className="admin-icon-button"
@@ -782,7 +802,7 @@ export function AdminValidationRuleView({
                             <Check size={14} />
                           </Button>
                         </Tooltip>
-                        <Tooltip title="取消编辑">
+                        <Tooltip title={adminText('cancelEditing')}>
                           <Button size="small" className="admin-icon-button" onClick={cancelDraft}>
                             <X size={14} />
                           </Button>
@@ -790,7 +810,7 @@ export function AdminValidationRuleView({
                       </>
                     ) : (
                       <>
-                        <Tooltip title="编辑规则">
+                        <Tooltip title={adminText('editRule')}>
                           <Button size="small" className="admin-icon-button" onClick={openEdit}>
                             <Pencil size={14} />
                           </Button>
@@ -801,7 +821,9 @@ export function AdminValidationRuleView({
                 </div>
               </>
             ) : (
-              <span className="admin-detail-summary__empty">请选择左侧规则。</span>
+              <span className="admin-detail-summary__empty">
+                {adminText('selectARuleOnTheLeft')}
+              </span>
             )}
           </div>
 
@@ -829,26 +851,26 @@ export function AdminValidationRuleView({
                   <div className="admin-form__grid__cols__2">
                     <Form.Item
                       name="ruleName"
-                      label="规则名称"
-                      rules={[{ required: true, message: '请输入规则名称' }]}
+                      label={adminText('ruleName')}
+                      rules={[{ required: true, message: adminText('enterARuleName') }]}
                     >
                       <Input
                         size="small"
                         className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                        placeholder="请输入规则名称"
+                        placeholder={adminText('enterARuleName')}
                         readOnly={!isEditing}
                       />
                     </Form.Item>
                     <Form.Item
                       name="ruleType"
-                      label="类别"
-                      rules={[{ required: true, message: '请选择规则类别' }]}
+                      label={adminText('category')}
+                      rules={[{ required: true, message: adminText('selectARuleCategory') }]}
                     >
                       {isEditing ? (
                         <Select
                           size="small"
                           className="admin-form__control admin-form__control--select"
-                          placeholder="请选择规则类别"
+                          placeholder={adminText('selectARuleCategory')}
                           options={ruleTypeOptions}
                           showSearch
                           allowClear
@@ -867,21 +889,23 @@ export function AdminValidationRuleView({
                   </div>
                   <Form.Item
                     name="faultMessage"
-                    label="不符合提示"
-                    rules={[{ required: true, message: '请输入不符合提示' }]}
+                    label={adminText('validationFailureMessage')}
+                    rules={[
+                      { required: true, message: adminText('enterAValidationFailureMessage') },
+                    ]}
                   >
                     <Input
                       size="small"
                       className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                      placeholder="请输入不符合提示"
+                      placeholder={adminText('enterAValidationFailureMessage')}
                       readOnly={!isEditing}
                     />
                   </Form.Item>
                   <div className="admin-form__params">
                     <div className="admin-form__params-header">
-                      <span>参数描述</span>
+                      <span>{adminText('parameterDescription')}</span>
                       {isEditing && !isReadOnly ? (
-                        <Tooltip title="新增参数">
+                        <Tooltip title={adminText('addParameter')}>
                           <Button size="small" className="admin-icon-button" onClick={addParam}>
                             <Plus size={14} />
                           </Button>
@@ -892,34 +916,41 @@ export function AdminValidationRuleView({
                       {(fields) => (
                         <div className="admin-form__param-form">
                           <div className="admin-form__param-head">
-                            <span>参数名称</span>
-                            <span>参数类型</span>
-                            <span>操作</span>
+                            <span>{adminText('parameterName')}</span>
+                            <span>{adminText('parameterType')}</span>
+                            <span>{adminText('operations')}</span>
                           </div>
                           {fields.length ? (
                             fields.map((field, index) => (
                               <div key={field.key} className="admin-form__param-row">
                                 <Form.Item
                                   name={[field.name, 'name']}
-                                  rules={[{ required: true, message: '请输入参数名称' }]}
+                                  rules={[
+                                    { required: true, message: adminText('enterAParameterName2') },
+                                  ]}
                                 >
                                   <Input
                                     size="small"
                                     className={`admin-form__control admin-form__control--input${isEditing ? '' : ' admin-form__control--readonly'}`}
-                                    placeholder="请输入参数名称"
+                                    placeholder={adminText('enterAParameterName2')}
                                     readOnly={!isEditing}
                                   />
                                 </Form.Item>
                                 {isEditing ? (
                                   <Form.Item
                                     name={[field.name, 'type']}
-                                    rules={[{ required: true, message: '请选择参数类型' }]}
+                                    rules={[
+                                      {
+                                        required: true,
+                                        message: adminText('selectAParameterType2'),
+                                      },
+                                    ]}
                                   >
                                     <AdminDictsBlock
                                       pluginContext={pluginContext}
                                       catalogCode="fieldType"
                                       className="admin-form__control admin-form__control--select"
-                                      placeholder="请选择字段类型"
+                                      placeholder={adminText('selectAFieldType')}
                                     />
                                   </Form.Item>
                                 ) : (
@@ -929,7 +960,7 @@ export function AdminValidationRuleView({
                                 )}
                                 <>
                                   {isEditing && !isReadOnly ? (
-                                    <Tooltip title="删除参数">
+                                    <Tooltip title={adminText('deleteParameter')}>
                                       <Button
                                         size="small"
                                         danger
@@ -950,19 +981,19 @@ export function AdminValidationRuleView({
                               </div>
                             ))
                           ) : (
-                            <div style={{ textAlign: 'center' }}>暂无参数。</div>
+                            <div style={{ textAlign: 'center' }}>{adminText('noParameters')}</div>
                           )}
                         </div>
                       )}
                     </Form.List>
                   </div>
 
-                  <Form.Item label="脚本" required={isEditing}>
+                  <Form.Item label={adminText('script')} required={isEditing}>
                     {isEditing ? (
                       <>
                         <Form.Item
                           name="ruleFormula"
-                          rules={[{ required: true, message: '请输入脚本' }]}
+                          rules={[{ required: true, message: adminText('enterAScript') }]}
                           noStyle
                         >
                           <Input type="hidden" />
@@ -987,7 +1018,7 @@ export function AdminValidationRuleView({
                     ) : (
                       <Input.TextArea
                         className="admin-form__control admin-form__control--textarea admin-form__control--script admin-form__control--readonly"
-                        placeholder="请输入脚本"
+                        placeholder={adminText('enterAScript')}
                         rows={3}
                         readOnly
                         autoSize={{ minRows: 3, maxRows: 5 }}
@@ -995,10 +1026,10 @@ export function AdminValidationRuleView({
                     )}
                   </Form.Item>
 
-                  <Form.Item name="ruleDesc" label="说明">
+                  <Form.Item name="ruleDesc" label={adminText('instructions')}>
                     <Input.TextArea
                       className={`admin-form__control admin-form__control--textarea${isEditing ? '' : ' admin-form__control--readonly'}`}
-                      placeholder="请输入说明"
+                      placeholder={adminText('enterInstructions')}
                       rows={3}
                       readOnly={!isEditing}
                     />
@@ -1007,7 +1038,7 @@ export function AdminValidationRuleView({
               </Form>
             </div>
           ) : (
-            <div className="admin-empty">请选择左侧规则。</div>
+            <div className="admin-empty">{adminText('selectARuleOnTheLeft')}</div>
           )}
         </div>
       </ResizableSplitPane>

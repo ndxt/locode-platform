@@ -1,3 +1,4 @@
+import { applicationsText } from '../../i18n';
 export interface CapabilityScope {
   userCode: string;
   topUnit: string;
@@ -73,19 +74,23 @@ function capabilityScore(question: string, entry: { title: string; description: 
 
 async function readCapabilityResponse(response: Response, label: string): Promise<any> {
   if (response.status === 401 || response.status === 403)
-    throw new Error(`${label}访问被拒绝，请检查当前登录账号和应用权限`);
-  if (!response.ok) throw new Error(`${label}暂不可用，请刷新后重试（HTTP ${response.status}）`);
+    throw new Error(applicationsText('catalogAccessDenied', { value0: label }));
+  if (!response.ok)
+    throw new Error(
+      applicationsText('catalogUnavailable', { value0: label, value1: response.status }),
+    );
   let payload: any;
   try {
     payload = await response.json();
   } catch {
-    throw new Error(`${label}未返回有效 JSON，请检查应用服务连接`);
+    throw new Error(applicationsText('catalogInvalidJson', { value0: label }));
   }
   if (payload?.code === 401 || payload?.code === 403)
-    throw new Error(`${label}访问被拒绝，请检查当前登录账号和应用权限`);
+    throw new Error(applicationsText('catalogAccessDenied', { value0: label }));
   if (typeof payload?.code === 'number' && payload.code !== 0)
-    throw new Error(`${label}加载失败（错误码 ${payload.code}），请检查应用服务`);
-  if (payload?.code !== 0 || !payload.data) throw new Error(`${label}响应不完整`);
+    throw new Error(applicationsText('catalogLoadFailed', { value0: label, value1: payload.code }));
+  if (payload?.code !== 0 || !payload.data)
+    throw new Error(applicationsText('catalogIncomplete', { value0: label }));
   return payload.data;
 }
 
@@ -136,7 +141,8 @@ export class CapabilityStore {
           const generation = this.generation;
           this.navigationPending = this.readNavigation()
             .then((entries) => {
-              if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
+              if (generation !== this.generation)
+                throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
               this.navigation = { entries, expiresAt: this.now() + 60_000 };
               return entries;
             })
@@ -172,7 +178,7 @@ export class CapabilityStore {
           .map((part) => part.segment),
       ),
     ].slice(0, 6);
-    if (!terms.length) throw new Error('页面目录较大，请提供具体业务名称或关键词');
+    if (!terms.length) throw new Error(applicationsText('thePageCatalogIsLargeProvideA'));
     const generation = this.generation;
     const entries = new Map<string, NavigationEntry>();
     for (const term of terms) {
@@ -192,10 +198,12 @@ export class CapabilityStore {
       try {
         rows = await cache.pending;
       } catch (error) {
-        if (error instanceof RangeError) throw new Error('页面关键词匹配过多，请缩小检索范围');
+        if (error instanceof RangeError)
+          throw new Error(applicationsText('tooManyPagesMatchTheKeywordNarrow'));
         throw error;
       }
-      if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
+      if (generation !== this.generation)
+        throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
       for (const row of rows) entries.set(`${row.source}:${row.id}`, row);
     }
     return [...entries.values()];
@@ -207,7 +215,7 @@ export class CapabilityStore {
         cache: 'no-store',
         signal: AbortSignal.timeout(15_000),
       });
-      return readCapabilityResponse(response, '页面候选');
+      return readCapabilityResponse(response, applicationsText('capability.navigationCandidates'));
     };
     const entries: NavigationEntry[] = [];
     const seen = new Set<string>();
@@ -257,7 +265,7 @@ export class CapabilityStore {
         !Array.isArray(data.entries) ||
         typeof data.hasMore !== 'boolean'
       )
-        throw new Error('页面目录响应不完整');
+        throw new Error(applicationsText('thePageCatalogResponseIsIncomplete'));
       for (const page of data.entries) {
         if (
           page?.applicationId !== this.scope.applicationId ||
@@ -267,7 +275,7 @@ export class CapabilityStore {
           seen.has(`page:${page.pageId}`) ||
           !/^[a-f0-9]{64}$/.test(page.definitionDigest)
         )
-          throw new Error('页面目录标识无效，请刷新后重试');
+          throw new Error(applicationsText('thePageCatalogIdentifierIsInvalidRefresh'));
         add(
           'page',
           page.pageId,
@@ -283,8 +291,10 @@ export class CapabilityStore {
         );
       }
       if (!data.hasMore) break;
-      if (data.nextPage !== pageNo + 1) throw new Error('页面目录分页无效');
-      if (pageNo === maxPages) throw new RangeError('页面目录超过本次加载上限');
+      if (data.nextPage !== pageNo + 1)
+        throw new Error(applicationsText('thePageCatalogPaginationIsInvalid'));
+      if (pageNo === maxPages)
+        throw new RangeError(applicationsText('thePageCatalogExceedsTheLoadingLimit'));
     }
     for (let pageNo = 1; pageNo <= 20; pageNo++) {
       const query = new URLSearchParams({
@@ -294,7 +304,8 @@ export class CapabilityStore {
         pageSize: '50',
       });
       const data = await read(`/flow/task/userTasks?${query}`);
-      if (!Array.isArray(data?.objList)) throw new Error('待办候选响应不完整');
+      if (!Array.isArray(data?.objList))
+        throw new Error(applicationsText('theTaskCandidateResponseIsIncomplete'));
       for (const task of data.objList)
         if (
           task.userCode === this.scope.userCode &&
@@ -309,7 +320,7 @@ export class CapabilityStore {
           );
       if (data.objList.length < 50) return entries;
     }
-    throw new Error('待办候选超过本次加载上限');
+    throw new Error(applicationsText('theTaskCandidatesExceedTheLoadingLimit'));
   }
 
   async candidates(
@@ -369,7 +380,7 @@ export class CapabilityStore {
           .map((part) => part.segment),
       ),
     ].slice(0, 6);
-    if (!terms.length) throw new Error('能力目录较大，请补充具体业务名称或检索关键词');
+    if (!terms.length) throw new Error(applicationsText('theCapabilityCatalogIsLargeProvideA'));
     const generation = this.generation;
     const found = new Map<string, ApiCapability>();
     for (const term of terms) {
@@ -387,14 +398,16 @@ export class CapabilityStore {
       try {
         rows = await cached.pending;
       } catch (error) {
-        if (error instanceof RangeError) throw new Error('业务关键词匹配过多，请缩小检索范围');
+        if (error instanceof RangeError)
+          throw new Error(applicationsText('tooManyBusinessOperationsMatchTheKeyword'));
         throw error;
       }
-      if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
+      if (generation !== this.generation)
+        throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
       for (const row of rows) {
         const prior = found.get(row.optApiId);
         if (prior && prior.definitionDigest !== row.definitionDigest)
-          throw new Error('业务定义已变化，请重新检索');
+          throw new Error(applicationsText('theBusinessDefinitionHasChangedSearchAgain'));
         found.set(row.optApiId, row);
       }
     }
@@ -410,7 +423,8 @@ export class CapabilityStore {
     this.controller = controller;
     const pending = this.readPages(controller.signal)
       .then((entries) => {
-        if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
+        if (generation !== this.generation)
+          throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
         this.entries = entries;
         this.expiresAt = this.now() + 60_000;
         return entries;
@@ -447,9 +461,12 @@ export class CapabilityStore {
         cache: 'no-store',
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
       });
-      const data = await readCapabilityResponse(response, '业务能力目录');
+      const data = await readCapabilityResponse(
+        response,
+        applicationsText('capability.businessCatalog'),
+      );
       if (!Array.isArray(data.tools)) {
-        throw new Error('业务能力目录响应不完整');
+        throw new Error(applicationsText('theBusinessCapabilityCatalogResponseIsIncomplete'));
       }
       for (const tool of data.tools) {
         const meta = tool?._meta;
@@ -463,7 +480,7 @@ export class CapabilityStore {
           !/^[a-f0-9]{64}$/.test(meta.definitionDigest) ||
           ids.has(meta.optApiId)
         )
-          throw new Error('业务能力目录标识无效，请刷新后重试');
+          throw new Error(applicationsText('theBusinessCapabilityCatalogIdentifierIsInvalid'));
         ids.add(meta.optApiId);
         entries.push({
           optApiId: meta.optApiId,
@@ -482,11 +499,11 @@ export class CapabilityStore {
         cursors.has(data.nextCursor) ||
         !data.tools.length
       ) {
-        throw new Error('业务能力目录分页无效');
+        throw new Error(applicationsText('theBusinessCapabilityCatalogPaginationIsInvalid'));
       }
       cursor = data.nextCursor;
       cursors.add(data.nextCursor);
     }
-    throw new RangeError('业务能力目录超过本次加载上限，需要缩小检索范围');
+    throw new RangeError(applicationsText('theBusinessCapabilityCatalogExceedsTheLoading'));
   }
 }

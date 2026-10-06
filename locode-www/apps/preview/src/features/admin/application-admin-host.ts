@@ -1,3 +1,4 @@
+import { adminText, adminHostText } from './i18n';
 /**
  * Admin host adapter for `admin.myApplications` (我的应用).
  *
@@ -164,12 +165,24 @@ export function createLocodeApplicationAdminHostAdapter({
             ...record,
             topUnit,
           });
-          return { ok: true, reason: '新建应用成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('applicationCreated');
+            },
+            data: result,
+          };
         }
 
         case 'detail': {
           const applicationId = getApplicationId(request.params);
-          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          if (!applicationId)
+            return {
+              ok: false,
+              get reason() {
+                return adminText('applicationIdIsMissing');
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.detail, {
             applicationId,
           });
@@ -178,7 +191,13 @@ export function createLocodeApplicationAdminHostAdapter({
 
         case 'deletePreview': {
           const applicationId = getApplicationId(request.params);
-          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          if (!applicationId)
+            return {
+              ok: false,
+              get reason() {
+                return adminText('applicationIdIsMissing');
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.deletePreview, {
             applicationId,
           });
@@ -191,21 +210,38 @@ export function createLocodeApplicationAdminHostAdapter({
           const confirmApplicationId = pickString(record, 'confirmApplicationId');
           const confirmAppName = pickString(record, 'confirmAppName');
           if (!applicationId || !confirmApplicationId || !confirmAppName) {
-            return { ok: false, reason: '缺少应用删除确认信息' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('applicationDeleteConfirmationMissing');
+              },
+            };
           }
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.remove, {
             applicationId,
             confirmApplicationId,
             confirmAppName,
           });
-          return { ok: true, reason: '应用已删除', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('applicationDeleted');
+            },
+            data: result,
+          };
         }
 
         case 'preview':
         case 'openIde':
         case 'openDocuments': {
           const applicationId = getApplicationId(request.params);
-          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          if (!applicationId)
+            return {
+              ok: false,
+              get reason() {
+                return adminText('applicationIdIsMissing');
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_APPLICATION_COMMAND_IDS[request.action],
             {
@@ -221,13 +257,24 @@ export function createLocodeApplicationAdminHostAdapter({
           const applicationId = pickString(record, 'applicationId');
           const newManagerId = pickString(record, 'newManagerId');
           if (!applicationId || !newManagerId) {
-            return { ok: false, reason: '缺少应用 ID 或项目经理' };
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('applicationIdOrManagerMissing');
+              },
+            };
           }
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.changeManager, {
             applicationId,
             newManagerId,
           });
-          return { ok: true, reason: '更换成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('replaced');
+            },
+            data: result,
+          };
         }
 
         case 'createLocalDatabase': {
@@ -235,7 +282,13 @@ export function createLocodeApplicationAdminHostAdapter({
             return missingTopUnitResult(request.viewId, request.action, pageModule.hostNamespace);
           const record = getRequestRecord(request.params);
           const applicationId = getApplicationId(request.params);
-          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          if (!applicationId)
+            return {
+              ok: false,
+              get reason() {
+                return adminText('applicationIdIsMissing');
+              },
+            };
           const created = await executeCommand(
             LOCODE_ADMIN_APPLICATION_COMMAND_IDS.createLocalDatabase,
             {
@@ -246,7 +299,9 @@ export function createLocodeApplicationAdminHostAdapter({
           );
           return {
             ok: true,
-            reason: '应用本地数据库创建成功',
+            get reason() {
+              return adminHostText('applicationDatabaseCreated');
+            },
             data: created,
           };
         }
@@ -255,7 +310,13 @@ export function createLocodeApplicationAdminHostAdapter({
         case 'resourceState':
         case 'listDictionaries': {
           const applicationId = getApplicationId(request.params);
-          if (!applicationId) return { ok: false, reason: '缺少应用 ID' };
+          if (!applicationId)
+            return {
+              ok: false,
+              get reason() {
+                return adminText('applicationIdIsMissing');
+              },
+            };
           const result = await executeCommand(
             LOCODE_ADMIN_APPLICATION_COMMAND_IDS[request.action],
             {
@@ -296,7 +357,13 @@ export function createLocodeApplicationAdminHostAdapter({
             topUnit,
             ...getRequestRecord(request.params),
           });
-          return { ok: true, reason: '上传成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('uploaded');
+            },
+            data: result,
+          };
         }
 
         case 'addDispense': {
@@ -307,24 +374,47 @@ export function createLocodeApplicationAdminHostAdapter({
             ...record,
             topUnit,
           });
-          return { ok: true, reason: '引入成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('introduced');
+            },
+            data: result,
+          };
         }
 
         case 'removeDispense': {
           const record = getRequestRecord(request.params);
           const applicationId = pickString(record, 'applicationId');
           const resourceId = pickString(record, 'resourceId');
-          if (!applicationId || !resourceId) return { ok: false, reason: '缺少资源关联信息' };
+          if (!applicationId || !resourceId)
+            return {
+              ok: false,
+              get reason() {
+                return adminHostText('resourceLinkMissing');
+              },
+            };
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.removeDispense, {
             applicationId,
             resourceId,
             expectedGeneration: record.expectedGeneration,
           });
-          return { ok: true, reason: '解除成功', data: result };
+          return {
+            ok: true,
+            get reason() {
+              return adminHostText('unlinked');
+            },
+            data: result,
+          };
         }
 
         default:
-          return { ok: false, reason: `未实现 action: ${request.action}` };
+          return {
+            ok: false,
+            get reason() {
+              return adminHostText('actionUnsupported', { action: request.action });
+            },
+          };
       }
     },
   });

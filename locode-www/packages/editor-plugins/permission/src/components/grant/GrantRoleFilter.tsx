@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { Checkbox, Input } from 'antd';
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -10,6 +11,7 @@ interface GrantRoleFilterProps {
 }
 
 export function GrantRoleFilter({ roles, selectedRoleIds, onChange }: GrantRoleFilterProps) {
+  const locale = usePermissionLocale();
   const [keyword, setKeyword] = useState('');
   const selectedRoleIdSet = useMemo(() => new Set(selectedRoleIds), [selectedRoleIds]);
   const normalizedKeyword = keyword.trim().toLowerCase();
@@ -42,7 +44,7 @@ export function GrantRoleFilter({ roles, selectedRoleIds, onChange }: GrantRoleF
         <Input
           allowClear
           prefix={<Search size={14} />}
-          placeholder="搜索角色名称或编码"
+          placeholder={permissionText('searchRoleNameOrCode')}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
@@ -51,15 +53,17 @@ export function GrantRoleFilter({ roles, selectedRoleIds, onChange }: GrantRoleF
           indeterminate={indeterminate}
           onChange={(event) => onChange(event.target.checked ? roles.map((role) => role.id) : [])}
         >
-          全部角色
+          {permissionText('allRoles')}
         </Checkbox>
         <span>
-          已显示 {selectedRoleIds.length}/{roles.length} 个角色
+          {permissionText('rolesShown', { selected: selectedRoleIds.length, total: roles.length })}
         </span>
       </div>
       <div className="permission-grant-role-filter__list">
         {filteredRoles.length === 0 ? (
-          <span className="permission-grant-role-filter__empty">没有匹配的角色。</span>
+          <span className="permission-grant-role-filter__empty">
+            {permissionText('noMatchingRoles')}
+          </span>
         ) : null}
         {filteredRoles.map((role) => (
           <label key={role.id} className="permission-grant-role-filter__item">

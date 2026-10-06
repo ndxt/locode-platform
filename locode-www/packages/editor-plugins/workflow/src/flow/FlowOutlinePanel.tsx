@@ -1,3 +1,6 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
+import { getFlowNodePresentation } from '../node-presentation';
 import React, { useMemo } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import {
@@ -38,6 +41,7 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> =
 };
 
 export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext }) {
+  const locale = useCurrentLocale();
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const selection = usePublishedFlowSelection(fileId);
@@ -54,14 +58,18 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
   if (!document) {
     return (
       <div className="flow-outline">
-        <div className="flow-outline__empty">打开流程文件后显示节点大纲</div>
+        <div className="flow-outline__empty">
+          {workflowText('flowOutlinePanel.FlowOutlinePanel.openAWorkflowFileToViewItsNode')}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flow-outline">
-      <div className="flow-outline__section-title">执行大纲</div>
+      <div className="flow-outline__section-title">
+        {workflowText('flowOutlinePanel.FlowOutlinePanel.executionOutline')}
+      </div>
       <div className="flow-outline__list">
         {document.nodes.map((node) => {
           const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
@@ -69,14 +77,17 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
           const label =
             typeof node.properties.nodeName === 'string' && node.properties.nodeName.trim()
               ? node.properties.nodeName
-              : definition.label;
+              : getFlowNodePresentation(definition).label;
           const isSelected = selection.kind === 'node' && selection.id === node.id;
           const validationIssues = validateFlowDocumentNode(node);
           const issueCount = validationIssues.length;
           const isOrphan =
             node.type !== 'start' && node.type !== 'end' && !connectedNodeIds.has(node.id);
           const warningText =
-            validationIssues[0]?.message ?? (isOrphan ? '节点尚未连接到流程' : undefined);
+            validationIssues[0]?.message ??
+            (isOrphan
+              ? workflowText('flowOutlinePanel.warningText.nodeIsNotConnectedToTheWorkflow')
+              : undefined);
           return (
             <button
               key={node.id}
@@ -95,7 +106,9 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
               </span>
               <span className="flow-outline__content">
                 <span className="flow-outline__label">{label}</span>
-                <span className="flow-outline__type">{definition.label}</span>
+                <span className="flow-outline__type">
+                  {getFlowNodePresentation(definition).label}
+                </span>
               </span>
               {issueCount > 0 ? (
                 <span className="flow-outline__badge">{issueCount > 99 ? '99+' : issueCount}</span>

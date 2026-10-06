@@ -1,3 +1,6 @@
+import { useRefreshWorkflowFormErrors } from '../form-locale';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   App,
@@ -179,6 +182,7 @@ function StateTag({
   value: unknown;
   stateMap: Record<string, FlowDictOption>;
 }) {
+  const locale = useCurrentLocale();
   const key = getString(value);
   const item = stateMap[key];
   if (!item) {
@@ -197,6 +201,7 @@ function FlowInstanceOperation({
   onRestart,
   onRemove,
 }: InstanceOperationProps) {
+  const locale = useCurrentLocale();
   const name = getString(row.flowOptName || row.flowInstId);
   const state = getString(row.instState);
 
@@ -205,39 +210,55 @@ function FlowInstanceOperation({
       {state === 'N' ? (
         <>
           <Popconfirm
-            title={`暂停（${name}）？`}
+            title={workflowText('instanceListView.confirmPause', { name: name })}
             placement="left"
             onConfirm={() => void onSuspend(row)}
           >
-            <Button type="text" size="small" title="暂停" icon={<PauseCircle size={15} />} />
+            <Button
+              type="text"
+              size="small"
+              title={workflowText('instanceListView.FlowInstanceOperation.title.paused')}
+              icon={<PauseCircle size={15} />}
+            />
           </Popconfirm>
           <Popconfirm
-            title={`强制结束（${name}）？`}
+            title={workflowText('instanceListView.confirmForceEnd', { name: name })}
             placement="left"
             onConfirm={() => void onStop(row)}
           >
-            <Button danger type="text" size="small" title="强制结束" icon={<Square size={15} />} />
+            <Button
+              danger
+              type="text"
+              size="small"
+              title={workflowText('instanceListView.FlowInstanceOperation.title.forceEnd')}
+              icon={<Square size={15} />}
+            />
           </Popconfirm>
         </>
       ) : null}
       {state === 'P' ? (
         <>
           <Popconfirm
-            title={`唤醒（${name}）？`}
+            title={workflowText('instanceListView.confirmResume', { name: name })}
             placement="left"
             onConfirm={() => void onActivate(row)}
           >
-            <Button type="text" size="small" title="唤醒" icon={<PlayCircle size={15} />} />
+            <Button
+              type="text"
+              size="small"
+              title={workflowText('instanceListView.FlowInstanceOperation.title.resume')}
+              icon={<PlayCircle size={15} />}
+            />
           </Popconfirm>
           <Popconfirm
-            title={`重新运行（${name}）？`}
+            title={workflowText('instanceListView.confirmRerun', { name: name })}
             placement="left"
             onConfirm={() => void onRestart(row)}
           >
             <Button
               type="text"
               size="small"
-              title="重新运行"
+              title={workflowText('instanceListView.FlowInstanceOperation.title.rerun')}
               icon={<RotateCcw size={15} />}
               style={{ display: 'none' }}
             />
@@ -246,19 +267,30 @@ function FlowInstanceOperation({
       ) : null}
       {state === 'F' ? (
         <Popconfirm
-          title={`重新运行（${name}）？`}
+          title={workflowText('instanceListView.confirmRerun', { name: name })}
           placement="left"
           onConfirm={() => void onRestart(row)}
         >
-          <Button type="text" size="small" title="重新运行" icon={<RotateCcw size={15} />} />
+          <Button
+            type="text"
+            size="small"
+            title={workflowText('instanceListView.FlowInstanceOperation.title.rerun')}
+            icon={<RotateCcw size={15} />}
+          />
         </Popconfirm>
       ) : null}
       <Popconfirm
-        title={`删除（${name}）？`}
+        title={workflowText('instanceListView.confirmDeleteInstance', { name: name })}
         placement="topRight"
         onConfirm={() => void onRemove(row)}
       >
-        <Button danger type="text" size="small" title="删除" icon={<Trash2 size={15} />} />
+        <Button
+          danger
+          type="text"
+          size="small"
+          title={workflowText('delete')}
+          icon={<Trash2 size={15} />}
+        />
       </Popconfirm>
     </Space>
   );
@@ -274,8 +306,10 @@ function CreateFlowInstanceModal({
   onCancel,
   onCreated,
 }: CreateFlowInstanceModalProps) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const [form] = Form.useForm<FlowInstanceCreateInput>();
+  useRefreshWorkflowFormErrors(form);
   const [loading, setLoading] = useState(false);
   const [paramLists, setParamLists] = useState<FlowParamLists>(() => getFlowParamLists());
   const [roleErrors, setRoleErrors] = useState<Record<string, string>>({});
@@ -308,7 +342,11 @@ function CreateFlowInstanceModal({
     });
     setRoleErrors({});
     void loadParams().catch((error) => {
-      message.error(error instanceof Error ? error.message : '流程参数加载失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceListView.CreateFlowInstanceModal.failedToLoadWorkflowParameters'),
+      );
     });
   }, [flowCode, flowName, form, loadParams, open]);
 
@@ -339,14 +377,16 @@ function CreateFlowInstanceModal({
         if (!code || hasRequiredValue(roleUsers[code])) {
           return errors;
         }
-        errors[code] = `${getFlowParamLabel(row, ['roleName'], code)}不能为空`;
+        errors[code] = workflowText('instanceListView.requiredRole', {
+          name: getFlowParamLabel(row, ['roleName'], code),
+        });
         return errors;
       }, {});
       setRoleErrors(nextErrors);
       if (Object.keys(nextErrors).length === 0) {
         return true;
       }
-      message.error('请设置办件角色');
+      message.error(workflowText('instanceListView.validateRoleUsers.configureWorkTeamRoles'));
       return false;
     },
     [paramLists.roles],
@@ -371,14 +411,18 @@ function CreateFlowInstanceModal({
         return;
       }
       await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createInstance, payload);
-      message.success('保存成功');
+      message.success(workflowText('instanceListView.handleOk.savedSuccessfully'));
       form.resetFields();
       onCreated();
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) {
         return;
       }
-      message.error(error instanceof Error ? error.message : '保存失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceListView.handleOk.saveFailed'),
+      );
     } finally {
       setLoading(false);
     }
@@ -387,7 +431,7 @@ function CreateFlowInstanceModal({
   return (
     <Modal
       mask={{ blur: true, closable: false }}
-      title="创建流程实例"
+      title={workflowText('instanceListView.CreateFlowInstanceModal.title.createWorkflowInstance')}
       open={open}
       centered
       width={900}
@@ -398,30 +442,63 @@ function CreateFlowInstanceModal({
     >
       <Form form={form} className="workflow-instance-create" labelCol={{ span: 8 }}>
         <div className="workflow-instance-create__grid">
-          <Form.Item name="flowCode" label="流程代码">
+          <Form.Item
+            name="flowCode"
+            label={workflowText('instanceListView.CreateFlowInstanceModal.label.workflowCode')}
+          >
             <Input readOnly />
           </Form.Item>
-          <Form.Item name="flowName" label="流程名称">
+          <Form.Item
+            name="flowName"
+            label={workflowText('instanceListView.CreateFlowInstanceModal.label.workflowName')}
+          >
             <Input readOnly />
           </Form.Item>
           <Form.Item
             name="flowOptName"
-            label="实例名称"
-            rules={[{ required: true, message: '请输入实例名称' }]}
+            label={workflowText('instanceListView.CreateFlowInstanceModal.label.instanceName')}
+            rules={[
+              {
+                required: true,
+                get message() {
+                  return workflowText(
+                    'instanceListView.CreateFlowInstanceModal.rules.message.enterAnInstanceName',
+                  );
+                },
+              },
+            ]}
           >
             <Input disabled={loading} />
           </Form.Item>
           <Form.Item
             name="flowOptTag"
-            label="业务号"
-            rules={[{ required: true, message: '请输入业务号' }]}
+            label={workflowText('instanceListView.CreateFlowInstanceModal.label.businessId')}
+            rules={[
+              {
+                required: true,
+                get message() {
+                  return workflowText(
+                    'instanceListView.CreateFlowInstanceModal.rules.message.enterABusinessId',
+                  );
+                },
+              },
+            ]}
           >
             <Input disabled={loading} />
           </Form.Item>
           <Form.Item
             name="userCode"
-            label="发起人"
-            rules={[{ required: true, message: '请选择发起人' }]}
+            label={workflowText('instanceListView.CreateFlowInstanceModal.label.initiator')}
+            rules={[
+              {
+                required: true,
+                get message() {
+                  return workflowText(
+                    'instanceListView.CreateFlowInstanceModal.rules.message.selectAnInitiator',
+                  );
+                },
+              },
+            ]}
           >
             <Select
               showSearch
@@ -436,8 +513,17 @@ function CreateFlowInstanceModal({
           </Form.Item>
           <Form.Item
             name="unitCode"
-            label="机构"
-            rules={[{ required: true, message: '请选择机构' }]}
+            label={workflowText('instanceListView.CreateFlowInstanceModal.label.organization')}
+            rules={[
+              {
+                required: true,
+                get message() {
+                  return workflowText(
+                    'instanceListView.CreateFlowInstanceModal.rules.message.selectAnOrganization',
+                  );
+                },
+              },
+            ]}
           >
             <TreeSelect
               showSearch
@@ -451,7 +537,9 @@ function CreateFlowInstanceModal({
           </Form.Item>
         </div>
         <InputSection
-          title="设置流程变量"
+          title={workflowText(
+            'instanceListView.CreateFlowInstanceModal.title.setWorkflowVariables',
+          )}
           rows={paramLists.variables}
           section="variables"
           codeKeys={['varName']}
@@ -460,7 +548,7 @@ function CreateFlowInstanceModal({
           onChange={updateSectionValue}
         />
         <InputSection
-          title="设置流程阶段"
+          title={workflowText('instanceListView.CreateFlowInstanceModal.title.setWorkflowStages')}
           rows={paramLists.stages}
           section="stages"
           codeKeys={['stageCode']}
@@ -469,7 +557,7 @@ function CreateFlowInstanceModal({
           onChange={updateSectionValue}
         />
         <SelectSection
-          title="设置办件角色"
+          title={workflowText('instanceListView.CreateFlowInstanceModal.title.setWorkTeamRoles')}
           rows={paramLists.roles}
           section="flowRoleUsers"
           userOptions={userOptions}
@@ -479,7 +567,9 @@ function CreateFlowInstanceModal({
           onChange={updateSectionValue}
         />
         <SelectSection
-          title="设置组织角色"
+          title={workflowText(
+            'instanceListView.CreateFlowInstanceModal.title.setOrganizationRoles',
+          )}
           rows={paramLists.organizes}
           section="flowOrganizes"
           userOptions={userOptions}
@@ -508,6 +598,7 @@ function InputSection({
   disabled: boolean;
   onChange: (section: FlowParamSection, key: string, value: unknown) => void;
 }) {
+  const locale = useCurrentLocale();
   if (!rows.length) {
     return null;
   }
@@ -552,6 +643,7 @@ function SelectSection({
   errors?: Record<string, string>;
   onChange: (section: FlowParamSection, key: string, value: unknown) => void;
 }) {
+  const locale = useCurrentLocale();
   if (!rows.length) {
     return null;
   }
@@ -592,6 +684,7 @@ function SelectSection({
 }
 
 export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) {
+  const locale = useCurrentLocale();
   const { message } = App.useApp();
   const flowCode = getString(tab.params?.flowCode || tab.instanceId?.replace(/^flow:/, ''));
   const flowName = getString(tab.params?.flowName || tab.fileName || flowCode);
@@ -607,31 +700,69 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
     current: 1,
     pageSize: DEFAULT_PAGE_SIZE,
     total: 0,
-    showTotal: (total) => `总共 ${total} 条`,
+    showTotal: (total) => workflowText('instanceListView.totalRows', { count: total }),
   });
   const queryRef = useRef<FlowInstanceSearchParams>({});
   const paginationRef = useRef<TablePaginationConfig>(pagination);
   const loadRowsRef = useRef<typeof loadRows>(undefined as never);
 
   const FLOW_INSTANCE_STATES: FlowDictOption[] = [
-    { value: 'N', label: '正常', color: 'blue' },
-    { value: 'C', label: '完成', color: 'green' },
-    { value: 'P', label: '暂停/挂起', color: 'orange' },
-    { value: 'F', label: '强制结束', color: 'red' },
+    {
+      value: 'N',
+      get label() {
+        return workflowText('instanceListView.FLOW_INSTANCE_STATES.label.normal');
+      },
+      color: 'blue',
+    },
+    {
+      value: 'C',
+      get label() {
+        return workflowText('instanceListView.FLOW_INSTANCE_STATES.label.complete');
+      },
+      color: 'green',
+    },
+    {
+      value: 'P',
+      get label() {
+        return workflowText('instanceListView.FLOW_INSTANCE_STATES.label.pausedSuspended');
+      },
+      color: 'orange',
+    },
+    {
+      value: 'F',
+      get label() {
+        return workflowText('instanceListView.FLOW_INSTANCE_STATES.label.forceEnd');
+      },
+      color: 'red',
+    },
   ];
 
   const TIMER_STATUS_MAP: Record<string, string> = {
-    F: '不计时',
-    T: '计时中',
-    P: '计时暂停',
-    W: '已预警',
-    E: '已逾期处理',
-    N: '未开始',
-    S: '同步节点',
+    get F() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.F.timerDisabled');
+    },
+    get T() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.T.timerRunning');
+    },
+    get P() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.P.timerPaused');
+    },
+    get W() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.W.warningIssued');
+    },
+    get E() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.E.overdueActionTaken');
+    },
+    get N() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.N.notStarted');
+    },
+    get S() {
+      return workflowText('instanceListView.TIMER_STATUS_MAP.S.synchronizationNode');
+    },
   };
 
-  const stateMap = useMemo(() => getInstanceStateMap(FLOW_INSTANCE_STATES), []);
-  const stateOptions = useMemo(() => getInstanceStateOptions(FLOW_INSTANCE_STATES), []);
+  const stateMap = useMemo(() => getInstanceStateMap(FLOW_INSTANCE_STATES), [locale]);
+  const stateOptions = useMemo(() => getInstanceStateOptions(FLOW_INSTANCE_STATES), [locale]);
   const commandAccess = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
     [pluginContext],
@@ -695,7 +826,11 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         setSelectedRowKeys([]);
         setSelectedRows([]);
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '实例列表加载失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceListView.loadRows.failedToLoadInstanceList'),
+        );
       } finally {
         setLoading(false);
       }
@@ -709,7 +844,11 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
 
   useEffect(() => {
     void loadMeta().catch((error) => {
-      message.error(error instanceof Error ? error.message : '流程实例元数据加载失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceListView.InstanceListView.failedToLoadWorkflowInstanceMetadata'),
+      );
     });
   }, [loadMeta]);
 
@@ -736,7 +875,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
     ) => {
       const flowInstId = getString(row.flowInstId);
       if (!flowInstId) {
-        message.error('实例号不能为空');
+        message.error(workflowText('instanceListView.operate.instanceIdCannotBeEmpty'));
         return;
       }
       try {
@@ -744,7 +883,11 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         message.success(successText);
         await loadRows();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '操作失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceListView.operate.operationFailed'),
+        );
       }
     },
     [loadRows, pluginContext],
@@ -754,17 +897,21 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
     async (row: FlowInstanceListItem) => {
       const flowInstId = getString(row.flowInstId);
       if (!flowInstId) {
-        message.error('实例号不能为空');
+        message.error(workflowText('instanceListView.remove.instanceIdCannotBeEmpty'));
         return;
       }
       try {
         await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteInstance, {
           flowInstId,
         });
-        message.success('删除成功');
+        message.success(workflowText('instanceListView.remove.deletedSuccessfully'));
         await loadRows();
       } catch (error) {
-        message.error(error instanceof Error ? error.message : '删除失败');
+        message.error(
+          error instanceof Error
+            ? error.message
+            : workflowText('instanceListView.remove.deletionFailed'),
+        );
       }
     },
     [loadRows, pluginContext],
@@ -779,18 +926,30 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
       await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteInstances, {
         flowInstIds,
       });
-      message.success('删除成功');
+      message.success(workflowText('instanceListView.removeBatch.deletedSuccessfully'));
       await loadRows();
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '批量删除失败');
+      message.error(
+        error instanceof Error
+          ? error.message
+          : workflowText('instanceListView.removeBatch.batchDeletionFailed'),
+      );
     }
   }, [loadRows, pluginContext, selectedRows]);
 
   const columns: TableProps<FlowInstanceListItem>['columns'] = useMemo(
     () => [
-      { title: '实例号', dataIndex: 'flowInstId', ellipsis: true },
       {
-        title: '实例名称',
+        get title() {
+          return workflowText('instanceListView.columns.title.instanceId');
+        },
+        dataIndex: 'flowInstId',
+        ellipsis: true,
+      },
+      {
+        get title() {
+          return workflowText('instanceListView.columns.title.instanceName');
+        },
         dataIndex: 'flowOptName',
         ellipsis: true,
         render: (value: unknown, row) => {
@@ -805,7 +964,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
               onClick={() => {
                 void commandAccess?.execute('workbench.openView', {
                   viewId: 'workflow.instance',
-                  label: `「实例」${getString(value)}`,
+                  label: workflowText('instanceListView.instanceTab', { id: getString(value) }),
                   instanceId: `flow:${flowCode}:${flowInstId}`,
                   params: {
                     flowCode,
@@ -820,49 +979,114 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
           );
         },
       },
-      { title: '业务号', dataIndex: 'flowOptTag', ellipsis: true },
       {
-        title: '状态',
+        get title() {
+          return workflowText('instanceListView.columns.title.businessId');
+        },
+        dataIndex: 'flowOptTag',
+        ellipsis: true,
+      },
+      {
+        get title() {
+          return workflowText('instanceListView.columns.title.state');
+        },
         dataIndex: 'instState',
         align: 'center',
         width: 100,
         render: (value) => <StateTag value={value} stateMap={stateMap} />,
       },
-      { title: '发起人', dataIndex: 'userCode', align: 'center', width: 100 },
-      { title: '机构', dataIndex: 'unitCode', align: 'center' },
       {
-        title: '计时状态',
+        get title() {
+          return workflowText('instanceListView.columns.title.initiator');
+        },
+        dataIndex: 'userCode',
+        align: 'center',
+        width: 100,
+      },
+      {
+        get title() {
+          return workflowText('instanceListView.columns.title.organization');
+        },
+        dataIndex: 'unitCode',
+        align: 'center',
+      },
+      {
+        get title() {
+          return workflowText('instanceListView.columns.title.timerState');
+        },
         dataIndex: 'timerStatus',
         align: 'center',
         width: 100,
         render: (value: unknown) => TIMER_STATUS_MAP[getString(value)] ?? getString(value) ?? '-',
       },
-      { title: '最后期限', dataIndex: 'deadlineTime', align: 'center' },
-      { title: '创建时间', dataIndex: 'createTime', align: 'center' },
       {
-        title: '操作',
+        get title() {
+          return workflowText('instanceListView.columns.title.deadline');
+        },
+        dataIndex: 'deadlineTime',
+        align: 'center',
+      },
+      {
+        get title() {
+          return workflowText('instanceListView.columns.title.createdAt');
+        },
+        dataIndex: 'createTime',
+        align: 'center',
+      },
+      {
+        get title() {
+          return workflowText('instanceListView.columns.title.actions');
+        },
         dataIndex: 'operation',
         fixed: 'right',
         width: 110,
         render: (_value, row) => (
           <FlowInstanceOperation
             row={row}
-            onSuspend={(item) => operate(FLOW_HOST_COMMAND_IDS.suspendInstance, item, '已暂停')}
-            onActivate={(item) => operate(FLOW_HOST_COMMAND_IDS.activateInstance, item, '已唤醒')}
-            onStop={(item) => operate(FLOW_HOST_COMMAND_IDS.stopInstance, item, '已强制结束')}
-            onRestart={(item) => operate(FLOW_HOST_COMMAND_IDS.restartInstance, item, '已重新运行')}
+            onSuspend={(item) =>
+              operate(
+                FLOW_HOST_COMMAND_IDS.suspendInstance,
+                item,
+                workflowText('instanceListView.columns.render.onSuspend.paused'),
+              )
+            }
+            onActivate={(item) =>
+              operate(
+                FLOW_HOST_COMMAND_IDS.activateInstance,
+                item,
+                workflowText('instanceListView.columns.render.onActivate.resumed'),
+              )
+            }
+            onStop={(item) =>
+              operate(
+                FLOW_HOST_COMMAND_IDS.stopInstance,
+                item,
+                workflowText('instanceListView.columns.render.onStop.forciblyEnded'),
+              )
+            }
+            onRestart={(item) =>
+              operate(
+                FLOW_HOST_COMMAND_IDS.restartInstance,
+                item,
+                workflowText('instanceListView.columns.render.onRestart.rerunSuccessfully'),
+              )
+            }
             onRemove={remove}
           />
         ),
       },
     ],
-    [commandAccess, flowCode, operate, remove, stateMap],
+    [commandAccess, flowCode, operate, remove, stateMap, locale],
   );
 
   if (!flowCode) {
     return (
       <div className="workflow-instance-list">
-        <Empty description="缺少流程代码，无法打开实例列表" />
+        <Empty
+          description={workflowText(
+            'instanceListView.InstanceListView.description.workflowCodeIsMissingCannotOpenTheInstance',
+          )}
+        />
       </div>
     );
   }
@@ -873,7 +1097,9 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         <Input
           size="small"
           allowClear
-          placeholder="请输入实例号"
+          placeholder={workflowText(
+            'instanceListView.InstanceListView.placeholder.enterAnInstanceId',
+          )}
           value={queryRef.current.flowInstId}
           onChange={(event) => {
             queryRef.current = { ...queryRef.current, flowInstId: event.target.value || undefined };
@@ -883,7 +1109,9 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         <Input
           size="small"
           allowClear
-          placeholder="请输入实例名称"
+          placeholder={workflowText(
+            'instanceListView.InstanceListView.placeholder.enterAnInstanceName',
+          )}
           value={queryRef.current.flowOptName}
           onChange={(event) => {
             queryRef.current = {
@@ -896,7 +1124,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         <Select
           size="small"
           allowClear
-          placeholder="请选择状态"
+          placeholder={workflowText('instanceListView.InstanceListView.placeholder.selectAState')}
           value={queryRef.current.instState || undefined}
           options={stateOptions}
           onChange={(value) => {
@@ -909,7 +1137,9 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
           allowClear
           showSearch
           popupMatchSelectWidth={false}
-          placeholder="请选择发起人"
+          placeholder={workflowText(
+            'instanceListView.InstanceListView.placeholder.selectAnInitiator',
+          )}
           value={queryRef.current.userCode || undefined}
           optionFilterProp="label"
           options={userOptions}
@@ -924,7 +1154,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
           icon={<Search size={13} />}
           onClick={() => void handleSearch()}
         >
-          搜索
+          {workflowText('search')}
         </Button>
         <Button
           size="small"
@@ -935,24 +1165,24 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
             void loadRows();
           }}
         >
-          重置
+          {workflowText('instanceListView.InstanceListView.reset')}
         </Button>
       </div>
       <div className="workflow-instance-list__toolbar">
         <Button type="primary" size="small" onClick={() => setCreateOpen(true)}>
-          新建
+          {workflowText('instanceListView.InstanceListView.new')}
         </Button>
         <Popconfirm
-          title="批量删除选中项？"
+          title={workflowText('instanceListView.InstanceListView.title.deleteTheSelectedInstances')}
           disabled={!selectedRows.length}
           onConfirm={() => void removeBatch()}
         >
           <Button danger size="small" disabled={!selectedRows.length}>
-            批量删除
+            {workflowText('instanceListView.InstanceListView.batchDelete')}
           </Button>
         </Popconfirm>
         <Button size="small" icon={<RefreshCw size={14} />} onClick={() => void loadRows()}>
-          刷新
+          {workflowText('refresh')}
         </Button>
       </div>
       <Spin spinning={loading}>

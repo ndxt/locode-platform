@@ -1,3 +1,4 @@
+import { useCurrentLocale } from '@shenbi/i18n';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { monaco, setupMonacoWorkers, setupSimpleMonacoLanguage } from './monaco-environment';
 import type { MonacoContentHandle, MonacoContentProps } from './types';
@@ -21,6 +22,7 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
     },
     ref,
   ) {
+    useCurrentLocale();
     const resolvedReadOnly = readOnly ?? readonly;
     const resolvedTheme = useMonacoTheme(theme);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -53,7 +55,7 @@ export const MonacoContent = forwardRef<MonacoContentHandle, MonacoContentProps>
 
       const uri = modelUri ? monaco.Uri.parse(modelUri) : undefined;
       let ownsModel = false;
-      let model = uri ? monaco.editor.getModel(uri) ?? undefined : undefined;
+      let model = uri ? (monaco.editor.getModel(uri) ?? undefined) : undefined;
       if (!model && uri) {
         model = monaco.editor.createModel(value, language, uri);
         ownsModel = true;

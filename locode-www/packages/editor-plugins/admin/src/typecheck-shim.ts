@@ -13,6 +13,7 @@ import type {
 } from './types';
 
 export type * from './types';
+export { adminText } from './i18n';
 
 export declare const adminPlugin: EditorPluginManifest;
 

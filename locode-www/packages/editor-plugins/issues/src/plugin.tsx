@@ -1,3 +1,4 @@
+import { issueText } from './i18n';
 import React from 'react';
 import { BarChart3, CircleDot, FilePlus2, ListFilter } from 'lucide-react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
@@ -28,13 +29,17 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
   const saveRegistry = new IssueSaveRegistry();
   return defineEditorPlugin({
     id: 'shenbi.plugin.issues',
-    name: 'Issues',
+    get name() {
+      return issueText('navigation.issues');
+    },
     version: '0.1.0',
     contributes: {
       activityBarItems: [
         {
           id: ISSUES_ACTIVITY_ITEM_ID,
-          label: 'Issues',
+          get label() {
+            return issueText('navigation.issues');
+          },
           icon: CircleDot,
           order: options.activityOrder ?? 90,
           section: 'main',
@@ -43,7 +48,9 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
             modeId: 'ide',
             panelId: ISSUES_PRIMARY_PANEL_ID,
             viewId: ISSUES_LIST_VIEW_ID,
-            label: 'Issue 列表',
+            get label() {
+              return issueText('navigation.list');
+            },
           },
           relatedViewIds: [
             ISSUES_LIST_VIEW_ID,
@@ -58,7 +65,9 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         {
           id: ISSUES_PRIMARY_PANEL_ID,
           modeId: 'ide',
-          label: 'Issues',
+          get label() {
+            return issueText('navigation.issues');
+          },
           order: options.panelOrder ?? 50,
           render: (context) =>
             options.secondarySection ? (
@@ -74,7 +83,10 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         {
           id: ISSUES_LIST_VIEW_ID,
           modeId: 'ide',
-          label: 'Issue 列表',
+          useViewLabelForTab: true,
+          get label() {
+            return issueText('navigation.list');
+          },
           icon: ListFilter,
           order: 50,
           render: (context, tab) => <IssuesListView context={context} tab={tab} store={store} />,
@@ -82,7 +94,10 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         {
           id: ISSUES_STATS_VIEW_ID,
           modeId: 'ide',
-          label: 'Issue 统计',
+          useViewLabelForTab: true,
+          get label() {
+            return issueText('navigation.stats');
+          },
           icon: BarChart3,
           order: 51,
           render: (context) => <IssuesStatsView context={context} store={store} />,
@@ -90,7 +105,9 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         {
           id: ISSUES_DETAIL_VIEW_ID,
           modeId: 'ide',
-          label: 'Issue 详情',
+          get label() {
+            return issueText('navigation.detail');
+          },
           icon: CircleDot,
           order: 52,
           render: (context, tab) => (
@@ -105,7 +122,10 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         {
           id: ISSUES_COMPOSE_VIEW_ID,
           modeId: 'ide',
-          label: '新建 Issue',
+          useViewLabelForTab: true,
+          get label() {
+            return issueText('navigation.create');
+          },
           icon: FilePlus2,
           order: 53,
           render: (context, tab) => (
@@ -121,8 +141,12 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
       commands: [
         {
           id: ISSUES_SAVE_COMMAND_ID,
-          title: '保存当前 Issue',
-          category: 'Issues',
+          get title() {
+            return issueText('commands.save');
+          },
+          get category() {
+            return issueText('navigation.issues');
+          },
           execute: () => saveRegistry.saveActive(),
         },
       ],

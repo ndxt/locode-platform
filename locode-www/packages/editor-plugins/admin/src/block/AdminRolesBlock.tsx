@@ -1,3 +1,4 @@
+import { adminText, useAdminLocale } from '../i18n';
 import { App, Select, type SelectProps } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invokeAdminHostAction } from '../admin-host';
@@ -61,10 +62,11 @@ export function AdminRolesBlock({
   value,
   onChange,
   disabledValues = [],
-  placeholder = '请选择角色',
+  placeholder = adminText('selectRoles'),
   onOpenChange,
   ...props
 }: AdminRolesBlockProps) {
+  const locale = useAdminLocale();
   const { message } = App.useApp();
   const [options, setOptions] = useState<
     Array<{ value: string; label: string; disabled?: boolean }>
@@ -72,7 +74,7 @@ export function AdminRolesBlock({
   const [loading, setLoading] = useState(false);
   const pageModule = useMemo(
     () => getAdminPageModule('admin.application.authorization') as AdminPageModule | undefined,
-    [],
+    [locale],
   );
   const loadedRef = useRef(false);
   const loadingRef = useRef(false);
@@ -91,7 +93,7 @@ export function AdminRolesBlock({
         page: { pageNo: 1, pageSize: -1 },
       });
       if (!result.ok) {
-        void message.warning(result.reason ?? '角色列表读取失败。');
+        void message.warning(result.reason ?? adminText('failedToLoadRoles'));
         return;
       }
       const nextOptions = normalizeRoles(result.data).map((item) => ({
@@ -141,7 +143,7 @@ export function AdminRolesBlock({
       },
       ...nextOptions,
     ];
-  }, [disabledValues, options, value]);
+  }, [locale, disabledValues, options, value]);
 
   return (
     <Select<string>

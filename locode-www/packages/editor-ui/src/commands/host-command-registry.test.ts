@@ -40,6 +40,28 @@ function createOptions(
 }
 
 describe('host-command-registry', () => {
+  it('keeps translated metadata live while command callbacks remain stable', () => {
+    let locale = 'zh-CN';
+    const t = vi.fn((key: string) => `${locale}:${key}`);
+    const execute = vi.fn();
+    const commands = createHostCommandRegistry(
+      createOptions({ t, pluginContext: { commands: { execute } } }),
+    );
+    const save = commands.find((item) => item.id === 'file.saveSchema');
+    const sidebar = commands.find((item) => item.id === 'layout.toggleSidebar');
+    expect(t).not.toHaveBeenCalled();
+    expect(Object.getOwnPropertyDescriptor(save!, 'title')?.get).toBeTypeOf('function');
+    expect(Object.getOwnPropertyDescriptor(sidebar!, 'description')?.get).toBeTypeOf('function');
+    const saveCallback = save?.execute;
+    expect(save?.title).toBe('zh-CN:hostCommands.saveFile');
+    locale = 'en-US';
+    expect(save?.title).toBe('en-US:hostCommands.saveFile');
+    expect(sidebar?.description).toBe('en-US:hostCommands.description.toggleSidebar');
+    expect(save?.execute).toBe(saveCallback);
+    save?.execute();
+    expect(execute).toHaveBeenCalledWith('file.saveSchema', undefined);
+  });
+
   it('opens workspace search with both existing shortcuts and content-search keywords', () => {
     const setShowSearch = vi.fn();
     const commands = createHostCommandRegistry(

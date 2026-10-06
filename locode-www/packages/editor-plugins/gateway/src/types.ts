@@ -1,3 +1,4 @@
+import { gatewayText } from './i18n';
 // ---------------------------------------------------------------------------
 // Gateway Runtime Types — thin adapter over unified ComponentContract
 // ---------------------------------------------------------------------------
@@ -329,7 +330,7 @@ export interface GatewayDocumentSchema {
 export function getNodeContract(kind: GatewayNodeKind): GatewayNodeContract {
   const contract = NODE_CONTRACTS[kind];
   if (!contract) {
-    throw new Error(`Unknown gateway node kind: ${kind}`);
+    throw new Error(gatewayText('errors.unknownNodeKind', { kind }));
   }
   return contract;
 }

@@ -1,3 +1,4 @@
+import { workflowText } from '../i18n';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -38,7 +39,13 @@ export function useFlowHostAdapter(pluginContext?: PluginContext) {
 
   const refreshModuleContext = useCallback(async () => {
     if (!pluginContext?.commands?.execute) {
-      setModuleContext({ disabledReason: '当前宿主未提供流程管理命令能力' });
+      setModuleContext({
+        get disabledReason() {
+          return workflowText(
+            'useFlowHostAdapter.refreshModuleContext.disabledReason.theCurrentHostDoesNotProvideWorkflowManagement',
+          );
+        },
+      });
       return undefined;
     }
     const nextContext = await loadFlowModuleContext(pluginContext, {
@@ -46,7 +53,13 @@ export function useFlowHostAdapter(pluginContext?: PluginContext) {
     });
     if (activeModuleRef.current !== activeModuleId) return undefined;
     if (!nextContext) {
-      setModuleContext({ disabledReason: '当前宿主未提供流程管理命令能力' });
+      setModuleContext({
+        get disabledReason() {
+          return workflowText(
+            'useFlowHostAdapter.refreshModuleContext.disabledReason.theCurrentHostDoesNotProvideWorkflowManagement',
+          );
+        },
+      });
       return undefined;
     }
     setModuleContext(nextContext);

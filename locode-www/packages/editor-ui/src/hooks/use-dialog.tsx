@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from '@shenbi/i18n/core';
 import React, { useCallback, useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
@@ -52,6 +54,7 @@ function InlineDialog({
   inputValue: string;
   setInputValue: (v: string) => void;
 }) {
+  useCurrentLocale();
   // Focus logic
   useEffect(() => {
     if (state.open && state.type === 'confirm') {
@@ -195,7 +198,7 @@ function InlineDialog({
                   cursor: 'pointer',
                 }}
               >
-                取消
+                {i18n.t('cancel', { ns: 'common' })}
               </button>
 
               <button
@@ -217,7 +220,7 @@ function InlineDialog({
                   cursor: 'pointer',
                 }}
               >
-                确认
+                {i18n.t('confirm', { ns: 'common' })}
               </button>
             </div>
           </>

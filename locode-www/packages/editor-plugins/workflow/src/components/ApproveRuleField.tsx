@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import React from 'react';
 import { Button, Checkbox, Input, Radio, Select } from 'antd';
 import { Trash2 } from 'lucide-react';
@@ -21,18 +23,79 @@ import {
 export type { ApproveRuleMode, ApproveRuleValue } from '../approve-rule-value';
 
 const APPROVE_MODE_OPTIONS: Array<{ value: ApproveRuleMode; label: string }> = [
-  { value: 'S', label: '会签（全员同意才通过）' },
-  { value: 'O', label: '或签（任一同意即通过）' },
-  { value: 'W', label: '票决（同意数达到阈值）' },
-  { value: 'L', label: '逐层（按人员列表逐人审批）' },
-  { value: 'F', label: '自由链（首审人同意后可转审）' },
+  {
+    value: 'S',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_MODE_OPTIONS.label.countersignAllApproversMustAgree',
+      );
+    },
+  },
+  {
+    value: 'O',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_MODE_OPTIONS.label.anyApprovalOneAgreementIsSufficient',
+      );
+    },
+  },
+  {
+    value: 'W',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_MODE_OPTIONS.label.votingAgreementsMustReachTheThreshold',
+      );
+    },
+  },
+  {
+    value: 'L',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_MODE_OPTIONS.label.sequentialApproveInPersonnelListOrder',
+      );
+    },
+  },
+  {
+    value: 'F',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_MODE_OPTIONS.label.freeChainTheFirstApproverMayForwardAfter',
+      );
+    },
+  },
 ];
 
 const APPROVE_REJECT_OPTIONS = [
-  { value: 'end', label: '终审结束（流程终止）' },
-  { value: 'toStart', label: '驳回发起人（回首环节）' },
-  { value: 'toPrev', label: '驳回上一环节' },
-  { value: 'route', label: '走否决出口线（通过/否决分流）' },
+  {
+    value: 'end',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_REJECT_OPTIONS.label.endReviewTerminateTheWorkflow',
+      );
+    },
+  },
+  {
+    value: 'toStart',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_REJECT_OPTIONS.label.returnToInitiatorFirstNode',
+      );
+    },
+  },
+  {
+    value: 'toPrev',
+    get label() {
+      return workflowText('approveRuleField.APPROVE_REJECT_OPTIONS.label.returnToPreviousNode');
+    },
+  },
+  {
+    value: 'route',
+    get label() {
+      return workflowText(
+        'approveRuleField.APPROVE_REJECT_OPTIONS.label.followRejectionEdgeSplitApprovalAndRejectionPaths',
+      );
+    },
+  },
 ];
 
 /**
@@ -48,6 +111,7 @@ export function ApproveRuleField({
   disabled?: boolean | undefined;
   onChange: (value: ApproveRuleValue | null) => void;
 }) {
+  const locale = useCurrentLocale();
   const rule = parseApproveRuleValue(value);
   const [draft, setDraft] = React.useState<ApproveRuleValue | null>(rule);
   // E-6：L 逐层人员来源（变量/表达式 vs 指定有序人员列表）——初始按 param 是否
@@ -74,7 +138,7 @@ export function ApproveRuleField({
         disabled={Boolean(disabled)}
         onClick={() => onChange({ mode: 'S', reject: 'end' })}
       >
-        设为审批环节
+        {workflowText('approveRuleField.ApproveRuleField.useAsAnApprovalNode')}
       </Button>
     );
   }
@@ -90,7 +154,7 @@ export function ApproveRuleField({
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <SelectField
-        label="审批方式"
+        label={workflowText('approveRuleField.ApproveRuleField.label.approvalMode')}
         value={draft.mode}
         options={APPROVE_MODE_OPTIONS}
         required
@@ -110,24 +174,42 @@ export function ApproveRuleField({
       />
       {draft.mode === 'W' ? (
         <Field
-          label="票决参数"
+          label={workflowText('approveRuleField.ApproveRuleField.label.votingThreshold')}
           value={draft.param ?? ''}
-          placeholder="比率（如 2/3 填 0.67）或整数票数（如 2）"
+          placeholder={workflowText(
+            'approveRuleField.ApproveRuleField.placeholder.ratioEGEnter067For2',
+          )}
           disabled={Boolean(disabled)}
           onChange={(param) => commit({ param })}
         />
       ) : null}
       {draft.mode === 'L' ? (
         <div className="flow-config__field" data-field="approve-layer-source">
-          <span className="flow-config__field-label">逐层人员来源</span>
+          <span className="flow-config__field-label">
+            {workflowText('approveRuleField.ApproveRuleField.sequentialApproverSource')}
+          </span>
           <Radio.Group
             size="small"
             disabled={Boolean(disabled)}
             value={lSource}
             optionType="button"
             options={[
-              { value: 'variable', label: '变量/表达式' },
-              { value: 'users', label: '指定人员（有序）' },
+              {
+                value: 'variable',
+                get label() {
+                  return workflowText(
+                    'approveRuleField.ApproveRuleField.options.label.variableExpression',
+                  );
+                },
+              },
+              {
+                value: 'users',
+                get label() {
+                  return workflowText(
+                    'approveRuleField.ApproveRuleField.options.label.specifiedPersonnelOrdered',
+                  );
+                },
+              },
             ]}
             onChange={(e) => {
               const next = e.target.value as 'variable' | 'users';
@@ -140,9 +222,13 @@ export function ApproveRuleField({
           />
           {lSource === 'variable' ? (
             <Field
-              label="人员列表变量名"
+              label={workflowText(
+                'approveRuleField.ApproveRuleField.label.approverListVariableName',
+              )}
               value={draft.param ?? ''}
-              placeholder="值为人员列表的流程变量名（如 approverList）"
+              placeholder={workflowText(
+                'approveRuleField.ApproveRuleField.placeholder.workflowVariableContainingTheApproverListEG',
+              )}
               disabled={Boolean(disabled)}
               onChange={(param) => commit({ param })}
             />
@@ -161,7 +247,9 @@ export function ApproveRuleField({
                       .filter(Boolean)
                   : []
               }
-              placeholder="按审批顺序输入用户代码（回车添加）"
+              placeholder={workflowText(
+                'approveRuleField.ApproveRuleField.placeholder.enterUserCodesInApprovalOrderEnterTo',
+              )}
               onChange={(values) => commit({ param: values.join(',') || undefined })}
             />
           )}
@@ -169,28 +257,34 @@ export function ApproveRuleField({
       ) : null}
       {draft.mode === 'F' ? (
         <Field
-          label="首审人"
+          label={workflowText('approveRuleField.ApproveRuleField.label.firstApprover')}
           value={draft.param ?? ''}
-          placeholder="userCode / 流程变量 / 人员公式（initiator.deptManager 等）"
+          placeholder={workflowText(
+            'approveRuleField.ApproveRuleField.placeholder.usercodeWorkflowVariablePersonnelFormulaEGInitiator',
+          )}
           disabled={Boolean(disabled)}
           onChange={(param) => commit({ param })}
         />
       ) : null}
       <SelectField
-        label="拒绝策略"
+        label={workflowText('approveRuleField.ApproveRuleField.label.rejectionPolicy')}
         value={draft.reject ?? 'end'}
         options={APPROVE_REJECT_OPTIONS}
         disabled={Boolean(disabled)}
         onChange={(reject) => commit({ reject })}
       />
       <div className="flow-config__field" data-field="approve-urge-daily-limit">
-        <span className="flow-config__field-label">催办限次（每日）</span>
+        <span className="flow-config__field-label">
+          {workflowText('approveRuleField.ApproveRuleField.dailyReminderLimit')}
+        </span>
         <Input
           size="small"
           style={{ width: '100%' }}
           disabled={Boolean(disabled)}
           value={draft.urge?.dailyLimit ?? ''}
-          placeholder="留空不限（与超时预警同通道的每日提醒合计上限）"
+          placeholder={workflowText(
+            'approveRuleField.ApproveRuleField.placeholder.leaveEmptyForUnlimitedDailyTotalSharedWith',
+          )}
           onChange={(e) => {
             const raw = e.target.value.trim();
             const numeric = Number(raw);
@@ -206,32 +300,42 @@ export function ApproveRuleField({
           checked={draft.dedup !== false}
           onChange={(e) => commit({ dedup: e.target.checked ? undefined : false })}
         >
-          同人自动去重（已同意过/发起人自动通过）
+          {workflowText(
+            'approveRuleField.ApproveRuleField.reuseTheSamePersonSApprovalAlreadyAgreed',
+          )}
         </Checkbox>
         <Checkbox
           disabled={Boolean(disabled)}
           checked={draft.allowBlankSubmit === true}
           onChange={(e) => commit({ allowBlankSubmit: e.target.checked ? true : undefined })}
         >
-          允许无结论提交（自定义页面直调用，不推荐）
+          {workflowText(
+            'approveRuleField.ApproveRuleField.allowSubmissionWithoutADecisionDirectCallFrom',
+          )}
         </Checkbox>
         <Checkbox
           disabled={Boolean(disabled)}
           checked={draft.opinionRequired === true}
           onChange={(e) => commit({ opinionRequired: e.target.checked ? true : undefined })}
         >
-          拒绝时必须填写审批意见
+          {workflowText('approveRuleField.ApproveRuleField.requireAnOpinionWhenRejecting')}
         </Checkbox>
       </div>
       {draft.mode === 'L' || draft.mode === 'F' ? (
         <div className="flow-config__field" data-field="approve-max-chain">
-          <span className="flow-config__field-label">链长上限（防循环加签，可选）</span>
+          <span className="flow-config__field-label">
+            {workflowText(
+              'approveRuleField.ApproveRuleField.maximumChainLengthOptionalPreventsCircularAdditionalApprovals',
+            )}
+          </span>
           <Input
             size="small"
             style={{ width: '100%' }}
             disabled={Boolean(disabled)}
             value={draft.maxChainLength ?? ''}
-            placeholder="留空不限"
+            placeholder={workflowText(
+              'approveRuleField.ApproveRuleField.placeholder.leaveEmptyForUnlimited',
+            )}
             onChange={(e) => {
               const raw = e.target.value.trim();
               const numeric = Number(raw);
@@ -242,8 +346,9 @@ export function ApproveRuleField({
       ) : null}
       {error ? <div style={{ color: '#d46b08', fontSize: 12 }}>{error}</div> : null}
       <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
-        出线约定：第 1 条出线预填「审批通过」（_approveResult_&lt;环节代码&gt; ==
-        &apos;agree&apos;），第 2 条预填「审批否决」（else）；下游引用结论用同一写法
+        {workflowText(
+          'approveRuleField.ApproveRuleField.edgeConventionTheFirstEdgeDefaultsToApproval',
+        )}
       </div>
       <Button
         size="small"
@@ -251,7 +356,7 @@ export function ApproveRuleField({
         disabled={Boolean(disabled)}
         onClick={() => onChange(null)}
       >
-        移除审批规则
+        {workflowText('approveRuleField.ApproveRuleField.removeApprovalRule')}
       </Button>
     </div>
   );

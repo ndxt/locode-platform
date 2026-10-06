@@ -1,3 +1,4 @@
+import { applicationsText } from '../i18n';
 export type ApplicationPageStyle = 'light' | 'side-dark' | 'dark';
 export type ApplicationNavigationMode = 'side' | 'top';
 export type ApplicationContentWidth = 'fluid' | 'fixed';
@@ -46,29 +47,121 @@ export const DEFAULT_APPLICATION_LAYOUT_SETTINGS: ApplicationLayoutSettings = {
 };
 
 export const APPLICATION_THEME_COLORS: ApplicationThemeColor[] = [
-  { key: 'dust', label: '薄暮', color: '#f5222d' },
-  { key: 'volcano', label: '火山', color: '#fa541c' },
-  { key: 'sunset', label: '日暮', color: '#faad14' },
-  { key: 'cyan', label: '明青', color: '#13c2c2' },
-  { key: 'green', label: '极光绿', color: '#52c41a' },
-  { key: 'daybreak', label: '拂晓蓝', color: '#2563eb' },
-  { key: 'geekblue', label: '极客蓝', color: '#2f54eb' },
-  { key: 'purple', label: '酱紫', color: '#722ed1' },
+  {
+    key: 'dust',
+    get label() {
+      return applicationsText('dustRed');
+    },
+    color: '#f5222d',
+  },
+  {
+    key: 'volcano',
+    get label() {
+      return applicationsText('volcano');
+    },
+    color: '#fa541c',
+  },
+  {
+    key: 'sunset',
+    get label() {
+      return applicationsText('sunsetOrange');
+    },
+    color: '#faad14',
+  },
+  {
+    key: 'cyan',
+    get label() {
+      return applicationsText('cyan');
+    },
+    color: '#13c2c2',
+  },
+  {
+    key: 'green',
+    get label() {
+      return applicationsText('polarGreen');
+    },
+    color: '#52c41a',
+  },
+  {
+    key: 'daybreak',
+    get label() {
+      return applicationsText('daybreakBlue');
+    },
+    color: '#2563eb',
+  },
+  {
+    key: 'geekblue',
+    get label() {
+      return applicationsText('geekBlue');
+    },
+    color: '#2f54eb',
+  },
+  {
+    key: 'purple',
+    get label() {
+      return applicationsText('purple');
+    },
+    color: '#722ed1',
+  },
 ];
 
 export const APPLICATION_MENU_BACKGROUNDS: ApplicationMenuBackgroundPreset[] = [
   {
     key: 'auto',
-    label: '跟随风格',
+    get label() {
+      return applicationsText('followPageStyle');
+    },
     value: 'auto',
     preview: 'linear-gradient(90deg, #0f172a 0 50%, #ffffff 50%)',
   },
-  { key: 'classic-blue', label: '经典深蓝', value: '#0f172a', preview: '#0f172a' },
-  { key: 'graphite', label: '石墨灰', value: '#374151', preview: '#374151' },
-  { key: 'indigo-purple', label: '靛紫', value: '#312e81', preview: '#312e81' },
-  { key: 'teal', label: '青绿', value: '#0f766e', preview: '#0f766e' },
-  { key: 'wine', label: '酒红', value: '#7f1d1d', preview: '#7f1d1d' },
-  { key: 'white', label: '亮白', value: '#ffffff', preview: '#ffffff' },
+  {
+    key: 'classic-blue',
+    get label() {
+      return applicationsText('classicNavy');
+    },
+    value: '#0f172a',
+    preview: '#0f172a',
+  },
+  {
+    key: 'graphite',
+    get label() {
+      return applicationsText('graphite');
+    },
+    value: '#374151',
+    preview: '#374151',
+  },
+  {
+    key: 'indigo-purple',
+    get label() {
+      return applicationsText('indigo');
+    },
+    value: '#312e81',
+    preview: '#312e81',
+  },
+  {
+    key: 'teal',
+    get label() {
+      return applicationsText('teal');
+    },
+    value: '#0f766e',
+    preview: '#0f766e',
+  },
+  {
+    key: 'wine',
+    get label() {
+      return applicationsText('burgundy');
+    },
+    value: '#7f1d1d',
+    preview: '#7f1d1d',
+  },
+  {
+    key: 'white',
+    get label() {
+      return applicationsText('white');
+    },
+    value: '#ffffff',
+    preview: '#ffffff',
+  },
 ];
 
 const PAGE_STYLES = new Set<ApplicationPageStyle>(['light', 'side-dark', 'dark']);

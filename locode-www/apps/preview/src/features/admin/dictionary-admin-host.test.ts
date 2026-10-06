@@ -70,7 +70,7 @@ describe('dictionary-admin-host', () => {
           {
             catalogCode: 'SYS_USER_STATUS',
             catalogName: 'User Status',
-            catalogType: '\u5217\u8868',
+            catalogType: 'L',
           },
         ],
       },
@@ -321,8 +321,8 @@ describe('dictionary-admin-host', () => {
     ).toMatchObject({
       total: 22,
       rows: [
-        { catalogCode: 'TREE_DICT', catalogType: '\u6811\u578b' },
-        { catalogCode: 'LIST_DICT', catalogType: '\u5217\u8868' },
+        { catalogCode: 'TREE_DICT', catalogType: 'T' },
+        { catalogCode: 'LIST_DICT', catalogType: 'L' },
       ],
     });
   });

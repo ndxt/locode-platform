@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Tabs, Tooltip, message as antdMessage } from 'antd';
 import {
@@ -39,10 +40,11 @@ interface RoleManagementViewProps {
 type RoleTabKey = 'users' | 'menu' | 'api-data';
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : '操作失败。';
+  return error instanceof Error ? error.message : permissionText('operationFailed');
 }
 
 export function RoleManagementView({ context }: RoleManagementViewProps) {
+  const locale = usePermissionLocale();
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
   const commandAccess = useMemo(() => getPluginCommandAccess(context), [context]);
   const {
@@ -80,7 +82,9 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     (moduleId?: string) => {
       void commandAccess?.execute('workbench.openView', {
         viewId: 'permission.menu',
-        label: '业务模块',
+        get label() {
+          return permissionText('businessModules');
+        },
         params: { menuId: moduleId, detailTab: 'dataScope', refreshKey: Date.now() },
       });
     },
@@ -153,15 +157,15 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
       const name = values.name.trim();
       const code = values.code.trim();
       if (!name) {
-        notifyWarning('请输入角色名称。');
+        notifyWarning(permissionText('enterARoleName'));
         return null;
       }
       if (currentRoleId && !code) {
-        notifyWarning('请输入角色编码。');
+        notifyWarning(permissionText('enterARoleCode'));
         return null;
       }
       if (code && roles.some((role) => role.id !== currentRoleId && role.code === code)) {
-        notifyWarning('角色编码已存在。');
+        notifyWarning(permissionText('roleCodeAlreadyExists'));
         return null;
       }
       return {
@@ -185,7 +189,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
         );
         setSelectedRoleId(nextRole.id);
         setActiveTab('users');
-        notifySuccess(`已新增「${nextRole.name}」。`);
+        notifySuccess(permissionText('itemAdded', { name: nextRole.name }));
         return true;
       } catch (error) {
         notifyWarning(getErrorMessage(error));
@@ -207,7 +211,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
           { roleId: role.id, values: validated },
           () => executeUpdatePermissionRoleCommand({ roleId: role.id, values: validated }),
         );
-        notifySuccess(`已保存「${nextRole.name}」。`);
+        notifySuccess(permissionText('itemSaved', { name: nextRole.name }));
         return true;
       } catch (error) {
         notifyWarning(getErrorMessage(error));
@@ -228,7 +232,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
         if (nextSelectedRoleId) {
           setSelectedRoleId(nextSelectedRoleId);
         }
-        notifySuccess(`已删除「${role.name}」。`);
+        notifySuccess(permissionText('itemDeleted', { name: role.name }));
       } catch (error) {
         notifyWarning(getErrorMessage(error));
       }
@@ -253,7 +257,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
               dataScopes: nextScopes,
             }),
         );
-        notifySuccess(`已保存「${selectedRole.name}」接口数据权限。`);
+        notifySuccess(permissionText('roleApiPermissionsSaved', { name: selectedRole.name }));
       } catch (error) {
         notifyWarning(getErrorMessage(error));
       }
@@ -283,7 +287,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
               {selectedRole ? (
                 <div className="permission-menu-detail__summary-main">
                   <div className="permission-menu-detail__summary-title">
-                    <span>{selectedRole.name || '新建角色'}</span>
+                    <span>{selectedRole.name || permissionText('newRole')}</span>
                     {selectedRole.description ? (
                       <small className="permission-role-summary__description">
                         {selectedRole.description}
@@ -292,7 +296,9 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                   </div>
                 </div>
               ) : (
-                <span className="permission-menu-detail__summary-empty">暂无角色</span>
+                <span className="permission-menu-detail__summary-empty">
+                  {permissionText('noRoles')}
+                </span>
               )}
             </div>
             <Tabs
@@ -301,12 +307,12 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
               tabBarExtraContent={
                 activeTab === 'users' && selectedRole ? (
                   <div className="permission-role-tabs__actions">
-                    <Tooltip title="新增成员">
+                    <Tooltip title={permissionText('addMember')}>
                       <Button
                         size="small"
                         className="permission-action--primary"
                         icon={<Plus size={14} />}
-                        aria-label="新增成员"
+                        aria-label={permissionText('addMember')}
                         onClick={() => roleUserTabRef.current?.startAddMember()}
                       />
                     </Tooltip>
@@ -316,7 +322,9 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
               items={[
                 {
                   key: 'users',
-                  label: '角色用户',
+                  get label() {
+                    return permissionText('roleUsers');
+                  },
                   children: selectedRole ? (
                     <RoleBasicInfoTab
                       ref={roleUserTabRef}
@@ -326,12 +334,16 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                       onMemberGrantsChange={handleSaveMemberGrants}
                     />
                   ) : (
-                    <div className="permission-menu-detail__empty">暂无角色配置。</div>
+                    <div className="permission-menu-detail__empty">
+                      {permissionText('noRolesConfigured')}
+                    </div>
                   ),
                 },
                 {
                   key: 'api-data',
-                  label: '功能与接口权限',
+                  get label() {
+                    return permissionText('functionalAndAPIPermissions');
+                  },
                   children: selectedRole ? (
                     <RoleApiDataPermissionTab
                       context={context}
@@ -350,7 +362,9 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                       onSave={handleSaveApiDataPermission}
                     />
                   ) : (
-                    <div className="permission-menu-detail__empty">暂无角色配置。</div>
+                    <div className="permission-menu-detail__empty">
+                      {permissionText('noRolesConfigured')}
+                    </div>
                   ),
                 },
               ]}

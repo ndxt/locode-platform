@@ -1,3 +1,5 @@
+import { applicationsText } from '../../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Select, Space } from 'antd';
 import { Sources, type BubbleItemType } from '@ant-design/x';
@@ -50,6 +52,8 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  platformWelcome?: boolean;
+  interruptionReason?: string | undefined;
   loading?: boolean;
   streaming?: boolean;
   progress?: 'working' | 'responding' | undefined;
@@ -69,13 +73,19 @@ export function AgentBubble({
   knowledgeBaseId,
   knowledgeFileIds,
   toolSetId: _legacyToolSetId,
-  welcomeMessage = '您好，请问有什么可以帮您？',
+  welcomeMessage: configuredWelcomeMessage,
   showSources = true,
   onToolSuccess,
   allowUpload = true,
   disabled = false,
   ...viewProps
 }: AgentBubbleProps) {
+  useCurrentLocale();
+  // Locale changes only project the default welcome; they must not restart conversation restore.
+  const welcomeMessage = useMemo(
+    () => configuredWelcomeMessage ?? applicationsText('helloHowCanIHelpYou'),
+    [configuredWelcomeMessage],
+  );
   const { t } = useTranslation('agentChat');
   const { fetcher, basePath, applicationId, capabilityStore, navigate } = useAgentRuntimeContext();
   const fileUploadContext = useContext(FileUploadRuntimeContext);
@@ -111,7 +121,16 @@ export function AgentBubble({
   const sessionPromiseRef = useRef<Promise<string> | undefined>(undefined);
   const nextAttachmentId = useRef(0);
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
+    welcomeMessage
+      ? [
+          {
+            id: 'welcome',
+            role: 'assistant',
+            content: welcomeMessage,
+            platformWelcome: configuredWelcomeMessage === undefined,
+          },
+        ]
+      : [],
   );
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [formReference, setFormReference] = useState<AgentRuntimeSession['formReference']>();
@@ -128,7 +147,16 @@ export function AgentBubble({
     sessionModeRef.current = undefined;
     sessionPromiseRef.current = undefined;
     setMessages(
-      welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
+      welcomeMessage
+        ? [
+            {
+              id: 'welcome',
+              role: 'assistant',
+              content: welcomeMessage,
+              platformWelcome: configuredWelcomeMessage === undefined,
+            },
+          ]
+        : [],
     );
     setAttachments([]);
     setFormReference(undefined);
@@ -199,7 +227,10 @@ export function AgentBubble({
         if (saved.interrupted)
           setMessages((items) => [
             ...items,
-            createMessage('assistant', '上次回复已中断，已恢复保存的消息；可重新提问。'),
+            createMessage(
+              'assistant',
+              applicationsText('thePreviousReplyWasInterruptedSavedMessages'),
+            ),
           ]);
         setRequesting(saved.busy);
         if (saved.busy) timer = setTimeout(() => void restore(sessionId), 1500);
@@ -222,7 +253,15 @@ export function AgentBubble({
       scopeGeneration.current++;
       if (timer) clearTimeout(timer);
     };
-  }, [capabilityStore, applicationId, welcomeMessage, agentProfileId, client, draft]);
+  }, [
+    capabilityStore,
+    applicationId,
+    welcomeMessage,
+    configuredWelcomeMessage,
+    agentProfileId,
+    client,
+    draft,
+  ]);
 
   const refreshConversations = useCallback(
     async (cursor?: string) => {
@@ -262,7 +301,7 @@ export function AgentBubble({
       return sessionIdRef.current;
     }
     if (!agentProfileId) {
-      throw new Error('请先配置 Agent Profile');
+      throw new Error(applicationsText('configureAnAgentProfileFirst'));
     }
     if (sessionPromiseRef.current) return sessionPromiseRef.current;
     const generation = scopeGeneration.current;
@@ -273,7 +312,8 @@ export function AgentBubble({
         ...parseAgentRuntimeModelSelection(modelSelection),
         ...buildKnowledgeSessionInput(knowledgeBaseId, knowledgeFileIds),
       });
-      if (generation !== scopeGeneration.current) throw new Error('登录或应用状态已变化，请重试');
+      if (generation !== scopeGeneration.current)
+        throw new Error(applicationsText('signInOrApplicationStateHasChanged'));
       sessionIdRef.current = session.sessionId;
       if (draft) draft.sessionId = session.sessionId;
       sessionModeRef.current = session.capabilityMode;
@@ -344,7 +384,7 @@ export function AgentBubble({
             uploadMode: 'whole',
           });
           if (!locodeFile.fileId) {
-            throw new Error('Locode 上传接口未返回 fileId');
+            throw new Error(applicationsText('theLocodeUploadAPIDidNotReturn'));
           }
           const uploaded = await client.attachLocodeFile(activeSessionId, {
             fileId: locodeFile.fileId,
@@ -423,7 +463,7 @@ export function AgentBubble({
           sessionModeRef.current === 'dynamic' &&
           (!capabilityStore || capabilityStore.scope.applicationId !== applicationId)
         ) {
-          throw new Error('请在已登录的应用中打开业务助手');
+          throw new Error(applicationsText('openTheBusinessAssistantInASigned'));
         }
         const candidates =
           sessionModeRef.current === 'dynamic'
@@ -495,7 +535,8 @@ export function AgentBubble({
             item.id === assistantMessage.id
               ? {
                   ...item,
-                  content: item.content ? `${item.content}\n\n回复中断：${text}` : text,
+                  content: item.content || text,
+                  interruptionReason: item.content ? text : undefined,
                   loading: false,
                   streaming: false,
                   progress: undefined,
@@ -543,7 +584,16 @@ export function AgentBubble({
     setInput('');
     setAttachments([]);
     setMessages(
-      welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
+      welcomeMessage
+        ? [
+            {
+              id: 'welcome',
+              role: 'assistant',
+              content: welcomeMessage,
+              platformWelcome: configuredWelcomeMessage === undefined,
+            },
+          ]
+        : [],
     );
   };
   const deleteConversation = async () => {
@@ -552,7 +602,7 @@ export function AgentBubble({
     if (formReference) {
       setMessages((items) => [
         ...items,
-        createMessage('assistant', '请先取消当前办理草稿，再删除会话。'),
+        createMessage('assistant', applicationsText('cancelTheCurrentDraftBeforeDeletingThe')),
       ]);
       return;
     }
@@ -631,13 +681,13 @@ export function AgentBubble({
                   navigationSessionId !== sessionIdRef.current ||
                   navigationGeneration !== scopeGeneration.current
                 )
-                  throw new Error('登录、应用或会话已变化');
+                  throw new Error(applicationsText('signInApplicationOrConversationHasChanged'));
                 const saved = await client.saveNavigation(navigationSessionId, prepared);
                 if (
                   navigationSessionId !== sessionIdRef.current ||
                   navigationGeneration !== scopeGeneration.current
                 )
-                  throw new Error('登录、应用或会话已变化');
+                  throw new Error(applicationsText('signInApplicationOrConversationHasChanged'));
                 return saved;
               }
             : undefined
@@ -655,7 +705,7 @@ export function AgentBubble({
             const sessionId = await ensureSession();
             const verified = await client.resolveNavigation(sessionId, prepared);
             if (generation !== scopeGeneration.current) return;
-            if (!navigate) throw new Error('当前宿主不支持页面导航');
+            if (!navigate) throw new Error(applicationsText('theCurrentHostDoesNotSupportPage'));
             navigate(verified);
           } catch (error) {
             if (generation !== scopeGeneration.current) return;
@@ -677,7 +727,7 @@ export function AgentBubble({
           message.content
         ) : (
           <XMarkdown
-            content={message.content.replace(
+            content={getAgentMessageDisplayContent(message).replace(
               /\n?\[Response interrupted; no business completion is implied\.\]$/,
               () => `\n\n${t('businessAssistant.responseInterrupted')}`,
             )}
@@ -708,7 +758,7 @@ export function AgentBubble({
           {showSources && !!message.sources?.length && (
             <Sources
               inline
-              title="来源"
+              title={applicationsText('sources')}
               items={message.sources.map((source) => ({
                 key: source.id,
                 title: source.title ?? source.id,
@@ -801,7 +851,7 @@ export function AgentBubble({
                 })
                 .map((session) => ({
                   key: session.sessionId,
-                  label: session.title || '业务会话',
+                  label: session.title || applicationsText('businessConversation'),
                   description: t(`businessAssistant.work.${session.workStatus || 'history'}`, {
                     defaultValue: t('businessAssistant.work.history'),
                   }),
@@ -906,6 +956,18 @@ export function AgentBubble({
   );
 }
 
+export function getAgentMessageDisplayContent(message: ChatMessage): string {
+  const content = message.platformWelcome
+    ? applicationsText('helloHowCanIHelpYou')
+    : message.content;
+  return message.interruptionReason
+    ? applicationsText('agent.responseInterruptedWithReason', {
+        content,
+        reason: message.interruptionReason,
+      })
+    : content;
+}
+
 function createMessage(role: ChatMessage['role'], content: string, loading = false): ChatMessage {
   localMessageCounter += 1;
   return {
@@ -987,7 +1049,8 @@ function applyStreamEvent(
       if (event.type === 'error') {
         return {
           ...item,
-          content: item.content ? `${item.content}\n\n回复中断：${event.error}` : event.error,
+          content: item.content || event.error,
+          interruptionReason: item.content ? event.error : undefined,
           loading: false,
           streaming: false,
           progress: undefined,

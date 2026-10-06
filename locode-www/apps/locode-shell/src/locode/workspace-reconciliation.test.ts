@@ -958,7 +958,7 @@ describe('workspace directory reconciliation', () => {
         f.setTombstones([{ ...f.canonical, deletedAt: new Date().toISOString() }]);
       await expect(
         f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote'),
-      ).rejects.toThrow(/后台文件身份|duplicate remote id/);
+      ).rejects.toThrow(/后台文件身份|重复的远端 id/);
       expect(
         await f.baseVfs.getWorkspaceMeta(f.projectId, workspaceArchivedAliasKey('old-local')),
       ).toBeUndefined();

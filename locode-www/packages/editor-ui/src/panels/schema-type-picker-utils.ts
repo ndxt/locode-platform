@@ -1,3 +1,4 @@
+import { i18n } from '@shenbi/i18n/core';
 import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import {
   getContextTypeRefDisplayLabel,
@@ -23,66 +24,127 @@ export const BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
   value: ContextValueSchemaKind;
   label: string;
 }> = [
-  { value: 'string', label: '字符串' },
-  { value: 'number', label: '数字' },
-  { value: 'boolean', label: '布尔' },
-  { value: 'any', label: '任意' },
-  { value: 'void', label: '空值' },
+  {
+    value: 'string',
+    get label() {
+      return i18n.t('contextUi.types.string', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'number',
+    get label() {
+      return i18n.t('contextUi.types.number', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'boolean',
+    get label() {
+      return i18n.t('contextUi.types.boolean', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'any',
+    get label() {
+      return i18n.t('contextUi.types.any', { ns: 'editorUi' });
+    },
+  },
+  {
+    value: 'void',
+    get label() {
+      return i18n.t('contextUi.types.void', { ns: 'editorUi' });
+    },
+  },
 ];
 
 export const CONTEXT_SCHEMA_TYPE_OPTIONS: SchemaTypeCatalogOption[] = [
   {
     value: 'string',
-    label: '字符串',
-    description: '用于文本、标识符和普通字符内容。',
+    get label() {
+      return i18n.t('contextUi.types.string', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.stringDescription', { ns: 'editorUi' });
+    },
     group: 'basic',
   },
   {
     value: 'number',
-    label: '数字',
-    description: '用于整数、小数和需要计算的数值。',
+    get label() {
+      return i18n.t('contextUi.types.number', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.numberDescription', { ns: 'editorUi' });
+    },
     group: 'basic',
   },
   {
     value: 'boolean',
-    label: '布尔',
-    description: '用于开关、判断结果和 true / false 状态。',
+    get label() {
+      return i18n.t('contextUi.types.boolean', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.booleanDescription', { ns: 'editorUi' });
+    },
     group: 'basic',
   },
   {
     value: 'any',
-    label: '任意',
-    description: '暂不约束具体类型，适合早期占位。',
+    get label() {
+      return i18n.t('contextUi.types.any', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.anyDescription', { ns: 'editorUi' });
+    },
     group: 'basic',
   },
   {
     value: 'void',
-    label: '空值',
-    description: '表示无返回值或无有效内容。',
+    get label() {
+      return i18n.t('contextUi.types.void', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.voidDescription', { ns: 'editorUi' });
+    },
     group: 'basic',
   },
   {
     value: 'object',
-    label: '对象',
-    description: '用于包含多个字段的结构化数据。',
+    get label() {
+      return i18n.t('contextUi.types.object', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.objectDescription', { ns: 'editorUi' });
+    },
     group: 'complex',
   },
   {
     value: 'array',
-    label: '数组',
-    description: '用于同类元素的列表集合。',
+    get label() {
+      return i18n.t('contextUi.types.array', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.arrayDescription', { ns: 'editorUi' });
+    },
     group: 'complex',
   },
   {
     value: COMPONENT_TABLE_DATA_TYPE_VALUE,
-    label: '表格数据',
-    description: '表格组件常用数据，包含加载状态、数据列表、分页信息和选中键。',
+    get label() {
+      return i18n.t('contextUi.types.tableData', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.tableDataDescription', { ns: 'editorUi' });
+    },
     group: 'component',
   },
   {
     value: METADATA_OBJECT_TYPE_VALUE,
-    label: '全局类型',
-    description: '引用元数据表、Gateway 入参/返回等固定来源类型。',
+    get label() {
+      return i18n.t('contextUi.types.global', { ns: 'editorUi' });
+    },
+    get description() {
+      return i18n.t('contextUi.types.globalDescription', { ns: 'editorUi' });
+    },
     group: 'reference',
   },
 ];
@@ -177,13 +239,16 @@ export function createComponentTableDataDefaultValue(): {
 }
 
 export function getSchemaTypeLabel(typeValue: ContextSchemaTypeValue): string {
-  return CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label ?? '任意';
+  return (
+    CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label ??
+    i18n.t('contextUi.types.any', { ns: 'editorUi' })
+  );
 }
 
 export function getSchemaTypeDescription(typeValue: ContextSchemaTypeValue): string {
   return (
     CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.description ??
-    '未定义类型说明'
+    i18n.t('contextUi.types.descriptionMissing', { ns: 'editorUi' })
   );
 }
 
@@ -198,8 +263,15 @@ export function getSchemaTypeTriggerSummary(
   if (schema?.typeRef) {
     return {
       title: getContextTypeRefDisplayLabel(schema),
-      subtitle: `全局类型 · ${getContextTypeRefKindLabel(schema.typeRef)}`,
-      kindLabel: '全局类型',
+      get subtitle() {
+        return i18n.t('contextUi.types.globalName', {
+          ns: 'editorUi',
+          name: getContextTypeRefKindLabel(schema.typeRef),
+        });
+      },
+      get kindLabel() {
+        return i18n.t('contextUi.types.global', { ns: 'editorUi' });
+      },
     };
   }
   return {

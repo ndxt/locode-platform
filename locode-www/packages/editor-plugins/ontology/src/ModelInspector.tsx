@@ -1,3 +1,5 @@
+import { useCurrentLocale } from '@shenbi/i18n/core';
+import { ontologyText } from './i18n';
 import React from 'react';
 import { Alert, Button, Collapse, Input, Select, Tag } from 'antd';
 import { Database, TableProperties, Plus, Trash2, Pencil } from 'lucide-react';
@@ -47,6 +49,7 @@ export function ModelInspector({
   beginEdit,
   commitEdit,
 }: ModelInspectorProps) {
+  useCurrentLocale();
   const [collection, rawIndex] = (selected ?? '').split(':');
   const index = Number(rawIndex);
   const entry = collection ? rows(model[collection])[index] : undefined;
@@ -99,35 +102,39 @@ export function ModelInspector({
         <strong>
           {entry
             ? collection === 'objects'
-              ? '对象属性'
+              ? ontologyText('modelInspector.ModelInspector.objectProperties')
               : collection === 'links'
-                ? '关系属性'
+                ? ontologyText('modelInspector.ModelInspector.relationProperties')
                 : collection === 'actions'
-                  ? '动作属性'
-                  : '权限条件'
-            : '模型概况'}
+                  ? ontologyText('modelInspector.ModelInspector.actionProperties')
+                  : ontologyText('modelInspector.ModelInspector.permissionConditions')
+            : ontologyText('modelInspector.ModelInspector.modelOverview')}
         </strong>
-        {readOnly && <Tag>只读</Tag>}
+        {readOnly && <Tag>{ontologyText('modelInspector.ModelInspector.readOnly')}</Tag>}
         {/* Mirrors ONT-IMPL-407: the backend flags actions whose implementation
             node is missing; make the same fact visible where the user lands
             after clicking the diagnostic's 定位 button. */}
         {collection === 'actions' && entry && !record(entry.implementation) && (
-          <Tag color="error">未绑定实现</Tag>
+          <Tag color="error">
+            {ontologyText('modelInspector.ModelInspector.implementationUnbound')}
+          </Tag>
         )}
       </div>
       {!entry && (
         <div className="ontology-summary">
           <span>
-            <b>{rows(model.objects).length}</b> 对象
+            <b>{rows(model.objects).length}</b>{' '}
+            {ontologyText('modelInspector.ModelInspector.object')}
           </span>
           <span>
-            <b>{rows(model.links).length}</b> 关系
+            <b>{rows(model.links).length}</b>{' '}
+            {ontologyText('modelInspector.ModelInspector.relation')}
           </span>
           <span>
             <b>
               {rows(model.objects).reduce((count, item) => count + rows(item.properties).length, 0)}
             </b>{' '}
-            字段
+            {ontologyText('modelInspector.ModelInspector.field')}
           </span>
         </div>
       )}
@@ -136,15 +143,16 @@ export function ModelInspector({
         !['actions', 'policies'].includes(collection) &&
         missingDefinitionFields(collection, entry, model).length > 0 && (
           <Tag color="warning">
-            待完善：{missingDefinitionFields(collection, entry, model).join('、')}
+            {ontologyText('modelInspector.ModelInspector.incomplete')}
+            {missingDefinitionFields(collection, entry, model).join('、')}
           </Tag>
         )}
       {entry && (
         <label className="ontology-control">
-          <span>语义 ID</span>
+          <span>{ontologyText('modelInspector.ModelInspector.semanticId')}</span>
           <Input
             readOnly
-            aria-label="语义 ID"
+            aria-label={ontologyText('modelInspector.ModelInspector.aria-label.semanticId')}
             value={label(entry.id)}
             data-primary-input={collection === 'policies' ? true : undefined}
           />
@@ -155,7 +163,7 @@ export function ModelInspector({
               icon={<Pencil size={12} />}
               onClick={() => onDialog({ kind: 'rename', target: selected! })}
             >
-              修改 ID
+              {ontologyText('modelInspector.ModelInspector.changeId')}
             </Button>
             <Button
               size="small"
@@ -164,24 +172,32 @@ export function ModelInspector({
               icon={<Trash2 size={12} />}
               onClick={() => onDialog({ kind: 'delete', targets: [selected!] })}
             >
-              删除
+              {ontologyText('delete')}
             </Button>
           </div>
         </label>
       )}
       {collection !== 'actions' && collection !== 'policies' && (
         <>
-          {field('名称', 'displayName')}
-          {field('说明', 'description', true)}
+          {field(ontologyText('modelInspector.ModelInspector.name'), 'displayName')}
+          {field(ontologyText('modelInspector.ModelInspector.description'), 'description', true)}
         </>
       )}
       {collection === 'links' && entry && (
         <>
           {['from', 'to'].map((key, i) => (
             <label key={key} className="ontology-control">
-              <span>{i === 0 ? '起点对象' : '终点对象'}</span>
+              <span>
+                {i === 0
+                  ? ontologyText('modelInspector.ModelInspector.sourceObject')
+                  : ontologyText('modelInspector.ModelInspector.targetObject')}
+              </span>
               <Select
-                aria-label={i === 0 ? '起点对象' : '终点对象'}
+                aria-label={
+                  i === 0
+                    ? ontologyText('modelInspector.ModelInspector.aria-label.sourceObject')
+                    : ontologyText('modelInspector.ModelInspector.aria-label.targetObject')
+                }
                 disabled={readOnly}
                 value={label(entry[key])}
                 options={rows(model.objects).map((item) => ({
@@ -193,9 +209,11 @@ export function ModelInspector({
             </label>
           ))}
           <label className="ontology-control">
-            <span>关系基数</span>
+            <span>{ontologyText('modelInspector.ModelInspector.relationCardinality')}</span>
             <Select
-              aria-label="关系基数"
+              aria-label={ontologyText(
+                'modelInspector.ModelInspector.aria-label.relationCardinality',
+              )}
               disabled={readOnly}
               value={label(entry.cardinality)}
               options={cardinalities.map((value) => ({ value, label: cardinalityNames[value] }))}
@@ -207,7 +225,8 @@ export function ModelInspector({
       {object && semantics && (
         <>
           <Button block icon={<TableProperties size={14} />} onClick={() => onEditFields(index)}>
-            编辑属性 · {rows(object.properties).length}
+            {ontologyText('modelInspector.ModelInspector.editProperties')}
+            {rows(object.properties).length}
           </Button>
           <Button
             size="small"
@@ -215,7 +234,7 @@ export function ModelInspector({
             icon={<Plus size={13} />}
             onClick={() => onCreate({ kind: 'field', object: index })}
           >
-            新增字段
+            {ontologyText('modelInspector.ModelInspector.addField')}
           </Button>
           <Collapse
             key={label(object.id)}
@@ -225,19 +244,25 @@ export function ModelInspector({
             items={[
               {
                 key: 'evidence',
-                label: '来源与确认',
+                get label() {
+                  return ontologyText(
+                    'modelInspector.ModelInspector.items.label.originAndVerification',
+                  );
+                },
                 children: (
                   <ModelEvidence model={model} collection="objects" id={label(object.id)} />
                 ),
               },
               {
                 key: 'actions',
-                label: `动作 · ${semantics.actions.length}`,
+                label: ontologyText('inspector.actionsCount', { count: semantics.actions.length }),
                 extra: (
                   <Button
                     size="small"
                     type="text"
-                    aria-label="新增动作"
+                    aria-label={ontologyText(
+                      'modelInspector.ModelInspector.items.extra.aria-label.addAction',
+                    )}
                     disabled={readOnly}
                     icon={<Plus size={13} />}
                     onClick={(event) => {
@@ -245,7 +270,7 @@ export function ModelInspector({
                       onCreate({ kind: 'action', object: index });
                     }}
                   >
-                    新增
+                    {ontologyText('modelInspector.ModelInspector.items.extra.add')}
                   </Button>
                 ),
                 children: semantics.actions.length ? (
@@ -265,23 +290,32 @@ export function ModelInspector({
                     disabled={readOnly}
                     onClick={() => onCreate({ kind: 'action', object: index })}
                   >
-                    为此对象新增动作
+                    {ontologyText(
+                      'modelInspector.ModelInspector.items.children.addAnActionToThisObject',
+                    )}
                   </Button>
                 ),
               },
               {
                 key: 'states',
-                label: `状态图 · ${semantics.lifecycles.length}`,
+                label: ontologyText('inspector.lifecyclesCount', {
+                  count: semantics.lifecycles.length,
+                }),
                 children: (
                   <>
-                    <p className="ontology-muted">状态图仅供查看，本轮不编辑生命周期规则。</p>
+                    <p className="ontology-muted">
+                      {ontologyText(
+                        'modelInspector.ModelInspector.items.children.theStateGraphIsForViewingLifecycleRules',
+                      )}
+                    </p>
                     {semantics.lifecycles.map((lifecycle) => (
                       <Button
                         key={label(lifecycle.id)}
                         block
                         onClick={() => onDialog({ kind: 'lifecycle', entry: lifecycle })}
                       >
-                        放大查看 · {label(lifecycle.id)}
+                        {ontologyText('modelInspector.ModelInspector.items.children.expandedView')}
+                        {label(lifecycle.id)}
                       </Button>
                     ))}
                   </>
@@ -289,12 +323,16 @@ export function ModelInspector({
               },
               {
                 key: 'policies',
-                label: `权限 · ${semantics.policies.length}`,
+                label: ontologyText('inspector.policiesCount', {
+                  count: semantics.policies.length,
+                }),
                 extra: (
                   <Button
                     size="small"
                     type="text"
-                    aria-label="新增权限"
+                    aria-label={ontologyText(
+                      'modelInspector.ModelInspector.items.extra.aria-label.addPermission',
+                    )}
                     disabled={readOnly}
                     icon={<Plus size={13} />}
                     onClick={(event) => {
@@ -302,7 +340,7 @@ export function ModelInspector({
                       onCreate({ kind: 'policy', object: index });
                     }}
                   >
-                    新增
+                    {ontologyText('modelInspector.ModelInspector.items.extra.add')}
                   </Button>
                 ),
                 children: semantics.policies.length ? (
@@ -322,13 +360,15 @@ export function ModelInspector({
                     disabled={readOnly}
                     onClick={() => onCreate({ kind: 'policy', object: index })}
                   >
-                    为此对象新增权限
+                    {ontologyText(
+                      'modelInspector.ModelInspector.items.children.addAPermissionToThisObject',
+                    )}
                   </Button>
                 ),
               },
               {
                 key: 'intents',
-                label: `候选动作 · ${semantics.intents.length}`,
+                label: ontologyText('inspector.intentsCount', { count: semantics.intents.length }),
                 children: semantics.intents.map((intent, i) => (
                   <p key={i}>
                     {label(intent.displayName) || label(intent.id)}：{label(intent.description)}
@@ -345,7 +385,9 @@ export function ModelInspector({
             <Alert
               type="warning"
               showIcon
-              title="该动作尚未绑定实现（ONT-IMPL-407）：待生成或绑定；模型发布不表示业务可执行"
+              title={ontologyText(
+                'modelInspector.ModelInspector.title.thisActionHasNoImplementationBindingOntImpl',
+              )}
             />
           )}
           <SemanticRuleForm
@@ -361,7 +403,11 @@ export function ModelInspector({
             items={[
               {
                 key: 'details',
-                label: '关联与执行规则',
+                get label() {
+                  return ontologyText(
+                    'modelInspector.ModelInspector.items.label.linksAndExecutionRules',
+                  );
+                },
                 children:
                   collection === 'actions' ? (
                     <ActionDetails model={model} action={entry} />
@@ -375,13 +421,17 @@ export function ModelInspector({
       )}
       {!entry && (
         <>
-          <p className="ontology-muted">选择对象或关系维护属性；点击对象内的字段直接编辑。</p>
+          <p className="ontology-muted">
+            {ontologyText('modelInspector.ModelInspector.selectAnObjectOrRelationToEditProperties')}
+          </p>
           <Collapse
             ghost
             items={[
               {
                 key: 'questions',
-                label: `待澄清问题 · ${Array.isArray(model.openQuestions) ? model.openQuestions.length : 0}`,
+                label: ontologyText('inspector.questionsCount', {
+                  count: Array.isArray(model.openQuestions) ? model.openQuestions.length : 0,
+                }),
                 children:
                   Array.isArray(model.openQuestions) && model.openQuestions.length
                     ? model.openQuestions.map((question, i) => (
@@ -391,14 +441,16 @@ export function ModelInspector({
                             : label(question)}
                         </p>
                       ))
-                    : '未记录待澄清问题；不代表业务已经确认。',
+                    : ontologyText(
+                        'modelInspector.ModelInspector.items.children.noClarificationQuestionsWereRecordedThisDoesNot',
+                      ),
               },
             ]}
           />
         </>
       )}
       <Button type="link" onClick={onJSON}>
-        高级规则 · JSON
+        {ontologyText('modelInspector.ModelInspector.advancedRulesJson')}
       </Button>
     </div>
   );

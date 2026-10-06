@@ -1,3 +1,4 @@
+import { shellText, shellError } from './i18n';
 import type { FileType } from '@shenbi/editor-core';
 import { compactDraftDigests } from './draft-digest';
 
@@ -213,7 +214,8 @@ function tx<T>(
     request.onerror = () => reject(request.error);
     transaction.oncomplete = () => resolve(result);
     transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? shellError(() => shellText('messages.transactionAborted')));
   });
 }
 
@@ -314,7 +316,9 @@ async function runProjectBatches(
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () =>
-        reject(transaction.error ?? new Error('Draft link migration aborted'));
+        reject(
+          transaction.error ?? shellError(() => shellText('messages.draftLinkMigrationAborted')),
+        );
     });
   }
 }
@@ -375,7 +379,7 @@ async function ensureScopedMigration(projectId: string, scopeKey?: string): Prom
       );
       if (marker?.recordType === 'migration') {
         if (marker.scopeKey !== scope) {
-          throw new Error('Draft link cache scope collision detected');
+          throw shellError(() => shellText('messages.draftLinkCacheScopeCollisionDetected'));
         }
         return;
       }
@@ -481,7 +485,8 @@ export async function saveLocodeDraftLinks(
     }
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? shellError(() => shellText('messages.transactionAborted')));
   });
 }
 
@@ -510,7 +515,8 @@ export async function removeLocodeDraftLinks(
     }
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? shellError(() => shellText('messages.transactionAborted')));
   });
 }
 

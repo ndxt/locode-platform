@@ -1,3 +1,4 @@
+import { permissionText, usePermissionLocale } from '../../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Tooltip, Button, Empty, Popconfirm, Space, Table, message as antdMessage } from 'antd';
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
@@ -8,7 +9,9 @@ import { refreshDataScopeOptions } from '../permission-state';
 import { DataScopeEditForm } from './DataScopeEditForm';
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : '操作失败。';
+  return error instanceof Error && error.message
+    ? error.message
+    : permissionText('operationFailed');
 }
 
 /** 业务模块详情内的数据范围定义，保持原有表格和编辑弹窗操作。 */
@@ -19,6 +22,7 @@ export function ModuleDataScopePanel({
   context: PluginContext;
   moduleId: string;
 }) {
+  const locale = usePermissionLocale();
   const [scopes, setScopes] = useState<PermissionDataScopeRecord[]>([]);
   const [scopesLoading, setScopesLoading] = useState(false);
   const [editing, setEditing] = useState<PermissionDataScopeRecord | null>(null);
@@ -54,13 +58,13 @@ export function ModuleDataScopePanel({
     try {
       await refreshDataScopeOptions(context, true);
     } catch (error) {
-      antdMessage.error(`数据范围已变更，但授权选项刷新失败：${getErrorMessage(error)}`);
+      antdMessage.error(permissionText('scopeRefreshFailed', { reason: getErrorMessage(error) }));
     }
   };
   const handleDelete = async (record: PermissionDataScopeRecord) => {
     try {
       await deleteDataScope(context, record.optScopeCode);
-      antdMessage.success('数据范围已删除。');
+      antdMessage.success(permissionText('dataScopeDeleted'));
       await reloadScopes();
       await syncSharedDataScopeOptions();
     } catch (error) {
@@ -69,14 +73,18 @@ export function ModuleDataScopePanel({
   };
   const columns = [
     {
-      title: '范围名称',
+      get title() {
+        return permissionText('scopeName');
+      },
       dataIndex: 'scopeName',
       key: 'scopeName',
       width: 120,
       ellipsis: true,
     },
     {
-      title: '过滤表达式',
+      get title() {
+        return permissionText('filterExpression');
+      },
       dataIndex: 'filterCondition',
       key: 'filterCondition',
       ellipsis: true,
@@ -87,24 +95,28 @@ export function ModuleDataScopePanel({
       ),
     },
     {
-      title: '说明',
+      get title() {
+        return permissionText('description');
+      },
       dataIndex: 'scopeMemo',
       key: 'scopeMemo',
       width: 140,
       ellipsis: true,
     },
     {
-      title: '操作',
+      get title() {
+        return permissionText('actions');
+      },
       key: 'actions',
       width: 80,
       render: (_: unknown, record: PermissionDataScopeRecord) => (
         <Space size="small">
-          <Tooltip title="修改数据范围">
+          <Tooltip title={permissionText('editDataScope')}>
             <Button
               size="small"
               className="permission-action--primary"
               icon={<Pencil size={14} />}
-              aria-label="修改数据范围"
+              aria-label={permissionText('editDataScope')}
               onClick={(event) => {
                 event.stopPropagation();
                 setEditing(record);
@@ -113,18 +125,18 @@ export function ModuleDataScopePanel({
             />
           </Tooltip>
           <Popconfirm
-            title="删除数据范围"
-            description={`确定删除"${record.scopeName}"？已授权该范围的接口将失去此过滤。`}
-            okText="删除"
+            title={permissionText('deleteDataScope')}
+            description={permissionText('deleteScopeConfirm', { name: record.scopeName })}
+            okText={permissionText('common.delete')}
             okButtonProps={{ danger: true }}
-            cancelText="取消"
+            cancelText={permissionText('common.cancel')}
             onConfirm={() => void handleDelete(record)}
           >
             <Button
               size="small"
               className="permission-action--danger"
               icon={<Trash2 size={14} />}
-              aria-label="删除数据范围"
+              aria-label={permissionText('deleteDataScope')}
               onClick={(event) => event.stopPropagation()}
             />
           </Popconfirm>
@@ -136,23 +148,23 @@ export function ModuleDataScopePanel({
   return (
     <div className="permission-datascope__main">
       <div className="permission-datascope__toolbar">
-        <div className="permission-datascope__toolbar-title">数据范围</div>
+        <div className="permission-datascope__toolbar-title">{permissionText('dataScope')}</div>
         <Space size="small">
-          <Tooltip title="刷新数据范围">
+          <Tooltip title={permissionText('refreshDataScopes')}>
             <Button
               size="small"
               icon={<RotateCcw size={14} />}
-              aria-label="刷新数据范围"
+              aria-label={permissionText('refreshDataScopes')}
               disabled={scopesLoading || !moduleId}
               onClick={() => void reloadScopes()}
             />
           </Tooltip>
-          <Tooltip title="新建数据范围">
+          <Tooltip title={permissionText('newDataScope')}>
             <Button
               size="small"
               className="permission-action--primary"
               icon={<Plus size={14} />}
-              aria-label="新建数据范围"
+              aria-label={permissionText('newDataScope')}
               disabled={!moduleId}
               onClick={() => {
                 setEditing(null);
@@ -164,7 +176,7 @@ export function ModuleDataScopePanel({
       </div>
       <div className="permission-datascope__table">
         {!moduleId ? (
-          <Empty description="请先在左侧选择业务模块。" />
+          <Empty description={permissionText('selectABusinessModuleOnTheLeftFirst')} />
         ) : (
           <Table<PermissionDataScopeRecord>
             className="permission-table--fill"
@@ -174,7 +186,7 @@ export function ModuleDataScopePanel({
             columns={columns}
             dataSource={scopes}
             pagination={false}
-            locale={{ emptyText: '当前业务还没有数据范围定义' }}
+            locale={{ emptyText: permissionText('thisModuleHasNoDataScopeDefinitions') }}
           />
         )}
       </div>
