@@ -122,7 +122,6 @@ function createProject(): PreviewProjectState {
     handleSelectProject: vi.fn(),
     handleSelectGitLabProject: vi.fn(),
     handleDeleteProject: vi.fn(),
-    handleUnbindProject: vi.fn(),
   } as PreviewProjectState;
 }
 
@@ -244,7 +243,7 @@ describe('usePreviewPlugins', () => {
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
   });
 
-  it('retains the GitLab sync plugin for independent engineering projects in shell mode', () => {
+  it('keeps file editing without the old GitLab sync plugin for independent engineering projects', () => {
     const services = createServices();
     const project = createProject();
     const canvas = createCanvas();
@@ -252,15 +251,7 @@ describe('usePreviewPlugins', () => {
     const previewT = vi.fn((key: string) => key);
     const filesT = vi.fn((key: string) => key);
     const workspace = createWorkspace();
-    const vfs = {
-      listTree: vi.fn(async () => []),
-      readFile: vi.fn(async () => undefined),
-      getNodeByPath: vi.fn(async () => null),
-      writeFile: vi.fn(async () => undefined),
-      createDirectory: vi.fn(async () => ({ id: 'dir-1' })),
-      createFile: vi.fn(async () => ({ id: 'file-1' })),
-      deleteFile: vi.fn(async () => undefined),
-    } as never;
+    const vfs = {} as never;
 
     const { result } = renderHook(() =>
       usePreviewPlugins({
@@ -276,7 +267,11 @@ describe('usePreviewPlugins', () => {
       }),
     );
 
-    expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.gitlab-sync');
+    expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files');
+    expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
+    expect(result.current.map((manifest) => manifest.id)).not.toContain(
+      'shenbi.plugin.gitlab-sync',
+    );
   });
 
   it('wires dictionary admin actions through the locode host command adapter', async () => {

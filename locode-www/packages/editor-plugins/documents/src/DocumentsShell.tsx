@@ -16,13 +16,7 @@ import {
   theme as antdTheme,
 } from 'antd';
 import type { DataNode, TreeProps } from 'antd/es/tree';
-import {
-  FilePlus2,
-  LogOut,
-  PencilLine,
-  RefreshCw,
-  Trash2,
-} from 'lucide-react';
+import { FilePlus2, LogOut, PencilLine, RefreshCw, Trash2 } from 'lucide-react';
 import { VditorContent, VditorPreview } from '@shenbi/vditor-tools';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import logoSrc from './logo.png';
@@ -30,10 +24,7 @@ import { createDocumentsApiClient, loadApplicationDisplayName } from './api';
 import type {
   CreateDraft,
   DocumentNode,
-  DocumentsBackendService,
   DocumentsHeaderProps,
-  DocumentsHeaderUser,
-  DocumentsPageProps,
   DocumentsShellProps,
   DocumentsTreeNode,
   DocumentsTreeDropInfo,
@@ -109,7 +100,12 @@ function DocumentsHeader({
   );
 }
 
-// ─── DocumentsPage (internal) ──────────────────────────────────────────────
+// ─── DocumentsContent (internal) ───────────────────────────────────────────
+
+type DocumentsContentProps = Pick<
+  DocumentsShellProps,
+  'applicationId' | 'applicationName' | 'initialDocumentId' | 'editable' | 'backend'
+>;
 
 function cloneTree(nodes: DocumentNode[]): DocumentNode[] {
   return nodes.map((node) => ({
@@ -138,7 +134,11 @@ function getSiblingNodes(nodes: DocumentNode[], parentId: string | null): Docume
   return findNode(nodes, parentId)?.children ?? [];
 }
 
-function getNodeSortOrder(nodes: DocumentNode[], parentId: string | null, id: string): number | undefined {
+function getNodeSortOrder(
+  nodes: DocumentNode[],
+  parentId: string | null,
+  id: string,
+): number | undefined {
   const siblings = getSiblingNodes(nodes, parentId);
   const index = siblings.findIndex((node) => node.id === id);
   return index >= 0 ? index + 1 : undefined;
@@ -326,13 +326,13 @@ function InlineTreeInput({
   );
 }
 
-function DocumentsPage({
+function DocumentsContent({
   applicationId,
   applicationName,
   initialDocumentId,
   editable = true,
   backend,
-}: DocumentsPageProps) {
+}: DocumentsContentProps) {
   const { message } = AntdApp.useApp();
   const client = useMemo(
     () =>
@@ -457,76 +457,77 @@ function DocumentsPage({
     [selectedId, tree],
   );
 
-  const beginCreate = useCallback((parentId: string | null) => {
-    if (!editable) {
-      return;
-    }
-    if (parentId) {
-      setExpandedKeys((current) =>
-        current.includes(parentId) ? current : [...current, parentId],
-      );
-    }
-    setCreateDraft({ parentId });
-    setEditingNodeId(null);
-  }, [editable]);
-
-  const beginRename = useCallback((node: DocumentNode) => {
-    if (!editable) {
-      return;
-    }
-    setEditingNodeId(node.id);
-    setCreateDraft(null);
-  }, [editable]);
-
-  const commitInline = useCallback(async (name: string) => {
-    if (!editable) {
-      return;
-    }
-    const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
-    if (!name || !currentApplicationId) {
-      setCreateDraft(null);
-      setEditingNodeId(null);
-      return;
-    }
-    setSaving(true);
-    try {
-      if (editingNodeId) {
-        const updated = await client.updateDocument({
-          id: editingNodeId,
-          name,
-          applicationId: currentApplicationId,
-        });
-        if (updated) {
-          setTree((previous) => upsertNode(previous, updated));
-          setSelectedId(updated.id);
-        }
-      } else {
-        const created = await client.createDocument({
-          name,
-          applicationId: currentApplicationId,
-          parentId: createDraft?.parentId ?? null,
-        });
-        if (created) {
-          setTree((previous) => insertNode(previous, createDraft?.parentId ?? null, created));
-          setSelectedId(created.id);
-        }
+  const beginCreate = useCallback(
+    (parentId: string | null) => {
+      if (!editable) {
+        return;
       }
-      setCreateDraft(null);
+      if (parentId) {
+        setExpandedKeys((current) =>
+          current.includes(parentId) ? current : [...current, parentId],
+        );
+      }
+      setCreateDraft({ parentId });
       setEditingNodeId(null);
-    } catch (error) {
-      void message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    applicationId,
-    backend?.applicationId,
-    client,
-    createDraft,
-    editable,
-    editingNodeId,
-    message,
-  ]);
+    },
+    [editable],
+  );
+
+  const beginRename = useCallback(
+    (node: DocumentNode) => {
+      if (!editable) {
+        return;
+      }
+      setEditingNodeId(node.id);
+      setCreateDraft(null);
+    },
+    [editable],
+  );
+
+  const commitInline = useCallback(
+    async (name: string) => {
+      if (!editable) {
+        return;
+      }
+      const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
+      if (!name || !currentApplicationId) {
+        setCreateDraft(null);
+        setEditingNodeId(null);
+        return;
+      }
+      setSaving(true);
+      try {
+        if (editingNodeId) {
+          const updated = await client.updateDocument({
+            id: editingNodeId,
+            name,
+            applicationId: currentApplicationId,
+          });
+          if (updated) {
+            setTree((previous) => upsertNode(previous, updated));
+            setSelectedId(updated.id);
+          }
+        } else {
+          const created = await client.createDocument({
+            name,
+            applicationId: currentApplicationId,
+            parentId: createDraft?.parentId ?? null,
+          });
+          if (created) {
+            setTree((previous) => insertNode(previous, createDraft?.parentId ?? null, created));
+            setSelectedId(created.id);
+          }
+        }
+        setCreateDraft(null);
+        setEditingNodeId(null);
+      } catch (error) {
+        void message.error(error instanceof Error ? error.message : '保存失败');
+      } finally {
+        setSaving(false);
+      }
+    },
+    [applicationId, backend?.applicationId, client, createDraft, editable, editingNodeId, message],
+  );
 
   const deleteDocument = useCallback(
     async (docId: string) => {
@@ -683,15 +684,7 @@ function DocumentsPage({
         </div>
       );
     },
-    [
-      beginCreate,
-      beginRename,
-      commitInline,
-      deleteDocument,
-      editable,
-      editingNodeId,
-      selectedId,
-    ],
+    [beginCreate, beginRename, commitInline, deleteDocument, editable, editingNodeId, selectedId],
   );
 
   const renderTree = useMemo(() => {
@@ -703,23 +696,23 @@ function DocumentsPage({
           ...(node.children ? buildNodes(node.children) : []),
           ...(createDraft?.parentId === node.id
             ? [
-              {
-                id: `${node.id}::draft`,
-                key: `${node.id}::draft`,
-                applicationId: node.applicationId,
-                parentId: node.id,
-                name: '',
-                sortOrder: 0,
-                isDraft: true,
-                title: (
-                  <InlineTreeInput
-                    initialValue=""
-                    placeholder="请输入子文档名称"
-                    onCommit={commitInline}
-                  />
-                ),
-              } as DocumentsTreeNode,
-            ]
+                {
+                  id: `${node.id}::draft`,
+                  key: `${node.id}::draft`,
+                  applicationId: node.applicationId,
+                  parentId: node.id,
+                  name: '',
+                  sortOrder: 0,
+                  isDraft: true,
+                  title: (
+                    <InlineTreeInput
+                      initialValue=""
+                      placeholder="请输入子文档名称"
+                      onCommit={commitInline}
+                    />
+                  ),
+                } as DocumentsTreeNode,
+              ]
             : []),
         ],
       }));
@@ -748,14 +741,7 @@ function DocumentsPage({
       ];
     }
     return nodes;
-  }, [
-    applicationId,
-    backend?.applicationId,
-    commitInline,
-    createDraft,
-    renderTitle,
-    treeData,
-  ]);
+  }, [applicationId, backend?.applicationId, commitInline, createDraft, renderTitle, treeData]);
 
   const currentContent = contentEditing ? editContent : viewContent;
   const currentDoc = selectedDoc ?? selectedTreeDoc;
@@ -774,11 +760,7 @@ function DocumentsPage({
 
   return (
     <div className="documents-page">
-      <ResizableSplitPane
-        defaultLeftWidth={350}
-        minLeftWidth={300}
-        minRightWidth={700}
-      >
+      <ResizableSplitPane defaultLeftWidth={350} minLeftWidth={300} minRightWidth={700}>
         <div className="documents-page__sider">
           <div className="documents-page__sidebar-head">
             <Typography.Title level={4} className="documents-page__title">
@@ -795,7 +777,11 @@ function DocumentsPage({
                 </Tooltip>
               ) : null}
               <Tooltip title="刷新">
-                <Button size="small" icon={<RefreshCw size={14} />} onClick={() => void loadDocuments()} />
+                <Button
+                  size="small"
+                  icon={<RefreshCw size={14} />}
+                  onClick={() => void loadDocuments()}
+                />
               </Tooltip>
             </Space>
           </div>
@@ -822,7 +808,8 @@ function DocumentsPage({
                     {currentDoc.name}
                   </Typography.Title>
                   <Typography.Text type="secondary">
-                    {typeof currentDoc.updatedAt === 'string' || typeof currentDoc.updatedAt === 'number'
+                    {typeof currentDoc.updatedAt === 'string' ||
+                    typeof currentDoc.updatedAt === 'number'
                       ? `更新时间：${currentDoc.updatedAt}`
                       : '文档详情'}
                   </Typography.Text>
@@ -912,7 +899,7 @@ export function DocumentsShell({
   topUnit,
   userCode,
 }: DocumentsShellProps) {
-  const derivedEditable = explicitEditable ?? (status === 'authenticated');
+  const derivedEditable = explicitEditable ?? status === 'authenticated';
   const initialDocumentId = explicitInitialDocId ?? readOptionalSearchParam('docId');
   const normalizedApplicationId = applicationId?.trim() || undefined;
   const normalizedApplicationName = applicationName?.trim() || undefined;
@@ -922,12 +909,12 @@ export function DocumentsShell({
       explicitBackend ??
       (clientAdapter
         ? {
-          applicationId: normalizedApplicationId,
-          topUnit,
-          userCode,
-          request: (path: string, options?: unknown) =>
-            clientAdapter.request(path, options as any) as any,
-        }
+            applicationId: normalizedApplicationId,
+            topUnit,
+            userCode,
+            request: (path: string, options?: unknown) =>
+              clientAdapter.request(path, options as any) as any,
+          }
         : undefined),
     [clientAdapter, explicitBackend, normalizedApplicationId, topUnit, userCode],
   );
@@ -1011,15 +998,10 @@ export function DocumentsShell({
               <Spin />
             </div>
           ) : (
-            <DocumentsPage {...pageProps} />
+            <DocumentsContent {...pageProps} />
           )}
         </Content>
       </Layout>
     </ConfigProvider>
   );
 }
-
-// Re-export for plugin usage
-export { DocumentsPage };
-export type { DocumentsHeaderProps, DocumentsHeaderUser, DocumentsPageProps };
-export type { LocodeClientAdapter } from './types';

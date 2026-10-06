@@ -1,10 +1,8 @@
 import './style.css';
 
-export { DocumentsShell, DocumentsPage } from './DocumentsShell';
+export { DocumentsShell } from './DocumentsShell';
 export { createDocumentsApiClient } from './api';
-export { createDocumentsPlugin } from './plugin';
 export type {
-  CreateDocumentsPluginOptions,
   CreateDraft,
   DocumentNode,
   DocumentsApiClientOptions,
@@ -13,7 +11,6 @@ export type {
   DocumentsBackendService,
   DocumentsHeaderProps,
   DocumentsHeaderUser,
-  DocumentsPageProps,
   DocumentsRequestExecutor,
   DocumentsShellProps,
   DocumentsTreeNode,

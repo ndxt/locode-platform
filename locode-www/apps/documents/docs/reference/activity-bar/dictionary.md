@@ -1,6 +1,6 @@
 # 数据字典
 
-左侧活动栏 `dict` 入口打开数据字典主面板。
+在左侧活动栏选择 `配置与管理`，再打开 `数据字典`、`校验规则` 或 `权限表达式`。
 
 ![数据字典中心](/screenshots/data-permission/dictionary-center.png)
 

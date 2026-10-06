@@ -280,16 +280,12 @@
   },
   "workbench": {
     "components": "Components",
-    "sitemap": "Sitemap",
     "outline": "Outline",
-    "search": "Search",
     "subviews": "Subviews",
     "data": "Context",
     "dict": "Data & Resources",
     "permission": "Permission",
     "debug": "Debug",
-    "release": "Release",
-    "extensions": "Extensions",
     "settings": "Settings"
   },
   "console": {

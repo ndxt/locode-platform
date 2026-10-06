@@ -1,5 +1,3 @@
-import { Package, Search, Map, Rocket } from 'lucide-react';
-import { i18n } from '@shenbi/i18n';
 import { mergeContributions, type ActivityBarItemContribution } from '@shenbi/editor-plugin-api';
 
 export type {
@@ -8,49 +6,8 @@ export type {
   ActivityBarSection,
 } from '@shenbi/editor-plugin-api';
 
-function createBuiltinActivityItems(): ActivityBarItemContribution[] {
-  return [
-    {
-      id: 'sitemap',
-      label: i18n.t('workbench.sitemap', { ns: 'editorUi', defaultValue: '网站地图' }),
-      icon: Map,
-      order: 20,
-      hidden: true, // 应用地图功能已移除，保留占位待后续站点结构视图
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'search',
-      label: i18n.t('workbench.search', { ns: 'editorUi', defaultValue: '搜索' }),
-      icon: Search,
-      order: 10,
-      hidden: true, // 搜索页面尚未实现，先隐藏入口
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'release',
-      label: i18n.t('workbench.release', { ns: 'editorUi', defaultValue: '发布管理' }),
-      icon: Rocket,
-      order: 45,
-      hidden: true,
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'extensions',
-      label: i18n.t('workbench.extensions', { ns: 'editorUi', defaultValue: '插件' }),
-      icon: Package,
-      order: 50,
-      hidden: true,
-      section: 'main',
-      target: { type: 'action' },
-    },
-  ];
-}
-
 export function resolveActivityBarItems(
   extensions?: ActivityBarItemContribution[],
 ): ActivityBarItemContribution[] {
-  return mergeContributions(createBuiltinActivityItems(), extensions);
+  return mergeContributions([], extensions);
 }

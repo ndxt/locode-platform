@@ -1,0 +1,25 @@
+.mcp-activity-diff {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--ide-panel-bg, #202020);
+}
+
+.mcp-activity-diff > header {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--ide-border, #333);
+  color: var(--ide-text-muted, #999);
+  font-size: 11px;
+}
+
+.mcp-activity-diff > header span:last-child {
+  text-align: right;
+}
+
+.mcp-activity-diff > .monaco-diff-content {
+  min-height: 0;
+  flex: 1;
+}

@@ -280,16 +280,12 @@
   },
   "workbench": {
     "components": "组件",
-    "sitemap": "网站地图",
     "outline": "大纲",
-    "search": "搜索",
     "subviews": "子视图",
     "data": "上下文",
     "dict": "数据与资源",
     "permission": "权限管理",
     "debug": "调试",
-    "release": "发布管理",
-    "extensions": "扩展",
     "settings": "设置"
   },
   "console": {

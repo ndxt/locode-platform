@@ -28,7 +28,7 @@ if (!localStorage.getItem(layoutKey))
     layoutKey,
     JSON.stringify({
       activePrimaryPanelId: 'fixture.files',
-      activityBarOrder: ['files', 'debug', 'mcp-activity', 'issues.activity'],
+      activityBarOrder: ['files', 'issues.activity'],
       sidebarSize: 256,
     }),
   );

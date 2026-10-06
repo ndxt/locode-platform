@@ -26,7 +26,6 @@ function createProject(overrides: Partial<PreviewProjectState> = {}): PreviewPro
     handleSelectProject: vi.fn(),
     handleSelectGitLabProject: vi.fn(),
     handleDeleteProject: vi.fn(),
-    handleUnbindProject: vi.fn(),
     ...overrides,
   } as PreviewProjectState;
 }

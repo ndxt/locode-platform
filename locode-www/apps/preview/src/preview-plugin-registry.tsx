@@ -48,7 +48,6 @@ import {
   createProjectVersionPlugin,
 } from '@shenbi/editor-plugin-app-settings';
 import { createOntologyStudioPlugin } from '@shenbi/editor-plugin-ontology';
-import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
@@ -495,13 +494,6 @@ function createFilesCommandsPlugin(context: PreviewPluginFactoryContext) {
   });
 }
 
-function createGitLabSyncManifest(context: PreviewPluginFactoryContext) {
-  if (!context.adapters.gitlabSync) throw new Error('独立工程的 GitLab 同步适配器未连接');
-  return createGitLabSyncPlugin({
-    ...context.adapters.gitlabSync,
-  });
-}
-
 export function buildPreviewLocodeAgentContext(context: PreviewPluginFactoryContext) {
   return {
     applicationId:
@@ -736,7 +728,6 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: (context) =>
       createMcpActivityPlugin({
         controller: context.mcpActivityController!,
-        showActivityPanel: false,
       }),
   },
   {
@@ -774,16 +765,6 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 80,
     when: (context) => context.featureFlags.shellMode,
     create: createFilesCommandsPlugin,
-  },
-  {
-    id: 'shenbi.plugin.gitlab-sync',
-    order: 90,
-    when: (context) =>
-      context.featureFlags.shellMode &&
-      !context.locode?.applicationId &&
-      !context.project.activeProjectConfig?.applicationId &&
-      Boolean(context.adapters.gitlabSync),
-    create: createGitLabSyncManifest,
   },
 ];
 

@@ -59,15 +59,10 @@ export interface DocumentsApiClientOptions {
   request?: DocumentsRequestExecutor | undefined;
 }
 
-export interface DocumentsPageProps {
-  applicationId?: string | undefined;
-  applicationName?: string | undefined;
+export interface DocumentsShellProps extends DocumentsHeaderProps {
   initialDocumentId?: string | undefined;
   editable?: boolean | undefined;
   backend?: DocumentsBackendService | undefined;
-}
-
-export interface DocumentsShellProps extends DocumentsPageProps, DocumentsHeaderProps {
   className?: string | undefined;
   /** Convenience: pass a LocodeClientAdapter instead of building backend manually. */
   clientAdapter?: LocodeClientAdapter | undefined;
@@ -75,11 +70,6 @@ export interface DocumentsShellProps extends DocumentsPageProps, DocumentsHeader
   topUnit?: string | undefined;
   /** Convenience: user code for the backend service. */
   userCode?: string | undefined;
-}
-
-export interface CreateDocumentsPluginOptions {
-  applicationId?: string | undefined;
-  topUnit?: string | undefined;
 }
 
 export interface DocumentsApiRecord extends Record<string, unknown> {

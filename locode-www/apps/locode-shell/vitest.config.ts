@@ -43,10 +43,6 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/app-settings/src/index.ts',
       ),
-      '@shenbi/editor-plugin-gitlab-sync': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/gitlab-sync/src/index.ts',
-      ),
       '@shenbi/editor-plugin-setter': path.resolve(
         __dirname,
         '../../packages/editor-plugins/setter/src/index.ts',

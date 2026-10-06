@@ -97,7 +97,6 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     handleSelectProject: vi.fn(),
     handleSelectGitLabProject: vi.fn(),
     handleDeleteProject: vi.fn(),
-    handleUnbindProject: vi.fn(),
   } as PreviewProjectState;
 
   const canvas = {
@@ -202,28 +201,18 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
         userCode: 'tester',
         source: 'preview-test',
       },
-      gitlabSync: {
-        activeProjectId: 42,
-        activeBranch: 'main',
-        onSelectProject: vi.fn(),
-        onUnbindProject: vi.fn(),
-        projectName: 'preview-demo',
-        getLocalFiles: vi.fn(async () => new Map()),
-        writeLocalFile: vi.fn(async () => undefined),
-        deleteLocalFile: vi.fn(async () => undefined),
-        refreshFileTree: vi.fn(),
-      },
     },
   };
 }
 
 describe('preview-plugin-registry', () => {
-  it.each(['host', 'config'])(
-    'excludes legacy GitLab sync for an online Locode application from %s',
+  it.each(['host', 'config', 'standalone'])(
+    'keeps current GitLab project access without the old sync plugin in %s mode',
     (origin) => {
       const context = createContext('shell');
       if (origin === 'host') context.locode = { applicationId: 'online-app' };
-      else context.project.activeProjectConfig!.applicationId = 'online-app';
+      else if (origin === 'config')
+        context.project.activeProjectConfig!.applicationId = 'online-app';
       expect(getEnabledPreviewPluginIds(context)).not.toContain('shenbi.plugin.gitlab-sync');
       expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).not.toContain(
         'shenbi.plugin.gitlab-sync',
@@ -271,7 +260,6 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.react-page',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
-      'shenbi.plugin.gitlab-sync',
     ]);
 
     const manifests = resolvePreviewPlugins(context);
@@ -295,7 +283,6 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.react-page',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
-      'shenbi.plugin.gitlab-sync',
     ]);
     const aiUsageManifest = manifests.find((manifest) => manifest.id === 'shenbi.plugin.ai-usage');
     expect(
@@ -387,7 +374,7 @@ describe('preview-plugin-registry', () => {
     expect(
       manifests.find((manifest) => manifest.id === 'shenbi.plugin.mcp-activity')?.contributes
         ?.activityBarItems,
-    ).toEqual([]);
+    ).toBeUndefined();
   });
 
   it('AI 使用统计插件使用当前项目的 Agent IndexedDB 命名规则', () => {

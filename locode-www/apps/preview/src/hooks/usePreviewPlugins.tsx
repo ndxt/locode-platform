@@ -37,7 +37,6 @@ import {
   createLocodeRuleAdminHostAdapter,
   createLocodeFormulaAdminHostAdapter,
 } from '../features/admin/rule-formula-admin-host';
-import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
   PreviewCanvasState,
@@ -257,9 +256,6 @@ export function usePreviewPlugins({
   const scenarioWorkspaceDependency = appMode === 'shell' ? null : workspace;
   const scenarioCanvasDependency = appMode === 'shell' ? null : canvas;
   const scenarioProjectDependency = appMode === 'shell' ? null : project;
-  const gitlabProjectId = project.activeProjectConfig?.gitlabProjectId;
-  const gitlabProjectName = project.activeProjectConfig?.projectName;
-  const gitlabBranch = project.activeProjectConfig?.branch;
   const adminHostRuntimeContext = useMemo(
     () => createPreviewAdminHostRuntimeContext({ project, locode }),
     [
@@ -302,28 +298,6 @@ export function usePreviewPlugins({
     ],
     [executeAppCommand, locode],
   );
-  const gitlabSyncAdapter = useMemo(
-    () =>
-      createPreviewGitLabSyncAdapter({
-        applicationId: locode?.applicationId,
-        activeProjectId: project.activeProjectId,
-        project,
-        refreshFileTree: () => workspaceRef.current.refreshFsTree(),
-        vfs,
-      }),
-    [
-      gitlabBranch,
-      gitlabProjectId,
-      gitlabProjectName,
-      locode?.applicationId,
-      project.activeProjectConfig?.applicationId,
-      project.activeProjectId,
-      project.handleSelectGitLabProject,
-      project.handleUnbindProject,
-      vfs,
-    ],
-  );
-
   return useMemo(() => {
     const context = {
       appMode,
@@ -356,7 +330,6 @@ export function usePreviewPlugins({
           ...filesHostAdapterRef.current,
           ref: filesHostAdapterRef,
         },
-        gitlabSync: gitlabSyncAdapter,
         adminHost: adminHostAdapters,
         adminRuntimeContext: adminHostRuntimeContext,
       },
@@ -381,7 +354,6 @@ export function usePreviewPlugins({
     mcpActivityController,
     agentHeaderTrailingActionSlot,
     vfs,
-    gitlabSyncAdapter,
     adminHostAdapters,
     adminHostRuntimeContext,
     workspaceProxy,

@@ -97,24 +97,11 @@ export interface PreviewProjectState {
   handleSelectProject: (config: ActiveProjectConfig) => void;
   handleSelectGitLabProject: (project: PreviewGitLabProject) => void;
   handleDeleteProject: (projectId: string) => void;
-  handleUnbindProject: () => void;
 }
 
 export type PreviewWorkspaceState = WorkspaceHostState;
 
 export type PreviewCanvasState = CanvasEditingState;
-
-export interface PreviewGitLabSyncAdapter {
-  activeProjectId?: number | undefined;
-  activeBranch?: string | undefined;
-  onSelectProject: (project: PreviewGitLabProject) => void;
-  onUnbindProject?: (() => void) | undefined;
-  projectName?: string | undefined;
-  getLocalFiles: () => Promise<Map<string, string>>;
-  writeLocalFile: (path: string, content: string) => Promise<void>;
-  deleteLocalFile: (path: string) => Promise<void>;
-  refreshFileTree: () => void;
-}
 
 export interface PreviewPluginFactoryContext {
   projectStatsPlugin?: import('@shenbi/editor-plugin-api').EditorPluginManifest;
@@ -153,7 +140,6 @@ export interface PreviewPluginFactoryContext {
   };
   adapters: {
     files: FilesHostAdapter & { ref?: { current: FilesHostAdapter } | undefined };
-    gitlabSync?: PreviewGitLabSyncAdapter | undefined;
     adminHost: AdminHostAdapter[];
     adminRuntimeContext: AdminHostRuntimeContext;
   };

@@ -15,7 +15,7 @@ describe('editor-plugin-project-stats contributions', () => {
       expect.objectContaining({
         id: PROJECT_STATS_ACTIVITY_ITEM_ID,
         label: '项目统计',
-        // order 5 < sitemap(20)，保证位于左侧导航最上方；active 使其成为默认选中项。
+        // 当前导航中优先排列，并作为默认选中项。
         order: 5,
         section: 'main',
         active: true,

@@ -933,7 +933,7 @@ export function ProjectManagerDialog({
             <div>
               {!authStatus?.authenticated ? (
                 <div style={S.empty}>
-                  {gitlabUser ? '正在检查登录状态...' : '请先在 GitLab 面板中登录'}
+                  {gitlabUser ? '正在检查登录状态...' : '请先在欢迎页连接 GitLab'}
                 </div>
               ) : (
                 <>

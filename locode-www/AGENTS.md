@@ -65,8 +65,10 @@ Guidance for AI coding agents working in `locode-www`.
   - Inspector / setter panel behavior.
 - `packages/editor-plugins/gateway`
   - Gateway-related editor integration.
-- `packages/editor-plugins/gitlab-sync`
-  - GitLab sync workflow in editor.
+- `packages/editor-plugins/app-settings`
+  - Current project configuration, native Git versions, and resource publication workbench.
+- `apps/preview/src/services/gitlab`
+  - GitLab OAuth and standalone project/branch selection.
 - `packages/editor-plugins/logic-flow`
   - Logic flow editing behavior.
 - `packages/editor-plugins/page-canvas`

@@ -28,7 +28,6 @@ import {
   ContextSchemaFieldListEditor,
   createContextSchemaForKind,
   type ContextSchemaField,
-  type PaletteAssetGroup,
 } from '@shenbi/editor-ui';
 import type {
   PageSchema,
@@ -2664,51 +2663,4 @@ export function LogicOverlay({
       </div>
     </ExpressionSchemaProvider>
   );
-}
-
-// ===========================================================================
-// Palette helper
-// ===========================================================================
-
-export function buildLogicFlowPaletteAssets(): PaletteAssetGroup[] {
-  const groupNames: Record<string, string> = {
-    state: '状态与属性',
-    data: '数据加载',
-    nav: '路由导航',
-    feedback: '消息反馈',
-    overlay: '视图覆盖',
-    form: '表单控制',
-    flow: '逻辑控制',
-    advanced: '高级能力',
-  };
-  const groupsObj: Record<string, any[]> = {};
-  Object.keys(groupNames).forEach((g) => {
-    groupsObj[g] = [];
-  });
-  Object.entries(ACTION_TYPE_META).forEach(([type, meta]) => {
-    if (groupsObj[meta.group]) {
-      groupsObj[meta.group]!.push({
-        id: type,
-        type,
-        name: type,
-        description: meta.description || type,
-        icon: meta.icon,
-        color: meta.color,
-        sourceType: 'logic-flow',
-        groupId: meta.group,
-        groupName: groupNames[meta.group] || meta.group,
-        insertable: true,
-        draggable: false,
-        visibility: { sidebar: true, 'quick-insert': true, 'edge-insert': true },
-        dragPayload: { kind: 'component', type },
-      });
-    }
-  });
-  return Object.keys(groupsObj)
-    .map((groupId) => ({
-      id: groupId,
-      name: groupNames[groupId] || groupId,
-      assets: groupsObj[groupId]!,
-    }))
-    .filter((g) => g.assets && g.assets.length > 0);
 }

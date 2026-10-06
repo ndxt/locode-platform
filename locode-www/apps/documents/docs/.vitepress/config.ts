@@ -20,8 +20,10 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
     text: '基础操作',
     items: [
       { text: 'IDE 整体操作', link: '/guide/ide-overview' },
+      { text: '当前活动栏入口', link: '/reference/activity-bar' },
       { text: '布局开关', link: '/reference/top-bar/layout-switches' },
       { text: '命令、搜索、文档', link: '/reference/top-bar/commands-help' },
+      { text: '文件查询', link: '/reference/activity-bar/search' },
     ],
   },
   {
@@ -139,6 +141,7 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
   {
     text: '运行与调试',
     items: [
+      { text: 'Issues 中的测试中心', link: '/reference/activity-bar/debug' },
       { text: '问题诊断', link: '/reference/console/problems' },
       {
         text: '接口日志',
@@ -156,11 +159,9 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
     ],
   },
   {
-    text: '系统与扩展',
+    text: '版本与系统工具',
     items: [
-      { text: '网站地图', link: '/reference/activity-bar/sitemap' },
-      { text: '发布管理', link: '/reference/activity-bar/release' },
-      { text: '插件管理', link: '/reference/activity-bar/extensions' },
+      { text: '版本与发布', link: '/reference/activity-bar/release' },
       { text: '设置', link: '/reference/activity-bar/settings' },
       { text: '本地数据库', link: '/reference/top-bar/local-database' },
       { text: '语言、主题、用户', link: '/reference/top-bar/preferences-user' },

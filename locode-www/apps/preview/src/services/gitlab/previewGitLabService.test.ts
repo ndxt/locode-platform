@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLoginUrl } from './gitlab-client';
 import { createPreviewGitLabService } from './previewGitLabService';
 
 describe('createPreviewGitLabService', () => {
@@ -40,16 +41,18 @@ describe('createPreviewGitLabService', () => {
       if (url.includes('/groups/7/projects')) {
         return {
           ok: true,
-          json: async () => [{
-            id: 42,
-            name: 'preview-demo',
-            name_with_namespace: 'group/preview-demo',
-            path_with_namespace: 'group/preview-demo',
-            description: null,
-            web_url: 'https://gitlab.example.com/group/preview-demo',
-            default_branch: 'main',
-            last_activity_at: '2026-03-22T08:00:00Z',
-          }],
+          json: async () => [
+            {
+              id: 42,
+              name: 'preview-demo',
+              name_with_namespace: 'group/preview-demo',
+              path_with_namespace: 'group/preview-demo',
+              description: null,
+              web_url: 'https://gitlab.example.com/group/preview-demo',
+              default_branch: 'main',
+              last_activity_at: '2026-03-22T08:00:00Z',
+            },
+          ],
         };
       }
       if (url.includes('/oauth/logout')) {
@@ -74,6 +77,11 @@ describe('createPreviewGitLabService', () => {
       { id: 42, name: 'preview-demo' },
     ]);
     await expect(service.logout()).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls.every(([, init]) => init?.credentials === 'include')).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/groups/7/projects?search=demo'),
+      expect.any(Object),
+    );
 
     const metadata = service.selectProjectMetadata({
       id: 42,
@@ -92,6 +100,29 @@ describe('createPreviewGitLabService', () => {
       projectName: 'preview-demo',
       branch: 'main',
       gitlabUrl: 'https://gitlab.example.com/group/preview-demo',
+    });
+  });
+
+  it('仍为欢迎页提供 GitLab OAuth 登录地址并编码自选实例', () => {
+    const instanceUrl = 'https://gitlab.example.com/team?region=cn';
+    const loginUrl = new URL(getLoginUrl(instanceUrl), 'http://localhost');
+
+    expect(loginUrl.pathname).toMatch(/\/api\/gitlab\/oauth\/login$/);
+    expect(loginUrl.searchParams.get('instance')).toBe(instanceUrl);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('保留后台未登录错误，调用方仍可区分 HTTP 状态和错误信息', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'GitLab session expired' }),
+    });
+
+    await expect(createPreviewGitLabService().getAuthStatus()).rejects.toMatchObject({
+      name: 'GitLabClientError',
+      status: 401,
+      message: 'GitLab session expired',
     });
   });
 });

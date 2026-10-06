@@ -26,9 +26,13 @@ export function usePreviewProjectState({
 }: UsePreviewProjectStateOptions): PreviewProjectState {
   const [activeProjectConfig, setActiveProjectConfig] = useState<ActiveProjectConfig | null>(null);
   const [projectLoaded, setProjectLoaded] = useState(false);
-  const [gitlabUser, setGitlabUser] = useState<{ username: string; avatarUrl: string } | null>(null);
+  const [gitlabUser, setGitlabUser] = useState<{ username: string; avatarUrl: string } | null>(
+    null,
+  );
   const [gitlabBranches, setGitlabBranches] = useState<string[]>([]);
-  const pendingMigrationRef = useRef<{ sourceProjectId: string; targetProjectId: string } | null>(null);
+  const pendingMigrationRef = useRef<{ sourceProjectId: string; targetProjectId: string } | null>(
+    null,
+  );
   const activeProjectId = activeProjectConfig?.vfsProjectId ?? null;
   const isFirstLaunch = projectLoaded && activeProjectConfig === null;
 
@@ -78,8 +82,8 @@ export function usePreviewProjectState({
     return () => {
       cancelled = true;
     };
-  // Only run on mount / when urlProjectId changes
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only run on mount / when urlProjectId changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlProjectId]);
 
   useEffect(() => {
@@ -88,20 +92,25 @@ export function usePreviewProjectState({
       return;
     }
 
-    gitlabService.listBranches(activeProjectConfig.gitlabProjectId)
+    gitlabService
+      .listBranches(activeProjectConfig.gitlabProjectId)
       .then(setGitlabBranches)
       .catch(() => setGitlabBranches([]));
   }, [activeProjectConfig?.gitlabProjectId, gitlabService]);
 
-  const handleBranchChange = useCallback((branch: string) => {
-    if (!activeProjectConfig) return;
-    const updated = { ...activeProjectConfig, branch };
-    void saveActiveProject(updated);
-    setActiveProjectConfig(updated);
-  }, [activeProjectConfig]);
+  const handleBranchChange = useCallback(
+    (branch: string) => {
+      if (!activeProjectConfig) return;
+      const updated = { ...activeProjectConfig, branch };
+      void saveActiveProject(updated);
+      setActiveProjectConfig(updated);
+    },
+    [activeProjectConfig],
+  );
 
   const handleLogout = useCallback(() => {
-    gitlabService.logout()
+    gitlabService
+      .logout()
       .then(() => {
         setGitlabUser(null);
         setGitlabBranches([]);
@@ -113,49 +122,52 @@ export function usePreviewProjectState({
       .catch(() => undefined);
   }, [gitlabService]);
 
-  const handleSelectProject = useCallback((config: ActiveProjectConfig) => {
-    const previousProjectId = activeProjectConfig?.vfsProjectId;
-    // Always update local state immediately so the UI reflects the selection.
-    setActiveProjectConfig(config);
+  const handleSelectProject = useCallback(
+    (config: ActiveProjectConfig) => {
+      const previousProjectId = activeProjectConfig?.vfsProjectId;
+      // Always update local state immediately so the UI reflects the selection.
+      setActiveProjectConfig(config);
 
-    // Persist to IndexedDB. We must await both writes before any navigation
-    // because navigateToProject triggers window.location.reload(). If the
-    // writes haven't completed before reload, loadActiveProject() will return
-    // null and the Welcome dialog will re-appear.
-    const persistAndNavigate = async () => {
-      await Promise.all([
-        saveActiveProject(config),
-        upsertProjectInList(config),
-      ]);
+      // Persist to IndexedDB. We must await both writes before any navigation
+      // because navigateToProject triggers window.location.reload(). If the
+      // writes haven't completed before reload, loadActiveProject() will return
+      // null and the Welcome dialog will re-appear.
+      const persistAndNavigate = async () => {
+        await Promise.all([saveActiveProject(config), upsertProjectInList(config)]);
 
-      // When switching to a different project, navigate to its URL so the
-      // editor/VFS/tab instances are cleanly re-created with the correct projectId.
-      if (previousProjectId && previousProjectId !== config.vfsProjectId) {
-        navigateToProjectConfig(config);
-        return;
-      }
-      // For first project selection, also update the URL (causes a navigation/reload,
-      // but state is already persisted to IndexedDB above).
-      if (!previousProjectId) {
-        navigateToProjectConfig(config);
-      }
-    };
-
-    void persistAndNavigate();
-  }, [activeProjectConfig?.vfsProjectId]);
-
-  const handleSelectGitLabProject = useCallback((project: PreviewGitLabProject) => {
-    const nextConfig = gitlabService.selectProjectMetadata(project);
-    const nextProjectId = nextConfig.vfsProjectId;
-    if (activeProjectId !== null && activeProjectId !== nextProjectId) {
-      pendingMigrationRef.current = {
-        sourceProjectId: activeProjectId,
-        targetProjectId: nextProjectId,
+        // When switching to a different project, navigate to its URL so the
+        // editor/VFS/tab instances are cleanly re-created with the correct projectId.
+        if (previousProjectId && previousProjectId !== config.vfsProjectId) {
+          navigateToProjectConfig(config);
+          return;
+        }
+        // For first project selection, also update the URL (causes a navigation/reload,
+        // but state is already persisted to IndexedDB above).
+        if (!previousProjectId) {
+          navigateToProjectConfig(config);
+        }
       };
-    }
 
-    handleSelectProject(nextConfig);
-  }, [activeProjectId, gitlabService, handleSelectProject]);
+      void persistAndNavigate();
+    },
+    [activeProjectConfig?.vfsProjectId],
+  );
+
+  const handleSelectGitLabProject = useCallback(
+    (project: PreviewGitLabProject) => {
+      const nextConfig = gitlabService.selectProjectMetadata(project);
+      const nextProjectId = nextConfig.vfsProjectId;
+      if (activeProjectId !== null && activeProjectId !== nextProjectId) {
+        pendingMigrationRef.current = {
+          sourceProjectId: activeProjectId,
+          targetProjectId: nextProjectId,
+        };
+      }
+
+      handleSelectProject(nextConfig);
+    },
+    [activeProjectId, gitlabService, handleSelectProject],
+  );
 
   const handleDeleteProject = useCallback((projectId: string) => {
     try {
@@ -164,20 +176,6 @@ export function usePreviewProjectState({
       // Ignore deletion failures from the browser environment.
     }
   }, []);
-
-  const handleUnbindProject = useCallback(() => {
-    if (!activeProjectConfig) return;
-    const updated = {
-      ...activeProjectConfig,
-      gitlabProjectId: undefined,
-      gitlabUrl: undefined,
-      branch: undefined,
-    };
-    void saveActiveProject(updated);
-    setActiveProjectConfig(updated);
-    void upsertProjectInList(updated);
-    setGitlabBranches([]);
-  }, [activeProjectConfig]);
 
   const consumePendingMigration = useCallback(() => {
     const migration = pendingMigrationRef.current;
@@ -200,6 +198,5 @@ export function usePreviewProjectState({
     handleSelectProject,
     handleSelectGitLabProject,
     handleDeleteProject,
-    handleUnbindProject,
   };
 }

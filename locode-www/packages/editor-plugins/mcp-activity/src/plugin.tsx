@@ -1,15 +1,12 @@
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { McpBrowserWorkspaceChange, McpActivityController } from './controller';
-import { McpActivityConflictDiffView, McpActivityIcon, McpActivityPanel } from './McpActivityPanel';
+import { McpActivityConflictDiffView } from './McpActivityConflictDiffView';
 
-export const MCP_ACTIVITY_PANEL_ID = 'mcp-activity';
 export const MCP_ACTIVITY_INGEST_WORKSPACE_CHANGE_COMMAND = 'mcpActivity.ingestWorkspaceChange';
 export const MCP_ACTIVITY_RECORD_LOCAL_COMMAND = 'mcpActivity.recordLocalActivity';
 
 export interface CreateMcpActivityPluginOptions {
   controller: McpActivityController;
-  /** The command bridge and file conflict comparison remain available. */
-  showActivityPanel?: boolean | undefined;
 }
 
 function parseBrowserWorkspaceChange(payload: unknown): McpBrowserWorkspaceChange | undefined {
@@ -55,9 +52,6 @@ function parseLocalActivity(
 export function createMcpActivityPlugin(
   options: CreateMcpActivityPluginOptions,
 ): EditorPluginManifest {
-  const ActivityIcon = (props: { size?: number }) => (
-    <McpActivityIcon controller={options.controller} {...props} />
-  );
   return defineEditorPlugin({
     id: 'shenbi.plugin.mcp-activity',
     name: 'MCP Activity',
@@ -68,30 +62,6 @@ export function createMcpActivityPlugin(
       return () => options.controller.setCommandExecutor(undefined);
     },
     contributes: {
-      activityBarItems:
-        options.showActivityPanel === false
-          ? []
-          : [
-              {
-                id: MCP_ACTIVITY_PANEL_ID,
-                label: 'MCP 活动',
-                icon: ActivityIcon,
-                order: 110,
-                section: 'main',
-                target: { type: 'panel', panelId: MCP_ACTIVITY_PANEL_ID },
-              },
-            ],
-      primaryPanels:
-        options.showActivityPanel === false
-          ? []
-          : [
-              {
-                id: MCP_ACTIVITY_PANEL_ID,
-                label: 'MCP 活动',
-                order: 12,
-                render: () => <McpActivityPanel controller={options.controller} />,
-              },
-            ],
       workbenchViews: [
         {
           id: 'mcp-activity.conflict-diff',

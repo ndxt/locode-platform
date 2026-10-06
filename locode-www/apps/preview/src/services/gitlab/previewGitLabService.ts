@@ -1,11 +1,4 @@
-import {
-  getAuthStatus,
-  listBranches,
-  listGroupProjects,
-  logout,
-  type GitLabAuthStatus,
-  type GitLabProject,
-} from '../../../../../packages/editor-plugins/gitlab-sync/src/gitlab-client';
+import { getAuthStatus, listBranches, listGroupProjects, logout } from './gitlab-client';
 import { projectIdFromGitLab, type ActiveProjectConfig } from '../../constants';
 import type {
   PreviewGitLabAuthStatus,
@@ -13,7 +6,7 @@ import type {
   PreviewGitLabService,
 } from '../../preview-types';
 
-function mapAuthStatus(status: GitLabAuthStatus): PreviewGitLabAuthStatus {
+function mapAuthStatus(status: PreviewGitLabAuthStatus): PreviewGitLabAuthStatus {
   return {
     authenticated: status.authenticated,
     ...(status.user ? { user: status.user } : {}),
@@ -22,7 +15,7 @@ function mapAuthStatus(status: GitLabAuthStatus): PreviewGitLabAuthStatus {
   };
 }
 
-function mapProject(project: GitLabProject): PreviewGitLabProject {
+function mapProject(project: PreviewGitLabProject): PreviewGitLabProject {
   return {
     id: project.id,
     name: project.name,

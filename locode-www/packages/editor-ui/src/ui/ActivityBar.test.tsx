@@ -11,11 +11,11 @@ const currentItems: ActivityBarItemContribution[] = [
 ];
 
 describe('ActivityBar', () => {
-  it('不再自行注册配置与管理或旧调试导航', () => {
+  it('不再自行注册旧导航或隐藏占位项', () => {
     render(<ActivityBar />);
 
     const builtinItems = resolveActivityBarItems();
-    expect(builtinItems.some((item) => item.id === 'dict' || item.id === 'debug')).toBe(false);
+    expect(builtinItems).toEqual([]);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
@@ -125,12 +125,6 @@ describe('ActivityBar', () => {
     expect(screen.queryByLabelText('搜索')).toBeNull();
   });
 
-  it('搜索图标使用搜索文案', () => {
-    const searchItem = resolveActivityBarItems().find((item) => item.id === 'search');
-
-    expect(searchItem?.label).toBe('搜索');
-  });
-
   it('按贡献顺序排列当前主入口，并跳过隐藏入口', () => {
     const resolvedItems = resolveActivityBarItems([
       ...currentItems,
@@ -153,12 +147,13 @@ describe('ActivityBar', () => {
     ).toEqual(['files', 'dict', 'issues', 'ai-usage']);
   });
 
-  it('支持覆盖内置图标项并响应选择', () => {
+  it('支持合并相同 ID 的贡献项并响应选择', () => {
     const onSelectItem = vi.fn();
     const items: ActivityBarItemContribution[] = [
+      ...currentItems,
       {
-        id: 'search',
-        label: '自定义搜索',
+        id: 'files',
+        label: '工作区文件',
         icon: Rocket,
         order: 40,
         section: 'main',
@@ -166,12 +161,12 @@ describe('ActivityBar', () => {
     ];
     render(<ActivityBar items={items} onSelectItem={onSelectItem} />);
 
-    const searchItem = screen.getByLabelText('自定义搜索');
-    fireEvent.click(searchItem);
+    const filesItem = screen.getByLabelText('工作区文件');
+    fireEvent.click(filesItem);
     expect(onSelectItem).toHaveBeenCalledTimes(1);
-    expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe('search');
-    expect(searchItem).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByLabelText('搜索')).toBeNull();
+    expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe('files');
+    expect(filesItem).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('文件')).toBeNull();
   });
 
   it('点击图标后切换激活态', () => {

@@ -43,7 +43,7 @@ import type {
   PreviewGitLabProject,
   PreviewGitLabAuthStatus,
 } from './preview-types';
-import { getLoginUrl } from '../../../packages/editor-plugins/gitlab-sync/src/gitlab-client';
+import { getLoginUrl } from './services/gitlab/gitlab-client';
 import type { LocodeTenantOption } from '../../locode-shell/src/locode/application';
 
 // ---------------------------------------------------------------------------
