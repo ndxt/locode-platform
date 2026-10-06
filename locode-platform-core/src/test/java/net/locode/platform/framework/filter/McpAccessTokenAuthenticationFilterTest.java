@@ -9,13 +9,18 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 class McpAccessTokenAuthenticationFilterTest {
 
@@ -275,11 +280,13 @@ class McpAccessTokenAuthenticationFilterTest {
         Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
     }
 
-    @Test
-    void returns503ForPatWhenRedisIsUnavailableWithoutFallingBackOrCreatingSession()
+    @ParameterizedTest
+    @MethodSource("tokenStoreFailures")
+    void returns503ForPatWhenStoreIsUnavailableWithoutFallingBackOrCreatingSession(
+            DataAccessException failure)
             throws Exception {
         StubManager manager = new StubManager();
-        manager.redisUnavailable = true;
+        manager.storeFailure = failure;
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
         MockHttpServletRequest request = request("GET", "/apis/sys/auth/currentUser");
         request.addHeader("Authorization",
@@ -294,6 +301,12 @@ class McpAccessTokenAuthenticationFilterTest {
         Assertions.assertEquals(0, chainCalls.get());
         Assertions.assertNull(request.getSession(false));
         Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+    }
+
+    private static Stream<DataAccessException> tokenStoreFailures() {
+        return Stream.of(
+                new DataAccessResourceFailureException("PAT storage unavailable"),
+                new CannotGetJdbcConnectionException("PAT storage unavailable"));
     }
 
     @Test
@@ -452,7 +465,7 @@ class McpAccessTokenAuthenticationFilterTest {
 
         private final AtomicInteger calls = new AtomicInteger();
         private boolean valid = true;
-        private boolean redisUnavailable;
+        private DataAccessException storeFailure;
 
         @Override
         public McpAccessTokenCreateResponse createToken(
@@ -473,8 +486,8 @@ class McpAccessTokenAuthenticationFilterTest {
         @Override
         public McpAccessTokenPrincipal authenticate(String rawToken, String lastUsedIp) {
             calls.incrementAndGet();
-            if (redisUnavailable) {
-                throw new DataAccessResourceFailureException("redis unavailable");
+            if (storeFailure != null) {
+                throw storeFailure;
             }
             if (!valid) {
                 return null;

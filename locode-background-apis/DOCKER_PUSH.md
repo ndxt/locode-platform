@@ -208,8 +208,18 @@ docker push hub.centit.com/locode/locode-background-apis:26
 LOCODE_MCP_TOKEN_ENABLED=false
 ```
 
-修改运行环境变量后需要滚动更新 Deployment 才会生效。PAT 元数据存储在 Redis 中，不新增
-数据库表；关闭此开关不会影响浏览器 Session 登录。
+修改运行环境变量后需要滚动更新 Deployment 才会生效。关闭此开关不会影响浏览器 Session
+登录。
+
+PAT 使用 `framework.session-redis.enabled` 选择与浏览器 Session 相同的存储后端：
+
+- `true`：使用 Session Redis 连接，PAT 数据放在独立的 `locode:mcp:pat:v1` 键空间。
+- `false`：使用现有 `${framework.app.file-db-dir}/locode-sessions` H2 文件数据库的独立表，
+  启动时自动创建表，无需为 PAT 启用缓存 Redis。容器部署时需持久化该文件目录。
+
+两种存储都只保存令牌元数据和 secret hash，不保存令牌明文。PAT 按自身有效期与撤销状态
+管理；浏览器退出或 Session 过期不会撤销 PAT，撤销 PAT 也不会退出浏览器。清空整个共享
+Redis 数据库或删除 H2 文件会同时删除 PAT 与 Session 数据。切换存储后端不会自动迁移数据。
 
 ## 前端来源配置
 

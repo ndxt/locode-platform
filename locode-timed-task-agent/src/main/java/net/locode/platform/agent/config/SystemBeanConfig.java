@@ -14,6 +14,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
 import org.springframework.dao.annotation.PersistenceExceptionTranslationPostProcessor;
 import org.springframework.data.redis.connection.RedisPassword;
@@ -46,6 +47,7 @@ public class SystemBeanConfig {
     }
 
     @Bean(destroyMethod = "close")
+    @Primary
     public HikariDataSource dataSource() {
         ApplicationProperties.JdbcConfig c = applicationProperties.getJdbc();
         HikariDataSource ds = new HikariDataSource();
@@ -74,6 +76,7 @@ public class SystemBeanConfig {
     @SuppressWarnings("SpringJavaAutowiringInspection")
     @Lazy
     @Bean
+    @Primary
     //@DependsOn("flyway")
     public DataSourceTransactionManager transactionManager(@Autowired DataSource dataSource) {
         DataSourceTransactionManager transactionManager = new DataSourceTransactionManager();

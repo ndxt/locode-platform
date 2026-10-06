@@ -14,6 +14,13 @@ synchronized Markdown document again.
 Before `Edit`, use workspace `Read` for the complete file in the current run; remote `file_read`
 is backend evidence and does not satisfy the host's read guard.
 
+For external MCP authentication, a PAT (`loc_pat_...`) remains valid until its own expiry or
+revocation, subject to the real user's status; browser logout does not revoke it. The backend
+stores PAT secret hashes and metadata alongside Session storage: Session Redis when
+`framework.session-redis.enabled=true`, or a separate table in the existing Session H2 file
+database when `false`. PATs are not browser Session records. A storage change does not transfer
+credentials between stores; diagnose authentication failures before resuming uncertain writes.
+
 When the user bounds the current run to a small batch, keep the complete TodoWrite target and
 requirement ledger. After the agreed batch (or its exact diagnostic limit), call
 `TodoWrite {"checkpoint":{"reason":"agreed boundary, observed progress and remaining work"}}`.

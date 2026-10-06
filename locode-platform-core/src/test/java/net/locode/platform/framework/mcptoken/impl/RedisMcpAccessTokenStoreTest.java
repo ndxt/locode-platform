@@ -1,11 +1,12 @@
-package net.locode.platform.system.store.impl;
+package net.locode.platform.framework.mcptoken.impl;
 
 import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.system.store.McpAccessTokenRecord;
-import net.locode.platform.system.store.McpAccessTokenStore;
+import net.locode.platform.framework.mcptoken.McpAccessTokenRecord;
+import net.locode.platform.framework.mcptoken.McpAccessTokenStore;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -16,6 +17,20 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 class RedisMcpAccessTokenStoreTest {
+
+    @Test
+    void rejectsBlankRedisPrefixBeforeExecutingAStoreOperation() {
+        CapturingRedisTemplate redis = new CapturingRedisTemplate();
+        RedisMcpAccessTokenStore store = store(redis);
+        AuthProperties properties =
+                (AuthProperties) ReflectionTestUtils.getField(store, "authProperties");
+        Assertions.assertNotNull(properties);
+        properties.getMcpToken().setRedisKeyPrefix(" ");
+
+        Assertions.assertThrows(DataAccessResourceFailureException.class,
+                () -> store.create(token(), 10, 50, 365, 30));
+        Assertions.assertNull(redis.script);
+    }
 
     @Test
     void createUsesAtomicHashAndIndexesWithExpectedRetention() {

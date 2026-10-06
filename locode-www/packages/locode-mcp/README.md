@@ -64,15 +64,21 @@ credential used only for status/activity reports. Existing configurations remain
 omitted, the server uses `session` mode and sends only `x-auth-token`.
 Authentication failures never trigger an automatic fallback between modes.
 
-The backend stores PAT metadata in its existing cache Redis through a dedicated
-`locode:mcp:pat:v1` key namespace; no database table or schema migration is
-required. Redis must be persistent enough for the desired token lifetime.
-Clearing/evicting these keys or switching the cache Redis database invalidates
-the affected PATs and requires reissuing them, but does not sign users out of
-their browser sessions.
-Tokens issued by the earlier database-backed preview are not migrated
-automatically. Its table, if present, can remain in place but is no longer read
-or written.
+The backend selects PAT storage with `framework.session-redis.enabled`, using
+the same storage backend as browser sessions. With `true`, PAT metadata uses
+the Session Redis connection and the separate `locode:mcp:pat:v1` key namespace.
+With `false`, it uses a dedicated table in the existing
+`${framework.app.file-db-dir}/locode-sessions` H2 file database. Schema creation
+is automatic; cache Redis is not required for PATs. Both stores persist token
+metadata and the secret hash, never the plaintext credential.
+
+PATs have their own expiry and revocation lifecycle. Browser logout or Session
+expiry does not revoke a PAT; revoking a PAT does not sign the user out of the
+browser. Preserve the selected Redis data or H2 file across restarts. Removing
+PAT records or switching to another store makes those credentials unusable in
+that store. Clearing the entire shared Redis database or H2 file also removes
+browser sessions. Choosing a different storage backend does not transfer records
+between Redis and H2.
 
 Validate a new credential before replacing an existing client configuration:
 

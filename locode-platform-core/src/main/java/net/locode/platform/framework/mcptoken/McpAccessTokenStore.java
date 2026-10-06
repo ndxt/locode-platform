@@ -1,10 +1,10 @@
-package net.locode.platform.system.store;
+package net.locode.platform.framework.mcptoken;
 
 import java.util.Date;
 import java.util.List;
 
 /**
- * MCP PAT 的独立存储协议，不依赖浏览器 Session 或登录记录。
+ * MCP PAT 的存储连接跟随会话配置，令牌数据和生命周期独立于浏览器 Session 和登录记录。
  */
 public interface McpAccessTokenStore {
 

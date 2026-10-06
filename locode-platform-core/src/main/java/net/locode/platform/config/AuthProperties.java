@@ -121,7 +121,7 @@ public class AuthProperties {
         /** 每个用户允许的最大有效令牌数 */
         private int maxActiveTokens = 10;
 
-        /** 缓存 Redis 中的独立键前缀，不与 Session 键空间共用 */
+        /** Session Redis 中的独立令牌键前缀，H2 模式不使用此配置 */
         private String redisKeyPrefix = "locode:mcp:pat:v1";
 
         /** 令牌过期后继续保留历史元数据的天数 */

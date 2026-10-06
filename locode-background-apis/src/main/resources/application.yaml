@@ -247,8 +247,9 @@ auth:
     access-token-seconds: 7200
     resource-path-prefix: /dde/gateway
   # Locode MCP 用户个人访问令牌。Locode 后台默认开启，可通过
-  # LOCODE_MCP_TOKEN_ENABLED=false 显式关闭。仅使用 cacheRedisTemplate，不创建数据库表；
-  # Redis 清空、淘汰或切换 DB 后令牌会失效，但浏览器 Session 不受影响。
+  # LOCODE_MCP_TOKEN_ENABLED=false 显式关闭。存储跟随 framework.session-redis：
+  # 开启时使用同一 Redis 连接和独立令牌键；关闭时存放在本地 H2 会话数据库中。
+  # PAT 使用独立的过期、撤销和历史保留策略，不随浏览器退出登录而删除。
   mcp-token:
     enabled: ${LOCODE_MCP_TOKEN_ENABLED:true}
     default-expire-days: 90

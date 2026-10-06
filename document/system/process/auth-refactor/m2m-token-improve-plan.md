@@ -14,9 +14,14 @@
 
 | 链路 | 身份载体 | 状态存储 | 权限来源 | 适用主体 |
 |---|---|---|---|---|
-| **① 人工登录** | Session（Cookie / `x-auth-token`） | Redis Session | `SecurityMetadata.getUserRolesByTopUnit()` **实时查库**的多角色集合 | 人（用户名密码 / LDAP / SSO / USBKey / 第三方扫码） |
+| **① 人工登录** | Session（Cookie / `x-auth-token`） | `session-redis.enabled=true` 时使用 Redis，`false` 时使用 H2 | `SecurityMetadata.getUserRolesByTopUnit()` **实时查库**的多角色集合 | 人（用户名密码 / LDAP / SSO / USBKey / 第三方扫码） |
 | **② M2M** | OAuth2 `client_credentials` 签发的 JWT | **无状态**（不写 Session） | JWT 自带的**单一** `roleCode` + 租户/应用边界 | 机器（第三方后端系统） |
-| **③ MCP PAT** | `loc_pat_` 个人访问令牌 | Redis（可吊销） | **代表的真实用户**的角色集合 | 人（开发者 CLI / AI 工具） |
+| **③ MCP PAT** | `loc_pat_` 个人访问令牌 | 与 Session 使用相同存储后端，Redis 独立键空间 / H2 独立表（可撤销） | **代表的真实用户**的角色集合 | 人（开发者 CLI / AI 工具） |
+
+Session 与 PAT 都由 `framework.session-redis.enabled` 选择存储：`true` 时使用 Session Redis
+连接，`false` 时使用现有 `${framework.app.file-db-dir}/locode-sessions` H2 文件数据库。
+PAT 只保存 secret hash 与令牌元数据，不保存明文。共享存储后端不意味着共享生命周期：
+浏览器退出或 Session 过期不会撤销 PAT；PAT 按自身有效期、撤销状态和真实用户状态校验。
 
 M2M 的完整链路（代码已核实）：
 

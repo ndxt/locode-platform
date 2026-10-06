@@ -119,6 +119,25 @@ class H2SessionPersistenceConfigTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void concurrentContextsShareSessionsAndPrincipalIndex() {
+        try (var apiContext = openContext(); var agentContext = openContext()) {
+            var apiRepository = (FindByIndexNameSessionRepository<Session>)
+                    (FindByIndexNameSessionRepository<?>) apiContext.getBean(JdbcIndexedSessionRepository.class);
+            var agentRepository = (FindByIndexNameSessionRepository<Session>)
+                    (FindByIndexNameSessionRepository<?>) agentContext.getBean(JdbcIndexedSessionRepository.class);
+            var session = apiRepository.createSession();
+            session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, "shared-user");
+            apiRepository.save(session);
+
+            Assertions.assertNotNull(agentRepository.findById(session.getId()));
+            Assertions.assertEquals(1, agentRepository.findByPrincipalName("shared-user").size());
+            agentContext.getBean(SessionDataManager.class).kickOtherSessionByName("shared-user", null);
+            Assertions.assertNull(apiRepository.findById(session.getId()));
+        }
+    }
+
+    @Test
     void concurrentLoginKicksOldWebSessionAndRejectsNewOneWithoutKickingMobile() throws Exception {
         try (var context = openContext()) {
             var settings = context.getBean(ApplicationProperties.class).getSession();

@@ -27,7 +27,8 @@ public class H2SessionPersistenceConfig {
         Path directory = Path.of(applicationProperties.getApp().getFileDbDir()).toAbsolutePath().normalize();
         Files.createDirectories(directory);
         HikariDataSource dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl("jdbc:h2:file:" + directory.resolve("locode-sessions").toString().replace('\\', '/'));
+        dataSource.setJdbcUrl("jdbc:h2:file:" + directory.resolve("locode-sessions").toString().replace('\\', '/')
+                + ";AUTO_SERVER=TRUE");
         dataSource.setUsername("sa");
         dataSource.setPassword("");
         dataSource.setMaximumPoolSize(5);

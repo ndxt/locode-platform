@@ -1,4 +1,4 @@
-package net.locode.platform.system.store;
+package net.locode.platform.framework.mcptoken;
 
 import lombok.Data;
 import lombok.ToString;
@@ -6,7 +6,7 @@ import lombok.ToString;
 import java.util.Date;
 
 /**
- * Redis 中保存的 MCP PAT 元数据，不对应任何数据库表。
+ * MCP PAT 的存储记录；Redis 和 H2 保存密钥摘要与元数据，不保存令牌明文。
  */
 @Data
 public class McpAccessTokenRecord {

@@ -11,14 +11,19 @@ import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 class McpAccessTokenControllerTest {
 
@@ -54,16 +59,22 @@ class McpAccessTokenControllerTest {
         Assertions.assertNull(manager.listedForUserCode);
     }
 
-    @Test
-    void mapsOnlyPatStoreFailuresTo503() {
+    @ParameterizedTest
+    @MethodSource("tokenStoreFailures")
+    void mapsPatStoreFailuresTo503(DataAccessException failure) {
         McpAccessTokenController controller = controller(new CapturingManager());
 
-        var response = controller.handlePatStoreUnavailable(
-                new DataAccessResourceFailureException("redis unavailable"));
+        var response = controller.handlePatStoreUnavailable(failure);
 
         Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
         Assertions.assertNotNull(response.getBody());
         Assertions.assertEquals("temporarily_unavailable", response.getBody().get("error"));
+    }
+
+    private static Stream<DataAccessException> tokenStoreFailures() {
+        return Stream.of(
+                new DataAccessResourceFailureException("PAT storage unavailable"),
+                new CannotGetJdbcConnectionException("PAT storage unavailable"));
     }
 
     private static McpAccessTokenController controller(CapturingManager manager) {

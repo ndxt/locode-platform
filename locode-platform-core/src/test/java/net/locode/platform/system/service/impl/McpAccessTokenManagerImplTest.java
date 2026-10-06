@@ -8,10 +8,12 @@ import net.locode.platform.system.dto.McpAccessTokenCreateRequest;
 import net.locode.platform.system.dto.McpAccessTokenCreateResponse;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.store.McpAccessTokenRecord;
-import net.locode.platform.system.store.McpAccessTokenStore;
+import net.locode.platform.framework.mcptoken.McpAccessTokenRecord;
+import net.locode.platform.framework.mcptoken.McpAccessTokenStore;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.*;
@@ -106,6 +108,100 @@ class McpAccessTokenManagerImplTest {
     }
 
     @Test
+    void createsTokenWithoutRedisPrefixWhenTheStoreDoesNotUseRedis() {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+        AuthProperties properties =
+                (AuthProperties) ReflectionTestUtils.getField(manager, "authProperties");
+        Assertions.assertNotNull(properties);
+        properties.getMcpToken().setRedisKeyPrefix(" ");
+
+        McpAccessTokenCreateResponse response = manager.createToken(
+                "user-1", new McpAccessTokenCreateRequest(), "127.0.0.1");
+
+        Assertions.assertEquals("ACTIVE", response.getStatus());
+        Assertions.assertNotNull(manager.authenticate(response.getToken(), "127.0.0.2"));
+    }
+
+    @Test
+    void expiredHistoryTokenCannotAuthenticateOrUpdateLastUsed() {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+        McpAccessTokenCreateResponse response = manager.createToken(
+                "user-1", new McpAccessTokenCreateRequest(), "127.0.0.1");
+        McpAccessTokenRecord stored = tokenStore.getById(response.getTokenId());
+        stored.setExpireTime(new Date(0));
+
+        Assertions.assertNull(manager.authenticate(response.getToken(), "127.0.0.2"));
+        Assertions.assertNull(stored.getLastUsedTime());
+        Assertions.assertEquals("EXPIRED", manager.listTokens("user-1").get(0).getStatus());
+    }
+
+    @Test
+    void wrongSecretOrCorruptHashCannotAuthenticateOrUpdateLastUsed() {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+        McpAccessTokenCreateResponse response = manager.createToken(
+                "user-1", new McpAccessTokenCreateRequest(), "127.0.0.1");
+        McpAccessTokenRecord stored = tokenStore.getById(response.getTokenId());
+        String rawToken = response.getToken();
+        char replacement = rawToken.charAt(rawToken.length() - 1) == 'A' ? 'B' : 'A';
+        String wrongToken = rawToken.substring(0, rawToken.length() - 1) + replacement;
+
+        Assertions.assertNull(manager.authenticate(wrongToken, "127.0.0.2"));
+        stored.setTokenSecretHash("invalid-hash");
+        Assertions.assertNull(manager.authenticate(rawToken, "127.0.0.2"));
+        Assertions.assertNull(stored.getLastUsedTime());
+    }
+
+    @Test
+    void foreignOwnerCannotRevokeAndMissingTokenRevokeRemainsIdempotent() {
+        MemoryTokenStore tokenStore = new MemoryTokenStore();
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+        McpAccessTokenCreateResponse response = manager.createToken(
+                "user-1", new McpAccessTokenCreateRequest(), "127.0.0.1");
+
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.revokeToken("user-2", response.getTokenId()));
+        Assertions.assertNotNull(manager.authenticate(response.getToken(), "127.0.0.2"));
+        Assertions.assertDoesNotThrow(() -> manager.revokeToken("user-1", "missing-token"));
+        Assertions.assertDoesNotThrow(() -> manager.revokeToken("user-1", "missing-token"));
+        Assertions.assertEquals("ACTIVE", manager.listTokens("user-1").get(0).getStatus());
+    }
+
+    @Test
+    void repeatedTokenIdConflictsStopAfterThreeAttempts() {
+        McpAccessTokenStore tokenStore = Mockito.mock(McpAccessTokenStore.class);
+        Mockito.when(tokenStore.create(Mockito.any(McpAccessTokenRecord.class),
+                        Mockito.anyInt(), Mockito.anyInt(), Mockito.anyInt(), Mockito.anyInt()))
+                .thenReturn(McpAccessTokenStore.CreateResult.TOKEN_ID_CONFLICT);
+        McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
+
+        Assertions.assertThrows(IllegalStateException.class,
+                () -> manager.createToken("user-1", new McpAccessTokenCreateRequest(), "127.0.0.1"));
+        Mockito.verify(tokenStore, Mockito.times(3)).create(
+                Mockito.any(McpAccessTokenRecord.class), Mockito.anyInt(), Mockito.anyInt(),
+                Mockito.anyInt(), Mockito.anyInt());
+    }
+
+    @Test
+    void lastUsedPersistenceFailureDoesNotReturnAnAuthenticatedPrincipal() {
+        MemoryTokenStore initialStore = new MemoryTokenStore();
+        McpAccessTokenCreateResponse response = manager(initialStore, activeUser()).createToken(
+                "user-1", new McpAccessTokenCreateRequest(), "127.0.0.1");
+        McpAccessTokenStore failedStore = Mockito.mock(McpAccessTokenStore.class);
+        Mockito.when(failedStore.getById(response.getTokenId()))
+                .thenReturn(initialStore.getById(response.getTokenId()));
+        Mockito.doThrow(new CannotGetJdbcConnectionException("PAT storage unavailable"))
+                .when(failedStore).updateLastUsedIfDue(Mockito.eq(response.getTokenId()),
+                        Mockito.any(Date.class), Mockito.anyString(), Mockito.anyLong());
+        McpAccessTokenManagerImpl manager = manager(failedStore, activeUser());
+
+        Assertions.assertThrows(CannotGetJdbcConnectionException.class,
+                () -> manager.authenticate(response.getToken(), "127.0.0.2"));
+    }
+
+    @Test
     void enforcesTheConfiguredActiveTokenLimitAtomicallyInStore() {
         MemoryTokenStore tokenStore = new MemoryTokenStore();
         McpAccessTokenManagerImpl manager = manager(tokenStore, activeUser());
@@ -160,7 +256,7 @@ class McpAccessTokenManagerImplTest {
     }
 
     private static McpAccessTokenManagerImpl manager(
-            MemoryTokenStore tokenStore, UserInfo userInfo) {
+            McpAccessTokenStore tokenStore, UserInfo userInfo) {
         McpAccessTokenManagerImpl manager = new McpAccessTokenManagerImpl();
         UserInfoDao userInfoDao = new UserInfoDao() {
             @Override

@@ -15,8 +15,8 @@ import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.dto.McpAccessTokenView;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
-import net.locode.platform.system.store.McpAccessTokenRecord;
-import net.locode.platform.system.store.McpAccessTokenStore;
+import net.locode.platform.framework.mcptoken.McpAccessTokenRecord;
+import net.locode.platform.framework.mcptoken.McpAccessTokenStore;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
@@ -188,8 +188,7 @@ public class McpAccessTokenManagerImpl implements McpAccessTokenManager {
                 || config.getMaxExpireDays() < config.getDefaultExpireDays()
                 || config.getMaxActiveTokens() < 1
                 || config.getMaxRetainedTokens() < config.getMaxActiveTokens()
-                || config.getHistoryRetentionDays() < 0
-                || StringUtils.isBlank(config.getRedisKeyPrefix())) {
+                || config.getHistoryRetentionDays() < 0) {
             throw new IllegalStateException("auth.mcp-token 配置无效");
         }
     }

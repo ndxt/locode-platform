@@ -1,12 +1,14 @@
-package net.locode.platform.system.store.impl;
+package net.locode.platform.framework.mcptoken.impl;
 
 import net.locode.platform.config.AuthProperties;
 import net.locode.platform.config.OnMcpTokenEnabledCondition;
-import net.locode.platform.system.store.McpAccessTokenRecord;
-import net.locode.platform.system.store.McpAccessTokenStore;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.mcptoken.McpAccessTokenRecord;
+import net.locode.platform.framework.mcptoken.McpAccessTokenStore;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -17,10 +19,12 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 基于缓存 Redis 的 MCP PAT 存储，与 Spring Session 使用的 Redis 数据库隔离。
+ * MCP PAT 存储跟随 Spring Session 的 Redis 连接，使用独立的令牌键和生命周期。
  */
 @Repository("mcpAccessTokenStore")
 @Conditional(OnMcpTokenEnabledCondition.class)
+@ConditionalOnProperty(prefix = "framework.session-redis", name = "enabled",
+        havingValue = "true", matchIfMissing = true)
 public class RedisMcpAccessTokenStore implements McpAccessTokenStore {
 
     private static final String FIELD_TOKEN_ID = "tokenId";
@@ -119,7 +123,7 @@ public class RedisMcpAccessTokenStore implements McpAccessTokenStore {
             """, Long.class);
 
     @Autowired
-    @Qualifier("cacheRedisTemplate")
+    @Qualifier("sessionRedisTemplate")
     private StringRedisTemplate redisTemplate;
 
     @Autowired
@@ -299,7 +303,11 @@ public class RedisMcpAccessTokenStore implements McpAccessTokenStore {
     }
 
     private String keyPrefix() {
-        return StringUtils.removeEnd(
-                authProperties.getMcpToken().getRedisKeyPrefix().trim(), ":");
+        String prefix = StringUtils.trimToEmpty(authProperties.getMcpToken().getRedisKeyPrefix());
+        if (StringUtils.isBlank(prefix)) {
+            throw new DataAccessResourceFailureException(
+                    I18nSupport.getMessage("error.mcp_token.redis_prefix_required"));
+        }
+        return StringUtils.removeEnd(prefix, ":");
     }
 }
