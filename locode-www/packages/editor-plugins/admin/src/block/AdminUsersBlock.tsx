@@ -71,6 +71,7 @@ export function AdminUsersBlock({
   disabledValues = [],
   placeholder = '请选择用户',
   onOpenChange,
+  invokeHostAction,
   ...props
 }: AdminUsersBlockProps) {
   const { message } = App.useApp();
@@ -95,9 +96,10 @@ export function AdminUsersBlock({
     setLoading(true);
     try {
       const nextOptions = await userOptionsCache.getOrLoad(cacheKey, async () => {
-        const result = await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', {
-          page: { pageNo: 1, pageSize: -1 },
-        });
+        const params = { page: { pageNo: 1, pageSize: -1 } };
+        const result = invokeHostAction
+          ? await invokeHostAction('listUserOptions', params)
+          : await invokeAdminHostAction(pluginContext, pageModule, 'listUserOptions', params);
         if (!result.ok) {
           throw new Error(result.reason ?? '用户列表读取失败。');
         }
@@ -116,7 +118,7 @@ export function AdminUsersBlock({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [cacheKey, message, pageModule, pluginContext]);
+  }, [cacheKey, invokeHostAction, message, pageModule, pluginContext]);
 
   useEffect(() => {
     loadedRef.current = '';

@@ -36,10 +36,4 @@ export interface CreateAiUsagePluginOptions {
   dataSource: AiUsageDataSource;
   id?: string | undefined;
   name?: string | undefined;
-  activityItemId?: string | undefined;
-  panelId?: string | undefined;
-  activityLabel?: string | undefined;
-  panelLabel?: string | undefined;
-  activityOrder?: number | undefined;
-  panelOrder?: number | undefined;
 }

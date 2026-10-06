@@ -1,38 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { createProjectStatsPlugin } from './plugin';
-import {
-  PROJECT_STATS_ACTIVITY_ITEM_ID,
-  PROJECT_STATS_OVERVIEW_VIEW_ID,
-  PROJECT_STATS_PRIMARY_PANEL_ID,
-} from './constants';
+import { PROJECT_STATS_OVERVIEW_VIEW_ID } from './constants';
 
 describe('editor-plugin-project-stats contributions', () => {
-  it('contributes the top-most activity bar entry with a primary panel and overview view', () => {
+  it('provides the overview view for the shared runtime navigation', () => {
     const plugin = createProjectStatsPlugin();
 
     expect(plugin.id).toBe('shenbi.plugin.project-stats');
-    expect(plugin.contributes?.activityBarItems).toEqual([
-      expect.objectContaining({
-        id: PROJECT_STATS_ACTIVITY_ITEM_ID,
-        label: '项目统计',
-        // 当前导航中优先排列，并作为默认选中项。
-        order: 5,
-        section: 'main',
-        active: true,
-        target: { type: 'panel', panelId: PROJECT_STATS_PRIMARY_PANEL_ID },
-        relatedViewIds: [PROJECT_STATS_OVERVIEW_VIEW_ID],
-      }),
-    ]);
-    expect(plugin.contributes?.primaryPanels).toEqual([
-      expect.objectContaining({
-        id: PROJECT_STATS_PRIMARY_PANEL_ID,
-        label: '项目统计',
-      }),
-    ]);
+    expect(plugin.contributes?.activityBarItems).toBeUndefined();
+    expect(plugin.contributes?.primaryPanels).toBeUndefined();
     expect(plugin.contributes?.workbenchViews).toEqual([
       expect.objectContaining({
         id: PROJECT_STATS_OVERVIEW_VIEW_ID,
+        modeId: 'ide',
         label: '项目统计',
+        render: expect.any(Function),
       }),
     ]);
   });

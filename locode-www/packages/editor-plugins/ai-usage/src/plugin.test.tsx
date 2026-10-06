@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAiUsagePlugin } from './plugin';
-import {
-  AI_USAGE_DETAILS_VIEW_ID,
-  AI_USAGE_STATS_VIEW_ID,
-  createAiUsageStore,
-} from './ai-usage-store';
+import { AI_USAGE_STATS_VIEW_ID, createAiUsageStore } from './ai-usage-store';
 import {
   aiRequestLogsToCsv,
   buildAiUsageDashboard,
@@ -15,38 +11,18 @@ import {
 import type { AiUsageLogRecord } from './types';
 
 describe('editor-plugin-ai-usage', () => {
-  it('contributes an activity bar entry, primary panel, and workbench views', () => {
+  it('contributes one usage page for the runtime and monitoring navigation', () => {
     const plugin = createAiUsagePlugin({
       dataSource: { listLogs: async () => [] },
     });
 
     expect(plugin.id).toBe('shenbi.plugin.ai-usage');
-    expect(plugin.contributes?.activityBarItems).toEqual([
-      expect.objectContaining({
-        id: 'ai-usage',
-        label: 'AI 使用统计',
-        order: 120,
-        target: { type: 'panel', panelId: 'ai-usage' },
-        relatedViewIds: [AI_USAGE_STATS_VIEW_ID, AI_USAGE_DETAILS_VIEW_ID],
-      }),
-    ]);
-    expect(plugin.contributes?.activityBarItems?.[0]?.closeAuxiliaryOnSelect).toBeUndefined();
-    expect(plugin.contributes?.primaryPanels).toEqual([
-      expect.objectContaining({
-        id: 'ai-usage',
-        label: 'AI 使用统计',
-        order: 60,
-      }),
-    ]);
-    expect(plugin.contributes?.primaryPanels?.[0]?.allowOverflow).toBeUndefined();
+    expect(plugin.contributes?.activityBarItems).toBeUndefined();
+    expect(plugin.contributes?.primaryPanels).toBeUndefined();
     expect(plugin.contributes?.workbenchViews).toEqual([
       expect.objectContaining({
         id: AI_USAGE_STATS_VIEW_ID,
-        label: '请求统计',
-      }),
-      expect.objectContaining({
-        id: AI_USAGE_DETAILS_VIEW_ID,
-        label: '请求明细',
+        label: 'AI 使用统计',
       }),
     ]);
   });
@@ -60,7 +36,6 @@ describe('editor-plugin-ai-usage', () => {
     });
 
     await store.loadRecords();
-    store.setActiveView(AI_USAGE_DETAILS_VIEW_ID);
     store.setFilters((current) => ({ ...current, provider: 'openai' }));
     unsubscribe();
 
@@ -68,7 +43,6 @@ describe('editor-plugin-ai-usage', () => {
     expect(store.getSnapshot()).toMatchObject({
       records,
       loaded: true,
-      activeViewId: AI_USAGE_DETAILS_VIEW_ID,
       filters: expect.objectContaining({ provider: 'openai' }),
     });
   });

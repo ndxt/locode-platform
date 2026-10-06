@@ -1,0 +1,233 @@
+.runtime-api-logs {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--color-text-primary, #1f2937);
+  background: var(--color-bg-canvas, #f8fafc);
+  font-size: 12px;
+}
+
+.runtime-api-logs__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border-ide, #e5e7eb);
+  background: var(--color-bg-panel, #fff);
+}
+
+.runtime-api-logs__toolbar > div,
+.runtime-api-logs__filter-row,
+.runtime-api-logs__status-filters,
+.runtime-api-logs__pagination,
+.runtime-api-logs__step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-api-logs__toolbar span,
+.runtime-api-logs__row--heading,
+.runtime-api-logs__pagination,
+.runtime-api-logs__info dt,
+.runtime-api-logs__step-info {
+  color: var(--color-text-secondary, #64748b);
+}
+
+.runtime-api-logs__history {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-panel, #fff);
+}
+
+.runtime-api-logs__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--color-border-ide, #e5e7eb);
+}
+
+.runtime-api-logs__query-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px;
+}
+
+.runtime-api-logs__query-row > * {
+  min-width: 0;
+}
+
+.runtime-api-logs__status-filters {
+  flex: 1;
+}
+
+.runtime-api-logs__status-filters button {
+  border: 1px solid var(--color-border-ide, #e5e7eb);
+  border-radius: 4px;
+  padding: 4px 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.runtime-api-logs__status-filters button.is-active {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.runtime-api-logs__row {
+  display: grid;
+  grid-template-columns: minmax(132px, 1.3fr) minmax(85px, 1fr) minmax(80px, 0.8fr) 50px 68px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-ide, #e5e7eb);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.runtime-api-logs__row--heading {
+  min-height: 36px;
+  flex-shrink: 0;
+  cursor: default;
+}
+
+.runtime-api-logs__row > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.runtime-api-logs__row > span:last-child {
+  text-align: right;
+}
+
+.runtime-api-logs__row:hover,
+.runtime-api-logs__row.is-selected {
+  background: color-mix(in srgb, #3b82f6 9%, transparent);
+}
+
+.runtime-api-logs__records {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.runtime-api-logs__empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 150px;
+  height: 100%;
+}
+
+.runtime-api-logs__pagination {
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--color-border-ide, #e5e7eb);
+}
+
+.runtime-api-logs__detail {
+  height: 100%;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+
+.runtime-api-logs__card {
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 1px solid var(--color-border-ide, #e5e7eb);
+  border-radius: 5px;
+  background: var(--color-bg-panel, #fff);
+}
+
+.runtime-api-logs__info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.runtime-api-logs__info dd {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.runtime-log-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.runtime-log-status--success {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.runtime-log-status--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.runtime-api-logs__step-icon--success {
+  color: #10b981;
+}
+.runtime-api-logs__step-icon--error {
+  color: #ef4444;
+}
+
+.runtime-api-logs__step,
+.runtime-api-logs__data-block > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.runtime-api-logs__step strong {
+  flex: 1;
+}
+.runtime-api-logs__step-info {
+  display: flex;
+  gap: 16px;
+  margin: 12px 0;
+}
+
+.runtime-api-logs__card pre {
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border-radius: 4px;
+  background: var(--color-bg-canvas, #f8fafc);
+  font:
+    12px/1.6 Consolas,
+    monospace;
+}
+
+.runtime-api-logs__message {
+  color: var(--color-text-secondary, #64748b);
+}

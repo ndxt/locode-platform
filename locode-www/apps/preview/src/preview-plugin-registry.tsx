@@ -36,6 +36,7 @@ import { BugPlay } from 'lucide-react';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
 import { createIssuesPlugin, ISSUES_PRIMARY_PANEL_ID } from '@shenbi/editor-plugin-issues';
 import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
+import { createRuntimeMonitorPlugin } from '@shenbi/editor-plugin-runtime-monitor';
 import { createMcpActivityPlugin } from '@shenbi/editor-plugin-mcp-activity';
 import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
 import {
@@ -651,7 +652,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
   {
     id: 'shenbi.plugin.project-stats',
     order: 56.2,
-    when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
+    when: (context) => context.featureFlags.shellMode,
     create: (context) => context.projectStatsPlugin ?? createProjectStatsPlugin(),
   },
   {
@@ -741,6 +742,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 58.5,
     when: (context) => context.featureFlags.shellMode,
     create: createAiUsageManifest,
+  },
+  {
+    id: 'shenbi.plugin.runtime-monitor',
+    order: 58.6,
+    when: (context) => context.featureFlags.shellMode,
+    create: createRuntimeMonitorPlugin,
   },
   {
     id: 'shenbi.plugin.page-canvas',

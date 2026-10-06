@@ -185,10 +185,25 @@ public class CallApiLogDao {
         List<Map<String, Object>> objectList =  queryOut.getRight();
         if(objectList==null) return null;
         for(Map<String, Object> obj : objectList){
-            obj.put("runBeginTime", DatetimeOpt.smartPraseDate((String)obj.get("runBeginTime")));
-            obj.put("runEndTime", DatetimeOpt.smartPraseDate((String)obj.get("runEndTime")));
+            if (obj.containsKey("runBeginTime")) {
+                obj.put("runBeginTime", readSearchDate(obj.get("runBeginTime")));
+            }
+            if (obj.containsKey("runEndTime")) {
+                obj.put("runEndTime", readSearchDate(obj.get("runEndTime")));
+            }
         }
         return objectList;
+    }
+
+    private Date readSearchDate(Object value) {
+        if (value instanceof String text && text.length() == 24
+                && text.charAt(10) == 'T' && text.charAt(23) == 'Z') {
+            // ESSearcher 将日期按 JVM 本地时间格式化，末尾 Z 是格式中的字面量，不表示 UTC。
+            return DatetimeOpt.convertStringToDate(text, "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
+        }
+        JSONObject source = new JSONObject();
+        source.put("date", value);
+        return source.getDate("date");
     }
 
     /**

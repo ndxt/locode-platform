@@ -751,6 +751,12 @@ export interface AdminUsersBlockProps extends Omit<
   value?: string;
   onChange?: ((value: string) => void) | undefined;
   disabledValues?: string[] | undefined;
+  invokeHostAction?:
+    | ((
+        action: AdminHostAction,
+        params?: Record<string, unknown> | undefined,
+      ) => Promise<AdminHostInvokeResult>)
+    | undefined;
 }
 
 export interface AdminUnitsBlockProps extends Omit<
@@ -1775,6 +1781,13 @@ export interface AdminSystemLogViewProps {
   viewId: AdminViewId;
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
+  readOnly?: boolean | undefined;
+  invokeHostAction?:
+    | ((
+        action: AdminHostAction,
+        params?: Record<string, unknown> | undefined,
+      ) => Promise<AdminHostInvokeResult>)
+    | undefined;
 }
 
 // ---------- Admin Calendar View ----------

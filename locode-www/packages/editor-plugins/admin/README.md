@@ -19,6 +19,7 @@
 - `AdminHostAdapter` / `AdminHostRuntimeContext` 宿主 adapter 协议
 - admin 通用页面壳、查询区、操作栏、表格与行操作协议
 - 公开 `ApplicationResourcesSection` 资源表格及资源归一化工具，供系统应用详情与项目配置复用。组件只接收数据和回调；请求及 workspace 刷新由各宿主调用既有应用资源命令完成，项目侧不传入“引入资源”操作。
+- 公开 `AdminSystemLogView`，供运行与监控复用查询、列表和详情布局。应用侧以 `invokeHostAction` 提供限定当前租户及应用的只读查询，并传入 `readOnly` 隐藏批量删除；未提供回调的系统管理页面继续使用 `admin.invoke`。
 
 ## 不负责什么
 

@@ -1,5 +1,3 @@
-export const PROJECT_STATS_ACTIVITY_ITEM_ID = 'project-stats.activity';
-export const PROJECT_STATS_PRIMARY_PANEL_ID = 'project-stats';
 export const PROJECT_STATS_OVERVIEW_VIEW_ID = 'project-stats.overview';
 
 /** 趋势统计时间范围，对应后端 /dde/log/stats 的 statType 参数。 */

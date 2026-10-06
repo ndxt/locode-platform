@@ -5,6 +5,7 @@ import type {
   AdminHostInvokeParseResult,
   AdminPermissionExpressionViewProps,
   AdminValidationRuleViewProps,
+  AdminSystemLogViewProps,
   AdminHostRuntimeContext,
   AdminPageModule,
   AdminViewId,
@@ -23,6 +24,7 @@ export declare function parseAdminHostInvokeRequest(payload: unknown): AdminHost
 
 export declare const AdminDictionaryView: ComponentType<AdminDictionaryViewProps>;
 export declare const AdminValidationRuleView: ComponentType<AdminValidationRuleViewProps>;
+export declare const AdminSystemLogView: ComponentType<AdminSystemLogViewProps>;
 export declare const AdminPermissionExpressionView: ComponentType<AdminPermissionExpressionViewProps>;
 
 export declare function canAccessAdminView(

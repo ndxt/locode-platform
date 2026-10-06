@@ -16,6 +16,7 @@ import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getPluginBackendAccess } from '@shenbi/editor-plugin-api';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminInputEventValue } from '../admin-utils';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
@@ -128,7 +129,8 @@ function buildLogListQuery(filters: AdminSystemLogFilters): Record<string, unkno
 
 function formatLogTime(value: string): string {
   if (!value) return '';
-  return dayjs(value).isValid() ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : value;
+  const time = dayjs(/^\d+$/.test(value) ? Number(value) : value);
+  return time.isValid() ? time.format('YYYY-MM-DD HH:mm:ss') : value;
 }
 
 function formatLogLevel(value: string): string {
@@ -141,6 +143,8 @@ export function AdminSystemLogView({
   viewId: _viewId,
   pageModule,
   pluginContext,
+  readOnly = false,
+  invokeHostAction,
 }: AdminSystemLogViewProps) {
   const { message } = App.useApp();
   const [logs, setLogs] = useState<AdminSystemLogRow[]>([]);
@@ -159,12 +163,17 @@ export function AdminSystemLogView({
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
+  const invokeHostActionRef = useRef(invokeHostAction);
   const inFlightListKeyRef = useRef('');
   const loadedListKeyRef = useRef('');
+  const listSequenceRef = useRef(0);
+  const detailSequenceRef = useRef(0);
   pageModuleRef.current = pageModule;
   pluginContextRef.current = pluginContext;
+  invokeHostActionRef.current = invokeHostAction;
 
   const invoke = useCallback(async (action: AdminHostAction, params?: Record<string, unknown>) => {
+    if (invokeHostActionRef.current) return await invokeHostActionRef.current(action, params);
     return await invokeAdminHostAction(
       pluginContextRef.current,
       pageModuleRef.current,
@@ -200,7 +209,11 @@ export function AdminSystemLogView({
       ) {
         return;
       }
+      // The completed key only represents the current successful table. Once another
+      // request starts, it must not suppress a reset/retry to the previously loaded query.
+      loadedListKeyRef.current = '';
       inFlightListKeyRef.current = requestKey;
+      const sequence = ++listSequenceRef.current;
       setLoading(true);
       try {
         const result = await invoke('list', {
@@ -210,6 +223,7 @@ export function AdminSystemLogView({
             pageSize: nextPagination.pageSize,
           },
         });
+        if (sequence !== listSequenceRef.current) return;
         if (!result.ok) {
           notifyWarning(result.reason ?? '系统日志列表读取失败。');
           setLogs([]);
@@ -222,6 +236,7 @@ export function AdminSystemLogView({
           .map(normalizeLog)
           .filter((row): row is AdminSystemLogRow => Boolean(row));
         setLogs(rows);
+        setSelectedLog(null);
         setTotal(extractTotal(result.data, rows.length));
         setSelectedId((current) =>
           rows.some((item) => item.id === current) ? current : (rows[0]?.id ?? ''),
@@ -231,7 +246,7 @@ export function AdminSystemLogView({
         if (inFlightListKeyRef.current === requestKey) {
           inFlightListKeyRef.current = '';
         }
-        setLoading(false);
+        if (sequence === listSequenceRef.current) setLoading(false);
       }
     },
     [invoke, notifyWarning],
@@ -243,9 +258,12 @@ export function AdminSystemLogView({
 
   const loadDetail = useCallback(
     async (log: AdminSystemLogRow) => {
+      const sequence = ++detailSequenceRef.current;
+      setSelectedLog(null);
       setDetailLoading(true);
       try {
         const result = await invoke('detail', { logId: log.logId });
+        if (sequence !== detailSequenceRef.current) return;
         if (!result.ok) {
           notifyWarning(result.reason ?? '日志详情读取失败。');
           return;
@@ -258,30 +276,26 @@ export function AdminSystemLogView({
           setSelectedLog(log);
         }
       } finally {
-        setDetailLoading(false);
+        if (sequence === detailSequenceRef.current) setDetailLoading(false);
       }
     },
     [invoke, notifyWarning],
   );
 
-  const handleSelectLog = useCallback(
-    (log: AdminSystemLogRow) => {
-      setSelectedId(log.id);
-      void loadDetail(log);
-    },
-    [loadDetail],
-  );
+  const handleSelectLog = useCallback((log: AdminSystemLogRow) => {
+    setSelectedId(log.id);
+  }, []);
 
   const applyFilters = useCallback(() => {
     const nextFilters = {
       ...filtersDraft,
       optTimeStart: dateRange?.[0] ? dateRange[0].format('YYYY-MM-DD') : '',
-      optTimeEnd: dateRange?.[1] ? dateRange[1].format('YYYY-MM-DD') : '',
+      optTimeEnd: dateRange?.[1] ? dateRange[1].add(1, 'day').format('YYYY-MM-DD') : '',
     };
     const nextPagination = { ...INITIAL_PAGINATION, pageSize: pagination.pageSize };
     setFilters(nextFilters);
     setPagination(nextPagination);
-    void loadLogs(nextFilters, nextPagination);
+    void loadLogs(nextFilters, nextPagination, true);
   }, [filtersDraft, dateRange, loadLogs, pagination.pageSize]);
 
   const resetFilters = useCallback(() => {
@@ -289,7 +303,7 @@ export function AdminSystemLogView({
     setFilters(EMPTY_FILTERS);
     setPagination(INITIAL_PAGINATION);
     setDateRange(null);
-    void loadLogs(EMPTY_FILTERS, INITIAL_PAGINATION);
+    void loadLogs(EMPTY_FILTERS, INITIAL_PAGINATION, true);
   }, [loadLogs]);
 
   const handleBatchOpen = useCallback(async () => {
@@ -395,18 +409,17 @@ export function AdminSystemLogView({
 
   useEffect(() => {
     if (!selectedId) {
+      ++detailSequenceRef.current;
       setSelectedLog(null);
+      setDetailLoading(false);
       return;
     }
     const nextSelectedLog = logs.find((item) => item.id === selectedId);
     if (!nextSelectedLog) {
       return;
     }
-    if (selectedLog?.id === nextSelectedLog.id) {
-      return;
-    }
     void loadDetail(nextSelectedLog);
-  }, [loadDetail, logs, selectedId, selectedLog?.id]);
+  }, [loadDetail, logs, selectedId]);
 
   return (
     <section className="admin-page admin-management-page">
@@ -415,55 +428,57 @@ export function AdminSystemLogView({
           <div className="admin-section-title">
             <span>系统日志</span>
             <div className="admin-menu-tools">
-              <Popover
-                trigger="click"
-                open={batchOpen}
-                onOpenChange={(open) => {
-                  setBatchOpen(open);
-                  if (open) void handleBatchOpen();
-                }}
-                content={
-                  <div className="admin-system-log-page__batch-popover">
-                    <div className="admin-system-log-page__batch-row">
-                      <span>从</span>
-                      <DatePicker
-                        value={batchDate}
-                        allowClear={false}
-                        showToday={false}
-                        size="small"
-                        disabledDate={(current) =>
-                          !!current && current > dayjs().subtract(90, 'day')
-                        }
-                        style={{ width: 130 }}
-                        onChange={(nextDate) => void handleBatchDateChange(nextDate)}
-                      />
-                      <span>之前</span>
-                    </div>
-                    {batchDate ? (
-                      <div className="admin-system-log-page__batch-info">
-                        <span>共 {batchLoading ? '...' : batchSum} 条日志</span>
-                        <Popconfirm
-                          title={`确认删除 ${batchDate.format('YYYY-MM-DD')} 之前的所有日志？`}
-                          onConfirm={() => void handleBatchDelete()}
-                        >
-                          <Button size="small" danger disabled={batchSum === 0 || batchLoading}>
-                            删除
-                          </Button>
-                        </Popconfirm>
+              {!readOnly ? (
+                <Popover
+                  trigger="click"
+                  open={batchOpen}
+                  onOpenChange={(open) => {
+                    setBatchOpen(open);
+                    if (open) void handleBatchOpen();
+                  }}
+                  content={
+                    <div className="admin-system-log-page__batch-popover">
+                      <div className="admin-system-log-page__batch-row">
+                        <span>从</span>
+                        <DatePicker
+                          value={batchDate}
+                          allowClear={false}
+                          showToday={false}
+                          size="small"
+                          disabledDate={(current) =>
+                            !!current && current > dayjs().subtract(90, 'day')
+                          }
+                          style={{ width: 130 }}
+                          onChange={(nextDate) => void handleBatchDateChange(nextDate)}
+                        />
+                        <span>之前</span>
                       </div>
-                    ) : null}
-                  </div>
-                }
-              >
-                <Tooltip title="批量删除日志">
-                  <Button
-                    size="small"
-                    danger
-                    className="admin-icon-button admin-icon-button--danger"
-                    icon={<Trash2 size={14} />}
-                  />
-                </Tooltip>
-              </Popover>
+                      {batchDate ? (
+                        <div className="admin-system-log-page__batch-info">
+                          <span>共 {batchLoading ? '...' : batchSum} 条日志</span>
+                          <Popconfirm
+                            title={`确认删除 ${batchDate.format('YYYY-MM-DD')} 之前的所有日志？`}
+                            onConfirm={() => void handleBatchDelete()}
+                          >
+                            <Button size="small" danger disabled={batchSum === 0 || batchLoading}>
+                              删除
+                            </Button>
+                          </Popconfirm>
+                        </div>
+                      ) : null}
+                    </div>
+                  }
+                >
+                  <Tooltip title="批量删除日志">
+                    <Button
+                      size="small"
+                      danger
+                      className="admin-icon-button admin-icon-button--danger"
+                      icon={<Trash2 size={14} />}
+                    />
+                  </Tooltip>
+                </Popover>
+              ) : null}
             </div>
           </div>
 
@@ -473,6 +488,8 @@ export function AdminSystemLogView({
               value={filtersDraft.userCode}
               pageModule={pageModule}
               pluginContext={pluginContext}
+              topUnit={getPluginBackendAccess(pluginContext).topUnit}
+              invokeHostAction={invokeHostAction}
               onChange={(nextValue) =>
                 setFiltersDraft((prev) => ({ ...prev, userCode: nextValue }))
               }

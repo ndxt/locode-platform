@@ -1,10 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, FileText, RefreshCw, Table2, Trash2 } from 'lucide-react';
-import {
-  getPluginCommandAccess,
-  type PluginContext,
-  type SidebarTabRenderContext,
-} from '@shenbi/editor-plugin-api';
 import {
   aiRequestLogsToCsv,
   buildAiUsageDashboard,
@@ -23,14 +18,7 @@ import {
   statusText,
   type AiUsageRangePreset,
 } from './usage-data';
-import {
-  AI_USAGE_DETAILS_VIEW_ID,
-  AI_USAGE_STATS_VIEW_ID,
-  type AiUsageStore,
-  type AiUsageStoreSnapshot,
-  type AiUsageViewId,
-  useAiUsageStore,
-} from './ai-usage-store';
+import { type AiUsageStore, type AiUsageStoreSnapshot, useAiUsageStore } from './ai-usage-store';
 import type { AiUsageLogRecord } from './types';
 
 const RANGE_PRESETS: Array<{ value: AiUsageRangePreset; label: string }> = [
@@ -45,153 +33,152 @@ const RANGE_PRESETS: Array<{ value: AiUsageRangePreset; label: string }> = [
 
 const PAGE_SIZE = 20;
 const CHART_COLORS = ['#2f7bf6', '#31b77a', '#f5a524', '#8b5cf6', '#64748b', '#ef4444'];
+const USAGE_TABS = [
+  { id: 'stats', label: '请求统计', icon: BarChart3 },
+  { id: 'details', label: '请求明细', icon: Table2 },
+] as const;
+type AiUsageTab = (typeof USAGE_TABS)[number]['id'];
 
-const VIEW_LABELS: Record<AiUsageViewId, string> = {
-  [AI_USAGE_STATS_VIEW_ID]: '请求统计',
-  [AI_USAGE_DETAILS_VIEW_ID]: '请求明细',
-};
-
-const NAVIGATION_ITEMS = [
-  {
-    id: AI_USAGE_STATS_VIEW_ID,
-    label: '请求统计',
-    description: '请求、Token 和 Credits 趋势',
-    icon: BarChart3,
-  },
-  {
-    id: AI_USAGE_DETAILS_VIEW_ID,
-    label: '请求明细',
-    description: '逐次 AI 请求日志',
-    icon: Table2,
-  },
-] satisfies Array<{
-  id: AiUsageViewId;
-  label: string;
-  description: string;
-  icon: typeof BarChart3;
-}>;
-
-export interface AiUsageSidebarPanelProps {
-  context: SidebarTabRenderContext;
-  store: AiUsageStore;
-}
-
-export function AiUsageSidebarPanel({
-  context,
-  store,
-}: AiUsageSidebarPanelProps): React.ReactElement {
+export function AiUsageStatsView({ store }: { store: AiUsageStore }): React.ReactElement {
   const snapshot = useAiUsageStore(store);
-  const { filters, records, activeViewId, loading } = snapshot;
-  const pluginContext = context.environment.pluginContext;
-  const commandAccess = useMemo(
-    () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
-    [pluginContext],
+  const [activeTab, setActiveTab] = useState<AiUsageTab>('stats');
+  const filteredRecords = useMemo(
+    () => filterAiRequestLogs(snapshot.records, snapshot.filters),
+    [snapshot.records, snapshot.filters],
   );
-  const openedDefaultRef = useRef(false);
-  const filterOptions = useMemo(() => buildAiUsageFilterOptions(records), [records]);
-
-  const openView = useCallback(
-    (viewId: AiUsageViewId) => {
-      store.setActiveView(viewId);
-      void commandAccess?.execute('workbench.openView', {
-        viewId,
-        label: VIEW_LABELS[viewId],
-      });
-    },
-    [commandAccess, store],
-  );
+  const dashboard = useMemo(() => buildAiUsageDashboard(filteredRecords), [filteredRecords]);
+  const details = useMemo(() => sortAiRequestDetails(filteredRecords), [filteredRecords]);
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(details.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = details.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   useEffect(() => {
     void store.loadRecords();
   }, [store]);
 
   useEffect(() => {
-    if (openedDefaultRef.current || !commandAccess?.canExecute()) {
-      return;
-    }
-    openedDefaultRef.current = true;
-    openView(activeViewId);
-  }, [activeViewId, commandAccess, openView]);
+    setPage(1);
+  }, [snapshot.filters, details.length]);
 
   return (
-    <div className="ai-usage-sidebar">
-      <div className="ai-usage-sidebar__brand">
-        <div className="ai-usage-sidebar__brand-icon">
-          <BarChart3 size={18} />
-        </div>
-        <div>
-          <div className="ai-usage-sidebar__brand-title">AI 使用统计</div>
-          <div className="ai-usage-sidebar__brand-subtitle">本地请求用量与明细</div>
-        </div>
-      </div>
-
-      <nav className="ai-usage-sidebar__nav" aria-label="AI 使用统计">
-        {NAVIGATION_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeViewId === item.id;
+    <AiUsagePageFrame store={store} snapshot={snapshot} filteredRecords={filteredRecords}>
+      <AiUsageFilters store={store} snapshot={snapshot} />
+      <div className="ai-usage-page__tabs" role="tablist" aria-label="AI 使用统计内容">
+        {USAGE_TABS.map((tab, index) => {
+          const Icon = tab.icon;
           return (
             <button
-              key={item.id}
+              key={tab.id}
               type="button"
-              className={`ai-usage-sidebar__nav-item ${
-                isActive ? 'ai-usage-sidebar__nav-item--active' : ''
-              }`}
-              onClick={() => openView(item.id)}
+              role="tab"
+              id={`ai-usage-tab-${tab.id}`}
+              aria-selected={activeTab === tab.id}
+              aria-controls={`ai-usage-content-${tab.id}`}
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const nextIndex =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? USAGE_TABS.length - 1
+                      : (index + (event.key === 'ArrowRight' ? 1 : -1) + USAGE_TABS.length) %
+                        USAGE_TABS.length;
+                const nextTab = USAGE_TABS[nextIndex];
+                if (nextTab) {
+                  setActiveTab(nextTab.id);
+                  document.getElementById(`ai-usage-tab-${nextTab.id}`)?.focus();
+                }
+              }}
             >
-              <span className="ai-usage-sidebar__nav-icon">
-                <Icon size={15} />
-              </span>
-              <span className="ai-usage-sidebar__nav-copy">
-                <span className="ai-usage-sidebar__nav-label">{item.label}</span>
-                <span className="ai-usage-sidebar__nav-description">{item.description}</span>
-              </span>
+              <Icon size={15} />
+              {tab.label}
             </button>
           );
         })}
-      </nav>
+      </div>
+      <section
+        id={`ai-usage-content-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`ai-usage-tab-${activeTab}`}
+        tabIndex={0}
+      >
+        {activeTab === 'stats' ? (
+          <StatsContent dashboard={dashboard} />
+        ) : (
+          <DetailsContent
+            rows={pageRows}
+            total={details.length}
+            page={safePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+          />
+        )}
+      </section>
+    </AiUsagePageFrame>
+  );
+}
 
-      <div className="ai-usage-sidebar__filters">
-        <FilterSection title="时间范围">
-          <div className="ai-usage-sidebar__preset-grid">
-            {RANGE_PRESETS.map((preset) => (
-              <button
-                key={preset.value}
-                type="button"
-                className={filters.preset === preset.value ? 'is-active' : ''}
-                onClick={() => store.setPreset(preset.value)}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <div className="ai-usage-sidebar__date-row">
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(event) =>
-                store.setFilters((current) => ({
-                  ...current,
-                  preset: 'custom',
-                  startDate: event.target.value,
-                }))
-              }
-            />
-            <span>~</span>
-            <input
-              type="date"
-              value={filters.endDate}
-              onChange={(event) =>
-                store.setFilters((current) => ({
-                  ...current,
-                  preset: 'custom',
-                  endDate: event.target.value,
-                }))
-              }
-            />
-          </div>
-        </FilterSection>
+function AiUsageFilters({
+  store,
+  snapshot,
+}: {
+  store: AiUsageStore;
+  snapshot: AiUsageStoreSnapshot;
+}): React.ReactElement {
+  const { filters, records, loading } = snapshot;
+  const filterOptions = useMemo(() => buildAiUsageFilterOptions(records), [records]);
 
-        <FilterSection title="模型供应商">
+  return (
+    <section className="ai-usage-page__filters" aria-label="AI 使用统计筛选">
+      <div className="ai-usage-page__range-filter">
+        <span className="ai-usage-page__filter-label">时间范围</span>
+        <div className="ai-usage-page__presets">
+          {RANGE_PRESETS.map((preset) => (
+            <button
+              key={preset.value}
+              type="button"
+              aria-pressed={filters.preset === preset.value}
+              onClick={() => store.setPreset(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <div className="ai-usage-page__date-range">
+          <input
+            type="date"
+            aria-label="开始日期"
+            value={filters.startDate}
+            onChange={(event) =>
+              store.setFilters((current) => ({
+                ...current,
+                preset: 'custom',
+                startDate: event.target.value,
+              }))
+            }
+          />
+          <span>至</span>
+          <input
+            type="date"
+            aria-label="结束日期"
+            value={filters.endDate}
+            onChange={(event) =>
+              store.setFilters((current) => ({
+                ...current,
+                preset: 'custom',
+                endDate: event.target.value,
+              }))
+            }
+          />
+        </div>
+      </div>
+      <div className="ai-usage-page__filter-fields">
+        <label>
+          模型供应商
           <select
             value={filters.provider}
             onChange={(event) =>
@@ -205,9 +192,9 @@ export function AiUsageSidebarPanel({
               </option>
             ))}
           </select>
-        </FilterSection>
-
-        <FilterSection title="模型名称">
+        </label>
+        <label>
+          模型名称
           <select
             value={filters.model}
             onChange={(event) =>
@@ -221,9 +208,9 @@ export function AiUsageSidebarPanel({
               </option>
             ))}
           </select>
-        </FilterSection>
-
-        <FilterSection title="请求状态">
+        </label>
+        <label>
+          请求状态
           <select
             value={filters.status}
             onChange={(event) =>
@@ -237,9 +224,9 @@ export function AiUsageSidebarPanel({
               </option>
             ))}
           </select>
-        </FilterSection>
-
-        <FilterSection title="倍率">
+        </label>
+        <label>
+          倍率
           <select
             value={filters.multiplier}
             onChange={(event) =>
@@ -253,9 +240,8 @@ export function AiUsageSidebarPanel({
               </option>
             ))}
           </select>
-        </FilterSection>
-
-        <div className="ai-usage-sidebar__filter-actions">
+        </label>
+        <div className="ai-usage-page__filter-actions">
           <button type="button" onClick={() => store.resetFilters()}>
             重置
           </button>
@@ -269,130 +255,16 @@ export function AiUsageSidebarPanel({
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-export interface AiUsageWorkbenchViewProps {
-  store: AiUsageStore;
-  context: PluginContext;
-  panelId: string;
-}
-
-export function AiUsageStatsView({
-  store,
-  context,
-  panelId,
-}: AiUsageWorkbenchViewProps): React.ReactElement {
-  const snapshot = useAiUsageStore(store);
-  const filteredRecords = useFilteredRecords(snapshot);
-  const dashboard = useMemo(() => buildAiUsageDashboard(filteredRecords), [filteredRecords]);
-
-  useWorkbenchViewActivation(store, context, panelId, AI_USAGE_STATS_VIEW_ID);
-
-  return (
-    <AiUsagePageFrame
-      title="请求统计"
-      description="统计各供应商/模型的请求详情和使用情况"
-      store={store}
-      snapshot={snapshot}
-      filteredRecords={filteredRecords}
-    >
-      <StatsContent dashboard={dashboard} />
-    </AiUsagePageFrame>
-  );
-}
-
-export function AiUsageDetailsView({
-  store,
-  context,
-  panelId,
-}: AiUsageWorkbenchViewProps): React.ReactElement {
-  const snapshot = useAiUsageStore(store);
-  const filteredRecords = useFilteredRecords(snapshot);
-  const details = useMemo(() => sortAiRequestDetails(filteredRecords), [filteredRecords]);
-  const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(details.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageRows = details.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-
-  useWorkbenchViewActivation(store, context, panelId, AI_USAGE_DETAILS_VIEW_ID);
-
-  useEffect(() => {
-    setPage(1);
-  }, [snapshot.filters, details.length]);
-
-  return (
-    <AiUsagePageFrame
-      title="请求明细"
-      description="查看当前筛选范围内的每次 AI 请求日志"
-      store={store}
-      snapshot={snapshot}
-      filteredRecords={filteredRecords}
-    >
-      <DetailsContent
-        rows={pageRows}
-        total={details.length}
-        page={safePage}
-        totalPages={totalPages}
-        onPageChange={setPage}
-      />
-    </AiUsagePageFrame>
-  );
-}
-
-function useFilteredRecords(snapshot: AiUsageStoreSnapshot): AiUsageLogRecord[] {
-  return useMemo(
-    () => filterAiRequestLogs(snapshot.records, snapshot.filters),
-    [snapshot.records, snapshot.filters],
-  );
-}
-
-function useWorkbenchViewActivation(
-  store: AiUsageStore,
-  context: PluginContext,
-  panelId: string,
-  viewId: AiUsageViewId,
-) {
-  // context 引用随宿主渲染不断变化（AppShell 的 resolvedPluginContext 依赖大量布局状态），
-  // 不能直接放进 effect 依赖：否则任何布局变化（如切换活动栏项）都会重跑本 effect，
-  // 把侧边栏强制拉回本面板，用户将无法切换到其他页面。改为 latest-ref，只在视图挂载时联动一次。
-  const contextRef = useRef(context);
-  contextRef.current = context;
-  const storeRef = useRef(store);
-  storeRef.current = store;
-  useEffect(() => {
-    storeRef.current.setActiveView(viewId);
-    void storeRef.current.loadRecords();
-    void contextRef.current.commands?.execute('workbench.openPrimaryPanel', { panelId });
-  }, [panelId, viewId]);
-}
-
-function FilterSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <section className="ai-usage-sidebar__filter-section">
-      <h3>{title}</h3>
-      {children}
     </section>
   );
 }
 
 function AiUsagePageFrame({
-  title,
-  description,
   store,
   snapshot,
   filteredRecords,
   children,
 }: {
-  title: string;
-  description: string;
   store: AiUsageStore;
   snapshot: AiUsageStoreSnapshot;
   filteredRecords: AiUsageLogRecord[];
@@ -433,8 +305,8 @@ function AiUsagePageFrame({
     <div className="ai-usage-page">
       <header className="ai-usage-page__header">
         <div>
-          <h2>{title}</h2>
-          <p>{description}</p>
+          <h2>AI 使用统计</h2>
+          <p>查看各供应商、模型的请求用量、费用和明细</p>
         </div>
         <div className="ai-usage-page__header-actions">
           <button

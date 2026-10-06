@@ -1,0 +1,181 @@
+import { getPluginBackendAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import type { AdminHostAction, AdminHostInvokeResult } from '@shenbi/editor-plugin-admin';
+import dayjs from 'dayjs';
+
+export interface RuntimeApiLogFilters {
+  optApiId: string;
+  beginTime: string;
+  endTime: string;
+  result: '' | 'success' | 'error';
+}
+
+export interface RuntimeLogPage {
+  rows: Record<string, unknown>[];
+  total: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function unwrapRuntimeLogPayload(value: unknown): unknown {
+  return isRecord(value) && 'code' in value ? value.data : value;
+}
+
+export function readRuntimeLogPage(value: unknown): RuntimeLogPage {
+  const payload = unwrapRuntimeLogPayload(value);
+  if (Array.isArray(payload)) {
+    const rows = payload.filter(isRecord);
+    return { rows, total: rows.length };
+  }
+  if (!isRecord(payload)) return { rows: [], total: 0 };
+  const list = payload.objList ?? payload.rows;
+  const rows = Array.isArray(list) ? list.filter(isRecord) : [];
+  const page = isRecord(payload.pageDesc) ? payload.pageDesc : {};
+  const total = Number(page.totalRows ?? payload.total ?? rows.length);
+  return { rows, total: Number.isFinite(total) ? total : rows.length };
+}
+
+function getLogBackend(context: PluginContext) {
+  const backend = getPluginBackendAccess(context);
+  const applicationId = backend.applicationId?.trim();
+  const topUnit = backend.topUnit?.trim();
+  if (!backend.canRequest() || !applicationId || !topUnit) {
+    throw new Error('请先打开已连接后台的应用，再查看运行日志。');
+  }
+  return { backend, applicationId, topUnit };
+}
+
+function assertLogScope(
+  value: unknown,
+  scope: { applicationId: string; topUnit: string },
+): asserts value is Record<string, unknown> {
+  if (
+    !isRecord(value) ||
+    value.applicationId !== scope.applicationId ||
+    value.topUnit !== scope.topUnit
+  ) {
+    throw new Error('该日志不属于当前应用。');
+  }
+}
+
+function logTimeFilters(filters: RuntimeApiLogFilters): Record<string, string> {
+  const validateTime = (value: string): void => {
+    if (!value) return;
+    if (
+      !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ||
+      dayjs(value).format('YYYY-MM-DD HH:mm:ss') !== value
+    ) {
+      throw new Error('请选择有效的日志查询时间。');
+    }
+  };
+  validateTime(filters.beginTime);
+  validateTime(filters.endTime);
+  if (filters.beginTime && filters.endTime && filters.beginTime > filters.endTime) {
+    throw new Error('开始时间不能晚于结束时间。');
+  }
+  const query: Record<string, string> = {};
+  if (filters.beginTime) query.runBeginTime_ge = filters.beginTime;
+  if (filters.endTime) query.runBeginTime_le = filters.endTime;
+  return query;
+}
+
+export async function listRuntimeApiLogs(
+  context: PluginContext,
+  filters: RuntimeApiLogFilters,
+  pageNo = 1,
+  pageSize = 20,
+): Promise<RuntimeLogPage> {
+  const scope = getLogBackend(context);
+  const query: Record<string, unknown> = {
+    topUnit: scope.topUnit,
+    applicationId: scope.applicationId,
+    pageNo,
+    pageSize,
+  };
+  if (filters.optApiId.trim()) query.optApiId = filters.optApiId.trim();
+  Object.assign(query, logTimeFilters(filters));
+  if (filters.result === 'success') query.errorPieces = 0;
+  if (filters.result === 'error') query.errorPieces_gt = 0;
+  const page = readRuntimeLogPage(await scope.backend.request('/dde/log', { query }));
+  return {
+    ...page,
+    rows: page.rows.filter(
+      (row) => row.applicationId === scope.applicationId && row.topUnit === scope.topUnit,
+    ),
+  };
+}
+
+export async function getRuntimeApiLog(
+  context: PluginContext,
+  logId: string,
+): Promise<{ log: Record<string, unknown>; details: Record<string, unknown>[] }> {
+  const scope = getLogBackend(context);
+  const path = `/dde/log/${encodeURIComponent(logId)}`;
+  const log = unwrapRuntimeLogPayload(await scope.backend.request(path));
+  assertLogScope(log, scope);
+  const details = unwrapRuntimeLogPayload(await scope.backend.request(`${path}/details`));
+  return { log, details: Array.isArray(details) ? details.filter(isRecord) : [] };
+}
+
+/** Read-only adapter for the shared system log page. Every list is pinned to this application. */
+export async function invokeRuntimeSystemLogAction(
+  context: PluginContext,
+  action: AdminHostAction,
+  params: Record<string, unknown> = {},
+): Promise<AdminHostInvokeResult> {
+  if (!['list', 'refresh', 'detail', 'listUserOptions'].includes(action)) {
+    return { ok: false, reason: '应用运行日志只支持查看。' };
+  }
+  try {
+    const scope = getLogBackend(context);
+    if (action === 'listUserOptions') {
+      const page = readRuntimeLogPage(
+        await scope.backend.request('/sys/user', {
+          query: { topUnit: scope.topUnit, pageNo: 1, pageSize: -1 },
+        }),
+      );
+      return {
+        ok: true,
+        data: page,
+      };
+    }
+    if (action === 'detail') {
+      const logId = typeof params.logId === 'string' ? params.logId.trim() : '';
+      if (!logId) throw new Error('请选择日志。');
+      const log = unwrapRuntimeLogPayload(
+        await scope.backend.request(`/sys/log/${encodeURIComponent(logId)}`),
+      );
+      assertLogScope(log, scope);
+      return { ok: true, data: log };
+    }
+    const filters = isRecord(params.query) ? params.query : {};
+    const page = isRecord(params.page) ? params.page : {};
+    const query: Record<string, unknown> = {
+      topUnit: scope.topUnit,
+      applicationId: scope.applicationId,
+      pageNo: page.pageNo ?? 1,
+      pageSize: page.pageSize ?? 20,
+    };
+    for (const key of ['userCode', 'optMethod', 'moduleId']) {
+      const value = filters[key];
+      if (typeof value === 'string' && value.trim()) query[`(like)${key}_lk`] = value.trim();
+    }
+    for (const key of ['logLevel', 'optTime_ge', 'optTime_lt']) {
+      const value = filters[key];
+      if (typeof value === 'string' && value) query[key] = value;
+    }
+    const result = readRuntimeLogPage(await scope.backend.request('/sys/log', { query }));
+    return {
+      ok: true,
+      data: {
+        rows: result.rows.filter(
+          (row) => row.applicationId === scope.applicationId && row.topUnit === scope.topUnit,
+        ),
+        total: result.total,
+      },
+    };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : '系统日志读取失败。' };
+  }
+}

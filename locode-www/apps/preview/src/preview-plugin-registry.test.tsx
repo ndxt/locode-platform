@@ -248,6 +248,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.workflow',
       'shenbi.plugin.shadow-docs-viewer',
       'shenbi.plugin.database-er',
+      'shenbi.plugin.project-stats',
       'shenbi.plugin.admin',
       'shenbi.plugin.app-settings',
       'shenbi.plugin.ontology-studio',
@@ -256,6 +257,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.test-center',
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
+      'shenbi.plugin.runtime-monitor',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.react-page',
       'shenbi.plugin.files',
@@ -271,6 +273,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.workflow',
       'shenbi.plugin.shadow-docs-viewer',
       'database-er',
+      'shenbi.plugin.project-stats',
       'admin',
       'app-settings',
       'shenbi.plugin.ontology-studio',
@@ -279,6 +282,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.test-center',
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
+      'shenbi.plugin.runtime-monitor',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.react-page',
       'shenbi.plugin.files',
@@ -290,8 +294,41 @@ describe('preview-plugin-registry', () => {
     ).toBeUndefined();
     expect(aiUsageManifest?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
       'ai-usage.stats',
-      'ai-usage.details',
     ]);
+  });
+
+  it('groups statistics and logs in runtime monitoring immediately after Git releases', () => {
+    const context = createContext('shell');
+    context.locode = { applicationId: 'app-1', topUnit: 'tenant-a' };
+    const manifests = resolvePreviewPlugins(context);
+    const activities = manifests
+      .flatMap((manifest) => manifest.contributes?.activityBarItems ?? [])
+      .filter((item) => item.section === 'main' && !item.hidden)
+      .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+    const gitIndex = activities.findIndex((item) => item.id === 'project-version');
+    expect(activities[gitIndex + 1]).toMatchObject({
+      id: 'runtime-monitor',
+      label: '运行与监控',
+      target: { type: 'panel', panelId: 'runtime-monitor' },
+      relatedViewIds: [
+        'project-stats.overview',
+        'ai-usage.stats',
+        'runtime-monitor.api-logs',
+        'runtime-monitor.system-logs',
+      ],
+    });
+    expect(activities.map((item) => item.id)).not.toContain('project-stats.activity');
+    expect(activities.map((item) => item.id)).not.toContain('ai-usage');
+    const views = manifests.flatMap((manifest) => manifest.contributes?.workbenchViews ?? []);
+    expect(views.filter((view) => view.id === 'ai-usage.stats')).toHaveLength(1);
+    expect(views.find((view) => view.id === 'ai-usage.details')).toBeUndefined();
+    expect(views.map((view) => view.id)).toEqual(
+      expect.arrayContaining([
+        'project-stats.overview',
+        'runtime-monitor.api-logs',
+        'runtime-monitor.system-logs',
+      ]),
+    );
   });
 
   it('admin 插件通过 preview 宿主 adapter 响应 admin.invoke', async () => {

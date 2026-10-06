@@ -9,9 +9,6 @@ import {
 import type { AiUsageDataSource, AiUsageLogRecord } from './types';
 
 export const AI_USAGE_STATS_VIEW_ID = 'ai-usage.stats';
-export const AI_USAGE_DETAILS_VIEW_ID = 'ai-usage.details';
-
-export type AiUsageViewId = typeof AI_USAGE_STATS_VIEW_ID | typeof AI_USAGE_DETAILS_VIEW_ID;
 
 export interface AiUsageStoreSnapshot {
   records: AiUsageLogRecord[];
@@ -21,7 +18,6 @@ export interface AiUsageStoreSnapshot {
   loaded: boolean;
   error: string | undefined;
   updatedAt: string | undefined;
-  activeViewId: AiUsageViewId;
   canDeleteLogs: boolean;
 }
 
@@ -30,7 +26,6 @@ export interface AiUsageStore {
   subscribe(listener: () => void): () => void;
   loadRecords(options?: { force?: boolean }): Promise<void>;
   deleteLogs(ids: string[]): Promise<void>;
-  setActiveView(viewId: AiUsageViewId): void;
   setFilters(updater: (current: AiUsageFilterState) => AiUsageFilterState): void;
   setPreset(preset: AiUsageRangePreset): void;
   resetFilters(): void;
@@ -45,7 +40,6 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
     loaded: false,
     error: undefined,
     updatedAt: undefined,
-    activeViewId: AI_USAGE_STATS_VIEW_ID,
     canDeleteLogs: Boolean(dataSource.deleteLogs),
   };
   let pendingLoad: Promise<void> | undefined;
@@ -131,12 +125,6 @@ export function createAiUsageStore(dataSource: AiUsageDataSource): AiUsageStore 
           error: error instanceof Error ? error.message : '删除 AI 使用日志失败',
         });
       }
-    },
-    setActiveView: (activeViewId) => {
-      if (snapshot.activeViewId === activeViewId) {
-        return;
-      }
-      setSnapshot({ ...snapshot, activeViewId });
     },
     setFilters: (updater) => {
       setSnapshot({ ...snapshot, filters: updater(snapshot.filters) });

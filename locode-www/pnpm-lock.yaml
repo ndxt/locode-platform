@@ -416,6 +416,9 @@ importers:
       '@shenbi/editor-plugin-react-page':
         specifier: workspace:*
         version: link:../../packages/editor-plugins/react-page
+      '@shenbi/editor-plugin-runtime-monitor':
+        specifier: workspace:*
+        version: link:../../packages/editor-plugins/runtime-monitor
       '@shenbi/editor-plugin-shadow-docs-viewer':
         specifier: workspace:*
         version: link:../../packages/editor-plugins/shadow-docs-viewer
@@ -1438,6 +1441,58 @@ importers:
       vitest:
         specifier: ^4.1.0
         version: 4.1.9(@types/node@22.20.0)(jsdom@26.1.0)(vite@6.4.3(@types/node@22.20.0)(jiti@2.7.0)(less@4.6.7)(lightningcss@1.32.0)(terser@5.50.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/editor-plugins/runtime-monitor:
+    dependencies:
+      '@shenbi/editor-plugin-admin':
+        specifier: workspace:*
+        version: link:../admin
+      '@shenbi/editor-plugin-ai-usage':
+        specifier: workspace:*
+        version: link:../ai-usage
+      '@shenbi/editor-plugin-api':
+        specifier: workspace:*
+        version: link:../api
+      '@shenbi/editor-plugin-project-stats':
+        specifier: workspace:*
+        version: link:../project-stats
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
+      antd:
+        specifier: ^6.3.0
+        version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      dayjs:
+        specifier: ^1.11.19
+        version: 1.11.20
+      lucide-react:
+        specifier: ^0.575.0
+        version: 0.575.0(react@19.2.7)
+      react:
+        specifier: 19.2.7
+        version: 19.2.7
+      react-dom:
+        specifier: 19.2.7
+        version: 19.2.7(react@19.2.7)
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.3.2
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.0
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.2.17)
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.9(@types/node@22.20.0)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.0)(jiti@2.7.0)(less@4.6.7)(lightningcss@1.32.0)(terser@5.50.0)(tsx@4.22.4)(yaml@2.9.0))
 
   packages/editor-plugins/setter:
     dependencies:

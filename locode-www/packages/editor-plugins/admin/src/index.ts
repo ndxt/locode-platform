@@ -14,6 +14,7 @@ export { AdminUsersBlock } from './block/AdminUsersBlock';
 export { AdminUploadBlock } from './block/AdminUploadBlock';
 export { AdminDictionaryView } from './components/AdminDictionaryView';
 export { AdminValidationRuleView } from './components/AdminValidationRuleView';
+export { AdminSystemLogView } from './components/AdminSystemLogView';
 export { AdminPermissionExpressionView } from './components/AdminPermissionExpressionView';
 export {
   ApplicationResourcesSection,
