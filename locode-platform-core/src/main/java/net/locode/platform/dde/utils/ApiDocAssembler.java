@@ -3,6 +3,7 @@ package net.locode.platform.dde.utils;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -21,6 +22,7 @@ import java.util.Map;
  * 纯函数式工具，无 DB 依赖。Service 负责取数 + 校验，本类只做结构拼装。
  */
 public final class ApiDocAssembler {
+    private static final String DEFAULT_CONTENT_TYPE = "application/json";
 
     private ApiDocAssembler() {
     }
@@ -50,11 +52,39 @@ public final class ApiDocAssembler {
         JSONObject extProps = api.getExtProps();
         if (extProps != null) {
             view.setParameters(ExtPropsSupport.normalizedParams(extProps));
-            view.setRequestBody(extProps.getJSONObject("requestBody"));
-            view.setResponses(extProps.getJSONArray("responses"));
+            JSONObject requestBody = extProps.getJSONObject("requestBody");
+            if (requestBody != null) {
+                requestBody = JSON.parseObject(JSON.toJSONString(requestBody, JSONWriter.Feature.WriteMapNullValue));
+                applyDefaultContentType(requestBody);
+            }
+            view.setRequestBody(requestBody);
+            JSONArray responses = extProps.getJSONArray("responses");
+            if (responses != null) {
+                responses = JSON.parseArray(JSON.toJSONString(responses, JSONWriter.Feature.WriteMapNullValue));
+                for (Object item : responses) {
+                    if (item instanceof JSONObject response && !isBodylessResponse(response.getString("statusCode"))) {
+                        applyDefaultContentType(response);
+                    }
+                }
+            }
+            view.setResponses(responses);
         }
         view.setFakeData(parseFakeData(api.getFakeData()));
         return view;
+    }
+
+    private static void applyDefaultContentType(JSONObject content) {
+        if (StringUtils.isBlank(content.getString("contentType")) &&
+                (content.get("schema") != null || content.containsKey("example"))) {
+            content.put("contentType", DEFAULT_CONTENT_TYPE);
+        }
+    }
+
+    private static boolean isBodylessResponse(String statusCode) {
+        if (StringUtils.isBlank(statusCode)) return false;
+        String normalized = statusCode.trim();
+        return "204".equals(normalized) || "205".equals(normalized) || "304".equals(normalized) ||
+                (normalized.length() == 3 && normalized.charAt(0) == '1');
     }
 
     /**

@@ -64,7 +64,6 @@ interface RuntimeRouteContext {
   draftPreview?: boolean;
   directPageRoute?: boolean;
   swaggerRoute?: boolean;
-  legacySwaggerRoute?: boolean;
   documentsRoute?: boolean;
 }
 
@@ -189,14 +188,10 @@ function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRo
   for (let index = 0; index < routeSegments.length; index += 1) {
     const segment = routeSegments[index];
     const next = routeSegments[index + 1]?.trim();
-    if (segment === 'swagger') {
+    if (index === 0 && segment === 'swagger' && next) {
       context.swaggerRoute = true;
-      if (sawApplicationSegment) {
-        context.legacySwaggerRoute = true;
-      } else if (next) {
-        context.applicationId = decodeURIComponent(next);
-        index += 1;
-      }
+      context.applicationId = decodeURIComponent(next);
+      index += 1;
       continue;
     }
     if (segment === 'documents' || segment === 'docs') {
@@ -269,11 +264,6 @@ export function parseRuntimeRouteContext(
   const documentsRoute = Boolean(
     pathContext.documentsRoute || browserPathContext.documentsRoute || hashContext.documentsRoute,
   );
-  const legacySwaggerRoute = Boolean(
-    pathContext.legacySwaggerRoute ||
-    browserPathContext.legacySwaggerRoute ||
-    hashContext.legacySwaggerRoute,
-  );
 
   return {
     ...(pageId ? { pageId } : {}),
@@ -284,7 +274,6 @@ export function parseRuntimeRouteContext(
     ...(draftPreview ? { draftPreview: true } : {}),
     ...(directPageRoute ? { directPageRoute } : {}),
     ...(swaggerRoute ? { swaggerRoute } : {}),
-    ...(legacySwaggerRoute ? { legacySwaggerRoute } : {}),
     ...(documentsRoute ? { documentsRoute } : {}),
   };
 }
@@ -372,7 +361,6 @@ function parseRuntimeHashContext(hash = window.location.hash): RuntimeRouteConte
     ...(docId ? { docId } : {}),
     ...(draftPreview ? { draftPreview: true } : {}),
     ...(pathContext.swaggerRoute ? { swaggerRoute: true } : {}),
-    ...(pathContext.legacySwaggerRoute ? { legacySwaggerRoute: true } : {}),
     ...(pathContext.documentsRoute ? { documentsRoute: true } : {}),
   };
 }
@@ -566,19 +554,6 @@ export function App() {
   const directPageRoute = routeContext.directPageRoute === true;
   const documentsRoute = routeContext.documentsRoute === true;
 
-  useEffect(() => {
-    if (!routeContext.legacySwaggerRoute || !routeContext.applicationId) {
-      return;
-    }
-    navigate(
-      {
-        pathname: `/swagger/${encodeURIComponent(routeContext.applicationId)}`,
-        search: location.search,
-        hash: '',
-      },
-      { replace: true },
-    );
-  }, [location.search, navigate, routeContext.applicationId, routeContext.legacySwaggerRoute]);
   const runtimePageParams = useMemo(
     () =>
       readRuntimePageParams(
@@ -848,6 +823,10 @@ export function App() {
   }, [applicationPreload, auth.state.status, loginDirectoriesClient, routeContext.applicationId]);
 
   useEffect(() => {
+    if (routeContext.swaggerRoute) {
+      document.title = `${runtimeShellApplicationName ?? routeContext.applicationId ?? '应用'} - 接口文档`;
+      return;
+    }
     if (directPageRoute && loadState.page?.name) {
       document.title = loadState.page.name;
       return;
@@ -865,6 +844,7 @@ export function App() {
     documentsRoute,
     loadState.page?.name,
     routeContext.applicationId,
+    routeContext.swaggerRoute,
     runtimeShellApplicationName,
   ]);
 

@@ -361,30 +361,6 @@ describe('applications App', () => {
     });
   });
 
-  it('marks the legacy application swagger hash route for replacement', () => {
-    expect(parseRuntimeRouteContext('', '/', '#/app/app-1/swagger')).toEqual({
-      applicationId: 'app-1',
-      swaggerRoute: true,
-      legacySwaggerRoute: true,
-    });
-  });
-
-  it('replaces the legacy application swagger hash route with the canonical route', async () => {
-    window.history.replaceState(null, '', '/applications/#/app/app-from-page/swagger');
-    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
-      applicationId: 'app-from-page',
-      appName: '应用一',
-      topUnit: 'app-unit',
-      raw: {},
-    });
-
-    renderHashApp();
-
-    await waitFor(() => {
-      expect(window.location.hash).toBe('#/swagger/app-from-page');
-    });
-  });
-
   it('renders swagger with the user header and without application menus', async () => {
     window.history.replaceState(null, '', '/applications/#/swagger/app-from-page');
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
@@ -394,8 +370,11 @@ describe('applications App', () => {
       raw: {},
     });
     mocks.locodeRequest.mockImplementation(async (path: string) => {
-      if (path === '/app/workspace/app-from-page/fileTree') {
-        return createEmptyFileTree('app-from-page');
+      if (path === '/app/workspace/app-from-page/snapshot') {
+        return {
+          applicationId: 'app-from-page',
+          fileTree: createEmptyFileTree('app-from-page'),
+        };
       }
       if (path === '/dde/meta/applications/app-from-page/doc') {
         return { application: { applicationId: 'app-from-page' }, modules: [] };
@@ -406,7 +385,14 @@ describe('applications App', () => {
     renderHashApp();
 
     expect(await screen.findByText('暂无可展示的接口文档')).toBeInTheDocument();
+    expect(screen.queryByText(/文件树读取失败/)).not.toBeInTheDocument();
+    expect(
+      mocks.locodeRequest.mock.calls.some(
+        ([path]) => path === '/app/workspace/app-from-page/snapshot',
+      ),
+    ).toBe(true);
     expect(screen.getByText('应用一 Swagger')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('应用一 - 接口文档'));
     expect(screen.getByText('User')).toBeInTheDocument();
     expect(document.querySelector('.admin-sider')).not.toBeInTheDocument();
     expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
@@ -429,8 +415,11 @@ describe('applications App', () => {
       raw: {},
     });
     mocks.locodeRequest.mockImplementation(async (path: string) => {
-      if (path === '/app/workspace/app-from-page/fileTree') {
-        return createEmptyFileTree('app-from-page');
+      if (path === '/app/workspace/app-from-page/snapshot') {
+        return {
+          applicationId: 'app-from-page',
+          fileTree: createEmptyFileTree('app-from-page'),
+        };
       }
       if (path === '/dde/meta/applications/app-from-page/doc') {
         return { application: { applicationId: 'app-from-page' }, modules: [] };
@@ -441,6 +430,7 @@ describe('applications App', () => {
     renderHashApp();
 
     expect(await screen.findByText('暂无可展示的接口文档')).toBeInTheDocument();
+    expect(screen.queryByText(/文件树读取失败/)).not.toBeInTheDocument();
     expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
       accessToken: 'swagger-token',
       topUnit: 'swagger-unit',

@@ -88,4 +88,73 @@ class ApiDocAssemblerTest {
         assertEquals("fromDate", view.getParameters().getJSONObject(0).getString("paramName"));
         assertTrue(api.getExtProps().get("params") instanceof JSONObject);
     }
+
+    @Test
+    void appliesRuntimeJsonMediaDefaultsToDeclaredBodiesWithoutMutatingStoredMetadata() {
+        JSONObject requestBody = JSONObject.of("schema", JSONObject.of("type", "object",
+                "properties", JSONObject.of("name", JSONObject.of("type", "string"))));
+        JSONObject schemaResponse = JSONObject.of("statusCode", "200", "contentType", " ",
+                "schema", JSONObject.of("type", "object"));
+        JSONObject exampleResponse = JSONObject.of("statusCode", "201", "example", JSONObject.of("created", true));
+        JSONObject nullExampleResponse = new JSONObject();
+        nullExampleResponse.put("statusCode", "202");
+        nullExampleResponse.put("example", null);
+        JSONObject extProps = JSONObject.of("requestBody", requestBody,
+                "responses", JSONArray.of(schemaResponse, exampleResponse, nullExampleResponse));
+        String before = extProps.toJSONString();
+        OptApiInfo api = new OptApiInfo();
+        api.setExtProps(extProps);
+
+        ApiDocView view = ApiDocAssembler.buildApiDoc(api, null, null);
+
+        assertEquals("application/json", view.getRequestBody().getString("contentType"));
+        for (int index = 0; index < view.getResponses().size(); index++) {
+            assertEquals("application/json", view.getResponses().getJSONObject(index).getString("contentType"));
+        }
+        assertTrue(view.getResponses().getJSONObject(2).containsKey("example"));
+        assertNull(view.getResponses().getJSONObject(2).get("example"));
+        assertEquals(before, extProps.toJSONString());
+        view.getRequestBody().getJSONObject("schema").getJSONObject("properties").clear();
+        view.getResponses().getJSONObject(1).getJSONObject("example").put("created", false);
+        assertEquals(before, extProps.toJSONString());
+    }
+
+    @Test
+    void preservesExplicitMediaTypesAndDoesNotInventContentForBodylessResponses() {
+        JSONObject requestBody = JSONObject.of("contentType", "multipart/form-data", "schema", JSONObject.of("type", "object"));
+        JSONArray responses = JSONArray.of(
+                JSONObject.of("statusCode", "200", "contentType", "text/plain", "example", "ok"),
+                JSONObject.of("statusCode", "200", "description", "No contract"),
+                JSONObject.of("statusCode", "204", "description", "No content"),
+                JSONObject.of("statusCode", "204", "schema", JSONObject.of("type", "object")),
+                JSONObject.of("statusCode", "205", "example", "reset"),
+                JSONObject.of("statusCode", "304", "example", "cached"),
+                JSONObject.of("statusCode", "101", "schema", JSONObject.of("type", "string")));
+        OptApiInfo api = new OptApiInfo();
+        api.setExtProps(JSONObject.of("requestBody", requestBody, "responses", responses));
+
+        ApiDocView view = ApiDocAssembler.buildApiDoc(api, null, null);
+
+        assertEquals("multipart/form-data", view.getRequestBody().getString("contentType"));
+        assertEquals("text/plain", view.getResponses().getJSONObject(0).getString("contentType"));
+        for (int index = 1; index < view.getResponses().size(); index++) {
+            assertFalse(view.getResponses().getJSONObject(index).containsKey("contentType"));
+        }
+        assertFalse(view.getResponses().getJSONObject(2).containsKey("schema"));
+        assertFalse(view.getResponses().getJSONObject(2).containsKey("example"));
+    }
+
+    @Test
+    void doesNotCreateAnUndeclaredRequestOrResponseContract() {
+        OptApiInfo api = new OptApiInfo();
+        api.setExtProps(new JSONObject());
+        ApiDocView missing = ApiDocAssembler.buildApiDoc(api, null, null);
+        assertNull(missing.getRequestBody());
+        assertNull(missing.getResponses());
+        api.setExtProps(JSONObject.of("requestBody", JSONObject.of("description", "Not declared"),
+                "responses", new JSONArray()));
+        ApiDocView empty = ApiDocAssembler.buildApiDoc(api, null, null);
+        assertFalse(empty.getRequestBody().containsKey("contentType"));
+        assertTrue(empty.getResponses().isEmpty());
+    }
 }

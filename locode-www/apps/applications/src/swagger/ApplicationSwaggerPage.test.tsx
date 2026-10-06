@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { presentApiDocView } from './api-doc-view';
+import { parseApiDocView } from './api-doc-view';
 import { ApplicationSwaggerPage } from './ApplicationSwaggerPage';
 import type { ApplicationSwaggerLoadResult } from './application-swagger';
 const mocks = vi.hoisted(() => ({ loadApplicationSwaggerGroups: vi.fn() }));
@@ -10,7 +10,7 @@ vi.mock('./application-swagger', async (importOriginal) => ({
   loadApplicationSwaggerGroups: mocks.loadApplicationSwaggerGroups,
 }));
 function loaded(fields: Record<string, unknown> = {}): ApplicationSwaggerLoadResult {
-  const presented = presentApiDocView({
+  const document = parseApiDocView({
     optApiId: 'api-1',
     optName: '客户查询',
     optDesc: '按客户编号读取资料',
@@ -30,7 +30,15 @@ function loaded(fields: Record<string, unknown> = {}): ApplicationSwaggerLoadRes
     groups: [
       {
         folderPath: '客户管理',
-        apis: [{ id: 'api-1', name: '客户查询', folderPath: '客户管理', ...presented }],
+        apis: [
+          {
+            id: document.optApiId,
+            name: document.optName,
+            folderPath: '客户管理',
+            document,
+            warnings: document.warnings,
+          },
+        ],
       },
     ],
     totalApiCount: 1,
@@ -98,7 +106,11 @@ describe('ApplicationSwaggerPage', () => {
       '查询参数string必填客户编号',
     );
     expect(screen.getByText('count').closest('tr')).toHaveTextContent('默认值：1示例：2');
-    expect(screen.getAllByText('Example Value')).toHaveLength(2);
+    expect(screen.getByText(/"description": "姓名"/)).toBeInTheDocument();
+    expect(screen.getByText(/"customerName"/)).toBeInTheDocument();
+    expect(screen.queryByText(/"name": "实际合同示例"/)).toBeNull();
+    expect(screen.getAllByText('示例')).toHaveLength(2);
+    for (const toggle of screen.getAllByText('示例')) fireEvent.click(toggle);
     expect(screen.getByText(/"name": "实际合同示例"/)).toBeInTheDocument();
     expect(screen.getByText(/"customerName": "返回示例"/)).toBeInTheDocument();
     expect(screen.getByText('桩数据示例（不代表响应结构）')).toBeInTheDocument();
@@ -116,8 +128,8 @@ describe('ApplicationSwaggerPage', () => {
     );
     render(<ApplicationSwaggerPage applicationId="app-1" />);
     expect(await screen.findByText('未声明媒体类型')).toBeInTheDocument();
-    expect(screen.getByText('Schema 生成示例')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Schema'));
+    expect(screen.queryByText('Schema 生成示例')).toBeNull();
+    expect(screen.queryByText('示例')).toBeNull();
     expect(screen.getByText(/"declared"/)).toBeInTheDocument();
     expect(screen.getByText('尚未声明响应合同')).toBeInTheDocument();
     expect(screen.queryByRole('cell', { name: '200' })).toBeNull();
@@ -135,10 +147,11 @@ describe('ApplicationSwaggerPage', () => {
     );
     render(<ApplicationSwaggerPage applicationId="app-1" />);
     expect(await screen.findByText('未声明媒体类型')).toBeInTheDocument();
-    expect(screen.getByText('false')).toBeInTheDocument();
-    expect(screen.getByText('"错误正文"')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Schema'));
     expect(screen.getByText(/"type": "boolean"/)).toBeInTheDocument();
+    expect(screen.queryByText('false')).toBeNull();
+    expect(screen.getByText('"错误正文"')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('示例'));
+    expect(screen.getByText('false')).toBeInTheDocument();
   });
   it('refreshes formal metadata on demand', async () => {
     mocks.loadApplicationSwaggerGroups
@@ -150,6 +163,78 @@ describe('ApplicationSwaggerPage', () => {
     expect(await screen.findByText('修订二')).toBeInTheDocument();
     expect(screen.queryByText('修订一')).toBeNull();
     expect(mocks.loadApplicationSwaggerGroups).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves parameter constraints and path semantics without inferring missing type', async () => {
+    mocks.loadApplicationSwaggerGroups.mockResolvedValue(
+      loaded({
+        parameters: [
+          {
+            paramName: 'code',
+            paramIn: 'path',
+            required: false,
+            enum: ['A', 'B'],
+            minLength: 1,
+            maxLength: 8,
+            pattern: '^[A-Z]+$',
+            description: '约束示例',
+          },
+          {
+            paramName: 'amount',
+            paramIn: 'query',
+            type: 'number',
+            required: false,
+            minimum: 0,
+            maximum: 10,
+            exclusiveMaximum: true,
+            multipleOf: 0.5,
+            defaultValue: 0,
+            example: false,
+          },
+          {
+            paramName: 'tags',
+            paramIn: 'query',
+            type: 'array',
+            minItems: 1,
+            maxItems: 4,
+            uniqueItems: true,
+            items: { type: 'string', const: 'fixed' },
+          },
+          {
+            paramName: 'filter',
+            paramIn: 'query',
+            type: 'object',
+            required: ['name'],
+            properties: { name: { type: 'string' } },
+          },
+          {
+            paramName: 'disabledValue',
+            paramIn: 'query',
+            enum: [],
+            description: { damaged: true },
+          },
+        ],
+      }),
+    );
+    render(<ApplicationSwaggerPage applicationId="app-1" />);
+    const code = (await screen.findByText('code')).closest('tr')!;
+    expect(code).toHaveTextContent('路径参数未声明必填');
+    expect(code).toHaveTextContent('可选值：A / B');
+    expect(within(code).getByText(/"minLength": 1/)).toHaveTextContent('"maxLength": 8');
+    expect(within(code).getByText(/"minLength": 1/)).toHaveTextContent('"required": false');
+    expect(within(code).getByText(/"pattern": "\^\[A-Z\]\+\$"/)).toBeInTheDocument();
+    const amount = screen.getByText('amount').closest('tr')!;
+    expect(amount).toHaveTextContent('默认值：0示例：false');
+    expect(within(amount).getByText(/"minimum": 0/)).toHaveTextContent('"multipleOf": 0.5');
+    const tags = screen.getByText('tags').closest('tr')!;
+    expect(within(tags).getByText(/"minItems": 1/)).toHaveTextContent('"uniqueItems": true');
+    expect(tags.querySelector('.runtime-swagger-parameter-type')).toHaveTextContent(/^array$/);
+    const filter = screen.getByText('filter').closest('tr')!;
+    expect(within(filter).getByText(/"required":/)).toHaveTextContent('"name"');
+    expect(filter.querySelector('.runtime-swagger-parameter-required')).toHaveTextContent('未声明');
+    const disabledValue = screen.getByText('disabledValue').closest('tr')!;
+    expect(within(disabledValue).getByText(/"enum": \[\]/)).toBeInTheDocument();
+    expect(disabledValue).toHaveTextContent('未填写说明');
   });
   it('shows directory errors without claiming empty or unpublished state', async () => {
     mocks.loadApplicationSwaggerGroups.mockRejectedValue(

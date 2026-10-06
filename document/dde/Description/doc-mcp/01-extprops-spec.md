@@ -187,6 +187,10 @@ return map
 
 > 一个接口通常只有一个 contentType，扁平结构比 content map 更易编辑和读取。需要转 OpenAPI 展示时，适配层再包成 `content: {<ct>: {schema, example}}`。
 
+动态接口文档中，有 `schema` 或显式 `example` 的请求体未填写 `contentType` 时，
+`ApiDocAssembler` 默认显示 `application/json`，与 DDE POST/PUT 缺省请求类型一致。
+显式媒体类型优先，`multipart/form-data` 等非 JSON 合同必须声明；此默认值不写回 `extProps`。
+
 ---
 
 ## 6. `responses`：响应体（**重点补齐**）
@@ -227,6 +231,11 @@ return map
 ### 6.3 Locode 平台标准响应包装
 
 平台统一返回 `{ code, message, data }`（列表时 `data` 为 `{ objList, pageDesc }`）。建议预置命名 schema 片段：`#LocodeEnvelope`、`#LocodePageData`，展示时复用，避免每接口重复。
+
+动态文档中的响应已声明 `schema` 或显式 `example`、但未填写 `contentType` 时，
+默认显示 `application/json`，沿用普通 DDE JSON 响应约定；显式类型优先。
+`1xx/204/205/304` 不补正文媒体类型；未声明正文结构或示例的响应也不补。
+文件下载、RAW 标量等非 JSON 返回应显式声明正确媒体类型。默认值不修改运行行为或存储合同。
 
 ### 6.4 降级策略（无 responses 时）
 

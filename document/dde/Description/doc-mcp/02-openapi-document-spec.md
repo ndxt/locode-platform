@@ -8,8 +8,16 @@
 > **2026-09-28 实现核对**：后端 `ApiDocAssembler` / `ApiMetaController` 已从正式
 > `OptApiInfo` 的 `extProps.params/requestBody/responses`、`optDesc`、`fakeData` 动态构造
 > `ApiDocView`，MCP 也读取同源契约。接口编辑和生成维护这些字段，不保存独立 Swagger/OpenAPI
-> 快照。应用文档页的纯前端展示/导出转换同样只取动态元数据；未声明的 schema、状态码、媒体类型
-> 保持缺失并提示，不依据示例补造。此前静态快照工具与读取路径已移除，不保留兼容入口。
+> 快照。应用文档页直接消费动态 `ApiDocView`，不再经过前端 OpenAPI 中间结构；未声明的 schema、
+> 状态码保持缺失并提示，不依据示例补造。此前静态快照工具与读取路径已移除，不保留兼容入口。
+>
+> **2026-10-06 实现核对**：声明了请求体或响应的 schema/example、但未指定 `contentType` 时，
+> 后台生成文档沿用 DDE 的默认 `application/json`，显式媒体类型优先。`1xx/204/205/304` 响应不补
+> 正文媒体类型，不凭空创建请求体或响应，也不写回项目 `extProps`。文件流、RAW 标量等非 JSON
+> 合同应显式声明媒体类型。前端保留返回的真实 schema、显式示例和全部参数约束，不生成示例。
+> 正式入口为 `#/swagger/{applicationId}`，页签标题为 `[项目名称] - 接口文档`；分组读取
+> `GET /app/workspace/{applicationId}/snapshot` 的 `fileTree`，无工作区读取权限时仍可按正式模块展示。
+> 当前展示页没有 OpenAPI 导出入口，未使用的前端聚合导出函数已删除。
 >
 > 实现与本草案仍有差异：现有应用文档目录尚未按 `publish_time` 过滤，因此 UI 准确称“正式元数据”，
 > 不将目录收录直接视为已发布证据；当前 `PUT /dde/meta/{id}` 会同时改正式与草稿元数据，草稿工具

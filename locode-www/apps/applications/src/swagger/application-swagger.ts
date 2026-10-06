@@ -1,4 +1,4 @@
-import { presentApiDocView } from './api-doc-view';
+import { parseApiDocView, type ApiDocView } from './api-doc-view';
 
 export interface ApplicationSwaggerRequestOptions {
   query?: Record<string, unknown>;
@@ -8,25 +8,11 @@ export interface ApplicationSwaggerClient {
   request<T = unknown>(path: string, options?: ApplicationSwaggerRequestOptions): Promise<T>;
 }
 
-export interface OpenApiDocument {
-  openapi: string;
-  info: {
-    title: string;
-    version: string;
-    [key: string]: unknown;
-  };
-  paths: Record<string, Record<string, Record<string, unknown>>>;
-  tags?: Array<{ name: string; description?: string }>;
-  components?: Record<string, unknown>;
-  servers?: Array<Record<string, unknown>>;
-  [key: string]: unknown;
-}
-
 export interface ApplicationSwaggerApi {
   id: string;
   name: string;
   folderPath: string;
-  spec: OpenApiDocument;
+  document: ApiDocView;
   warnings: string[];
 }
 
@@ -88,17 +74,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | undefined {
-  if (isRecord(value)) return value;
-  if (typeof value !== 'string' || !value.trim()) return undefined;
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return isRecord(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function firstString(value: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const candidate = value[key];
@@ -129,12 +104,11 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
 }
 
-function normalizeFileTreeNodes(value: unknown): FileTreeNode[] {
-  const raw = parseOptionalJsonRecord(value);
-  if (!raw || !Array.isArray(raw.nodes)) {
-    return [];
+function normalizeFileTreeNodes(value: unknown, applicationId: string): FileTreeNode[] {
+  if (!isRecord(value) || value.applicationId !== applicationId || !Array.isArray(value.nodes)) {
+    throw new Error('工作区文件树返回格式或项目归属无效');
   }
-  return raw.nodes.flatMap((item): FileTreeNode[] => {
+  return value.nodes.flatMap((item): FileTreeNode[] => {
     if (!isRecord(item)) return [];
     const id = firstString(item, ['id']);
     const name = firstString(item, ['name']);
@@ -175,10 +149,13 @@ async function readSharedFileTreeNodes(
   applicationId: string,
 ): Promise<FileTreeReadResult> {
   try {
-    const manifest = await client.request<unknown>(
-      `/app/workspace/${encodeURIComponent(applicationId)}/fileTree`,
+    const snapshot = await client.request<unknown>(
+      `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
     );
-    return { nodes: normalizeFileTreeNodes(manifest), warnings: [] };
+    if (!isRecord(snapshot) || snapshot.applicationId !== applicationId) {
+      throw new Error('工作区快照返回格式或项目归属无效');
+    }
+    return { nodes: normalizeFileTreeNodes(snapshot.fileTree, applicationId), warnings: [] };
   } catch {
     return { nodes: [], warnings: [FILE_TREE_WARNING] };
   }
@@ -366,9 +343,9 @@ export async function loadApplicationSwaggerGroups(
       );
       continue;
     }
-    let presented: ReturnType<typeof presentApiDocView>;
+    let document: ApiDocView;
     try {
-      presented = presentApiDocView(view);
+      document = parseApiDocView(view);
     } catch (error) {
       failedApiCount += 1;
       warnings.push(
@@ -386,8 +363,8 @@ export async function loadApplicationSwaggerGroups(
         id: candidate.id,
         name: firstString(view, ['optName']) ?? candidate.name,
         folderPath,
-        spec: presented.spec,
-        warnings: presented.warnings,
+        document,
+        warnings: document.warnings,
       },
     ]);
   }
@@ -402,41 +379,5 @@ export async function loadApplicationSwaggerGroups(
     swaggerApiCount: groups.reduce((sum, group) => sum + group.apis.length, 0),
     failedApiCount,
     warnings,
-  };
-}
-
-export function buildApplicationSwaggerSpec(
-  applicationName: string | undefined,
-  groups: readonly ApplicationSwaggerGroup[],
-): OpenApiDocument {
-  const title = applicationName?.trim() || '应用';
-  const paths: OpenApiDocument['paths'] = {};
-  const components: Record<string, unknown> = {};
-  for (const group of groups) {
-    for (const api of group.apis) {
-      if (api.spec.components) {
-        Object.assign(components, api.spec.components);
-      }
-      for (const [path, operations] of Object.entries(api.spec.paths)) {
-        const nextOperations = { ...(paths[path] ?? {}) };
-        for (const [method, operation] of Object.entries(operations)) {
-          nextOperations[method] = {
-            ...operation,
-            tags: [group.folderPath],
-          };
-        }
-        paths[path] = nextOperations;
-      }
-    }
-  }
-  return {
-    openapi: '3.0.3',
-    info: {
-      title: `${title} Swagger`,
-      version: '1.0.0',
-    },
-    tags: groups.map((group) => ({ name: group.folderPath })),
-    paths,
-    ...(Object.keys(components).length > 0 ? { components } : {}),
   };
 }
