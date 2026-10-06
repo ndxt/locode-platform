@@ -39,45 +39,6 @@ vi.mock('@shenbi/monaco-tools', async () => {
   };
 });
 
-vi.mock('antd', async () => {
-  const ReactModule = await import('react');
-  type MockPopconfirmProps = {
-    children?: React.ReactNode;
-    title?: React.ReactNode;
-    disabled?: boolean | undefined;
-    onConfirm?: (() => void) | undefined;
-  };
-  return {
-    Popconfirm: ({ children, title, disabled, onConfirm }: MockPopconfirmProps) => {
-      const [open, setOpen] = ReactModule.useState(false);
-      return ReactModule.createElement(
-        'span',
-        {
-          onClick: () => {
-            if (!disabled) setOpen(true);
-          },
-        },
-        children,
-        open
-          ? ReactModule.createElement(
-              'button',
-              {
-                type: 'button',
-                'aria-label': `确认${String(title)}`,
-                onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-                  event.stopPropagation();
-                  onConfirm?.();
-                  setOpen(false);
-                },
-              },
-              '确认',
-            )
-          : null,
-      );
-    },
-  };
-});
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const roots: Root[] = [];
@@ -91,7 +52,27 @@ afterEach(async () => {
     for (const root of roots.splice(0)) root.unmount();
   });
   document.body.innerHTML = '';
+  vi.restoreAllMocks();
 });
+
+async function clickElement(container: HTMLElement, selector: string) {
+  const element = container.querySelector<HTMLElement>(selector);
+  expect(element, selector).toBeTruthy();
+  await act(async () => {
+    element!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await Promise.resolve();
+  });
+}
+
+async function expandDetails(container: HTMLElement) {
+  expect(container.querySelector('.test-center-detail-toggle')?.getAttribute('aria-expanded')).toBe(
+    'false',
+  );
+  await clickElement(container, '.test-center-detail-toggle');
+  expect(container.querySelector('.test-center-detail-toggle')?.getAttribute('aria-expanded')).toBe(
+    'true',
+  );
+}
 
 function createCase(target: TestTargetFile, content: TestCaseContent): TestCaseDraft {
   const base: TestCaseDraft = {
@@ -187,10 +168,11 @@ async function renderWorkbench(options: {
   store.setActiveCase(target.id, testCase.caseId);
   if (result) store.setResult(testCase.caseId, result);
   const writeFile = vi.fn(async (_fileId: string, _content: unknown) => undefined);
+  const readFile = vi.fn(async (_fileId: string) => fileContent ?? { tests: initialCases });
 
   const context = {
     filesystem: {
-      readFile: vi.fn(async () => fileContent ?? { tests: initialCases }),
+      readFile,
       writeFile,
     },
   } as unknown as PluginContext;
@@ -209,7 +191,7 @@ async function renderWorkbench(options: {
   await act(async () => {
     await Promise.resolve();
   });
-  return Object.assign(container, { writeFile, store });
+  return Object.assign(container, { readFile, writeFile, store });
 }
 
 function createRunResult(status: TestRunResult['status']): TestRunResult {
@@ -231,7 +213,7 @@ async function flushWorkbenchEffects(count = 8) {
 }
 
 describe('TestCenterWorkbenchView result panel', () => {
-  it('shows API summary in header with input, actual output and assertion rows', async () => {
+  it('shows API result-card summary with input, actual output and assertion rows', async () => {
     const target: TestTargetFile = {
       id: 'api-1',
       name: '空白证申请查询',
@@ -287,8 +269,10 @@ describe('TestCenterWorkbenchView result panel', () => {
     };
 
     const container = await renderWorkbench({ target, testCase, result });
+    expect(container.querySelector('.test-center-assertion-table')).toBeNull();
+    await expandDetails(container);
     const text = container.textContent ?? '';
-    const headerSummary = container.querySelector<HTMLElement>('.test-center-run-summary');
+    const headerSummary = container.querySelector<HTMLElement>('.test-center-result-card');
 
     expect(text).not.toContain('通过率');
     expect(text).not.toContain('断言数');
@@ -302,17 +286,17 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(headerSummary?.textContent).toContain('2026-06-26');
     expect(headerSummary?.textContent).toContain('执行模式：Sandbox 本地模拟');
     expect(text).toContain('输入参数（JSON）');
-    expect(text).toContain('实际输出 Actual');
+    expect(text).toContain('实际结果 Actual');
     expect(text).toContain('字段路径');
     expect(text).toContain('实际');
-    expect(text).toContain('断言结果');
+    expect(container.querySelector('[aria-label="断言结果列表"]')).toBeTruthy();
     expect(text).toContain('运行日志');
     expect(text).toContain('$.data.list');
-    expect(text).not.toContain('预期结果 Expected');
-    expect(text).not.toContain('预期结果 vs 实际结果');
-    expect(container.querySelector('.test-center-top-row')).toBeNull();
-    expect(container.querySelector('.test-center-io-row')).not.toBeNull();
-    expect(container.querySelector('.test-center-io-compare')).toBeNull();
+    expect(text).toContain('预期结果 Expected');
+    expect(text).toContain('预期结果 vs 实际结果');
+    expect(container.querySelector('.test-center-top-row')).toBeTruthy();
+    expect(container.querySelector('.test-center-io-row')).toBeNull();
+    expect(container.querySelector('.test-center-io-compare')).toBeTruthy();
     expect(container.querySelector('button[aria-label="展开输入参数和执行结果"]')).toBeNull();
     expect(container.querySelector('button[aria-label="展开预期和实际结果"]')).toBeNull();
     expect(text).toContain('断言明细');
@@ -323,7 +307,12 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(runLogTable?.textContent).toContain('时间');
     expect(runLogTable?.textContent).toContain('级别');
     expect(runLogTable?.textContent).toContain('日志内容');
-    expect(runLogTable?.textContent).toContain('18:00:00');
+    const loggedTime = new Date(result.logs[0]!.timestamp).toLocaleTimeString('en-GB', {
+      hour12: false,
+    });
+    expect(runLogTable?.textContent).toContain(loggedTime);
+    expect(runLogTable?.querySelector('time')?.dateTime).toBe(result.logs[0]!.timestamp);
+    expect(runLogTable?.textContent).toContain(result.logs[0]!.message);
     const textareas = Array.from(container.querySelectorAll('textarea'));
     expect(textareas[0]?.value).toContain('"pageNo": 1');
     expect(textareas[0]?.value).not.toContain('"method"');
@@ -372,7 +361,7 @@ describe('TestCenterWorkbenchView result panel', () => {
       container.querySelectorAll<HTMLElement>('.test-center-case-type-badge'),
     );
 
-    expect(badges.map((item) => item.textContent)).toEqual(['动态检查', '静态检查']);
+    expect(badges.map((item) => item.textContent)).toEqual(['接口动态测试', '接口静态检查']);
     expect(badges[0]?.classList.contains('is-dynamic')).toBe(true);
     expect(badges[1]?.classList.contains('is-static')).toBe(true);
   });
@@ -397,8 +386,11 @@ describe('TestCenterWorkbenchView result panel', () => {
     });
 
     const container = await renderWorkbench({ target, testCase });
+    const storedBefore = JSON.stringify(container.store.getState().casesByTarget[target.id]);
+    expect(container.store.getState().resultsByCaseId[testCase.caseId]).toBeUndefined();
+    await expandDetails(container);
     const text = container.textContent ?? '';
-    const headerSummary = container.querySelector<HTMLElement>('.test-center-run-summary');
+    const headerSummary = container.querySelector<HTMLElement>('.test-center-result-card');
 
     expect(headerSummary?.textContent).toContain('未执行');
     expect(headerSummary?.textContent).toContain('2 断言');
@@ -407,6 +399,58 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(text).toContain('值相等');
     expect(text).toContain('类型正确');
     expect(text).toContain('未执行');
+    const rows = container.querySelectorAll('.test-center-assertion-table-row');
+    expect(rows).toHaveLength(2);
+    expect([...rows].every((row) => row.classList.contains('is-pending'))).toBe(true);
+    expect([...rows].map((row) => row.children[3]?.textContent)).toEqual(['-', '-']);
+    expect(container.store.getState().resultsByCaseId[testCase.caseId]).toBeUndefined();
+    expect(JSON.stringify(container.store.getState().casesByTarget[target.id])).toBe(storedBefore);
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(executeTestCaseMock).not.toHaveBeenCalled();
+    const executed: TestRunResult = {
+      status: 'failed',
+      duration: 7,
+      logs: [],
+      requestLogs: [],
+      assertionResults: [
+        {
+          name: '$.code',
+          target: '$.code',
+          operator: 'equals',
+          expected: 0,
+          actual: 0,
+          passed: true,
+        },
+        {
+          name: '$.data.list',
+          target: '$.data.list',
+          operator: 'typeOf',
+          expected: 'array',
+          actual: 'object',
+          passed: false,
+          message: '真实执行结果原文',
+        },
+      ],
+      snapshot: { code: 0, data: { list: { id: 1 } } },
+    };
+    executeTestCaseMock.mockResolvedValueOnce(executed);
+    await clickElement(container, 'button[aria-label="执行当前用例"]');
+    await flushWorkbenchEffects();
+    expect(executeTestCaseMock).toHaveBeenCalledTimes(1);
+    expect(executeTestCaseMock.mock.calls[0]?.[0]?.testCase.content).toEqual(testCase.content);
+    expect(container.querySelectorAll('.test-center-assertion-table-row.is-pending')).toHaveLength(
+      0,
+    );
+    await expandDetails(container);
+    expect(container.querySelectorAll('.test-center-assertion-table-row')).toHaveLength(2);
+    expect(
+      container.querySelector('.test-center-assertion-table-row.is-failed')?.textContent,
+    ).toContain('真实执行结果原文');
+    expect(container.querySelector('.test-center-result-card')?.textContent).toContain('50%');
+    expect(container.writeFile).toHaveBeenCalledTimes(1);
+    const saved = container.writeFile.mock.calls[0]?.[1] as { tests: TestCaseDraft[] };
+    expect(saved.tests[0]?.lastRun).toEqual(executed);
+    expect(saved.tests[0]?.content).toEqual(testCase.content);
   });
 
   it('resizes API panels with drag separators', async () => {
@@ -452,14 +496,25 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(workbench.style.getPropertyValue('--test-center-case-width')).toBe('380px');
     expect(container.querySelector('[aria-label="调整输入和执行结果宽度"]')).toBeNull();
 
-    await dragSeparator(container, '调整输入输出区域高度', { x: 500, y: 220 }, { x: 500, y: 280 });
+    await dragSeparator(container, '调整顶部区域高度', { x: 500, y: 220 }, { x: 500, y: 280 });
     expect(layout.style.getPropertyValue('--test-center-top-height')).toBe('280px');
 
-    await dragSeparator(container, '调整输入和输出宽度', { x: 600, y: 520 }, { x: 720, y: 520 });
-    expect(layout.style.getPropertyValue('--test-center-io-left')).toBe('60%');
+    const comparison = container.querySelector<HTMLElement>('.test-center-io-compare')!;
+    vi.spyOn(comparison, 'getBoundingClientRect').mockReturnValue({ width: 1012 } as DOMRect);
+    await dragSeparator(
+      container,
+      '调整预期和实际结果宽度',
+      { x: 600, y: 520 },
+      { x: 720, y: 520 },
+    );
+    expect(layout.style.getPropertyValue('--test-center-compare-left')).toBe('0.62');
 
+    expect(layout.classList.contains('test-center-detail-grid--details-open')).toBe(false);
+    expect(container.querySelector('[aria-label="调整断言区域高度"]')).toBeNull();
+    await expandDetails(container);
     expect(layout.classList.contains('test-center-detail-grid--details-open')).toBe(true);
-    expect(layout.style.getPropertyValue('--test-center-assertion-height')).toBe('');
+    await dragSeparator(container, '调整断言区域高度', { x: 500, y: 600 }, { x: 500, y: 540 });
+    expect(layout.style.getPropertyValue('--test-center-assertion-height')).toBe('276px');
     expect(layout.style.getPropertyValue('--test-center-compare-height')).toBe('');
   });
 
@@ -506,8 +561,16 @@ describe('TestCenterWorkbenchView result panel', () => {
 
     const container = await renderWorkbench({ target, testCase, result });
 
-    expect(container.textContent).not.toContain('预期结果 Expected');
-    expect(container.textContent).toContain('实际输出 Actual');
+    expect(container.textContent).toContain('预期结果 Expected');
+    expect(container.textContent).toContain('实际结果 Actual');
+    const panes = container.querySelectorAll('.test-center-json-pane');
+    const expectedEditor = panes[0]!.querySelector('textarea')!;
+    const actualEditor = panes[1]!.querySelector('textarea')!;
+    expect(expectedEditor.readOnly).toBe(false);
+    expect(expectedEditor.value).toBe('');
+    expect(actualEditor.readOnly).toBe(true);
+    expect(JSON.parse(actualEditor.value)).toEqual(result.snapshot);
+    expect(container.writeFile).not.toHaveBeenCalled();
     expect(
       Array.from(container.querySelectorAll('textarea')).some((item) =>
         item.value.includes('"list": []'),
@@ -558,13 +621,22 @@ describe('TestCenterWorkbenchView result panel', () => {
 
     const container = await renderWorkbench({ target, testCase, result });
     const text = container.textContent ?? '';
+    expect(container.querySelector('.test-center-assertion-table-row')).toBeNull();
+    await expandDetails(container);
     const expandedText = container.textContent ?? '';
 
     expect(text).toContain('失败');
     expect(expandedText).toContain('array');
     expect(expandedText).toContain('object');
     expect(expandedText).toContain('$.data.list 类型断言失败，期望 array，实际 object');
-    expect(container.querySelector('button[aria-label="收起断言明细和运行日志"]')).toBeNull();
+    const row = container.querySelector('.test-center-assertion-table-row.is-failed')!;
+    expect(row.children[2]?.textContent).toBe('array');
+    expect(row.children[3]?.textContent).toBe('object');
+    await clickElement(container, '.test-center-detail-toggle');
+    expect(container.querySelector('.test-center-assertion-table-row')).toBeNull();
+    expect(
+      container.querySelector('.test-center-detail-toggle')?.getAttribute('aria-expanded'),
+    ).toBe('false');
   });
 
   it('saves GET input JSON back to query', async () => {
@@ -743,7 +815,7 @@ describe('TestCenterWorkbenchView result panel', () => {
     expect(text).not.toContain('预期结果 vs 实际结果');
   });
 
-  it('hides fake create, preset and refresh actions from the case header', async () => {
+  it('provides real create, preset, refresh and batch actions without writing when creation is cancelled', async () => {
     const target: TestTargetFile = {
       id: 'api-actions',
       name: '操作接口',
@@ -760,10 +832,31 @@ describe('TestCenterWorkbenchView result panel', () => {
 
     const container = await renderWorkbench({ target, testCase });
 
-    expect(container.querySelector('button[aria-label="新增用例"]')).toBeNull();
-    expect(container.querySelector('button[aria-label="重新生成预置用例"]')).toBeNull();
-    expect(container.querySelector('button[aria-label="刷新用例"]')).toBeNull();
-    expect(container.querySelector('button[aria-label="批量执行启用用例"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="新增用例"]')).toBeTruthy();
+    expect(container.querySelector('button[aria-label="重新生成预置用例"]')).toBeTruthy();
+    expect(container.querySelector('button[aria-label="刷新用例"]')).toBeTruthy();
+    expect(container.querySelector('button[aria-label="批量执行启用用例"]')).toBeTruthy();
+    await clickElement(container, 'button[aria-label="新增用例"]');
+    expect(container.querySelector('[role="dialog"]')).toBeTruthy();
+    await clickElement(container, 'button[aria-label="关闭新增用例"]');
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(container.store.getState().casesByTarget[target.id]?.map((item) => item.caseId)).toEqual(
+      [testCase.caseId],
+    );
+    const readsBeforeRefresh = container.readFile.mock.calls.length;
+    await clickElement(container, 'button[aria-label="刷新用例"]');
+    await flushWorkbenchEffects();
+    expect(container.readFile.mock.calls.length).toBeGreaterThan(readsBeforeRefresh);
+    expect(
+      container.readFile.mock.calls
+        .slice(readsBeforeRefresh)
+        .every(([fileId]) => fileId === target.id),
+    ).toBe(true);
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(container.store.getState().casesByTarget[target.id]?.map((item) => item.caseId)).toEqual(
+      [testCase.caseId],
+    );
   });
 
   it('makes current-file batch execution visible by selecting each enabled case', async () => {
@@ -1124,7 +1217,7 @@ describe('TestCenterWorkbenchView result panel', () => {
     });
   });
 
-  it('deletes a test case directly from the case list', async () => {
+  it('selects the second case and deletes only the current case after confirmation', async () => {
     const target: TestTargetFile = {
       id: 'api-delete',
       name: '删除接口',
@@ -1143,9 +1236,7 @@ describe('TestCenterWorkbenchView result panel', () => {
       caseId: 'case-api-delete-second',
       name: '分页边界',
     };
-    const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => {
-      throw new Error('window.confirm should not be called');
-    });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 
     const container = await renderWorkbench({
       target,
@@ -1153,25 +1244,281 @@ describe('TestCenterWorkbenchView result panel', () => {
       testCases: [firstCase, secondCase],
     });
 
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('button[aria-label="删除用例 分页边界"]')
-        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await Promise.resolve();
-    });
-    expect(confirmSpy).not.toHaveBeenCalled();
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('button[aria-label="确认删除测试用例「分页边界」？"]')
-        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await Promise.resolve();
-    });
+    const caseButtons = container.querySelectorAll('.test-center-case-item');
+    expect(caseButtons).toHaveLength(2);
+    await clickElement(container, '.test-center-case-item:nth-child(2)');
+    expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(secondCase.caseId);
+    expect(container.querySelector('.test-center-case-item.is-active')?.textContent).toContain(
+      '分页边界',
+    );
+    await clickElement(container, 'button[aria-label="删除当前用例"]');
+    await flushWorkbenchEffects();
+    expect(confirmSpy).toHaveBeenCalledExactlyOnceWith('确定删除当前测试用例吗？');
 
     const saved = container.writeFile.mock.calls.at(-1)?.[1] as { tests?: TestCaseDraft[] };
     expect(saved.tests?.map((item) => item.caseId)).toEqual([firstCase.caseId]);
     expect(container.textContent).not.toContain('分页边界');
-    confirmSpy.mockRestore();
+    expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(firstCase.caseId);
   });
+});
+
+describe('test case classification and safe display boundaries', () => {
+  it.each([
+    ['page', '页面动态测试', 'is-dynamic'],
+    ['page-static', '页面静态检查', 'is-static'],
+  ] as const)(
+    'classifies %s in the case list without changing its saved source',
+    async (kind, label, cssClass) => {
+      const target: TestTargetFile = {
+        id: `classification-${kind}`,
+        name: '用户页面',
+        fileType: 'page',
+      };
+      const testCase = createCase(
+        target,
+        kind === 'page'
+          ? { kind, steps: [{ type: 'assertVisible', locator: { nodeId: 'root' } }] }
+          : { kind, checks: ['schema'] },
+      );
+      const container = await renderWorkbench({ target, testCase });
+      expect(container.querySelector('.test-center-case-type-badge')?.textContent).toBe(label);
+      expect(container.querySelector(`.test-center-case-type-badge.${cssClass}`)).toBeTruthy();
+      expect(container.querySelector('.test-center-case-meta')?.textContent).toContain('手工');
+      expect(container.store.getState().casesByTarget[target.id]?.[0]?.source).toBe('manual');
+      expect(container.writeFile).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['api-static', 'page-static'] as const)(
+    'shows %s check results and logs without mounting a page preview',
+    async (kind) => {
+      const isApi = kind === 'api-static';
+      const target: TestTargetFile = {
+        id: `static-${kind}`,
+        name: '用户检查对象',
+        fileType: isApi ? 'api' : 'page',
+      };
+      const testCase = createCase(
+        target,
+        isApi
+          ? { kind: 'api-static', checks: ['graph'] }
+          : { kind: 'page-static', checks: ['schema'] },
+      );
+      const result: TestRunResult = {
+        status: 'failed',
+        duration: 9,
+        requestLogs: [],
+        logs: [
+          {
+            timestamp: '2026-06-26T10:00:01.000Z',
+            level: 'warning',
+            message: '检查日志原文 unchanged',
+          },
+        ],
+        assertionResults: [
+          {
+            name: 'canonical check name',
+            target: 'root',
+            operator: 'equals',
+            passed: false,
+            expected: { valid: true },
+            actual: { valid: false },
+            message: '检查失败原文 unchanged',
+          },
+        ],
+        snapshot: { canonical: 'validation snapshot' },
+      };
+      const container = await renderWorkbench({
+        target,
+        testCase,
+        result,
+        fileContent: { body: { id: 'root', component: 'Container' }, tests: [testCase] },
+      });
+      const stored = JSON.stringify(container.store.getState().casesByTarget[target.id]);
+      const storedResult = container.store.getState().resultsByCaseId[testCase.caseId];
+      const editor = container.querySelector('textarea')!;
+      expect(container.querySelector('.test-center-preview-surface')).toBeNull();
+      expect(container.querySelector('.test-center-io-compare')).toBeNull();
+      expect(container.querySelector('.test-center-detail-grid--api')).toBeNull();
+      expect(container.querySelector('.test-center-result-card')?.textContent).toContain(
+        isApi ? '执行模式：接口静态检查' : '执行模式：页面静态检查',
+      );
+      await expandDetails(container);
+      expect(
+        container.querySelector('.test-center-assertion-table-row.is-failed')?.textContent,
+      ).toContain('检查失败原文 unchanged');
+      expect(container.querySelectorAll('.test-center-inline-json')).toHaveLength(2);
+      expect(container.querySelector('.test-center-run-log-row')?.textContent).toContain(
+        '检查日志原文 unchanged',
+      );
+      expect(
+        container.querySelector('.test-center-run-log-row time')?.getAttribute('datetime'),
+      ).toBe(result.logs[0]!.timestamp);
+      await act(async () => {
+        await changeLanguage('en-US');
+      });
+      expect(container.querySelector('textarea')).toBe(editor);
+      expect(container.querySelector('.test-center-result-card')?.textContent).toContain(
+        isApi ? 'Execution mode: API static check' : 'Execution mode: Page static check',
+      );
+      expect(container.querySelector('.test-center-case-type-badge')?.textContent).toBe(
+        isApi ? 'API static check' : 'Page static check',
+      );
+      expect(container.querySelector('.test-center-assertion-message')?.textContent).toBe(
+        '检查失败原文 unchanged',
+      );
+      expect(container.querySelector('.test-center-run-log-row')?.textContent).toContain(
+        '检查日志原文 unchanged',
+      );
+      expect(
+        container.querySelector('.test-center-detail-toggle')?.getAttribute('aria-expanded'),
+      ).toBe('true');
+      expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(testCase.caseId);
+      expect(JSON.stringify(container.store.getState().casesByTarget[target.id])).toBe(stored);
+      expect(container.store.getState().resultsByCaseId[testCase.caseId]).toBe(storedResult);
+      expect(container.writeFile).not.toHaveBeenCalled();
+      expect(executeTestCaseMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps static configured checks pending without manufacturing a run result', async () => {
+    const target: TestTargetFile = { id: 'static-pending', name: '接口校验', fileType: 'api' };
+    const testCase = createCase(target, { kind: 'api-static', checks: ['graph', 'ports'] });
+    const container = await renderWorkbench({ target, testCase });
+    expect(container.querySelector('.test-center-result-card')?.textContent).toContain('2 断言');
+    await expandDetails(container);
+    expect(container.querySelectorAll('.test-center-assertion-table-row.is-pending')).toHaveLength(
+      2,
+    );
+    expect(container.querySelector('.test-center-assertion-table')?.textContent).toContain(
+      '图结构',
+    );
+    expect(container.querySelector('.test-center-assertion-table')?.textContent).toContain(
+      '端口连线',
+    );
+    expect(container.store.getState().resultsByCaseId[testCase.caseId]).toBeUndefined();
+    expect(container.store.getState().casesByTarget[target.id]?.[0]?.content).toEqual(
+      testCase.content,
+    );
+    expect(container.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('retains the real page schema for presets when the selected case is static', async () => {
+    const target: TestTargetFile = {
+      id: 'static-page-presets',
+      name: '页面预置输入',
+      fileType: 'page',
+    };
+    const testCase = createCase(target, { kind: 'page-static', checks: ['schema'] });
+    const schema = {
+      body: {
+        id: 'root',
+        component: 'Container',
+        children: [
+          { id: 'business-button', component: 'Button', props: { children: '用户按钮正文' } },
+        ],
+      },
+      tests: [testCase],
+    };
+    const container = await renderWorkbench({ target, testCase, fileContent: schema });
+    expect(container.querySelector('.test-center-preview-surface')).toBeNull();
+    await clickElement(container, 'button[aria-label="重新生成预置用例"]');
+    await flushWorkbenchEffects();
+    const saved = container.writeFile.mock.calls.at(-1)?.[1] as {
+      body: unknown;
+      tests: TestCaseDraft[];
+    };
+    expect(saved.body).toEqual(schema.body);
+    expect(saved.tests.find((item) => item.caseId === testCase.caseId)?.content).toEqual(
+      testCase.content,
+    );
+    const presets = saved.tests.filter((item) => item.source === 'preset');
+    expect(
+      presets.some(
+        (item) =>
+          item.content.kind === 'page' &&
+          item.content.steps?.some((step) => step.locator?.nodeId === 'business-button'),
+      ),
+    ).toBe(true);
+    for (const preset of presets) {
+      expect(preset.content.kind).toBe('page');
+      if (preset.content.kind === 'page') {
+        expect(preset.content.schemaSnapshot?.body).toEqual(schema.body);
+      }
+    }
+  });
+
+  it('cancels deletion without changing the selected case, draft or statistics', async () => {
+    const target: TestTargetFile = { id: 'cancel-delete', name: '取消删除', fileType: 'api' };
+    const first = createCase(target, { kind: 'api', method: 'GET', query: { original: true } });
+    const second = { ...first, caseId: 'cancel-delete-second', name: '第二个用户用例' };
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      testCases: [first, second],
+    });
+    await clickElement(container, '.test-center-case-item:nth-child(2)');
+    const cases = container.store.getState().casesByTarget[target.id];
+    const stats = container.store.getState().caseStatsByTarget[target.id];
+    const editor = container.querySelector('textarea')!;
+    await act(async () => {
+      changeTextareaValue(editor, '{"用户草稿":"保留"}');
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await clickElement(container, 'button[aria-label="删除当前用例"]');
+    expect(confirm).toHaveBeenCalledExactlyOnceWith('确定删除当前测试用例吗？');
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(container.store.getState().casesByTarget[target.id]).toBe(cases);
+    expect(container.store.getState().caseStatsByTarget[target.id]).toBe(stats);
+    expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(second.caseId);
+    expect(editor.value).toBe('{"用户草稿":"保留"}');
+  });
+
+  it.each(['save', 'delete'] as const)(
+    'preserves the selected case and edited JSON when %s persistence fails',
+    async (action) => {
+      const target: TestTargetFile = { id: `failed-${action}`, name: '写入失败', fileType: 'api' };
+      const first = createCase(target, { kind: 'api', method: 'GET', query: { original: true } });
+      const second = { ...first, caseId: `failed-${action}-second`, name: '第二个用户用例' };
+      const container = await renderWorkbench({
+        target,
+        testCase: first,
+        testCases: [first, second],
+      });
+      await clickElement(container, '.test-center-case-item:nth-child(2)');
+      const cases = container.store.getState().casesByTarget[target.id];
+      const stats = container.store.getState().caseStatsByTarget[target.id];
+      const editor = container.querySelector('textarea')!;
+      await act(async () => {
+        changeTextareaValue(editor, '{"用户草稿":"保留"}');
+      });
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      container.writeFile.mockRejectedValueOnce(new Error('原始存储失败 unchanged'));
+      await clickElement(
+        container,
+        action === 'save' ? 'button[aria-label="保存用例"]' : 'button[aria-label="删除当前用例"]',
+      );
+      await flushWorkbenchEffects();
+      expect(container.writeFile).toHaveBeenCalledTimes(1);
+      expect(confirm).toHaveBeenCalledTimes(action === 'delete' ? 1 : 0);
+      expect(container.querySelector('.test-center-error')?.textContent).toContain(
+        '原始存储失败 unchanged',
+      );
+      expect(container.store.getState().casesByTarget[target.id]).toBe(cases);
+      expect(container.store.getState().caseStatsByTarget[target.id]).toBe(stats);
+      expect(container.store.getState().activeCaseIdByTarget[target.id]).toBe(second.caseId);
+      expect(editor.value).toBe('{"用户草稿":"保留"}');
+      expect(
+        container
+          .querySelector(
+            action === 'save'
+              ? 'button[aria-label="保存用例"]'
+              : 'button[aria-label="删除当前用例"]',
+          )
+          ?.getAttribute('disabled'),
+      ).toBeNull();
+    },
+  );
 });
 
 it('preserves a test case draft, selected case, store, and log body while switching the actual UI language', async () => {

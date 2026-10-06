@@ -1,6 +1,7 @@
 # Test Center Editor Plugin
 
-测试中心插件用 VFS 文件树作为测试目标来源，用后端草稿接口保存测试用例，由宿主组合测试侧栏与导航入口。
+测试中心插件用 VFS 文件树作为测试目标来源，将测试用例嵌入目标文件的草稿或 VFS 正文保存，
+由宿主组合测试侧栏与导航入口。
 
 `createTestCenterInstance({ hostPanelId: 'issues' })` 返回 `plugin` 和 `renderSidebar`。
 侧栏、用例工作台和运行命令共用实例内的 store。插件只注册工作台视图和运行命令，宿主负责
@@ -15,15 +16,40 @@
 - 显式 `remoteDebug` 模式才会调用 `filesystem.executeFile(fileId, request, { mode: 'debug' })`。
 - 页面用例首版提供 DOM step runner 和固定步骤合同，运行容器由测试中心视图托管。
 
+## Workbench actions
+
+用例列表头部保留新增、重新生成预置、批量执行启用用例和刷新入口，均有实际处理逻辑。
+新增入口打开模板/名称/标签表单，确认后保存用例；取消不写入。
+重新生成预置会替换当前目标的 `source: 'preset'` 用例，并保留非预置用例。
+刷新重新读取当前目标的用例；这些入口不是占位按钮。
+
+用例列表用于选择用例，删除位于当前用例的详情工具栏。删除通过 `window.confirm` 确认，
+取消不写入；确认后保存移除当前用例的集合，成功才更新 store、统计和活动选择。
+保存失败时显示错误并保留原用例集合和当前选择。没有行内删除或 Ant Design `Popconfirm` 交互。
+
+执行器按用例正文的 `kind` 区分 `api`、`api-static`、`page-static` 和页面 DOM 用例，
+平台语言和展示徽标不改写用例类型、业务名称、JSON 正文、实际响应或日志正文。
+
 ## Draft API
 
-- `GET /ide/test-cases/draft?applicationId=&targetFileId=`
-- `POST /ide/test-cases/draft`
-- `PUT /ide/test-cases/draft/{caseId}`
-- `DELETE /ide/test-cases/draft/{caseId}`
-- `POST /ide/test-cases/draft/batch`
+提供 backend 请求能力时，用例随目标文件的草稿读写：
 
-后端不可用时，文件列表仍可展示，用例保存和执行区会禁用。
+| 目标          | 读取                                  | 保存                                     | 用例位置                                                            |
+| ------------- | ------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| API           | `GET /dde/info/draft/{targetFileId}`  | `PUT /dde/info/draft`，正文含 `optApiId` | `schemaProps.gatewayEditorDocument.tests`                           |
+| 页面 / Mobile | `GET /page/info/draft/{targetFileId}` | `PUT /page/info/draft`，正文含 `pageId`  | `dataStructure.tests`，嵌套结构使用 `dataStructure.structure.tests` |
+
+保存先读取原草稿，再替换其中的用例集合，保留其他草稿字段；写请求携带当前项目代数请求头。
+删除用例同样保存剩余集合，不调用单独的用例 DELETE 接口。
+
+没有 backend 请求能力时，或草稿接口读取/保存失败后，现有存储实现使用宿主 VFS 路径：
+`filesystem.readFile(targetFileId)` 读取正文及顶层 `tests`，保存通过
+`filesystem.writeFile(targetFileId, { ...原正文, tests: 用例集合 })` 保留其他字段。
+仅提供 VFS 的 Preview / 本地宿主仍可加载和保存用例。
+VFS 缺少读写能力或正文格式无效时会报告相应错误。
+
+执行能力按用例和宿主决定：默认接口 sandbox、静态检查和有运行容器的页面 DOM 测试可在本地执行；
+`remoteDebug` 依赖宿主的 `filesystem.executeFile`，缺少该能力时无法远端执行。
 
 ## Statistics persistence
 

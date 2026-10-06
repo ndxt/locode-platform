@@ -1,0 +1,107 @@
+{
+  "date": "2026-10-06",
+  "baseCommit": "239f6acbd99c7d434e3890587ce02abda360fe9a",
+  "status": "passed",
+  "historicalBaseline": "test-center-baseline.json",
+  "originalFailedTestsAddressed": 8,
+  "fullTestCenter": {
+    "command": "node node_modules/vitest/vitest.mjs run --reporter=verbose",
+    "cwd": "locode-www/packages/editor-plugins/test-center",
+    "files": 12,
+    "total": 94,
+    "passed": 94,
+    "failed": 0,
+    "startLocalTime": "22:08:02",
+    "durationSeconds": 15.97
+  },
+  "workbench": {
+    "command": "node node_modules/vitest/vitest.mjs run src/__tests__/TestCenterWorkbenchView.test.tsx --reporter=verbose",
+    "files": 1,
+    "total": 29,
+    "passed": 29,
+    "failed": 0,
+    "startLocalTime": "22:09:32",
+    "durationSeconds": 3.5,
+    "note": "Included in the full 94; do not add these totals."
+  },
+  "fixes": [
+    "Current result-card assertions replace the obsolete header-summary selector; per-entry log time is restored.",
+    "Four kind badges and correct static/dynamic display routing.",
+    "Read-only pending checks before execution; no manufactured TestRunResult or persistence.",
+    "CSS consumes all four resize states, using the actual comparison area excluding its separator.",
+    "Missing expected.response keeps an empty editable expected panel and the real actual output.",
+    "Failed expected/actual/message verification expands the current details panel.",
+    "Real create/preset/refresh actions retained; cancellation, preset generation and fresh VFS reads verified.",
+    "Delete through current-case toolbar plus window.confirm; verify remaining VFS data, cancellation and write failure preservation."
+  ],
+  "typeChecks": {
+    "packages": ["test-center", "preview", "locode-shell"],
+    "command": "tsc -p tsconfig.json --noEmit",
+    "status": "passed"
+  },
+  "resourceGate": { "status": "passed", "bilingualChecks": 59 },
+  "uiGate": {
+    "status": "passed",
+    "completedDirectories": 44,
+    "exactSourceExclusions": 1587,
+    "unclassifiedCandidates": 0,
+    "newExclusions": "Two guard errors in the independent browser fixture; exact records are in coverage-test-center-repair.json."
+  },
+  "productionBuild": {
+    "app": "preview",
+    "status": "passed",
+    "modulesTransformed": 20332,
+    "duration": "2m19s",
+    "note": "The final 2px collapsed-header budget adjustment was subsequently covered by full regression and types; the existing large-chunk warnings remain."
+  },
+  "browserEvidence": "test-center-layout-validation.json",
+  "browserTests": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0,
+    "durationSeconds": 20.1
+  },
+  "scopedLint": {
+    "files": [
+      "apps/preview/vite.test-center.config.ts",
+      "apps/preview/playwright.test-center.config.ts",
+      "apps/preview/e2e/test-center-workbench.spec.ts"
+    ],
+    "status": "passed",
+    "note": "Root ESLint configuration does not include TSX; TSX is covered by type checks, formatting and behavior tests."
+  },
+  "format": { "textFilesChecked": 22, "status": "passed" },
+  "diffWhitespace": { "status": "passed" },
+  "screenshot": "test-center-repaired.jpg",
+  "independentReview": {
+    "unchangedFiles": [
+      "storage.ts",
+      "test-center-store.ts",
+      "presets.ts",
+      "types.ts",
+      "test-case-executor.ts",
+      "api-runner.ts",
+      "page-runner.ts",
+      "api-static-runner.ts",
+      "page-static-runner.ts"
+    ],
+    "unchangedActionCallbacks": [
+      "persistCases",
+      "saveActiveCase",
+      "createCase",
+      "createPresets",
+      "removeCase",
+      "reloadCases",
+      "runOne",
+      "runEnabled"
+    ],
+    "callbackComparison": "AST initializer source with formatting whitespace ignored.",
+    "pageSchemaStillAvailableForStaticCasePresets": true,
+    "canonicalKindsSourcesJsonAndLogBodiesPreserved": true
+  },
+  "limits": [
+    "Workbench executor responses are explicit mocks for UI handler coverage; backend endpoint end-to-end behavior is outside this repair.",
+    "Production preview build still reports existing large-chunk warnings.",
+    "Automatic approval review rejected deletion of the independent Playwright TEMP directory and two test logs with blocked by policy and no further reason. Temporary server 5192 is stopped; no test build files remain in the repository."
+  ]
+}

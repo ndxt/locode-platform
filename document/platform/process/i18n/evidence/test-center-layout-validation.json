@@ -1,0 +1,288 @@
+{
+  "scope": "Standalone in-memory Test Center fixture with real Monaco, production CSS, and the shared LanguageSwitcher. No user workspace/backend access.",
+  "command": "cd locode-www/apps/preview; node node_modules/@playwright/test/cli.js test --config playwright.test-center.config.ts",
+  "tests": [
+    {
+      "name": "four drag separators resize actual panels and respect the minimum dimensions",
+      "status": "passed"
+    },
+    {
+      "name": "switching Chinese and English preserves the selected case, draft, and real Monaco instances",
+      "status": "passed"
+    },
+    {
+      "name": "narrow layouts stack JSON panels without horizontal overflow",
+      "status": "passed"
+    }
+  ],
+  "dragGeometry": {
+    "before": {
+      "directory": {
+        "x": 0,
+        "y": 44,
+        "width": 340,
+        "height": 956
+      },
+      "top": {
+        "x": 366,
+        "y": 100,
+        "width": 1220,
+        "height": 220
+      },
+      "left": {
+        "x": 367,
+        "y": 371,
+        "width": 603,
+        "height": 574
+      },
+      "right": {
+        "x": 982,
+        "y": 371,
+        "width": 603,
+        "height": 574
+      }
+    },
+    "resized": {
+      "directory": {
+        "x": 0,
+        "y": 44,
+        "width": 400,
+        "height": 956
+      },
+      "top": {
+        "x": 426,
+        "y": 100,
+        "width": 1160,
+        "height": 280
+      },
+      "left": {
+        "x": 427,
+        "y": 431,
+        "width": 663,
+        "height": 282
+      },
+      "right": {
+        "x": 1102,
+        "y": 431,
+        "width": 483,
+        "height": 282
+      },
+      "details": {
+        "x": 426,
+        "y": 726,
+        "width": 1160,
+        "height": 260
+      }
+    },
+    "minimum": {
+      "directory": {
+        "x": 0,
+        "y": 44,
+        "width": 260,
+        "height": 956
+      },
+      "top": {
+        "x": 286,
+        "y": 100,
+        "width": 1300,
+        "height": 150
+      },
+      "left": {
+        "x": 287,
+        "y": 301,
+        "width": 971.78125,
+        "height": 552
+      },
+      "right": {
+        "x": 1270.78125,
+        "y": 301,
+        "width": 314.21875,
+        "height": 552
+      },
+      "details": {
+        "x": 286,
+        "y": 866,
+        "width": 1300,
+        "height": 120
+      }
+    },
+    "paneMinimum": 280,
+    "paneBoundaries": {
+      "leftMinimum": {
+        "left": {
+          "x": 427,
+          "y": 431,
+          "width": 280,
+          "height": 282
+        },
+        "right": {
+          "x": 719,
+          "y": 431,
+          "width": 866,
+          "height": 282
+        }
+      },
+      "rightMinimum": {
+        "left": {
+          "x": 427,
+          "y": 431,
+          "width": 866,
+          "height": 282
+        },
+        "right": {
+          "x": 1305,
+          "y": 431,
+          "width": 280,
+          "height": 282
+        }
+      }
+    },
+    "topMinimum": 150,
+    "assertionMinimum": 120,
+    "directoryMinimum": 260,
+    "overflow": false
+  },
+  "fold": {
+    "collapsedHeaderOnly": true,
+    "releasedSpaceToCompare": true,
+    "retainedExpandedHeight": 120
+  },
+  "maximum": {
+    "expandedMaximum": {
+      "top": {
+        "x": 286,
+        "y": 100,
+        "width": 1300,
+        "height": 562
+      },
+      "compare": {
+        "x": 286,
+        "y": 674,
+        "width": 1300,
+        "height": 180
+      },
+      "details": {
+        "x": 286,
+        "y": 866,
+        "width": 1300,
+        "height": 120
+      }
+    },
+    "collapsedMaximum": {
+      "top": {
+        "x": 286,
+        "y": 100,
+        "width": 1300,
+        "height": 654
+      },
+      "compare": {
+        "x": 286,
+        "y": 766,
+        "width": 1300,
+        "height": 180
+      },
+      "details": {
+        "x": 286,
+        "y": 946,
+        "width": 1300,
+        "height": 40
+      }
+    },
+    "verticalOverflow": false
+  },
+  "locale": {
+    "baseline": {
+      "reads": 1,
+      "writes": 0,
+      "executions": 0,
+      "mounts": 1,
+      "selectedCase": "fixture-case-2",
+      "savedNames": ["Inventory query", "Secondary query"],
+      "value": "{\n  \"page\": 2,\n  \"filter\": \"unsaved raw content\"\n}",
+      "selection": {
+        "startLineNumber": 2,
+        "startColumn": 3,
+        "endLineNumber": 2,
+        "endColumn": 3,
+        "selectionStartLineNumber": 2,
+        "selectionStartColumn": 3,
+        "positionLineNumber": 2,
+        "positionColumn": 3
+      },
+      "editorCount": 3,
+      "sameEditor": true,
+      "sameModel": true,
+      "sameSelectedCase": true
+    },
+    "english": {
+      "reads": 1,
+      "writes": 0,
+      "executions": 0,
+      "mounts": 1,
+      "selectedCase": "fixture-case-2",
+      "savedNames": ["Inventory query", "Secondary query"],
+      "value": "{\n  \"page\": 2,\n  \"filter\": \"unsaved raw content\"\n}",
+      "selection": {
+        "startLineNumber": 2,
+        "startColumn": 3,
+        "endLineNumber": 2,
+        "endColumn": 3,
+        "selectionStartLineNumber": 2,
+        "selectionStartColumn": 3,
+        "positionLineNumber": 2,
+        "positionColumn": 3
+      },
+      "editorCount": 3,
+      "sameEditor": true,
+      "sameModel": true,
+      "sameSelectedCase": true
+    },
+    "chinese": {
+      "reads": 1,
+      "writes": 0,
+      "executions": 0,
+      "mounts": 1,
+      "selectedCase": "fixture-case-2",
+      "savedNames": ["Inventory query", "Secondary query"],
+      "value": "{\n  \"page\": 2,\n  \"filter\": \"unsaved raw content\"\n}",
+      "selection": {
+        "startLineNumber": 2,
+        "startColumn": 3,
+        "endLineNumber": 2,
+        "endColumn": 3,
+        "selectionStartLineNumber": 2,
+        "selectionStartColumn": 3,
+        "positionLineNumber": 2,
+        "positionColumn": 3
+      },
+      "editorCount": 3,
+      "sameEditor": true,
+      "sameModel": true,
+      "sameSelectedCase": true
+    },
+    "preservedDraftName": true,
+    "sameMonacoEditorAndModel": true,
+    "requestsAndWritesUnchanged": true,
+    "businessNetworkRequests": 0
+  },
+  "screenshot": "test-center-repaired.jpg",
+  "narrow": {
+    "viewportWidth": 800,
+    "left": {
+      "x": 15,
+      "y": 780.203125,
+      "width": 770,
+      "height": 260
+    },
+    "right": {
+      "x": 15,
+      "y": 1040.203125,
+      "width": 770,
+      "height": 260
+    },
+    "stacked": true,
+    "horizontalOverflow": false
+  },
+  "passed": 3,
+  "failed": 0
+}

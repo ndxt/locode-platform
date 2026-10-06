@@ -31,7 +31,7 @@
 
 下表是各范围的实际验证结果，包含部分定向复测，不应把不同批次的数量相加当成互不重复的总测试数。
 
-最终专项门禁通过：59 组双语资源检查、44 个完成目录的 UI 候选检查、1585 条精确排除记录，未分类候选为 0。59 组同时统计资源 JSON 与声明配对，不是 namespace 数量；候选数也不代表人工翻译覆盖率。
+最终专项门禁通过：59 组双语资源检查、44 个完成目录的 UI 候选检查、1587 条精确排除记录，未分类候选为 0。TestCenter 后续修复增加 2 条独立测试 fixture 的诊断异常排除。59 组同时统计资源 JSON 与声明配对，不是 namespace 数量；候选数也不代表人工翻译覆盖率。
 
 | 范围                             | 实际结果                                                                                                                                                                                |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,11 +59,11 @@
 | 类型与边界                       | 全工作区顺序 `pnpm -r --workspace-concurrency=1 run type-check` 通过；三个 Web 入口最后 direct TypeScript 通过；React singleton、PluginContext boundary、DDE operator manifest 检查通过 |
 | Lint                             | Admin / Permission / Dictionary / i18n / 检查器及各 owner 改动范围 lint 通过；根配置未覆盖 TSX，不能将 TS lint 当成 TSX lint                                                            |
 
-## 既有失败与验证限制
+## 基线修复与验证限制
 
-TestCenter 当前目标测试 33 项：25 通过、8 失败。相同 8 个失败已用 HEAD `baffbdb61bd7b65305a20a1e97f46d2192da527c` 的原始组件隔离复现；原测试 11 通过、8 失败（另 1 skipped）。本次新增语言与状态保留用例通过，没有为使原断言通过而改布局。
+TestCenter 在国际化提交 `239f6acbd99c7d434e3890587ce02abda360fe9a` 交付时的目标测试为 33 项：25 通过、8 失败。相同 8 个失败曾在国际化前 HEAD `baffbdb61bd7b65305a20a1e97f46d2192da527c` 的原始组件隔离复现；原测试 11 通过、8 失败（另 1 skipped）。该历史快照保留在 `evidence/test-center-baseline.json`，不能当作后续修复后的当前结果。
 
-8 项均位于 `TestCenterWorkbenchView result panel`：API summary、dynamic/static badges、configured assertions、drag resize、missing expected.response、failed assertion details、header fake actions、delete case。每个完整用例名、状态及首条失败信息见 `evidence/test-center-baseline.json`。
+用户随后确认逐项修复。现已补齐四种类别、只读未执行检查预览、实际拖拽布局和日志时间；其余断言更新为当前结果卡、折叠详情、可编辑预期区、真实入口及详情工具栏删除交互。完整 TestCenter 12 个文件、94 项全部通过，其中工作台 29 项全部通过。删除取消、写入失败、静态用例预置 Schema 来源与语言切换保留草稿均有回归。真实 Monaco 浏览器验证及逐项对应详见 `test-center-baseline-repair.md`、`evidence/test-center-repair.json` 与 `evidence/test-center-layout-validation.json`。
 
 根全仓库 `eslint . --cache` 在 Node 默认约 4GB heap 下耗尽内存，未产生完整报告；随后改动范围以 8GB heap 执行并通过。此处不宣称全仓库 lint 通过。部分 jsdom / Ant Design 用例输出未实现伪元素样式或未绑定隐藏表单等告警，测试断言仍通过。
 
@@ -73,6 +73,6 @@ TestCenter 当前目标测试 33 项：25 通过、8 失败。相同 8 个失败
 
 `frontend-visible-text-i18n-inventory.md` 记录最终范围与检查数；`coverage-*.json` 保存 owner 的精确文件/原文/原因，合并到 `locode-www/scripts/ui-i18n-scope.json` 后执行非空范围的严格检查。AST 候选不是覆盖率，品牌、协议、业务模板和开发诊断需要结合消费者逐项判断。
 
-详证据：`evidence/final-checks.json`、`evidence/architecture-ui-validation.json`、`evidence/applications-shared-workflow-ontology.md`、`evidence/editor-core-i18n.md`、`evidence/test-center-baseline.json`、`evidence/issues-en.jpg`、`evidence/admin-language-en.jpg`。
+详证据：`evidence/final-checks.json`、`evidence/architecture-ui-validation.json`、`evidence/applications-shared-workflow-ontology.md`、`evidence/editor-core-i18n.md`、`evidence/test-center-baseline.json`、`evidence/test-center-repair.json`、`evidence/test-center-layout-validation.json`、`evidence/test-center-repaired.jpg`、`evidence/issues-en.jpg`、`evidence/admin-language-en.jpg`。
 
 后续新增平台界面文字应在所属 namespace 同时添加中英文，复用已有公共页面和语义标签。独立考虑业务应用国际化与后端消息/日志，不将当前平台 locale 写入业务文档、保存默认值或 API 的新语言协议。

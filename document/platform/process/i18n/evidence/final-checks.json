@@ -1,5 +1,7 @@
 {
   "date": "2026-10-06",
+  "originalDeliveryCommit": "239f6acbd99c7d434e3890587ce02abda360fe9a",
+  "testCenterFollowup": "test-center-repair.json",
   "scope": "Platform frontend visible fixed text. Backend messages, logs and business/user content remain outside this change.",
   "resourceGate": {
     "command": "node scripts/check-i18n-resources.mjs",
@@ -11,9 +13,16 @@
     "command": "node scripts/check-ui-i18n.mjs",
     "status": "passed",
     "completedDirectories": 44,
-    "exactSourceExclusions": 1585,
+    "exactSourceExclusions": 1587,
     "unclassifiedCandidates": 0,
-    "owners": ["root", "editor", "apps", "architecture", "core"],
+    "owners": [
+      "root",
+      "editor",
+      "apps",
+      "architecture",
+      "core",
+      "test-center-repair"
+    ],
     "countNote": "Each excluded source has an exact file, original text and rationale. Static candidates are not a manual translation coverage percentage."
   },
   "gateTests": {
@@ -81,7 +90,6 @@
     "status": "passed"
   },
   "limitations": [
-    "Eight TestCenter result-panel failures reproduce on original HEAD; exact evidence is in test-center-baseline.json.",
     "Mobile Agent passed TypeScript and Android Metro export but has no physical-device UI validation.",
     "Builds report existing large-chunk warnings; performance chunking is outside this text-only task.",
     "Automated and selected desktop checks do not replace language proofreading on every device, dialog and business-data combination."

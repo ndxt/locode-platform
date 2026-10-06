@@ -47,6 +47,16 @@
   ],
   "excludedText": [
     {
+      "file": "apps/preview/src/test-center-e2e.tsx",
+      "text": "Fixture execution is disabled",
+      "reason": "独立浏览器测试 fixture 的保护异常，仅用于发现意外执行；不是产品界面文案。"
+    },
+    {
+      "file": "apps/preview/src/test-center-e2e.tsx",
+      "text": "Fixture editor is not ready",
+      "reason": "独立浏览器测试 fixture 的就绪诊断异常，不作为平台界面文字展示。"
+    },
+    {
       "file": "apps/applications/src/App.tsx",
       "text": "${runtimeShellApplicationName} Swagger",
       "reason": "用户应用名称加 Swagger 产品名；用户名称与技术品牌不翻译。"

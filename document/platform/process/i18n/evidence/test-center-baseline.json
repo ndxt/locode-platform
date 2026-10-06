@@ -2,6 +2,7 @@
   "date": "2026-10-06",
   "head": "baffbdb61bd7b65305a20a1e97f46d2192da527c",
   "package": "@shenbi/editor-plugin-test-center",
+  "snapshotNote": "Historical i18n delivery snapshot at 239f6acbd99c7d434e3890587ce02abda360fe9a. The current field below is not the result after later repairs; see ../test-center-baseline-repair.md and test-center-repair.json for follow-up evidence.",
   "baselineMethod": "git show HEAD:locode-www/packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx; temporary Vitest pre-load source override; original TestCenterWorkbenchView result panel tests selected. No baseline UI/layout edited. Temporary override/config removed.",
   "current": {
     "total": 33,
