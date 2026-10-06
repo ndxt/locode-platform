@@ -21,8 +21,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @Transactional
@@ -49,6 +52,9 @@ public class HelpDocManagerImpl implements HelpDocManager {
         if (docs == null || docs.isEmpty()) {
             return new JSONArray();
         }
+        docs = new ArrayList<>(docs);
+        docs.sort(Comparator.comparing(HelpDoc::getDocOrder, Comparator.nullsLast(Integer::compareTo))
+                .thenComparing(HelpDoc::getDocId));
         List<TreeNode<HelpDoc>> docTree =
                 CollectionsOpt.storedAsTree(docs, ( p,  c) ->
                         Strings.CS.equals( p.getDocId(), c.getParentDocId()));
@@ -62,6 +68,9 @@ public class HelpDocManagerImpl implements HelpDocManager {
 
     @Override
     public void createHelpDoc(HelpDoc helpDoc) {
+        assertTitle(helpDoc.getDocTitle());
+        helpDoc.setParentDocId(StringUtils.isBlank(helpDoc.getParentDocId()) ? null : helpDoc.getParentDocId());
+        assertParentDoc(helpDoc, helpDoc.getParentDocId());
         if (helpDoc.getDocId() == null) {
             helpDoc.setDocId(UuidOpt.getUuidAsString22());
         }
@@ -79,6 +88,7 @@ public class HelpDocManagerImpl implements HelpDocManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.doc_id_required"));
         }
+        assertTitle(helpDoc.getDocTitle());
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.updateHelpDoc(helpDoc);
         //索引
@@ -117,11 +127,21 @@ public class HelpDocManagerImpl implements HelpDocManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.doc_not_found"));
         }
+        newParentDocId = StringUtils.isBlank(newParentDocId) ? null : newParentDocId;
+        assertParentDoc(doc, newParentDocId);
         String oldParentDocId = doc.getParentDocId();
-        int oldOrder = doc.getDocOrder();
+        int oldOrder = doc.getDocOrder() == null ? 1 : doc.getDocOrder();
+        boolean sameParent = Strings.CS.equals(oldParentDocId, newParentDocId) ||
+                (StringUtils.isBlank(newParentDocId) && StringUtils.isBlank(oldParentDocId));
+        int siblingCount = helpDocDao.countChildrenDocs(doc.getApplicationId(), newParentDocId);
+        int maxOrder = Math.max(1, siblingCount + (sameParent ? 0 : 1));
+        docOrder = docOrder == null ? (sameParent ? oldOrder : maxOrder) : docOrder;
+        if (docOrder < 1 || docOrder > maxOrder) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.helpdoc_order_invalid"));
+        }
 
-        if (Strings.CS.equals(oldParentDocId, newParentDocId) ||
-                ( StringUtils.isBlank(newParentDocId) && StringUtils.isBlank(oldParentDocId)) ){
+        if (sameParent) {
             helpDocDao.moveDocsOrder(doc.getApplicationId(), oldParentDocId, oldOrder, docOrder);
             helpDocDao.updateDocOrder(doc.getDocId(), docOrder);
         } else {
@@ -132,6 +152,35 @@ public class HelpDocManagerImpl implements HelpDocManager {
         //索引
         HelpDoc fullDoc = helpDocDao.getHelpDoc(doc.getDocId());
         fetchIndexer().mergeDocument(fullDoc);
+    }
+
+    private void assertTitle(String title) {
+        if (StringUtils.isBlank(title)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.helpdoc_title_required"));
+        }
+    }
+
+    private void assertParentDoc(HelpDoc doc, String parentDocId) {
+        Set<String> ancestors = new HashSet<>();
+        String currentId = parentDocId;
+        while (StringUtils.isNotBlank(currentId)) {
+            if (Strings.CS.equals(doc.getDocId(), currentId) || !ancestors.add(currentId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.helpdoc_parent_cycle"));
+            }
+            HelpDoc parent = helpDocDao.getHelpDoc(currentId);
+            if (parent == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.doc_not_found"));
+            }
+            if (!Strings.CS.equals(parent.getApplicationId(), doc.getApplicationId()) ||
+                    !Strings.CS.equals(parent.getTopUnit(), doc.getTopUnit())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.helpdoc_scope_mismatch"));
+            }
+            currentId = parent.getParentDocId();
+        }
     }
 
     //------- 全文检索

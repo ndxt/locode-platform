@@ -7,22 +7,24 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
-import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.pm.dto.HelpDocContentRequest;
 import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -38,6 +40,9 @@ public class HelpDocController extends BaseController {
 
     @Autowired
     private HelpDocManager helpDocManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
 
     //匿名访问接口
     @Operation(summary = "获取项目文档树", description = "获取项目的文档树状结构目录")
@@ -90,14 +95,15 @@ public class HelpDocController extends BaseController {
     @Operation(summary = "创建项目文档", description = "创建新的项目文档")
     @PostMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
-            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     @RecordOperationLog(content = "创建项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "create", topUnit = "helpDoc.topUnit")
     public HelpDoc createHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(helpDoc.getApplicationId(), helpDoc.getTopUnit());
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), application.getApplicationId(), currentUser.getUserCode());
+        helpDoc.setTopUnit(application.getTopUnit());
         helpDoc.setLastUpdator(currentUser.getUserCode());
         helpDocManager.createHelpDoc(helpDoc);
         return helpDoc;
@@ -106,14 +112,28 @@ public class HelpDocController extends BaseController {
     @Operation(summary = "更新文档信息", description = "更新文档的标题、归属等信息，不包括内容")
     @PutMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
-            groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     @RecordOperationLog(content = "修改项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "update", topUnit = "helpDoc.topUnit")
     public void updateHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        if (StringUtils.isBlank(helpDoc.getDocId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.doc_id_required"));
+        }
+        HelpDoc existing = helpDocManager.getHelpDoc(helpDoc.getDocId());
+        assertUserCanEditDoc(existing, request);
+        if ((StringUtils.isNotBlank(helpDoc.getApplicationId()) && !Strings.CS.equals(helpDoc.getApplicationId(), existing.getApplicationId())) ||
+                (StringUtils.isNotBlank(helpDoc.getTopUnit()) && !Strings.CS.equals(helpDoc.getTopUnit(), existing.getTopUnit()))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.helpdoc_scope_mismatch"));
+        }
+        helpDoc.setApplicationId(existing.getApplicationId());
+        helpDoc.setTopUnit(existing.getTopUnit());
+        if (helpDoc.getOpenEdit() == null) {
+            helpDoc.setOpenEdit(existing.getOpenEdit());
+        }
         helpDoc.setLastUpdator(currentUser.getUserCode());
         helpDocManager.updateHelpDoc(helpDoc);
     }
@@ -125,7 +145,25 @@ public class HelpDocController extends BaseController {
                 I18nSupport.getMessage("error.604.doc_not_found"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        SecurityMetadata.assertAdminOrDeveloper(helpDoc.getTopUnit(), helpDoc.getApplicationId(), currentUser.getUserCode());
+        ApplicationInfo application = resolveApplication(helpDoc.getApplicationId(), helpDoc.getTopUnit());
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), application.getApplicationId(), currentUser.getUserCode());
+    }
+
+    private ApplicationInfo resolveApplication(String applicationId, String suppliedTopUnit) {
+        if (StringUtils.isBlank(applicationId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.application_id_blank"));
+        }
+        ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (StringUtils.isNotBlank(suppliedTopUnit) && !Strings.CS.equals(suppliedTopUnit, application.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.application_topunit_mismatch"));
+        }
+        return application;
     }
 
     @Operation(summary = "更新文档内容", description = "更新文档的具体内容")
@@ -134,11 +172,15 @@ public class HelpDocController extends BaseController {
     public void updateHelpDocContent(
             @Parameter(description = "文档ID", required = true, example = "doc123")
             @RequestParam String docId,
-            @Parameter(description = "文档内容，富文本", required = true)
-            @RequestBody String docFile, HttpServletRequest request) {
+            @Parameter(description = "文档正文", required = true)
+            @RequestBody HelpDocContentRequest content, HttpServletRequest request) {
         HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
         assertUserCanEditDoc(helpDoc, request);
-        helpDocManager.updateHelpDocContent(docId, docFile);
+        if (content == null || content.getDocFile() == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.helpdoc_content_required"));
+        }
+        helpDocManager.updateHelpDocContent(docId, content.getDocFile());
         OperationLogCenter.log(OperationLog.create()
             .module("helpDoc").method("update")
             .user(SessionDataUtils.assertGetSessionUser(request).getUserCode())

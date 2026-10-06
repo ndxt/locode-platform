@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   App as AntdApp,
+  Alert,
   Avatar,
   Button,
   ConfigProvider,
@@ -18,9 +19,10 @@ import {
 import type { DataNode, TreeProps } from 'antd/es/tree';
 import { FilePlus2, LogOut, PencilLine, RefreshCw, Trash2 } from 'lucide-react';
 import { VditorContent, VditorPreview } from '@shenbi/vditor-tools';
+import type { VditorContentHandle } from '@shenbi/vditor-tools';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import logoSrc from './logo.png';
-import { createDocumentsApiClient, loadApplicationDisplayName } from './api';
+import { createDocumentsApiClient, loadDocumentsAccess } from './api';
 import type {
   CreateDraft,
   DocumentNode,
@@ -289,10 +291,14 @@ function InlineTreeInput({
   initialValue,
   placeholder,
   onCommit,
+  onCancel,
+  disabled = false,
 }: {
   initialValue: string;
   placeholder: string;
   onCommit: (value: string) => Promise<void> | void;
+  onCancel: () => void;
+  disabled?: boolean;
 }) {
   const [value, setValue] = useState(initialValue);
   const committingRef = useRef(false);
@@ -317,11 +323,25 @@ function InlineTreeInput({
   return (
     <Input
       autoFocus
+      aria-label={placeholder}
+      disabled={disabled}
       value={value}
       placeholder={placeholder}
       onChange={(event) => setValue(event.target.value)}
+      onFocus={(event) => event.stopPropagation()}
       onBlur={() => void handleCommit()}
-      onPressEnter={() => void handleCommit()}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === 'Escape') {
+          committingRef.current = true;
+          onCancel();
+        }
+      }}
+      onPressEnter={(event) => {
+        event.preventDefault();
+        void handleCommit();
+      }}
     />
   );
 }
@@ -330,7 +350,7 @@ function DocumentsContent({
   applicationId,
   applicationName,
   initialDocumentId,
-  editable = true,
+  editable = false,
   backend,
 }: DocumentsContentProps) {
   const { message } = AntdApp.useApp();
@@ -356,6 +376,12 @@ function DocumentsContent({
   const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+  const [treeError, setTreeError] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const contentEditorRef = useRef<VditorContentHandle | null>(null);
+  const createdDocumentRef = useRef<DocumentNode | undefined>(undefined);
+  const clientRef = useRef(client);
+  clientRef.current = client;
   const expandedKeysInitializedRef = useRef(false);
   const loadedApplicationIdRef = useRef('');
   const autoLoadedApplicationIdRef = useRef('');
@@ -368,10 +394,15 @@ function DocumentsContent({
       return;
     }
     setLoading(true);
+    setTreeError('');
     try {
       const nextTree = await client.loadTree(currentApplicationId);
       setTree(nextTree);
-      setSelectedId((current) => current || initialDocumentId?.trim() || nextTree[0]?.id || '');
+      setSelectedId((current) =>
+        current && findNode(nextTree, current)
+          ? current
+          : initialDocumentId?.trim() || nextTree[0]?.id || '',
+      );
       if (
         !expandedKeysInitializedRef.current ||
         loadedApplicationIdRef.current !== currentApplicationId
@@ -381,8 +412,7 @@ function DocumentsContent({
         loadedApplicationIdRef.current = currentApplicationId;
       }
     } catch (error) {
-      void message.error(error instanceof Error ? error.message : '文档树加载失败');
-      setTree([]);
+      setTreeError(error instanceof Error ? error.message : '文档树加载失败');
     } finally {
       setLoading(false);
     }
@@ -415,6 +445,20 @@ function DocumentsContent({
       setEditContent('');
       setEditContentSnapshot('');
       setContentEditing(false);
+      setDetailLoading(false);
+      setDetailError('');
+      return;
+    }
+    const createdDocument = createdDocumentRef.current;
+    if (createdDocument?.id === selectedId) {
+      createdDocumentRef.current = undefined;
+      setSelectedDoc(createdDocument);
+      setViewContent(createdDocument.content ?? '');
+      setEditContent(createdDocument.content ?? '');
+      setEditContentSnapshot(createdDocument.content ?? '');
+      setContentEditing(true);
+      setDetailLoading(false);
+      setDetailError('');
       return;
     }
     setSelectedDoc((previous) => (previous?.id === selectedId ? previous : undefined));
@@ -422,13 +466,17 @@ function DocumentsContent({
     setEditContent('');
     setEditContentSnapshot('');
     setContentEditing(false);
+    setDetailError('');
     let cancelled = false;
     setDetailLoading(true);
-    void client
+    void clientRef.current
       .loadDocument(selectedId)
       .then((detail) => {
-        if (cancelled || !detail) {
+        if (cancelled) {
           return;
+        }
+        if (!detail) {
+          throw new Error('文档不存在或已被删除');
         }
         setTree((previous) => upsertNode(previous, detail));
         setSelectedDoc(detail);
@@ -438,7 +486,7 @@ function DocumentsContent({
       })
       .catch((error) => {
         if (!cancelled) {
-          void message.error(error instanceof Error ? error.message : '文档详情加载失败');
+          setDetailError(error instanceof Error ? error.message : '文档详情加载失败');
         }
       })
       .finally(() => {
@@ -449,7 +497,15 @@ function DocumentsContent({
     return () => {
       cancelled = true;
     };
-  }, [client, message, selectedId]);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!editable) {
+      setCreateDraft(null);
+      setEditingNodeId(null);
+      setContentEditing(false);
+    }
+  }, [editable]);
 
   const treeData = useMemo(() => normalizeTreeData(tree), [tree]);
   const selectedTreeDoc = useMemo(
@@ -459,7 +515,7 @@ function DocumentsContent({
 
   const beginCreate = useCallback(
     (parentId: string | null) => {
-      if (!editable) {
+      if (!editable || saving) {
         return;
       }
       if (parentId) {
@@ -470,23 +526,28 @@ function DocumentsContent({
       setCreateDraft({ parentId });
       setEditingNodeId(null);
     },
-    [editable],
+    [editable, saving],
   );
 
   const beginRename = useCallback(
     (node: DocumentNode) => {
-      if (!editable) {
+      if (!editable || saving) {
         return;
       }
       setEditingNodeId(node.id);
       setCreateDraft(null);
     },
-    [editable],
+    [editable, saving],
   );
+
+  const cancelInline = useCallback(() => {
+    setCreateDraft(null);
+    setEditingNodeId(null);
+  }, []);
 
   const commitInline = useCallback(
     async (name: string) => {
-      if (!editable) {
+      if (!editable || saving) {
         return;
       }
       const currentApplicationId = getRootApplicationId(applicationId || backend?.applicationId);
@@ -505,7 +566,10 @@ function DocumentsContent({
           });
           if (updated) {
             setTree((previous) => upsertNode(previous, updated));
+            setSelectedDoc((previous) => (previous?.id === updated.id ? updated : previous));
             setSelectedId(updated.id);
+          } else {
+            throw new Error('文档信息更新失败，请刷新后重试');
           }
         } else {
           const created = await client.createDocument({
@@ -513,10 +577,9 @@ function DocumentsContent({
             applicationId: currentApplicationId,
             parentId: createDraft?.parentId ?? null,
           });
-          if (created) {
-            setTree((previous) => insertNode(previous, createDraft?.parentId ?? null, created));
-            setSelectedId(created.id);
-          }
+          createdDocumentRef.current = created;
+          setTree((previous) => insertNode(previous, createDraft?.parentId ?? null, created));
+          setSelectedId(created.id);
         }
         setCreateDraft(null);
         setEditingNodeId(null);
@@ -526,19 +589,32 @@ function DocumentsContent({
         setSaving(false);
       }
     },
-    [applicationId, backend?.applicationId, client, createDraft, editable, editingNodeId, message],
+    [
+      applicationId,
+      backend?.applicationId,
+      client,
+      createDraft,
+      editable,
+      editingNodeId,
+      message,
+      saving,
+    ],
   );
 
   const deleteDocument = useCallback(
     async (docId: string) => {
-      if (!editable) {
+      if (!editable || saving) {
         return;
       }
       setSaving(true);
       try {
         await client.deleteDocument(docId);
         setTree((previous) => removeNode(previous, docId));
-        if (selectedId === docId) {
+        const deletedDoc = findNode(tree, docId);
+        if (
+          selectedId === docId ||
+          (deletedDoc?.children && findNode(deletedDoc.children, selectedId))
+        ) {
           setSelectedId('');
         }
       } catch (error) {
@@ -547,7 +623,7 @@ function DocumentsContent({
         setSaving(false);
       }
     },
-    [client, editable, message, selectedId],
+    [client, editable, message, saving, selectedId, tree],
   );
 
   const saveContent = useCallback(
@@ -555,10 +631,10 @@ function DocumentsContent({
       if (!selectedDoc) {
         return;
       }
-      if (!editable) {
+      if (!editable || saving) {
         return;
       }
-      const content = nextContent ?? editContent;
+      const content = nextContent ?? contentEditorRef.current?.getValue() ?? editContent;
       setSaving(true);
       try {
         const updated = await client.updateContent({ id: selectedDoc.id, content });
@@ -568,6 +644,8 @@ function DocumentsContent({
           setViewContent(content);
           setContentEditing(false);
           setEditContentSnapshot(content);
+        } else {
+          throw new Error('内容保存失败，请重试');
         }
       } catch (error) {
         void message.error(error instanceof Error ? error.message : '内容保存失败');
@@ -575,7 +653,7 @@ function DocumentsContent({
         setSaving(false);
       }
     },
-    [client, editContent, editable, message, selectedDoc],
+    [client, editContent, editable, message, saving, selectedDoc],
   );
 
   const cancelContentEdit = useCallback(() => {
@@ -585,17 +663,21 @@ function DocumentsContent({
 
   const handleDrop: TreeProps<DataNode>['onDrop'] = useCallback(
     async (info: DocumentsTreeDropInfo) => {
-      if (!editable) {
+      if (!editable || saving) {
         return;
       }
       const sourceId = String(info.dragNode.key);
       const targetId = String(info.node.key);
-      const dropPosition = info.dropPosition;
+      const dropPosition = info.dropPosition - Number(info.node.pos.split('-').at(-1));
       const parentId = info.dropToGap
         ? ((info.node as unknown as DocumentsTreeNode).parentId ?? null)
         : targetId;
       const beforeId = info.dropToGap && dropPosition < 0 ? targetId : undefined;
       const afterId = info.dropToGap && dropPosition > 0 ? targetId : undefined;
+      const source = findNode(tree, sourceId);
+      if (!source || sourceId === targetId || (parentId && findNode([source], parentId))) {
+        return;
+      }
       const nextTree = moveNode(tree, sourceId, parentId, beforeId, afterId);
       const sortOrder = getNodeSortOrder(nextTree, parentId, sourceId);
       setTree(nextTree);
@@ -605,8 +687,6 @@ function DocumentsContent({
           id: sourceId,
           applicationId: getRootApplicationId(applicationId || backend?.applicationId),
           parentId,
-          beforeId: beforeId ?? null,
-          afterId: afterId ?? null,
           ...(typeof sortOrder === 'number' ? { sortOrder } : {}),
         });
       } catch (error) {
@@ -616,7 +696,7 @@ function DocumentsContent({
         setSaving(false);
       }
     },
-    [applicationId, backend?.applicationId, client, editable, loadDocuments, message, tree],
+    [applicationId, backend?.applicationId, client, editable, loadDocuments, message, saving, tree],
   );
 
   const renderTitle = useCallback(
@@ -628,8 +708,10 @@ function DocumentsContent({
         <Space size={0} className="documents-tree__actions">
           <Tooltip title="新增子文档">
             <Button
+              aria-label={`新增「${node.name}」的子文档`}
               size="small"
               type="text"
+              disabled={saving}
               icon={<FilePlus2 size={14} />}
               onClick={(event) => {
                 event.stopPropagation();
@@ -638,8 +720,10 @@ function DocumentsContent({
             />
           </Tooltip>
           <Button
+            aria-label={`重命名「${node.name}」`}
             size="small"
             type="text"
+            disabled={saving}
             icon={<PencilLine size={14} />}
             onClick={(event) => {
               event.stopPropagation();
@@ -654,8 +738,10 @@ function DocumentsContent({
             }}
           >
             <Button
+              aria-label={`删除「${node.name}」`}
               size="small"
               type="text"
+              disabled={saving}
               danger
               icon={<Trash2 size={14} />}
               onClick={(event) => event.stopPropagation()}
@@ -670,6 +756,8 @@ function DocumentsContent({
             initialValue={isEditing ? node.name : ''}
             placeholder="请输入名称"
             onCommit={commitInline}
+            onCancel={cancelInline}
+            disabled={saving}
           />
         );
       }
@@ -677,14 +765,28 @@ function DocumentsContent({
       return (
         <div
           className={`documents-tree__row ${isSelected ? 'documents-tree__row--selected' : ''}`}
-          onClick={() => setSelectedId(node.id)}
+          onClick={() => {
+            if (!saving) {
+              setSelectedId(node.id);
+            }
+          }}
         >
           <span className="documents-tree__label">{node.name}</span>
           {actionButtons}
         </div>
       );
     },
-    [beginCreate, beginRename, commitInline, deleteDocument, editable, editingNodeId, selectedId],
+    [
+      beginCreate,
+      beginRename,
+      cancelInline,
+      commitInline,
+      deleteDocument,
+      editable,
+      editingNodeId,
+      saving,
+      selectedId,
+    ],
   );
 
   const renderTree = useMemo(() => {
@@ -709,6 +811,8 @@ function DocumentsContent({
                       initialValue=""
                       placeholder="请输入子文档名称"
                       onCommit={commitInline}
+                      onCancel={cancelInline}
+                      disabled={saving}
                     />
                   ),
                 } as DocumentsTreeNode,
@@ -734,6 +838,8 @@ function DocumentsContent({
               initialValue=""
               placeholder="请输入根文档名称"
               onCommit={commitInline}
+              onCancel={cancelInline}
+              disabled={saving}
             />
           ),
         } as DocumentsTreeNode,
@@ -741,18 +847,34 @@ function DocumentsContent({
       ];
     }
     return nodes;
-  }, [applicationId, backend?.applicationId, commitInline, createDraft, renderTitle, treeData]);
+  }, [
+    applicationId,
+    backend?.applicationId,
+    cancelInline,
+    commitInline,
+    createDraft,
+    renderTitle,
+    saving,
+    treeData,
+  ]);
 
   const currentContent = contentEditing ? editContent : viewContent;
   const currentDoc = selectedDoc ?? selectedTreeDoc;
-  const treeDraggingEnabled = editable && !editingNodeId && !createDraft;
+  const treeDraggingEnabled = editable && !saving && !editingNodeId && !createDraft;
   const treeProps: TreeProps<DataNode> = {
     blockNode: true,
     expandedKeys,
+    selectedKeys: selectedId ? [selectedId] : [],
     draggable: treeDraggingEnabled,
     treeData: renderTree as unknown as DataNode[],
     titleRender: (node) => (node as unknown as DocumentsTreeNode).title,
     onExpand: (nextExpandedKeys) => setExpandedKeys(nextExpandedKeys.map(String)),
+    onSelect: (keys) => {
+      const nextId = keys[0] && String(keys[0]);
+      if (!saving && nextId && findNode(tree, nextId)) {
+        setSelectedId(nextId);
+      }
+    },
   };
   if (editable) {
     treeProps.onDrop = handleDrop;
@@ -770,7 +892,9 @@ function DocumentsContent({
               {editable ? (
                 <Tooltip title="新增文档">
                   <Button
+                    aria-label="新增文档"
                     size="small"
+                    disabled={saving || loading}
                     icon={<FilePlus2 size={14} />}
                     onClick={() => beginCreate(null)}
                   />
@@ -778,7 +902,9 @@ function DocumentsContent({
               ) : null}
               <Tooltip title="刷新">
                 <Button
+                  aria-label="刷新文档"
                   size="small"
+                  disabled={saving}
                   icon={<RefreshCw size={14} />}
                   onClick={() => void loadDocuments()}
                 />
@@ -787,6 +913,7 @@ function DocumentsContent({
           </div>
 
           <div className="documents-page__tree">
+            {treeError ? <Alert type="error" showIcon title={treeError} /> : null}
             {loading ? (
               <div className="documents-page__loading">
                 <Spin />
@@ -818,16 +945,23 @@ function DocumentsContent({
                   <Space>
                     {contentEditing ? (
                       <>
-                        <Button disabled={saving} onClick={cancelContentEdit}>
+                        <Button aria-label="取消编辑" disabled={saving} onClick={cancelContentEdit}>
                           取消
                         </Button>
-                        <Button type="primary" loading={saving} onClick={() => void saveContent()}>
+                        <Button
+                          aria-label="保存文档"
+                          type="primary"
+                          loading={saving}
+                          onClick={() => void saveContent()}
+                        >
                           保存
                         </Button>
                       </>
                     ) : (
                       <Button
+                        aria-label="编辑文档"
                         type="primary"
+                        disabled={detailLoading || Boolean(detailError) || saving}
                         onClick={() => {
                           setEditContent(viewContent);
                           setEditContentSnapshot(viewContent);
@@ -841,13 +975,16 @@ function DocumentsContent({
                 ) : null}
               </div>
 
-              {detailLoading ? (
+              {detailError ? (
+                <Alert type="error" showIcon title={detailError} />
+              ) : detailLoading ? (
                 <div className="documents-page__loading">
                   <Spin />
                 </div>
-              ) : contentEditing ? (
+              ) : contentEditing && editable ? (
                 <div className="documents-page__editor">
                   <VditorContent
+                    ref={contentEditorRef}
                     value={editContent}
                     onChange={setEditContent}
                     height="100%"
@@ -864,6 +1001,8 @@ function DocumentsContent({
                 </div>
               )}
             </div>
+          ) : detailError ? (
+            <Alert type="error" showIcon title={detailError} />
           ) : (
             <Empty description="请选择左侧文档" image={Empty.PRESENTED_IMAGE_SIMPLE} />
           )}
@@ -899,7 +1038,6 @@ export function DocumentsShell({
   topUnit,
   userCode,
 }: DocumentsShellProps) {
-  const derivedEditable = explicitEditable ?? status === 'authenticated';
   const initialDocumentId = explicitInitialDocId ?? readOptionalSearchParam('docId');
   const normalizedApplicationId = applicationId?.trim() || undefined;
   const normalizedApplicationName = applicationName?.trim() || undefined;
@@ -918,50 +1056,72 @@ export function DocumentsShell({
         : undefined),
     [clientAdapter, explicitBackend, normalizedApplicationId, topUnit, userCode],
   );
-  const [resolvedApplicationName, setResolvedApplicationName] = useState(normalizedApplicationName);
-
-  useEffect(() => {
-    setResolvedApplicationName(normalizedApplicationName);
-  }, [normalizedApplicationName]);
+  const [access, setAccess] = useState<
+    | (Awaited<ReturnType<typeof loadDocumentsAccess>> & {
+        applicationId: string;
+        userCode: string | undefined;
+      })
+    | undefined
+  >(undefined);
+  const [accessError, setAccessError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
-    if (
-      status === 'checking' ||
-      normalizedApplicationName ||
-      !normalizedApplicationId ||
-      !resolvedBackend?.request
-    ) {
+    if (status === 'checking' || !normalizedApplicationId || !resolvedBackend?.request) {
       return undefined;
     }
-    void loadApplicationDisplayName(
+    setAccess(undefined);
+    setAccessError('');
+    void loadDocumentsAccess(
       resolvedBackend.request,
       normalizedApplicationId,
-      resolvedBackend.topUnit,
+      status === 'authenticated',
     )
-      .then((nextName) => {
-        if (!cancelled && nextName) {
-          setResolvedApplicationName((currentName) => currentName?.trim() || nextName);
+      .then((nextAccess) => {
+        if (!cancelled) {
+          setAccess({
+            ...nextAccess,
+            applicationId: normalizedApplicationId,
+            userCode: resolvedBackend.userCode,
+          });
         }
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        if (!cancelled) {
+          setAccessError(error instanceof Error ? error.message : '文档维护权限加载失败');
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [
-    normalizedApplicationId,
-    normalizedApplicationName,
-    resolvedBackend?.request,
-    resolvedBackend?.topUnit,
-    status,
-  ]);
+  }, [normalizedApplicationId, resolvedBackend?.request, resolvedBackend?.userCode, status]);
+
+  const currentAccess =
+    access?.applicationId === normalizedApplicationId &&
+    access?.userCode === resolvedBackend?.userCode
+      ? access
+      : undefined;
+  const resolvedApplicationName = normalizedApplicationName || currentAccess?.applicationName;
+  const derivedEditable =
+    status === 'authenticated' && explicitEditable !== false && currentAccess?.editable === true;
+  const scopedBackend = useMemo(
+    () =>
+      resolvedBackend && currentAccess
+        ? { ...resolvedBackend, topUnit: currentAccess.topUnit }
+        : resolvedBackend,
+    [currentAccess, resolvedBackend],
+  );
+
+  useEffect(() => {
+    document.title = resolvedApplicationName ? `${resolvedApplicationName} - 帮助文档` : '帮助文档';
+  }, [resolvedApplicationName]);
 
   const pageProps = {
     applicationId: normalizedApplicationId,
     applicationName: resolvedApplicationName,
     initialDocumentId,
     editable: derivedEditable,
-    backend: resolvedBackend,
+    backend: scopedBackend,
   };
 
   return (
@@ -982,26 +1142,38 @@ export function DocumentsShell({
         },
       }}
     >
-      <Layout className={['documents-shell', className].filter(Boolean).join(' ')}>
-        <DocumentsHeader
-          status={status}
-          user={user}
-          onLogin={onLogin}
-          onLogout={onLogout}
-          logoSrc={logoSrc}
-          applicationId={normalizedApplicationId}
-          applicationName={resolvedApplicationName}
-        />
-        <Content className="documents-shell-content">
-          {status === 'checking' ? (
-            <div className="documents-page__loading">
-              <Spin />
-            </div>
-          ) : (
-            <DocumentsContent {...pageProps} />
-          )}
-        </Content>
-      </Layout>
+      <AntdApp>
+        <Layout className={['documents-shell', className].filter(Boolean).join(' ')}>
+          <DocumentsHeader
+            status={status}
+            user={user}
+            onLogin={onLogin}
+            onLogout={onLogout}
+            logoSrc={logoSrc}
+            applicationId={normalizedApplicationId}
+            applicationName={resolvedApplicationName}
+          />
+          <Content className="documents-shell-content">
+            {status === 'checking' ? (
+              <div className="documents-page__loading">
+                <Spin />
+              </div>
+            ) : (
+              <>
+                {accessError ? (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    title="无法确认文档维护权限，当前仅可查看"
+                    description={accessError}
+                  />
+                ) : null}
+                <DocumentsContent key={normalizedApplicationId} {...pageProps} />
+              </>
+            )}
+          </Content>
+        </Layout>
+      </AntdApp>
     </ConfigProvider>
   );
 }

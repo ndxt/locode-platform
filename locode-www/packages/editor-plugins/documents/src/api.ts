@@ -1,7 +1,7 @@
 import type {
   DocumentNode,
+  DocumentsAccess,
   DocumentsApiClientOptions,
-  DocumentsApiRecord,
   DocumentsBackendRequestOptions,
   DocumentsRequestExecutor,
 } from './types';
@@ -10,111 +10,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function requestMissing(): never {
-  throw new Error('当前环境缺少文档宿主命令。');
-}
-
-function unwrap<T>(value: T): T {
-  if (!isRecord(value)) {
-    return value;
-  }
-  if ('data' in value && value.data !== undefined && (value.code !== undefined || value.success !== undefined)) {
-    return value.data as T;
-  }
-  return value;
-}
-
-function pickString(record: Record<string, unknown> | undefined, keys: string[]): string | undefined {
-  if (!record) {
-    return undefined;
-  }
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-  return undefined;
-}
-
-function pickNumber(record: Record<string, unknown> | undefined, keys: string[]): number {
-  if (!record) {
-    return 0;
-  }
-  for (const key of keys) {
-    const value = record[key];
-    const parsed = typeof value === 'number' ? value : Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-  return 0;
-}
-
-function extractRows(value: unknown): Record<string, unknown>[] {
-  if (Array.isArray(value)) {
-    return value.filter(isRecord);
-  }
-  if (!isRecord(value)) {
-    return [];
-  }
-  for (const candidate of [value.rows, value.list, value.records, value.objList, value.data]) {
-    if (Array.isArray(candidate)) {
-      return candidate.filter(isRecord);
-    }
-  }
-  return [];
-}
-
-function normalizeDocumentNode(value: unknown, fallbackApplicationId = ''): DocumentNode | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const id = pickString(value, ['id', 'docId']);
-  const name = pickString(value, ['name', 'title', 'docTitle']);
-  if (!id || !name) {
-    return undefined;
-  }
-  const content = pickString(value, ['content', 'body', 'markdown', 'docFile']);
-  const applicationId = pickString(value, ['applicationId']) ?? fallbackApplicationId;
-  const parentIdValue =
-    typeof value.parentId === 'string'
-      ? value.parentId
-      : value.parentId === null
-        ? null
-        : typeof value.parentDocId === 'string'
-          ? value.parentDocId
-          : value.parentDocId === null
-            ? null
-            : undefined;
-  const updatedAt = value.updatedAt ?? value.lastUpdateTime;
-  return {
-    id,
-    applicationId,
-    parentId: parentIdValue,
-    name,
-    sortOrder: pickNumber(value, ['sortOrder', 'order', 'docOrder']),
-    ...(content ? { content } : {}),
-    ...(typeof updatedAt === 'string' || typeof updatedAt === 'number'
-      ? { updatedAt }
-      : {}),
-  };
-}
-
-function normalizeNodeTree(value: unknown, fallbackApplicationId = ''): DocumentNode[] {
-  return extractRows(value).flatMap((record) => {
-    const node = normalizeDocumentNode(record, fallbackApplicationId);
-    if (!node) {
-      return [];
-    }
-    const children = normalizeNodeTree((record as DocumentsApiRecord).children, node.applicationId);
-    return [
-      {
-        ...node,
-        ...(children.length > 0 ? { children } : {}),
-      },
-    ];
-  });
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
 async function invoke<T>(
@@ -123,98 +20,67 @@ async function invoke<T>(
   options?: DocumentsBackendRequestOptions,
 ): Promise<T> {
   if (!request) {
-    requestMissing();
+    throw new Error('当前环境缺少文档后台接口。');
   }
-  return unwrap(await request<T>(path, options));
+  const payload = await request<unknown>(path, options);
+  if (isRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
+    if (payload.code !== 0) {
+      throw new Error(optionalString(payload.message) ?? '文档后台接口调用失败。');
+    }
+    return payload.data as T;
+  }
+  return payload as T;
 }
 
-function withTopUnit(
-  options: DocumentsBackendRequestOptions | undefined,
-  topUnit: string | undefined,
-): DocumentsBackendRequestOptions | undefined {
-  const normalizedTopUnit = topUnit?.trim();
-  if (!normalizedTopUnit) {
-    return options;
-  }
-  return {
-    ...(options ?? {}),
-    query: {
-      ...(options?.query ?? {}),
-      topUnit: normalizedTopUnit,
-    },
-  };
-}
-
-function normalizeOptionalString(value: string | null | undefined): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const normalized = value.trim();
-  return normalized ? normalized : undefined;
-}
-
-function normalizeApplicationDisplayName(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    return normalizeOptionalString(value);
-  }
+/** The backend exposes HelpDoc records, with docId/docTitle/parentDocId/docFile fields. */
+function documentNode(value: unknown, applicationId: string): DocumentNode | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  return pickString(value, ['appName', 'applicationName', 'displayName', 'projectName', 'name']);
-}
-
-function buildHelpDocMutationBody(
-  record: Partial<DocumentNode> & {
-    id?: string | undefined;
-    name?: string | undefined;
-    applicationId?: string | undefined;
-    parentId?: string | null | undefined;
-    content?: string | undefined;
-    sortOrder?: number | undefined;
-  },
-  options: {
-    fallbackApplicationId: string;
-    topUnit: string;
-  },
-): Record<string, unknown> {
-  const normalizedApplicationId = record.applicationId?.trim() || options.fallbackApplicationId;
-  const normalizedName = record.name?.trim();
-  const body: Record<string, unknown> = {
-    applicationId: normalizedApplicationId,
-    ...(normalizedName ? { docTitle: normalizedName } : {}),
-    ...(typeof record.content === 'string' ? { docFile: record.content } : {}),
-    ...(record.id ? { docId: record.id } : {}),
-    ...(typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
-      ? { docOrder: record.sortOrder }
+  const id = optionalString(value.docId);
+  const name = optionalString(value.docTitle);
+  if (!id || !name) {
+    return undefined;
+  }
+  return {
+    id,
+    applicationId: optionalString(value.applicationId) ?? applicationId,
+    parentId: optionalString(value.parentDocId) ?? null,
+    name,
+    sortOrder:
+      typeof value.docOrder === 'number' && Number.isFinite(value.docOrder) ? value.docOrder : 0,
+    // Empty content and leading/trailing whitespace are part of the saved document.
+    ...(typeof value.docFile === 'string' ? { content: value.docFile } : {}),
+    ...(typeof value.lastUpdateTime === 'string' || typeof value.lastUpdateTime === 'number'
+      ? { updatedAt: value.lastUpdateTime }
       : {}),
   };
-  if (options.topUnit) {
-    body.topUnit = options.topUnit;
-  }
-  if (Object.prototype.hasOwnProperty.call(record, 'parentId')) {
-    body.parentDocId = normalizeOptionalString(record.parentId) ?? null;
-  }
-  return body;
 }
 
-function findNodeById(nodes: DocumentNode[], id: string): DocumentNode | undefined {
-  for (const node of nodes) {
-    if (node.id === id) {
-      return node;
-    }
-    const childMatch = node.children ? findNodeById(node.children, id) : undefined;
-    if (childMatch) {
-      return childMatch;
-    }
+function documentTree(value: unknown, applicationId: string): DocumentNode[] {
+  if (!Array.isArray(value)) {
+    throw new Error('文档后台返回了无效的目录。');
   }
-  return undefined;
+  return value.map((record) => {
+    const node = documentNode(record, applicationId);
+    if (!node || !isRecord(record)) {
+      throw new Error('文档后台返回了无效的文档信息。');
+    }
+    return {
+      ...node,
+      ...(record.children !== undefined && record.children !== null
+        ? { children: documentTree(record.children, node.applicationId) }
+        : {}),
+    };
+  });
 }
 
-function getChildrenForParent(nodes: DocumentNode[], parentId: string | null): DocumentNode[] {
-  if (!parentId) {
-    return nodes;
+function requiredString(value: unknown, message: string): string {
+  const normalized = optionalString(value);
+  if (!normalized) {
+    throw new Error(message);
   }
-  return findNodeById(nodes, parentId)?.children ?? [];
+  return normalized;
 }
 
 export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}) {
@@ -222,128 +88,143 @@ export function createDocumentsApiClient(options: DocumentsApiClientOptions = {}
   const applicationId = options.applicationId?.trim() ?? '';
   const topUnit = options.topUnit?.trim() ?? '';
 
-  const loadTreeByApplication = async (nextApplicationId = applicationId): Promise<DocumentNode[]> => {
-    const normalizedApplicationId = nextApplicationId.trim();
-    if (!normalizedApplicationId) {
-      return [];
-    }
-    const payload = await invoke<unknown>(
-      request,
-      `/pm/help/tree/${encodeURIComponent(normalizedApplicationId)}`,
-      withTopUnit(undefined, topUnit),
-    );
-    return normalizeNodeTree(payload, normalizedApplicationId);
-  };
-
-  const loadDocumentById = async (
-    docId: string,
-    fallbackApplicationId = applicationId,
-  ): Promise<DocumentNode | undefined> => {
-    const normalizedDocId = docId.trim();
-    if (!normalizedDocId) {
-      return undefined;
-    }
+  const loadDocumentById = async (docId: string): Promise<DocumentNode | undefined> => {
+    const normalizedDocId = requiredString(docId, '请选择文档。');
     const payload = await invoke<unknown>(
       request,
       `/pm/help/${encodeURIComponent(normalizedDocId)}`,
-      withTopUnit(undefined, topUnit),
     );
-    return normalizeDocumentNode(payload, fallbackApplicationId);
+    if (payload === undefined || payload === null) {
+      return undefined;
+    }
+    const node = documentNode(payload, applicationId);
+    if (!node) {
+      throw new Error('文档后台返回了无效的文档信息。');
+    }
+    return node;
   };
+
+  const mutationScope = (recordApplicationId?: string) => ({
+    applicationId: requiredString(recordApplicationId ?? applicationId, '缺少文档所属应用。'),
+    topUnit: requiredString(topUnit, '缺少文档所属租户，请重新加载页面。'),
+  });
 
   return {
     async loadTree(nextApplicationId = applicationId): Promise<DocumentNode[]> {
-      return loadTreeByApplication(nextApplicationId);
+      const normalizedApplicationId = nextApplicationId.trim();
+      if (!normalizedApplicationId) {
+        return [];
+      }
+      const payload = await invoke<unknown>(
+        request,
+        `/pm/help/tree/${encodeURIComponent(normalizedApplicationId)}`,
+      );
+      return documentTree(payload, normalizedApplicationId);
     },
     async loadDocument(docId: string): Promise<DocumentNode | undefined> {
-      return loadDocumentById(docId, applicationId);
+      return loadDocumentById(docId);
     },
-    async createDocument(record: Partial<DocumentNode> & { name: string; applicationId?: string }) {
-      const resolvedApplicationId = record.applicationId?.trim() || applicationId;
-      const resolvedParentId = normalizeOptionalString(record.parentId) ?? null;
-      const resolvedName = record.name.trim();
+    async createDocument(record: {
+      name: string;
+      applicationId?: string;
+      parentId?: string | null;
+      content?: string;
+    }): Promise<DocumentNode> {
+      const scope = mutationScope(record.applicationId);
       const payload = await invoke<unknown>(request, '/pm/help', {
         method: 'POST',
-        body: buildHelpDocMutationBody(record, {
-          fallbackApplicationId: applicationId,
-          topUnit,
-        }),
+        body: {
+          ...scope,
+          docTitle: requiredString(record.name, '请输入文档标题。'),
+          parentDocId: optionalString(record.parentId) ?? null,
+          docFile: record.content ?? '',
+        },
       });
-      const created = normalizeDocumentNode(payload, resolvedApplicationId);
-      if (created) {
-        return created;
+      const created = documentNode(payload, scope.applicationId);
+      if (!created) {
+        // A title is not unique. Never infer a successful create from another tree node's title.
+        throw new Error('新建文档未返回文档信息，请刷新目录确认结果。');
       }
-      const nextTree = await loadTreeByApplication(resolvedApplicationId);
-      const siblingDocs = getChildrenForParent(nextTree, resolvedParentId);
-      const createdCandidates = siblingDocs.filter((node) => node.name === resolvedName);
-      return createdCandidates[createdCandidates.length - 1];
+      return created;
     },
-    async updateDocument(record: Partial<DocumentNode> & { id: string }) {
-      const resolvedApplicationId = record.applicationId?.trim() || applicationId;
-      const payload = await invoke<unknown>(request, '/pm/help', {
+    async updateDocument(record: { id: string; name: string; applicationId?: string }) {
+      const scope = mutationScope(record.applicationId);
+      await invoke<unknown>(request, '/pm/help', {
         method: 'PUT',
-        body: buildHelpDocMutationBody(record, {
-          fallbackApplicationId: applicationId,
-          topUnit,
-        }),
+        body: {
+          ...scope,
+          docId: requiredString(record.id, '请选择文档。'),
+          docTitle: requiredString(record.name, '请输入文档标题。'),
+        },
       });
-      const updated = normalizeDocumentNode(payload, resolvedApplicationId);
-      return updated ?? (await loadDocumentById(record.id, resolvedApplicationId));
+      return loadDocumentById(record.id);
     },
     async updateContent(record: { id: string; content: string }) {
-      const payload = await invoke<unknown>(request, '/pm/help/content', {
+      const docId = requiredString(record.id, '请选择文档。');
+      await invoke<unknown>(request, '/pm/help/content', {
         method: 'PUT',
-        query: {
-          docId: record.id,
-          ...(topUnit ? { topUnit } : {}),
-        },
-        body: record.content,
+        query: { docId },
+        body: { docFile: record.content },
       });
-      const updated = normalizeDocumentNode(payload, applicationId);
-      return updated ?? (await loadDocumentById(record.id, applicationId));
+      return loadDocumentById(docId);
     },
     async moveDocument(record: {
       id: string;
       applicationId?: string;
       parentId?: string | null;
-      beforeId?: string | null;
-      afterId?: string | null;
       sortOrder?: number;
     }) {
       await invoke<unknown>(request, '/pm/help/move', {
         method: 'PUT',
         query: {
-          docId: record.id,
-          newParentDocId: normalizeOptionalString(record.parentId) ?? '',
+          docId: requiredString(record.id, '请选择文档。'),
+          newParentDocId: optionalString(record.parentId) ?? '',
           ...(typeof record.sortOrder === 'number' && Number.isFinite(record.sortOrder)
             ? { docOrder: record.sortOrder }
             : {}),
-          ...(topUnit ? { topUnit } : {}),
         },
       });
     },
     async deleteDocument(docId: string) {
-      await invoke<unknown>(request, `/pm/help/${encodeURIComponent(docId.trim())}`, {
-        method: 'DELETE',
-        ...(topUnit ? { query: { topUnit } } : {}),
-      });
+      await invoke<unknown>(
+        request,
+        `/pm/help/${encodeURIComponent(requiredString(docId, '请选择文档。'))}`,
+        { method: 'DELETE' },
+      );
     },
   };
 }
 
-export async function loadApplicationDisplayName(
+/** Resolve the application's real tenant before checking the signed-in user's maintenance role. */
+export async function loadDocumentsAccess(
   request: DocumentsRequestExecutor | undefined,
   applicationId: string,
-  topUnit?: string | undefined,
-): Promise<string | undefined> {
-  const normalizedApplicationId = applicationId.trim();
-  if (!normalizedApplicationId) {
-    return undefined;
-  }
-  const payload = await invoke<unknown>(
+  authenticated: boolean,
+): Promise<DocumentsAccess> {
+  const normalizedApplicationId = requiredString(applicationId, '缺少文档所属应用。');
+  const application = await invoke<unknown>(
     request,
     `/app/info/${encodeURIComponent(normalizedApplicationId)}`,
-    withTopUnit(undefined, topUnit),
   );
-  return normalizeApplicationDisplayName(payload);
+  if (!isRecord(application)) {
+    throw new Error('无法读取文档所属应用。');
+  }
+  const topUnit = requiredString(application.topUnit, '无法确定文档所属租户。');
+  const applicationName = optionalString(application.appName);
+  let editable = false;
+  if (authenticated) {
+    const power = await invoke<unknown>(
+      request,
+      `/sys/auth/userPower/${encodeURIComponent(topUnit)}`,
+    );
+    const roles = isRecord(power) && isRecord(power.userGroupRoles) ? power.userGroupRoles : {};
+    const tenantRole = isRecord(roles[topUnit]) ? roles[topUnit].roleCode : undefined;
+    const projectRole = isRecord(roles[normalizedApplicationId])
+      ? roles[normalizedApplicationId].roleCode
+      : undefined;
+    editable =
+      (typeof tenantRole === 'string' && ['tenantAdmin', 'tenantOwner'].includes(tenantRole)) ||
+      (typeof projectRole === 'string' && ['developer', 'manager'].includes(projectRole));
+  }
+  return { topUnit, editable, ...(applicationName ? { applicationName } : {}) };
 }

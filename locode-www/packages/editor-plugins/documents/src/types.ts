@@ -59,6 +59,12 @@ export interface DocumentsApiClientOptions {
   request?: DocumentsRequestExecutor | undefined;
 }
 
+export interface DocumentsAccess {
+  topUnit: string;
+  editable: boolean;
+  applicationName?: string | undefined;
+}
+
 export interface DocumentsShellProps extends DocumentsHeaderProps {
   initialDocumentId?: string | undefined;
   editable?: boolean | undefined;
@@ -73,28 +79,14 @@ export interface DocumentsShellProps extends DocumentsHeaderProps {
 }
 
 export interface DocumentsApiRecord extends Record<string, unknown> {
-  id?: string;
   docId?: string;
   applicationId?: string;
-  parentId?: string | null;
   parentDocId?: string | null;
-  preDocId?: string | null;
-  name?: string;
-  title?: string;
   docTitle?: string;
-  sortOrder?: number | string;
-  order?: number | string;
-  docOrder?: number | string;
-  content?: string;
-  body?: string;
-  markdown?: string;
+  docOrder?: number;
   docFile?: string;
-  updatedAt?: string | number;
   lastUpdateTime?: string | number;
   children?: unknown;
-  rows?: unknown;
-  list?: unknown;
-  data?: unknown;
 }
 
 export interface DocumentsTreeNode extends DocumentNode {

@@ -1,10 +1,11 @@
 import './style.css';
 
 export { DocumentsShell } from './DocumentsShell';
-export { createDocumentsApiClient } from './api';
+export { createDocumentsApiClient, loadDocumentsAccess } from './api';
 export type {
   CreateDraft,
   DocumentNode,
+  DocumentsAccess,
   DocumentsApiClientOptions,
   DocumentsApiRecord,
   DocumentsBackendRequestOptions,
