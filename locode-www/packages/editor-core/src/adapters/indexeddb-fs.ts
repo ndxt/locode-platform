@@ -26,6 +26,7 @@ import {
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
 import { createWorkspaceMetadataConflict } from '../workspace-conflicts';
+import { fileContentToSearchText, findWorkspaceTextMatches } from '../workspace-text-search';
 import type {
   CopyNodeOptions,
   CopyNodeResult,
@@ -205,10 +206,6 @@ export interface IndexedDBFileSystemAdapterOptions {
   };
   /** Tenant/user scope. It is hashed before becoming part of the browser database name. */
   scopeKey?: string | undefined;
-}
-
-function searchableText(content: FileContent): string {
-  return typeof content === 'string' ? content : JSON.stringify(content, null, 2);
 }
 
 function stableScopeHash(value: string): string {
@@ -935,7 +932,7 @@ export class IndexedDBFileSystemAdapter
       });
       transaction.objectStore(SEARCH_INDEX_STORE).put({
         fileId: nodeId,
-        text: searchableText(content),
+        text: fileContentToSearchText(content),
         updatedAt: now,
       });
     };
@@ -1443,7 +1440,7 @@ export class IndexedDBFileSystemAdapter
           });
           searchStore.put({
             fileId: copiedNode.id,
-            text: searchableText(copiedContent),
+            text: fileContentToSearchText(copiedContent),
             updatedAt: now,
           });
         }
@@ -1676,7 +1673,7 @@ export class IndexedDBFileSystemAdapter
         value: baseContent ?? content,
         updatedAt: now,
       });
-      searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
+      searchStore.put({ fileId, text: fileContentToSearchText(content), updatedAt: now });
       syncStore.put({
         ...currentState,
         // Hydration confirms a content base only. Directory edits can advance
@@ -2694,7 +2691,7 @@ export class IndexedDBFileSystemAdapter
             .put({ fileId: file.fileId, content: file.content, updatedAt: Date.now() });
           transaction.objectStore(SEARCH_INDEX_STORE).put({
             fileId: file.fileId,
-            text: searchableText(file.content),
+            text: fileContentToSearchText(file.content),
             updatedAt: Date.now(),
           });
         }
@@ -2923,7 +2920,16 @@ export class IndexedDBFileSystemAdapter
     query: WorkspaceSearchQuery,
     signal?: AbortSignal,
   ): Promise<WorkspaceSearchResult> {
+    const throwIfSearchAborted = () => {
+      if (signal?.aborted)
+        throw new DOMException('The workspace search was aborted.', 'AbortError');
+    };
+    throwIfSearchAborted();
+    if (query.kind === 'text' && !query.query.trim()) {
+      return { matches: [], complete: true, searchedFileCount: 0 };
+    }
     const db = await this.getDB(projectId);
+    throwIfSearchAborted();
     const [nodes, indexRows] = await tx<
       [FSNodeMetadata[], Array<{ fileId: string; text: string; updatedAt: number }>]
     >(
@@ -2938,12 +2944,14 @@ export class IndexedDBFileSystemAdapter
           ),
         ]),
     );
-    if (signal?.aborted) throw signal.reason;
+    throwIfSearchAborted();
     const allowedTypes = query.fileTypes ? new Set(query.fileTypes) : undefined;
+    const allowedIds = query.fileIds ? new Set(query.fileIds) : undefined;
     const files = nodes
       .filter(
         (node) =>
           node.type === 'file' &&
+          (!allowedIds || allowedIds.has(node.id)) &&
           (!allowedTypes || (node.fileType && allowedTypes.has(node.fileType))),
       )
       .sort((left, right) => left.path.localeCompare(right.path));
@@ -2964,47 +2972,93 @@ export class IndexedDBFileSystemAdapter
           ? { nextCursor: String(offset + page.length) }
           : {}),
         complete: true,
+        searchedFileCount: files.length,
       };
     }
 
     const indexById = new Map(indexRows.map((row) => [row.fileId, row]));
-    const missingIndexIds = files.filter((node) => !indexById.has(node.id)).map((node) => node.id);
-    if (missingIndexIds.length > 0) {
-      const cachedRows = await tx<
-        Array<{ fileId: string; content: FileContent; updatedAt: number } | undefined>
-      >(db, 'fs_content', 'readonly', async (transaction) => {
-        const store = transaction.objectStore('fs_content');
-        return await Promise.all(
-          missingIndexIds.map((fileId) =>
-            getByKey<{ fileId: string; content: FileContent; updatedAt: number }>(store, fileId),
-          ),
-        );
-      });
-      const backfilled = cachedRows.flatMap((row) =>
-        row
-          ? [{ fileId: row.fileId, text: searchableText(row.content), updatedAt: row.updatedAt }]
-          : [],
-      );
-      if (backfilled.length > 0) {
-        await tx<void>(db, SEARCH_INDEX_STORE, 'readwrite', async (transaction) => {
-          const store = transaction.objectStore(SEARCH_INDEX_STORE);
-          for (const row of backfilled) store.put(row);
-        });
-        for (const row of backfilled) indexById.set(row.fileId, row);
+    const hasWorkingContent = (fileId: string) =>
+      Boolean(query.workingContents) &&
+      Object.prototype.hasOwnProperty.call(query.workingContents, fileId);
+    const workingTexts = new Map<string, string>();
+    for (const node of files) {
+      if (!hasWorkingContent(node.id)) continue;
+      try {
+        const text = fileContentToSearchText(query.workingContents![node.id]!);
+        if (typeof text === 'string') workingTexts.set(node.id, text);
+      } catch {
+        // An invalid working copy cannot fall back to a stale saved index.
       }
     }
+    const missingIndexIds = files
+      .filter((node) => !hasWorkingContent(node.id) && !indexById.has(node.id))
+      .map((node) => node.id);
+    if (missingIndexIds.length > 0) {
+      // Recheck and hydrate within one transaction so a concurrent save's newer index wins.
+      const resolvedRows = await tx<
+        Array<{ fileId: string; text: string; updatedAt: number } | undefined>
+      >(db, ['fs_content', SEARCH_INDEX_STORE], 'readwrite', async (transaction) => {
+        const contentStore = transaction.objectStore('fs_content');
+        const searchStore = transaction.objectStore(SEARCH_INDEX_STORE);
+        return await Promise.all(
+          missingIndexIds.map(async (fileId) => {
+            const existing = await getByKey<{ fileId: string; text: string; updatedAt: number }>(
+              searchStore,
+              fileId,
+            );
+            if (existing) return existing;
+            const row = await getByKey<{
+              fileId: string;
+              content: FileContent;
+              updatedAt: number;
+            }>(contentStore, fileId);
+            if (!row) return undefined;
+            const indexed = {
+              fileId,
+              text: fileContentToSearchText(row.content),
+              updatedAt: row.updatedAt,
+            };
+            searchStore.put(indexed);
+            return indexed;
+          }),
+        );
+      });
+      for (const row of resolvedRows) if (row) indexById.set(row.fileId, row);
+    }
+    throwIfSearchAborted();
+    const availableText = (fileId: string) =>
+      hasWorkingContent(fileId) ? workingTexts.get(fileId) : indexById.get(fileId)?.text;
+    const unavailableFileIds = files
+      .filter((node) => availableText(node.id) === undefined)
+      .map((node) => node.id);
     const expression = query.kind === 'regex' ? new RegExp(query.query, 'i') : undefined;
-    const needle = query.query.toLocaleLowerCase();
+    let searchedFileCount = 0;
     for (const node of files) {
-      if (signal?.aborted) throw signal.reason;
-      const row = indexById.get(node.id);
-      if (!row) continue;
-      const lines = row.text.split('\n');
+      throwIfSearchAborted();
+      const text = availableText(node.id);
+      if (text === undefined) continue;
+      searchedFileCount += 1;
+      if (query.kind === 'text') {
+        const remaining = offset + limit + 1 - matches.length;
+        const textMatches = findWorkspaceTextMatches(node.id, text, query.query, remaining);
+        matches.push(
+          ...textMatches.map((match) => ({
+            fileId: node.id,
+            path: node.path,
+            line: match.lineNumber,
+            column: match.columnNumber,
+            preview: match.text,
+            matchStart: match.matchStart,
+            matchLength: match.matchLength,
+          })),
+        );
+        if (matches.length >= offset + limit + 1) break;
+        continue;
+      }
+      const lines = text.split(/\r\n|\n|\r/);
       for (let index = 0; index < lines.length; index += 1) {
         const line = lines[index] ?? '';
-        const matched = expression
-          ? expression.test(line)
-          : line.toLocaleLowerCase().includes(needle);
+        const matched = expression?.test(line);
         if (expression) expression.lastIndex = 0;
         if (!matched) continue;
         matches.push({
@@ -3021,7 +3075,9 @@ export class IndexedDBFileSystemAdapter
       ...(offset + page.length < matches.length
         ? { nextCursor: String(offset + page.length) }
         : {}),
-      complete: files.every((node) => indexById.has(node.id)),
+      complete: unavailableFileIds.length === 0,
+      searchedFileCount,
+      ...(unavailableFileIds.length > 0 ? { unavailableFileIds } : {}),
     };
   }
 
@@ -3121,7 +3177,7 @@ export class IndexedDBFileSystemAdapter
       Object.assign(updatedNode, contentDerivedMetadata(updatedNode.fileType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
-      searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
+      searchStore.put({ fileId, text: fileContentToSearchText(content), updatedAt: now });
       if (markPending) {
         const syncStore = transaction.objectStore(SYNC_STATE_STORE);
         localRevision = (existingState?.localRevision ?? 0) + 1;

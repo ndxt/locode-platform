@@ -40,6 +40,22 @@ function createOptions(
 }
 
 describe('host-command-registry', () => {
+  it('opens workspace search with both existing shortcuts and content-search keywords', () => {
+    const setShowSearch = vi.fn();
+    const commands = createHostCommandRegistry(
+      createOptions({ canOpenSearch: true, setShowSearch }),
+    );
+    const command = commands.find((item) => item.id === 'search.open');
+
+    command?.execute();
+
+    expect(command?.title).toBe('hostCommands.openSearch');
+    expect(command?.shortcut).toBe('Mod+Shift+F');
+    expect(command?.extraShortcuts).toEqual(['Mod+P']);
+    expect(command?.keywords).toContain('content');
+    expect(setShowSearch).toHaveBeenCalledWith(true);
+  });
+
   it('files.revealNode opens the files panel and focuses the node', () => {
     const openPrimaryPanel = vi.fn();
     const revealNodeInExplorer = vi.fn();

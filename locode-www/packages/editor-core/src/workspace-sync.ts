@@ -326,6 +326,10 @@ export interface WorkspaceSearchQuery {
   kind: 'path' | 'text' | 'regex';
   query: string;
   fileTypes?: FileType[] | undefined;
+  /** Limit the query to the files visible in the current workspace selection. */
+  fileIds?: string[] | undefined;
+  /** Read-only working document snapshots; own keys override persisted content, including empty text. */
+  workingContents?: Record<string, FileContent> | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
 }
@@ -334,13 +338,18 @@ export interface WorkspaceSearchMatch {
   fileId: string;
   path: string;
   line?: number | undefined;
+  column?: number | undefined;
   preview?: string | undefined;
+  matchStart?: number | undefined;
+  matchLength?: number | undefined;
 }
 
 export interface WorkspaceSearchResult {
   matches: WorkspaceSearchMatch[];
   nextCursor?: string | undefined;
   complete: boolean;
+  searchedFileCount?: number | undefined;
+  unavailableFileIds?: string[] | undefined;
 }
 
 export interface WorkspaceSyncPersistenceCapability {

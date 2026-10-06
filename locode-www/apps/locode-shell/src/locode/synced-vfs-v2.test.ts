@@ -2171,6 +2171,44 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     expect(contentBatches.flat()).toHaveLength(200);
     expect(contentBatches.every((batch) => batch.length <= 50)).toBe(true);
 
+    const workingOnly = await adapter.searchWorkspace(projectId, {
+      kind: 'text',
+      query: 'UNSAVED_SEARCH_MARKER',
+      fileIds: ['search-page-249'],
+      workingContents: { 'search-page-249': 'UNSAVED_SEARCH_MARKER' },
+    });
+    expect(workingOnly.matches.map((match) => match.fileId)).toEqual(['search-page-249']);
+    expect(workingOnly.complete).toBe(true);
+    expect(workingOnly.searchedFileCount).toBe(1);
+    expect(contentBatches).toHaveLength(4);
+
+    const emptyWorking = await adapter.searchWorkspace(projectId, {
+      kind: 'text',
+      query: 'COMMON_SEARCH_MARKER',
+      fileIds: ['search-page-249'],
+      workingContents: { 'search-page-249': '' },
+    });
+    expect(emptyWorking.matches).toEqual([]);
+    expect(emptyWorking.complete).toBe(true);
+    expect(contentBatches).toHaveLength(4);
+
+    const scoped = await adapter.searchWorkspace(projectId, {
+      kind: 'text',
+      query: 'COMMON_SEARCH_MARKER',
+      fileIds: ['search-page-248'],
+    });
+    expect(scoped.matches.map((match) => match.fileId)).toEqual(['search-page-248']);
+    expect(scoped.complete).toBe(true);
+    expect(contentBatches).toHaveLength(5);
+    expect(contentBatches[4]).toEqual(['search-draft-248']);
+
+    const aborted = new AbortController();
+    aborted.abort(new DOMException('Search cancelled', 'AbortError'));
+    await expect(
+      adapter.searchWorkspace(projectId, { kind: 'text', query: 'COMMON' }, aborted.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(contentBatches).toHaveLength(5);
+
     adapter.dispose();
   });
 

@@ -160,7 +160,7 @@ interface TitleBarProps {
   onToggleMaximize: () => void;
   onOpenCommandPalette?: () => void;
   /** Called when user clicks the global file search button */
-  onOpenFileSearch?: (() => void) | undefined;
+  onOpenSearch?: (() => void) | undefined;
   showContextInfo?: boolean | undefined;
   showWorkbenchControls?: boolean | undefined;
   title?: string | undefined;
@@ -230,7 +230,7 @@ export function TitleBar({
   isMaximized,
   onToggleMaximize,
   onOpenCommandPalette,
-  onOpenFileSearch,
+  onOpenSearch,
   showContextInfo = true,
   applicationActions,
   showWorkbenchControls = true,
@@ -752,10 +752,10 @@ export function TitleBar({
       <div className="flex-1 text-center text-[11px] text-text-secondary font-medium"></div>
 
       <div className="flex shrink-0 items-center gap-2 relative">
-        {onOpenFileSearch ? (
+        {onOpenSearch ? (
           <TooltipButton
-            label={t('titleBar.openFileSearch')}
-            onClick={onOpenFileSearch}
+            label={t('titleBar.openSearch')}
+            onClick={onOpenSearch}
             className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
           >
             <Search size={16} />

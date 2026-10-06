@@ -1435,6 +1435,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return {
       ...result,
       matches: result.matches.filter((match) => visibleFileIds.has(match.fileId)),
+      ...(result.unavailableFileIds
+        ? { unavailableFileIds: result.unavailableFileIds.filter((id) => visibleFileIds.has(id)) }
+        : {}),
     };
   }
   async initialize(projectId: string): Promise<void> {
@@ -2196,6 +2199,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.baseVfs.searchWorkspace) {
       return { matches: [], complete: false };
     }
+    if (signal?.aborted) throw signal.reason;
+    const visibleNodes = (await this.getSnapshot(projectId)).nodes.filter(
+      (node) => node.type === 'file',
+    );
+    const requestedIds = query.fileIds ? new Set(query.fileIds) : undefined;
+    query = {
+      ...query,
+      fileIds: visibleNodes
+        .filter((node) => !requestedIds || requestedIds.has(node.id))
+        .map((node) => node.id),
+    };
     const local = await this.baseVfs.searchWorkspace(projectId, query, signal);
     if (local.complete || query.kind === 'path') {
       return await this.filterVisibleSearchResult(projectId, local);
@@ -2206,11 +2220,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     ]);
     const stateById = new Map(states.map((state) => [state.fileId, state]));
     const allowedTypes = query.fileTypes ? new Set(query.fileTypes) : undefined;
+    const allowedIds = new Set(query.fileIds);
     const missing = snapshot.nodes
       .flatMap((node) => {
         const state = stateById.get(node.id);
         if (
           node.type !== 'file' ||
+          !allowedIds.has(node.id) ||
+          Object.prototype.hasOwnProperty.call(query.workingContents ?? {}, node.id) ||
           !isSharedFileType(node.fileType) ||
           (allowedTypes && !allowedTypes.has(node.fileType)) ||
           state?.status !== 'metadata-only' ||
@@ -2235,8 +2252,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         })),
         signal,
       );
+      if (signal?.aborted) throw signal.reason;
       const resultByRemoteId = new Map(response.items.map((item) => [item.remoteId, item]));
       for (const { node, state } of batch) {
+        if (signal?.aborted) throw signal.reason;
         const item = resultByRemoteId.get(state.remoteId!);
         if (item?.status !== 'ok' || !item.draft) continue;
         const sharedNode: SharedFileTreeFileNode = {

@@ -327,22 +327,22 @@ describe('TitleBar', () => {
   });
 
   it('renders the global file search button and opens on click', () => {
-    const onOpenFileSearch = vi.fn();
+    const onOpenSearch = vi.fn();
     renderTitleBar({
-      onOpenFileSearch,
+      onOpenSearch,
     });
 
-    const fileSearchButton = screen.getByRole('button', { name: '搜索文件（Ctrl+Shift+F）' });
+    const fileSearchButton = screen.getByRole('button', { name: '搜索（Ctrl+Shift+F）' });
     expect(fileSearchButton.querySelector('.lucide-search')).not.toBeNull();
 
     fireEvent.click(fileSearchButton);
 
-    expect(onOpenFileSearch).toHaveBeenCalledTimes(1);
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
   });
 
   it('hides the global file search button when no handler is provided', () => {
     renderTitleBar();
 
-    expect(screen.queryByRole('button', { name: '搜索文件（Ctrl+Shift+F）' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '搜索（Ctrl+Shift+F）' })).toBeNull();
   });
 });

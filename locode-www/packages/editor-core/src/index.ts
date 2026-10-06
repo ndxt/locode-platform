@@ -21,3 +21,4 @@ export * from './workspace-conflicts';
 export * from './resource-identity';
 
 export * from './workspace-maintenance';
+export * from './workspace-text-search';

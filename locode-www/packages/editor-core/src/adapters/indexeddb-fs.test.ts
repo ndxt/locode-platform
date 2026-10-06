@@ -630,6 +630,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         }),
       ],
       complete: true,
+      searchedFileCount: 1,
     });
   });
 

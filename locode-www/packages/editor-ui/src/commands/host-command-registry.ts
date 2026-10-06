@@ -38,8 +38,8 @@ export interface HostCommandRegistryOptions {
   setShowConsole: (value: boolean) => void;
   setShowAssistantPanel: (value: boolean) => void;
   setShowCommandPalette: (value: boolean) => void;
-  canOpenFileSearch?: boolean | undefined;
-  setShowFileSearch?: ((value: boolean) => void) | undefined;
+  canOpenSearch?: boolean | undefined;
+  setShowSearch?: ((value: boolean) => void) | undefined;
   openPrimaryPanel?: ((panelId: string) => void) | undefined;
   openAuxiliaryPanel?: ((panelId?: string) => boolean) | undefined;
   enterWorkbenchMode?: ((payload?: unknown) => void) | undefined;
@@ -112,20 +112,21 @@ export function createHostCommandRegistry(
         options.setShowCommandPalette(true);
       },
     },
-    options.canOpenFileSearch && options.setShowFileSearch
+    options.canOpenSearch && options.setShowSearch
       ? {
-          id: 'fileSearch.open',
-          title: t('hostCommands.openFileSearch'),
+          id: 'search.open',
+          title: t('hostCommands.openSearch'),
           category: t('hostCommands.category.workbench'),
-          aliases: ['search files', 'find file', 'open file'],
-          keywords: ['file', 'search', 'find', 'goto'],
-          description: 'Open the file search palette to find and open workspace files.',
+          aliases: ['search files', 'search text', 'find file', 'open file'],
+          keywords: ['file', 'text', 'content', 'search', 'find', 'goto'],
+          description:
+            'Search workspace file names, paths, or file contents and open matching files.',
           shortcut: 'Mod+Shift+F',
           extraShortcuts: ['Mod+P'],
           when: '!inputFocused',
           priority: 95,
           execute: () => {
-            options.setShowFileSearch?.(true);
+            options.setShowSearch?.(true);
           },
         }
       : undefined,

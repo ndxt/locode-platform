@@ -39,6 +39,10 @@
 
 后续若新增命令，应做增量新增；不要轻易改命令 ID、参数结构或语义。
 
+## 工作区正文检索
+
+`VirtualFileSystemAdapter.searchWorkspace` 搜索路径、文本或正则，IndexedDB VFS 维护正文索引；`fileIds` 限定可见文件，`workingContents` 是只读工作副本快照，自己的属性优先于持久化正文（包括空字符串），不会写回存储。`fileContentToSearchText` 统一字符串与格式化 JSON 的检索文本，`findWorkspaceTextMatches` 返回忽略大小写的字面关键词命中和包含匹配位置的短片段。正文命中提供从 1 开始的行/列和片段高亮偏移，结果提供实际检索文件数、尚不可用文件、分页游标与完整性状态。宿主负责取消过期查询和呈现不完整结果。
+
 ## 边界
 
 这个包不负责：

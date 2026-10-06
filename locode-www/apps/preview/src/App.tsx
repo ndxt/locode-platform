@@ -3,6 +3,10 @@ import { WorkspaceRecoveryPanel } from './components/WorkspaceRecoveryPanel';
 import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
 import { waitForFileOpenPaint } from './utils/wait-for-file-open-paint';
 import {
+  getPreviewSearchWorkingContent,
+  searchPreviewWorkspaceContent,
+} from './features/search/workspace-search';
+import {
   createElement,
   useCallback,
   useEffect,
@@ -40,6 +44,7 @@ import {
   IndexedDBFileSystemAdapter,
   type FileContent,
   type FSNodeMetadata,
+  type FSTreeNode,
   type FileTabState,
   type TabState,
   PageDocumentProvider,
@@ -1712,6 +1717,51 @@ function PreviewShellAppContent({
       runtimeWorkspaceRef.current = { projectId: '', vfs };
     },
     [vfs],
+  );
+
+  const searchTreeRef = useRef(workspaceState.fsTree);
+  searchTreeRef.current = workspaceState.fsTree;
+  const searchWorkspaceText = useCallback(
+    async (query: string, files: readonly FSTreeNode[], signal: AbortSignal) => {
+      const scope = runtimeWorkspaceRef.current;
+      if (scope.projectId !== runtimeProjectId || scope.vfs !== vfs) {
+        throw new DOMException('Workspace changed', 'AbortError');
+      }
+      const result = await searchPreviewWorkspaceContent({
+        vfs: scope.vfs,
+        projectId: scope.projectId,
+        files,
+        query,
+        signal,
+        getWorkingContent: (fileId) =>
+          getPreviewSearchWorkingContent({
+            fileId,
+            tab: tabManager.getTab(fileId),
+            pageFileId: fileEditor.state.getSnapshot().currentFileId,
+            getPageSchema: () => fileEditor.state.getSchema(),
+            renderer: activeRendererDispatchRef.current,
+            getSessionContent: () => fileEditor.sessions?.getSession(fileId)?.workingContent,
+          }),
+      });
+      if (signal.aborted) throw signal.reason;
+      if (runtimeWorkspaceRef.current !== scope) {
+        throw new DOMException('Workspace changed', 'AbortError');
+      }
+      const visibleIds = new Set<string>();
+      const collectIds = (nodes: readonly FSTreeNode[]) => {
+        for (const node of nodes) {
+          if (node.type === 'file') visibleIds.add(node.id);
+          if (node.children) collectIds(node.children);
+        }
+      };
+      collectIds(searchTreeRef.current);
+      return {
+        ...result,
+        matches: result.matches.filter((match) => visibleIds.has(match.fileId)),
+        failedFileIds: result.failedFileIds.filter((id) => visibleIds.has(id)),
+      };
+    },
+    [fileEditor, runtimeProjectId, tabManager, vfs],
   );
 
   const handleOpenRuntimePage = useCallback(
@@ -3599,8 +3649,9 @@ function PreviewShellAppContent({
         onBreadcrumbHover={canvasState.handleBreadcrumbHover}
         tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
         activeTabId={workspaceState.tabSnapshot.activeTabId}
-        fileSearchFiles={workspaceState.fsTree}
-        onFileSearchOpenFile={workspaceState.handleOpenFileFromTree}
+        searchFiles={workspaceState.fsTree}
+        onSearchOpenFile={workspaceState.handleOpenFileFromTree}
+        searchText={vfs.searchWorkspace ? searchWorkspaceText : undefined}
         savingFileIds={workspaceState.savingFileIds}
         remoteConflictFileIds={mcpRemoteConflictFileIds}
         remoteChangeConflict={

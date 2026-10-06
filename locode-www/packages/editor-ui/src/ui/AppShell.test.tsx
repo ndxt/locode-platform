@@ -530,6 +530,56 @@ describe('AppShell', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
+  it('connects toolbar search tabs to the workspace content reader and opens its result', async () => {
+    const file = {
+      id: 'search-file',
+      name: 'Notes',
+      type: 'file' as const,
+      fileType: 'md' as const,
+      path: '/Notes.md',
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const onSearchOpenFile = vi.fn();
+    const searchText = vi.fn(async () => ({
+      matches: [
+        {
+          fileId: file.id,
+          lineNumber: 2,
+          columnNumber: 1,
+          text: 'needle',
+          matchStart: 0,
+          matchLength: 6,
+        },
+      ],
+      searchedFiles: 1,
+      failedFileIds: [],
+      truncated: false,
+      complete: true,
+    }));
+    render(
+      <AppShell searchFiles={[file]} onSearchOpenFile={onSearchOpenFile} searchText={searchText} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search (Ctrl+Shift+F)' }));
+    expect(screen.getByRole('tab', { name: 'Files', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Full text' }));
+    fireEvent.change(screen.getByLabelText('Search file contents'), {
+      target: { value: 'needle' },
+    });
+    const result = await screen.findByRole('option', { name: /Notes/ });
+    expect(searchText).toHaveBeenCalledWith('needle', [file], expect.any(AbortSignal));
+    expect(within(result).getByText(/^(Line 2|第 2 行)$/)).toBeInTheDocument();
+    fireEvent.click(result);
+
+    expect(onSearchOpenFile).toHaveBeenCalledWith(file.id, { fileId: file.id, fileType: 'md' });
+    expect(screen.queryByRole('dialog', { name: /^(Search|搜索)$/ })).not.toBeInTheDocument();
+  });
+
   it.each([createPageTab, createApiTab, createDbTab, createReactPageTab])(
     'shows a loading target instead of mounting its document, then offers retry on failure',
     async (createTab) => {
