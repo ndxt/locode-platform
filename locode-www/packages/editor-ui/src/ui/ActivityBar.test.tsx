@@ -5,27 +5,27 @@ import { Rocket } from 'lucide-react';
 import { ActivityBar } from './ActivityBar';
 import { resolveActivityBarItems, type ActivityBarItemContribution } from './activitybar-items';
 
+const currentItems: ActivityBarItemContribution[] = [
+  { id: 'files', label: '文件', icon: Rocket, order: 30, section: 'main' },
+  { id: 'dict', label: '配置与管理', icon: Rocket, order: 60, section: 'main' },
+];
+
 describe('ActivityBar', () => {
-  it('默认渲染内置图标项（fallback）', () => {
+  it('不再自行注册配置与管理或旧调试导航', () => {
     render(<ActivityBar />);
 
     const builtinItems = resolveActivityBarItems();
-    const visibleBuiltinItems = builtinItems.filter((item) => !item.hidden);
-    // 内置可见项可能没有 active 标记（如 search 隐藏后），组件会 fallback 激活第一个可见项
-    const activeItem = visibleBuiltinItems.find((item) => item.active) ?? visibleBuiltinItems[0]!;
-    const activeButton = screen.getByLabelText(activeItem.label);
-    expect(activeButton).toBeInTheDocument();
+    expect(builtinItems.some((item) => item.id === 'dict' || item.id === 'debug')).toBe(false);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('从当前插件贡献选择默认激活项', () => {
+    render(<ActivityBar items={currentItems} />);
+
+    const activeButton = screen.getByLabelText('文件');
     expect(activeButton).toHaveAttribute('aria-pressed', 'true');
     expect(activeButton).not.toHaveAttribute('title');
-
-    visibleBuiltinItems.forEach((item) => {
-      expect(screen.getByLabelText(item.label)).toBeInTheDocument();
-    });
-    builtinItems
-      .filter((item) => item.hidden)
-      .forEach((item) => {
-        expect(screen.queryByLabelText(item.label)).toBeNull();
-      });
+    expect(screen.getByLabelText('配置与管理')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('隐藏活动项不渲染，但仍保留在贡献解析结果中', () => {
@@ -131,11 +131,9 @@ describe('ActivityBar', () => {
     expect(searchItem?.label).toBe('搜索');
   });
 
-  it('按默认顺序排列可见主入口，并跳过隐藏入口', () => {
+  it('按贡献顺序排列当前主入口，并跳过隐藏入口', () => {
     const resolvedItems = resolveActivityBarItems([
-      { id: 'search', label: '搜索', icon: Rocket, order: 10, section: 'main' },
-      { id: 'sitemap', label: '网站地图', icon: Rocket, order: 20, section: 'main' },
-      { id: 'files', label: '文件', icon: Rocket, order: 30, section: 'main' },
+      ...currentItems,
       {
         id: 'hidden-example',
         label: '隐藏示例',
@@ -144,12 +142,7 @@ describe('ActivityBar', () => {
         hidden: true,
         section: 'main',
       },
-      { id: 'dict', label: '数据与资源', icon: Rocket, order: 60, section: 'main' },
-      { id: 'permission', label: '权限', icon: Rocket, order: 70, section: 'main' },
-      { id: 'debug', label: '调试/测试', icon: Rocket, order: 80, section: 'main' },
       { id: 'issues', label: 'Issues', icon: Rocket, order: 90, section: 'main' },
-      { id: 'locode.projectMembers', label: '项目组员', icon: Rocket, order: 100, section: 'main' },
-      { id: 'mcp-activity', label: 'MCP', icon: Rocket, order: 110, section: 'main' },
       { id: 'ai-usage', label: 'AI 使用统计', icon: Rocket, order: 120, section: 'main' },
     ]);
 
@@ -157,26 +150,15 @@ describe('ActivityBar', () => {
       resolvedItems
         .filter((item) => item.section === 'main' && !item.hidden)
         .map((item) => item.id),
-    ).toEqual([
-      'search',
-      'sitemap',
-      'files',
-      'dict',
-      'permission',
-      'debug',
-      'issues',
-      'locode.projectMembers',
-      'mcp-activity',
-      'ai-usage',
-    ]);
+    ).toEqual(['files', 'dict', 'issues', 'ai-usage']);
   });
 
   it('支持覆盖内置图标项并响应选择', () => {
     const onSelectItem = vi.fn();
     const items: ActivityBarItemContribution[] = [
       {
-        id: 'debug',
-        label: '调试台',
+        id: 'search',
+        label: '自定义搜索',
         icon: Rocket,
         order: 40,
         section: 'main',
@@ -184,18 +166,18 @@ describe('ActivityBar', () => {
     ];
     render(<ActivityBar items={items} onSelectItem={onSelectItem} />);
 
-    const debugItem = screen.getByLabelText('调试台');
-    fireEvent.click(debugItem);
+    const searchItem = screen.getByLabelText('自定义搜索');
+    fireEvent.click(searchItem);
     expect(onSelectItem).toHaveBeenCalledTimes(1);
-    expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe('debug');
-    expect(debugItem).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByLabelText('Debug')).toBeNull();
+    expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe('search');
+    expect(searchItem).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('搜索')).toBeNull();
   });
 
   it('点击图标后切换激活态', () => {
-    render(<ActivityBar />);
+    render(<ActivityBar items={currentItems} />);
 
-    const builtinItems = resolveActivityBarItems().filter((item) => !item.hidden);
+    const builtinItems = resolveActivityBarItems(currentItems).filter((item) => !item.hidden);
     const activeItem = builtinItems.find((item) => item.active) ?? builtinItems[0]!;
     const inactiveItem = builtinItems.find(
       (item) => item.section === activeItem.section && item.id !== activeItem.id,
@@ -212,9 +194,9 @@ describe('ActivityBar', () => {
 
   it('点击时会透传 onSelectItem 回调', () => {
     const onSelectItem = vi.fn();
-    render(<ActivityBar onSelectItem={onSelectItem} />);
+    render(<ActivityBar items={currentItems} onSelectItem={onSelectItem} />);
 
-    const targetItem = resolveActivityBarItems().filter((item) => !item.hidden)[1]!;
+    const targetItem = resolveActivityBarItems(currentItems).filter((item) => !item.hidden)[1]!;
     fireEvent.click(screen.getByLabelText(targetItem.label));
     expect(onSelectItem).toHaveBeenCalledTimes(1);
     expect(onSelectItem.mock.calls[0]?.[0]?.id).toBe(targetItem.id);
@@ -222,9 +204,9 @@ describe('ActivityBar', () => {
 
   it('支持通过拖拽调整主工具栏顺序', () => {
     const onOrderChange = vi.fn();
-    render(<ActivityBar onOrderChange={onOrderChange} />);
+    render(<ActivityBar items={currentItems} onOrderChange={onOrderChange} />);
 
-    const builtinItems = resolveActivityBarItems().filter((item) => !item.hidden);
+    const builtinItems = resolveActivityBarItems(currentItems).filter((item) => !item.hidden);
     const firstMainItem = builtinItems.find((item) => (item.section ?? 'main') === 'main')!;
     const secondMainItem = builtinItems.find(
       (item) => (item.section ?? 'main') === 'main' && item.id !== firstMainItem.id,
@@ -255,11 +237,11 @@ describe('ActivityBar', () => {
   });
 
   it('按缓存顺序渲染 activity bar 图标', () => {
-    const builtinItems = resolveActivityBarItems().filter((item) => !item.hidden);
+    const builtinItems = resolveActivityBarItems(currentItems).filter((item) => !item.hidden);
     const mainItems = builtinItems.filter((item) => (item.section ?? 'main') === 'main');
     const reversedMainIds = mainItems.map((item) => item.id).reverse();
 
-    render(<ActivityBar orderOverride={{ main: reversedMainIds }} />);
+    render(<ActivityBar items={currentItems} orderOverride={{ main: reversedMainIds }} />);
 
     const buttons = screen.getAllByRole('button');
     expect(buttons[0]).toHaveAccessibleName(mainItems.at(-1)!.label);
@@ -267,23 +249,25 @@ describe('ActivityBar', () => {
   });
 
   it('缓存顺序之外的新贡献项按声明 order 插入，而不是排到末尾', () => {
-    const builtinItems = resolveActivityBarItems().filter((item) => !item.hidden);
+    const builtinItems = resolveActivityBarItems(currentItems).filter((item) => !item.hidden);
     const mainItems = builtinItems.filter((item) => (item.section ?? 'main') === 'main');
     const reversedMainIds = mainItems.map((item) => item.id).reverse();
     const newItem: ActivityBarItemContribution = {
-      id: 'ontology-studio',
-      label: '本体设计',
+      id: 'project-stats',
+      label: '项目统计',
       icon: Rocket,
       order: 10,
       section: 'main',
       target: { type: 'action' },
     };
 
-    render(<ActivityBar items={[newItem]} orderOverride={{ main: reversedMainIds }} />);
+    render(
+      <ActivityBar items={[...currentItems, newItem]} orderOverride={{ main: reversedMainIds }} />,
+    );
 
     const buttons = screen.getAllByRole('button');
-    // 新项 order=10 小于所有内置可见项（最小为 sitemap=20），应插入最上方
-    expect(buttons[0]).toHaveAccessibleName('本体设计');
+    // 新贡献的默认 order 比已有项小，应插入最上方。
+    expect(buttons[0]).toHaveAccessibleName('项目统计');
     // 覆盖序列本身的相对顺序保持不变
     expect(buttons[1]).toHaveAccessibleName(mainItems.at(-1)!.label);
   });

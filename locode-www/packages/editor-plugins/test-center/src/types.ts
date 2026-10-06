@@ -254,12 +254,10 @@ export interface TestCaseDraftClient {
 }
 
 export interface TestCenterOptions {
-  /** Host sidebar panel when the test tree is embedded; hides the standalone activity entry. */
-  embeddedInPanel?: string | undefined;
+  /** Optional host sidebar panel to open when activating a test run. */
+  hostPanelId?: string | undefined;
   id?: string;
   name?: string;
-  activityOrder?: number;
-  panelOrder?: number;
   viewOrder?: number;
 }
 

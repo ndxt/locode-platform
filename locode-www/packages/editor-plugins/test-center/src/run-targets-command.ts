@@ -1,10 +1,6 @@
 import type { PluginCommandContribution, PluginContext } from '@shenbi/editor-plugin-api';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
-import {
-  TEST_CENTER_PRIMARY_PANEL_ID,
-  TEST_CENTER_RUN_TARGETS_COMMAND_ID,
-  buildTestCenterOpenViewPayload,
-} from './constants';
+import { TEST_CENTER_RUN_TARGETS_COMMAND_ID, buildTestCenterOpenViewPayload } from './constants';
 import {
   loadEmbeddedTestCases,
   loadTestCaseStatsIndex,
@@ -71,14 +67,14 @@ const EMPTY_STATS: TestCaseStats = {
 
 export function createTestCenterRunTargetsCommand(
   store: TestCenterStore,
-  panelId = TEST_CENTER_PRIMARY_PANEL_ID,
+  hostPanelId?: string,
 ): PluginCommandContribution {
   return {
     id: TEST_CENTER_RUN_TARGETS_COMMAND_ID,
     title: 'Run Test Center Targets',
     category: '测试中心',
     description: '打开测试中心并执行指定页面或接口的已保存测试用例。',
-    execute: (context, payload) => runTestCenterTargets(context, store, payload, panelId),
+    execute: (context, payload) => runTestCenterTargets(context, store, payload, hostPanelId),
   };
 }
 
@@ -86,7 +82,7 @@ export async function runTestCenterTargets(
   context: PluginContext,
   store: TestCenterStore,
   payload?: unknown,
-  panelId = TEST_CENTER_PRIMARY_PANEL_ID,
+  hostPanelId?: string,
 ): Promise<TestCenterRunTargetsResult> {
   const input = normalizeInput(payload);
   const setupFailures: TestCenterRunFailure[] = [];
@@ -143,8 +139,8 @@ export async function runTestCenterTargets(
     0,
   );
 
-  if (input.activate) {
-    await executeCommand?.('workbench.openPrimaryPanel', { panelId });
+  if (input.activate && hostPanelId) {
+    await executeCommand?.('workbench.openPrimaryPanel', { panelId: hostPanelId });
   }
 
   const openedRunTargets = new Set<string>();

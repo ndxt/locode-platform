@@ -1,14 +1,15 @@
 # Test Center Editor Plugin
 
-测试中心插件覆盖 IDE 内置 `debug` activity item，用 VFS 文件树作为测试目标来源，用后端草稿接口保存测试用例。
+测试中心插件用 VFS 文件树作为测试目标来源，用后端草稿接口保存测试用例，由宿主组合测试侧栏与导航入口。
 
-`createTestCenterInstance({ embeddedInPanel: 'issues' })` 返回 `plugin` 和 `renderSidebar`，
-用于由宿主组合测试侧栏。侧栏、用例工作台和运行命令共用实例内的 store；嵌入模式隐藏独立
-`debug` 入口，运行命令打开指定宿主面板。宿主负责关联 `test-center` 工作台视图，折叠时须保留侧栏挂载。
+`createTestCenterInstance({ hostPanelId: 'issues' })` 返回 `plugin` 和 `renderSidebar`。
+侧栏、用例工作台和运行命令共用实例内的 store。插件只注册工作台视图和运行命令，宿主负责
+渲染侧栏并关联 `test-center` 工作台视图，折叠时须保留侧栏挂载。运行命令在提供 `hostPanelId`
+时打开指定宿主面板；省略时直接打开用例工作台并执行测试，不选择侧栏面板。
 
 ## Scope
 
-- 左侧 primary panel 展示 `page | mobile | api` 文件。
+- `renderSidebar` 展示 `page | mobile | api` 文件，当前应用 IDE 将其组合在 Issues 侧栏中。
 - workbench view 展示用例列表、JSON 编辑器、执行结果和请求日志。
 - 默认接口执行使用 sandbox runner，不写真实后端。
 - 显式 `remoteDebug` 模式才会调用 `filesystem.executeFile(fileId, request, { mode: 'debug' })`。

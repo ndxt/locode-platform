@@ -704,19 +704,6 @@ function isCanvasInteractiveTarget(target: HTMLElement): boolean {
   return Boolean(target.closest(CANVAS_INTERACTIVE_TARGET_SELECTOR));
 }
 
-function shouldHideActivityItemInWorkbenchMode(
-  item: ActivityBarItemContribution,
-  activeWorkbenchModeId: WorkbenchModeId,
-): boolean {
-  if (activeWorkbenchModeId === 'ide' && item.id === 'admin.entry') {
-    return true;
-  }
-  if (activeWorkbenchModeId === 'admin' && item.id === 'admin.backToIde') {
-    return true;
-  }
-  return false;
-}
-
 function getInitialActiveEditorTab(
   tabs: TabState[] | undefined,
   activeTabId: string | undefined,
@@ -1230,11 +1217,7 @@ export function AppShell({
   );
   const resolvedActivityItems = React.useMemo(
     () =>
-      allResolvedActivityItems.filter(
-        (item) =>
-          (item.modeId ?? 'ide') === activeWorkbenchModeId &&
-          !shouldHideActivityItemInWorkbenchMode(item, activeWorkbenchModeId),
-      ),
+      allResolvedActivityItems.filter((item) => (item.modeId ?? 'ide') === activeWorkbenchModeId),
     [activeWorkbenchModeId, allResolvedActivityItems],
   );
   const defaultActivityItemId = React.useMemo(() => {
@@ -1378,8 +1361,7 @@ export function AppShell({
     }
     const modeId = activeWorkbenchView.modeId ?? 'ide';
     const modeActivityItems = allResolvedActivityItems.filter(
-      (item) =>
-        (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
+      (item) => (item.modeId ?? 'ide') === modeId,
     );
     return {
       activityItem: resolveWorkbenchViewActivityItem(
@@ -1978,8 +1960,7 @@ export function AppShell({
         (panel) => (panel.modeId ?? 'ide') === modeId,
       );
       const nextActivityItems = allResolvedActivityItems.filter(
-        (item) =>
-          (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
+        (item) => (item.modeId ?? 'ide') === modeId,
       );
       const activityItem = resolvePanelActivityItem(panelId, nextActivityItems, nextPrimaryPanels);
       const resolvedPanelId = activityItem
@@ -2003,8 +1984,7 @@ export function AppShell({
         (panel) => (panel.modeId ?? 'ide') === modeId,
       );
       const nextActivityItems = allResolvedActivityItems.filter(
-        (item) =>
-          (item.modeId ?? 'ide') === modeId && !shouldHideActivityItemInWorkbenchMode(item, modeId),
+        (item) => (item.modeId ?? 'ide') === modeId,
       );
       const activityPanel = resolveFileTabActivityPanel(
         fileTab.fileType,
@@ -2098,9 +2078,7 @@ export function AppShell({
       setActiveWorkbenchModeId(nextModeId);
       if (nextTab && nextTab.fileId !== activeEditorTab?.fileId) {
         const nextActivityItems = allResolvedActivityItems.filter(
-          (item) =>
-            (item.modeId ?? 'ide') === nextModeId &&
-            !shouldHideActivityItemInWorkbenchMode(item, nextModeId),
+          (item) => (item.modeId ?? 'ide') === nextModeId,
         );
         if (isFileTabState(nextTab)) {
           pendingFilePanelSyncTabIdRef.current = nextTab.fileId;
@@ -3351,8 +3329,7 @@ export function AppShell({
       if (
         modeId === 'admin' &&
         !panelId &&
-        (item.id === 'admin.entry' ||
-          item.id === 'admin.myApplications' ||
+        (item.id === 'admin.myApplications' ||
           item.id === 'admin.personalSettings' ||
           item.id.startsWith('admin.group.')) &&
         typeof viewId === 'string' &&

@@ -131,7 +131,7 @@ export function usePreviewPlugins({
   const testCenterInstance = useMemo(
     () =>
       createTestCenterInstance({
-        embeddedInPanel: locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
+        hostPanelId: locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
       }),
     [workspaceProjectId, vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
   );

@@ -371,7 +371,10 @@ describe('preview-plugin-registry', () => {
     const manifests = resolvePreviewPlugins(context);
     const activity = manifests.flatMap((manifest) => manifest.contributes?.activityBarItems ?? []);
     expect(activity.find((item) => item.id === 'sitemap')).toBeUndefined();
-    expect(activity.find((item) => item.id === 'debug')?.hidden).toBe(true);
+    expect(activity.find((item) => item.id === 'debug')).toBeUndefined();
+    const testCenter = manifests.find((manifest) => manifest.id === 'shenbi.plugin.test-center');
+    expect(testCenter?.contributes?.activityBarItems).toBeUndefined();
+    expect(testCenter?.contributes?.primaryPanels).toBeUndefined();
     expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).toContain(
       'test-center',
     );

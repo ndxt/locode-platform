@@ -1,8 +1,38 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ADMIN_NAVIGATION_GROUPS } from './admin-navigation';
 import { getVisibleAdminNavigationGroups } from './admin-permissions';
+import { createAdminPlugin } from './plugin';
+
+vi.mock('./components/AdminWorkbenchView', () => ({ AdminWorkbenchView: () => null }));
 
 describe('admin plugin navigation visibility', () => {
+  it.each(['developer', 'orgAdmin', 'tenantOwner'])(
+    'registers management navigation only in admin mode for %s',
+    (tenantRole) => {
+      const plugin = createAdminPlugin({ runtimeContext: { topUnit: 'system', tenantRole } });
+      const items = plugin.contributes!.activityBarItems!;
+      const expectedGroupIds = getVisibleAdminNavigationGroups(
+        ADMIN_NAVIGATION_GROUPS,
+        'system',
+        tenantRole,
+      ).map((group) => `admin.group.${group.id}`);
+
+      expect(items.map((item) => item.id)).toEqual([
+        'admin.myApplications',
+        ...expectedGroupIds,
+        'admin.personalSettings',
+      ]);
+      expect(items.every((item) => item.modeId === 'admin')).toBe(true);
+      expect(items.every((item) => item.target?.type === 'workbenchMode')).toBe(true);
+      expect(items.map((item) => item.target)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ modeId: 'admin', viewId: 'admin.myApplications' }),
+          expect.objectContaining({ modeId: 'admin', viewId: 'admin.personalSettings' }),
+        ]),
+      );
+    },
+  );
+
   it('shows department only for orgAdmin', () => {
     const groupIds = getVisibleAdminNavigationGroups(
       ADMIN_NAVIGATION_GROUPS,

@@ -71,7 +71,7 @@ const initialTab: TabState = {
     targetPath: '/项目查询.api.json',
   },
 };
-const instance = createTestCenterInstance({ embeddedInPanel: 'issues' });
+const instance = createTestCenterInstance({ hostPanelId: 'issues' });
 const issues = createIssuesPlugin({
   relatedViewIds: ['test-center'],
   secondarySection: {

@@ -24,8 +24,6 @@ vi.mock('../storage', async (importActual) => ({
 }));
 
 import {
-  TEST_CENTER_ACTIVITY_ITEM_ID,
-  TEST_CENTER_PRIMARY_PANEL_ID,
   TEST_CENTER_RUN_TARGETS_COMMAND_ID,
   TEST_CENTER_WORKBENCH_VIEW_ID,
   createTestCenterPlugin,
@@ -45,9 +43,8 @@ function createSidebarContext(execute = vi.fn(async () => undefined)): SidebarTa
   } as unknown as SidebarTabRenderContext;
 }
 
-function getPluginStore(plugin: ReturnType<typeof createTestCenterPlugin>): TestCenterStore {
-  const panel = plugin.contributes?.primaryPanels?.[0];
-  const rendered = panel?.render(createSidebarContext());
+function getPluginStore(instance: ReturnType<typeof createTestCenterInstance>): TestCenterStore {
+  const rendered = instance.renderSidebar(createSidebarContext());
   expect(React.isValidElement(rendered)).toBe(true);
   return (rendered as React.ReactElement<{ store: TestCenterStore }>).props.store;
 }
@@ -98,14 +95,11 @@ async function waitUntil(predicate: () => boolean): Promise<void> {
 }
 
 describe('test center plugin', () => {
-  it('shares the embedded tree store with the workbench and routes run commands to its host panel', async () => {
-    const instance = createTestCenterInstance({ embeddedInPanel: 'issues' });
+  it('shares the host-rendered tree store with the workbench and routes run commands to its host panel', async () => {
+    const instance = createTestCenterInstance({ hostPanelId: 'issues' });
     const { plugin } = instance;
-    expect(plugin.contributes?.activityBarItems?.[0]).toMatchObject({
-      hidden: true,
-      relatedViewIds: [],
-    });
-    expect(plugin.contributes?.primaryPanels).toEqual([]);
+    expect(plugin.contributes?.activityBarItems).toBeUndefined();
+    expect(plugin.contributes?.primaryPanels).toBeUndefined();
     const tree = instance.renderSidebar(createSidebarContext()) as React.ReactElement<{
       store: TestCenterStore;
     }>;
@@ -130,23 +124,14 @@ describe('test center plugin', () => {
     saveTestCaseStatsForTargetMock.mockResolvedValue(true);
   });
 
-  it('overrides the built-in debug activity item and opens only the test file panel', () => {
+  it('registers the test workbench without owning a navigation item or sidebar panel', () => {
     const plugin = createTestCenterPlugin();
-    const activity = plugin.contributes?.activityBarItems?.find(
-      (item) => item.id === TEST_CENTER_ACTIVITY_ITEM_ID,
-    );
-
-    expect(activity?.target).toEqual({
-      type: 'panel',
-      panelId: TEST_CENTER_PRIMARY_PANEL_ID,
-    });
-    expect(activity?.order).toBe(80);
-    expect(activity?.relatedViewIds).toEqual([TEST_CENTER_WORKBENCH_VIEW_ID]);
-    expect(plugin.contributes?.primaryPanels?.[0]?.id).toBe(TEST_CENTER_PRIMARY_PANEL_ID);
+    expect(plugin.contributes?.activityBarItems).toBeUndefined();
+    expect(plugin.contributes?.primaryPanels).toBeUndefined();
     expect(plugin.contributes?.workbenchViews?.[0]?.id).toBe(TEST_CENTER_WORKBENCH_VIEW_ID);
   });
 
-  it('registers a command that opens the test center and starts a global target run', async () => {
+  it('opens the test workbench and starts a global target run without selecting a sidebar by default', async () => {
     const target: TestTargetFile = {
       id: 'api-1',
       name: '空白证查询',
@@ -156,8 +141,9 @@ describe('test center plugin', () => {
     const testCase = createCase(target);
     loadTestTargetTreeMock.mockResolvedValue({ tree: [], targets: [target] });
     loadEmbeddedTestCasesMock.mockResolvedValue([testCase]);
-    const plugin = createTestCenterPlugin();
-    const store = getPluginStore(plugin);
+    const instance = createTestCenterInstance();
+    const { plugin } = instance;
+    const store = getPluginStore(instance);
     const execute = vi.fn(async () => undefined);
     const command = plugin.contributes?.commands?.find(
       (item) => item.id === TEST_CENTER_RUN_TARGETS_COMMAND_ID,
@@ -169,9 +155,7 @@ describe('test center plugin', () => {
       waitForCompletion: false,
     })) as { status: string };
 
-    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
-      panelId: TEST_CENTER_PRIMARY_PANEL_ID,
-    });
+    expect(execute).not.toHaveBeenCalledWith('workbench.openPrimaryPanel', expect.anything());
     expect(execute).toHaveBeenCalledWith(
       'workbench.openView',
       expect.objectContaining({ instanceId: 'api-1', activate: true }),
@@ -196,8 +180,9 @@ describe('test center plugin', () => {
     const testCase = createCase(target, { caseId: 'case-fail', name: '端口检查' });
     loadTestTargetTreeMock.mockResolvedValue({ tree: [], targets: [target] });
     loadEmbeddedTestCasesMock.mockResolvedValue([testCase]);
-    const plugin = createTestCenterPlugin();
-    const store = getPluginStore(plugin);
+    const instance = createTestCenterInstance();
+    const { plugin } = instance;
+    const store = getPluginStore(instance);
     const command = plugin.contributes?.commands?.find(
       (item) => item.id === TEST_CENTER_RUN_TARGETS_COMMAND_ID,
     );

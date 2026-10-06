@@ -1,5 +1,5 @@
 import { defineEditorPlugin, type WorkbenchViewContribution } from '@shenbi/editor-plugin-api';
-import { ArrowLeft, LayoutGrid, UserRoundCog } from 'lucide-react';
+import { LayoutGrid, UserRoundCog } from 'lucide-react';
 import { parseAdminHostInvokeRequest } from './admin-host';
 import { createAdminHostAdapterRegistry } from './admin-host-adapter';
 import { listAdminPageModules, getAdminPageModule } from './admin-page-modules';
@@ -86,19 +86,6 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
     contributes: {
       activityBarItems: [
         {
-          id: 'admin.entry',
-          order: 0,
-          label: '我的应用',
-          icon: LayoutGrid,
-          section: 'main',
-          target: {
-            type: 'workbenchMode',
-            modeId: 'admin',
-            viewId: ADMIN_MY_APPLICATIONS_VIEW_ID,
-            label: '我的应用',
-          },
-        },
-        {
           id: 'admin.myApplications',
           modeId: 'admin',
           order: 1,
@@ -128,19 +115,6 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             label: group.items[0]?.label ?? group.label,
           },
         })),
-        {
-          id: 'admin.backToIde',
-          modeId: 'admin',
-          order: 0,
-          label: '返回设计器',
-          icon: ArrowLeft,
-          section: 'main',
-          target: {
-            type: 'workbenchMode',
-            modeId: 'ide',
-            panelId: 'search',
-          },
-        },
         {
           id: 'admin.personalSettings',
           modeId: 'admin',

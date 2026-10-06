@@ -1,4 +1,4 @@
-import { BugPlay, Package, Search, Map, BookText, Rocket } from 'lucide-react';
+import { Package, Search, Map, Rocket } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import { mergeContributions, type ActivityBarItemContribution } from '@shenbi/editor-plugin-api';
 
@@ -25,22 +25,6 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
       icon: Search,
       order: 10,
       hidden: true, // 搜索页面尚未实现，先隐藏入口
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'dict',
-      label: i18n.t('workbench.configuration', { ns: 'editorUi', defaultValue: '配置与管理' }),
-      icon: BookText,
-      order: 60,
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'debug',
-      label: i18n.t('workbench.debug', { ns: 'editorUi', defaultValue: '调试' }),
-      icon: BugPlay,
-      order: 80,
       section: 'main',
       target: { type: 'action' },
     },

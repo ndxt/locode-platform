@@ -256,13 +256,13 @@ function createFilesTestCenterSyncPlugin() {
           relatedFileTypes: ['page', 'mobile', 'api', 'md'],
         },
         {
-          id: 'debug',
-          label: '测试中心',
+          id: 'issues.activity',
+          label: 'Issues',
           icon: MockIcon,
           order: 40,
           target: {
             type: 'panel',
-            panelId: 'test-center.files',
+            panelId: 'issues',
           },
           relatedViewIds: ['test-center'],
         },
@@ -274,9 +274,9 @@ function createFilesTestCenterSyncPlugin() {
           render: () => <div>Files Panel</div>,
         },
         {
-          id: 'test-center.files',
-          label: '测试文件',
-          render: () => <div>Debug File Tree</div>,
+          id: 'issues',
+          label: 'Issues',
+          render: () => <div>Issues and Test Center Panel</div>,
         },
       ],
       workbenchViews: [
@@ -2044,7 +2044,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('Test Center Workspace Content')).not.toBeInTheDocument();
   });
 
-  it('keeps the debug primary panel visible for test center instance tabs', async () => {
+  it('keeps the Issues panel visible for test center instance tabs', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockImplementation(async (_workspaceId, namespace) => {
         if (namespace === 'layout') {
@@ -2080,21 +2080,21 @@ describe('AppShell', () => {
         contributes: {
           activityBarItems: [
             {
-              id: 'debug',
-              label: '测试中心',
+              id: 'issues.activity',
+              label: 'Issues',
               icon: MockIcon,
               target: {
                 type: 'panel',
-                panelId: 'test-center.files',
+                panelId: 'issues',
               },
               relatedViewIds: ['test-center'],
             },
           ],
           primaryPanels: [
             {
-              id: 'test-center.files',
-              label: '测试文件',
-              render: () => <div>Debug File Tree</div>,
+              id: 'issues',
+              label: 'Issues',
+              render: () => <div>Issues and Test Center Panel</div>,
             },
           ],
           workbenchViews: [
@@ -2127,14 +2127,14 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
-    expect(await screen.findByText('Debug File Tree')).toBeInTheDocument();
+    expect(await screen.findByText('Issues and Test Center Panel')).toBeInTheDocument();
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalledWith(
         'test-center-panel-restore',
         'layout',
         'workbench',
         expect.objectContaining({
-          activePrimaryPanelId: 'test-center.files',
+          activePrimaryPanelId: 'issues',
           showFileContextPanel: true,
           showSidebar: true,
         }),
@@ -2142,7 +2142,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('syncs to the test center panel when clicking a related workbench tab', async () => {
+  it('syncs to the Issues panel when clicking a test center workbench tab', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -2169,12 +2169,12 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByText('API 1 · 用例'));
     expect(onActivateTab).toHaveBeenCalledWith('workbench:test-center:api-1');
-    expect(await screen.findByText('Debug File Tree')).toBeInTheDocument();
+    expect(await screen.findByText('Issues and Test Center Panel')).toBeInTheDocument();
     expect(screen.queryByText('Files Panel')).not.toBeInTheDocument();
     const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
     expect(activityBar).not.toBeNull();
     expect(
-      within(activityBar as HTMLElement).getByRole('button', { name: '测试中心' }),
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Issues' }),
     ).toHaveAttribute('aria-pressed', 'true');
 
     rerender(
@@ -2191,12 +2191,12 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
-    expect(screen.getByText('Debug File Tree')).toBeInTheDocument();
+    expect(screen.getByText('Issues and Test Center Panel')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Page 1'));
     expect(onActivateTab).toHaveBeenCalledWith('page-1');
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
-    expect(screen.queryByText('Debug File Tree')).not.toBeInTheDocument();
+    expect(screen.queryByText('Issues and Test Center Panel')).not.toBeInTheDocument();
   });
 
   it('keeps activity action entries useful without clearing the current panel', async () => {
@@ -2224,13 +2224,6 @@ describe('AppShell', () => {
               },
             },
             {
-              id: 'quick-outline',
-              label: '快捷大纲',
-              icon: MockIcon,
-              order: 19,
-              target: { type: 'action' },
-            },
-            {
               id: 'locode.projectMembers',
               label: '项目组员',
               icon: MockIcon,
@@ -2244,11 +2237,6 @@ describe('AppShell', () => {
               id: 'files',
               label: 'Files',
               render: () => <div>Files Panel</div>,
-            },
-            {
-              id: 'quick-outline',
-              label: '快捷大纲',
-              render: () => <div>Quick Outline Panel</div>,
             },
           ],
         },
@@ -2268,15 +2256,13 @@ describe('AppShell', () => {
     );
 
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '快捷大纲' }));
-    expect(await screen.findByText('Quick Outline Panel')).toBeInTheDocument();
-
     fireEvent.click(screen.getByRole('button', { name: '项目组员' }));
     expect(onOpenProjectMembers).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Quick Outline Panel')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /发布管理|Release/ }));
-    expect(screen.getByText('Quick Outline Panel')).toBeInTheDocument();
+    expect(screen.getByText('Files Panel')).toBeInTheDocument();
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Files' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('syncs related workbench tabs and retains Files for workflow instances', async () => {
@@ -3185,7 +3171,7 @@ describe('AppShell', () => {
     expect(warning).toHaveBeenCalledWith('该页面需要租户管理员或拥有者权限');
   });
 
-  it('hides the admin my applications entry in ide mode activity bar', () => {
+  it('filters admin navigation out of ide mode by the declared mode', () => {
     const plugins = [
       defineEditorPlugin({
         id: 'plugin.admin-entry-visibility',
@@ -3193,7 +3179,8 @@ describe('AppShell', () => {
         contributes: {
           activityBarItems: [
             {
-              id: 'admin.entry',
+              id: 'admin.myApplications',
+              modeId: 'admin',
               label: '我的应用',
               icon: MockIcon,
               order: 1,
@@ -3285,7 +3272,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('hides the back-to-ide entry in admin mode activity bar', () => {
+  it('filters ide navigation out of admin mode by the declared mode', () => {
     const standaloneTab = {
       kind: 'workbench' as const,
       fileId: 'workbench:admin.resource.database',
@@ -3300,15 +3287,14 @@ describe('AppShell', () => {
         contributes: {
           activityBarItems: [
             {
-              id: 'admin.backToIde',
-              modeId: 'admin',
-              label: '返回设计器',
+              id: 'files',
+              modeId: 'ide',
+              label: '文件',
               icon: MockIcon,
               order: 0,
               target: {
-                type: 'workbenchMode',
-                modeId: 'ide',
-                panelId: 'search',
+                type: 'panel',
+                panelId: 'files',
               },
             },
             {
@@ -3353,7 +3339,7 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByRole('button', { name: '资源管理' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '返回设计器' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '文件' })).toBeNull();
   });
 
   it('keeps admin title bar focused on tenant help and personal settings', () => {

@@ -797,7 +797,7 @@ export function resolvePreviewPlugins(context: PreviewPluginFactoryContext) {
     testCenterInstance:
       context.testCenterInstance ??
       createTestCenterInstance({
-        embeddedInPanel: context.locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
+        hostPanelId: context.locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
       }),
   });
 }

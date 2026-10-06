@@ -1,7 +1,5 @@
 import type { TestTargetFile } from './types';
 
-export const TEST_CENTER_ACTIVITY_ITEM_ID = 'debug';
-export const TEST_CENTER_PRIMARY_PANEL_ID = 'test-center.files';
 export const TEST_CENTER_WORKBENCH_VIEW_ID = 'test-center';
 export const TEST_CENTER_RUN_TARGETS_COMMAND_ID = 'testCenter.runTargets';
 
