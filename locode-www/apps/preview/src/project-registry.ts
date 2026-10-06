@@ -92,17 +92,14 @@ function projectKey(p: ActiveProjectConfig): string {
 function normalizeProject(p: ActiveProjectConfig): ActiveProjectConfig {
   return {
     id: projectKey(p),
-    gitlabProjectId: p.gitlabProjectId,
     vfsProjectId: p.vfsProjectId,
     projectName: p.projectName,
     applicationId: p.applicationId,
     topUnit: p.topUnit,
     tenantName: p.tenantName,
     displayName: p.displayName,
-    branch: p.branch,
     createdAt: p.createdAt,
     lastOpenedAt: p.lastOpenedAt,
-    gitlabUrl: p.gitlabUrl,
   };
 }
 

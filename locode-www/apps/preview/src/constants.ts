@@ -5,16 +5,10 @@ export const PREVIEW_PROJECT_ID = 'default';
 // Multi-project support
 // ---------------------------------------------------------------------------
 
-/** Convert a GitLab project ID to a VFS project namespace. */
-export function projectIdFromGitLab(gitlabProjectId: number): string {
-  return `gitlab-${gitlabProjectId}`;
-}
-
 /** Persisted state for a project. */
 export interface ActiveProjectConfig {
   /** Canonical public route key used by the frontend URL and local registry. */
   id?: string | undefined;
-  gitlabProjectId?: number | undefined;
   vfsProjectId: string;
   projectName: string;
   /** Locode backend application identifier for cloud-backed projects. */
@@ -25,10 +19,8 @@ export interface ActiveProjectConfig {
   tenantName?: string | undefined;
   /** Chinese / user-friendly display name. Falls back to `projectName` if not set. */
   displayName?: string | undefined;
-  branch?: string | undefined;
   createdAt?: number | undefined;
   lastOpenedAt: number;
-  gitlabUrl?: string | undefined;
 }
 
 /** Return the best display name for the project (displayName > projectName). */

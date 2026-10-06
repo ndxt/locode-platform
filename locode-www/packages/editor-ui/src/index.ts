@@ -21,7 +21,6 @@ export * from './ui/CanvasZoomHud';
 export * from './ui/DevicePreviewBar';
 export * from './ui/ResizableSplitPane';
 export * from './ui/PageCanvasRenderer';
-export * from './ui/NewProjectWizard';
 export * from './ui/PagePreviewRenderer';
 export * from './ui/GatewayDebugRequestForm';
 export * from './ui/gatewayDebugHistory';

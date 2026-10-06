@@ -67,12 +67,14 @@ Guidance for AI coding agents working in `locode-www`.
   - Gateway-related editor integration.
 - `packages/editor-plugins/app-settings`
   - Current project configuration, native Git versions, and resource publication workbench.
-- `apps/preview/src/services/gitlab`
-  - GitLab OAuth and standalone project/branch selection.
 - `packages/editor-plugins/logic-flow`
   - Logic flow editing behavior.
 - `packages/editor-plugins/page-canvas`
   - Canvas-specific page editing behavior.
+
+Projects are created by administrators in the management platform. The development IDE opens and
+switches existing projects; its project menu does not create projects or clone repositories.
+Project Git configuration and version operations belong to the native Versions and Releases workbench.
 
 ## Fast Bug Triage
 

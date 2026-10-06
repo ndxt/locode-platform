@@ -292,7 +292,6 @@
     "problems": "问题",
     "output": "日志与状态",
     "debug": "调试",
-    "terminal": "终端",
     "resources": "文件资源",
     "actions": "交互与逻辑配置",
     "gatewayExecution": "网关调试",
@@ -326,10 +325,6 @@
       "response": "响应",
       "error": "错误",
       "trace": "网关轨迹 ({{count}})"
-    },
-    "logs": {
-      "engineStarted": "Shenbi 预览引擎启动成功。",
-      "pageLoaded": "页面 '{name}' 已加载。"
     }
   },
   "statusBar": {
@@ -339,7 +334,6 @@
     "language": "语言"
   },
   "titleBar": {
-    "openGitLab": "在 GitLab 中打开",
     "toggleSidebar": "切换侧边栏",
     "noFileContextSidebar": "无组件侧边栏",
     "toggleFileContextSidebar": "切换组件侧边栏",
@@ -362,9 +356,7 @@
     "selectLanguage": "选择语言",
     "changeTheme": "切换主题",
     "selectTheme": "选择主题",
-    "newProject": "新建项目...",
-    "cloneRepository": "克隆仓库...",
-    "openTenantApplication": "打开其他租户应用...",
+    "openTenantApplication": "打开其他应用...",
     "openProjects": "最近项目",
     "tenants": "租户",
     "tenantApplications": "租户应用",

@@ -195,7 +195,7 @@ export function App() {
       : {}),
     ...(context.fileId !== undefined ? { autoOpenFileId: context.fileId } : {}),
     onLogout: previewShellProps.onLogout,
-    onCreateProject: previewShellProps.onCreateProject,
+    allowCreateLocalProjects: false,
     backendApplications: previewShellProps.backendApplications,
     tenantOptions: previewShellProps.tenantOptions,
     ...(previewShellProps.selectedTopUnit !== undefined

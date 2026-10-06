@@ -42,43 +42,6 @@ export interface PersistedShellSession {
   focusedId?: string | undefined;
 }
 
-export interface PreviewGitLabUser {
-  id: number;
-  username: string;
-  avatarUrl: string;
-  instanceUrl: string;
-}
-
-export interface PreviewGitLabAuthStatus {
-  authenticated: boolean;
-  user?: PreviewGitLabUser | undefined;
-  defaultGroupId?: number | undefined;
-  defaultInstanceUrl?: string | undefined;
-}
-
-export interface PreviewGitLabProject {
-  id: number;
-  name: string;
-  name_with_namespace: string;
-  path_with_namespace: string;
-  description: string | null;
-  web_url: string;
-  default_branch: string;
-  last_activity_at: string;
-}
-
-export interface PreviewGitLabService {
-  getAuthStatus: () => Promise<PreviewGitLabAuthStatus>;
-  logout: () => Promise<void>;
-  listBranches: (projectId: number) => Promise<string[]>;
-  listGroupProjects: (groupId: number, search?: string) => Promise<PreviewGitLabProject[]>;
-  selectProjectMetadata: (project: PreviewGitLabProject) => ActiveProjectConfig;
-}
-
-export interface PreviewServiceContainer {
-  gitlab: PreviewGitLabService;
-}
-
 export interface PreviewWorkspaceEvents {
   subscribeWorkspaceChanges: (
     listener: (change?: LocodeWorkspaceChange) => void | Promise<void>,
@@ -89,14 +52,7 @@ export interface PreviewProjectState {
   activeProjectConfig: ActiveProjectConfig | null;
   activeProjectId: string | null;
   isFirstLaunch: boolean;
-  gitlabUser: { username: string; avatarUrl: string } | null;
-  gitlabBranches: string[];
-  consumePendingMigration: () => { sourceProjectId: string; targetProjectId: string } | null;
-  handleBranchChange: (branch: string) => void;
-  handleLogout: () => void;
   handleSelectProject: (config: ActiveProjectConfig) => void;
-  handleSelectGitLabProject: (project: PreviewGitLabProject) => void;
-  handleDeleteProject: (projectId: string) => void;
 }
 
 export type PreviewWorkspaceState = WorkspaceHostState;
@@ -126,7 +82,6 @@ export interface PreviewPluginFactoryContext {
   };
   mcpActivityController?: McpActivityController | undefined;
   agentHeaderTrailingActionSlot?: import('react').ReactNode | undefined;
-  services: PreviewServiceContainer;
   workspaceEvents?: PreviewWorkspaceEvents | undefined;
   commands: {
     executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;

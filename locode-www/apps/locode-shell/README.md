@@ -2,7 +2,7 @@
 
 `src/locode/useLocodePreviewHost.tsx` 将后台同步 VFS 注入共享编辑器。`synced-vfs.ts` 负责本地缓存、远端正文基线与草稿同步；编辑器标签的未保存内容仍由 editor-core 文档会话管理。
 
-在线 Locode 项目使用服务端原生项目版本与发布工作台。独立 GitLab 工程的 OAuth 登录、工程选择与分支读取由共享 preview 的 `services/gitlab` 提供，欢迎页和工程管理入口继续使用这些能力。旧 GitLab 同步导航、面板及其本地 VFS 写删适配器已移除。
+项目由管理人员在管理平台创建，开发 IDE 负责打开和切换已有项目。项目菜单的“打开其他应用”直接展示当前用户有开发权限的应用列表，包括其他租户的应用。在线 Locode 项目使用服务端原生项目版本与发布工作台配置 Git 仓库并执行版本操作；项目下拉框不提供新建项目或克隆仓库入口。旧 GitLab OAuth 工程选择、分支读取、同步导航和本地 VFS 写删链路已移除。
 
 控制台单文件版本管理通过 `file-version-bindings.ts` 读取当前页面/API/流程的 Git 原生历史和授权的当前 native BODY；current 下载将最新未保存编辑覆盖到该 BODY，未变的 JSON 字符串原文保持，JSON 外部排版使用 PrettyFormat 的 tab/LF 与冒号格式。未首次保存的文件直接从内存构造 native JSON，不创建后台草稿，也没有 Git 历史。历史恢复/单 JSON 导入仅替换当前工作正文，保持文件节点/native ID、名称、项目/租户/module、SOURCE_ID 与当前审计/发布元数据。flow 单文件仅导出定义：只投影顶层及 flowJsonDesc 声明的 stages/roles/variables/organizes；导入/恢复忽略来源上下文并保留当前上下文，需要正确维护上下文才能正常工作。Git 历史原文仍保持，flow 的单文件下载是定义投影后 PrettyFormat，不能当作原 Git 字节 SHA 证明。类型校验、激活代数、原正文比较和最终实时写冻结检查拒绝迟到或过期操作；随后用户正常保存，不调用整项目 Restore。跨项目依赖与脚本字符串不自动映射或改写。
 

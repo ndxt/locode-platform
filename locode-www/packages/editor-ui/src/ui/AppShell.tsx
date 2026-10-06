@@ -125,7 +125,6 @@ import {
   type FloatingAuxiliaryPanelBounds,
 } from './FloatingAuxiliaryPanelFrame';
 import type { ProjectDropdownItem, TenantDropdownItem, TitleBarSwitcherVariant } from './TitleBar';
-import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { locodeLogoMaskUrl } from '../assets/branding';
 import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
@@ -299,14 +298,8 @@ interface AppShellProps {
   userName?: string | undefined;
   /** Current tenant role name to show after the username in title bar */
   userTenantRoleName?: string | undefined;
-  /** Branch names for branch switcher */
-  branches?: string[] | undefined;
-  /** Called when user switches branch */
-  onBranchChange?: ((branch: string) => void) | undefined;
   /** Called when user logs out */
   onLogout?: (() => void) | undefined;
-  /** GitLab project URL */
-  gitlabUrl?: string | undefined;
   /** Called when user clicks project name to open project manager */
   onOpenProjectManager?: (() => void) | undefined;
   /** Project list for the TitleBar dropdown */
@@ -317,14 +310,6 @@ interface AppShellProps {
   activeProjectId?: string | undefined;
   /** Switch to a project from the TitleBar dropdown */
   onSwitchProject?: ((projectId: string) => void) | undefined;
-  /** New Project action from the TitleBar dropdown */
-  onNewProject?: (() => void) | undefined;
-  /** Clone Repository action from the TitleBar dropdown */
-  onCloneRepository?: (() => void) | undefined;
-  /** Called when user creates a new project from the wizard */
-  onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
-  /** Custom project categories for the new project wizard */
-  projectCategories?: ProjectCategory[] | undefined;
   /** Opens the active page file in the standalone applications runtime. */
   onOpenRuntimePage?: ((file: FileTabState) => void) | undefined;
   /** URL to open user-facing IDE documents */
@@ -975,19 +960,12 @@ export function AppShell({
   userAvatarUrl,
   userName,
   userTenantRoleName,
-  branches,
-  onBranchChange,
   onLogout,
-  gitlabUrl,
   onOpenProjectManager,
   projectList,
   tenantApplications,
   activeProjectId,
   onSwitchProject,
-  onNewProject,
-  onCloneRepository,
-  onCreateProject,
-  projectCategories,
   onOpenRuntimePage,
   documentsUrl,
   onOpenDocuments,
@@ -1071,7 +1049,6 @@ export function AppShell({
   const [showCommandPalette, setShowCommandPalette] = React.useState(false);
   const [showSearch, setShowSearch] = React.useState(false);
   const [showComponentQuickInsert, setShowComponentQuickInsert] = React.useState(false);
-  const [showNewProjectWizard, setShowNewProjectWizard] = React.useState(false);
   const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
   const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
   const handleGlobalRunRef = React.useRef<() => void>(() => undefined);
@@ -4556,20 +4533,12 @@ export function AppShell({
         userAvatarUrl={userAvatarUrl}
         userName={userName}
         userTenantRoleName={userTenantRoleName}
-        branches={branches}
-        onBranchChange={onBranchChange}
         onLogout={onLogout}
-        gitlabUrl={gitlabUrl}
-        onOpenProjectManager={
-          onOpenProjectManager ??
-          (onCreateProject ? () => setShowNewProjectWizard(true) : undefined)
-        }
+        onOpenProjectManager={onOpenProjectManager}
         projectList={projectList}
         tenantApplications={tenantApplications}
         activeProjectId={activeProjectId}
         onSwitchProject={onSwitchProject}
-        onNewProject={onNewProject}
-        onCloneRepository={onCloneRepository}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
         onOpenUserSettings={isAdminWorkbenchMode ? handleOpenUserSettings : undefined}
@@ -5044,19 +5013,6 @@ export function AppShell({
       </div>
 
       <StatusBar activeFileType={activeFileTab?.fileType} />
-
-      {/* New Project Wizard */}
-      {onCreateProject && (
-        <NewProjectWizard
-          open={showNewProjectWizard}
-          onClose={() => setShowNewProjectWizard(false)}
-          onCreateProject={(categoryId, templateId) => {
-            setShowNewProjectWizard(false);
-            onCreateProject(categoryId, templateId);
-          }}
-          {...(projectCategories ? { categories: projectCategories } : {})}
-        />
-      )}
 
       {/* Schema JSON Viewer */}
       <SchemaJsonViewer

@@ -17,7 +17,6 @@ import { LocodeSetPassDialog } from '../../../preview/src/locode/LocodeSetPassDi
 import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
 import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
 import {
-  createAndHydrateLocodeApplication,
   getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
@@ -533,7 +532,6 @@ export interface LocodePreviewHostBindings {
     resolvedTenantRole?: string | undefined;
     resolvedTenantRoleName?: string | undefined;
     onLogout: () => void;
-    onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
     tenantOptions: LocodeTenantOption[];
     selectedTopUnit?: string | undefined;
@@ -958,46 +956,6 @@ export function useLocodePreviewHost({
       }
     },
     [auth.state.user?.userCode, locodeClient, notifyWarning, selectedTopUnit],
-  );
-
-  const handleCreateLocodeProject = useCallback(
-    async (config: ActiveProjectConfig) => {
-      try {
-        const creationTopUnit = selectedTopUnit ?? resolvedTopUnit ?? auth.state.loginInfo?.topUnit;
-        const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
-          appName: config.projectName,
-          ...(creationTopUnit ? { topUnit: creationTopUnit } : {}),
-          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
-          createTime: new Date().toISOString(),
-          ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
-        });
-        const nextProjectId = createdApp.applicationId?.trim();
-        return {
-          ...config,
-          ...(nextProjectId
-            ? { id: nextProjectId, vfsProjectId: nextProjectId, applicationId: nextProjectId }
-            : {}),
-          ...(createdApp.topUnit ? { topUnit: createdApp.topUnit } : {}),
-          ...(createdApp.tenantName ? { tenantName: createdApp.tenantName } : {}),
-          ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
-        };
-      } catch (error) {
-        notifyWarning(
-          error instanceof Error && error.message
-            ? `应用创建失败，已保留本地项目：${error.message}`
-            : '应用创建失败，已保留本地项目',
-        );
-        return config;
-      }
-    },
-    [
-      auth.state.loginInfo?.topUnit,
-      auth.state.user?.userCode,
-      locodeClient,
-      notifyWarning,
-      resolvedTopUnit,
-      selectedTopUnit,
-    ],
   );
 
   useEffect(() => {
@@ -1627,7 +1585,6 @@ export function useLocodePreviewHost({
       onLogout: () => {
         void auth.logout();
       },
-      onCreateProject: handleCreateLocodeProject,
       backendApplications: knownBackendApplications,
       tenantOptions: orderedTenantOptions,
       ...(selectedTopUnit ? { selectedTopUnit } : {}),

@@ -205,31 +205,7 @@ export function Console({
               })}
             </div>
           )
-        ) : (
-          <div className="h-full overflow-y-auto p-3 font-mono text-[12px] text-text-secondary bg-bg-panel">
-            <div className="flex gap-2">
-              <span className="text-text-secondary">[21:05:22]</span>
-              <span className="text-primary">INFO</span>
-              <span>
-                {i18n.t('console.logs.engineStarted', {
-                  ns: 'editorUi',
-                  defaultValue: 'Shenbi Preview Engine started successfully.',
-                })}
-              </span>
-            </div>
-            <div className="flex gap-2">
-              <span className="text-text-secondary">[21:05:23]</span>
-              <span className="text-emerald-400">SUCCESS</span>
-              <span>
-                {i18n.t('console.logs.pageLoaded', {
-                  ns: 'editorUi',
-                  name: 'demo_page',
-                  defaultValue: "Page 'demo_page' loaded.",
-                })}
-              </span>
-            </div>
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

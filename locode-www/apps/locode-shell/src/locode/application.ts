@@ -1,14 +1,5 @@
 import { LocodeApiClient } from './client';
 import type { LocodeApplicationDetail } from './store';
-import { setLocodeCurrentApplication } from './store';
-
-export interface LocodeCreateApplicationInput {
-  appName: string;
-  topUnit?: string | undefined;
-  creator?: string | undefined;
-  createTime?: string | undefined;
-  projectManager?: string | undefined;
-}
 
 export interface LocodeApplicationListItem extends LocodeApplicationDetail {
   createTime?: string | undefined;
@@ -424,23 +415,6 @@ export function clearLocodeTenantDetailCache(topUnit?: string): void {
   locodeTenantDetailSuccess.clear();
 }
 
-export async function createLocodeApplication(
-  client: LocodeApiClient,
-  input: LocodeCreateApplicationInput,
-): Promise<LocodeApplicationDetail> {
-  const payload = await client.request<unknown>('/app/info', {
-    method: 'POST',
-    body: {
-      appName: input.appName,
-      ...(input.topUnit ? { topUnit: input.topUnit } : {}),
-      ...(input.creator ? { creator: input.creator } : {}),
-      ...(input.createTime ? { createTime: input.createTime } : {}),
-      ...(input.projectManager ? { projectManager: input.projectManager } : {}),
-    },
-  });
-  return normalizeApplicationInfo(payload);
-}
-
 export async function getLocodeApplicationDetail(
   client: LocodeApiClient,
   applicationId: string,
@@ -540,26 +514,4 @@ export async function listLocodeModules(
     });
   locodeModuleListInflight.set(applicationId, requestPromise);
   return cloneLocodeModuleInfoList(await requestPromise);
-}
-
-export async function createAndHydrateLocodeApplication(
-  client: LocodeApiClient,
-  input: LocodeCreateApplicationInput,
-): Promise<LocodeApplicationDetail> {
-  const created = await createLocodeApplication(client, input);
-  if (!created.applicationId) {
-    const cachedCreated = setLocodeCurrentApplication(created.raw);
-    return cachedCreated ?? created;
-  }
-  const detail = await getLocodeApplicationDetail(client, created.applicationId);
-  const normalizedDetail = {
-    ...detail,
-    ...(detail.applicationId ? {} : { applicationId: created.applicationId }),
-    raw: {
-      applicationId: created.applicationId,
-      ...detail.raw,
-    },
-  } satisfies LocodeApplicationDetail;
-  const cachedDetail = setLocodeCurrentApplication(normalizedDetail.raw);
-  return cachedDetail ?? normalizedDetail;
 }

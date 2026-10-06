@@ -1,5 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
-import type { BottomPanelTabContribution } from '@shenbi/editor-plugin-api';
+import type {
+  BottomPanelTabContribution,
+  BottomPanelTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { describe, expect, it, vi } from 'vitest';
 import { useBottomPanel } from './useBottomPanel';
 
@@ -17,6 +20,43 @@ const versions: BottomPanelTabContribution = {
 const stableShow = () => {};
 
 describe('host bottom panel lifecycle', () => {
+  it('shows only project resources on task pages and restores the file selection on return', () => {
+    const show = vi.fn();
+    const onDeactivate = vi.fn();
+    const fileVersions = { ...versions, onDeactivate };
+    const fileContext: BottomPanelTabRenderContext = { file: { id: 'a', type: 'ontology' } };
+    const { result, rerender } = renderHook(
+      ({ context }: { context: BottomPanelTabRenderContext }) =>
+        useBottomPanel({
+          workspaceId: 'w',
+          openFileIds: ['a'],
+          context,
+          contributions: [fields, fileVersions],
+          visible: true,
+          show,
+        }),
+      { initialProps: { context: fileContext } },
+    );
+    act(() => result.current.select('file-version'));
+    rerender({ context: {} });
+    expect(onDeactivate).toHaveBeenCalledWith(fileContext);
+    expect(result.current.activeTab).toBe('resources');
+    expect(result.current.tabs).toEqual([]);
+    act(() => {
+      result.current.request('file-version');
+      result.current.request('ontology-fields');
+      result.current.request('problems');
+      result.current.request('debug');
+    });
+    expect(result.current.activeTab).toBe('resources');
+    expect(show).not.toHaveBeenCalled();
+    act(() => result.current.request('resources'));
+    expect(show).toHaveBeenCalledOnce();
+    rerender({ context: fileContext });
+    expect(result.current.activeTab).toBe('file-version');
+    expect(result.current.tabs).toEqual([fields, fileVersions]);
+  });
+
   it('opens requested tabs, restores per-file choices, and discards closed file/workspace state', () => {
     const show = vi.fn();
     const onDeactivate = vi.fn();
@@ -102,7 +142,7 @@ describe('host bottom panel lifecycle', () => {
         }),
       );
       expect(result.current.activeTab).toBe('problems');
-      act(() => result.current.select('terminal'));
+      act(() => result.current.select('resources'));
       act(() => result.current.request('problems'));
       expect(result.current.activeTab).toBe('problems');
       expect(show).toHaveBeenCalledOnce();
@@ -123,7 +163,7 @@ describe('host bottom panel lifecycle', () => {
           show,
         }),
       );
-      expect(result.current.activeTab).toBe('terminal');
+      expect(result.current.activeTab).toBe('resources');
       expect(result.current.tabs).toEqual([versions]);
       act(() => {
         result.current.request('problems');
@@ -132,7 +172,7 @@ describe('host bottom panel lifecycle', () => {
         result.current.request('ontology-fields');
       });
       expect(show).not.toHaveBeenCalled();
-      expect(result.current.activeTab).toBe('terminal');
+      expect(result.current.activeTab).toBe('resources');
       act(() => result.current.request('file-version'));
       expect(result.current.activeTab).toBe('file-version');
       expect(show).toHaveBeenCalledOnce();
@@ -198,9 +238,9 @@ describe('host bottom panel lifecycle', () => {
     expect(result.current.activeTab).toBe('problems');
     act(() => result.current.select('problems'));
     rerender({ ...props, context: { file: { id: 'a', type: 'plan' } } });
-    expect(result.current.activeTab).toBe('terminal');
+    expect(result.current.activeTab).toBe('resources');
     act(() => result.current.select('debug'));
-    expect(result.current.activeTab).toBe('terminal');
+    expect(result.current.activeTab).toBe('resources');
   });
 
   it('uses the ontology Problems contribution for lifecycle without reacting to content updates', () => {
@@ -227,7 +267,7 @@ describe('host bottom panel lifecycle', () => {
     expect(onDeactivate).not.toHaveBeenCalled();
     act(() => result.current.request('debug'));
     expect(onDeactivate).not.toHaveBeenCalled();
-    act(() => result.current.select('terminal'));
+    act(() => result.current.select('resources'));
     expect(onDeactivate).toHaveBeenCalled();
   });
 });

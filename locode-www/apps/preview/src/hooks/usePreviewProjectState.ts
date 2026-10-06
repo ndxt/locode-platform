@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createLocalProjectConfig } from '../constants';
+import { useCallback, useEffect, useState } from 'react';
 import type { ActiveProjectConfig } from '../constants';
 import {
   loadActiveProject,
@@ -7,32 +6,19 @@ import {
   saveActiveProject,
   upsertProjectInList,
 } from '../project-registry';
-import type {
-  PreviewGitLabProject,
-  PreviewGitLabService,
-  PreviewProjectState,
-} from '../preview-types';
+import type { PreviewProjectState } from '../preview-types';
 import { navigateToProjectConfig } from './useProjectIdFromUrl';
 
 interface UsePreviewProjectStateOptions {
-  gitlabService: PreviewGitLabService;
   /** Project ID parsed from the URL path. When set, overrides stored state. */
   urlProjectId?: string | null | undefined;
 }
 
 export function usePreviewProjectState({
-  gitlabService,
   urlProjectId,
-}: UsePreviewProjectStateOptions): PreviewProjectState {
+}: UsePreviewProjectStateOptions = {}): PreviewProjectState {
   const [activeProjectConfig, setActiveProjectConfig] = useState<ActiveProjectConfig | null>(null);
   const [projectLoaded, setProjectLoaded] = useState(false);
-  const [gitlabUser, setGitlabUser] = useState<{ username: string; avatarUrl: string } | null>(
-    null,
-  );
-  const [gitlabBranches, setGitlabBranches] = useState<string[]>([]);
-  const pendingMigrationRef = useRef<{ sourceProjectId: string; targetProjectId: string } | null>(
-    null,
-  );
   const activeProjectId = activeProjectConfig?.vfsProjectId ?? null;
   const isFirstLaunch = projectLoaded && activeProjectConfig === null;
 
@@ -86,42 +72,6 @@ export function usePreviewProjectState({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlProjectId]);
 
-  useEffect(() => {
-    if (!activeProjectConfig?.gitlabProjectId) {
-      setGitlabBranches([]);
-      return;
-    }
-
-    gitlabService
-      .listBranches(activeProjectConfig.gitlabProjectId)
-      .then(setGitlabBranches)
-      .catch(() => setGitlabBranches([]));
-  }, [activeProjectConfig?.gitlabProjectId, gitlabService]);
-
-  const handleBranchChange = useCallback(
-    (branch: string) => {
-      if (!activeProjectConfig) return;
-      const updated = { ...activeProjectConfig, branch };
-      void saveActiveProject(updated);
-      setActiveProjectConfig(updated);
-    },
-    [activeProjectConfig],
-  );
-
-  const handleLogout = useCallback(() => {
-    gitlabService
-      .logout()
-      .then(() => {
-        setGitlabUser(null);
-        setGitlabBranches([]);
-        // Broadcast logout success
-        const channel = new BroadcastChannel('gitlab-auth');
-        channel.postMessage('logout-success');
-        channel.close();
-      })
-      .catch(() => undefined);
-  }, [gitlabService]);
-
   const handleSelectProject = useCallback(
     (config: ActiveProjectConfig) => {
       const previousProjectId = activeProjectConfig?.vfsProjectId;
@@ -153,50 +103,10 @@ export function usePreviewProjectState({
     [activeProjectConfig?.vfsProjectId],
   );
 
-  const handleSelectGitLabProject = useCallback(
-    (project: PreviewGitLabProject) => {
-      const nextConfig = gitlabService.selectProjectMetadata(project);
-      const nextProjectId = nextConfig.vfsProjectId;
-      if (activeProjectId !== null && activeProjectId !== nextProjectId) {
-        pendingMigrationRef.current = {
-          sourceProjectId: activeProjectId,
-          targetProjectId: nextProjectId,
-        };
-      }
-
-      handleSelectProject(nextConfig);
-    },
-    [activeProjectId, gitlabService, handleSelectProject],
-  );
-
-  const handleDeleteProject = useCallback((projectId: string) => {
-    try {
-      indexedDB.deleteDatabase(`shenbi-vfs-${projectId}`);
-    } catch {
-      // Ignore deletion failures from the browser environment.
-    }
-  }, []);
-
-  const consumePendingMigration = useCallback(() => {
-    const migration = pendingMigrationRef.current;
-    if (!migration || migration.targetProjectId !== activeProjectId) {
-      return null;
-    }
-    pendingMigrationRef.current = null;
-    return migration;
-  }, [activeProjectId]);
-
   return {
     activeProjectConfig,
     activeProjectId,
     isFirstLaunch,
-    gitlabUser,
-    gitlabBranches,
-    consumePendingMigration,
-    handleBranchChange,
-    handleLogout,
     handleSelectProject,
-    handleSelectGitLabProject,
-    handleDeleteProject,
   };
 }

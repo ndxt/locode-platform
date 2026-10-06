@@ -137,7 +137,6 @@ function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetai
     appMode: 'shell',
     activeProjectId: 'project-1',
     activeScenarioSnapshot: createSnapshot('scenario'),
-    consumePendingMigration: () => null,
     fileEditor: { commands: { execute }, sessions },
     shellSnapshot: { ...createSnapshot('shell'), currentFileId: 'page-1' },
     tabManager,
@@ -395,7 +394,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: { commands: { execute }, sessions },
       shellSnapshot: createSnapshot('shell'),
       tabManager: tabs,
@@ -481,7 +479,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         sessions,
@@ -552,7 +549,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: { commands: { execute: vi.fn(async () => undefined) } },
       shellSnapshot: createSnapshot('shell'),
       tabManager,
@@ -593,7 +589,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: {
@@ -647,7 +642,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus,
@@ -740,7 +734,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -801,7 +794,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -869,7 +861,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -936,7 +927,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1016,7 +1006,6 @@ describe('useWorkspaceHost', () => {
         appMode: 'shell',
         activeProjectId: 'project-1',
         activeScenarioSnapshot: createSnapshot('scenario'),
-        consumePendingMigration: () => null,
         fileEditor: {
           commands: { execute },
           eventBus: { on: vi.fn(() => () => undefined) },
@@ -1095,7 +1084,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1160,7 +1148,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1214,7 +1201,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1296,7 +1282,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1389,7 +1374,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1451,7 +1435,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1537,7 +1520,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1624,7 +1606,6 @@ describe('useWorkspaceHost', () => {
       activeProjectId: 'project-1',
       activeProjectName: '当前应用',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: { commands: { execute }, eventBus: { on: vi.fn(() => () => undefined) } },
       shellSnapshot: {
         schema: createSchema('shell'),
@@ -1667,7 +1648,6 @@ describe('useWorkspaceHost', () => {
     const options = {
       appMode: 'shell' as const,
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: { commands: { execute }, eventBus: { on: vi.fn(() => () => undefined) } },
       shellSnapshot: {
         schema: createSchema('shell'),
@@ -1727,7 +1707,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn() },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1799,7 +1778,6 @@ describe('useWorkspaceHost', () => {
         appMode: 'shell',
         activeProjectId: 'project-1',
         activeScenarioSnapshot: createSnapshot('scenario'),
-        consumePendingMigration: () => null,
         fileEditor: { commands: { execute }, eventBus: { on: vi.fn(() => () => undefined) } },
         shellSnapshot: {
           schema: createSchema('shell'),
@@ -1870,7 +1848,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn() },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1906,7 +1883,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -1947,7 +1923,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -2033,7 +2008,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -2109,7 +2083,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -2197,7 +2170,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn(async () => undefined) },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -2265,7 +2237,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -2332,7 +2303,6 @@ describe('useWorkspaceHost', () => {
       error: vi.fn(),
       success: vi.fn(),
     };
-    const consumePendingMigration = () => null;
     const activeScenarioSnapshot = createSnapshot('scenario');
     const shellSnapshot = {
       schema: createSchema('shell'),
@@ -2347,7 +2317,6 @@ describe('useWorkspaceHost', () => {
           appMode: 'shell',
           activeProjectId: projectId,
           activeScenarioSnapshot,
-          consumePendingMigration,
           fileEditor: { commands: { execute }, eventBus },
           shellSnapshot,
           tabManager,
@@ -2407,7 +2376,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
@@ -2492,7 +2460,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         commands: { execute: vi.fn() },
         sessions,
@@ -2603,7 +2570,6 @@ describe('useWorkspaceHost', () => {
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
-      consumePendingMigration: () => null,
       fileEditor: {
         sessions,
         commands: { execute },
@@ -2717,7 +2683,6 @@ describe('useWorkspaceHost', () => {
         appMode: 'shell',
         activeProjectId: 'project-1',
         activeScenarioSnapshot: createSnapshot('scenario'),
-        consumePendingMigration: () => null,
         fileEditor: {
           commands: {
             execute: executeMock,

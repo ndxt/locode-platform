@@ -36,14 +36,14 @@ describe('Console plugin tabs', () => {
   });
 
   it.each([
-    ['page', ['问题', '调试', '终端', '文件资源', '版本管理']],
-    ['mobile', ['问题', '调试', '终端', '文件资源', '版本管理']],
-    ['react-page', ['问题', '调试', '终端', '文件资源', '版本管理']],
-    ['api', ['问题', '日志与状态', '调试', '终端', '文件资源', '版本管理']],
-    ['flow', ['问题', '终端', '文件资源', '版本管理']],
-    ['ontology', ['问题', '字段', '校验与发布', '终端', '文件资源', '版本管理']],
-    ['md', ['终端', '文件资源', '版本管理']],
-    ['document', ['终端', '文件资源', '版本管理']],
+    ['page', ['问题', '调试', '文件资源', '版本管理']],
+    ['mobile', ['问题', '调试', '文件资源', '版本管理']],
+    ['react-page', ['问题', '调试', '文件资源', '版本管理']],
+    ['api', ['问题', '日志与状态', '调试', '文件资源', '版本管理']],
+    ['flow', ['问题', '文件资源', '版本管理']],
+    ['ontology', ['问题', '字段', '校验与发布', '文件资源', '版本管理']],
+    ['md', ['文件资源', '版本管理']],
+    ['document', ['文件资源', '版本管理']],
   ])('shows the requested console tabs in order for %s files', (fileType, labels) => {
     useExecutionStore.setState({ isRunning: false, lastResult: null });
     render(
@@ -89,11 +89,43 @@ describe('Console plugin tabs', () => {
       />,
     );
     act(() => useExecutionStore.setState({ isRunning: true }));
-    expect(screen.getByRole('tab', { name: '终端' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '文件资源' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: '调试' })).not.toBeInTheDocument();
     expect(select).not.toHaveBeenCalled();
     act(() => useExecutionStore.setState({ isRunning: false }));
   });
+
+  it.each(['file-version', 'ontology-fields', 'debug', 'problems'])(
+    'does not activate the hidden %s tab outside a file editor',
+    (selectedTab) => {
+      useExecutionStore.setState({ isRunning: false, lastResult: null });
+      const versionRender = vi.fn(() => <div>文件版本内容</div>);
+      const fieldsRender = vi.fn(() => <div>对象字段内容</div>);
+      const select = vi.fn();
+      render(
+        <Console
+          selectedTab={selectedTab}
+          onSelectTab={select}
+          debugFocusTick={1}
+          problemFocusTick={1}
+          tabs={[
+            { id: 'file-version', label: '版本管理', render: versionRender },
+            { id: 'ontology-fields', label: '字段', render: fieldsRender },
+          ]}
+        />,
+      );
+      act(() => useExecutionStore.setState({ isRunning: true }));
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['文件资源']);
+      expect(screen.getByRole('tab', { name: '文件资源' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(versionRender).not.toHaveBeenCalled();
+      expect(fieldsRender).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+      act(() => useExecutionStore.setState({ isRunning: false }));
+    },
+  );
 
   it('does not replay a previous focus request or execution when restoring another file tab', () => {
     useExecutionStore.setState({ isRunning: false, lastResult: null });

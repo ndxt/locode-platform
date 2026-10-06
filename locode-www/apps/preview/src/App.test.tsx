@@ -634,7 +634,6 @@ vi.mock('../../locode-shell/src/locode/useLocodePreviewHost', () => ({
     previewShellProps: {
       userName: 'Preview User',
       onLogout: vi.fn(),
-      onCreateProject: vi.fn(async (config) => config),
       backendApplications: [],
     },
   }),
@@ -1282,6 +1281,7 @@ describe('preview/App integration', () => {
     expect(
       screen.queryByRole('button', { name: /导出 JSON|Export JSON/i }),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /同步 Manifest|Sync Manifest/i }));
     expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
   });
 

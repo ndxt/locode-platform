@@ -12,14 +12,9 @@ import {
   Maximize,
   Minimize,
   Languages,
-  GitBranch,
   LogOut,
-  ExternalLink,
   ChevronDown,
-  Plus,
-  Download,
   Monitor,
-  Gitlab,
   Braces,
   CircleHelp,
   Building2,
@@ -39,8 +34,6 @@ export interface ProjectDropdownItem {
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   tenantName?: string | undefined;
-  gitlabProjectId?: number | undefined;
-  branch?: string | undefined;
   syncStatus?: ProjectSyncStatus | undefined;
 }
 
@@ -175,14 +168,8 @@ interface TitleBarProps {
   userAvatarUrl?: string | undefined;
   userName?: string | undefined;
   userTenantRoleName?: string | undefined;
-  /** List of branch names for the branch switcher */
-  branches?: string[] | undefined;
-  /** Called when user selects a different branch */
-  onBranchChange?: ((branch: string) => void) | undefined;
   /** Called when user clicks logout */
   onLogout?: (() => void) | undefined;
-  /** URL to open the project on GitLab */
-  gitlabUrl?: string | undefined;
   /** Called when user clicks project name to open project manager */
   onOpenProjectManager?: (() => void) | undefined;
   /** Project list for dropdown */
@@ -193,10 +180,6 @@ interface TitleBarProps {
   activeProjectId?: string | undefined;
   /** Switch to a project */
   onSwitchProject?: ((projectId: string) => void) | undefined;
-  /** New Project action */
-  onNewProject?: (() => void) | undefined;
-  /** Clone Repository action */
-  onCloneRepository?: (() => void) | undefined;
   /** URL to open user-facing IDE documents */
   documentsUrl?: string | undefined;
   /** Called when user clicks the documents help button */
@@ -246,17 +229,12 @@ export function TitleBar({
   userAvatarUrl,
   userName,
   userTenantRoleName,
-  branches,
-  onBranchChange,
   onLogout,
-  gitlabUrl,
   onOpenProjectManager,
   projectList,
   tenantApplications,
   activeProjectId,
   onSwitchProject,
-  onNewProject,
-  onCloneRepository,
   documentsUrl,
   onOpenDocuments,
   onOpenUserSettings,
@@ -278,13 +256,7 @@ export function TitleBar({
     (project) => project.id === activeProjectId,
   );
   const activeProjectName = activeProject?.name ?? title ?? 'Locode IDE';
-  const isGitLabProject = !!(
-    activeProject?.gitlabProjectId ||
-    (!activeProjectId && (!!gitlabUrl || !!branches?.length))
-  );
-  const activeProjectIconStyle = isGitLabProject
-    ? { background: '#2b727b', color: 'rgba(255,255,255,0.85)' }
-    : getProjectInitialStyle(activeProjectName);
+  const activeProjectIconStyle = getProjectInitialStyle(activeProjectName);
   const visibleTenantApplications = tenantApplications?.slice(0, 5) ?? [];
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -357,12 +329,8 @@ export function TitleBar({
   const maximizeLabel = isMaximized
     ? t('titleBar.restoreLayout')
     : t('titleBar.maximizeCenterArea');
-  // 租户标识前置于应用切换器（Logo 之后）；分支选择模式下仍保持原有位置语义。
-  const showTenantChipLeading =
-    showContextInfo &&
-    !isTenantSwitcher &&
-    Boolean(tenantLabel) &&
-    !(branches && branches.length > 0 && onBranchChange);
+  // 租户标识前置于应用切换器（Logo 之后）。
+  const showTenantChipLeading = showContextInfo && !isTenantSwitcher && Boolean(tenantLabel);
   const tenantChip = tenantLabel ? (
     onOpenTenantWorkbench && topUnit?.trim() ? (
       <TooltipButton
@@ -425,11 +393,6 @@ export function TitleBar({
                   >
                     {activeProjectName.charAt(0).toUpperCase()}
                   </div>
-                  {isGitLabProject && (
-                    <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-bg-activity-bar rounded-full flex items-center justify-center shadow-sm">
-                      <Gitlab size={8} className="text-[#fc6d26]" />
-                    </div>
-                  )}
                 </div>
               )}
               <span className="truncate text-[13px] font-medium tracking-wide text-text-primary leading-none mt-[1px]">
@@ -505,32 +468,6 @@ export function TitleBar({
                   </>
                 ) : (
                   <>
-                    {onNewProject && (
-                      <button
-                        className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
-                        onClick={() => {
-                          onNewProject();
-                          setIsProjectDropdownOpen(false);
-                        }}
-                      >
-                        <Plus size={14} className="text-primary" />
-                        {t('titleBar.newProject')}
-                      </button>
-                    )}
-
-                    {onCloneRepository && (
-                      <button
-                        className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
-                        onClick={() => {
-                          onCloneRepository();
-                          setIsProjectDropdownOpen(false);
-                        }}
-                      >
-                        <Download size={14} className="text-text-secondary" />
-                        {t('titleBar.cloneRepository')}
-                      </button>
-                    )}
-
                     {onOpenProjectManager && (
                       <button
                         className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
@@ -555,7 +492,7 @@ export function TitleBar({
                           const statusMeta = getProjectStatusMeta(p.syncStatus);
                           const tenantLabel = p.tenantName ?? p.topUnit;
                           const shouldShowProjectMeta = Boolean(
-                            p.gitlabProjectId || !p.applicationId || tenantLabel || statusMeta,
+                            !p.applicationId || tenantLabel || statusMeta,
                           );
                           return (
                             <button
@@ -575,32 +512,16 @@ export function TitleBar({
                               <div className="relative shrink-0">
                                 <div
                                   className="w-[18px] h-[18px] rounded flex items-center justify-center text-[11px] font-medium"
-                                  style={
-                                    p.gitlabProjectId
-                                      ? {
-                                          background: '#2b727b',
-                                          color: 'rgba(255,255,255,0.85)',
-                                        }
-                                      : getProjectInitialStyle(p.name)
-                                  }
+                                  style={getProjectInitialStyle(p.name)}
                                 >
                                   {p.name.charAt(0).toUpperCase()}
                                 </div>
-                                {p.gitlabProjectId && (
-                                  <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-bg-panel rounded-full flex items-center justify-center shadow-sm">
-                                    <Gitlab size={8} className="text-[#fc6d26]" />
-                                  </div>
-                                )}
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="truncate font-medium">{p.name}</div>
                                 {shouldShowProjectMeta ? (
                                   <div className="text-[10px] text-text-muted mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                    {p.gitlabProjectId ? (
-                                      <span className="flex items-center gap-1">
-                                        <GitBranch size={9} /> {p.branch ?? 'main'}
-                                      </span>
-                                    ) : p.applicationId ? null : (
+                                    {p.applicationId ? null : (
                                       <span className="flex items-center gap-1">
                                         <Monitor size={9} /> 本地项目
                                       </span>
@@ -692,59 +613,13 @@ export function TitleBar({
           </div>
 
           {applicationActions}
-          {showContextInfo ? (
-            <>
-              {branches && branches.length > 0 && onBranchChange ? (
-                <div className="relative flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-pointer text-text-secondary">
-                  <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
-                  <select
-                    className="appearance-none bg-transparent cursor-pointer outline-none text-[13px] font-medium z-10 pr-1"
-                    value={subtitle ?? ''}
-                    onChange={(e) => onBranchChange(e.target.value)}
-                  >
-                    {branches.map((b) => (
-                      <option key={b} value={b} className="bg-bg-panel text-text-primary">
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={14}
-                    className="opacity-50 stroke-[1.5] -ml-1 z-0 pointer-events-none"
-                  />
-                </div>
-              ) : showTenantChipLeading ? null : subtitle ? (
-                <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
-                  <GitBranch size={14} className="opacity-70 stroke-[1.5]" />
-                  <span className="leading-none mt-[1px]">{subtitle}</span>
-                </div>
-              ) : isTenantSwitcher ? null : (
-                <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
-                  <Monitor size={14} className="opacity-70 stroke-[1.5]" />
-                  <span className="leading-none mt-[1px]">{t('titleBar.localProject')}</span>
-                </div>
-              )}
-              {gitlabUrl && (
-                <FloatingTooltip label={t('titleBar.openGitLab')}>
-                  {(tooltipProps) => (
-                    <a
-                      href={gitlabUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={t('titleBar.openGitLab')}
-                      aria-describedby={tooltipProps['aria-describedby']}
-                      onFocus={tooltipProps.onFocus}
-                      onBlur={tooltipProps.onBlur}
-                      onMouseEnter={tooltipProps.onMouseEnter}
-                      onMouseLeave={tooltipProps.onMouseLeave}
-                      className="text-text-secondary hover:text-text-primary transition-colors"
-                    >
-                      <ExternalLink size={12} />
-                    </a>
-                  )}
-                </FloatingTooltip>
-              )}
-            </>
+          {showContextInfo && !showTenantChipLeading && !isTenantSwitcher ? (
+            <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
+              <Monitor size={14} className="opacity-70 stroke-[1.5]" />
+              <span className="leading-none mt-[1px]">
+                {subtitle ?? t('titleBar.localProject')}
+              </span>
+            </div>
           ) : null}
         </div>
       </div>

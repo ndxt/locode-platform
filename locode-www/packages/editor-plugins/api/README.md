@@ -155,14 +155,13 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 
 ## 底部 Panel 标签
 
-`PluginContributes.bottomPanelTabs` / `BottomPanelTabContribution` 声明 `id/label/order/fileTypes/render`，可提供 `shouldRender`、`badgeCount`、`subscribe` 与 `onDeactivate`。`BottomPanelTabRenderContext` 提供当前 `file` 和 `environment`。标签标识需与内置 problems/output/debug/terminal/resources 区分。
+`PluginContributes.bottomPanelTabs` / `BottomPanelTabContribution` 声明 `id/label/order/fileTypes/render`，可提供 `shouldRender`、`badgeCount`、`subscribe` 与 `onDeactivate`。`BottomPanelTabRenderContext` 提供当前 `file` 和 `environment`。标签标识需与内置 problems/output/debug/resources 区分。文件编辑窗口按文件类型展示适用标签；任务页面只展示项目级 resources，不展示文件领域标签和单文件版本标签。
 
 `CanvasRendererHostContext.interaction.requestBottomPanelTab(tabId)` 为可选方法，宿主负责展开并激活适用标签。未支持此能力的宿主不会获得画布内替代抽屉；协议不增加 PluginContext 服务。`onDeactivate` 用于提交当前编辑，不能另建业务工作副本。异步领域控制器由文件 renderer 持有，标签切换不销毁它。
 
 仓库同时保留 `src/plugin.ts` 和供扩展名省略解析使用的 `src/plugin.js`，贡献聚合变更须同步两者；浏览器回归验证实际加载的运行时入口。
 
 底部标签可通过 `statusText(context)` 提供简短实时状态；状态或计数变化使用 `subscribe` 通知宿主，正文渲染更新无需通知标签元数据。
-
 
 ## 文件引用与运行身份
 

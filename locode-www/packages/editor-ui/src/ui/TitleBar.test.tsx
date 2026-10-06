@@ -123,7 +123,7 @@ describe('TitleBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /考勤管理系统/ }));
     expect(screen.getByText('最近项目')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('打开其他租户应用...'));
+    fireEvent.click(screen.getByText('打开其他应用...'));
 
     expect(onOpenProjectManager).toHaveBeenCalledTimes(1);
   });
@@ -227,8 +227,6 @@ describe('TitleBar', () => {
       ],
       selectedTopUnit: 'tenant-1',
       onSelectTenant,
-      onNewProject: vi.fn(),
-      onCloneRepository: vi.fn(),
       onOpenProjectManager: vi.fn(),
       projectList: [
         {

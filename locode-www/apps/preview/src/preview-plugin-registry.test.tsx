@@ -9,7 +9,6 @@ import type {
   PreviewCanvasState,
   PreviewPluginFactoryContext,
   PreviewProjectState,
-  PreviewServiceContainer,
   PreviewWorkspaceState,
 } from './preview-types';
 import { TabManager, type FSNodeMetadata } from '@shenbi/editor-core';
@@ -79,24 +78,14 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
 
   const project = {
     activeProjectConfig: {
-      id: 'gitlab-42',
-      gitlabProjectId: 42,
-      vfsProjectId: 'gitlab-42',
+      id: 'local-preview',
+      vfsProjectId: 'local-preview',
       projectName: 'preview-demo',
-      branch: 'main',
       lastOpenedAt: Date.now(),
-      gitlabUrl: 'https://gitlab.example.com/group/preview-demo',
     },
-    activeProjectId: 'gitlab-42',
+    activeProjectId: 'local-preview',
     isFirstLaunch: false,
-    gitlabUser: null,
-    gitlabBranches: [],
-    consumePendingMigration: vi.fn(() => null),
-    handleBranchChange: vi.fn(),
-    handleLogout: vi.fn(),
     handleSelectProject: vi.fn(),
-    handleSelectGitLabProject: vi.fn(),
-    handleDeleteProject: vi.fn(),
   } as PreviewProjectState;
 
   const canvas = {
@@ -132,32 +121,12 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     canCanvasDropInsideNode: vi.fn(() => false),
   } as unknown as PreviewCanvasState;
 
-  const services: PreviewServiceContainer = {
-    gitlab: {
-      getAuthStatus: vi.fn(async () => ({ authenticated: false })),
-      logout: vi.fn(async () => undefined),
-      listBranches: vi.fn(async () => []),
-      listGroupProjects: vi.fn(async () => []),
-      selectProjectMetadata: vi.fn((gitlabProject) => ({
-        id: `gitlab-${gitlabProject.id}`,
-        gitlabProjectId: gitlabProject.id,
-        vfsProjectId: `gitlab-${gitlabProject.id}`,
-        projectName: gitlabProject.name,
-        branch: gitlabProject.default_branch || 'main',
-        createdAt: Date.now(),
-        lastOpenedAt: Date.now(),
-        gitlabUrl: gitlabProject.web_url,
-      })),
-    },
-  };
-
   return {
     appMode,
     project,
     workspace,
     canvas,
     vfs: {} as any,
-    services,
     commands: {
       executeAppCommand: vi.fn(async () => undefined),
     },
@@ -195,8 +164,8 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
       },
       adminHost: [],
       adminRuntimeContext: {
-        projectId: 'gitlab-42',
-        applicationId: 'gitlab-42',
+        projectId: 'local-preview',
+        applicationId: 'local-preview',
         topUnit: 'tenant-a',
         userCode: 'tester',
         source: 'preview-test',
@@ -206,21 +175,15 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
 }
 
 describe('preview-plugin-registry', () => {
-  it.each(['host', 'config', 'standalone'])(
-    'keeps current GitLab project access without the old sync plugin in %s mode',
-    (origin) => {
-      const context = createContext('shell');
-      if (origin === 'host') context.locode = { applicationId: 'online-app' };
-      else if (origin === 'config')
-        context.project.activeProjectConfig!.applicationId = 'online-app';
-      expect(getEnabledPreviewPluginIds(context)).not.toContain('shenbi.plugin.gitlab-sync');
-      expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).not.toContain(
-        'shenbi.plugin.gitlab-sync',
-      );
-      expect(context.services.gitlab.getAuthStatus).toBeDefined();
-      expect(context.project.handleSelectGitLabProject).toBeDefined();
-    },
-  );
+  it.each(['host', 'config', 'standalone'])('keeps file editing plugins in %s mode', (origin) => {
+    const context = createContext('shell');
+    if (origin === 'host') context.locode = { applicationId: 'online-app' };
+    else if (origin === 'config') context.project.activeProjectConfig!.applicationId = 'online-app';
+    expect(getEnabledPreviewPluginIds(context)).not.toContain('shenbi.plugin.gitlab-sync');
+    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).not.toContain(
+      'shenbi.plugin.gitlab-sync',
+    );
+  });
   it('injects the current application and module into the Preview Agent context', () => {
     const context = createContext('shell');
     context.locode = {

@@ -33,7 +33,7 @@ test('model issues follow unsaved content in the console and leave the canvas cl
     (await panel.getByRole('tab').allTextContents()).map((label) =>
       label.replace(/\s*\d+$/, '').trim(),
     ),
-  ).toEqual(['问题', '字段', '校验与发布', '终端', '文件资源', '版本管理']);
+  ).toEqual(['问题', '字段', '校验与发布', '文件资源', '版本管理']);
   await page.screenshot({ path: testInfo.outputPath('ontology-console-problems.png') });
   await page.getByText('第二个模型', { exact: true }).click();
   await expect(panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true })).toHaveCount(

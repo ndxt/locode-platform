@@ -13,7 +13,6 @@ import {
 const mocks = vi.hoisted(() => ({
   auth: undefined as any,
   closeCustom: vi.fn(),
-  createAndHydrateLocodeApplication: vi.fn(),
   custom: vi.fn(),
   ensureLocodeInternalModules: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
@@ -76,8 +75,6 @@ vi.mock('./auth', () => ({
 }));
 
 vi.mock('./application', () => ({
-  createAndHydrateLocodeApplication: (...args: unknown[]) =>
-    mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeInternalModules: (...args: unknown[]) => mocks.ensureLocodeInternalModules(...args),
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),

@@ -37,6 +37,14 @@ describe('Console', () => {
     resetStores();
   });
 
+  it('没有活动文件和插件标签时只展示文件资源', () => {
+    render(<Console />);
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['文件资源']);
+    expect(screen.getByRole('tab', { name: '文件资源' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toBeInTheDocument();
+  });
+
   it('Debug 页在 page 文件下渲染页面调试视图', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 

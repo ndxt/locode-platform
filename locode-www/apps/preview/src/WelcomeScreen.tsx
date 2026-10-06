@@ -4,46 +4,13 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  FilePlus2,
-  FolderOpen,
-  GitBranch,
-  FolderGit2,
-  Clock,
-  ArrowRight,
-  Check,
-  Monitor,
-  Smartphone,
-  LayoutDashboard,
-  FileText,
-  BarChart3,
-  Globe,
-  ShoppingCart,
-  BookOpen,
-  MessageSquare,
-  MapPin,
-  Wallet,
-  Activity,
-  Camera,
-  Gamepad2,
-  Box,
-  ArrowLeft,
-  Search,
-  Loader2,
-  Download,
-} from 'lucide-react';
+import { FilePlus2, FolderOpen, FolderGit2, Clock, ArrowRight, ArrowLeft, X } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import type { ActiveProjectConfig } from './constants';
 import { createLocalProjectConfig } from './constants';
 import { loadProjectList, upsertProjectInList } from './project-registry';
 import { toRuntimeProjectListItem } from './project-catalog';
 import type { RuntimeProjectListItem, RuntimeProjectSyncStatus } from './project-catalog';
-import type {
-  PreviewGitLabService,
-  PreviewGitLabProject,
-  PreviewGitLabAuthStatus,
-} from './preview-types';
-import { getLoginUrl } from './services/gitlab/gitlab-client';
 import type { LocodeTenantOption } from '../../locode-shell/src/locode/application';
 
 // ---------------------------------------------------------------------------
@@ -57,11 +24,9 @@ export interface WelcomeScreenProps {
   selectedTopUnit?: string | undefined;
   tenantApplicationsLoading?: boolean | undefined;
   onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
-  gitlabUser: { username: string; avatarUrl?: string } | null;
-  gitlabService: PreviewGitLabService;
   onSelectProject: (config: ActiveProjectConfig) => void;
-  onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
-  /** Start in a specific mode (e.g. 'clone') */
+  allowCreateProject?: boolean | undefined;
+  /** Initial local project picker mode. */
   initialMode?: Mode | undefined;
   /** Called when user dismisses the overlay (only for non-first-launch usage) */
   onClose?: (() => void) | undefined;
@@ -197,7 +162,7 @@ function ActionCard({
 // Main Component
 // ---------------------------------------------------------------------------
 
-export type Mode = 'idle' | 'new' | 'open' | 'clone';
+export type Mode = 'idle' | 'new' | 'open';
 type CreateStep = 'template' | 'name';
 
 export function resolveWelcomeInitialMode(initialMode?: Mode | undefined): Mode {
@@ -482,10 +447,8 @@ export function WelcomeScreen({
   selectedTopUnit,
   tenantApplicationsLoading = false,
   onSelectTenant,
-  gitlabUser,
-  gitlabService,
   onSelectProject,
-  onCreateProject,
+  allowCreateProject = true,
   initialMode,
   onClose,
 }: WelcomeScreenProps) {
@@ -517,7 +480,9 @@ export function WelcomeScreen({
     },
   ];
 
-  const [mode, setMode] = useState<Mode>(() => resolveWelcomeInitialMode(initialMode));
+  const [mode, setMode] = useState<Mode>(() =>
+    allowCreateProject ? resolveWelcomeInitialMode(initialMode) : 'open',
+  );
   const [newName, setNewName] = useState('');
   const [recentProjects, setRecentProjects] = useState<RuntimeProjectListItem[]>(projects ?? []);
   // Template wizard state
@@ -527,13 +492,6 @@ export function WelcomeScreen({
   const activeCategory = (PROJECT_CATEGORIES.find((c) => c.id === activeCategoryId) ||
     PROJECT_CATEGORIES[0]) as ProjectTypeCategory;
 
-  // Clone flow state
-  const [cloneAuthStatus, setCloneAuthStatus] = useState<PreviewGitLabAuthStatus | null>(null);
-  const [cloneAuthLoading, setCloneAuthLoading] = useState(false);
-  const [cloneSearch, setCloneSearch] = useState('');
-  const [cloneProjects, setCloneProjects] = useState<PreviewGitLabProject[]>([]);
-  const [cloneProjectsLoading, setCloneProjectsLoading] = useState(false);
-  const [cloningId, setCloningId] = useState<number | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [tenantApplicationPage, setTenantApplicationPage] = useState(0);
 
@@ -556,66 +514,6 @@ export function WelcomeScreen({
     setTenantApplicationPage(0);
   }, [selectedTopUnit, tenantApplications.length]);
 
-  // When entering clone mode, check auth status
-  useEffect(() => {
-    if (mode !== 'clone') return;
-    setCloneAuthLoading(true);
-    gitlabService
-      .getAuthStatus()
-      .then((status) => setCloneAuthStatus(status))
-      .catch(() => setCloneAuthStatus({ authenticated: false }))
-      .finally(() => setCloneAuthLoading(false));
-  }, [mode, gitlabService]);
-
-  // Listen for global auth changes (login/logout)
-  useEffect(() => {
-    const channel = new BroadcastChannel('gitlab-auth');
-    const handleRefresh = () => {
-      if (mode === 'clone') {
-        setCloneAuthLoading(true);
-        gitlabService
-          .getAuthStatus()
-          .then((status) => setCloneAuthStatus(status))
-          .catch(() => setCloneAuthStatus({ authenticated: false }))
-          .finally(() => setCloneAuthLoading(false));
-      }
-    };
-    const handleMessageEvent = (event: MessageEvent) => {
-      if (
-        event.data === 'gitlab-login-success' ||
-        event.data === 'login-success' ||
-        event.data === 'logout-success'
-      ) {
-        handleRefresh();
-      }
-    };
-    channel.addEventListener('message', handleMessageEvent);
-    window.addEventListener('message', handleMessageEvent);
-    return () => {
-      channel.removeEventListener('message', handleMessageEvent);
-      channel.close();
-      window.removeEventListener('message', handleMessageEvent);
-    };
-  }, [mode, gitlabService]);
-
-  // When authenticated in clone mode, load projects
-  useEffect(() => {
-    if (mode !== 'clone' || !cloneAuthStatus?.authenticated || !cloneAuthStatus.defaultGroupId)
-      return;
-    setCloneProjectsLoading(true);
-    gitlabService
-      .listGroupProjects(cloneAuthStatus.defaultGroupId, cloneSearch || undefined)
-      .then(setCloneProjects)
-      .catch(() => setCloneProjects([]))
-      .finally(() => setCloneProjectsLoading(false));
-  }, [
-    mode,
-    cloneAuthStatus?.authenticated,
-    cloneAuthStatus?.defaultGroupId,
-    cloneSearch,
-    gitlabService,
-  ]);
-
   const handleCreate = useCallback(async () => {
     if (creatingProject) {
       return;
@@ -623,14 +521,13 @@ export function WelcomeScreen({
     const name = newName.trim() || t('welcome.create.blankProject');
     setCreatingProject(true);
     try {
-      const localConfig = createLocalProjectConfig(name);
-      const nextConfig = onCreateProject ? await onCreateProject(localConfig) : localConfig;
+      const nextConfig = createLocalProjectConfig(name);
       await upsertProjectInList(nextConfig);
       onSelectProject(nextConfig);
     } finally {
       setCreatingProject(false);
     }
-  }, [creatingProject, newName, onCreateProject, onSelectProject, t]);
+  }, [creatingProject, newName, onSelectProject, t]);
 
   const handleOpenProject = useCallback(
     (config: ActiveProjectConfig) => {
@@ -640,47 +537,6 @@ export function WelcomeScreen({
     },
     [onSelectProject],
   );
-
-  const handleCloneProject = useCallback(
-    async (project: PreviewGitLabProject) => {
-      setCloningId(project.id);
-      try {
-        const config = gitlabService.selectProjectMetadata(project);
-        await upsertProjectInList(config);
-        onSelectProject(config);
-      } finally {
-        setCloningId(null);
-      }
-    },
-    [gitlabService, onSelectProject],
-  );
-
-  const handleConnectGitLab = useCallback(() => {
-    // Open OAuth login in a centered popup window
-    const w = 1200,
-      h = 800;
-    const left = window.screenX + (window.outerWidth - w) / 2;
-    const top = window.screenY + (window.outerHeight - h) / 2;
-    const popup = window.open(
-      getLoginUrl(),
-      'gitlab-oauth',
-      `width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,location=yes,status=no`,
-    );
-    // Poll until popup closes, then re-check auth
-    if (popup) {
-      const timer = setInterval(() => {
-        if (popup.closed) {
-          clearInterval(timer);
-          setCloneAuthLoading(true);
-          gitlabService
-            .getAuthStatus()
-            .then((status) => setCloneAuthStatus(status))
-            .catch(() => setCloneAuthStatus({ authenticated: false }))
-            .finally(() => setCloneAuthLoading(false));
-        }
-      }, 1000);
-    }
-  }, [gitlabService]);
 
   const tenantApplicationPageSize = 6;
   const tenantApplicationPageCount = Math.max(
@@ -715,13 +571,6 @@ export function WelcomeScreen({
       );
     } else if (tenantLabel) {
       metaItems.push(<span key="tenant">{tenantLabel}</span>);
-    }
-    if (project.gitlabProjectId) {
-      metaItems.push(
-        <span key="gitlab" style={{ color: 'var(--color-primary)' }}>
-          GitLab
-        </span>,
-      );
     }
     return (
       <button
@@ -759,7 +608,7 @@ export function WelcomeScreen({
         <FolderGit2
           size={16}
           style={{
-            color: project.gitlabProjectId ? 'var(--color-primary)' : 'var(--color-text-muted)',
+            color: 'var(--color-text-muted)',
             flexShrink: 0,
           }}
         />
@@ -829,7 +678,7 @@ export function WelcomeScreen({
       {/* Dialog Wrapper */}
       <div
         style={{
-          maxWidth: mode === 'open' ? 800 : mode === 'new' || mode === 'clone' ? 720 : 680,
+          maxWidth: mode === 'open' ? 800 : mode === 'new' ? 720 : 680,
           minWidth: mode === 'open' ? 680 : 560,
           background: 'var(--color-bg-editor)',
           borderRadius: 12,
@@ -845,37 +694,56 @@ export function WelcomeScreen({
         <div
           style={{
             padding: '12px 16px',
-            display: 'flex',
+            display: 'grid',
+            gridTemplateColumns: '28px 1fr 28px',
             alignItems: 'center',
             borderBottom: '1px solid var(--color-border-ide)',
             background: 'var(--color-bg-panel)',
           }}
         >
-          <div style={{ display: 'flex', gap: 6 }}>
-            <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#ff5f56' }} />
-            <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#ffbd2e' }} />
-            <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#27c93f' }} />
-          </div>
           <div
             style={{
-              flex: 1,
+              gridColumn: 2,
               textAlign: 'center',
               fontSize: 13,
               color: 'var(--color-text-secondary)',
               fontWeight: 600,
             }}
           >
-            {mode === 'new'
-              ? t('welcome.newProject')
-              : mode === 'clone'
-                ? t('welcome.cloneRepository')
+            {!allowCreateProject
+              ? t('welcome.selectApplication')
+              : mode === 'new'
+                ? t('welcome.newProject')
                 : t('welcome.title')}
           </div>
-          <div style={{ width: 48 }} /> {/* spacer for balance */}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('welcome.close')}
+              title={t('welcome.close')}
+              style={{
+                gridColumn: 3,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 28,
+                height: 28,
+                padding: 0,
+                border: 'none',
+                borderRadius: 4,
+                background: 'transparent',
+                color: 'var(--color-text-secondary)',
+                cursor: 'pointer',
+              }}
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
 
         {/* Dynamic Content */}
-        {mode === 'new' ? (
+        {allowCreateProject && mode === 'new' ? (
           /* =========================================================
              NEW PROJECT WIZARD
              ========================================================= */
@@ -1155,313 +1023,6 @@ export function WelcomeScreen({
               )}
             </div>
           </div>
-        ) : mode === 'clone' ? (
-          /* =========================================================
-             CLONE REPOSITORY FLOW
-             ========================================================= */
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              height: 480,
-              background: 'var(--color-bg-editor)',
-            }}
-          >
-            {cloneAuthLoading ? (
-              /* Loading auth status */
-              <div
-                style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Loader2
-                  size={24}
-                  style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }}
-                />
-              </div>
-            ) : !cloneAuthStatus?.authenticated ? (
-              /* ── Not logged in: Login guidance ── */
-              <div
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 20,
-                  padding: 40,
-                }}
-              >
-                <div
-                  style={{
-                    width: 72,
-                    height: 72,
-                    borderRadius: '50%',
-                    background: 'var(--color-bg-panel)',
-                    border: '1px solid var(--color-border-ide)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <GitBranch
-                    size={36}
-                    strokeWidth={1.5}
-                    style={{ color: 'var(--color-primary)' }}
-                  />
-                </div>
-                <div style={{ fontSize: 18, fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                  {t('welcome.clone.connectTitle')}
-                </div>
-                <div
-                  style={{
-                    fontSize: 13,
-                    color: 'var(--color-text-secondary)',
-                    textAlign: 'center',
-                    lineHeight: 1.6,
-                    maxWidth: 320,
-                  }}
-                >
-                  {t('welcome.clone.connectDesc')}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleConnectGitLab}
-                  style={{
-                    marginTop: 8,
-                    padding: '10px 32px',
-                    borderRadius: 6,
-                    border: 'none',
-                    background: 'var(--color-primary)',
-                    color: 'var(--color-text-inverse)',
-                    fontSize: 14,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: 'opacity 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.opacity = '0.9';
-                  }}
-                  onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.opacity = '1';
-                  }}
-                >
-                  {t('welcome.clone.connectBtn')}
-                </button>
-              </div>
-            ) : (
-              /* ── Logged in: Project list ── */
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-                {/* Search bar */}
-                <div style={{ padding: '16px 24px 0 24px' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: 8,
-                      padding: '8px 12px',
-                      background: 'var(--color-bg-panel)',
-                      borderRadius: 6,
-                      border: '1px solid var(--color-border-ide)',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Search size={14} style={{ color: 'var(--color-text-muted)', flexShrink: 0 }} />
-                    <input
-                      style={{
-                        flex: 1,
-                        border: 'none',
-                        padding: 0,
-                        background: 'transparent',
-                        color: 'var(--color-text-primary)',
-                        fontSize: 13,
-                        outline: 'none',
-                      }}
-                      placeholder={t('welcome.clone.searchPlaceholder')}
-                      value={cloneSearch}
-                      onChange={(e) => setCloneSearch(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-                </div>
-                {/* Project list */}
-                <div style={{ flex: 1, overflowY: 'auto', padding: '12px 24px' }}>
-                  {cloneProjectsLoading ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: 40,
-                      }}
-                    >
-                      <Loader2
-                        size={20}
-                        style={{
-                          color: 'var(--color-primary)',
-                          animation: 'spin 1s linear infinite',
-                        }}
-                      />
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          fontSize: 13,
-                          color: 'var(--color-text-secondary)',
-                        }}
-                      >
-                        {t('welcome.clone.loading')}
-                      </span>
-                    </div>
-                  ) : cloneProjects.length === 0 ? (
-                    <div
-                      style={{
-                        textAlign: 'center',
-                        padding: 40,
-                        fontSize: 13,
-                        color: 'var(--color-text-secondary)',
-                      }}
-                    >
-                      {cloneSearch ? t('welcome.clone.noResults') : t('welcome.clone.empty')}
-                    </div>
-                  ) : (
-                    cloneProjects.map((p) => {
-                      const alreadyCloned = recentProjects.some(
-                        (lp) => lp.gitlabProjectId === p.id,
-                      );
-                      return (
-                        <div
-                          key={p.id}
-                          className="template-card"
-                          onClick={() => !alreadyCloned && handleCloneProject(p)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 12,
-                            padding: '12px 14px',
-                            borderRadius: 8,
-                            marginBottom: 4,
-                            cursor: alreadyCloned ? 'default' : 'pointer',
-                            opacity: alreadyCloned ? 0.5 : 1,
-                            border: '1px solid var(--color-border-ide)',
-                            background: 'var(--color-bg-panel)',
-                            transition: 'all 0.15s',
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!alreadyCloned) {
-                              (e.currentTarget as HTMLElement).style.borderColor =
-                                'var(--color-primary)';
-                              (e.currentTarget as HTMLElement).style.background =
-                                'var(--color-bg-activity-bar)';
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            (e.currentTarget as HTMLElement).style.borderColor =
-                              'var(--color-border-ide)';
-                            (e.currentTarget as HTMLElement).style.background =
-                              'var(--color-bg-panel)';
-                          }}
-                        >
-                          <Download
-                            size={16}
-                            style={{ color: 'var(--color-primary)', flexShrink: 0 }}
-                          />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontSize: 13,
-                                fontWeight: 500,
-                                color: 'var(--color-text-primary)',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {p.name}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 11,
-                                color: 'var(--color-text-muted)',
-                                marginTop: 2,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {p.path_with_namespace}
-                            </div>
-                          </div>
-                          {cloningId === p.id && (
-                            <Loader2
-                              size={14}
-                              style={{
-                                color: 'var(--color-primary)',
-                                animation: 'spin 1s linear infinite',
-                              }}
-                            />
-                          )}
-                          {alreadyCloned && (
-                            <span
-                              style={{
-                                fontSize: 10,
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: 'rgba(75,158,250,0.15)',
-                                color: 'var(--color-primary)',
-                                fontWeight: 600,
-                              }}
-                            >
-                              {t('welcome.clone.alreadyCloned')}
-                            </span>
-                          )}
-                          {!alreadyCloned && cloningId !== p.id && (
-                            <Check
-                              size={14}
-                              style={{ color: 'var(--color-primary)', flexShrink: 0 }}
-                            />
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-            {/* Clone Footer */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: 12,
-                padding: '16px 24px',
-                borderTop: '1px solid var(--color-border-ide)',
-                background: 'var(--color-bg-panel)',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (onClose) {
-                    onClose();
-                  } else {
-                    setMode('idle');
-                    setCloneSearch('');
-                    setCloneProjects([]);
-                    setCloneAuthStatus(null);
-                  }
-                }}
-                style={{
-                  padding: '6px 20px',
-                  borderRadius: 4,
-                  border: '1px solid var(--color-border-ide)',
-                  background: 'var(--color-bg-activity-bar)',
-                  color: 'var(--color-text-primary)',
-                  fontSize: 13,
-                  cursor: 'pointer',
-                }}
-              >
-                {t('welcome.create.cancel')}
-              </button>
-            </div>
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
         ) : (
           /* =========================================================
              WELCOME SCREEN IDLE / OPEN
@@ -1477,71 +1038,68 @@ export function WelcomeScreen({
               color: 'var(--color-text-primary)',
             }}
           >
-            {/* Logo + Title */}
-            <div style={{ textAlign: 'center' }}>
-              <div
-                style={{
-                  fontSize: 32,
-                  fontWeight: 700,
-                  letterSpacing: '-0.5px',
-                  marginBottom: 12,
-                  color: 'var(--color-text-primary)',
-                }}
-              >
-                {t('welcome.title')}
+            {allowCreateProject && (
+              <div style={{ textAlign: 'center' }}>
+                <div
+                  style={{
+                    fontSize: 32,
+                    fontWeight: 700,
+                    letterSpacing: '-0.5px',
+                    marginBottom: 12,
+                    color: 'var(--color-text-primary)',
+                  }}
+                >
+                  {t('welcome.title')}
+                </div>
+                <div
+                  style={{
+                    fontSize: 15,
+                    color: 'var(--color-text-secondary)',
+                    lineHeight: 1.6,
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {t('welcome.subtitle')}
+                </div>
               </div>
-              <div
-                style={{
-                  fontSize: 15,
-                  color: 'var(--color-text-secondary)',
-                  lineHeight: 1.6,
-                  whiteSpace: 'pre-line',
-                }}
-              >
-                {t('welcome.subtitle')}
-              </div>
-            </div>
+            )}
 
-            {/* Action Cards */}
-            <div
-              style={{
-                display: 'flex',
-                gap: 24,
-                justifyContent: 'center',
-                width: '100%',
-                marginTop: 8,
-              }}
-            >
-              <ActionCard
-                icon={<FilePlus2 size={28} strokeWidth={1.5} />}
-                title={t('welcome.newProject')}
-                active={false}
-                onClick={() => {
-                  setMode('new');
-                  setCreateStep('template');
-                  setSelectedTemplateId(null);
+            {/* Local development project actions */}
+            {allowCreateProject && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 24,
+                  justifyContent: 'center',
+                  width: '100%',
+                  marginTop: 8,
                 }}
-              />
-              <ActionCard
-                icon={<FolderOpen size={28} strokeWidth={1.5} />}
-                title={t('welcome.open')}
-                disabled={
-                  recentProjects.length === 0 &&
-                  tenantApplications.length === 0 &&
-                  !tenantApplicationsLoading &&
-                  tenantOptions.length === 0
-                }
-                disabledReason={t('welcome.noProjects')}
-                active={mode === 'open'}
-                onClick={() => setMode(mode === 'open' ? 'idle' : 'open')}
-              />
-              <ActionCard
-                icon={<GitBranch size={28} strokeWidth={1.5} />}
-                title={t('welcome.cloneRepository')}
-                active={false}
-                onClick={() => setMode('clone')}
-              />
-            </div>
+              >
+                <ActionCard
+                  icon={<FilePlus2 size={28} strokeWidth={1.5} />}
+                  title={t('welcome.newProject')}
+                  active={false}
+                  onClick={() => {
+                    setMode('new');
+                    setCreateStep('template');
+                    setSelectedTemplateId(null);
+                  }}
+                />
+                <ActionCard
+                  icon={<FolderOpen size={28} strokeWidth={1.5} />}
+                  title={t('welcome.open')}
+                  disabled={
+                    recentProjects.length === 0 &&
+                    tenantApplications.length === 0 &&
+                    !tenantApplicationsLoading &&
+                    tenantOptions.length === 0
+                  }
+                  disabledReason={t('welcome.noProjects')}
+                  active={mode === 'open'}
+                  onClick={() => setMode(mode === 'open' ? 'idle' : 'open')}
+                />
+              </div>
+            )}
 
             {/* Inline: Open Project List */}
             {mode === 'open' && (

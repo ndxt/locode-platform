@@ -495,7 +495,6 @@ export interface UseWorkspaceHostOptions {
   activeProjectId: string;
   activeProjectName?: string | undefined;
   activeScenarioSnapshot: EditorStateSnapshot;
-  consumePendingMigration: () => { sourceProjectId: string; targetProjectId: string } | null;
   fileEditor: {
     sessions?: RecoveryEditor['sessions'];
     commands: {
@@ -562,7 +561,6 @@ export function useWorkspaceHost({
   activeProjectId,
   activeProjectName,
   activeScenarioSnapshot,
-  consumePendingMigration,
   fileEditor,
   shellSnapshot,
   tabManager,
@@ -743,23 +741,9 @@ export function useWorkspaceHost({
 
     void vfs
       .initialize(activeProjectId)
-      .then(async () => {
+      .then(() => {
         if (vfsInitializationGenerationRef.current !== generation) {
           return;
-        }
-        const migration = consumePendingMigration();
-        if (migration && vfs.hasFiles && vfs.copyProject) {
-          try {
-            const targetHasFiles = await vfs.hasFiles(migration.targetProjectId);
-            if (!targetHasFiles) {
-              const sourceHasFiles = await vfs.hasFiles(migration.sourceProjectId);
-              if (sourceHasFiles) {
-                await vfs.copyProject(migration.sourceProjectId, migration.targetProjectId);
-              }
-            }
-          } catch {
-            // Non-critical migration failure.
-          }
         }
         if (vfsInitializationGenerationRef.current === generation) {
           setVfsInitialized(true);
@@ -776,7 +760,7 @@ export function useWorkspaceHost({
         vfsInitializationGenerationRef.current += 1;
       }
     };
-  }, [activeProjectId, consumePendingMigration, vfs]);
+  }, [activeProjectId, vfs]);
 
   const recycleBinSupported = Boolean(vfs.listRecycleFiles);
   const fsTreeRefreshInFlightRef = useRef(false);

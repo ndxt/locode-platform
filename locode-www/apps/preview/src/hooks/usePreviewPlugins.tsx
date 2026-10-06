@@ -41,7 +41,6 @@ import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
   PreviewCanvasState,
   PreviewProjectState,
-  PreviewServiceContainer,
   PreviewWorkspaceState,
   PreviewWorkspaceEvents,
 } from '../preview-types';
@@ -53,7 +52,6 @@ interface UsePreviewPluginsOptions {
   filesT: (...args: any[]) => string;
   executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
   vfs: VirtualFileSystemAdapter;
-  services: PreviewServiceContainer;
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
   extraFileNodeMeta?: import('@shenbi/editor-plugin-files').FileExplorerProps['renderNodeMeta'];
@@ -94,7 +92,6 @@ export function usePreviewPlugins({
   filesT,
   executeAppCommand,
   vfs,
-  services,
   project,
   workspace,
   extraFileNodeMeta,
@@ -267,7 +264,6 @@ export function usePreviewPlugins({
       project.activeProjectConfig?.applicationId,
       project.activeProjectConfig?.vfsProjectId,
       project.activeProjectId,
-      project.gitlabUser?.username,
     ],
   );
   const adminHostAdapters = useMemo(
@@ -314,7 +310,6 @@ export function usePreviewPlugins({
       locode,
       mcpActivityController,
       agentHeaderTrailingActionSlot,
-      services,
       commands: {
         executeAppCommand,
       },
@@ -346,7 +341,6 @@ export function usePreviewPlugins({
     executeAppCommand,
     filesT,
     previewT,
-    services,
     workspaceEvents,
     locode?.applicationId,
     locode?.topUnit,

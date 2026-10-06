@@ -292,7 +292,6 @@
     "problems": "Problems",
     "output": "Logs & Status",
     "debug": "Debug",
-    "terminal": "Terminal",
     "resources": "File Resources",
     "actions": "Actions & Logic",
     "gatewayExecution": "Gateway Debug",
@@ -326,10 +325,6 @@
       "response": "Response",
       "error": "Error",
       "trace": "Gateway Trace ({{count}})"
-    },
-    "logs": {
-      "engineStarted": "Shenbi Preview Engine started successfully.",
-      "pageLoaded": "Page '{name}' loaded."
     }
   },
   "statusBar": {
@@ -339,7 +334,6 @@
     "language": "Language"
   },
   "titleBar": {
-    "openGitLab": "Open in GitLab",
     "toggleSidebar": "Toggle Sidebar",
     "noFileContextSidebar": "No Components Sidebar",
     "toggleFileContextSidebar": "Toggle Components Sidebar",
@@ -362,9 +356,7 @@
     "selectLanguage": "Select Language",
     "changeTheme": "Change Theme",
     "selectTheme": "Select Theme",
-    "newProject": "New Project...",
-    "cloneRepository": "Clone Repository...",
-    "openTenantApplication": "Open Other Tenant Applications...",
+    "openTenantApplication": "Open Other Applications...",
     "openProjects": "Recent Projects",
     "tenants": "Tenants",
     "tenantApplications": "Tenant Applications",

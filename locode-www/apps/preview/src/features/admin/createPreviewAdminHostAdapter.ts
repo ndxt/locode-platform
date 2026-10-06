@@ -76,7 +76,7 @@ export function createPreviewAdminHostRuntimeContext({
       project.activeProjectId ??
       undefined,
     topUnit: locode?.topUnit,
-    userCode: locode?.userCode ?? project.gitlabUser?.username ?? undefined,
+    userCode: locode?.userCode,
     tenantRole: locode?.tenantRole,
     isSystemAdmin: locode?.isSystemAdmin,
     source: locode ? 'locode-shell' : 'preview',

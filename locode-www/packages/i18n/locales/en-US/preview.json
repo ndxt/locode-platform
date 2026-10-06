@@ -87,7 +87,7 @@
     "subtitle": "Create a new project from scratch.\nOpen an existing project from disk or version control.",
     "newProject": "New Project",
     "open": "Open",
-    "cloneRepository": "Clone Repository",
+    "close": "Close dialog",
     "tenantApplications": "Tenant Applications",
     "tenantApplicationsLoading": "Loading tenant applications...",
     "noTenantApplications": "No applications in the current tenant",
@@ -140,17 +140,8 @@
       "next": "Next",
       "finish": "Create",
       "creating": "Creating...",
-      "localHint": "Project files are saved locally in the browser and can be linked to GitLab later."
+      "localHint": "Project files are saved in this browser."
     },
-    "clone": {
-      "connectTitle": "Connect your GitLab account",
-      "connectDesc": "Log in to browse and clone projects from GitLab. Remote sync available after local editing.",
-      "connectBtn": "Connect GitLab",
-      "searchPlaceholder": "Search GitLab projects...",
-      "loading": "Loading...",
-      "noResults": "No matching projects found",
-      "empty": "No projects available",
-      "alreadyCloned": "Already Cloned"
-    }
+    "selectApplication": "Open Another Application"
   }
 }

@@ -108,7 +108,6 @@ import {
   selectTenantApplications,
 } from './project-catalog';
 import type { RuntimeProjectListItem } from './project-catalog';
-import { ProjectManagerDialog } from './ProjectManagerDialog';
 import { PreviewCanvasStage } from './components/PreviewCanvasStage';
 import { PreviewToolbar } from './components/PreviewToolbar';
 import { fetchFigmaUrlImportSource } from './figma-url-import';
@@ -151,7 +150,6 @@ import {
   resolvePreviewMarkdownDownloadPayload,
   resolvePreviewFileToolbarVisibility,
 } from './file-toolbar';
-import { createPreviewServiceContainer } from './services';
 import {
   isMcpWorkspaceNodeSynchronized,
   planMcpWorkspaceNodeNavigation,
@@ -737,7 +735,7 @@ export interface PreviewShellAppProps {
   userName?: string;
   userTenantRoleName?: string;
   onLogout?: () => void;
-  onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
+  allowCreateLocalProjects?: boolean | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
   tenantOptions?: LocodeTenantOption[] | undefined;
   selectedTopUnit?: string | undefined;
@@ -780,7 +778,7 @@ function PreviewShellAppContent({
   userName,
   userTenantRoleName,
   onLogout,
-  onCreateProject,
+  allowCreateLocalProjects = true,
   backendApplications = [],
   tenantOptions = [],
   selectedTopUnit,
@@ -803,40 +801,12 @@ function PreviewShellAppContent({
   const [notificationApi, notificationContextHolder] = antd.notification.useNotification({
     placement: 'bottomRight',
   });
-  // If we're inside an OAuth popup (opened by window.open), close it immediately.
-  // After GitLab OAuth completes, the redirect_uri points back to our app.
-  // The opener (main window) polls popup.closed to detect completion.
-  useEffect(() => {
-    if (window.opener && window.name === 'gitlab-oauth') {
-      window.close();
-    }
-  }, []);
-
-  // Don't render anything if we're in the OAuth popup
-  if (window.opener && window.name === 'gitlab-oauth') {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '100vh',
-          color: '#888',
-          fontSize: 14,
-        }}
-      >
-        授权完成，正在关闭窗口...
-      </div>
-    );
-  }
-
   const { t: previewT } = useTranslation('preview');
   const { t: filesT } = useTranslation('pluginFiles');
   const currentLocale = useCurrentLocale();
   const appMode: AppMode = 'shell';
   const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
   const [renderMode, setRenderMode] = useState<RenderMode>(DEFAULT_RENDER_MODE);
-  const [showProjectManager, setShowProjectManager] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
   const [membersModalFocusTarget, setMembersModalFocusTarget] = useState<ChatTarget | undefined>(
     undefined,
@@ -844,9 +814,6 @@ function PreviewShellAppContent({
   const [showCodexMcpSetupDialog, setShowCodexMcpSetupDialog] = useState(false);
   const [showWelcomeOverride, setShowWelcomeOverride] = useState(false);
   const [localProjects, setLocalProjects] = useState<ActiveProjectConfig[]>([]);
-  const [welcomeInitialMode, setWelcomeInitialMode] = useState<
-    'new' | 'open' | 'clone' | undefined
-  >(undefined);
   const [rendererUndoRedoStateByFile, setRendererUndoRedoStateByFile] = useState<
     Record<string, { canUndo: boolean; canRedo: boolean }>
   >({});
@@ -879,14 +846,6 @@ function PreviewShellAppContent({
       figmaObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       figmaObjectUrlsRef.current = [];
     };
-  }, []);
-
-  // Listen for Clone button event from WelcomeScreen
-  useEffect(() => {
-    const handleOpenProjectManager = () => setShowProjectManager(true);
-    window.addEventListener('shenbi:open-project-manager', handleOpenProjectManager);
-    return () =>
-      window.removeEventListener('shenbi:open-project-manager', handleOpenProjectManager);
   }, []);
 
   const usesEmbeddedProject = Boolean(projectId);
@@ -945,12 +904,10 @@ function PreviewShellAppContent({
     () => createWorkspacePersistenceService(workspaceId, persistenceAdapter),
     [persistenceAdapter, workspaceId],
   );
-  const services = useMemo(() => createPreviewServiceContainer(), []);
   const { urlProjectId: parsedUrlProjectId, navigateToProject } = useProjectIdFromUrl();
   const urlProjectId =
     urlProjectIdOverride === undefined ? (parsedUrlProjectId ?? undefined) : urlProjectIdOverride;
   const projectState = usePreviewProjectState({
-    gitlabService: services.gitlab,
     urlProjectId,
   });
   const runtimeProjectId = isExplicitAdminEntry
@@ -1072,10 +1029,6 @@ function PreviewShellAppContent({
       recentProjects.map((project) => ({
         id: project.id ?? project.vfsProjectId,
         name: getProjectDisplayName(project),
-        ...(project.gitlabProjectId !== undefined
-          ? { gitlabProjectId: project.gitlabProjectId }
-          : {}),
-        ...(project.branch !== undefined ? { branch: project.branch } : {}),
         ...(project.applicationId ? { applicationId: project.applicationId } : {}),
         ...(project.topUnit ? { topUnit: project.topUnit } : {}),
         ...(project.tenantName ? { tenantName: project.tenantName } : {}),
@@ -1413,7 +1366,6 @@ function PreviewShellAppContent({
       ? undefined
       : getProjectDisplayName(projectState.activeProjectConfig),
     activeScenarioSnapshot,
-    consumePendingMigration: projectState.consumePendingMigration,
     fileEditor,
     hostCommands: workspaceHostCommands,
     previewT: (key: string) => previewT(key),
@@ -3483,7 +3435,6 @@ function PreviewShellAppContent({
     locode: stableLocodeDatabaseHost,
     executeAppCommand,
     agentHeaderTrailingActionSlot: CODEX_MCP_SETUP_ACTION,
-    services,
     workspace: workspaceState,
     workspaceEvents: locodeWorkspaceEvents,
     canvas: canvasState,
@@ -3513,17 +3464,8 @@ function PreviewShellAppContent({
     },
     [mergedProjects, onSelectTenant, projectState, selectedTopUnit],
   );
-  const handleCreateProject = useCallback(() => {
-    setShowWelcomeOverride(true);
-    setWelcomeInitialMode('new');
-  }, []);
-  const handleCloneRepository = useCallback(() => {
-    setShowWelcomeOverride(true);
-    setWelcomeInitialMode('clone');
-  }, []);
   const handleOpenTenantApplications = useCallback(() => {
     setShowWelcomeOverride(true);
-    setWelcomeInitialMode('open');
   }, []);
   const forcedOpenDialogId = resolveForcedOpenDialogId(activeSchema, canvasState.breadcrumbItems);
 
@@ -3546,41 +3488,16 @@ function PreviewShellAppContent({
         renderMode={renderMode}
         canvasReadOnly={workspaceState.shellGenerationLock}
         title={title ?? getProjectDisplayName(projectState.activeProjectConfig)}
-        subtitle={
-          subtitle ??
-          (projectState.activeProjectConfig?.gitlabProjectId
-            ? projectState.activeProjectConfig.branch
-            : undefined)
-        }
+        subtitle={subtitle}
         tenantName={titleBarTenantName}
         topUnit={titleBarTopUnit}
         onOpenTenantWorkbench={
           previewApplicationId && titleBarTopUnit?.trim() ? handleOpenTenantWorkbench : undefined
         }
-        userAvatarUrl={
-          userAvatarUrl ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
-        }
-        userName={
-          userName ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
-        }
+        userAvatarUrl={userAvatarUrl}
+        userName={userName}
         userTenantRoleName={userTenantRoleName}
-        branches={
-          disableProjectChrome
-            ? undefined
-            : projectState.gitlabBranches.length > 0
-              ? projectState.gitlabBranches
-              : undefined
-        }
-        onBranchChange={disableProjectChrome ? undefined : projectState.handleBranchChange}
-        onLogout={
-          onLogout ??
-          (disableProjectChrome
-            ? undefined
-            : projectState.gitlabUser
-              ? projectState.handleLogout
-              : undefined)
-        }
-        gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
+        onLogout={onLogout}
         onOpenProjectManager={disableProjectChrome ? undefined : handleOpenTenantApplications}
         tenantOptions={tenantOptions}
         selectedTopUnit={selectedTopUnit}
@@ -3589,8 +3506,6 @@ function PreviewShellAppContent({
         tenantApplications={disableProjectChrome ? undefined : titleBarTenantApplications}
         activeProjectId={runtimeProjectId}
         onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
-        onNewProject={disableProjectChrome ? undefined : handleCreateProject}
-        onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
         documentsUrl={resolvedDocumentsUrl}
         onOpenDocuments={handleOpenDocuments}
         {...(initialWorkbenchModeId ? { initialWorkbenchModeId } : {})}
@@ -3886,34 +3801,6 @@ function PreviewShellAppContent({
           {...(gatewayExecutor ? { gatewayExecutor } : {})}
           fileLoader={fileLoader}
         />
-
-        {!disableProjectChrome && (
-          <ProjectManagerDialog
-            open={showProjectManager}
-            activeProjectId={runtimeProjectId}
-            projects={recentProjects}
-            tenantApplications={tenantApplications}
-            tenantOptions={tenantOptions}
-            selectedTopUnit={selectedTopUnit}
-            tenantApplicationsLoading={tenantApplicationsLoading}
-            onSelectTenant={onSelectTenant}
-            gitlabUser={projectState.gitlabUser}
-            gitlabService={services.gitlab}
-            onClose={() => setShowProjectManager(false)}
-            onSelectProject={async (config) => {
-              if (config.topUnit && config.topUnit !== selectedTopUnit && onSelectTenant) {
-                try {
-                  await onSelectTenant(config.topUnit);
-                } catch {
-                  // 租户偏好保存失败不影响项目选择
-                }
-              }
-              projectState.handleSelectProject(config);
-            }}
-            onDeleteProject={projectState.handleDeleteProject}
-            onCreateProject={onCreateProject}
-          />
-        )}
       </AppShell>
       <DatabaseResourceEditorHost key={databaseWorkspaceScope} />
       {publicationEnabled ? (
@@ -4055,9 +3942,7 @@ function PreviewShellAppContent({
             selectedTopUnit={selectedTopUnit}
             tenantApplicationsLoading={tenantApplicationsLoading}
             onSelectTenant={onSelectTenant}
-            gitlabUser={projectState.gitlabUser}
-            gitlabService={services.gitlab}
-            onCreateProject={onCreateProject}
+            allowCreateProject={allowCreateLocalProjects}
             onSelectProject={async (config) => {
               if (config.topUnit && config.topUnit !== selectedTopUnit && onSelectTenant) {
                 try {
@@ -4068,14 +3953,11 @@ function PreviewShellAppContent({
               }
               projectState.handleSelectProject(config);
               setShowWelcomeOverride(false);
-              setWelcomeInitialMode(undefined);
             }}
-            initialMode={welcomeInitialMode}
             onClose={
               showWelcomeOverride
                 ? () => {
                     setShowWelcomeOverride(false);
-                    setWelcomeInitialMode(undefined);
                   }
                 : undefined
             }
@@ -4213,7 +4095,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       : {}),
     ...(context.fileId !== undefined ? { autoOpenFileId: context.fileId } : {}),
     onLogout: previewShellProps.onLogout,
-    onCreateProject: previewShellProps.onCreateProject,
+    allowCreateLocalProjects: false,
     backendApplications: previewShellProps.backendApplications,
     tenantOptions: previewShellProps.tenantOptions,
     ...(previewShellProps.selectedTopUnit !== undefined

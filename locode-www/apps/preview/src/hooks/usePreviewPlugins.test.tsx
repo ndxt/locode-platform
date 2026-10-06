@@ -4,7 +4,6 @@ import { usePreviewPlugins } from './usePreviewPlugins';
 import type {
   PreviewCanvasState,
   PreviewProjectState,
-  PreviewServiceContainer,
   PreviewWorkspaceState,
 } from '../preview-types';
 
@@ -109,40 +108,12 @@ function createProject(): PreviewProjectState {
       id: 'demo',
       vfsProjectId: 'demo',
       projectName: 'demo',
-      branch: 'main',
       lastOpenedAt: Date.now(),
     },
     activeProjectId: 'demo',
     isFirstLaunch: false,
-    gitlabUser: null,
-    gitlabBranches: [],
-    consumePendingMigration: vi.fn(() => null),
-    handleBranchChange: vi.fn(),
-    handleLogout: vi.fn(),
     handleSelectProject: vi.fn(),
-    handleSelectGitLabProject: vi.fn(),
-    handleDeleteProject: vi.fn(),
   } as PreviewProjectState;
-}
-
-function createServices(): PreviewServiceContainer {
-  return {
-    gitlab: {
-      getAuthStatus: vi.fn(async () => ({ authenticated: false })),
-      logout: vi.fn(async () => undefined),
-      listBranches: vi.fn(async () => []),
-      listGroupProjects: vi.fn(async () => []),
-      selectProjectMetadata: vi.fn((project) => ({
-        id: String(project.id),
-        gitlabProjectId: project.id,
-        vfsProjectId: String(project.id),
-        projectName: project.name,
-        branch: project.default_branch,
-        lastOpenedAt: Date.now(),
-        gitlabUrl: project.web_url,
-      })),
-    },
-  };
 }
 
 describe('usePreviewPlugins', () => {
@@ -153,7 +124,6 @@ describe('usePreviewPlugins', () => {
       filesT: (key: string) => key,
       executeAppCommand: vi.fn(async () => undefined),
       vfs: {} as never,
-      services: createServices(),
       project: createProject(),
       workspace: createWorkspace(),
       canvas: createCanvas(),
@@ -187,7 +157,6 @@ describe('usePreviewPlugins', () => {
   });
 
   it('keeps plugin manifests stable across workspace object churn in shell mode', () => {
-    const services = createServices();
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
@@ -204,7 +173,6 @@ describe('usePreviewPlugins', () => {
           filesT,
           executeAppCommand,
           vfs,
-          services,
           project,
           workspace,
           canvas,
@@ -244,7 +212,6 @@ describe('usePreviewPlugins', () => {
   });
 
   it('keeps file editing without the old GitLab sync plugin for independent engineering projects', () => {
-    const services = createServices();
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
@@ -260,7 +227,6 @@ describe('usePreviewPlugins', () => {
         filesT,
         executeAppCommand,
         vfs,
-        services,
         project,
         workspace,
         canvas,
@@ -275,7 +241,6 @@ describe('usePreviewPlugins', () => {
   });
 
   it('wires dictionary admin actions through the locode host command adapter', async () => {
-    const services = createServices();
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => ({
@@ -294,7 +259,6 @@ describe('usePreviewPlugins', () => {
         filesT,
         executeAppCommand,
         vfs,
-        services,
         project,
         workspace,
         canvas,
@@ -346,7 +310,6 @@ describe('usePreviewPlugins', () => {
   });
 
   it('refreshes admin plugin permissions when locode tenantRole changes', async () => {
-    const services = createServices();
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
@@ -365,7 +328,6 @@ describe('usePreviewPlugins', () => {
           filesT,
           executeAppCommand,
           vfs,
-          services,
           project,
           workspace,
           canvas,

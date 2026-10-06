@@ -8,6 +8,5 @@ describe('WelcomeScreen', () => {
 
   it('显式初始模式优先生效', () => {
     expect(resolveWelcomeInitialMode('new')).toBe('new');
-    expect(resolveWelcomeInitialMode('clone')).toBe('clone');
   });
 });
