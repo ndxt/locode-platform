@@ -1019,23 +1019,6 @@ export interface AdminUploadBlockProps {
   maxSizeMb?: number | undefined;
 }
 
-export interface AdminDatabaseListBlockProps extends Omit<
-  SelectProps<string>,
-  'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'
-> {
-  pluginContext: PluginContext;
-  value?: string | undefined;
-  onChange?: ((value: string) => void) | undefined;
-  disabledValues?: string[] | undefined;
-}
-
-export interface AdminDatabaseOption {
-  value: string;
-  label: string;
-  disabled?: boolean;
-  raw?: Record<string, unknown> | undefined;
-}
-
 export interface AdminDictsBlockProps extends Omit<
   SelectProps<string>,
   'options' | 'value' | 'onChange' | 'loading' | 'showSearch' | 'optionFilterProp'

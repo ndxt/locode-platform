@@ -29,10 +29,6 @@ export function createResourceMarker(
   return `[@${type === 'page' ? '页面' : '接口'} ${label}](#locode-resource/${type}/${fileId})`;
 }
 
-export function createImageMarker(fileId: string, alt = '截图'): string {
-  return `![${alt}](#locode-file/${fileId})`;
-}
-
 export function parseResourceReferences(markdown: string): IssueResourceReference[] {
   const references: IssueResourceReference[] = [];
   for (const match of markdown.matchAll(RESOURCE_LINK_RE)) {

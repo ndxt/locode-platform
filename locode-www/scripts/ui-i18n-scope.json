@@ -5112,11 +5112,6 @@
       "reason": "React Page 是编辑文件类型/技术名称，保留产品术语；其它固定编辑器 chrome 已国际化。"
     },
     {
-      "file": "packages/editor-plugins/react-page/src/ReactPagePanels.tsx",
-      "text": "React / antd / icons / locode",
-      "reason": "支持的 React/antd/icons/locode import 包名列表，技术标识。"
-    },
-    {
       "file": "packages/editor-plugins/runtime-monitor/src/RuntimeApiLogsView.tsx",
       "text": "error",
       "reason": "success/error 为发送到查询筛选的结果枚举 key，旁边实际 label 已用 paired resources。"

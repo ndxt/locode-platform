@@ -637,23 +637,6 @@ export function findFlowStageForPoint(
   return findStageEntryForPoint(getSortedStageEntries(stages), point, direction, true)?.stage;
 }
 
-export function buildStageLayoutPatch(
-  stage: FlowStage,
-  index: number,
-  direction: FlowStageLayoutDirection,
-): Record<string, number> {
-  if (direction === 'horizontal') {
-    return {
-      laneX: getStageLaneX(stage, index),
-      laneWidth: getStageLaneWidth(stage),
-    };
-  }
-  return {
-    laneY: getStageLaneY(stage, index),
-    laneHeight: getStageLaneHeight(stage),
-  };
-}
-
 export function normalizeFlowStageLayouts(
   stages: FlowStage[],
   direction: FlowStageLayoutDirection,
@@ -930,28 +913,6 @@ export function moveFlowNodesWithStageLayout(
     );
   });
   return applyFlowDesignMembershipNodes(movedNodes, nextStages, direction);
-}
-
-export function findFlowStageForPointByAttrs(
-  stages: FlowStage[],
-  point: { x: number; y: number },
-  stageLayoutDirection: unknown,
-): FlowStage | undefined {
-  return findFlowStageForPoint(stages, point, getFlowStageLayoutDirection(stageLayoutDirection));
-}
-
-export function isPointInFlowStageLane(
-  stage: FlowStage,
-  index: number,
-  point: { x: number; y: number },
-  direction: FlowStageLayoutDirection,
-): boolean {
-  if (direction === 'horizontal') {
-    const laneX = getStageLaneX(stage, index);
-    return point.x >= laneX && point.x <= laneX + getStageLaneWidth(stage);
-  }
-  const laneY = getStageLaneY(stage, index);
-  return point.y >= laneY && point.y <= laneY + getStageLaneHeight(stage);
 }
 
 export function clearFlowStageCodeFromNodes(

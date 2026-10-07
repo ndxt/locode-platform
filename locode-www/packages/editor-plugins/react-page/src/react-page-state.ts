@@ -4,9 +4,7 @@ import {
   applyReactPageJsxChildrenPatch,
   applyReactPageJsxEventsPatch,
   applyReactPageJsxPropsPatch,
-  createReactPageComponentSnippet,
   findReactPageJsxNode,
-  insertReactPageJsxSnippet,
   parseReactPageJsx,
   type ReactPageJsxNode,
 } from './react-page-jsx';
@@ -228,23 +226,6 @@ export function patchReactPageSelectedEvents(
     state.outline,
     state.selectedNodeId,
     patch,
-  );
-  if (result.changed) {
-    replaceReactPageSource(fileId, result.source, { markDirty: true });
-  }
-}
-
-export function insertReactPageComponent(fileId: string | undefined, componentType: string): void {
-  if (!fileId) {
-    return;
-  }
-  const state = getReactPageFileState(fileId);
-  const snippet = createReactPageComponentSnippet(componentType);
-  const result = insertReactPageJsxSnippet(
-    state.source,
-    state.outline,
-    state.selectedNodeId,
-    snippet,
   );
   if (result.changed) {
     replaceReactPageSource(fileId, result.source, { markDirty: true });

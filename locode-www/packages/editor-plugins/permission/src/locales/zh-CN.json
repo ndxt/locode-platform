@@ -148,7 +148,6 @@
   "roleCodeAlreadyExists": "角色编码已存在。",
   "roleDoesNotExist": "角色不存在。",
   "anonymousAndPublicRolesCannotBeEdited": "匿名和公共角色不允许编辑。",
-  "disabled": "停用",
   "allData": "全部数据",
   "explicitlySaveAllAllowingAccessToAllBusinessDataUnderAuthorizedAPIs": "显式保存为 all，可访问授权接口下的全部业务数据。",
   "RoleApiDataPermissionTabDisabled": "不启用",

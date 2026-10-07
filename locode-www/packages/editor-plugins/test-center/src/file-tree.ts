@@ -211,10 +211,6 @@ export async function loadTestTargetTree(
   return { tree, targets };
 }
 
-export async function loadTestTargetFiles(context: PluginContext): Promise<TestTargetFile[]> {
-  return (await loadTestTargetTree(context)).targets;
-}
-
 function createEmptyCaseStats(): TestCaseStats {
   return {
     total: 0,
@@ -245,17 +241,4 @@ export function buildCaseStats(
     stats[testCase.targetFileId] = existing;
   }
   return stats;
-}
-
-export function matchesTargetFilter(
-  target: TestTargetFile,
-  filters: { keyword?: string; fileType?: TestTargetFileType | 'all' },
-) {
-  if (filters.fileType && filters.fileType !== 'all' && target.fileType !== filters.fileType) {
-    return false;
-  }
-  const keyword = filters.keyword?.trim().toLowerCase();
-  if (!keyword) return true;
-  const haystack = `${target.name} ${target.path ?? ''}`.toLowerCase();
-  return haystack.includes(keyword);
 }

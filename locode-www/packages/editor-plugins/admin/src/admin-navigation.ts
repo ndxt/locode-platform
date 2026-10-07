@@ -73,12 +73,6 @@ export const ADMIN_VIEW_LABELS: Record<AdminViewId, string> = {
   },
 };
 
-const ADMIN_VIEW_ID_SET = new Set<AdminViewId>(Object.keys(ADMIN_VIEW_LABELS) as AdminViewId[]);
-
-export function isAdminViewId(value: unknown): value is AdminViewId {
-  return typeof value === 'string' && ADMIN_VIEW_ID_SET.has(value as AdminViewId);
-}
-
 export const ADMIN_NAVIGATION_GROUPS: AdminNavigationGroup[] = [
   {
     id: 'system',

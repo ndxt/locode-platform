@@ -3,30 +3,9 @@ import { registerTranslationNamespace } from '@shenbi/i18n';
 export const reactPageLocaleResources = {
   'zh-CN': {
     pluginName: 'React 页面',
-    palette: {
-      card: 'Card 卡片',
-      button: 'Button 按钮',
-      text: 'Typography.Text 文本',
-      space: 'Space 间距',
-      divider: 'Divider 分割线',
-      hint: '选择大纲中的 JSX 元素后，组件会插入到该元素内部。',
-    },
-    outline: {
-      empty: '当前 React 页面还没有可识别的 JSX 结构。',
-      hint: '点击元素后，可在右侧属性面板编辑简单 props。',
-    },
-    context: {
-      compileStatus: '编译状态',
-      waiting: '等待编辑器同步',
-      structure: '页面结构',
-      elements: 'JSX 元素：',
-      selection: '当前选择：',
-      dependencies: '宿主依赖',
-    },
     compiled: '编译成功',
     error: '错误',
     loading: '加载中',
-    none: '无',
     inspector: {
       selectOutline: '请先在左侧大纲选择一个 JSX 元素。',
       element: '元素',
@@ -39,9 +18,6 @@ export const reactPageLocaleResources = {
       source: '{{event}} 事件源码',
     },
     tabs: {
-      components: '组件',
-      outline: '大纲',
-      context: '上下文',
       props: '属性',
       style: '样式',
       events: '事件',
@@ -58,30 +34,9 @@ export const reactPageLocaleResources = {
   },
   'en-US': {
     pluginName: 'React Page',
-    palette: {
-      card: 'Card',
-      button: 'Button',
-      text: 'Typography.Text',
-      space: 'Space',
-      divider: 'Divider',
-      hint: 'Select a JSX element in the outline to insert components inside it.',
-    },
-    outline: {
-      empty: 'This React page has no recognizable JSX structure yet.',
-      hint: 'Select an element to edit simple props in the inspector.',
-    },
-    context: {
-      compileStatus: 'Compile status',
-      waiting: 'Waiting for the editor',
-      structure: 'Page structure',
-      elements: 'JSX elements:',
-      selection: 'Selected:',
-      dependencies: 'Host dependencies',
-    },
     compiled: 'Compiled',
     error: 'Error',
     loading: 'Loading',
-    none: 'None',
     inspector: {
       selectOutline: 'Select a JSX element in the outline first.',
       element: 'Element',
@@ -94,9 +49,6 @@ export const reactPageLocaleResources = {
       source: '{{event}} event source',
     },
     tabs: {
-      components: 'Components',
-      outline: 'Outline',
-      context: 'Context',
       props: 'Props',
       style: 'Style',
       events: 'Events',
