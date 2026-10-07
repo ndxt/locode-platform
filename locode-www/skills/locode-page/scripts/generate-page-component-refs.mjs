@@ -115,6 +115,11 @@ function compileSchemaToTemp() {
     });
     fs.writeFileSync(output, transpiled.outputText, 'utf8');
   }
+  fs.cpSync(
+    path.join(schemaRoot, 'contracts', 'display', 'locales'),
+    path.join(tempRoot, 'contracts', 'display', 'locales'),
+    { recursive: true },
+  );
   return tempRoot;
 }
 
