@@ -2,10 +2,30 @@ package net.locode.platform.dde.po;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.search.annotation.ESField;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.util.Date;
+
 class CallApiLogObservabilityContractTest {
+
+    @Test
+    void apiLogPersistsDurationAsIntegerMillisAndOnlyStartTimeAsDate() throws Exception {
+        CallApiLog log = new CallApiLog();
+        log.setRunBeginTime(new Date(1791165077923L));
+        log.setRunDuringTime(0);
+
+        JSONObject json = log.toJSONObject();
+
+        Assertions.assertEquals(1791165077923L, json.getLongValue("runBeginTime"));
+        Assertions.assertEquals(0, json.getInteger("runDuringTime"));
+        Assertions.assertFalse(json.containsKey("runEndTime"));
+        Assertions.assertEquals(Integer.class, CallApiLog.class.getDeclaredField("runDuringTime").getType());
+        Assertions.assertEquals("integer", CallApiLog.class.getDeclaredField("runDuringTime")
+                .getAnnotation(ESField.class).type());
+        Assertions.assertThrows(NoSuchFieldException.class, () -> CallApiLog.class.getDeclaredField("runEndTime"));
+    }
 
     @Test
     void apiAndNodeCountersRemainSeparateInSerializedLog() {

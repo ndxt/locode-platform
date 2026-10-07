@@ -16,7 +16,14 @@ function createContext(
   return { context, request };
 }
 
-const EMPTY_FILTERS = { optApiId: '', beginTime: '', endTime: '', result: '' } as const;
+const EMPTY_FILTERS = {
+  optApiId: '',
+  beginTime: '',
+  endTime: '',
+  minDuration: null,
+  maxDuration: null,
+  result: '',
+} as const;
 const CURRENT_LOG = {
   logId: 'log-current',
   applicationId: 'current-app',
@@ -43,6 +50,7 @@ describe('current application runtime logs', () => {
     await listRuntimeApiLogs(
       context,
       {
+        ...EMPTY_FILTERS,
         optApiId: ' api-a ',
         beginTime: '2026-10-01 00:00:00',
         endTime: '2026-10-06 23:59:59',
@@ -111,6 +119,50 @@ describe('current application runtime logs', () => {
         endTime: '2026-10-05 23:59:59',
       }),
     ).rejects.toThrow('开始时间不能晚于结束时间');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [0, 0, { runDuringTime_ge: 0, runDuringTime_le: 0 }],
+    [0, 2147483647, { runDuringTime_ge: 0, runDuringTime_le: 2147483647 }],
+    [250, null, { runDuringTime_ge: 250 }],
+    [null, 0, { runDuringTime_le: 0 }],
+  ])(
+    'sends inclusive duration bounds %s through %s in milliseconds',
+    async (minDuration, maxDuration, query) => {
+      const { context, request } = createContext();
+      await listRuntimeApiLogs(context, { ...EMPTY_FILTERS, minDuration, maxDuration });
+      expect(request).toHaveBeenCalledWith('/dde/log', {
+        query: {
+          topUnit: 'current-tenant',
+          applicationId: 'current-app',
+          pageNo: 1,
+          pageSize: 20,
+          orderBy: 'runBeginTime desc',
+          ...query,
+        },
+      });
+    },
+  );
+
+  it.each([-1, 1.5, 2147483648, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects invalid duration %s before making a request',
+    async (duration) => {
+      const { context, request } = createContext();
+      for (const bound of ['minDuration', 'maxDuration'] as const) {
+        await expect(
+          listRuntimeApiLogs(context, { ...EMPTY_FILTERS, [bound]: duration }),
+        ).rejects.toThrow('整数毫秒');
+      }
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects reversed duration bounds before making a request', async () => {
+    const { context, request } = createContext();
+    await expect(
+      listRuntimeApiLogs(context, { ...EMPTY_FILTERS, minDuration: 2, maxDuration: 1 }),
+    ).rejects.toThrow('执行时长下限不能大于上限');
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -183,7 +235,13 @@ describe('current application runtime logs', () => {
     expect(
       await listRuntimeApiLogs(
         context,
-        { ...EMPTY_FILTERS, optApiId: 'other-api', result: 'success' },
+        {
+          ...EMPTY_FILTERS,
+          optApiId: 'other-api',
+          result: 'success',
+          minDuration: 0,
+          maxDuration: 500,
+        },
         1,
         20,
         'bound-api',
@@ -198,6 +256,8 @@ describe('current application runtime logs', () => {
         orderBy: 'runBeginTime desc',
         optApiId: 'bound-api',
         errorPieces: 0,
+        runDuringTime_ge: 0,
+        runDuringTime_le: 500,
       },
     });
   });

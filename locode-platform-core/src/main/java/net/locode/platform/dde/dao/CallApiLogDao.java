@@ -33,7 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -175,7 +174,7 @@ public class CallApiLogDao {
     public List<Map<String, Object>> listLogsByProperties(Map<String, Object> param, PageDesc pageDesc) {
         validatePagination(pageDesc);
         for(String sKey : param.keySet()){
-            if(sKey.startsWith("runBeginTime") || sKey.startsWith("runEndTime")){
+            if(sKey.startsWith("runBeginTime")){
                 param.computeIfPresent(sKey, (k, timeValue) -> convertLocalToUTC(timeValue.toString()));
             }
         }
@@ -187,9 +186,6 @@ public class CallApiLogDao {
         for(Map<String, Object> obj : objectList){
             if (obj.containsKey("runBeginTime")) {
                 obj.put("runBeginTime", readSearchDate(obj.get("runBeginTime")));
-            }
-            if (obj.containsKey("runEndTime")) {
-                obj.put("runEndTime", readSearchDate(obj.get("runEndTime")));
             }
         }
         return objectList;
@@ -414,7 +410,7 @@ public class CallApiLogDao {
                 .query(boolQuery._toQuery())
                 .size(1000)
                 .source(sr -> sr.filter(f -> f
-                        .includes("runBeginTime", "runEndTime", "successPieces", "errorPieces"))));
+                        .includes("runDuringTime", "successPieces", "errorPieces"))));
 
         JSONObject result = new JSONObject();
         ElasticsearchClient client = callApiLogSearcher.fetchClient();
@@ -425,21 +421,15 @@ public class CallApiLogDao {
 
         try {
             SearchResponse<JsonData> searchResponse = client.search(searchRequest, JsonData.class);
-            DateTimeFormatter formatter = DateTimeFormatter.ISO_INSTANT;
-
             // 遍历所有匹配的文档，计算总响应时间和成功率相关数据
             for (Hit<JsonData> hit : searchResponse.hits().hits()) {
                 if (hit.source() != null) {
                     JSONObject source = JSONObject.parseObject(hit.source().toJson().toString());
 
                     // 计算响应时间
-                    String runBeginTimeStr = source.getString("runBeginTime");
-                    String runEndTimeStr = source.getString("runEndTime");
-                    if (runBeginTimeStr != null && runEndTimeStr != null) {
-                        Instant startInstant = Instant.from(formatter.parse(runBeginTimeStr));
-                        Instant endInstant = Instant.from(formatter.parse(runEndTimeStr));
-                        long diffInMillis = endInstant.toEpochMilli() - startInstant.toEpochMilli();
-                        totalResponseTime += diffInMillis;
+                    Integer runDuringTime = source.getInteger("runDuringTime");
+                    if (runDuringTime != null) {
+                        totalResponseTime += runDuringTime;
                         totalCount++;
                     }
 

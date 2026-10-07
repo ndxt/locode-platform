@@ -42,6 +42,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @Service("runOptApi")
 public class RunOptApiImpl implements RunOptApi {
@@ -71,6 +72,7 @@ public class RunOptApiImpl implements RunOptApi {
         optContext.setStackData(ConstantValue.API_INFO_TAG, optApiInfo);
         CallApiLog callApiLog = buildLogInfo(optContext, optApiInfo);
         optContext.setCallApiLog(callApiLog);
+        long runBeginNanos = System.nanoTime();
         try {
             DataOptResult runResult = runOptModule(optApiInfo, optContext);
             //更新定时任务的API最后执行时间
@@ -99,7 +101,6 @@ public class RunOptApiImpl implements RunOptApi {
                 }
                 callApiLog.setOtherMessage("ok！");
             }
-            callApiLog.setRunEndTime(DatetimeOpt.currentUtilDate());
             return runResult;
         } catch (Exception e) { // 未知异常，一般是泡不到这儿的
             callApiLog.setNodeCount(optContext.getNodeExecutionCount());
@@ -121,6 +122,7 @@ public class RunOptApiImpl implements RunOptApi {
             return DataOptResult.createExceptionResult(ResponseData.makeErrorMessageWithData(
                     null, ResponseData.ERROR_OPERATION, ObjectException.extortExceptionOriginMessage(e)));
         } finally { // 写入日志
+            callApiLog.setRunDuringTime(toRunDuringTime(System.nanoTime() - runBeginNanos));
             //如果是 debug 并且是断点（debugId不为空）状态不写入日志
             if(Strings.CS.equals(optContext.getRunType(), ConstantValue.RUN_TYPE_NORMAL)
                     || StringUtils.isBlank(optContext.getDebugId())) {
@@ -134,6 +136,12 @@ public class RunOptApiImpl implements RunOptApi {
                 callApiLogManager.saveApiLog(callApiLog, optApiInfo.getLogLevel());
             }
         }
+    }
+
+    static int toRunDuringTime(long elapsedNanos) {
+        // 使用单调时钟计时，避免系统时钟调整；Integer 毫秒上限约 24.85 天。
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(Math.max(0L, elapsedNanos));
+        return (int) Math.min(Integer.MAX_VALUE, elapsedMillis);
     }
 
     @Override
@@ -290,7 +298,6 @@ public class RunOptApiImpl implements RunOptApi {
     private void dealException(CallApiLog callApiLog, DataOptContext optContext, Exception e) {
         callApiLog.setOtherMessage(SensitiveDataRedactor.redactText(
             ObjectException.extortExceptionOriginMessage(e)));
-        callApiLog.setRunEndTime(DatetimeOpt.currentUtilDate());
         callApiLog.setErrorPieces(1);
         CallApiLogDetail detailLog = new CallApiLogDetail();
         detailLog.setRunBeginTime(DatetimeOpt.currentUtilDate());

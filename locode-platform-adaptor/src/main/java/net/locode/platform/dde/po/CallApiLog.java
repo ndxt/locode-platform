@@ -57,9 +57,9 @@ public class CallApiLog implements ESDocument {
     @ESField(type = "date") //
     private Date runBeginTime;
 
-    @Schema(title =  "执行结束时间")
-    @ESField(type = "date") //
-    private Date runEndTime;
+    @Schema(title = "执行时长（毫秒）")
+    @ESField(type = "integer")
+    private Integer runDuringTime; // 单位毫秒
 
     @ESField(type = "keyword") //(name="run_type")
     @Schema(title =  "执行方式", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -194,9 +194,6 @@ public class CallApiLog implements ESDocument {
         // 改为 epoch_millis（毫秒时间戳）写入 ES，确保被正确识别为 date 类型。
         if (this.runBeginTime != null) {
             json.put("runBeginTime", this.runBeginTime.getTime());
-        }
-        if (this.runEndTime != null) {
-            json.put("runEndTime", this.runEndTime.getTime());
         }
         return json;
     }

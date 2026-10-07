@@ -61,7 +61,8 @@ public class CallApiLogController extends BaseController {
         callApiLogManager.deleteApiLogById(logId);
     }
 
-    @Operation(summary = "查询任务日志列表")
+    @Operation(summary = "查询任务日志列表",
+            description = "runDuringTime_ge、runDuringTime_le 分别筛选执行时长的下限和上限，单位毫秒，包含边界。")
     @GetMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)

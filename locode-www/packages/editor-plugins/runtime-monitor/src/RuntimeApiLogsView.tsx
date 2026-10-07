@@ -1,7 +1,7 @@
 import { useDisplayMessageState } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
-import { Alert, Button, DatePicker, Empty, Input, Pagination, Spin } from 'antd';
+import { Alert, Button, DatePicker, Empty, Input, InputNumber, Pagination, Spin } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CheckCircle2, ChevronDown, RefreshCw, Search, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +9,9 @@ import { getPluginBackendAccess, type PluginContext } from '@shenbi/editor-plugi
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 import {
   getRuntimeApiLog,
+  logDurationFilters,
   listRuntimeApiLogs,
+  MAX_API_LOG_DURATION,
   type RuntimeApiLogFilters,
 } from './runtime-logs-api';
 import './runtime-log-views.css';
@@ -18,6 +20,8 @@ const EMPTY_FILTERS: RuntimeApiLogFilters = {
   optApiId: '',
   beginTime: '',
   endTime: '',
+  minDuration: null,
+  maxDuration: null,
   result: '',
 };
 
@@ -32,6 +36,12 @@ function formatTime(value: unknown): string {
 }
 
 function duration(log: Record<string, unknown>): string {
+  return Number.isInteger(log.runDuringTime) && Number(log.runDuringTime) >= 0
+    ? `${log.runDuringTime} ms`
+    : '-';
+}
+
+function stepDuration(log: Record<string, unknown>): string {
   if (typeof log.durationMillis === 'number' && log.durationMillis >= 0) {
     return `${log.durationMillis} ms`;
   }
@@ -87,6 +97,9 @@ function ApiLogsContent({
   useCurrentLocale();
   const [draftApiId, setDraftApiId] = useState('');
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [minDuration, setMinDuration] = useState<number | null>(null);
+  const [maxDuration, setMaxDuration] = useState<number | null>(null);
+  const [filterError, setFilterError] = useDisplayMessageState();
   const [filters, setFilters] = useState<RuntimeApiLogFilters>(EMPTY_FILTERS);
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -164,12 +177,21 @@ function ApiLogsContent({
   }, [selectedId, refreshKey, fixedOptApiId]);
 
   const applyFilters = () => {
+    try {
+      logDurationFilters({ minDuration, maxDuration });
+    } catch (cause) {
+      setFilterError(cause instanceof Error ? () => cause.message : '');
+      return;
+    }
+    setFilterError('');
     setPageNo(1);
     setFilters((current) => ({
       ...current,
       optApiId: fixedOptApiId ?? draftApiId,
       beginTime: dateRange?.[0]?.format('YYYY-MM-DD HH:mm:ss') ?? '',
       endTime: dateRange?.[1]?.format('YYYY-MM-DD HH:mm:ss') ?? '',
+      minDuration,
+      maxDuration,
     }));
   };
 
@@ -222,6 +244,33 @@ function ApiLogsContent({
                 style={{ width: '100%' }}
               />
             </div>
+            <div className="runtime-api-logs__duration-row">
+              <span>{i18n.t('filters.duration', { ns: 'pluginRuntimeMonitor' })}</span>
+              <InputNumber
+                size="small"
+                min={0}
+                max={MAX_API_LOG_DURATION}
+                precision={0}
+                value={minDuration}
+                placeholder={i18n.t('filters.minDuration', { ns: 'pluginRuntimeMonitor' })}
+                aria-label={i18n.t('filters.minDuration', { ns: 'pluginRuntimeMonitor' })}
+                onChange={setMinDuration}
+                onPressEnter={applyFilters}
+              />
+              <span>~</span>
+              <InputNumber
+                size="small"
+                min={0}
+                max={MAX_API_LOG_DURATION}
+                precision={0}
+                value={maxDuration}
+                placeholder={i18n.t('filters.maxDuration', { ns: 'pluginRuntimeMonitor' })}
+                aria-label={i18n.t('filters.maxDuration', { ns: 'pluginRuntimeMonitor' })}
+                onChange={setMaxDuration}
+                onPressEnter={applyFilters}
+              />
+            </div>
+            {filterError ? <Alert type="error" title={filterError} showIcon /> : null}
             <div className="runtime-api-logs__filter-row">
               <div
                 className="runtime-api-logs__status-filters"
@@ -261,6 +310,9 @@ function ApiLogsContent({
                 onClick={() => {
                   setDraftApiId('');
                   setDateRange(null);
+                  setMinDuration(null);
+                  setMaxDuration(null);
+                  setFilterError('');
                   setFilters({ ...EMPTY_FILTERS });
                   setPageNo(1);
                 }}
@@ -363,10 +415,6 @@ function ApiLogDetail({ detail }: { detail: Awaited<ReturnType<typeof getRuntime
             <dd>{duration(log)}</dd>
           </div>
           <div>
-            <dt>{i18n.t('fields.endTime', { ns: 'pluginRuntimeMonitor' })}</dt>
-            <dd>{formatTime(log.runEndTime)}</dd>
-          </div>
-          <div>
             <dt>{i18n.t('fields.requestId', { ns: 'pluginRuntimeMonitor' })}</dt>
             <dd>{text(log.logId)}</dd>
           </div>
@@ -423,7 +471,7 @@ function ApiLogDetail({ detail }: { detail: Awaited<ReturnType<typeof getRuntime
                   <strong>
                     {text(step.stepNo) || index + 1}. {text(step.logType) || text(step.optNodeId)}
                   </strong>
-                  <span>{duration(step)}</span>
+                  <span>{stepDuration(step)}</span>
                   <ChevronDown size={14} />
                 </summary>
                 <div className="runtime-api-logs__step-info">

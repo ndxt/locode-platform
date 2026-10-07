@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 @ResourceLock("java.util.TimeZone.default")
 class CallApiLogDateDecodingTest {
     private static final long RUN_BEGIN_MILLIS = 1791165077923L;
-    private static final long RUN_END_MILLIS = RUN_BEGIN_MILLIS + 1234L;
+    private static final int RUN_DURING_MILLIS = 1234;
 
     private TimeZone originalTimeZone;
     private ESSearcher searcher;
@@ -56,33 +56,33 @@ class CallApiLogDateDecodingTest {
 
     static Stream<Arguments> dateSources() {
         return Stream.of(
-                Arguments.of("2026-10-05T09:51:17.923Z", "2026-10-05T09:51:19.157Z"),
-                Arguments.of(RUN_BEGIN_MILLIS, RUN_END_MILLIS),
-                Arguments.of(Long.toString(RUN_BEGIN_MILLIS), Long.toString(RUN_END_MILLIS)),
-                Arguments.of(new Date(RUN_BEGIN_MILLIS), new Date(RUN_END_MILLIS)),
-                Arguments.of("2026-10-05T09:51:17.923+08:00", "2026-10-05T09:51:19.157+08:00"));
+                Arguments.of("2026-10-05T09:51:17.923Z"),
+                Arguments.of(RUN_BEGIN_MILLIS),
+                Arguments.of(Long.toString(RUN_BEGIN_MILLIS)),
+                Arguments.of(new Date(RUN_BEGIN_MILLIS)),
+                Arguments.of("2026-10-05T09:51:17.923+08:00"));
     }
 
     @ParameterizedTest
     @MethodSource("dateSources")
-    void listDatesRetainTheInstantAndMillisReturnedByTheDetail(Object begin, Object end) {
+    void listRetainsTheStartTimeAndDurationReturnedByTheDetail(Object begin) {
         Map<String, Object> row = new HashMap<>();
         row.put("runBeginTime", begin);
-        row.put("runEndTime", end);
+        row.put("runDuringTime", RUN_DURING_MILLIS);
         Mockito.when(searcher.search(Mockito.anyMap(), Mockito.nullable(String.class), Mockito.anyInt(), Mockito.anyInt()))
                 .thenReturn(Pair.of(1L, List.of(row)));
         JSONObject rawSource = new JSONObject();
         rawSource.put("runBeginTime", RUN_BEGIN_MILLIS);
-        rawSource.put("runEndTime", RUN_END_MILLIS);
+        rawSource.put("runDuringTime", RUN_DURING_MILLIS);
         Mockito.when(searcher.getDocumentById("logId", "log-1")).thenReturn(rawSource);
 
         Map<String, Object> listed = dao.listLogsByProperties(new HashMap<>(), new PageDesc(1, 20)).get(0);
         CallApiLog detail = dao.getLog("log-1");
 
         Assertions.assertEquals(new Date(RUN_BEGIN_MILLIS), listed.get("runBeginTime"));
-        Assertions.assertEquals(new Date(RUN_END_MILLIS), listed.get("runEndTime"));
+        Assertions.assertEquals(RUN_DURING_MILLIS, listed.get("runDuringTime"));
         Assertions.assertEquals(detail.getRunBeginTime(), listed.get("runBeginTime"));
-        Assertions.assertEquals(detail.getRunEndTime(), listed.get("runEndTime"));
+        Assertions.assertEquals(detail.getRunDuringTime(), listed.get("runDuringTime"));
     }
 
     @Test
@@ -90,16 +90,16 @@ class CallApiLogDateDecodingTest {
         Map<String, Object> missing = new HashMap<>();
         Map<String, Object> nullDates = new HashMap<>();
         nullDates.put("runBeginTime", null);
-        nullDates.put("runEndTime", null);
+        nullDates.put("runDuringTime", null);
         Mockito.when(searcher.search(Mockito.anyMap(), Mockito.nullable(String.class), Mockito.anyInt(), Mockito.anyInt()))
                 .thenReturn(Pair.of(2L, List.of(missing, nullDates)));
 
         dao.listLogsByProperties(new HashMap<>(), new PageDesc(1, 20));
 
         Assertions.assertFalse(missing.containsKey("runBeginTime"));
-        Assertions.assertFalse(missing.containsKey("runEndTime"));
+        Assertions.assertFalse(missing.containsKey("runDuringTime"));
         Assertions.assertNull(nullDates.get("runBeginTime"));
-        Assertions.assertNull(nullDates.get("runEndTime"));
+        Assertions.assertNull(nullDates.get("runDuringTime"));
     }
 
     @ParameterizedTest
@@ -109,22 +109,23 @@ class CallApiLogDateDecodingTest {
         Map<String, Object> row = new HashMap<>();
         row.put("runBeginTime", DatetimeOpt.convertDateToString(new Date(RUN_BEGIN_MILLIS),
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"));
-        row.put("runEndTime", DatetimeOpt.convertDateToString(new Date(RUN_END_MILLIS),
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"));
+        row.put("runDuringTime", RUN_DURING_MILLIS);
         Mockito.when(searcher.search(Mockito.anyMap(), Mockito.nullable(String.class), Mockito.anyInt(), Mockito.anyInt()))
                 .thenReturn(Pair.of(1L, List.of(row)));
 
         dao.listLogsByProperties(new HashMap<>(), new PageDesc(1, 20));
 
         Assertions.assertEquals(new Date(RUN_BEGIN_MILLIS), row.get("runBeginTime"));
-        Assertions.assertEquals(new Date(RUN_END_MILLIS), row.get("runEndTime"));
+        Assertions.assertEquals(RUN_DURING_MILLIS, row.get("runDuringTime"));
     }
 
     @Test
-    void localQueryTimesStillConvertToUtcBeforeSearching() {
+    void queryStartTimesConvertToUtcWhileDurationBoundsRemainNumeric() {
         Map<String, Object> query = new HashMap<>();
         query.put("runBeginTime_ge", "2026-10-05 09:00:00");
-        query.put("runEndTime_le", "2026-10-05 10:00:00");
+        query.put("runBeginTime_le", "2026-10-05 10:00:00");
+        query.put("runDuringTime_ge", 0);
+        query.put("runDuringTime_le", 1234);
         query.put("applicationId", "app-1");
         Mockito.when(searcher.search(Mockito.anyMap(), Mockito.nullable(String.class), Mockito.anyInt(), Mockito.anyInt()))
                 .thenReturn(Pair.of(0L, List.of()));
@@ -132,7 +133,9 @@ class CallApiLogDateDecodingTest {
         dao.listLogsByProperties(query, new PageDesc(1, 20));
 
         Assertions.assertEquals("2026-10-05T01:00:00Z", query.get("runBeginTime_ge"));
-        Assertions.assertEquals("2026-10-05T02:00:00Z", query.get("runEndTime_le"));
+        Assertions.assertEquals("2026-10-05T02:00:00Z", query.get("runBeginTime_le"));
+        Assertions.assertEquals(0, query.get("runDuringTime_ge"));
+        Assertions.assertEquals(1234, query.get("runDuringTime_le"));
         Assertions.assertEquals("app-1", query.get("applicationId"));
         Mockito.verify(searcher).search(Mockito.eq(query), Mockito.nullable(String.class), Mockito.eq(1), Mockito.eq(20));
     }

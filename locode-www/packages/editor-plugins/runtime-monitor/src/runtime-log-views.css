@@ -94,6 +94,18 @@
   min-width: 0;
 }
 
+.runtime-api-logs__duration-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.runtime-api-logs__duration-row .ant-input-number {
+  width: 100%;
+  min-width: 0;
+}
+
 .runtime-api-logs__status-filters {
   flex: 1;
 }

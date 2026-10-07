@@ -8,8 +8,12 @@ export interface RuntimeApiLogFilters {
   optApiId: string;
   beginTime: string;
   endTime: string;
+  minDuration: number | null;
+  maxDuration: number | null;
   result: '' | 'success' | 'error';
 }
+
+export const MAX_API_LOG_DURATION = 2147483647;
 
 export interface RuntimeLogPage {
   rows: Record<string, unknown>[];
@@ -91,6 +95,29 @@ function logTimeFilters(filters: RuntimeApiLogFilters): Record<string, string> {
   return query;
 }
 
+export function logDurationFilters(
+  filters: Pick<RuntimeApiLogFilters, 'minDuration' | 'maxDuration'>,
+): Record<string, number> {
+  for (const value of [filters.minDuration, filters.maxDuration]) {
+    if (value !== null && (!Number.isInteger(value) || value < 0 || value > MAX_API_LOG_DURATION)) {
+      throw createDisplayError(() =>
+        i18n.t('errors.invalidDuration', { ns: 'pluginRuntimeMonitor', max: MAX_API_LOG_DURATION }),
+      );
+    }
+  }
+  if (
+    filters.minDuration !== null &&
+    filters.maxDuration !== null &&
+    filters.minDuration > filters.maxDuration
+  ) {
+    throw createDisplayError(() => i18n.t('errors.durationOrder', { ns: 'pluginRuntimeMonitor' }));
+  }
+  const query: Record<string, number> = {};
+  if (filters.minDuration !== null) query.runDuringTime_ge = filters.minDuration;
+  if (filters.maxDuration !== null) query.runDuringTime_le = filters.maxDuration;
+  return query;
+}
+
 export async function listRuntimeApiLogs(
   context: PluginContext,
   filters: RuntimeApiLogFilters,
@@ -108,7 +135,7 @@ export async function listRuntimeApiLogs(
   };
   const optApiId = fixedOptApiId ?? filters.optApiId.trim();
   if (optApiId) query.optApiId = optApiId;
-  Object.assign(query, logTimeFilters(filters));
+  Object.assign(query, logTimeFilters(filters), logDurationFilters(filters));
   if (filters.result === 'success') query.errorPieces = 0;
   if (filters.result === 'error') query.errorPieces_gt = 0;
   const page = readRuntimeLogPage(await scope.backend.request('/dde/log', { query }));

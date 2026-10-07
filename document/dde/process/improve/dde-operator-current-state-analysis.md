@@ -220,7 +220,7 @@ bizModel.getOptResult().setStepResponse(nodeId, responseData);
 
 - 有累计错误：`otherMessage` 取合成错误消息，`errorPieces=1`；
 - 无错误且没有节点计数：`successPieces=1`；
-- `runBeginTime/runEndTime` 写入执行时间；
+- `runBeginTime` 写入执行开始时间，`runDuringTime` 写入执行时长（整数毫秒，含成功和失败执行）；
 - 正式运行和非断点调试会异步保存；断点调试不写持久日志。
 
 请求体和请求参数当前按字符串放入主日志，没有统一按字段脱敏。

@@ -42,7 +42,7 @@ const LOGS = ['a', 'b'].map((suffix) => ({
   applicationId: 'current-app',
   topUnit: 'current-tenant',
   runBeginTime: '2026-10-06 10:00:00',
-  runEndTime: '2026-10-06 10:00:01',
+  runDuringTime: 1000,
   errorPieces: suffix === 'b' ? 1 : 0,
   successPieces: suffix === 'a' ? 1 : 0,
 }));
@@ -217,11 +217,111 @@ describe('application API log history', () => {
     expect(screen.queryByText('过期详情')).toBeNull();
   });
 
-  it('preserves timestamp text and does not report zero duration for reversed backend times', async () => {
+  it.each([undefined, 'api-a'])(
+    'queries duration in milliseconds and preserves scope %s across status, refresh, and reset',
+    async (fixedOptApiId) => {
+      const request = vi.fn(async (path: string) => {
+        if (path === '/dde/log') return { objList: [LOGS[0]], pageDesc: { totalRows: 1 } };
+        return path.endsWith('/details') ? [] : LOGS[0];
+      });
+      render(
+        <RuntimeApiLogsView
+          context={contextFor(request)}
+          {...(fixedOptApiId ? { fixedOptApiId } : {})}
+        />,
+      );
+      await screen.findByText('总耗时');
+      fireEvent.change(screen.getByLabelText('最小时长（毫秒）'), { target: { value: '0' } });
+      fireEvent.change(screen.getByLabelText('最大时长（毫秒）'), { target: { value: '1000' } });
+      fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith('/dde/log', {
+          query: expect.objectContaining({ runDuringTime_ge: 0, runDuringTime_le: 1000 }),
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '失败' }));
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith('/dde/log', {
+          query: expect.objectContaining({
+            runDuringTime_ge: 0,
+            runDuringTime_le: 1000,
+            errorPieces_gt: 0,
+          }),
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+      await waitFor(() =>
+        expect(request.mock.calls.filter(([path]) => path === '/dde/log')).toHaveLength(4),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
+      await waitFor(() =>
+        expect(request.mock.calls.filter(([path]) => path === '/dde/log')).toHaveLength(5),
+      );
+      const listCalls = request.mock.calls.filter(([path]) => path === '/dde/log') as unknown as [
+        string,
+        { query: Record<string, unknown> },
+      ][];
+      for (const [, { query }] of listCalls) {
+        expect(query.optApiId).toBe(fixedOptApiId);
+      }
+      expect(listCalls[3][1].query).toMatchObject({
+        runDuringTime_ge: 0,
+        runDuringTime_le: 1000,
+        errorPieces_gt: 0,
+      });
+      expect(listCalls[4][1].query).not.toHaveProperty('runDuringTime_ge');
+      expect(listCalls[4][1].query).not.toHaveProperty('runDuringTime_le');
+      expect(listCalls[4][1].query).not.toHaveProperty('errorPieces_gt');
+      expect(screen.getByLabelText('最小时长（毫秒）')).toHaveProperty('value', '');
+      expect(screen.getByLabelText('最大时长（毫秒）')).toHaveProperty('value', '');
+    },
+  );
+
+  it.each([undefined, 'api-a'])(
+    'shows a local duration order error for scope %s without requesting or discarding logs',
+    async (fixedOptApiId) => {
+      const request = vi.fn(async (path: string) => {
+        if (path === '/dde/log') return { objList: [LOGS[0]], pageDesc: { totalRows: 1 } };
+        return path.endsWith('/details') ? [] : LOGS[0];
+      });
+      render(
+        <RuntimeApiLogsView
+          context={contextFor(request)}
+          {...(fixedOptApiId ? { fixedOptApiId } : {})}
+        />,
+      );
+      await screen.findByText('总耗时');
+      const calls = request.mock.calls.length;
+      fireEvent.change(screen.getByLabelText('最小时长（毫秒）'), { target: { value: '20' } });
+      fireEvent.change(screen.getByLabelText('最大时长（毫秒）'), { target: { value: '10' } });
+      fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+      expect(screen.getByText('执行时长下限不能大于上限。')).toBeTruthy();
+      expect(request).toHaveBeenCalledTimes(calls);
+      expect(screen.getByTitle('api-a')).toBeTruthy();
+      await act(async () => {
+        await changeLanguage('en-US');
+      });
+      expect(screen.getByText('Minimum duration cannot exceed maximum duration.')).toBeTruthy();
+      expect(request).toHaveBeenCalledTimes(calls);
+      await act(async () => {
+        await changeLanguage('zh-CN');
+      });
+      fireEvent.change(screen.getByLabelText('最大时长（毫秒）'), { target: { value: '30' } });
+      fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith('/dde/log', {
+          query: expect.objectContaining({ runDuringTime_ge: 20, runDuringTime_le: 30 }),
+        }),
+      );
+      expect(screen.queryByText('执行时长下限不能大于上限。')).toBeNull();
+    },
+  );
+
+  it('preserves timestamp text and directly displays zero milliseconds from runDuringTime', async () => {
     const log = {
       ...LOGS[0],
       runBeginTime: '2026-10-06 10:00:00.359',
-      runEndTime: '2026-10-06 10:00:00.046',
+      runDuringTime: 0,
     };
     const request = vi.fn(async (path: string) => {
       if (path === '/dde/log') return { objList: [log], pageDesc: { totalRows: 1 } };
@@ -229,13 +329,39 @@ describe('application API log history', () => {
     });
     render(<RuntimeApiLogsView context={contextFor(request)} />);
     await screen.findByText('总耗时');
-    expect(screen.getByText('总耗时').nextElementSibling?.textContent).toBe('-');
+    expect(screen.getByText('总耗时').nextElementSibling?.textContent).toBe('0 ms');
     expect(screen.getByText('执行时间', { selector: 'dt' }).nextElementSibling?.textContent).toBe(
       '2026-10-06 10:00:00.359',
     );
-    expect(screen.getByText('结束时间').nextElementSibling?.textContent).toBe(
-      '2026-10-06 10:00:00.046',
-    );
+    expect(screen.queryByText('结束时间')).toBeNull();
+  });
+
+  it('uses only runDuringTime for API duration and retains independent execution-step timing', async () => {
+    const log = {
+      ...LOGS[0],
+      runDuringTime: undefined,
+      runEndTime: '2026-10-06 10:00:01',
+      durationMillis: 999,
+    };
+    const request = vi.fn(async (path: string) => {
+      if (path === '/dde/log') return { objList: [log], pageDesc: { totalRows: 1 } };
+      return path.endsWith('/details')
+        ? [
+            { optNodeId: 'first', durationMillis: 0 },
+            {
+              optNodeId: 'second',
+              runBeginTime: '2026-10-06 10:00:00.000',
+              runEndTime: '2026-10-06 10:00:00.020',
+            },
+          ]
+        : log;
+    });
+    render(<RuntimeApiLogsView context={contextFor(request)} />);
+    await screen.findByText('总耗时');
+    expect(screen.getByText('总耗时').nextElementSibling?.textContent).toBe('-');
+    expect(screen.queryByText('999 ms')).toBeNull();
+    expect(screen.getByText('0 ms')).toBeTruthy();
+    expect(screen.getByText('20 ms')).toBeTruthy();
   });
 });
 
