@@ -1118,12 +1118,3 @@ export function applyFlowDesignLayout(
     nextStages,
   );
 }
-
-export function applyFlowDesignMembership(
-  nodes: FlowCanvasNode[],
-  stages: FlowStage[],
-  direction: FlowStageLayoutDirection = 'vertical',
-  options: ApplyFlowDesignMembershipOptions = {},
-): FlowCanvasNode[] {
-  return applyFlowDesignLayout(nodes, stages, direction, options).nodes;
-}

@@ -2,8 +2,6 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
-import { BUILTIN_STATE_PRESETS } from '@shenbi/schema';
-import { StatePresetTemplatePicker } from '../../../packages/editor-ui/src/panels/StatePresetTemplatePicker';
 import { ContextMetadataSchemaPicker } from '../../../packages/editor-ui/src/panels/ContextMetadataSchemaPicker';
 import { resolveNodeDropIndicator } from '../../../packages/editor-ui/src/canvas/drop-indicator';
 import { collectPageReferences } from '../../../packages/editor-plugins/files/src/file-references';
@@ -13,30 +11,6 @@ import { ContextSchemaEditor } from '../../../packages/editor-ui/src/context-sch
 afterEach(async () => {
   cleanup();
   await changeLanguage('zh-CN');
-});
-
-it('refreshes preset descriptions without changing selection, generated data, or canonical templates', async () => {
-  const canonical = JSON.stringify(BUILTIN_STATE_PRESETS);
-  const onResultChange = vi.fn();
-  render(<StatePresetTemplatePicker onResultChange={onResultChange} />);
-  fireEvent.click(screen.getByTestId('state-preset-table-state'));
-  const checkbox = screen.getByTestId('state-preset-field-selectedRows');
-  fireEvent.click(checkbox);
-  const result = onResultChange.mock.lastCall![0];
-  const calls = onResultChange.mock.calls.length;
-  const raw = JSON.stringify(result);
-  await act(async () => {
-    await changeLanguage('en-US');
-  });
-  expect(screen.getByText('Table state')).toBeInTheDocument();
-  expect(
-    screen.getByText('Common table state: loading, pagination, selection, sorting, and data'),
-  ).toBeInTheDocument();
-  expect(screen.getByTestId('state-preset-field-selectedRows')).toBe(checkbox);
-  expect(checkbox).not.toBeChecked();
-  expect(onResultChange).toHaveBeenCalledTimes(calls);
-  expect(JSON.stringify(result)).toBe(raw);
-  expect(JSON.stringify(BUILTIN_STATE_PRESETS)).toBe(canonical);
 });
 
 it('updates a retained local metadata error without rerunning the schema callback', async () => {

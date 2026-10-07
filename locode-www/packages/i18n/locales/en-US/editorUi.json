@@ -1178,11 +1178,6 @@
       "component": "Component types",
       "componentDescription": "Common structures for component state."
     },
-    "preset": {
-      "rowImported": "Row schema imported",
-      "importMetadata": "Import metadata table fields →",
-      "rowData": "Row data"
-    },
     "variables": {
       "methods": "Methods",
       "methodName": "Method name (for example, onSubmit)",
@@ -1268,56 +1263,6 @@
     },
     "summary": {
       "objectFields": "Object · {{count}} fields"
-    },
-    "presetTemplates": {
-      "table-state": {
-        "label": "Table state",
-        "description": "Common table state: loading, pagination, selection, sorting, and data",
-        "fields": {
-          "loading": {
-            "label": "Loading state",
-            "description": "Whether table data is loading"
-          },
-          "pagination": {
-            "label": "Pagination",
-            "description": "Contains pageNo, pageSize, and totalRows"
-          },
-          "selectedRowKeys": {
-            "label": "Selected row keys",
-            "description": "Keys of the selected rows"
-          },
-          "selectedRows": {
-            "label": "Selected rows",
-            "description": "Complete data objects of the selected rows"
-          },
-          "sorter": {
-            "label": "Sorting",
-            "description": "Current sort field and direction"
-          },
-          "tableData": {
-            "label": "Table data",
-            "description": "Data source array for the table"
-          }
-        }
-      },
-      "select-options": {
-        "label": "Select options",
-        "description": "Options data for Select, Checkbox.Group, Radio.Group, and similar components",
-        "fields": {
-          "options": {
-            "label": "Options array",
-            "description": "Options in { value, label } format"
-          },
-          "loading": {
-            "label": "Loading state",
-            "description": "Whether options are loading"
-          },
-          "selectedValue": {
-            "label": "Selected value",
-            "description": "Currently selected value"
-          }
-        }
-      }
     }
   },
   "sidebar": {

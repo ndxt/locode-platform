@@ -1178,11 +1178,6 @@
       "component": "组件类型",
       "componentDescription": "面向组件状态的常用结构。"
     },
-    "preset": {
-      "rowImported": "已导入行 Schema",
-      "importMetadata": "导入元数据表字段 →",
-      "rowData": "行数据"
-    },
     "variables": {
       "methods": "方法",
       "methodName": "方法名 (如 onSubmit)",
@@ -1268,56 +1263,6 @@
     },
     "summary": {
       "objectFields": "对象 · {{count}} 个字段"
-    },
-    "presetTemplates": {
-      "table-state": {
-        "label": "表格状态 (Table)",
-        "description": "表格组件常用状态：加载、分页、选中行、排序、数据等",
-        "fields": {
-          "loading": {
-            "label": "加载状态",
-            "description": "表格是否正在加载数据"
-          },
-          "pagination": {
-            "label": "分页信息",
-            "description": "包含 pageNo / pageSize / totalRows"
-          },
-          "selectedRowKeys": {
-            "label": "选中行 Keys",
-            "description": "当前选中行的 key 数组"
-          },
-          "selectedRows": {
-            "label": "选中行数据",
-            "description": "当前选中行的完整数据对象数组"
-          },
-          "sorter": {
-            "label": "排序信息",
-            "description": "当前排序字段和方向"
-          },
-          "tableData": {
-            "label": "表格数据",
-            "description": "表格的数据源数组"
-          }
-        }
-      },
-      "select-options": {
-        "label": "选项列表 (Select)",
-        "description": "适用于 Select、Checkbox.Group、Radio.Group 等组件的 options 数据",
-        "fields": {
-          "options": {
-            "label": "选项数组",
-            "description": "{ value, label } 形式的选项列表"
-          },
-          "loading": {
-            "label": "加载状态",
-            "description": "选项是否正在加载"
-          },
-          "selectedValue": {
-            "label": "选中值",
-            "description": "当前选中的值"
-          }
-        }
-      }
     }
   },
   "sidebar": {
