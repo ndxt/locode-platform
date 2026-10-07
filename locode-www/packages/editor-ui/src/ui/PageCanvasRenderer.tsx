@@ -30,7 +30,6 @@ import { exportElementAsPng } from '../utils/export-image';
 export type PageCanvasRendererProps = CanvasRendererRenderContext;
 
 const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
-const DEFAULT_APPLICATIONS_RUNTIME_BASE = '/locode2/applications';
 const CONTENT_VIEWPORT_MIN_HEIGHT = 1;
 const CONTENT_FIXED_WIDTH_FALLBACK = 640;
 const MOBILE_STAGE_WIDTH = 375;
@@ -45,12 +44,6 @@ const CANVAS_CONTROL_SELECTOR = [
   '.device-preview-bar',
   '.selection-overlay',
 ].join(',');
-
-type ImportMetaWithRuntimeEnv = ImportMeta & {
-  env?: {
-    VITE_APPLICATIONS_RUNTIME_BASE?: string | undefined;
-  };
-};
 
 interface DropIndicatorOverlayProps {
   indicator: CanvasDropIndicator | null;
@@ -102,13 +95,6 @@ function isElementTarget(target: EventTarget | null): target is Element {
 function isPrimaryPointerButton(event: React.PointerEvent<HTMLElement>): boolean {
   const button = event.button;
   return button === 0 || button === undefined;
-}
-
-function getApplicationsRuntimeBase(): string {
-  const configuredBase = (
-    import.meta as ImportMetaWithRuntimeEnv
-  ).env?.VITE_APPLICATIONS_RUNTIME_BASE?.trim();
-  return configuredBase || DEFAULT_APPLICATIONS_RUNTIME_BASE;
 }
 
 function clampNumber(value: number, min: number, max: number): number {
@@ -192,31 +178,6 @@ export function resolvePageViewportConfig(
     heightLabel: String(height),
     heightMode: 'fixed',
   };
-}
-
-export function buildApplicationsRuntimeUrl(pageId: string): string {
-  const currentParams = new URLSearchParams(window.location.search);
-  const applicationId =
-    currentParams.get('applicationId')?.trim() || currentParams.get('id')?.trim() || undefined;
-  const unit = currentParams.get('unit')?.trim();
-  const token = currentParams.get('token')?.trim();
-  const base = getApplicationsRuntimeBase();
-  const baseWithSlash = base.endsWith('/') ? base : `${base}/`;
-  const route = applicationId
-    ? `/app/${encodeURIComponent(applicationId)}/page/${encodeURIComponent(pageId)}`
-    : `/page/${encodeURIComponent(pageId)}`;
-  const url = new URL(baseWithSlash, window.location.origin);
-  const params = new URLSearchParams();
-  if (unit) {
-    params.set('unit', unit);
-  }
-  if (token) {
-    params.set('token', token);
-  }
-  const query = params.toString();
-  url.search = '';
-  url.hash = query ? `${route}?${query}` : route;
-  return url.toString();
 }
 
 function hasPointerMovedBeyondThreshold(

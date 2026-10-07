@@ -352,8 +352,6 @@
   "phoneNumber": "手机号",
   "enterAValidUrl": "请输入正确的网址",
   "enterAValidNationalIdNumber": "请输入正确的身份证号",
-  "selectResources": "请选择资源",
-  "failedToLoadResources": "资源列表读取失败。",
   "selectDictionaries": "请选择字典",
   "failedToLoadDictionaries": "字典列表读取失败。",
   "select": "请选择",

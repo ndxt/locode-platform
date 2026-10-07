@@ -2,6 +2,8 @@ import { i18n } from './i18n';
 import type { TestTargetFile } from './types';
 
 export const TEST_CENTER_WORKBENCH_VIEW_ID = 'test-center';
+export const TEST_CENTER_ACTIVITY_ITEM_ID = 'test-center.activity';
+export const TEST_CENTER_PRIMARY_PANEL_ID = 'test-center';
 export const TEST_CENTER_RUN_TARGETS_COMMAND_ID = 'testCenter.runTargets';
 
 export function buildTestCenterOpenViewPayload(

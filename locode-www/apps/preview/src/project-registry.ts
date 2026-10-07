@@ -123,23 +123,6 @@ export async function loadProjectList(): Promise<ActiveProjectConfig[]> {
   }
 }
 
-export async function saveProjectList(projects: ActiveProjectConfig[]): Promise<void> {
-  const db = await openDB();
-  const transaction = db.transaction(PROJECTS_STORE, 'readwrite');
-  const store = transaction.objectStore(PROJECTS_STORE);
-
-  // Clear existing and write new list
-  store.clear();
-  for (const p of projects) {
-    store.put(normalizeProject(p));
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-  });
-}
-
 export async function upsertProjectInList(project: ActiveProjectConfig): Promise<void> {
   const db = await openDB();
   const normalized = normalizeProject({
@@ -150,17 +133,6 @@ export async function upsertProjectInList(project: ActiveProjectConfig): Promise
   await tx<void>(db, PROJECTS_STORE, 'readwrite', (transaction) => {
     const store = transaction.objectStore(PROJECTS_STORE);
     store.put(normalized);
-    return new Promise<void>((resolve) => {
-      transaction.oncomplete = () => resolve();
-    });
-  });
-}
-
-export async function removeProjectFromList(projectId: string): Promise<void> {
-  const db = await openDB();
-  await tx<void>(db, PROJECTS_STORE, 'readwrite', (transaction) => {
-    const store = transaction.objectStore(PROJECTS_STORE);
-    store.delete(projectId);
     return new Promise<void>((resolve) => {
       transaction.oncomplete = () => resolve();
     });
@@ -194,17 +166,6 @@ export async function saveActiveProject(config: ActiveProjectConfig): Promise<vo
   await tx<void>(db, META_STORE, 'readwrite', (transaction) => {
     const store = transaction.objectStore(META_STORE);
     store.put({ key: ACTIVE_PROJECT_META_KEY, value: normalizeProject(config) });
-    return new Promise<void>((resolve) => {
-      transaction.oncomplete = () => resolve();
-    });
-  });
-}
-
-export async function clearActiveProject(): Promise<void> {
-  const db = await openDB();
-  await tx<void>(db, META_STORE, 'readwrite', (transaction) => {
-    const store = transaction.objectStore(META_STORE);
-    store.delete(ACTIVE_PROJECT_META_KEY);
     return new Promise<void>((resolve) => {
       transaction.oncomplete = () => resolve();
     });
@@ -255,13 +216,4 @@ export async function clearAllPreviewIndexedDatabases(
   await Promise.all(
     Array.from(databaseNames).map((name) => deleteDatabase(name).catch(() => undefined)),
   );
-}
-
-// ---------------------------------------------------------------------------
-// Test utilities
-// ---------------------------------------------------------------------------
-
-/** Reset the cached DB connection (useful in tests). */
-export function _resetDBCache(): void {
-  dbPromise = null;
 }

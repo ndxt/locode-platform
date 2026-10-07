@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
-import { analyzePageContextReferences, countContextReferences } from './context-reference-count';
+import { analyzePageContextReferences } from './context-reference-count';
 
 describe('analyzePageContextReferences', () => {
   it('counts component expression roots and ignores accidental plain strings', () => {
@@ -28,7 +28,6 @@ describe('analyzePageContextReferences', () => {
     expect(report.counts.state.tableData).toBe(1);
     expect(report.counts.state.plain).toBe(0);
     expect(report.unused.state).toContain('plain');
-    expect(countContextReferences(schema, 'tableData', 'state')).toBe(1);
   });
 
   it('counts component events, method bodies, nested chains and skips method self calls', () => {

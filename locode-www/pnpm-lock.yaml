@@ -74,12 +74,15 @@ importers:
       '@ant-design/x-markdown':
         specifier: ^2.8.0
         version: 2.8.0(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@ant-design/x-sdk':
-        specifier: ^2.8.0
-        version: 2.8.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@shenbi/editor-plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/editor-plugins/api
       '@shenbi/editor-plugin-documents':
         specifier: workspace:*
         version: link:../../packages/editor-plugins/documents
+      '@shenbi/editor-plugin-issues':
+        specifier: workspace:*
+        version: link:../../packages/editor-plugins/issues
       '@shenbi/editor-plugin-react-page':
         specifier: workspace:*
         version: link:../../packages/editor-plugins/react-page
@@ -789,15 +792,6 @@ importers:
       '@shenbi/editor-core':
         specifier: workspace:*
         version: link:../../editor-core
-      '@dnd-kit/core':
-        specifier: ^6.3.1
-        version: 6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@dnd-kit/sortable':
-        specifier: ^8.0.0
-        version: 8.0.0(@dnd-kit/core@6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
-      '@dnd-kit/utilities':
-        specifier: ^3.2.2
-        version: 3.2.2(react@19.2.7)
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
@@ -871,9 +865,6 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
-      '@shenbi/editor-plugin-database-er':
-        specifier: workspace:*
-        version: link:../database-er
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.7)
@@ -1027,9 +1018,6 @@ importers:
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.7)
-      zustand:
-        specifier: ^5.0.12
-        version: 5.0.14(@types/react@19.2.17)(react@19.2.7)(use-sync-external-store@1.6.0(react@19.2.7))
     devDependencies:
       '@testing-library/jest-dom':
         specifier: ^6.9.1
@@ -1312,9 +1300,6 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
-      lucide-react:
-        specifier: ^0.575.0
-        version: 0.575.0(react@19.2.7)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -1435,6 +1420,9 @@ importers:
       '@shenbi/editor-ui':
         specifier: workspace:*
         version: link:../../editor-ui
+      '@shenbi/locode-runtime-components':
+        specifier: workspace:*
+        version: link:../../locode-runtime-components
       '@shenbi/monaco-tools':
         specifier: workspace:*
         version: link:../../monaco-tools
@@ -1679,9 +1667,6 @@ importers:
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../../schema
-      antd:
-        specifier: ^6.3.0
-        version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.7)
@@ -1725,9 +1710,6 @@ importers:
       '@shenbi/editor-ui':
         specifier: workspace:*
         version: link:../../editor-ui
-      '@shenbi/engine':
-        specifier: workspace:*
-        version: link:../../engine
       '@shenbi/expression-tools':
         specifier: workspace:*
         version: link:../../expression-tools
@@ -1746,9 +1728,6 @@ importers:
       antd:
         specifier: ^6.3.0
         version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      elkjs:
-        specifier: ^0.11.1
-        version: 0.11.1
       html-to-image:
         specifier: ^1.11.13
         version: 1.11.13
@@ -1761,9 +1740,6 @@ importers:
       react-dom:
         specifier: 19.2.7
         version: 19.2.7(react@19.2.7)
-      zustand:
-        specifier: ^5.0.12
-        version: 5.0.14(@types/react@19.2.17)(react@19.2.7)(use-sync-external-store@1.6.0(react@19.2.7))
       '@shenbi/workflow-layout':
         specifier: workspace:*
         version: link:../../workflow-layout
@@ -1822,9 +1798,6 @@ importers:
       html-to-image:
         specifier: ^1.11.13
         version: 1.11.13
-      json-edit-react:
-        specifier: ^1.29.0
-        version: 1.30.2(react@19.2.7)
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.7)
@@ -1926,9 +1899,6 @@ importers:
       '@lexical/react':
         specifier: ^0.31.0
         version: 0.31.2(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(yjs@13.6.31)
-      '@lexical/utils':
-        specifier: ^0.31.0
-        version: 0.31.2
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../schema
@@ -2198,8 +2168,6 @@ importers:
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
-
-  packages/materials: {}
 
   packages/monaco-tools:
     dependencies:
@@ -2864,15 +2832,6 @@ packages:
     resolution:
       {
         integrity: sha512-QRS0s81ykVt8RLqf9nGHJmP/y8hNQgQZdu7+7x+EMS5VuPBeQw74IpIUNchVLQy/P60VoNpkw+YTalyJtyLPPw==,
-      }
-    peerDependencies:
-      react: 19.2.7
-      react-dom: 19.2.7
-
-  '@ant-design/x-sdk@2.8.0':
-    resolution:
-      {
-        integrity: sha512-iY7a+tWMyZ3cX6hIGHBeXTm+T87GcX/4mrIhP6tddfXNrouMgBoFhTHyJzphH/WoV42d7guRhBDYY/lF9zGs3A==,
       }
     peerDependencies:
       react: 19.2.7
@@ -11176,14 +11135,6 @@ packages:
         integrity: sha512-4bV5BfR2mqfQTJm+V5tPPdf+ZpuhiIvTuAB5g8kcrXOZpTT/QwwVRWBywX1ozr6lEuPdbHxwaJlm9G6mI2sfSQ==,
       }
 
-  json-edit-react@1.30.2:
-    resolution:
-      {
-        integrity: sha512-uUIDqCxTvOXoIgxJXLscInTL09M+W7RPl/vJQIXlrgImcK8umQ8MdGFCCExCyPRNoRhAAXQJ0//QnDftM8UdSQ==,
-      }
-    peerDependencies:
-      react: 19.2.7
-
   json-schema-traverse@0.4.1:
     resolution:
       {
@@ -16154,12 +16105,6 @@ snapshots:
       react-dom: 19.2.7(react@19.2.7)
     transitivePeerDependencies:
       - '@types/react'
-
-  '@ant-design/x-sdk@2.8.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
-    dependencies:
-      '@rc-component/util': 1.11.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      react: 19.2.7
-      react-dom: 19.2.7(react@19.2.7)
 
   '@ant-design/x@2.8.0(antd@6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
@@ -21934,10 +21879,6 @@ snapshots:
   jsesc@3.1.0: {}
 
   json-buffer@3.0.1: {}
-
-  json-edit-react@1.30.2(react@19.2.7):
-    dependencies:
-      react: 19.2.7
 
   json-schema-traverse@0.4.1: {}
 

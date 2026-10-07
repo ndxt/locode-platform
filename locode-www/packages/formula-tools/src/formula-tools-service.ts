@@ -39,7 +39,6 @@ type ImportMetaWithEnv = ImportMeta & {
   env?: {
     PROD?: boolean | undefined;
     VITE_LOCODE_API_PREFIX?: string | undefined;
-    VITE_API_PREFIX?: string | undefined;
   };
 };
 
@@ -141,7 +140,7 @@ function resolveApiPrefix(input?: FormulaDialogServiceOptions): string {
     return input.apiPrefix.trim().replace(/\/$/, '');
   }
   const env = (import.meta as ImportMetaWithEnv).env;
-  const configuredPrefix = env?.VITE_LOCODE_API_PREFIX || env?.VITE_API_PREFIX;
+  const configuredPrefix = env?.VITE_LOCODE_API_PREFIX;
   if (configuredPrefix?.trim()) {
     return configuredPrefix.trim().replace(/\/$/, '');
   }

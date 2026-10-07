@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { isCommandBlockedDuringGeneration } from '@shenbi/editor-ui';
 import {
   canSchemaNodeAcceptCanvasChildren,
   cloneSchemaNodeWithFreshIds,
-  isBlockedDuringGeneration,
   resolveCanvasDropPosition,
 } from './previewSchemaUtils';
 
@@ -52,9 +52,9 @@ describe('previewSchemaUtils', () => {
   });
 
   it('generation lock 只拦截变更命令', () => {
-    expect(isBlockedDuringGeneration('workspace.resetDocument')).toBe(true);
-    expect(isBlockedDuringGeneration('node.insertAt')).toBe(true);
-    expect(isBlockedDuringGeneration('history.jumpTo')).toBe(true);
-    expect(isBlockedDuringGeneration('files.closeActiveTab')).toBe(false);
+    expect(isCommandBlockedDuringGeneration('workspace.resetDocument')).toBe(true);
+    expect(isCommandBlockedDuringGeneration('node.insertAt')).toBe(true);
+    expect(isCommandBlockedDuringGeneration('history.jumpTo')).toBe(true);
+    expect(isCommandBlockedDuringGeneration('files.closeActiveTab')).toBe(false);
   });
 });

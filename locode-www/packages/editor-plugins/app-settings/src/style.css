@@ -8,6 +8,11 @@
   padding: 20px;
 }
 
+.resizable-split-pane.settings-workbench {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 .settings-members-pane {
   min-width: 0;
   overflow: hidden;
@@ -105,6 +110,8 @@
 }
 
 .settings-basic-form {
+  --settings-label-width: 168px;
+  --settings-control-width: 520px;
   height: 100%;
   min-width: 0;
   overflow: auto;
@@ -113,6 +120,14 @@
   border: 1px solid var(--border-ide);
   border-radius: 8px;
   background: var(--bg-panel);
+  container-name: application-settings;
+  container-type: inline-size;
+}
+
+.settings-application-form,
+.settings-git-section {
+  width: 100%;
+  max-width: 800px;
 }
 
 .settings-basic-form__header {
@@ -122,13 +137,6 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-}
-
-.settings-basic-form__header-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 15px;
-  flex-wrap: wrap;
 }
 
 .settings-basic-form__header h2 {
@@ -163,15 +171,77 @@
 
 .settings-basic-fields {
   display: grid;
-  gap: 0 16px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.settings-basic-fields--2-col {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.settings-basic-fields > .ant-form-item > .ant-form-item-row {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: flex-start;
 }
 
-.settings-basic-fields--3-col {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-label {
+  flex: 0 0 var(--settings-label-width);
+  width: var(--settings-label-width);
+  max-width: var(--settings-label-width);
+  padding: 0 16px 0 0;
+  overflow: visible;
+  text-align: right;
+  white-space: normal;
+}
+
+.settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-label > label {
+  height: auto;
+  min-height: 32px;
+  line-height: 20px;
+  white-space: normal;
+}
+
+.settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-control {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: var(--settings-control-width);
+}
+
+.settings-basic-fields .ant-form-item-control-input {
+  min-height: 32px;
+}
+
+.settings-basic-fields .ant-form-item-control-input-content > .ant-select,
+.settings-basic-fields .ant-form-item-control-input-content > .ant-input,
+.settings-basic-fields .ant-form-item-control-input-content > .ant-input-affix-wrapper,
+.settings-basic-fields .ant-form-item-control-input-content > .ant-input-textarea {
+  width: 100%;
+  max-width: 100%;
+}
+
+.settings-basic-fields .ant-form-item-extra,
+.settings-basic-fields .ant-form-item-explain {
+  flex: none;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.settings-basic-fields .ant-form-item-extra {
+  color: var(--text-muted);
+}
+
+.settings-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.settings-section-actions > .ant-btn-primary {
+  order: 1;
 }
 
 .settings-basic-section h3 {
@@ -241,13 +311,58 @@
   .settings-basic-form {
     padding: 10px;
   }
+}
 
-  .settings-basic-fields--2-col,
-  .settings-basic-fields--3-col {
-    grid-template-columns: minmax(0, 1fr);
+@container application-settings (width < 600px) {
+  .settings-basic-fields > .ant-form-item > .ant-form-item-row {
+    flex-direction: column;
   }
 
-  .settings-basic-field-span-2 {
-    grid-column: auto;
+  .settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-label {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    padding: 0 0 6px;
+    text-align: left;
+  }
+
+  .settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-control {
+    flex: none !important;
+    max-width: 100%;
+  }
+}
+
+@media (width < 640px) {
+  .resizable-split-pane.settings-workbench {
+    overflow: auto;
+  }
+
+  .settings-members-pane,
+  .settings-basic-form {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  .settings-members-pane__list {
+    height: auto;
+    overflow: visible;
+  }
+
+  .settings-basic-fields > .ant-form-item > .ant-form-item-row {
+    flex-direction: column;
+  }
+
+  .settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-label {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    padding: 0 0 6px;
+    text-align: left;
+  }
+
+  .settings-basic-fields > .ant-form-item > .ant-form-item-row > .ant-form-item-control {
+    flex: none !important;
+    max-width: 100%;
   }
 }

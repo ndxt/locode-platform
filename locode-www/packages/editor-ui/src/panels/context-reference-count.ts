@@ -748,11 +748,3 @@ export function analyzePageContextReferences(schema: PageSchema): PageContextRef
     unused,
   };
 }
-
-export function countContextReferences(
-  schema: PageSchema,
-  variableName: string,
-  variableType: ContextReferenceTargetKind,
-): number {
-  return analyzePageContextReferences(schema).counts[variableType][variableName] ?? 0;
-}

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -37,8 +38,16 @@ final class ProjectSnapshotReferences {
                 JSONObject setup = body.getJSONObject("appSetUp");
                 if (setup != null) {
                     collector.add("page", setup.get("pageCode"), "$.appSetUp.pageCode", null);
-                    if (!"default".equals(setup.getString("loginPage")))
-                        collector.add("page", setup.get("loginPage"), "$.appSetUp.loginPage", null);
+                    for (String field : ApplicationConfigurationFields.PAGE_REF_FIELDS) {
+                        Object value = setup.get(field);
+                        if (!setup.containsKey(field)) continue;
+                        try { ApplicationConfigurationFields.validatePageRef(value, field); }
+                        catch (RuntimeException error) { collector.error("application_page_ref_invalid", "$.appSetUp." + field); continue; }
+                        JSONObject reference = (JSONObject) value;
+                        if ("platform".equals(reference.getString("source"))) {
+                            collector.add("page", reference.get("id"), "$.appSetUp." + field + ".id", null);
+                        }
+                    }
                 }
             }
             case "module" -> {

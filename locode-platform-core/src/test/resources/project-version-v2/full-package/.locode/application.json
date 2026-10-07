@@ -2,6 +2,6 @@
   "applicationId": "SourceA",
   "appName": "Contract fixture",
   "appSetUp": {
-    "i18n": true
+    "i18n": "zh_CN"
   }
 }

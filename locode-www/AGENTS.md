@@ -46,9 +46,6 @@ Guidance for AI coding agents working in `locode-www`.
 - `packages/editor-ui`
   - Editor host shell and plugin runtime realization.
   - Check here for activity bar, sidebar, inspector, command palette, host hooks, shortcut wiring, and plugin activation issues.
-- `packages/materials`
-  - Material definitions and related shared TS assets.
-  - Relevant when the bug is about available materials or material metadata.
 - `packages/i18n`
   - Shared locale resources.
 - `packages/expression-input`

@@ -5,6 +5,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.utils.GitConfigCrypto;
+import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class ApplicationConfigurationMigrationTest {
         application.setGitConfig(JSONObject.of("useCss", true, "cssCode", "private-script", "logLevel", "3"));
         application.getAppSetUp().put("useCss", false);
         ApplicationInfoDao dao = dao(application);
-        ApplicationConfigurationMigrationManagerImpl manager = manager(dao, crypto());
+        ApplicationConfigurationMigrationManagerImpl manager = manager(dao);
         try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject preview = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
             security.verify(() -> SecurityMetadata.assertTenantOrSystemAdmin("real-tenant", "user"));
@@ -51,7 +52,7 @@ class ApplicationConfigurationMigrationTest {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application();
         application.setGitConfig(JSONObject.of("futureField", JSONObject.of("nested", "private-value")));
         ApplicationInfoDao dao = dao(application);
-        ApplicationConfigurationMigrationManagerImpl manager = manager(dao, crypto());
+        ApplicationConfigurationMigrationManagerImpl manager = manager(dao);
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject preview = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
             Assertions.assertFalse(preview.getBooleanValue("safeToApply"));
@@ -70,7 +71,7 @@ class ApplicationConfigurationMigrationTest {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application();
         application.setGitConfig(JSONObject.of("useCss", true));
         ApplicationInfoDao dao = dao(application);
-        ApplicationConfigurationMigrationManagerImpl manager = manager(dao, crypto());
+        ApplicationConfigurationMigrationManagerImpl manager = manager(dao);
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject preview = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
             application.getGitConfig().put("cssCode", "changed-after-preflight");
@@ -85,27 +86,36 @@ class ApplicationConfigurationMigrationTest {
     }
 
     @Test
-    void legacyTokenIsEncryptedOnceAndNeverAppearsInReports() {
+    void nativeCredentialSurvivesRuntimeMigrationAndNeverAppearsInReports() {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application();
-        application.setGitConfig(JSONObject.of("gitType", "gitlab", "gitUrl", "https://git.example.invalid/team/repo.git",
-                "gitToken", "synthetic-test-token", "localBranch", "develop", "remoteBranch", "release"));
-        ApplicationInfoDao dao = dao(application); GitConfigCrypto crypto = crypto();
-        ApplicationConfigurationMigrationManagerImpl manager = manager(dao, crypto);
+        GitConfigCrypto crypto = crypto();
+        String ciphertext = crypto.encrypt("synthetic-test-token", application.getProjectIdentity());
+        JSONObject gitConfig = GitConfigValidator.defaults(application.getProjectIdentity());
+        gitConfig.put("enabled", true);
+        gitConfig.put("repositoryUrl", "https://git.example.invalid/team/repo.git");
+        gitConfig.put("developmentBranch", "develop");
+        gitConfig.put("releaseBranch", "release");
+        gitConfig.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
+        gitConfig.put("tokenCiphertext", ciphertext);
+        JSONObject originalGit = JSONObject.parseObject(gitConfig.toJSONString());
+        gitConfig.put("useCss", true);
+        application.setGitConfig(gitConfig);
+        ApplicationInfoDao dao = dao(application);
+        ApplicationConfigurationMigrationManagerImpl manager = manager(dao);
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject preview = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
-            Assertions.assertTrue(preview.getBooleanValue("credentialEncryptionRequired"));
             Assertions.assertFalse(preview.toJSONString().contains("synthetic-test-token"));
+            Assertions.assertFalse(preview.toJSONString().contains(ciphertext));
             JSONObject result = manager.apply("app", request(preview, null), ApplicationConfigurationSafetyTest.user());
             Assertions.assertFalse(result.toJSONString().contains("synthetic-test-token"));
             Assertions.assertFalse(result.toJSONString().contains("tokenCiphertext"));
-            Assertions.assertFalse(application.getGitConfig().containsKey("gitToken"));
+            Assertions.assertEquals(originalGit, application.getGitConfig());
+            Assertions.assertEquals(true, application.getAppSetUp().get("useCss"));
             Assertions.assertEquals("develop", application.getGitConfig().getString("developmentBranch"));
             Assertions.assertEquals("release", application.getGitConfig().getString("releaseBranch"));
-            String ciphertext = application.getGitConfig().getString("tokenCiphertext");
             Assertions.assertEquals("synthetic-test-token", crypto.decrypt(ciphertext, application.getProjectIdentity()));
             JSONObject rerun = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
             Assertions.assertFalse(rerun.getBooleanValue("hasChanges"));
-            Assertions.assertFalse(rerun.getBooleanValue("credentialEncryptionRequired"));
             manager.apply("app", request(rerun, null), ApplicationConfigurationSafetyTest.user());
             Assertions.assertEquals(ciphertext, application.getGitConfig().getString("tokenCiphertext"));
         }
@@ -113,18 +123,24 @@ class ApplicationConfigurationMigrationTest {
     }
 
     @Test
-    void absentEncryptionKeyOrInvalidUrlLeavesOriginalConfigurationUntouched() {
+    void invalidNativeUrlOrMissingEncryptedIdentityLeavesOriginalConfigurationUntouched() {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application();
-        JSONObject original = JSONObject.of("gitType", "gitlab", "gitUrl", "https://git.example.invalid/team/repo.git", "gitToken", "synthetic-token");
+        JSONObject original = GitConfigValidator.defaults(application.getProjectIdentity());
+        original.put("enabled", true);
+        original.put("repositoryUrl", "git@git.example.invalid:team/repo.git");
+        original.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
+        original.put("tokenCiphertext", "synthetic-ciphertext");
         application.setGitConfig(original); ApplicationInfoDao dao = dao(application);
-        ApplicationConfigurationMigrationManagerImpl manager = manager(dao, new GitConfigCrypto(""));
+        ApplicationConfigurationMigrationManagerImpl manager = manager(dao);
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
-            JSONObject preview = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
-            Assertions.assertThrows(ObjectException.class, () -> manager.apply("app", request(preview, null), ApplicationConfigurationSafetyTest.user()));
+            Assertions.assertThrows(ObjectException.class, () -> manager.preflight("app", null, ApplicationConfigurationSafetyTest.user()));
             Assertions.assertEquals(original, application.getGitConfig());
             Assertions.assertEquals(7L, application.getGitConfigRevision());
-            application.getGitConfig().put("gitUrl", "git@git.example.invalid:team/repo.git");
+            original.put("repositoryUrl", "https://git.example.invalid/team/repo.git");
+            application.setProjectIdentity(null);
             Assertions.assertThrows(ObjectException.class, () -> manager.preflight("app", null, ApplicationConfigurationSafetyTest.user()));
+            Assertions.assertEquals(original, application.getGitConfig());
+            Assertions.assertEquals(7L, application.getGitConfigRevision());
         }
         Mockito.verify(dao, Mockito.never()).applyConfigurationMigration(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
     }
@@ -133,7 +149,7 @@ class ApplicationConfigurationMigrationTest {
     void adminAuthorizationUsesStoredTenantAndDeniedUserCannotPreview() {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application(); application.setGitConfig(null);
         ApplicationInfoDao dao = dao(application);
-        ApplicationConfigurationMigrationManagerImpl manager = manager(dao, crypto());
+        ApplicationConfigurationMigrationManagerImpl manager = manager(dao);
         try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
             security.when(() -> SecurityMetadata.assertTenantOrSystemAdmin("real-tenant", "user"))
                     .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "forbidden"));
@@ -154,9 +170,9 @@ class ApplicationConfigurationMigrationTest {
         Mockito.when(dao.applyConfigurationMigration(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(1);
         return dao;
     }
-    private static ApplicationConfigurationMigrationManagerImpl manager(ApplicationInfoDao dao, GitConfigCrypto crypto) {
+    private static ApplicationConfigurationMigrationManagerImpl manager(ApplicationInfoDao dao) {
         ApplicationConfigurationMigrationManagerImpl manager = new ApplicationConfigurationMigrationManagerImpl();
-        ReflectionTestUtils.setField(manager, "applicationInfoDao", dao); ReflectionTestUtils.setField(manager, "gitConfigCrypto", crypto);
+        ReflectionTestUtils.setField(manager, "applicationInfoDao", dao);
         return manager;
     }
     private static GitConfigCrypto crypto() { return new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32])); }

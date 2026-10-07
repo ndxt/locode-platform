@@ -32,6 +32,7 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.pm.service.DevelopTaskManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -70,6 +71,9 @@ public class UploadController extends BaseController {
 
     @Autowired
     private FileLibraryManager fileLibraryManager;
+
+    @Autowired
+    private DevelopTaskManager developTaskManager;
 
     /**
      * 判断文件是否存在，如果文件已经存在可以实现秒传
@@ -145,7 +149,7 @@ public class UploadController extends BaseController {
             if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_upload_denied"));
             }
-            folderInfo = fileLibraryManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
+            folderInfo = developTaskManager.getFolderByPathNoExistCreate(libraryInfo, fileInfo.getFolderPath());
             fileInfo.setFolderId(folderInfo.getFolderId());
         } else {
             if(!fileLibraryManager.checkWebAccessFolderPower(userInfo, folderInfo, "W")){

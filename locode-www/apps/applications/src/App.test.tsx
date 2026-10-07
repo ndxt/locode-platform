@@ -7,7 +7,7 @@ import { App, parseRuntimeRouteContext } from './App';
 import {
   APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
   DEFAULT_APPLICATION_LAYOUT_SETTINGS,
-} from './admin/application-layout-settings';
+} from './runtime/application_pages/application-layout-settings';
 import { setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 
 class ResizeObserverStub {
@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   gatewayDownloader: vi.fn(),
   imMount: vi.fn(),
   imUnmount: vi.fn(),
+  refreshSession: vi.fn(async () => false),
   authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated',
   authLdapDirectories: [] as Array<{ directoryId: string; directoryName: string }>,
   useLocodeAuth: vi.fn((_context: unknown, options?: { enabled?: boolean }) => ({
@@ -38,6 +39,7 @@ const mocks = vi.hoisted(() => ({
         ? { user: { displayName: 'User', loginName: 'user', userCode: 'user', raw: {} } }
         : {}),
     },
+    refreshSession: mocks.refreshSession,
     login: vi.fn(),
     logout: vi.fn(),
     loadCaptcha: vi.fn(async () => 'captcha-url'),
@@ -263,6 +265,7 @@ describe('applications App', () => {
     window.localStorage.clear();
     mocks.authStatus = 'authenticated';
     mocks.authLdapDirectories = [];
+    mocks.refreshSession.mockResolvedValue(false);
     document.title = 'Locode Applications Runtime';
     Object.defineProperty(window, 'ResizeObserver', {
       writable: true,
@@ -398,7 +401,7 @@ describe('applications App', () => {
     expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '打开应用外观设置' })).not.toBeInTheDocument();
     expect(
-      mocks.locodeRequest.mock.calls.some(([path]) => path === '/sys/auth/modules/app-from-page'),
+      mocks.locodeRequest.mock.calls.some(([path]) => path === '/app/runtime/app-from-page/menus'),
     ).toBe(false);
   });
 
@@ -481,7 +484,7 @@ describe('applications App', () => {
       expect.any(Object),
     );
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
-    expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/auth/modules/app-from-page');
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/runtime/app-from-page/menus');
     await waitFor(() => {
       expect(mocks.runtimeFetch).toHaveBeenCalledWith('/api/runtime-check');
     });
@@ -1872,7 +1875,7 @@ describe('applications App', () => {
     renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('首个菜单页面');
-    expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/auth/modules/app-empty');
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/runtime/app-empty/menus');
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
       'first-child-page',
       undefined,
@@ -1940,7 +1943,7 @@ describe('applications App', () => {
     );
   });
 
-  it('shows application name on login page when user is unauthenticated', async () => {
+  it('shows the configured application login when the backend requires authentication', async () => {
     mocks.authStatus = 'unauthenticated';
     window.history.replaceState(null, '', '/applications/?applicationId=app-login');
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
@@ -1951,10 +1954,79 @@ describe('applications App', () => {
     });
 
     renderApp();
+    act(() => window.dispatchEvent(new CustomEvent('locode-auth-required')));
 
     expect(await screen.findByRole('heading', { name: '考勤管理系统' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('考勤管理系统'));
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+  });
+
+  it('renders a public business route for a guest without opening a login page', async () => {
+    mocks.authStatus = 'unauthenticated';
+    window.history.replaceState(null, '', '/app/app-1/page/public-page');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      appName: '公开应用',
+      appSetUp: {},
+      raw: {},
+    });
+    renderApp();
+    expect(await screen.findByTestId('runtime-page')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('账号')).not.toBeInTheDocument();
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/app/runtime/app-1/menus');
+  });
+
+  it.each(['GET', 'POST'])(
+    'coalesces authentication failures and resets completed %s requests',
+    async (method) => {
+      window.history.replaceState(null, '', '/app/app-1/page/page-1');
+      mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+        applicationId: 'app-1',
+        appName: '恢复应用',
+        appSetUp: {},
+        raw: {},
+      });
+      mocks.refreshSession.mockResolvedValue(true);
+      renderApp();
+      await screen.findByTestId('runtime-page');
+      const requestKey = `${method}:/apis/locode/protected`;
+      const fail = () =>
+        window.dispatchEvent(new CustomEvent('locode-auth-required', { detail: { requestKey } }));
+      await act(async () => {
+        fail();
+        fail();
+      });
+      expect(mocks.refreshSession).toHaveBeenCalledTimes(1);
+      expect(screen.queryByPlaceholderText('账号')).not.toBeInTheDocument();
+      await act(async () => {
+        window.dispatchEvent(
+          new CustomEvent('locode-request-succeeded', { detail: { requestKey } }),
+        );
+        fail();
+      });
+      expect(mocks.refreshSession).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        fail();
+      });
+      expect(await screen.findByPlaceholderText('账号')).toBeInTheDocument();
+      expect(mocks.refreshSession).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('shows permission errors without starting an authentication recovery', async () => {
+    window.history.replaceState(null, '', '/app/app-1/page/private-page');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      appSetUp: {},
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockRejectedValueOnce(
+      Object.assign(new Error('permission denied'), { status: 403 }),
+    );
+    renderApp();
+    expect(await screen.findByText('permission denied')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('账号')).not.toBeInTheDocument();
+    expect(mocks.refreshSession).not.toHaveBeenCalled();
   });
 
   it('loads tenant login directories and renames the directory mode to enterprise login', async () => {
@@ -1983,6 +2055,7 @@ describe('applications App', () => {
     });
 
     renderApp();
+    act(() => window.dispatchEvent(new CustomEvent('locode-auth-required')));
 
     expect(await screen.findByRole('radio', { name: '企业登录' })).toBeChecked();
     expect(screen.getByRole('radio', { name: '普通账号' })).not.toBeChecked();
@@ -2012,6 +2085,7 @@ describe('applications App', () => {
     });
 
     renderApp();
+    act(() => window.dispatchEvent(new CustomEvent('locode-auth-required')));
 
     expect(await screen.findByRole('heading', { name: '考勤管理系统' })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: '普通账号' })).not.toBeInTheDocument();
@@ -2035,6 +2109,7 @@ describe('applications App', () => {
     });
 
     renderApp();
+    act(() => window.dispatchEvent(new CustomEvent('locode-auth-required')));
 
     expect(await screen.findByRole('radio', { name: '活动目录' })).toBeChecked();
     expect(screen.queryByRole('radio', { name: '企业登录' })).not.toBeInTheDocument();
@@ -2067,8 +2142,7 @@ describe('applications App', () => {
 
     renderApp();
 
-    expect(await screen.findByText('页面加载失败')).toBeInTheDocument();
-    expect(screen.getByText('应用未配置入口页面')).toBeInTheDocument();
+    expect(await screen.findByText('尚未配置业务入口，或没有可访问页面')).toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });
 

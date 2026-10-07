@@ -175,9 +175,10 @@ describe('preview-plugin-registry', () => {
     const context = createContext('shell');
     if (origin === 'host') context.locode = { applicationId: 'online-app' };
     else if (origin === 'config') context.project.activeProjectConfig!.applicationId = 'online-app';
-    expect(getEnabledPreviewPluginIds(context)).not.toContain('shenbi.plugin.gitlab-sync');
-    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).not.toContain(
-      'shenbi.plugin.gitlab-sync',
+    const filePluginIds = ['shenbi.plugin.files', 'shenbi.plugin.files.commands'];
+    expect(getEnabledPreviewPluginIds(context)).toEqual(expect.arrayContaining(filePluginIds));
+    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).toEqual(
+      expect.arrayContaining(filePluginIds),
     );
   });
   it('injects the current application and module into the Preview Agent context', () => {
@@ -343,7 +344,7 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
-  it('保留 MCP 桥接并把测试中心嵌入 Issues，不暴露活动列表', () => {
+  it('保留 MCP 桥接，测试中心独立位于任务和 Git 之间', () => {
     const context = createContext('shell');
     context.locode = { applicationId: 'app-1' };
     context.mcpActivityController = {
@@ -356,11 +357,29 @@ describe('preview-plugin-registry', () => {
     expect(activity.find((item) => item.id === 'sitemap')).toBeUndefined();
     expect(activity.find((item) => item.id === 'debug')).toBeUndefined();
     const testCenter = manifests.find((manifest) => manifest.id === 'shenbi.plugin.test-center');
-    expect(testCenter?.contributes?.activityBarItems).toBeUndefined();
-    expect(testCenter?.contributes?.primaryPanels).toBeUndefined();
-    expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).toContain(
+    expect(testCenter?.contributes?.activityBarItems?.[0]).toMatchObject({
+      id: 'test-center.activity',
+      relatedViewIds: ['test-center'],
+      target: { type: 'workbenchMode', modeId: 'ide', panelId: 'test-center' },
+    });
+    expect(testCenter?.contributes?.primaryPanels?.[0]).toMatchObject({
+      id: 'test-center',
+      keepAlive: true,
+    });
+    expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).not.toContain(
       'test-center',
     );
+    const mainActivityIds = activity
+      .filter((item) => item.section === 'main' && !item.hidden)
+      .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+      .map((item) => item.id);
+    const issuesIndex = mainActivityIds.indexOf('issues.activity');
+    expect(issuesIndex).toBeGreaterThanOrEqual(0);
+    expect(mainActivityIds.slice(issuesIndex, issuesIndex + 3)).toEqual([
+      'issues.activity',
+      'test-center.activity',
+      'project-version',
+    ]);
     const views = manifests
       .flatMap((manifest) => manifest.contributes?.workbenchViews ?? [])
       .map((view) => view.id);
@@ -374,9 +393,51 @@ describe('preview-plugin-registry', () => {
   });
 
   it('AI 使用统计插件使用当前项目的 Agent IndexedDB 命名规则', () => {
-    expect(locodeAgentAiUsageDatabaseName('gitlab/42 preview')).toBe(
-      'claude-code-agent-locode-gitlab_42_preview',
+    expect(locodeAgentAiUsageDatabaseName('project/42 preview')).toBe(
+      'claude-code-agent-locode-project_42_preview',
     );
+  });
+
+  it('declares console policies for the actual IDE settings, configuration and task workbenches', () => {
+    const context = createContext('shell');
+    context.locode = { applicationId: 'app-1', topUnit: 'tenant-a' };
+    const views = resolvePreviewPlugins(context).flatMap(
+      (manifest) => manifest.contributes?.workbenchViews ?? [],
+    );
+
+    expect(
+      views
+        .filter((view) => view.consolePolicy === 'disabled')
+        .map((view) => view.id)
+        .sort(),
+    ).toEqual([
+      'dictionary.dict',
+      'dictionary.permissionExpression',
+      'dictionary.resources',
+      'dictionary.validation',
+      'permission.grant',
+      'permission.menu',
+      'permission.role',
+      'settings',
+    ]);
+    expect(
+      views
+        .filter((view) => view.consolePolicy === 'close-on-enter')
+        .map((view) => view.id)
+        .sort(),
+    ).toEqual([
+      'issues.compose',
+      'issues.detail',
+      'issues.list',
+      'issues.stats',
+      'project-version',
+      'test-center',
+    ]);
+    expect(
+      views
+        .filter((view) => view.consolePolicy)
+        .every((view) => !view.modeId || view.modeId === 'ide'),
+    ).toBe(true);
   });
 
   it('Locode Agent 插件接收工作区变更订阅函数', () => {

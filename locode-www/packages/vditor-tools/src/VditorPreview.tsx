@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import Vditor from 'vditor';
 import type { VditorPreviewProps } from './types';
 import { useVditorTheme } from './useVditorTheme';
+import { getVditorContentTheme } from './vditor-theme';
 
 export function VditorPreview({
   value,
@@ -22,7 +23,7 @@ export function VditorPreview({
     element.replaceChildren();
     void Vditor.preview(element, value || '', {
       mode: resolvedTheme === 'dark' ? 'dark' : 'light',
-      theme: { current: resolvedTheme },
+      theme: { current: getVditorContentTheme(resolvedTheme) },
       hljs: { style: resolvedTheme === 'dark' ? 'native' : 'github' },
       markdown: { sanitize: true },
     }).catch((error: unknown) => {
@@ -50,6 +51,7 @@ export function VditorPreview({
   return (
     <div
       ref={elementRef}
+      data-vditor-theme={theme}
       className={`vditor-reset vditor-tools-preview ${className}`.trim()}
       style={style}
     />

@@ -10,6 +10,8 @@ import type {
 import { getLocodeApplicationDetail } from './application';
 import {
   clearLocodeAuthCache,
+  locodeRequestIdentity,
+  emitLocodeRequestSucceeded,
   getAccessToken,
   LocodeApiClient,
   resolveLocodeApiPrefix,
@@ -194,13 +196,6 @@ export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema
   return merged as unknown as PageSchema;
 }
 
-export async function loadLocodeRuntimePage(
-  pageId: string,
-  client = new LocodeApiClient(),
-): Promise<PageSchema> {
-  return (await loadLocodeRuntimePageDetail(pageId, client)).schema;
-}
-
 export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
@@ -289,7 +284,10 @@ export async function loadLocodeRuntimeApplication(
   });
 }
 
-export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): typeof fetch {
+export function createLocodeAuthorizedFetch(
+  baseFetch: typeof fetch = fetch,
+  options: { unauthorizedMode?: 'emit' | 'throw' } = {},
+): typeof fetch {
   return async (input, init) => {
     const method = init?.method ?? (input instanceof Request ? input.method : undefined) ?? 'GET';
     const headers = readHeaders(input, init);
@@ -320,11 +318,25 @@ export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): ty
     if (nextToken && response.ok) {
       setAccessToken(nextToken);
     }
-    if (response.status === 401) {
+    let requiresLogin = response.status === 401;
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      try {
+        const payload = await response.clone().json();
+        requiresLogin = [401, 302].includes(Number(payload?.code));
+      } catch {
+        /* Non-wrapped JSON is still a valid response. */
+      }
+    }
+    if (requiresLogin && options.unauthorizedMode !== 'throw') {
       clearLocodeAuthCache();
-      window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+      window.dispatchEvent(
+        new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT, {
+          detail: { requestKey: locodeRequestIdentity(resolveFetchUrl(input), method) },
+        }),
+      );
     }
 
+    if (response.ok && !requiresLogin) emitLocodeRequestSucceeded(resolveFetchUrl(input), method);
     return response;
   };
 }

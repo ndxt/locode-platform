@@ -590,8 +590,7 @@ Benchmark options:
   --output <path>          Write the full report as JSON.
   -h, --help               Show this help.
 
-Provider options are passed through to examples/providerConfig.ts:
-  --env-file <path>        Env file to load. Defaults to .env.local.
+Provider options:
   --provider <name>        Provider key.
   -m, --model <name>       Model id.
   --selection-file <path>  Local provider/model selection file.

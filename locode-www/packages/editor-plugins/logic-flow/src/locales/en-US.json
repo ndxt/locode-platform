@@ -51,8 +51,6 @@
   "method.selectParam": "Select a parameter",
   "method.return": "Return value (Return)",
   "method.returnType": "Return type",
-  "list.actionCount": "{{count}} actions",
-  "list.deleteFlow": "Delete logic flow",
   "debug.disableMethodLog": "Disable method logging",
   "debug.enableMethodLog": "Enable method logging",
   "debug.methodLog": "Method logging",

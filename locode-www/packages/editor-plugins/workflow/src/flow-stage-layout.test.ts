@@ -12,7 +12,6 @@ import {
   FLOW_STAGE_INNER_PADDING,
   FLOW_STAGE_LANE_GAP,
   applyFlowDesignLayout,
-  applyFlowDesignMembership,
   moveFlowNodesWithStageLayout,
   normalizeFlowStageLayouts,
   reorderFlowStageLayouts,
@@ -491,10 +490,10 @@ describe('flow stage layout helpers', () => {
       properties: { stageCode: 'stage_a' },
     });
 
-    const nextNodes = applyFlowDesignMembership(
+    const nextNodes = applyFlowDesignLayout(
       [insideNode, outsideNode],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260, laneOrder: 1 }],
-    );
+    ).nodes;
 
     expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.stageCode).toBe(
       'stage_a',
@@ -511,10 +510,10 @@ describe('flow stage layout helpers', () => {
       properties: { stageCode: 'stage_a' },
     });
 
-    const [nextNode] = applyFlowDesignMembership(
+    const [nextNode] = applyFlowDesignLayout(
       [node],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260, laneOrder: 1 }],
-    );
+    ).nodes;
 
     expect(nextNode?.data.properties.stageCode).toBe('stage_a');
     expect(nextNode?.position.y).toBe(80 + FLOW_STAGE_INNER_PADDING);
@@ -585,10 +584,10 @@ describe('flow stage layout helpers', () => {
       position: { x: 520, y: 84 },
     });
 
-    const [nextNode] = applyFlowDesignMembership(
+    const [nextNode] = applyFlowDesignLayout(
       [node],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260, laneOrder: 1 }],
-    );
+    ).nodes;
 
     expect(nextNode?.data.properties.stageCode).toBe('stage_a');
     expect(nextNode?.position.y).toBe(80 + FLOW_STAGE_INNER_PADDING);
@@ -609,11 +608,11 @@ describe('flow stage layout helpers', () => {
       properties: { stageCode: 'stage_a' },
     });
 
-    const nextNodes = applyFlowDesignMembership(
+    const nextNodes = applyFlowDesignLayout(
       [insideNode, outsideNode],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneX: 120, laneWidth: 260, laneOrder: 1 }],
       'horizontal',
-    );
+    ).nodes;
 
     expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.stageCode).toBe(
       'stage_a',
@@ -629,14 +628,14 @@ describe('flow stage layout helpers', () => {
       position: { x: 180, y: 100 },
     });
 
-    const nextNodes = applyFlowDesignMembership(
+    const nextNodes = applyFlowDesignLayout(
       [node],
       [
         { stageCode: 'stage_b', stageName: '阶段 B', laneX: 120, laneWidth: 260, laneOrder: 2 },
         { stageCode: 'stage_a', stageName: '阶段 A', laneX: 120, laneWidth: 260, laneOrder: 1 },
       ],
       'horizontal',
-    );
+    ).nodes;
 
     expect(nextNodes[0]?.data.properties.stageCode).toBe('stage_a');
   });
@@ -667,11 +666,11 @@ describe('flow stage layout helpers', () => {
       position: { x: 320, y: 210 },
     });
 
-    const nextNodes = applyFlowDesignMembership(
+    const nextNodes = applyFlowDesignLayout(
       [groupNode, insideNodeA, insideNodeB],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 60, laneHeight: 260 }],
       'vertical',
-    );
+    ).nodes;
 
     expect(nextNodes.find((node) => node.id === 'inside-a')?.data.properties.groupId).toBe(
       'group-1',
@@ -704,9 +703,9 @@ describe('flow stage layout helpers', () => {
       position: { x: 380, y: 260 },
     });
 
-    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+    const nextNodes = applyFlowDesignLayout([groupNode, insideNode], [], 'vertical', {
       movedNodeIds: ['inside'],
-    });
+    }).nodes;
     const nextGroup = nextNodes.find((node) => node.id === 'group-1');
 
     expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.groupId).toBe('group-1');
@@ -734,9 +733,9 @@ describe('flow stage layout helpers', () => {
       position: { x: 130, y: 110 },
     });
 
-    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+    const nextNodes = applyFlowDesignLayout([groupNode, insideNode], [], 'vertical', {
       movedNodeIds: ['inside'],
-    });
+    }).nodes;
     const nextGroup = nextNodes.find((node) => node.id === 'group-1');
 
     expect(nextGroup?.position).toEqual({
@@ -769,9 +768,9 @@ describe('flow stage layout helpers', () => {
       properties: { groupId: 'group-1' },
     });
 
-    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+    const nextNodes = applyFlowDesignLayout([groupNode, insideNode], [], 'vertical', {
       movedNodeIds: ['inside'],
-    });
+    }).nodes;
     const nextGroup = nextNodes.find((node) => node.id === 'group-1');
 
     expect(nextNodes.find((node) => node.id === 'inside')?.data.properties.groupId).toBe('');
@@ -806,14 +805,9 @@ describe('flow stage layout helpers', () => {
       position: { x: 320, y: 220 },
     });
 
-    const nextNodes = applyFlowDesignMembership(
-      [groupNode, firstNode, secondNode],
-      [],
-      'vertical',
-      {
-        movedNodeIds: ['node-a', 'node-b'],
-      },
-    );
+    const nextNodes = applyFlowDesignLayout([groupNode, firstNode, secondNode], [], 'vertical', {
+      movedNodeIds: ['node-a', 'node-b'],
+    }).nodes;
 
     expect(nextNodes.find((node) => node.id === 'node-a')?.data.properties.groupId).toBe('group-1');
     expect(nextNodes.find((node) => node.id === 'node-b')?.data.properties.groupId).toBe('group-1');
@@ -838,9 +832,9 @@ describe('flow stage layout helpers', () => {
       type: 'commonly',
       position: { x: 380, y: 260 },
     });
-    const nextNodes = applyFlowDesignMembership([groupNode, insideNode], [], 'vertical', {
+    const nextNodes = applyFlowDesignLayout([groupNode, insideNode], [], 'vertical', {
       movedNodeIds: ['inside'],
-    });
+    }).nodes;
 
     const nextDocument = flowGraphToDocument({
       id: 'flow-group-size',
@@ -928,12 +922,12 @@ describe('flow stage layout helpers', () => {
       position: { x: 320, y: 170 },
     });
 
-    const nextNodes = applyFlowDesignMembership(
+    const nextNodes = applyFlowDesignLayout(
       [firstNode, secondNode],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260 }],
       'vertical',
       { movedNodeIds: ['node-a', 'node-b'] },
-    );
+    ).nodes;
 
     expect(nextNodes.map((node) => node.data.properties.stageCode)).toEqual(['stage_a', 'stage_a']);
   });
@@ -954,12 +948,12 @@ describe('flow stage layout helpers', () => {
       properties: { stageCode: 'stage_a' },
     });
 
-    const nextNodes = applyFlowDesignMembership(
+    const nextNodes = applyFlowDesignLayout(
       [firstNode, secondNode],
       [{ stageCode: 'stage_a', stageName: '阶段 A', laneY: 80, laneHeight: 260 }],
       'vertical',
       { movedNodeIds: ['node-a', 'node-b'] },
-    );
+    ).nodes;
 
     expect(nextNodes.map((node) => node.data.properties.stageCode)).toEqual(['', '']);
   });

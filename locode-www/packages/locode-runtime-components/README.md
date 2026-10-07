@@ -2,6 +2,23 @@
 
 Shared React presentation components used by the preview and application runtime.
 
+## Application page roles
+
+`ApplicationPageHostProvider` supplies the current business Outlet, authorized menus,
+user actions, IM mount point, login state and the application's configuration.
+`ApplicationOutlet`, `ApplicationMenu`, `ApplicationUserMenu`, `ApplicationImEntry`
+and `ApplicationLoginForm` consume that context. Without a host they show design
+placeholders and do not contact APIs. Authentication, routing and connections remain
+host responsibilities. The shared login form catches rejected host callbacks while
+the host publishes the error, so invalid credentials do not create an unhandled promise.
+
+Frameworks must mount exactly one Outlet; the host claims its content slot before
+mounting business content so duplicate React Outlets cannot run the same business page
+twice. An IM header placement requires an explicit entry slot. React page host modules
+export the same package instance as the provider. `configuration` carries appSetUp,
+including optional `powerLimit` and `heartbeat` settings for templates to consume;
+`heartbeat: true` means disabled. These options do not override backend API authorization.
+
 ## System pickers
 
 Application hosts pass `applicationId` to `SystemPickerRuntimeProvider`. The unified

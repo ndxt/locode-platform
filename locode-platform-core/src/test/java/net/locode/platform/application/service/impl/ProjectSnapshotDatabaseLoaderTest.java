@@ -105,14 +105,28 @@ class ProjectSnapshotDatabaseLoaderTest {
     @Test
     void configurationWhitelistPreservesDesignSettingsButNeverImGitOrUnclassifiedExtensionValues() {
         ApplicationInfo app = application();
-        app.setAppSetUp(JSONObject.of("loginPage", "default", "logLevel", "3", "i18n", true, "pageCode", "entry-page",
+        app.setAppSetUp(JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "logLevel", "3", "i18n", "zh_CN", "pageCode", "entry-page",
                 "im", JSONObject.of("groupId", "runtime-group"), "mobile", JSONObject.of("token", "credential-marker"), "optAgent", JSONObject.of("userCode", "runtime-user")));
         JSONArray diagnostics = new JSONArray();
         JSONObject setup = ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics);
         Assertions.assertEquals(Set.of("loginPage", "logLevel", "i18n", "pageCode"), setup.keySet());
+        Assertions.assertEquals("zh_CN", setup.get("i18n"));
         Assertions.assertFalse(setup.toJSONString().contains("credential-marker"));
         Assertions.assertFalse(diagnostics.toJSONString().contains("credential-marker"));
         Assertions.assertTrue(diagnostics.stream().anyMatch(value -> "snapshot.application_config_unclassified".equals(((JSONObject) value).getString("code")) && "ERROR".equals(((JSONObject) value).getString("severity"))));
+    }
+
+    @Test
+    void snapshotKeepsConfiguredLocaleAndDiagnosesAnObsoleteBooleanContract() {
+        for (String locale : new String[]{"zh_CN", "zh_TW", "en_US"}) {
+            ApplicationInfo app = application(); app.setAppSetUp(JSONObject.of("i18n", locale));
+            JSONArray diagnostics = new JSONArray();
+            Assertions.assertEquals(locale, ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics).get("i18n"));
+            Assertions.assertTrue(diagnostics.isEmpty());
+        }
+        ApplicationInfo app = application(); app.setAppSetUp(JSONObject.of("i18n", true));
+        JSONArray diagnostics = new JSONArray(); ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics);
+        Assertions.assertTrue(diagnostics.stream().anyMatch(value -> "snapshot.application_config_invalid".equals(((JSONObject) value).getString("code"))));
     }
 
     @Test

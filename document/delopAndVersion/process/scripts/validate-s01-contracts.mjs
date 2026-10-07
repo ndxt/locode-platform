@@ -374,4 +374,4 @@ for (const [label, original, mutate] of [
   assert(!checkCommand(command), label); negative++;
 }
 console.log(`S01 contract vectors: ${positive} positive assertions and ${negative} rejection assertions passed.`);
-console.log('Schema and fixture validation only. No collector/reader/importer, DB, GitLab or TestDB was exercised.');
+console.log('Schema and fixture validation only. No collector/reader/importer, DB, remote Git or TestDB was exercised.');

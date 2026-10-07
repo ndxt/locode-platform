@@ -1,3 +1,10 @@
+import {
+  ApplicationOutlet,
+  ApplicationMenu,
+  ApplicationUserMenu,
+  ApplicationImEntry,
+  ApplicationLoginForm,
+} from '@shenbi/locode-runtime-components';
 import { previewText, usePreviewLocale } from '../frontend-i18n';
 import {
   forwardRef,
@@ -60,6 +67,11 @@ pageResolver.register('UserPicker', UserPicker);
 pageResolver.register('UnitPicker', UnitPicker);
 pageResolver.register('UnitUserPicker', UnitUserPicker);
 pageResolver.register('WorkflowInstanceGraph', WorkflowInstanceGraph);
+pageResolver.register('ApplicationOutlet', ApplicationOutlet);
+pageResolver.register('ApplicationMenu', ApplicationMenu);
+pageResolver.register('ApplicationUserMenu', ApplicationUserMenu);
+pageResolver.register('ApplicationImEntry', ApplicationImEntry);
+pageResolver.register('ApplicationLoginForm', ApplicationLoginForm);
 
 const OriginalForm = antd.Form;
 const OriginalModal = antd.Modal;

@@ -35,6 +35,12 @@ function createAdminWorkbenchViewContribution(
   runtimeContext: CreateAdminPluginOptions['runtimeContext'],
 ): WorkbenchViewContribution {
   const item = findAdminNavigationItem(pageModule.viewId);
+  const icon =
+    pageModule.viewId === ADMIN_MY_APPLICATIONS_VIEW_ID
+      ? LayoutGrid
+      : pageModule.viewId === ADMIN_PERSONAL_SETTINGS_VIEW_ID
+        ? UserRoundCog
+        : item?.icon;
   return {
     id: pageModule.viewId,
     modeId: 'admin',
@@ -43,7 +49,7 @@ function createAdminWorkbenchViewContribution(
       return getAdminPageModule(pageModule.viewId)?.label ?? pageModule.label;
     },
     useViewLabelForTab: true,
-    ...(item?.icon ? { icon: item.icon } : {}),
+    ...(icon ? { icon } : {}),
     render: (context) => (
       <AdminWorkbenchView
         viewId={pageModule.viewId}
@@ -135,7 +141,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             return adminText('personalSettings');
           },
           icon: UserRoundCog,
-          section: 'main',
+          section: 'bottom',
           target: {
             type: 'workbenchMode',
             modeId: 'admin',

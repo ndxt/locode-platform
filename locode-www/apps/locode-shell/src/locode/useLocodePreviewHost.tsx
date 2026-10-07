@@ -635,8 +635,7 @@ export function useLocodePreviewHost({
     if (
       context.projectId &&
       context.projectId !== 'locode-shell' &&
-      !context.projectId.startsWith('local-') &&
-      !context.projectId.startsWith('gitlab-')
+      !context.projectId.startsWith('local-')
     ) {
       return context.projectId;
     }

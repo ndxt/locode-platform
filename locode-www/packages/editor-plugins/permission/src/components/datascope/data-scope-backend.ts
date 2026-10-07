@@ -80,22 +80,6 @@ function pickString(record: Record<string, unknown>, keys: string[]): string {
   return '';
 }
 
-function pickNumber(record: Record<string, unknown>, keys: string[], fallback: number): number {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value;
-    }
-    if (typeof value === 'string' && value.trim()) {
-      const parsed = Number(value);
-      if (Number.isFinite(parsed)) {
-        return parsed;
-      }
-    }
-  }
-  return fallback;
-}
-
 /** 后台行数据 → 前端记录（optScopeCode 为空视为无效行丢弃） */
 export function normalizeDataScopeRows(value: unknown): PermissionDataScopeRecord[] {
   return extractRows(value)
@@ -113,41 +97,6 @@ export function normalizeDataScopeRows(value: unknown): PermissionDataScopeRecor
       };
     })
     .filter((row): row is PermissionDataScopeRecord => Boolean(row));
-}
-
-/** 左侧模块树的简化节点 */
-export interface DataScopeModuleNode {
-  moduleId: string;
-  moduleName: string;
-  parentId: string | null;
-  order: number;
-}
-
-/** 加载应用全部模块（不筛菜单），用于左侧模块树 */
-export async function listApplicationModules(
-  context: PluginContext,
-  applicationId: string,
-): Promise<DataScopeModuleNode[]> {
-  const value = await requestBackend<unknown>(
-    context,
-    `/app/module/list/${encodeURIComponent(applicationId)}`,
-  );
-  return extractRows(value)
-    .map((row): DataScopeModuleNode | undefined => {
-      const moduleId = pickString(row, ['moduleId', 'id']);
-      if (!moduleId) {
-        return undefined;
-      }
-      const rawParentId = pickString(row, ['preModuleId', 'parentId']);
-      return {
-        moduleId,
-        moduleName: pickString(row, ['moduleName', 'name']) || moduleId,
-        parentId: rawParentId && rawParentId !== applicationId ? rawParentId : null,
-        order: pickNumber(row, ['orderInd', 'order'], 0),
-      };
-    })
-    .filter((node): node is DataScopeModuleNode => Boolean(node))
-    .sort((a, b) => a.order - b.order || a.moduleName.localeCompare(b.moduleName));
 }
 
 /** 按模块列出数据范围定义 */

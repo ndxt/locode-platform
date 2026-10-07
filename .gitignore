@@ -48,6 +48,8 @@ node_modules/
 locode-background-apis/.harbor.env
 locode-background-apis/.env
 locode-background-apis/.env.local
+# Frontend and LLM credentials are local only.
+/locode-www/.env.local
 
 ### Windows ###
 nul

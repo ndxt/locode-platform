@@ -100,6 +100,8 @@ export interface LocodeSendVerifyCodePayload {
 
 export interface UseLocodeAuthOptions {
   enabled?: boolean;
+  listenUnauthorized?: boolean;
+  loadDirectories?: boolean;
 }
 
 function getDeviceFingerprint(): string {
@@ -598,7 +600,9 @@ export function useLocodeAuth(
           unauthorizedMode: 'throw',
         });
       const loadSession = async (userResponse: unknown) => {
-        const loginInfoResponse = await client.request('/sys/auth/loginInfo');
+        const loginInfoResponse = await client.request('/sys/auth/loginInfo', {
+          unauthorizedMode: 'throw',
+        });
         if (refreshTicketRef.current !== ticket) {
           return false;
         }
@@ -682,16 +686,16 @@ export function useLocodeAuth(
   }, [client]);
 
   useEffect(() => {
-    if (!enabled || state.status !== 'unauthenticated') {
+    if (!enabled || options.loadDirectories === false || state.status !== 'unauthenticated') {
       return;
     }
     void loadLdapDirectories().catch(() => {
       setLdapDirectories([]);
     });
-  }, [enabled, loadLdapDirectories, state.status]);
+  }, [enabled, options.loadDirectories, loadLdapDirectories, state.status]);
 
   useEffect(() => {
-    if (!enabled || state.status === 'unauthenticated') {
+    if (!enabled || options.listenUnauthorized === false || state.status === 'unauthenticated') {
       return;
     }
     const handleUnauthorized = () => {
@@ -701,7 +705,7 @@ export function useLocodeAuth(
     return () => {
       window.removeEventListener(LOCODE_AUTH_REQUIRED_EVENT, handleUnauthorized);
     };
-  }, [enabled, markUnauthenticated, state.status]);
+  }, [enabled, options.listenUnauthorized, markUnauthenticated, state.status]);
 
   const login = useCallback(
     async (payload: LocodeLoginPayload) => {
@@ -725,7 +729,9 @@ export function useLocodeAuth(
         const currentUser = await client.request('/sys/auth/currentUser', {
           unauthorizedMode: 'throw',
         });
-        const loginInfoResponse = await client.request('/sys/auth/loginInfo');
+        const loginInfoResponse = await client.request('/sys/auth/loginInfo', {
+          unauthorizedMode: 'throw',
+        });
         const nextUser = normalizeUser(currentUser);
         const nextLoginInfo = mergeLoginInfoWithBootstrap(
           normalizeLoginInfo(loginInfoResponse),

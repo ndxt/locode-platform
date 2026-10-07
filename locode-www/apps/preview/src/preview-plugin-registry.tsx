@@ -31,13 +31,9 @@ import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createReactPagePlugin } from '@shenbi/editor-plugin-react-page';
 import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugin-ai-usage';
-import {
-  createTestCenterInstance,
-  TEST_CENTER_WORKBENCH_VIEW_ID,
-} from '@shenbi/editor-plugin-test-center';
-import { BugPlay } from 'lucide-react';
+import { createTestCenterInstance } from '@shenbi/editor-plugin-test-center';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
-import { createIssuesPlugin, ISSUES_PRIMARY_PANEL_ID } from '@shenbi/editor-plugin-issues';
+import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
 import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
 import { createRuntimeMonitorPlugin } from '@shenbi/editor-plugin-runtime-monitor';
 import { createMcpActivityPlugin } from '@shenbi/editor-plugin-mcp-activity';
@@ -784,18 +780,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.issues',
     order: 57.6,
     when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
-    create: (context) =>
-      createIssuesPlugin({
-        relatedViewIds: [TEST_CENTER_WORKBENCH_VIEW_ID],
-        secondarySection: {
-          id: 'test-center',
-          get label() {
-            return i18n.t('activityBar.testCenter', { ns: 'editorUi' });
-          },
-          icon: <BugPlay size={14} />,
-          render: context.testCenterInstance!.renderSidebar,
-        },
-      }),
+    create: () => createIssuesPlugin(),
   },
   {
     id: 'shenbi.plugin.mcp-activity',
@@ -857,10 +842,6 @@ export function getEnabledPreviewPluginIds(context: PreviewPluginFactoryContext)
 export function resolvePreviewPlugins(context: PreviewPluginFactoryContext) {
   return resolveHostPluginRegistrations(PREVIEW_PLUGIN_REGISTRATIONS, {
     ...context,
-    testCenterInstance:
-      context.testCenterInstance ??
-      createTestCenterInstance({
-        hostPanelId: context.locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
-      }),
+    testCenterInstance: context.testCenterInstance ?? createTestCenterInstance(),
   });
 }

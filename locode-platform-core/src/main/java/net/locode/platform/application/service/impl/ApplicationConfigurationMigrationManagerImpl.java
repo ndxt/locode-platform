@@ -9,7 +9,6 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationConfigurationMigrationManager;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
-import net.locode.platform.application.utils.GitConfigCrypto;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -40,9 +39,6 @@ public class ApplicationConfigurationMigrationManagerImpl implements Application
 
     @Autowired
     private ApplicationInfoDao applicationInfoDao;
-
-    @Autowired
-    private GitConfigCrypto gitConfigCrypto;
 
     @Override
     @Transactional(readOnly = true)
@@ -80,10 +76,6 @@ public class ApplicationConfigurationMigrationManagerImpl implements Application
         // 缺失身份时重新按真实新身份生成默认分支；预检的占位值从不入库或返回。
         migration = plan(application, owners(request.getJSONObject("fieldOwners")), identity);
         JSONObject targetGit = migration.gitConfig;
-        if (StringUtils.isNotBlank(migration.plaintextToken)) {
-            targetGit.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
-            targetGit.put("tokenCiphertext", gitConfigCrypto.encrypt(migration.plaintextToken, identity));
-        }
         application.setProjectIdentity(identity);
         application.setGitConfig(targetGit);
         application.setAppSetUp(migration.appSetUp);
@@ -141,8 +133,7 @@ public class ApplicationConfigurationMigrationManagerImpl implements Application
                 if (originalSetup != null && originalSetup.containsKey(field) && !Objects.equals(value, originalSetup.get(field))) {
                     plan.conflictFields.add(field);
                 }
-            } else if (!ApplicationConfigurationFields.GIT_FIELDS.contains(field)
-                    && !ApplicationConfigurationFields.LEGACY_GIT_FIELDS.contains(field)) {
+            } else if (!ApplicationConfigurationFields.GIT_FIELDS.contains(field)) {
                 plan.unknownFields.add(field);
                 if (fieldOwners.containsKey(field)) {
                     runtimePatch.put(field, remaining.remove(field));
@@ -156,25 +147,7 @@ public class ApplicationConfigurationMigrationManagerImpl implements Application
         ApplicationConfigurationFields.assertRuntimeOwnership(runtimePatch);
         plan.appSetUp = runtimePatch.isEmpty() ? originalSetup : ApplicationConfigurationFields.merge(originalSetup, runtimePatch);
         plan.runtimeChanged = !Objects.equals(plan.appSetUp, originalSetup);
-        boolean legacy = remaining.keySet().stream().anyMatch(ApplicationConfigurationFields.LEGACY_GIT_FIELDS::contains);
-        if (legacy) {
-            if (remaining.keySet().stream().anyMatch(ApplicationConfigurationFields.GIT_FIELDS::contains)) throw invalid("mixed_git_contract");
-            for (String field : remaining.keySet()) {
-                if (remaining.get(field) != null && !(remaining.get(field) instanceof String)) throw invalid("legacy_git_invalid");
-            }
-            String type = remaining.getString("gitType");
-            if (StringUtils.isNotBlank(type) && !"gitlab".equalsIgnoreCase(type) && !"github".equalsIgnoreCase(type)) {
-                throw invalid("legacy_git_invalid");
-            }
-            plan.gitConfig = GitConfigValidator.defaults(identity);
-            String url = StringUtils.trimToEmpty(remaining.getString("gitUrl"));
-            plan.gitConfig.put("repositoryUrl", url);
-            plan.gitConfig.put("enabled", StringUtils.isNotBlank(url));
-            if (StringUtils.isNotBlank(remaining.getString("localBranch"))) plan.gitConfig.put("developmentBranch", remaining.getString("localBranch"));
-            if (StringUtils.isNotBlank(remaining.getString("remoteBranch"))) plan.gitConfig.put("releaseBranch", remaining.getString("remoteBranch"));
-            plan.plaintextToken = remaining.getString("gitToken");
-            GitConfigValidator.validatePublic(plan.gitConfig);
-        } else if (!remaining.isEmpty()) {
+        if (!remaining.isEmpty()) {
             plan.gitConfig = GitConfigValidator.readStored(remaining, identity);
         }
         plan.gitChanged = !Objects.equals(plan.gitConfig, originalGit);
@@ -217,7 +190,6 @@ public class ApplicationConfigurationMigrationManagerImpl implements Application
         private boolean gitChanged;
         private boolean runtimeChanged;
         private String fingerprint;
-        private String plaintextToken;
         private JSONObject gitConfig;
         private JSONObject appSetUp;
         private final List<String> runtimeFields = new ArrayList<>();
@@ -232,7 +204,7 @@ public class ApplicationConfigurationMigrationManagerImpl implements Application
             return JSONObject.of("applicationId", application.getApplicationId(), "identityMissing", identityMissing,
                     "runtimeFields", runtimeFields, "conflictFields", conflictFields, "unknownFields", unknownFields,
                     "unclassifiedFields", unclassified, "safeToApply", unclassified.isEmpty(), "hasChanges", hasChanges(),
-                    "credentialEncryptionRequired", StringUtils.isNotBlank(plaintextToken), "fingerprint", fingerprint,
+                    "fingerprint", fingerprint,
                     "expectedGitConfigRevision", revision(application.getGitConfigRevision()),
                     "expectedProjectRevision", revision(application.getProjectRevision()),
                     "expectedGeneration", revision(application.getGeneration()));

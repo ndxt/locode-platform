@@ -19,6 +19,7 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 - `EditorPluginManifest`
 - contribution 类型：
   - `activityBarItems`
+  - `primaryPanels`
   - `sidebarTabs`
   - `inspectorTabs`
   - `auxiliaryPanels`
@@ -28,6 +29,10 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
   - `shortcuts`
 
 `activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedFileTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。设置 `hidden: true` 只会隐藏活动栏按钮，不会移除对应的 panel、命令、文件关联或 workbench view。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
+
+`PrimaryPanelContribution.keepAlive?: boolean` 允许主侧栏在首次可见激活后保持挂载。切换入口或模式、隐藏侧栏时，宿主隐藏该面板并保留组件；未打开的面板不提前挂载。移除贡献或切换工作区时清理已挂载面板。未设置 `keepAlive` 的面板在切换或关闭侧栏时卸载。
+
+`WorkbenchViewContribution.consolePolicy` 声明工作台页的控制台规则：`disabled` 隐藏控制台并禁用顶部按钮、命令及快捷键；`close-on-enter` 在打开、切回或再次打开该页时收起控制台，用户仍可手动打开。省略时保留宿主原有行为。宿主也在进入关联活动栏或主侧栏时收起一次；普通文件页的能力仍按文件类型提供，不因侧栏归属被禁用。后台打开（`activate: false`）不影响当前页。
 
 `auxiliaryPanels` 默认停靠在工作区右侧。面板可声明 `floatable: true`，由宿主提供应用内弹出、拖动、缩放和恢复停靠能力；浮动布局属于宿主状态，插件不应自行保存位置或创建浏览器窗口。未声明该字段的旧面板保持原有停靠行为。
 
@@ -163,7 +168,7 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 
 `CanvasRendererHostContext.interaction.requestBottomPanelTab(tabId)` 为可选方法，宿主负责展开并激活适用标签。未支持此能力的宿主不会获得画布内替代抽屉；协议不增加 PluginContext 服务。`onDeactivate` 用于提交当前编辑，不能另建业务工作副本。异步领域控制器由文件 renderer 持有，标签切换不销毁它。
 
-仓库同时保留 `src/plugin.ts` 和供扩展名省略解析使用的 `src/plugin.js`，贡献聚合变更须同步两者；浏览器回归验证实际加载的运行时入口。
+插件协议以 `src/*.ts` 为唯一源，包根入口保持 `src/index.ts`，省略扩展名的导入解析到 TypeScript；编译生成的 JavaScript 仅作为 `dist` 构建产物。Inspector 贡献聚合保留同 `id` 的候选及原对象身份，宿主先按 `fileTypes` 和 `shouldRender` 筛选适用项，再按 `id` 去重并按 `order` 排序。浏览器回归验证实际加载的运行时入口。
 
 底部标签可通过 `statusText(context)` 提供简短实时状态；状态或计数变化使用 `subscribe` 通知宿主，正文渲染更新无需通知标签元数据。
 

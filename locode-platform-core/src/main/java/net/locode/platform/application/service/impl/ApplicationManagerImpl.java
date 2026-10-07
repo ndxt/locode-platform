@@ -66,6 +66,9 @@ public class ApplicationManagerImpl implements ApplicationManager {
     private ProjectWriteGateManager projectWriteGateManager;
 
     @Autowired
+    private ApplicationRuntimePageValidator runtimePageValidator;
+
+    @Autowired
     private ModuleInfoDao moduleInfoDao;
 
     @Autowired
@@ -125,7 +128,8 @@ public class ApplicationManagerImpl implements ApplicationManager {
                     I18nSupport.getMessage("error.application_config.application_id_invalid"));
         }
         validateApplicationFields(applicationInfo);
-        ApplicationConfigurationFields.validateRuntimePatch(applicationInfo.getAppSetUp());
+        applicationInfo.setAppSetUp(ApplicationConfigurationFields.defaultRuntimePages(applicationInfo.getAppSetUp()));
+        runtimePageValidator.validate(applicationInfo.getApplicationId(), applicationInfo.getAppSetUp());
         applicationInfo.setGitConfig(null);
         applicationInfo.setProjectIdentity(UuidOpt.getUuidAsString22());
         applicationInfo.setGitConfigRevision(0L);
@@ -292,6 +296,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         if (applicationInfo.getAppSetUp() != null) {
             JSONObject merged = ApplicationConfigurationFields.merge(existing.getAppSetUp(), applicationInfo.getAppSetUp());
             ApplicationConfigurationFields.assertRuntimeOwnership(merged);
+            runtimePageValidator.validate(existing.getApplicationId(), merged);
             if (!Objects.equals(merged, existing.getAppSetUp())) {
                 existing.setAppSetUp(merged); fields.add("appSetUp");
             }

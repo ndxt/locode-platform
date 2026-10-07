@@ -256,13 +256,13 @@ function createFilesTestCenterSyncPlugin() {
           relatedFileTypes: ['page', 'mobile', 'api', 'md'],
         },
         {
-          id: 'issues.activity',
-          label: 'Issues',
+          id: 'test-center.activity',
+          label: 'Test Center',
           icon: MockIcon,
           order: 40,
           target: {
             type: 'panel',
-            panelId: 'issues',
+            panelId: 'test-center',
           },
           relatedViewIds: ['test-center'],
         },
@@ -274,9 +274,10 @@ function createFilesTestCenterSyncPlugin() {
           render: () => <div>Files Panel</div>,
         },
         {
-          id: 'issues',
-          label: 'Issues',
-          render: () => <div>Issues and Test Center Panel</div>,
+          id: 'test-center',
+          label: 'Test Center',
+          keepAlive: true,
+          render: () => <div>Test Center Panel</div>,
         },
       ],
       workbenchViews: [
@@ -2059,6 +2060,23 @@ describe('AppShell', () => {
         id: 'plugin.test-center-workbench',
         name: 'Test Center Workbench Plugin',
         contributes: {
+          activityBarItems: [
+            {
+              id: 'test-center.activity',
+              label: 'Test Center',
+              icon: MockIcon,
+              target: { type: 'panel', panelId: 'test-center' },
+              relatedViewIds: ['test-center'],
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'test-center',
+              label: 'Test Center',
+              keepAlive: true,
+              render: () => <div>Test Center Panel</div>,
+            },
+          ],
           workbenchViews: [
             {
               id: 'test-center',
@@ -2094,7 +2112,7 @@ describe('AppShell', () => {
     expect(screen.queryByText('Test Center Workspace Content')).not.toBeInTheDocument();
   });
 
-  it('keeps the Issues panel visible for test center instance tabs', async () => {
+  it('restores the independent Test Center panel for its instance tabs', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockImplementation(async (_workspaceId, namespace) => {
         if (namespace === 'layout') {
@@ -2130,21 +2148,22 @@ describe('AppShell', () => {
         contributes: {
           activityBarItems: [
             {
-              id: 'issues.activity',
-              label: 'Issues',
+              id: 'test-center.activity',
+              label: 'Test Center',
               icon: MockIcon,
               target: {
                 type: 'panel',
-                panelId: 'issues',
+                panelId: 'test-center',
               },
               relatedViewIds: ['test-center'],
             },
           ],
           primaryPanels: [
             {
-              id: 'issues',
-              label: 'Issues',
-              render: () => <div>Issues and Test Center Panel</div>,
+              id: 'test-center',
+              label: 'Test Center',
+              keepAlive: true,
+              render: () => <div>Test Center Panel</div>,
             },
           ],
           workbenchViews: [
@@ -2177,14 +2196,14 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
-    expect(await screen.findByText('Issues and Test Center Panel')).toBeInTheDocument();
+    expect(await screen.findByText('Test Center Panel')).toBeVisible();
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalledWith(
         'test-center-panel-restore',
         'layout',
         'workbench',
         expect.objectContaining({
-          activePrimaryPanelId: 'issues',
+          activePrimaryPanelId: 'test-center',
           showFileContextPanel: true,
           showSidebar: true,
         }),
@@ -2192,7 +2211,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('syncs to the Issues panel when clicking a test center workbench tab', async () => {
+  it('syncs to the independent Test Center panel when clicking its workbench tab', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
@@ -2219,12 +2238,12 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByText('API 1 · 用例'));
     expect(onActivateTab).toHaveBeenCalledWith('workbench:test-center:api-1');
-    expect(await screen.findByText('Issues and Test Center Panel')).toBeInTheDocument();
+    expect(await screen.findByText('Test Center Panel')).toBeVisible();
     expect(screen.queryByText('Files Panel')).not.toBeInTheDocument();
     const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
     expect(activityBar).not.toBeNull();
     expect(
-      within(activityBar as HTMLElement).getByRole('button', { name: 'Issues' }),
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Test Center' }),
     ).toHaveAttribute('aria-pressed', 'true');
 
     rerender(
@@ -2241,12 +2260,12 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
-    expect(screen.getByText('Issues and Test Center Panel')).toBeInTheDocument();
+    expect(screen.getByText('Test Center Panel')).toBeVisible();
 
     fireEvent.click(screen.getByText('Page 1'));
     expect(onActivateTab).toHaveBeenCalledWith('page-1');
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
-    expect(screen.queryByText('Issues and Test Center Panel')).not.toBeInTheDocument();
+    expect(screen.getByText('Test Center Panel')).not.toBeVisible();
   });
 
   it('keeps activity action entries useful without clearing the current panel', async () => {

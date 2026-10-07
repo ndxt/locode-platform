@@ -31,7 +31,138 @@ function createTab(fileType: TabState['fileType']): TabState {
   };
 }
 
+function createPanelLifecycleFixture() {
+  const mounted = { ordinary: vi.fn(), background: vi.fn() };
+  const unmounted = { ordinary: vi.fn(), background: vi.fn() };
+  function Panel({ kind }: { kind: 'ordinary' | 'background' }) {
+    const [count, setCount] = React.useState(0);
+    React.useEffect(() => {
+      mounted[kind]();
+      return () => unmounted[kind]();
+    }, [kind]);
+    return <button onClick={() => setCount(count + 1)}>{`${kind} state ${count}`}</button>;
+  }
+  const plugins = [
+    defineEditorPlugin({
+      id: 'plugin.panel-lifecycle',
+      name: 'Panel lifecycle',
+      contributes: {
+        activityBarItems: [
+          {
+            id: 'files',
+            label: 'Ordinary panel',
+            icon: FileText,
+            active: true,
+            target: { type: 'panel', panelId: 'files' },
+          },
+          {
+            id: 'background.activity',
+            label: 'Background panel',
+            icon: Rocket,
+            target: { type: 'panel', panelId: 'background' },
+          },
+        ],
+        primaryPanels: [
+          { id: 'files', label: 'Ordinary panel', render: () => <Panel kind="ordinary" /> },
+          {
+            id: 'background',
+            label: 'Background panel',
+            keepAlive: true,
+            render: () => <Panel kind="background" />,
+          },
+        ],
+      },
+    }),
+  ];
+  const persistenceAdapter: WorkspacePersistenceAdapter = {
+    getJSON: vi.fn().mockResolvedValue(undefined),
+    setJSON: vi.fn().mockResolvedValue(undefined),
+    remove: vi.fn().mockResolvedValue(undefined),
+  };
+  return { plugins, persistenceAdapter, mounted, unmounted };
+}
+
 describe('AppShell primary panels', () => {
+  it('keeps activated background panels mounted and hidden while ordinary panels unmount', async () => {
+    const fixture = createPanelLifecycleFixture();
+    render(<AppShell plugins={fixture.plugins} persistenceAdapter={fixture.persistenceAdapter} />);
+
+    expect(await screen.findByRole('button', { name: 'ordinary state 0' })).toBeVisible();
+    expect(fixture.mounted.background).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Background panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'background state 0' }));
+    expect(fixture.unmounted.ordinary).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ordinary panel' }));
+    expect(screen.getByText('background state 1')).not.toBeVisible();
+    expect(screen.queryByRole('button', { name: 'background state 1' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'ordinary state 0' })).toBeVisible();
+    expect(fixture.mounted.background).toHaveBeenCalledTimes(1);
+    expect(fixture.unmounted.background).not.toHaveBeenCalled();
+    expect(fixture.mounted.ordinary).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
+    expect(screen.queryByText('ordinary state 0')).toBeNull();
+    expect(screen.getByText('background state 1')).not.toBeVisible();
+    expect(fixture.unmounted.ordinary).toHaveBeenCalledTimes(2);
+    expect(fixture.unmounted.background).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Background panel' }));
+    expect(screen.getByRole('button', { name: 'background state 1' })).toBeVisible();
+    expect(screen.getAllByText('background state 1')).toHaveLength(1);
+    expect(fixture.mounted.background).toHaveBeenCalledTimes(1);
+  });
+
+  it('cleans up retained panels on workspace changes and plugin removal', async () => {
+    const fixture = createPanelLifecycleFixture();
+    const { rerender } = render(
+      <AppShell
+        workspaceId="panel-lifecycle-a"
+        plugins={fixture.plugins}
+        persistenceAdapter={fixture.persistenceAdapter}
+      />,
+    );
+    await screen.findByRole('button', { name: 'ordinary state 0' });
+    fireEvent.click(screen.getByRole('button', { name: 'Background panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'background state 0' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ordinary panel' }));
+
+    rerender(
+      <AppShell
+        workspaceId="panel-lifecycle-b"
+        plugins={fixture.plugins}
+        persistenceAdapter={fixture.persistenceAdapter}
+      />,
+    );
+    await waitFor(() => expect(fixture.unmounted.background).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('background state 1')).toBeNull();
+    expect(fixture.mounted.background).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Background panel' }));
+    expect(screen.getByRole('button', { name: 'background state 0' })).toBeVisible();
+    expect(fixture.mounted.background).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <AppShell
+        workspaceId="panel-lifecycle-b"
+        plugins={[]}
+        persistenceAdapter={fixture.persistenceAdapter}
+      />,
+    );
+    expect(screen.queryByText('background state 0')).toBeNull();
+    expect(fixture.unmounted.background).toHaveBeenCalledTimes(2);
+    rerender(
+      <AppShell
+        workspaceId="panel-lifecycle-b"
+        plugins={fixture.plugins}
+        persistenceAdapter={fixture.persistenceAdapter}
+      />,
+    );
+    await screen.findByRole('button', { name: 'ordinary state 0' });
+    expect(screen.queryByText('background state 0')).toBeNull();
+    expect(fixture.mounted.background).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['db', 'dict'] as const)('opens %s files in the shared Files panel', async (fileType) => {
     render(
       <AppShell

@@ -3,7 +3,6 @@ package net.locode.platform.file.service.impl;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileFolderInfoDao;
@@ -139,43 +138,6 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
                 break;
             }
             folderInfo = tempInfo;
-            parentFolder = folderInfo.getFolderId();
-        }
-        return folderInfo;
-    }
-
-    @Override
-    public FileFolderInfo getFolderByPathNoExistCreate(FileLibraryInfo libraryInfo, String folderPath) {
-        if (libraryInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.604.file_library_not_found"));
-        }
-
-        FileFolderInfo folderInfo = fileFolderInfoDao.getObjectById(libraryInfo.getLibraryId());
-        if (folderInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_root_missing"));
-        }
-        String[] folderPaths = folderPath.split("/");
-        int n = folderPaths.length;
-        String parentFolder = libraryInfo.getLibraryId();
-        int i = 0;
-        while (i < n) {// 找到最后一个目录
-            FileFolderInfo tempInfo = fileFolderInfoDao.getObjectByProperties(
-                    CollectionsOpt.createHashMap("libraryId", libraryInfo.getLibraryId(),
-                            "folderName", folderPaths[i], "parentFolder", parentFolder));
-            if (tempInfo == null) {
-                break;
-            }
-            i++;
-            folderInfo = tempInfo;
-            parentFolder = folderInfo.getFolderId();
-        }
-        while (i < n) {//
-            folderInfo.setParentFolder(parentFolder);
-            folderInfo.setFolderId(UuidOpt.getUuidAsString32());
-            folderInfo.setFolderName(folderPaths[i]);
-            folderInfo.setCreateTime(DatetimeOpt.currentUtilDate());
-            fileFolderInfoDao.saveNewObject(folderInfo);
-            i++;
             parentFolder = folderInfo.getFolderId();
         }
         return folderInfo;

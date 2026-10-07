@@ -50,12 +50,33 @@ class ApplicationSettingsWriteGateH2Test {
         Assertions.assertNull(environment.applications.getObjectById("app").getAppSetUp());
     }
 
+    @Test
+    void localeDropdownValuesSaveAsStringsAndInvalidTypesDoNotChangeStoredSettings() {
+        var environment = new ProjectWriteGateManagerH2Test.Environment();
+        ApplicationManager manager = manager(environment);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            long revision = 3L;
+            for (String locale : new String[]{"zh_CN", "zh_TW", "en_US"}) {
+                manager.updateApplicationFrontendConfig("app", JSONObject.of("i18n", locale), revision, "7", environment.user);
+                revision++;
+                Assertions.assertEquals(locale, environment.applications.getObjectById("app").getAppSetUp().get("i18n"));
+                environment.assertCounters(revision, 7);
+            }
+            for (Object invalid : new Object[]{true, false, 1, "de_DE", "zh-CN", ""}) {
+                Assertions.assertThrows(ObjectException.class, () -> manager.updateApplicationFrontendConfig("app", JSONObject.of("i18n", invalid), 6L, "7", environment.user));
+                Assertions.assertEquals("en_US", environment.applications.getObjectById("app").getAppSetUp().get("i18n"));
+                environment.assertCounters(6, 7);
+            }
+        }
+    }
+
     private static ApplicationInfo patch(long revision, String name) {
         ApplicationInfo patch = new ApplicationInfo(); patch.setApplicationId("app"); patch.setProjectRevision(revision); patch.setAppName(name); return patch;
     }
     private static ApplicationManager manager(ProjectWriteGateManagerH2Test.Environment environment) {
         ApplicationManagerImpl implementation = new ApplicationManagerImpl();
         ReflectionTestUtils.setField(implementation, "applicationInfoDao", environment.applications);
+        ReflectionTestUtils.setField(implementation, "runtimePageValidator", new ApplicationRuntimePageValidator());
         ReflectionTestUtils.setField(implementation, "projectWriteGateManager", environment.gate);
         ProxyFactory factory = new ProxyFactory(implementation); factory.setInterfaces(ApplicationManager.class);
         factory.addAdvice(new TransactionInterceptor(environment.transactions, new AnnotationTransactionAttributeSource())); return (ApplicationManager) factory.getProxy();

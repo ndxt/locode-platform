@@ -3,7 +3,6 @@ import { OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
 import { createTestCenterInstance } from '@shenbi/editor-plugin-test-center';
 import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
-import { ISSUES_PRIMARY_PANEL_ID } from '@shenbi/editor-plugin-issues';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   createWorkspaceFilesHostAdapter,
@@ -121,10 +120,7 @@ export function usePreviewPlugins({
     [vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
   );
   const testCenterInstance = useMemo(
-    () =>
-      createTestCenterInstance({
-        hostPanelId: locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
-      }),
+    () => createTestCenterInstance(),
     [workspaceProjectId, vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
   );
 

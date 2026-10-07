@@ -1050,39 +1050,6 @@ function getBackendErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
 }
 
-function getBackendErrorStatus(error: unknown): number | undefined {
-  if (!error || typeof error !== 'object') {
-    return undefined;
-  }
-  const status = (error as { status?: unknown }).status;
-  return typeof status === 'number' && Number.isFinite(status) ? status : undefined;
-}
-
-function isMissingBackendResourceError(error: unknown): boolean {
-  const status = getBackendErrorStatus(error);
-  if (status === 404) {
-    return true;
-  }
-  const message = getBackendErrorMessage(error).toLowerCase();
-  return (
-    message.includes('404') ||
-    message.includes('not found') ||
-    message.includes(permissionText('missing')) ||
-    message.includes('object_not_found') ||
-    message.includes('gettopunit') ||
-    message.includes('nullpointer')
-  );
-}
-
-function isDuplicateBackendResourceError(error: unknown): boolean {
-  const message = getBackendErrorMessage(error).toLowerCase();
-  return (
-    message.includes('duplicate') ||
-    message.includes('already') ||
-    message.includes(permissionText('exists'))
-  );
-}
-
 function assertKnownBackendRoleCodes(
   manageableRoleCodes: Set<string>,
   selectedRoleCodes: string[],

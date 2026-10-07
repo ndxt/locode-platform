@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { i18n } from '@shenbi/i18n/core';
-import { ModelForm } from './ModelForm';
+import { ModelDialogs } from './ModelDialogs';
 import { SemanticRuleForm } from './SemanticRuleForm';
 import { modelGraph } from './model-graph';
 import { createModelDraft } from './model-creation';
@@ -42,25 +42,48 @@ afterEach(async () => {
   await changeLocale('zh-CN');
 });
 
-it('updates mounted form labels and existing local validation without changing draft values', async () => {
-  const onChange = vi.fn();
-  const before = JSON.stringify(model);
-  render(<ModelForm value={model} onChange={onChange} readOnly={false} />);
-  const form = screen.getByRole('form', { name: '新增对象' });
-  const id = within(form).getByRole('textbox', { name: '新对象 ID' });
-  const name = within(form).getByRole('textbox', { name: '新对象名称' });
-  fireEvent.change(id, { target: { value: 'UPPER' } });
-  fireEvent.change(name, { target: { value: '未提交名称' } });
-  fireEvent.submit(form);
-  expect(within(form).getByRole('alert').textContent).toContain('有效语义 ID');
-  await changeLocale('en-US');
-  expect(screen.getByRole('form', { name: 'Add Object' })).toBe(form);
-  expect(within(form).getByRole('alert').textContent).toBe('Enter a valid semantic ID and name');
-  expect((id as HTMLInputElement).value).toBe('UPPER');
-  expect((name as HTMLInputElement).value).toBe('未提交名称');
-  expect(onChange).not.toHaveBeenCalled();
-  expect(JSON.stringify(model)).toBe(before);
-});
+it.each([
+  ['UPPER', '未提交名称'],
+  ['new_object', ' '],
+])(
+  'updates dialog labels and validation for ID %s without changing the draft',
+  async (draftId, draftName) => {
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    const before = JSON.stringify(model);
+    render(
+      <ModelDialogs
+        dialog={{ kind: 'object' }}
+        model={model}
+        readOnly={false}
+        onChange={onChange}
+        onClose={onClose}
+        onReveal={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: '新增对象' });
+    const id = within(dialog).getByRole('textbox', { name: 'ID' });
+    const name = within(dialog).getByRole('textbox', { name: '名称' });
+    fireEvent.change(id, { target: { value: draftId } });
+    fireEvent.change(name, { target: { value: draftName } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确定' }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain('有效 ID 和名称'),
+    );
+    await changeLocale('en-US');
+    expect(screen.getByRole('dialog', { name: 'Add object' })).toBe(dialog);
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toBe(name);
+    expect(within(dialog).getByRole('button', { name: 'Confirm' })).toBeTruthy();
+    expect(within(dialog).getByRole('alert').textContent).toBe(
+      'Enter a valid ID and name; the ID must start with a lowercase letter',
+    );
+    expect((id as HTMLInputElement).value).toBe(draftId);
+    expect((name as HTMLInputElement).value).toBe(draftName);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(JSON.stringify(model)).toBe(before);
+  },
+);
 
 it('updates local role lookup errors without repeating a request or changing policies', async () => {
   const onChange = vi.fn();

@@ -13,6 +13,16 @@ import java.util.List;
 @Repository
 public class FileFolderInfoDao extends BaseDaoImpl<FileFolderInfo, String> {
 
+    /**
+     * 按编号读取并锁定文件夹，供事务中的目录操作使用。
+     */
+    public FileFolderInfo getFolderByIdForUpdate(String folderId) {
+        List<FileFolderInfo> folders = listObjectsBySql(
+            "select * from f_file_folder_info where folder_id = ? for update",
+            new Object[]{folderId});
+        return folders == null || folders.isEmpty() ? null : folders.get(0);
+    }
+
     public boolean isExistFolder(String parentFolderId, String folderName){
         return NumberBaseOpt.castObjectToInteger(
                 DatabaseOptUtils.getScalarObjectQuery(this,

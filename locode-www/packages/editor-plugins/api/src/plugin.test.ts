@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectPluginContributes, defineEditorPlugin } from './plugin';
+import type { InspectorTabContribution } from './contributions';
 const SearchIcon = () => null;
 const DataIcon = () => null;
 
@@ -64,6 +65,64 @@ describe('collectPluginContributes', () => {
     expect(resolved.menus[0]?.label).toBe('Save');
     expect(resolved.commands[0]?.execute).toBe(execute);
     expect(resolved.workbenchViews[0]?.render).toBe(render);
+  });
+
+  it('preserves same-id inspector candidates and their live labels and subscriptions', () => {
+    let label = '页面属性';
+    const readText = vi.fn(() => label);
+    const unsubscribe = vi.fn();
+    const subscribe = vi.fn(() => unsubscribe);
+    const shouldRender = vi.fn(() => true);
+    const render = vi.fn(() => null);
+    const pageTab: InspectorTabContribution = {
+      id: 'file-settings',
+      get label() {
+        return readText();
+      },
+      order: 20,
+      fileTypes: ['page'],
+      shouldRender,
+      subscribe,
+      render,
+    };
+    const apiTab: InspectorTabContribution = {
+      id: 'file-settings',
+      label: 'API Settings',
+      order: 10,
+      fileTypes: ['api'],
+      render: () => null,
+    };
+    const resolved = collectPluginContributes([
+      defineEditorPlugin({
+        id: 'page-settings',
+        name: 'Page Settings',
+        contributes: { inspectorTabs: [pageTab] },
+      }),
+      defineEditorPlugin({
+        id: 'api-settings',
+        name: 'API Settings',
+        contributes: { inspectorTabs: [apiTab] },
+      }),
+    ]);
+
+    expect(resolved.inspectorTabs).toHaveLength(2);
+    expect(resolved.inspectorTabs[0]).toBe(apiTab);
+    expect(resolved.inspectorTabs[1]).toBe(pageTab);
+    expect(readText).not.toHaveBeenCalled();
+    expect(shouldRender).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(render).not.toHaveBeenCalled();
+    expect(resolved.inspectorTabs[1]?.label).toBe('页面属性');
+    label = 'Page Settings';
+    expect(resolved.inspectorTabs[1]?.label).toBe('Page Settings');
+    expect(resolved.inspectorTabs[1]?.shouldRender).toBe(shouldRender);
+    expect(resolved.inspectorTabs[1]?.render).toBe(render);
+    expect(resolved.inspectorTabs[1]?.subscribe).toBe(subscribe);
+    const listener = vi.fn();
+    const cleanup = resolved.inspectorTabs[1]?.subscribe?.(listener);
+    expect(subscribe).toHaveBeenCalledWith(listener);
+    cleanup?.();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
   it('聚合并按 id 覆盖贡献项', () => {

@@ -2,7 +2,6 @@ import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import './i18n';
 import React from 'react';
 import type {
-  FileContextPanelContribution,
   InspectorTabContribution,
   InspectorTabRenderContext,
 } from '@shenbi/editor-plugin-api';
@@ -12,55 +11,16 @@ import {
   type ComponentContract,
   type SchemaNode,
 } from '@shenbi/schema';
-import { Braces, Code2, MousePointer2, Palette, Plus, SlidersHorizontal } from 'lucide-react';
+import { Code2, MousePointer2, Palette, SlidersHorizontal } from 'lucide-react';
 import {
-  insertReactPageComponent,
   patchReactPageSelectedChildren,
   patchReactPageSelectedEvents,
   patchReactPageSelectedProps,
   patchReactPageSelectedStyle,
-  selectReactPageNode,
   subscribeReactPageFiles,
   useReactPageFileState,
 } from './react-page-state';
-import {
-  findReactPageJsxNode,
-  flattenReactPageJsxOutline,
-  type ReactPageJsxNode,
-} from './react-page-jsx';
-
-const REACT_PAGE_COMPONENTS = [
-  {
-    type: 'Card',
-    get label() {
-      return i18n.t('palette.card', { ns: 'pluginReactPage' });
-    },
-  },
-  {
-    type: 'Button',
-    get label() {
-      return i18n.t('palette.button', { ns: 'pluginReactPage' });
-    },
-  },
-  {
-    type: 'Typography.Text',
-    get label() {
-      return i18n.t('palette.text', { ns: 'pluginReactPage' });
-    },
-  },
-  {
-    type: 'Space',
-    get label() {
-      return i18n.t('palette.space', { ns: 'pluginReactPage' });
-    },
-  },
-  {
-    type: 'Divider',
-    get label() {
-      return i18n.t('palette.divider', { ns: 'pluginReactPage' });
-    },
-  },
-];
+import { findReactPageJsxNode, type ReactPageJsxNode } from './react-page-jsx';
 
 const COMMON_REACT_EVENT_NAMES = [
   'onClick',
@@ -98,147 +58,6 @@ function getContract(node: ReactPageJsxNode | undefined): ComponentContract | un
 
 function EmptyReactPagePanel({ children }: { children: React.ReactNode }) {
   return <div className="p-3 text-[12px] leading-5 text-text-secondary">{children}</div>;
-}
-
-function ReactPageOutlineNode({
-  fileId,
-  node,
-  selectedNodeId,
-  depth,
-}: {
-  fileId: string;
-  node: ReactPageJsxNode;
-  selectedNodeId?: string | undefined;
-  depth: number;
-}) {
-  const selected = selectedNodeId === node.id;
-  return (
-    <div>
-      <button
-        type="button"
-        className={`flex h-7 w-full items-center gap-1.5 rounded px-2 text-left text-[12px] ${
-          selected ? 'bg-primary/10 text-primary' : 'text-text-primary hover:bg-bg-hover'
-        }`}
-        style={{ paddingLeft: 8 + depth * 14 }}
-        onClick={() => selectReactPageNode(fileId, node.id)}
-        title={`${node.tagName} (${node.line}:${node.column})`}
-      >
-        <Braces size={13} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{node.label}</span>
-        <span className="shrink-0 font-mono text-[10px] text-text-muted">{node.line}</span>
-      </button>
-      {node.children.map((child) => (
-        <ReactPageOutlineNode
-          key={child.id}
-          fileId={fileId}
-          node={child}
-          selectedNodeId={selectedNodeId}
-          depth={depth + 1}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ReactPageOutlinePanel({ fileId }: { fileId?: string | undefined }) {
-  useCurrentLocale();
-  const state = useReactPageFileState(fileId);
-  if (!fileId || state.outline.length === 0) {
-    return (
-      <EmptyReactPagePanel>
-        {i18n.t('outline.empty', { ns: 'pluginReactPage' })}
-      </EmptyReactPagePanel>
-    );
-  }
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-bg-panel">
-      <div className="shrink-0 border-b border-border-ide px-3 py-2 text-[12px] text-text-secondary">
-        {i18n.t('outline.hint', { ns: 'pluginReactPage' })}
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto p-1.5">
-        {state.outline.map((node) => (
-          <ReactPageOutlineNode
-            key={node.id}
-            fileId={fileId}
-            node={node}
-            selectedNodeId={state.selectedNodeId}
-            depth={0}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ReactPageComponentsPanel({ fileId }: { fileId?: string | undefined }) {
-  useCurrentLocale();
-  const state = useReactPageFileState(fileId);
-  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-bg-panel">
-      <div className="shrink-0 border-b border-border-ide px-3 py-2 text-[12px] leading-5 text-text-secondary">
-        {i18n.t('palette.hint', { ns: 'pluginReactPage' })}
-      </div>
-      <div className="grid gap-1.5 p-2">
-        {REACT_PAGE_COMPONENTS.map((item) => (
-          <button
-            key={item.type}
-            type="button"
-            className="flex h-8 items-center gap-2 rounded border border-border-ide bg-bg-canvas px-2 text-left text-[12px] text-text-primary hover:border-primary/60 hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!fileId || !selected}
-            onClick={() => insertReactPageComponent(fileId, item.type)}
-          >
-            <Plus size={13} className="text-primary" />
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ReactPageContextPanel({ fileId }: { fileId?: string | undefined }) {
-  useCurrentLocale();
-  const state = useReactPageFileState(fileId);
-  const selected = findReactPageJsxNode(state.outline, state.selectedNodeId);
-  const flatNodes = flattenReactPageJsxOutline(state.outline);
-  return (
-    <div className="space-y-3 p-3 text-[12px] leading-5 text-text-primary">
-      <section className="rounded border border-border-ide bg-bg-canvas p-2">
-        <div className="mb-1 font-medium">
-          {i18n.t('context.compileStatus', { ns: 'pluginReactPage' })}
-        </div>
-        <div className={state.compile?.ok ? 'text-green-500' : 'text-red-500'}>
-          {state.compile
-            ? state.compile.ok
-              ? i18n.t('compiled', { ns: 'pluginReactPage' })
-              : state.compile.error
-            : i18n.t('context.waiting', { ns: 'pluginReactPage' })}
-        </div>
-      </section>
-      <section className="rounded border border-border-ide bg-bg-canvas p-2">
-        <div className="mb-1 font-medium">
-          {i18n.t('context.structure', { ns: 'pluginReactPage' })}
-        </div>
-        <div>
-          {i18n.t('context.elements', { ns: 'pluginReactPage' })}
-          {flatNodes.length}
-        </div>
-        <div>
-          {i18n.t('context.selection', { ns: 'pluginReactPage' })}
-          {selected?.tagName ?? i18n.t('none', { ns: 'pluginReactPage' })}
-        </div>
-      </section>
-      <section className="rounded border border-border-ide bg-bg-canvas p-2">
-        <div className="mb-1 font-medium">
-          {i18n.t('context.dependencies', { ns: 'pluginReactPage' })}
-        </div>
-        <div className="font-mono text-[11px] text-text-secondary">
-          React / antd / icons / locode
-        </div>
-      </section>
-    </div>
-  );
 }
 
 function ReactPageRawSelection({ node }: { node: ReactPageJsxNode | undefined }) {
@@ -477,39 +296,6 @@ function ReactPageSourceInspector({ context }: { context: InspectorTabRenderCont
       </pre>
     </div>
   );
-}
-
-export function createReactPageFileContextPanels(): FileContextPanelContribution[] {
-  return [
-    {
-      id: 'react-page.components',
-      get label() {
-        return i18n.t('tabs.components', { ns: 'pluginReactPage' });
-      },
-      fileTypes: ['react-page'],
-      defaultActive: true,
-      order: 10,
-      render: (context) => <ReactPageComponentsPanel fileId={context.file?.id} />,
-    },
-    {
-      id: 'react-page.outline',
-      get label() {
-        return i18n.t('tabs.outline', { ns: 'pluginReactPage' });
-      },
-      fileTypes: ['react-page'],
-      order: 20,
-      render: (context) => <ReactPageOutlinePanel fileId={context.file?.id} />,
-    },
-    {
-      id: 'react-page.context',
-      get label() {
-        return i18n.t('tabs.context', { ns: 'pluginReactPage' });
-      },
-      fileTypes: ['react-page'],
-      order: 30,
-      render: (context) => <ReactPageContextPanel fileId={context.file?.id} />,
-    },
-  ];
 }
 
 export function createReactPageInspectorTabs(): InspectorTabContribution[] {

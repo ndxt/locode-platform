@@ -428,16 +428,8 @@ export function GitSettingsSection({
             />
           </Form.Item>
         </div>
-        <Space wrap>
-          <Button
-            type="primary"
-            aria-label={i18n.t('git.saveConfiguration', { ns: 'pluginAppSettings' })}
-            icon={<Save size={14} />}
-            loading={saving}
-            onClick={() => void saveConfiguration()}
-          >
-            {i18n.t('git.saveConfiguration', { ns: 'pluginAppSettings' })}
-          </Button>
+        <div className="settings-section-actions">
+          {dirty ? <span>{i18n.t('git.unsavedHint', { ns: 'pluginAppSettings' })}</span> : null}
           <Button
             aria-label={i18n.t('git.testConnection', { ns: 'pluginAppSettings' })}
             loading={testing}
@@ -448,8 +440,16 @@ export function GitSettingsSection({
           >
             {i18n.t('git.testSavedConnection', { ns: 'pluginAppSettings' })}
           </Button>
-          {dirty ? <span>{i18n.t('git.unsavedHint', { ns: 'pluginAppSettings' })}</span> : null}
-        </Space>
+          <Button
+            type="primary"
+            aria-label={i18n.t('git.saveConfiguration', { ns: 'pluginAppSettings' })}
+            icon={<Save size={14} />}
+            loading={saving}
+            onClick={() => void saveConfiguration()}
+          >
+            {i18n.t('git.saveConfiguration', { ns: 'pluginAppSettings' })}
+          </Button>
+        </div>
       </Form>
       {diagnostics ? (
         <Alert

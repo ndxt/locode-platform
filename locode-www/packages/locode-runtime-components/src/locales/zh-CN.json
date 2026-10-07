@@ -59,5 +59,15 @@
   "assignee": "办理人：",
   "nodeExecutionCount": "节点办理次数：{{value0}}",
   "noWorkflowGraphData": "暂无流程图数据",
-  "workflowGraphLabel": "{{value0}}流程实例图"
+  "workflowGraphLabel": "{{value0}}流程实例图",
+  "applicationOutletPreview": "业务内容区：运行时显示当前路由页面",
+  "applicationMenuPreview": "应用菜单",
+  "applicationUserMenuPreview": "用户菜单 / 访客登录",
+  "applicationImPreview": "即时通讯入口",
+  "applicationPasswordLogin": "账号密码",
+  "applicationDirectoryLogin": "企业目录",
+  "applicationUsername": "账号",
+  "applicationPassword": "密码",
+  "applicationCaptcha": "验证码",
+  "applicationLogin": "登录"
 }

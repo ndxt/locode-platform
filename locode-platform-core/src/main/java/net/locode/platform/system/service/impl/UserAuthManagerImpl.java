@@ -206,7 +206,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     public List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId) {
         ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
         if (application == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
         }
         List<String> roles = SecurityMetadata.getUserRolesByTopUnit(application.getTopUnit(), userCode);
         List<ModuleInfo> modules = moduleInfoDao.listUserOptModules(applicationId, roles);
@@ -226,6 +226,26 @@ public class UserAuthManagerImpl implements UserAuthManager {
                 }
             }
         }
+        return completeModuleTree(modules, ancestors);
+    }
+
+    @Override
+    public List<TreeNode<ModuleInfo>> listAnonymousOptModules(String applicationId) {
+        ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
+        if (application == null || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(application.getAppStatus())) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        List<ModuleInfo> modules = moduleInfoDao.listUserOptModules(applicationId, List.of(ConstValueRepo.ROLE_CODE_ANONYMOUS));
+        if (net.locode.platform.migration.service.MigrationPolicy.APPLICATION.equals(applicationId)) {
+            modules = new java.util.ArrayList<>(modules);
+            modules.removeIf(module -> net.locode.platform.migration.service.MigrationPolicy.MENU_IDS.contains(module.getModuleId()));
+        }
+        java.util.Map<String, ModuleInfo> ancestors = new java.util.LinkedHashMap<>();
+        for (ModuleInfo module : moduleInfoDao.listModulesByApp(applicationId, false)) ancestors.put(module.getModuleId(), module);
+        return completeModuleTree(modules, ancestors);
+    }
+
+    private static List<TreeNode<ModuleInfo>> completeModuleTree(List<ModuleInfo> modules, java.util.Map<String, ModuleInfo> ancestors) {
         java.util.Set<String> included = new java.util.HashSet<>();
         modules.forEach(module -> included.add(module.getModuleId()));
         java.util.List<ModuleInfo> treeModules = new java.util.ArrayList<>(modules);

@@ -67,18 +67,6 @@ fs.writeFileSync(
   ].join('\n'),
 )
 
-const envCandidates = [
-  path.join(locodeWwwRoot, '.env.production'),
-  path.join(locodeWwwRoot, '.env.local'),
-  path.join(workspaceRoot, '.env.production'),
-  path.join(workspaceRoot, '.env.local'),
-]
-const envSource = envCandidates.find((candidate) => fs.existsSync(candidate))
-if (envSource) {
-  fs.copyFileSync(envSource, path.join(distDir, '.env.local'))
-  fs.copyFileSync(envSource, path.join(distDir, 'env.local'))
-}
-
 const skillsSource = path.join(locodeWwwRoot, 'skills')
 if (fs.existsSync(skillsSource)) {
   fs.cpSync(skillsSource, distSkillsDir, { recursive: true })

@@ -1,13 +1,5 @@
 import type { ContextTypeRef, ContextValueSchema } from '@shenbi/schema';
 
-export interface SchemaPreviewRow {
-  key: string;
-  kind: string;
-  required: boolean;
-  label?: string | undefined;
-  schema: ContextValueSchema;
-}
-
 export function getContextTypeRefKindLabel(typeRef: ContextTypeRef | undefined): string {
   switch (typeRef?.kind) {
     case 'metadata-table':
@@ -115,51 +107,6 @@ export function splitContextSchemaRefProperties(
   });
 
   return { refEntries, extensionEntries, refFieldKeys };
-}
-
-export function collectSchemaPreviewRows(
-  schema: ContextValueSchema,
-  resolvedSchema?: ContextValueSchema | undefined,
-): SchemaPreviewRow[] {
-  if (schema.typeRef) {
-    return splitContextSchemaRefProperties(schema, resolvedSchema).refEntries.map(
-      ([key, child]) => ({
-        key,
-        kind: child.typeRef ? 'ref' : child.kind,
-        required: child.required === true,
-        label: child.typeRef
-          ? getContextTypeRefDisplayLabel(child)
-          : child.source?.label ?? child.description,
-        schema: child,
-      }),
-    );
-  }
-  if (schema.kind === 'object') {
-    return Object.entries(schema.properties ?? {}).map(([key, child]) => ({
-      key,
-      kind: child.typeRef ? 'ref' : child.kind,
-      required: child.required === true,
-      label: child.typeRef
-        ? getContextTypeRefDisplayLabel(child)
-        : child.source?.label ?? child.description,
-      schema: child,
-    }));
-  }
-  if (schema.kind === 'array') {
-    const itemSchema = schema.items ?? { kind: 'any' as const };
-    return [
-      {
-        key: '[]',
-        kind: itemSchema.typeRef ? 'ref' : itemSchema.kind,
-        required: false,
-        label: itemSchema.typeRef
-          ? getContextTypeRefDisplayLabel(itemSchema)
-          : itemSchema.source?.label ?? itemSchema.description,
-        schema: itemSchema,
-      },
-    ];
-  }
-  return [];
 }
 
 export function getContextTypeRefFieldCount(

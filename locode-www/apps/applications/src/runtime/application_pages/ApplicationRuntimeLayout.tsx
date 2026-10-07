@@ -1,0 +1,585 @@
+import { ApplicationHeader } from '../../builtin_pages/shared/ApplicationChrome';
+import {
+  PlatformApplicationPage,
+  type PlatformApplicationPageProps,
+} from './PlatformApplicationPage';
+import {
+  readApplicationPageReference,
+  DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  type ApplicationPageReference,
+} from '@shenbi/schema';
+import { builtinFrameworkPages } from '../../builtin_pages/registry';
+import {
+  ApplicationPageHostProvider,
+  type ApplicationPageHost,
+} from '@shenbi/locode-runtime-components';
+import { applicationsText } from '../../i18n';
+import { useCurrentLocale } from '@shenbi/i18n';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
+  type ComponentType,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import * as AntdIcons from '@ant-design/icons';
+import { ConfigProvider, theme as antdTheme, type ThemeConfig } from 'antd';
+import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
+import { useLocation, useNavigate } from 'react-router-dom';
+import type { LocodeSessionUser } from '../../../../locode-shell/src/locode/auth';
+import { ApplicationSettingsDrawer } from './ApplicationSettingsDrawer';
+import {
+  readApplicationLayoutSettings,
+  writeApplicationLayoutSettings,
+  normalizeApplicationLayoutSettings,
+  type ApplicationLayoutSettings,
+} from './application-layout-settings';
+import {
+  findApplicationMenuOpenKeysByPageId,
+  getApplicationMenuModuleKey,
+  getApplicationRootMenuModules,
+  groupApplicationMenuModulesByParent,
+  loadApplicationMenuModules,
+  type ApplicationMenuModule,
+} from './application-menu';
+import {
+  buildRuntimeDraftPreviewSearch,
+  buildRuntimePagePath,
+  isRuntimeDraftPreviewSearch,
+} from '../runtime-router';
+import type { ApplicationImPlacement } from '@shenbi/im/config';
+
+const ApplicationIm = lazy(() => import('../../im/ApplicationIm'));
+const RuntimeIssueFeedbackModal = lazy(() => import('../../issues/RuntimeIssueFeedbackModal'));
+
+const SIDER_WIDTH_STORAGE_KEY = 'locode:applications:sider-width';
+const DEFAULT_SIDER_WIDTH = 220;
+const MIN_SIDER_WIDTH = 200;
+const MAX_SIDER_WIDTH = 360;
+const DEFAULT_DARK_MENU_BACKGROUND = '#0f172a';
+const DEFAULT_LIGHT_MENU_BACKGROUND = '#ffffff';
+
+type MenuTheme = 'dark' | 'light';
+type AdminLayoutStyle = CSSProperties & {
+  '--applications-primary-color': string;
+  '--applications-menu-background': string;
+};
+
+function resolveMenuBackground(settings: ApplicationLayoutSettings): string {
+  if (settings.menuBackground !== 'auto') {
+    return settings.menuBackground;
+  }
+  return settings.pageStyle === 'light'
+    ? DEFAULT_LIGHT_MENU_BACKGROUND
+    : DEFAULT_DARK_MENU_BACKGROUND;
+}
+
+function getMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
+  return resolveMenuBackground(settings) === DEFAULT_LIGHT_MENU_BACKGROUND ? 'light' : 'dark';
+}
+
+function createAdminTheme(settings: ApplicationLayoutSettings): ThemeConfig {
+  const darkShell = settings.pageStyle === 'dark';
+  const menuBackground = resolveMenuBackground(settings);
+  return {
+    algorithm: darkShell ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    token: {
+      colorPrimary: settings.primaryColor,
+    },
+    components: {
+      Menu: {
+        itemHeight: 36,
+        itemBorderRadius: 6,
+        itemMarginBlock: 3,
+        itemMarginInline: 4,
+        darkItemBg: menuBackground,
+        darkSubMenuItemBg: menuBackground,
+        darkItemHoverBg: '#1e293b',
+        darkItemSelectedBg: settings.primaryColor,
+        darkItemColor: 'rgba(226, 232, 240, 0.78)',
+        darkItemHoverColor: '#fff',
+        darkItemSelectedColor: '#fff',
+      },
+    },
+  };
+}
+
+function getAdminLayoutClassName(settings: ApplicationLayoutSettings): string {
+  return [
+    'admin-layout',
+    `admin-layout-style-${settings.pageStyle}`,
+    `admin-layout-nav-${settings.navigationMode}`,
+    `admin-layout-content-${settings.contentWidth}`,
+    `admin-layout-menu-${getMenuTheme(settings)}`,
+    settings.fixedHeader ? 'admin-layout-fixed-header' : '',
+    settings.navigationMode === 'side' && settings.fixedSidebar ? 'admin-layout-fixed-sider' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function getAdminLayoutStyle(settings: ApplicationLayoutSettings): AdminLayoutStyle {
+  return {
+    '--applications-primary-color': settings.primaryColor,
+    '--applications-menu-background': resolveMenuBackground(settings),
+  };
+}
+
+function getSideMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
+  return getMenuTheme(settings);
+}
+
+function getTopMenuTheme(settings: ApplicationLayoutSettings): MenuTheme {
+  return getMenuTheme(settings);
+}
+
+function useApplicationLayoutSettings(): [
+  ApplicationLayoutSettings,
+  (settings: ApplicationLayoutSettings) => void,
+] {
+  const [settings, setSettings] = useState(readApplicationLayoutSettings);
+
+  const updateSettings = useCallback((nextSettings: ApplicationLayoutSettings) => {
+    const normalizedSettings = normalizeApplicationLayoutSettings(nextSettings);
+    setSettings(normalizedSettings);
+    writeApplicationLayoutSettings(normalizedSettings);
+  }, []);
+
+  return [settings, updateSettings];
+}
+
+export interface ApplicationRuntimeLayoutProps {
+  configuration?: Record<string, unknown> | undefined;
+  frameworkPage?: ApplicationPageReference | undefined;
+  roleRuntime?: Omit<PlatformApplicationPageProps, 'pageId' | 'role'> | undefined;
+  imEnabled?: boolean | undefined;
+  imPlacement?: ApplicationImPlacement | undefined;
+  topUnit?: string | undefined;
+  user?: LocodeSessionUser | undefined;
+  onLogin?: (() => void) | undefined;
+  onLogout: () => Promise<void>;
+  applicationId?: string | undefined;
+  applicationName?: string | undefined;
+  logoFileId?: string | undefined;
+  currentPageId?: string | undefined;
+  onCurrentMenuNameChange?: ((menuName: string | undefined) => void) | undefined;
+  children: ReactNode;
+}
+
+type AntdIconComponent = ComponentType<{ className?: string; style?: CSSProperties }>;
+const iconRegistry = AntdIcons as unknown as Record<string, AntdIconComponent | undefined>;
+
+function clampSiderWidth(width: number): number {
+  if (!Number.isFinite(width)) {
+    return DEFAULT_SIDER_WIDTH;
+  }
+  return Math.min(MAX_SIDER_WIDTH, Math.max(MIN_SIDER_WIDTH, Math.round(width)));
+}
+
+function readStoredSiderWidth(): number {
+  if (typeof window === 'undefined') {
+    return DEFAULT_SIDER_WIDTH;
+  }
+  try {
+    const storedValue = window.localStorage.getItem(SIDER_WIDTH_STORAGE_KEY);
+    if (storedValue === null) {
+      return DEFAULT_SIDER_WIDTH;
+    }
+    const storedWidth = Number(storedValue);
+    return Number.isFinite(storedWidth) ? clampSiderWidth(storedWidth) : DEFAULT_SIDER_WIDTH;
+  } catch {
+    return DEFAULT_SIDER_WIDTH;
+  }
+}
+
+function useResizableSiderWidth(): [
+  number,
+  (event: ReactPointerEvent<HTMLDivElement>) => void,
+  (event: KeyboardEvent<HTMLDivElement>) => void,
+] {
+  const [siderWidth, setSiderWidth] = useState(readStoredSiderWidth);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDER_WIDTH_STORAGE_KEY, String(siderWidth));
+    } catch {
+      // Ignore storage failures; dragging should still work for the current session.
+    }
+  }, [siderWidth]);
+
+  const handleResizeStart = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+
+      const startX = event.clientX;
+      const startWidth = siderWidth;
+      const previousCursor = document.body.style.cursor;
+      const previousUserSelect = document.body.style.userSelect;
+
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        setSiderWidth(clampSiderWidth(startWidth + moveEvent.clientX - startX));
+      };
+
+      const cleanup = () => {
+        document.removeEventListener('pointermove', handlePointerMove);
+        document.removeEventListener('pointerup', cleanup);
+        document.removeEventListener('pointercancel', cleanup);
+        document.body.style.cursor = previousCursor;
+        document.body.style.userSelect = previousUserSelect;
+      };
+
+      document.addEventListener('pointermove', handlePointerMove);
+      document.addEventListener('pointerup', cleanup);
+      document.addEventListener('pointercancel', cleanup);
+    },
+    [siderWidth],
+  );
+
+  const handleResizeKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+    event.preventDefault();
+    const delta = event.key === 'ArrowRight' ? 10 : -10;
+    setSiderWidth((currentWidth) => clampSiderWidth(currentWidth + delta));
+  }, []);
+
+  return [siderWidth, handleResizeStart, handleResizeKeyDown];
+}
+
+function renderMenuIcon(iconUri: string | undefined): ReactNode {
+  if (!iconUri) {
+    return undefined;
+  }
+  const Icon = iconRegistry[iconUri];
+  return Icon ? <Icon /> : undefined;
+}
+
+function buildModuleMenuItems(
+  modules: ApplicationMenuModule[],
+  applicationId?: string | undefined,
+): ItemType<MenuItemType>[] {
+  const childrenByParent = groupApplicationMenuModulesByParent(modules, applicationId);
+
+  const toItem = (moduleInfo: ApplicationMenuModule): ItemType<MenuItemType> => {
+    const children = childrenByParent.get(moduleInfo.moduleId) ?? [];
+    const key = getApplicationMenuModuleKey(moduleInfo);
+    return {
+      key,
+      icon: renderMenuIcon(moduleInfo.iconUri),
+      label: moduleInfo.moduleName,
+      disabled: !moduleInfo.pageCode && children.length === 0,
+      children: children.length > 0 ? children.map(toItem) : undefined,
+    };
+  };
+
+  return getApplicationRootMenuModules(modules, applicationId, childrenByParent).map(toItem);
+}
+
+export function ApplicationRuntimeLayout({
+  configuration,
+  frameworkPage = DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  roleRuntime,
+  user,
+  onLogout,
+  onLogin,
+  applicationId,
+  applicationName,
+  logoFileId,
+  currentPageId,
+  onCurrentMenuNameChange,
+  children,
+  imEnabled = false,
+  imPlacement = 'right-bottom',
+  topUnit,
+}: ApplicationRuntimeLayoutProps) {
+  useCurrentLocale();
+  const showIm = Boolean(imEnabled && applicationId && topUnit && user?.userCode);
+  const [imHeaderContainer, setImHeaderContainer] = useState<HTMLDivElement | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
+  const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
+  const [modules, setModules] = useState<ApplicationMenuModule[]>([]);
+  const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
+  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  const [settings, setSettings] = useApplicationLayoutSettings();
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [feedbackSession, setFeedbackSession] = useState<{ scope: string } | null>(null);
+  const feedbackScope = JSON.stringify([topUnit, applicationId, user?.userCode]);
+  const feedbackAvailable = Boolean(applicationId && topUnit && user?.userCode);
+  useEffect(() => setFeedbackSession(null), [feedbackScope]);
+  const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
+  const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
+  const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
+  const sideMenuTheme = getSideMenuTheme(settings);
+  const topMenuTheme = getTopMenuTheme(settings);
+  const isTopNavigation = settings.navigationMode === 'top';
+  const location = useLocation();
+  const navigate = useNavigate();
+  const draftPreviewSearch = buildRuntimeDraftPreviewSearch(
+    isRuntimeDraftPreviewSearch(location.search),
+  );
+
+  useEffect(() => {
+    if (!applicationId) {
+      setMenuItems([]);
+      setModules([]);
+      setMenuLoading(false);
+      return;
+    }
+    const currentApplicationId = applicationId;
+    let cancelled = false;
+    setMenuLoading(true);
+    setModules([]);
+    setMenuItems([]);
+    onCurrentMenuNameChange?.(undefined);
+
+    async function buildMenu() {
+      try {
+        const modules = await loadApplicationMenuModules(currentApplicationId);
+        if (!cancelled) {
+          setModules(modules);
+          setMenuItems(buildModuleMenuItems(modules, currentApplicationId));
+        }
+      } catch {
+        if (!cancelled) {
+          setModules([]);
+          setMenuItems([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setMenuLoading(false);
+        }
+      }
+    }
+
+    void buildMenu();
+    return () => {
+      cancelled = true;
+    };
+  }, [applicationId, user?.userCode]);
+
+  useEffect(() => {
+    setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, currentPageId));
+  }, [currentPageId, modules]);
+
+  useEffect(() => {
+    const currentMenu = currentPageId
+      ? modules.find((moduleInfo) => moduleInfo.pageCode === currentPageId)
+      : undefined;
+    onCurrentMenuNameChange?.(currentMenu?.moduleName);
+  }, [currentPageId, modules, onCurrentMenuNameChange]);
+
+  const handleRuntimeMenuClick = useCallback(
+    (key: string) => {
+      const pageId = key.startsWith('page-') ? key.slice(5) : '';
+      if (pageId && pageId !== currentPageId) {
+        navigate({
+          pathname: buildRuntimePagePath(applicationId, pageId),
+          search: draftPreviewSearch,
+          hash: '',
+        });
+      }
+    },
+    [applicationId, currentPageId, draftPreviewSearch, navigate],
+  );
+
+  const [slotCounts, setSlotCounts] = useState({ outlet: 0, im: 0 });
+  const registerSlot = useCallback((slot: 'outlet' | 'im') => {
+    setSlotCounts((value) => ({ ...value, [slot]: value[slot] + 1 }));
+    return () => setSlotCounts((value) => ({ ...value, [slot]: Math.max(0, value[slot] - 1) }));
+  }, []);
+  const outletClaimRef = useRef(0);
+  const claimOutlet = useCallback(() => {
+    const allowed = outletClaimRef.current === 0;
+    outletClaimRef.current += 1;
+    const releaseSlot = registerSlot('outlet');
+    return {
+      allowed,
+      release: () => {
+        outletClaimRef.current -= 1;
+        releaseSlot();
+      },
+    };
+  }, [registerSlot]);
+  const hostValue = useMemo<ApplicationPageHost>(
+    () => ({
+      auth: { status: user ? 'authenticated' : 'unauthenticated', user },
+      configuration,
+      outlet: children,
+      menuItems,
+      currentPageId,
+      menuLoading,
+      onNavigate: (pageId) => handleRuntimeMenuClick(`page-${pageId}`),
+      userMenu: (
+        <ApplicationHeader
+          user={user}
+          onLogout={onLogout}
+          onLogin={onLogin}
+          onOpenAppearance={() => setAppearanceOpen(true)}
+          onOpenFeedback={
+            feedbackAvailable ? () => setFeedbackSession({ scope: feedbackScope }) : undefined
+          }
+        />
+      ),
+      imEnabled: showIm,
+      imPlacement,
+      onImContainer: setImHeaderContainer,
+      registerSlot,
+      claimOutlet,
+    }),
+    [
+      configuration,
+      children,
+      menuItems,
+      currentPageId,
+      menuLoading,
+      handleRuntimeMenuClick,
+      user,
+      onLogout,
+      onLogin,
+      feedbackAvailable,
+      feedbackScope,
+      showIm,
+      imPlacement,
+      registerSlot,
+      claimOutlet,
+    ],
+  );
+  const frameworkReference = readApplicationPageReference(frameworkPage);
+  const Framework =
+    frameworkReference?.source === 'builtin'
+      ? builtinFrameworkPages[frameworkReference.id as keyof typeof builtinFrameworkPages]
+      : undefined;
+  return (
+    <ApplicationPageHostProvider value={hostValue}>
+      <ConfigProvider theme={themeConfig}>
+        {Framework ? (
+          <Framework
+            configuration={configuration}
+            layoutClassName={layoutClassName}
+            layoutStyle={layoutStyle}
+            showIm={showIm}
+            imPlacement={imPlacement}
+            isTopNavigation={isTopNavigation}
+            collapsed={collapsed}
+            logoFileId={logoFileId}
+            sideMenuTheme={sideMenuTheme}
+            setCollapsed={setCollapsed}
+            handleResizeKeyDown={handleResizeKeyDown}
+            handleResizeStart={handleResizeStart}
+            applicationName={applicationName}
+            siderWidth={siderWidth}
+            menuLoading={menuLoading}
+            menuItems={menuItems}
+            openKeys={openKeys}
+            currentPageId={currentPageId}
+            handleRuntimeMenuClick={handleRuntimeMenuClick}
+            setOpenKeys={setOpenKeys}
+            setImHeaderContainer={setImHeaderContainer}
+            topMenuTheme={topMenuTheme}
+            settings={settings}
+            user={user}
+            onLogout={onLogout}
+            onLogin={onLogin}
+            setAppearanceOpen={setAppearanceOpen}
+            feedbackAvailable={feedbackAvailable}
+            setFeedbackSession={setFeedbackSession}
+            feedbackScope={feedbackScope}
+          >
+            {showIm ? (
+              <Suspense fallback={null}>
+                <ApplicationIm
+                  key={`${user?.userCode}:${topUnit}`}
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  currentUserCode={user?.userCode!}
+                  placement={imPlacement}
+                  headerContainer={imHeaderContainer}
+                />
+              </Suspense>
+            ) : null}
+            <ApplicationSettingsDrawer
+              open={appearanceOpen}
+              onClose={() => setAppearanceOpen(false)}
+              settings={settings}
+              onChange={setSettings}
+            />
+            {feedbackSession?.scope === feedbackScope && feedbackAvailable ? (
+              <Suspense fallback={null}>
+                <RuntimeIssueFeedbackModal
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  userCode={user?.userCode!}
+                  currentPageId={currentPageId}
+                  modules={modules}
+                  editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
+                  onClose={() => {
+                    setFeedbackSession((current) => (current === feedbackSession ? null : current));
+                  }}
+                />
+              </Suspense>
+            ) : null}
+          </Framework>
+        ) : frameworkReference?.source === 'platform' && roleRuntime ? (
+          <>
+            <PlatformApplicationPage
+              {...roleRuntime}
+              pageId={frameworkReference.id}
+              role="framework"
+            />
+            {slotCounts.outlet > 1 && (
+              <div role="alert">{applicationsText('applicationFrameworkOutletRequired')}</div>
+            )}
+            {showIm && (
+              <Suspense fallback={null}>
+                <ApplicationIm
+                  key={`${user?.userCode}:${topUnit}`}
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  currentUserCode={user?.userCode!}
+                  placement={imPlacement}
+                  headerContainer={imHeaderContainer}
+                />
+              </Suspense>
+            )}
+            {showIm && imPlacement === 'header' && slotCounts.im !== 1 && (
+              <div role="alert">{applicationsText('applicationImSlotRequired')}</div>
+            )}
+            <ApplicationSettingsDrawer
+              open={appearanceOpen}
+              onClose={() => setAppearanceOpen(false)}
+              settings={settings}
+              onChange={setSettings}
+            />
+            {feedbackSession?.scope === feedbackScope && feedbackAvailable && (
+              <Suspense fallback={null}>
+                <RuntimeIssueFeedbackModal
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  userCode={user?.userCode!}
+                  currentPageId={currentPageId}
+                  modules={modules}
+                  editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
+                  onClose={() => setFeedbackSession(null)}
+                />
+              </Suspense>
+            )}
+          </>
+        ) : (
+          <div role="alert">{applicationsText('applicationPageConfigurationError')}</div>
+        )}
+      </ConfigProvider>
+    </ApplicationPageHostProvider>
+  );
+}

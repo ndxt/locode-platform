@@ -210,6 +210,20 @@ describe('AdminApplicationView local database actions', () => {
 
     await waitFor(() => expect(getActionCalls(execute)).toContain('create'));
     expect(getActionCalls(execute)).not.toContain('createLocalDatabase');
+    expect(execute).toHaveBeenCalledWith(
+      'admin.invoke',
+      expect.objectContaining({
+        action: 'create',
+        params: expect.objectContaining({
+          record: expect.objectContaining({
+            appSetUp: {
+              loginPage: { source: 'builtin', id: 'login-default' },
+              frameworkPage: { source: 'builtin', id: 'framework-default' },
+            },
+          }),
+        }),
+      }),
+    );
   });
 
   it('rejects a manually supplied application ID over16 characters before creating', async () => {

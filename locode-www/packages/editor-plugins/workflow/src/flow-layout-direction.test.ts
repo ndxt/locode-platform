@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyWorkflowAutoLayout } from './flow-auto-layout';
+import { layoutFlowCanvasDocument } from './flow-layout-worker';
 import { flowDocumentToGraph, flowGraphToDocument } from './flow-document';
 import { buildInstanceGraphView } from './instance/instance-runtime';
 import { getFlowNodeFallbackSize } from './flow-node-ports';
@@ -71,14 +71,12 @@ describe('mixed-size flow layout direction', () => {
   it.each(['horizontal', 'vertical'] as const)(
     'lays out overlapping nodes forward in %s layout',
     async (direction) => {
-      const graph = flowDocumentToGraph(createBranchDocument(2));
-      const layout = await applyWorkflowAutoLayout({
+      const document = createBranchDocument(2);
+      const result = await layoutFlowCanvasDocument(document, {
         operation: 'rearrange',
-        nodes: graph.nodes,
-        edges: graph.edges,
-        stages: [],
         direction,
       });
+      const layout = flowDocumentToGraph(result.document);
       const axis = direction === 'horizontal' ? 'x' : 'y';
       const sizeKey = direction === 'horizontal' ? 'width' : 'height';
       for (const edge of layout.edges) {

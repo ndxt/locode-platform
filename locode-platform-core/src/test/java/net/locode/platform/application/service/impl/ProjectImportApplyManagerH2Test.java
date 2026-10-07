@@ -221,7 +221,7 @@ class ProjectImportApplyManagerH2Test {
             jdbc.execute("create table TEST_RUNTIME_AND_BUSINESS(K varchar(32) primary key,V varchar(2000))");
             jdbc.update("insert into TEST_RUNTIME_AND_BUSINESS values('runtime-business-sentinel','preserved')");
             jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,APP_SET_UP,GIT_CONFIG) values('B','tenant','T',?,7,2,?,?)", TARGET,
-                    "{\"loginPage\":\"target\",\"im\":{\"groupId\":\"target-group\"}}", "{\"tokenCiphertext\":\"target-private\"}");
+                    "{\"loginPage\":{\"source\":\"builtin\",\"id\":\"login-default\"},\"im\":{\"groupId\":\"target-group\"}}", "{\"tokenCiphertext\":\"target-private\"}");
             jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('unselected-module','B','Keep target','O')");
             applications = new ApplicationInfoDao(); applications.setDataSource(data);
             ModuleInfoDao modules = new ModuleInfoDao(); modules.setDataSource(data); ApplicationDocumentDao documentDao = new ApplicationDocumentDao(); documentDao.setDataSource(data);
@@ -288,7 +288,7 @@ class ProjectImportApplyManagerH2Test {
         void assertCounters(long revision, long generation) { ApplicationInfo app = applications.getObjectById("B"); Assertions.assertEquals(revision, app.getProjectRevision()); Assertions.assertEquals(generation, app.getGeneration()); }
         void assertSentinels() {
             Assertions.assertEquals("Keep target", jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='unselected-module'", String.class));
-            Assertions.assertEquals("{\"loginPage\":\"target\",\"im\":{\"groupId\":\"target-group\"}}", jdbc.queryForObject("select APP_SET_UP from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
+            Assertions.assertEquals("{\"loginPage\":{\"source\":\"builtin\",\"id\":\"login-default\"},\"im\":{\"groupId\":\"target-group\"}}", jdbc.queryForObject("select APP_SET_UP from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
             Assertions.assertEquals("{\"tokenCiphertext\":\"target-private\"}", jdbc.queryForObject("select GIT_CONFIG from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
             Assertions.assertEquals("preserved", jdbc.queryForObject("select V from TEST_RUNTIME_AND_BUSINESS", String.class));
         }

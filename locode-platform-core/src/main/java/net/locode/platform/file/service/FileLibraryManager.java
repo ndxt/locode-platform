@@ -57,14 +57,6 @@ public interface FileLibraryManager {
      */
     FileFolderInfo getExistFolderByPath(FileLibraryInfo libraryInfo, String folderPath);
 
-    /**
-     * 根据路径获取文件夹，如果不存在则创建
-     * @param libraryInfo 文件库信息
-     * @param folderPath 文件夹路径
-     * @return FileFolderInfo 文件夹信息对象
-     */
-    FileFolderInfo getFolderByPathNoExistCreate(FileLibraryInfo libraryInfo, String folderPath);
-
     // ==================== 文件库 ====================
 
     /**

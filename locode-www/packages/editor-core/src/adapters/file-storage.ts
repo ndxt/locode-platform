@@ -36,12 +36,8 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   'react-page-module': '.tsx',
 };
 
-export const PAGE_SCHEMA_FILE_TYPES = new Set<FileType>(['page', 'mobile']);
-
 /** Sub-type for markdown documents (fileType 'md'). */
 export type DocumentDocType = 'requirement' | 'plan';
-
-export const DOCUMENT_DOC_TYPES: readonly DocumentDocType[] = ['requirement', 'plan'];
 
 export function isPageSchemaFileType(
   fileType: FileType | string | undefined,

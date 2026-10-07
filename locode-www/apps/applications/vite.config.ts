@@ -6,6 +6,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
+import { createLocodePublicDefines } from '../locode-public-config';
+import { readLocodeDevEnv, resolveLocodeServiceOrigin } from '../../scripts/locode-dev-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -18,10 +20,6 @@ function resolvePort(value: string | undefined): number {
     ? parsed
     : DEFAULT_APPLICATIONS_PORT;
 }
-
-const applicationsPort = resolvePort(
-  process.env.APPLICATIONS_PORT ?? process.env.VITE_APPLICATIONS_PORT,
-);
 
 function normalizePublicBase(value: string | undefined, fallback: string): string {
   const trimmed = value?.trim() || fallback;
@@ -41,7 +39,18 @@ type RollupPlugins = NonNullable<
 >;
 type RollupPluginOption = RollupPlugins extends Array<infer Plugin> ? Plugin : never;
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ command }) => {
+  const devEnv = readLocodeDevEnv();
+  const applicationsPort = resolvePort(devEnv.APPLICATIONS_PORT ?? devEnv.VITE_APPLICATIONS_PORT);
+  const agentOrigin =
+    devEnv.WEB_API_ORIGIN?.trim() ||
+    resolveLocodeServiceOrigin(devEnv, Number(devEnv.WEB_API_PORT) || 3100);
+  const ideOrigin =
+    devEnv.VITE_LOCODE_IDE_ORIGIN?.trim() ||
+    resolveLocodeServiceOrigin(
+      devEnv,
+      Number(devEnv.PREVIEW_PORT ?? devEnv.VITE_PREVIEW_PORT) || 5173,
+    );
   const visualizerPlugins: RollupPlugins =
     command === 'build'
       ? [
@@ -56,25 +65,30 @@ export default defineConfig(({ command, mode }) => {
       : [];
   const publicBase =
     command === 'build'
-      ? normalizePublicBase(process.env.VITE_APPLICATIONS_PUBLIC_BASE, '/locode2/applications/')
+      ? normalizePublicBase(devEnv.VITE_APPLICATIONS_PUBLIC_BASE, '/locode2/applications/')
       : '/';
   const locodeApiPrefix =
     command === 'build'
-      ? normalizePathPrefix(process.env.VITE_LOCODE_API_PREFIX, '/locode2/api')
-      : process.env.VITE_LOCODE_API_PREFIX?.trim() || '';
+      ? normalizePathPrefix(devEnv.VITE_LOCODE_API_PREFIX, '/locode2/api')
+      : devEnv.VITE_LOCODE_API_PREFIX?.trim() || '';
   const locodeProxy = createLocodeApiProxy({
     appName: 'applications',
-    appRoot: __dirname,
     command,
-    mode,
   });
 
   return {
+    envDir: false,
+    envPrefix: [],
     base: publicBase,
     define: {
+      ...createLocodePublicDefines(devEnv),
       'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(locodeApiPrefix),
+      ...(command === 'serve'
+        ? { 'import.meta.env.VITE_LOCODE_IDE_ORIGIN': JSON.stringify(ideOrigin) }
+        : {}),
     },
-    plugins: [monacoLocalePlugin(),
+    plugins: [
+      monacoLocalePlugin(),
       react(),
       {
         name: 'applications-runtime-target',
@@ -97,15 +111,15 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
       // Allow the dev server to be opened through the host machine's LAN IP.
       // Override with VITE_DEV_HOST when a narrower bind address is preferred.
-      host: process.env.VITE_DEV_HOST ?? '0.0.0.0',
+      host: devEnv.VITE_DEV_HOST ?? '0.0.0.0',
       proxy: {
         '/api/agent': {
-          target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+          target: agentOrigin,
           changeOrigin: true,
           ws: true,
         },
         '/locode2/agents': {
-          target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+          target: agentOrigin,
           changeOrigin: true,
           ws: true,
           rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),

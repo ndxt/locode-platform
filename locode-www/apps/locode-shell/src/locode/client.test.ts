@@ -11,7 +11,6 @@ import {
   createLocodeMcpAccessToken,
   getAccessToken,
   getLocodeAutoLoginCredential,
-  getLocodeBootstrapAuth,
   getLocodeCache,
   resolveLocodeApiPrefix,
   resolveLocodeRequestTimeoutMs,
@@ -498,7 +497,7 @@ describe('locode bootstrap auth cache', () => {
     });
 
     expect(getAccessToken()).toBe('token-1');
-    expect(getLocodeBootstrapAuth()).toEqual({
+    expect(getLocodeCache().bootstrapAuth).toEqual({
       topUnit: 'unit-1',
       applicationId: 'app-1',
     });
@@ -514,7 +513,7 @@ describe('locode bootstrap auth cache', () => {
     clearLocodeBootstrapAuth();
 
     expect(getAccessToken()).toBe('token-1');
-    expect(getLocodeBootstrapAuth()).toBeUndefined();
+    expect(getLocodeCache().bootstrapAuth).toBeUndefined();
   });
 
   it('clears token and bootstrap metadata together when requested', () => {
@@ -527,7 +526,7 @@ describe('locode bootstrap auth cache', () => {
     clearLocodeBootstrapAuth({ clearAccessToken: true });
 
     expect(getAccessToken()).toBeUndefined();
-    expect(getLocodeBootstrapAuth()).toBeUndefined();
+    expect(getLocodeCache().bootstrapAuth).toBeUndefined();
   });
 
   it('removes bootstrap auth from the global locode auth cache reset', () => {
@@ -540,7 +539,7 @@ describe('locode bootstrap auth cache', () => {
     clearLocodeAuthCache();
 
     expect(getAccessToken()).toBeUndefined();
-    expect(getLocodeBootstrapAuth()).toBeUndefined();
+    expect(getLocodeCache().bootstrapAuth).toBeUndefined();
   });
 
   it('compacts stale oversized cache when bootstrap auth would exceed storage quota', () => {
@@ -582,7 +581,7 @@ describe('locode bootstrap auth cache', () => {
     }).not.toThrow();
 
     expect(getAccessToken()).toBe('token-1');
-    expect(getLocodeBootstrapAuth()).toEqual({
+    expect(getLocodeCache().bootstrapAuth).toEqual({
       topUnit: 'unit-1',
       applicationId: 'app-1',
     });

@@ -69,9 +69,9 @@ public class ProjectRestoreDraftWriter {
     @Autowired private MetaTableDao formalTables;
     @Autowired private ApplicationResourcesManager resourcePermissions;
     @Autowired private ProjectWriteGateManager gate;
+    @Autowired private ApplicationRuntimePageValidator runtimePageValidator;
 
-    static final Set<String> SETUP_FIELDS;
-    static { Set<String> names = new HashSet<>(ApplicationConfigurationFields.RUNTIME_FIELDS); names.add("pageCode"); SETUP_FIELDS = Set.copyOf(names); }
+    static final Set<String> SETUP_FIELDS = ApplicationConfigurationFields.RUNTIME_FIELDS;
 
     /** Full native columns for Restore protection comparison, including nested JSON nulls. */
     Map<TypedKey, JSONObject> loadBusinessBodies(Collection<TypedKey> keys, boolean currentRead) {
@@ -110,6 +110,27 @@ public class ProjectRestoreDraftWriter {
     public void assertSafeChanges(ApplicationInfo application, List<Change> changes, Map<TypedKey, ProjectImportDefinition> desired, UserInfo user, boolean lock) {
         if (lock) gate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
         Set<TypedKey> removed = new HashSet<>(); changes.stream().filter(value -> value.decision() == Decision.REMOVE).forEach(value -> removed.add(value.objectKey()));
+        JSONObject effectiveSetup = application.getAppSetUp();
+        for (Change change : changes) if ("application".equals(change.objectKey().kind()) && change.decision() != Decision.REUSE) {
+            ProjectImportDefinition source = desired.get(change.objectKey());
+            if (source != null) effectiveSetup = source.body().getJSONObject("appSetUp");
+        }
+        ApplicationConfigurationFields.validateRuntimePatch(effectiveSetup);
+        for (Map.Entry<String, String> binding : ApplicationConfigurationFields.platformPageBindings(effectiveSetup).entrySet()) {
+            TypedKey key = TypedKey.of("page", JSONObject.of("pageId", binding.getValue()));
+            if (removed.contains(key)) throw blocked("APPLICATION_PAGE_BINDING_REMOVED", key);
+            ProjectImportDefinition planned = desired.get(key);
+            if (planned != null) {
+                JSONObject plannedBody = planned.body();
+                if (!application.getApplicationId().equals(plannedBody.getString("applicationId")) || Boolean.TRUE.equals(plannedBody.get("deleted"))
+                        || "T".equals(plannedBody.get("deleted"))) throw blocked("APPLICATION_PAGE_BINDING_INVALID", key);
+            } else {
+                PageDraft existing = pages.getObjectById(binding.getValue());
+                net.locode.platform.page.po.PageDefine formal = existing == null ? publishedPages.getObjectById(binding.getValue()) : null;
+                if (existing != null ? !application.getApplicationId().equals(existing.getApplicationId()) || Boolean.TRUE.equals(existing.isDeleted())
+                        : formal == null || !application.getApplicationId().equals(formal.getApplicationId()) || Boolean.TRUE.equals(formal.isDeleted())) throw blocked("APPLICATION_PAGE_BINDING_INVALID", key);
+            }
+        }
         for (Change change : changes) {
             if (change.decision() == Decision.REUSE) continue;
             TypedKey key = change.objectKey(); String suffix = lock ? " for update" : "";
@@ -147,6 +168,12 @@ public class ProjectRestoreDraftWriter {
             }
             if ("resource-binding".equals(key.kind()) && change.decision() != Decision.REMOVE) SecurityMetadata.assertResourceAdmin(application.getTopUnit(), user.getUserCode());
         }
+    }
+
+    /** 应用行可能先写入；在同一事务所有页面写入完成之后再检查实际绑定。 */
+    public void validateRuntimePages(ApplicationInfo application) {
+        ApplicationInfo actual = applications.getApplicationForUpdate(application.getApplicationId());
+        runtimePageValidator.validate(application.getApplicationId(), actual.getAppSetUp());
     }
 
     public void write(ApplicationInfo application, ProjectImportDefinition source, UserInfo user) {
@@ -199,7 +226,6 @@ public class ProjectRestoreDraftWriter {
         JSONObject setup = body.getJSONObject("appSetUp");
         if (setup != null && !SETUP_FIELDS.containsAll(setup.keySet())) throw blocked("APPLICATION_SETTING_UNCLASSIFIED", TypedKey.of("application", JSONObject.of("applicationId", application.getApplicationId())));
         ApplicationConfigurationFields.validateRuntimePatch(setup);
-        if (setup != null && setup.get("pageCode") != null && !(setup.get("pageCode") instanceof String)) throw blocked("APPLICATION_SETTING_INVALID", TypedKey.of("application", JSONObject.of("applicationId", application.getApplicationId())));
         JSONObject merged = target.getAppSetUp() == null ? new JSONObject()
                 : JSON.parseObject(JSON.toJSONString(target.getAppSetUp(), JSONWriter.Feature.WriteMapNullValue));
         SETUP_FIELDS.forEach(merged::remove); if (setup != null) merged.putAll(setup);

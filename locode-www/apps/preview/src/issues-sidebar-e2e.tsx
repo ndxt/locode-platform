@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfigProvider, theme } from 'antd';
-import { BugPlay, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import { AppShell } from '@shenbi/editor-ui';
 import type { TabState, FSTreeNode } from '@shenbi/editor-core';
 import type { PluginContext, EditorPluginManifest } from '@shenbi/editor-plugin-api';
@@ -40,7 +40,7 @@ const tree: FSTreeNode[] = [
 const cases: TestCaseDraft[] = [1, 2].map((n) => ({
   caseId: `case-${n}`,
   name: `查询验收 ${n}`,
-  targetFileId: 'api-1',
+  targetFileId: `api-${n}`,
   targetFileType: 'api',
   enabled: true,
   source: 'manual',
@@ -48,8 +48,8 @@ const cases: TestCaseDraft[] = [1, 2].map((n) => ({
   content: { kind: 'api', method: 'GET', executionMode: 'remoteDebug', expected: { status: 200 } },
 }));
 const docs: Record<string, Record<string, unknown>> = {
-  'api-1': { id: 'api-1', type: 'api-gateway', nodes: [], edges: [], tests: cases },
-  'api-2': { id: 'api-2', type: 'api-gateway', nodes: [], edges: [], tests: [] },
+  'api-1': { id: 'api-1', type: 'api-gateway', nodes: [], edges: [], tests: [cases[0]] },
+  'api-2': { id: 'api-2', type: 'api-gateway', nodes: [], edges: [], tests: [cases[1]] },
   'page-1': {
     id: 'page-1',
     name: '项目列表',
@@ -71,16 +71,8 @@ const initialTab: TabState = {
     targetPath: '/项目查询.api.json',
   },
 };
-const instance = createTestCenterInstance({ hostPanelId: 'issues' });
-const issues = createIssuesPlugin({
-  relatedViewIds: ['test-center'],
-  secondarySection: {
-    id: 'test-center',
-    label: '测试中心',
-    icon: <BugPlay size={14} />,
-    render: instance.renderSidebar,
-  },
-});
+const instance = createTestCenterInstance();
+const issues = createIssuesPlugin();
 const noop = () => {};
 const files: EditorPluginManifest = {
   id: 'fixture.files',
@@ -153,8 +145,9 @@ function Fixture() {
           if (path.includes('testStats'))
             return {
               version: 1,
-              targets: {
-                'api-1': { total: 2, enabled: 2, passed: 0, failed: 0, skipped: 0, notRun: 2 },
+              statsByTargetId: {
+                'api-1': { total: 1, enabled: 1, passed: 0, failed: 0, skipped: 0, notRun: 1 },
+                'api-2': { total: 1, enabled: 1, passed: 0, failed: 0, skipped: 0, notRun: 1 },
               },
             };
           if (path === '/dde/info/draft' && options?.body) return options.body;

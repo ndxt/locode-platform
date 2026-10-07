@@ -25,6 +25,7 @@ Gateway `meta.optDesc` 的静态校验与后台草稿保存/发布共用 256 个
   - `ComponentContract`
   - `builtinContracts`
   - `getBuiltinContract(...)`
+- 应用运行页面引用由 `types/application-runtime.ts` 定义：登录与框架引用为闭合的 `{ source: 'builtin' | 'platform', id }` 对象，内置页面目录元数据集中管理稳定 ID、角色及翻译键，React 实现留在 applications。旧字符串不作为当前合同接受。
 - 定义助手有限表单契约（`types/agent-form.ts`）：从 API inputSchema 编译 `AgentFormSpec`，未知规则回退业务页面；草稿与正式提交分开校验。此模块只处理字段和数据，不解释字符串表达式、不执行网络调用，也不承担授权或用户确认。
 - 独立工作流展示元数据由 `WorkflowElementLayout` / `WorkflowEdgeLayout` / `WorkflowDocumentLayout` 及同名 normalizer 统一：节点、分组和泳道的位置来源为 `{version:1, mode:'auto'|'manual', fixed?:boolean}`，缺失不补写，旧位置按手工保护；`isWorkflowElementLayout` 为生成文档的严格形状检查。完整折线路径、端口位置和标签位置仅用于编辑展示，后台对应 `editorLayout`；不内嵌发布时可能重映射的节点/边 ID，不影响执行条件，也不用于页面 ActionChain。几何计算由 `@shenbi/workflow-layout` 实现，Schema 不依赖 ELK。
 - `AgentParameterOptions` 为实际查询结果派生的 ID/标签，供 API 和页面补参共用；原参数 Schema 不变，查询来源核验与使用时重验由运行服务完成，前端标签不授予业务权限。支持顶层单个 ID 或字符串/数值 ID 数组，数组选项约束应用到 items，提交前逐个重验且不得重复对象。

@@ -47,13 +47,13 @@
 | 共享实例支持中英，默认和 fallback 为中文；插件可自注册 namespace             | `packages/i18n/src/instance.ts`、`hooks.ts`、`types.ts`                                           | 复用机制，补资源完整性和语言事件验收           |
 | 编辑器有语言入口和 workspace 偏好恢复                                        | `editor-ui/src/ui/TitleBar.tsx`、`AppShell.tsx`、`apps/preview/src/bootstrap-locale.ts`           | 保持现有偏好归属，验证启动、切换、刷新         |
 | Preview 插件构建 memo 依赖 `filesT / previewT`；宿主激活 effect 依赖 plugins | `apps/preview/src/hooks/usePreviewPlugins.tsx`、`editor-ui/src/ui/AppShell.tsx`                   | 文案更新不得通过重建插件实例实现               |
-| Issues 入口、侧栏标题、状态筛选存在英文或混合文案                            | `issues/src/plugin.tsx`、`IssuesSidebarSections.tsx`、`views.tsx`                                 | 第一业务试点，验证英文硬编码也可切换           |
+| Issues 入口、侧栏标题、状态筛选存在英文或混合文案                            | `issues/src/plugin.tsx`、`views.tsx`                                                              | 第一业务试点，验证英文硬编码也可切换           |
 | Issues 模板字段名称同时用于 Markdown 序列化和必填章节识别                    | `issues/src/templates.ts`                                                                         | 分开界面展示与正文生成；不全局替换模板对象     |
 | 应用设置插件使用模块级 manifest，标签在初始化时求值                          | `app-settings/src/plugin.tsx`                                                                     | 由稳定 manifest 的展示投影解析标签             |
 | 页面契约和 Gateway 契约的 `displayNameKey` 使用方式不一致                    | `editor-ui/src/panels/page-palette-assets.ts`、`gateway/src/components/gateway-palette-assets.ts` | 建立统一的契约展示解析，而不是对字段名机械替换 |
 | Setter 已有翻译，但属性组、内嵌字段、表格列和部分说明直接显示契约文字        | `setter/src/SetterPanel.tsx`、`CompactObjectListField.tsx`                                        | 查到具体属性路径，逐类补齐                     |
 | 默认校验提示和 Gateway 实例标签会写入文档                                    | `setter/src/SetterPanel.tsx`、`gateway/src/components/GatewayCanvas.tsx`、`gateway-document.ts`   | 展示翻译不写回用户文档；验证切换前后正文相同   |
-| Applications 入口与部分子树固定使用中文组件库 locale                         | `apps/applications/src/main.tsx`、`admin/AdminLayout.tsx`                                         | 接入平台界面语言；避免扩大到业务应用语言设计   |
+| Applications 入口与部分子树固定使用中文组件库 locale                         | `apps/applications/src/main.tsx`、`runtime/application_pages/ApplicationRuntimeLayout.tsx`、`builtin_pages/framework/default/index.tsx` | 接入平台界面语言；避免扩大到业务应用语言设计   |
 | Setter 测试 mock 固定中文，Gateway/Workflow 存在复用                         | `setter/src/test/react-i18next.mock.tsx` 及相关 Vitest 配置                                       | 关键国际化用例必须使用真实资源和语言事件       |
 | 当前插件目录已新增 `runtime-monitor`，`gitlab-sync` 已移除                   | `packages/editor-plugins/*`、`apps/preview/src/preview-plugin-registry.tsx`                       | 按当前实际注册入口覆盖，不恢复旧插件           |
 
@@ -142,17 +142,17 @@ P01 需先形成最小可运行方案并锁定接口，再迁移其他插件；�
 
 ### P02：Issues 首个业务试点
 
-- [ ] 建立 `pluginIssues` 双语资源；处理活动栏、主面板、所有工作台标题、保存命令类别和侧栏分区。
+- [ ] 建立 `pluginIssues` 双语资源；处理任务活动栏、主面板、所有工作台标题、保存命令类别和侧栏导航。
 - [ ] 翻译列表/详情/新建/统计页的固定文字、筛选、状态、类型、优先级、图表系列、分页、空状态及前端提示。
-- [ ] 处理 `IssuesSidebarSections` 的显示和无障碍文字，以及宿主注入的“测试中心”分区标签。
+- [ ] 任务与测试中心分别提供活动栏入口及主面板；任务固定文字使用 `pluginIssues`，测试中心入口与侧栏文字使用 `pluginTestCenter`。
 - [ ] 模板名称、表单字段标签、说明和占位提示在界面中翻译；`templates.ts` 的 Markdown 序列化、章节识别和已保存正文使用原有规则，不全局换成译后的模板对象。
 - [ ] 同批处理 Issues 实际使用的 `packages/vditor-tools` 工具栏提示、占位符、加载文字和弹框，纳入其已创建实例的语言切换验证。
 - [ ] 保留 `markdown.ts` 的 `@页面 / @接口` 正文标记、资源 URI、模板隐藏标记和生成图片 alt 的现有写入/解析规则；仅候选菜单和操作帮助使用译文。
 - [ ] 已打开的固定视图标题随语言更新；任务名称、正文、评论、自定义标签和成员名称不变。
 
-重点路径：`issues/src/plugin.tsx`、`views.tsx`、`IssuesSidebarSections.tsx`、`templates.ts`、`editor.tsx`、`apps/preview/src/preview-plugin-registry.tsx`。
+重点路径：`issues/src/plugin.tsx`、`views.tsx`、`templates.ts`、`editor.tsx`、`test-center/src/plugin.tsx`、`apps/preview/src/preview-plugin-registry.tsx`。
 
-验收：中文显示“任务 / 任务列表 / 未关闭 / 已关闭”，英文显示相应英文；任务编辑中切换语言不丢输入、不重新挂载测试中心；模板/评论 Markdown 字节及提交 payload 不因切换发生变化，资源引用仍可解析，Vditor 工具栏及时更新。
+验收：中文显示“任务 / 任务列表 / 未关闭 / 已关闭”，英文显示相应英文；任务编辑中切换语言不丢输入，测试中心独立入口、侧栏和工作台使用同一实例且随语言更新；模板/评论 Markdown 字节及提交 payload 不因切换发生变化，资源引用仍可解析，Vditor 工具栏及时更新。
 
 ### P03：编辑器外壳、Files 和公共画布文字
 

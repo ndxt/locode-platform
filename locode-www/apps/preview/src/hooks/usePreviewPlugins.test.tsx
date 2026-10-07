@@ -342,9 +342,6 @@ describe('usePreviewPlugins', () => {
     expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toContain(
       'project-version',
     );
-    expect(result.current.map((manifest) => manifest.id)).not.toContain(
-      'shenbi.plugin.gitlab-sync',
-    );
     rerender({ applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantOwner' });
     expect(stats()).toBe(first);
     rerender({ applicationId: 'app-2', userCode: 'user-1', tenantRole: 'tenantOwner' });
@@ -405,7 +402,7 @@ describe('usePreviewPlugins', () => {
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
   });
 
-  it('keeps file editing without the old GitLab sync plugin for independent engineering projects', () => {
+  it('keeps file editing for independent engineering projects', () => {
     const project = createProject();
     const canvas = createCanvas();
     const executeAppCommand = vi.fn(async () => undefined);
@@ -425,9 +422,6 @@ describe('usePreviewPlugins', () => {
 
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files');
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
-    expect(result.current.map((manifest) => manifest.id)).not.toContain(
-      'shenbi.plugin.gitlab-sync',
-    );
   });
 
   it('wires dictionary admin actions through the locode host command adapter', async () => {

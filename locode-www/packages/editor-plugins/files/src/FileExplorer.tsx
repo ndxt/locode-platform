@@ -1538,7 +1538,6 @@ function TreeNodeItem({
   const rowRef = useRef<HTMLDivElement>(null);
   const [renameValue, setRenameValue] = useState(node.name);
   const committedRef = useRef(false);
-  const [moduleId, setModuleId] = useState('');
 
   const showCreateInput = isDir && isExpanded && creating?.parentId === node.id;
 
@@ -2625,8 +2624,6 @@ export function FileExplorer({
   const dragStateRef = useRef<DragState | null>(null);
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
-  const newFileBtnRef = useRef<HTMLButtonElement>(null);
-  const [toolbarHover, setToolbarHover] = useState(false);
   const deleteInFlightRef = useRef(false);
 
   // New-file type dropdown (from toolbar + button)

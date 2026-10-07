@@ -188,7 +188,10 @@ interface LabeledRenderContribution<TContext> extends OrderedContribution {
 
 export type SidebarTabContribution = LabeledRenderContribution<SidebarTabRenderContext>;
 
-export type PrimaryPanelContribution = LabeledRenderContribution<SidebarTabRenderContext>;
+export interface PrimaryPanelContribution extends LabeledRenderContribution<SidebarTabRenderContext> {
+  /** Keep the panel mounted after its first activation, including while the sidebar is hidden. */
+  keepAlive?: boolean;
+}
 
 export interface FileContextPanelContribution extends LabeledRenderContribution<SidebarTabRenderContext> {
   fileTypes?: string[];
@@ -314,6 +317,8 @@ export interface WorkbenchViewContribution extends OrderedContribution {
    * Opt in only for views that need the same save/run/import/export controls as editor files.
    */
   showWorkbenchToolbar?: boolean;
+  /** Disable the shared console, or close it whenever this view is entered/opened. */
+  consolePolicy?: 'disabled' | 'close-on-enter';
   render: (context: PluginContext, tab: WorkbenchViewRenderContext) => React.ReactNode;
 }
 

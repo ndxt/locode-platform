@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { AgentChatView } from '@shenbi/locode-runtime-components';
 import { readApplicationImConfig, type ApplicationImPlacement } from '@shenbi/im/config';
-import { ApplicationRuntimeLayout } from '../../src/admin/AdminLayout';
+import { ApplicationRuntimeLayout } from '../../src/runtime/application_pages/ApplicationRuntimeLayout';
 
 function Fixture() {
   const [page, setPage] = useState(1);

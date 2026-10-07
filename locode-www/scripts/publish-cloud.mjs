@@ -19,9 +19,10 @@ import {
 } from './cloud-release-utils.mjs';
 import { createCloudBuildEnv } from './cloud-build-utils.mjs';
 import { createCloudPublishState, runCloudPublishWorkflow } from './cloud-publish-workflow.mjs';
+import { readLocodeDevEnv } from './locode-dev-config.mjs';
 
 const prefix = 'publish:cloud';
-const buildEnv = createCloudBuildEnv(process.env);
+const buildEnv = createCloudBuildEnv(readLocodeDevEnv());
 
 let options;
 let context;

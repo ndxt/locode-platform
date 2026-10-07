@@ -1,8 +1,29 @@
 # Locode 编辑器宿主
 
+## 本地服务地址
+
+在工作区根目录 `locode-www/.env.local` 设置一次主机名：
+
+```dotenv
+LOCODE_DEV_HOST=localhost
+LOCODE_API_PORT=8080
+LOCODE_API_PRESET=localhost
+LOCODE_API_REWRITE_PREFIX=/apis
+```
+
+Shell、Preview 与 applications 的开发配置共用该主机名，分别生成 Java API `http://localhost:8080`、应用运行门户 `http://localhost:8890`、IDE `http://localhost:5173` 和 Agent `http://localhost:3100`。预览应用与 Swagger 文档均进入应用门户，文档入口沿用 IDE 的 `/documents` 路径。服务启动仍使用各自原有命令；配置地址不会自动启动服务。修改环境文件后重启相关前端。
+
+使用同一台服务主机时，只需修改 `LOCODE_DEV_HOST` 为该机器的 IP 或域名。实际配置只维护 `locode-www/.env.local`，参数模板为根目录 `.env.example`；应用和 vendor 目录不再有独立环境文件。启动器、Vite、文档构建和 LLM 服务共用 `scripts/locode-dev-config.mjs`，进程环境变量可覆盖文件值，显式启动参数可覆盖对应启动项。远端 API 预设继续使用其自身目标；服务分布在不同机器时，在根文件设置 `LOCODE_API_TARGET`、`VITE_APPLICATIONS_ORIGIN`、`WEB_API_ORIGIN` 或 `VITE_LOCODE_IDE_ORIGIN`。浏览器只接收公开配置白名单，模型密钥留在 Node 进程中。
+
+完整的前后台配置归属、参数分组及使用方式见 [平台统一配置设计](../../../document/platform/Description/平台统一配置设计.md)。
+
+Java API 的 8080 是默认值，实际端口由根 `LOCODE_API_PORT` 设置，并与后台 `server.port` 一致。`pnpm preview:web -t yang` 等切换命令继续使用，预设目标分别由根文件的 `LOCODE_API_YANG_TARGET`、`LOCODE_API_COMPANY_IP_TARGET`、`LOCODE_API_COMPANY_CLOUD_TARGET` 提供；`-t localhost -p 9090` 可临时覆盖本地后台端口。
+
 `src/locode/useLocodePreviewHost.tsx` 将后台同步 VFS 注入共享编辑器。`synced-vfs.ts` 负责本地缓存、远端正文基线与草稿同步；编辑器标签的未保存内容仍由 editor-core 文档会话管理。
 
 项目由管理人员在管理平台创建，开发 IDE 负责打开和切换已有项目。项目菜单的“打开其他应用”直接展示当前用户有开发权限的应用列表，包括其他租户的应用。在线 Locode 项目使用服务端原生项目版本与发布工作台配置 Git 仓库并执行版本操作；项目下拉框不提供新建项目或克隆仓库入口。旧 GitLab OAuth 工程选择、分支读取、同步导航和本地 VFS 写删链路已移除。
+
+应用“访问与运行”设置通过普通 ApplicationInfo 更新保存 `appSetUp.loginPage`、`frameworkPage` 的 `source/id` 引用对象和独立业务入口 `pageCode`。宿主保持原对象、未知扩展、项目修订与冻结代数，不将内置 ID 改成文件 ID，也不通过 Git 配置保存运行项。
 
 控制台单文件版本管理通过 `file-version-bindings.ts` 读取当前页面/API/流程的 Git 原生历史和授权的当前 native BODY；current 下载将最新未保存编辑覆盖到该 BODY，未变的 JSON 字符串原文保持，JSON 外部排版使用 PrettyFormat 的 tab/LF 与冒号格式。未首次保存的文件直接从内存构造 native JSON，不创建后台草稿，也没有 Git 历史。历史恢复/单 JSON 导入仅替换当前工作正文，保持文件节点/native ID、名称、项目/租户/module、SOURCE_ID 与当前审计/发布元数据。flow 单文件仅导出定义：只投影顶层及 flowJsonDesc 声明的 stages/roles/variables/organizes；导入/恢复忽略来源上下文并保留当前上下文，需要正确维护上下文才能正常工作。Git 历史原文仍保持，flow 的单文件下载是定义投影后 PrettyFormat，不能当作原 Git 字节 SHA 证明。类型校验、激活代数、原正文比较和最终实时写冻结检查拒绝迟到或过期操作；随后用户正常保存，不调用整项目 Restore。跨项目依赖与脚本字符串不自动映射或改写。
 

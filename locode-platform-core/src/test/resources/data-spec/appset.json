@@ -1,6 +1,7 @@
 {
   "logLevel": "0",
-  "loginPage": "",
+  "loginPage": { "source": "builtin", "id": "login-default" },
+  "frameworkPage": { "source": "builtin", "id": "framework-default" },
   "i18n": "zh_CN",
   "useCss": false,
   "cssCode": "",

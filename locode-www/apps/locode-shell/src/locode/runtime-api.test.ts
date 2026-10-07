@@ -5,12 +5,11 @@ import {
   createLocodeGatewayExecutor,
   mergeLocodePageDraftToSchema,
   loadLocodeRuntimeApplication,
-  loadLocodeRuntimePage,
   loadLocodeRuntimePageDraftDetail,
   loadLocodeRuntimePageDetail,
 } from './runtime-api';
 
-type RuntimeClient = NonNullable<Parameters<typeof loadLocodeRuntimePage>[1]>;
+type RuntimeClient = NonNullable<Parameters<typeof loadLocodeRuntimePageDetail>[1]>;
 
 function createClient(request: unknown): RuntimeClient {
   return { request } as unknown as RuntimeClient;
@@ -213,7 +212,7 @@ describe('locode runtime page loader', () => {
       },
     });
 
-    const schema = await loadLocodeRuntimePage('page-3', createClient(request));
+    const { schema } = await loadLocodeRuntimePageDetail('page-3', createClient(request));
 
     expect(request).toHaveBeenCalledWith('/page/info/definition/page-3');
     expect(request).not.toHaveBeenCalledWith('/page/info/draft/page-3');
@@ -419,26 +418,6 @@ export default function Page() {
       surface: 'mobile',
       viewport: { mode: 'content', widthMode: 'fixed', width: 375 },
       body: [{ component: 'Button', children: '提交' }],
-    });
-  });
-
-  it('keeps loadLocodeRuntimePage as a schema-only compatibility wrapper', async () => {
-    const request = vi.fn().mockResolvedValue({
-      pageId: 'page-compat',
-      pageName: '兼容页面',
-      applicationId: 'app-1',
-      topUnit: 'unit-1',
-      pageDefinition: {
-        body: [],
-      },
-    });
-
-    const schema = await loadLocodeRuntimePage('page-compat', createClient(request));
-
-    expect(schema).toEqual({
-      id: 'page-compat',
-      name: '兼容页面',
-      body: [],
     });
   });
 

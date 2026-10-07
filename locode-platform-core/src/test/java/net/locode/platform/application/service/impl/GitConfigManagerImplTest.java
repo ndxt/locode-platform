@@ -71,6 +71,18 @@ class GitConfigManagerImplTest {
     }
 
     @Test
+    void missingEncryptionKeyRejectsNewCredentialWithoutWriting() {
+        ReflectionTestUtils.setField(manager, "crypto", new GitConfigCrypto(""));
+        GitConfigUpdateRequest request = request("REPLACE", true);
+        request.setToken("test-only-token");
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateGitConfig(app.getApplicationId(), request, user));
+        Assertions.assertNull(app.getGitConfig());
+        Assertions.assertEquals(0L, app.getGitConfigRevision());
+        Mockito.verify(dao, Mockito.never()).updateGitConfiguration(Mockito.anyString(), Mockito.anyLong(), Mockito.any(), Mockito.anyString());
+        Mockito.verifyNoInteractions(repos);
+    }
+
+    @Test
     void keepsCiphertextExactlyAndClearRequiresDisabledConfiguration() {
         GitConfigUpdateRequest first = request("REPLACE", true); first.setToken("test-only-token");
         manager.updateGitConfig(app.getApplicationId(), first, user);

@@ -138,6 +138,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
             writer.write(application, desired.get(change.objectKey()), user);
         boolean changed = plan.changes().stream().anyMatch(value -> value.decision() != Decision.REUSE);
         if (changed) {
+            writer.validateRuntimePages(application);
             ProjectImportDefinition workspace = desired.values().stream().filter(ProjectRestoreApplyManagerImpl::workspace).findFirst().orElseThrow(() -> blocked("WORKSPACE_MISSING", null));
             ProjectImportDefinition oldWorkspace = before.values().stream().filter(ProjectRestoreApplyManagerImpl::workspace).findFirst().orElse(null);
             writer.writeWorkspace(application, workspace, rebuildWorkspace(workspace.body().getString("docContent"), oldWorkspace == null ? null : oldWorkspace.body().getString("docContent"), applicationId, user), user);

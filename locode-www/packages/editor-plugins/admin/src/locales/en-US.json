@@ -352,8 +352,6 @@
   "phoneNumber": "Phone number",
   "enterAValidUrl": "Enter a valid URL",
   "enterAValidNationalIdNumber": "Enter a valid national ID number",
-  "selectResources": "Select resources",
-  "failedToLoadResources": "Failed to load resources.",
   "selectDictionaries": "Select dictionaries",
   "failedToLoadDictionaries": "Failed to load dictionaries.",
   "select": "Select",

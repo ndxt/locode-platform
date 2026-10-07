@@ -111,13 +111,6 @@ export function buildProjectUrl(projectId: string): string {
   return `${base}/?${search.toString()}`;
 }
 
-export function buildProjectUrlForConfig(
-  config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId'>,
-): string {
-  const projectId = config.id ?? config.vfsProjectId;
-  return buildProjectUrl(projectId);
-}
-
 export function navigateToProject(projectId: string): void {
   const url = buildProjectUrl(projectId);
   // Use pushState + reload rather than setting location.href directly.

@@ -5,14 +5,18 @@
   height: 100%;
   min-height: 0;
   overflow: auto;
-  container: runtime-api-logs / inline-size;
   color: var(--color-text-primary, #1f2937);
   background: var(--color-bg-canvas, #f8fafc);
   font-size: 12px;
 }
 
-/* Size this shared view by its available pane width, including the file console. */
+.runtime-api-logs--file {
+  container: runtime-api-logs / inline-size;
+}
+
+/* Keep the embedded file console responsive to its own available width. */
 .runtime-api-logs > .resizable-split-pane {
+  display: grid;
   min-height: 300px;
   grid-template-columns:
     minmax(var(--resizable-split-left-min), var(--resizable-split-left-width))
@@ -25,14 +29,29 @@
 }
 
 @container runtime-api-logs (max-width: 832px) {
-  .runtime-api-logs > .resizable-split-pane {
+  .runtime-api-logs--file > .resizable-split-pane {
     flex: 0 0 auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(300px, auto) minmax(240px, auto);
     gap: 12px;
   }
 
-  .runtime-api-logs > .resizable-split-pane > .resizable-split-pane__resizer {
+  .runtime-api-logs--file > .resizable-split-pane > .resizable-split-pane__resizer {
+    display: none;
+  }
+}
+
+@media (width < 640px) {
+  .runtime-api-logs:not(.runtime-api-logs--file) > .resizable-split-pane {
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(300px, auto) minmax(240px, auto);
+    gap: 12px;
+  }
+
+  .runtime-api-logs:not(.runtime-api-logs--file)
+    > .resizable-split-pane
+    > .resizable-split-pane__resizer {
     display: none;
   }
 }

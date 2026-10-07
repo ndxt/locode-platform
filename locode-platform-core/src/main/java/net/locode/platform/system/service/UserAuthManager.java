@@ -34,5 +34,7 @@ public interface UserAuthManager {
 
     List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId);
 
+    List<TreeNode<ModuleInfo>> listAnonymousOptModules(String applicationId);
+
     UserInfo validatePasswordCredential(LoginDto loginUser);
 }

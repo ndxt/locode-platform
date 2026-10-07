@@ -231,13 +231,6 @@ export function fsNodeToWorkspaceManifestNode(
   };
 }
 
-export function cloneFileContent(content: FileContent | undefined): FileContent | undefined {
-  if (content === undefined) return undefined;
-  return typeof structuredClone === 'function'
-    ? structuredClone(content)
-    : (JSON.parse(JSON.stringify(content)) as FileContent);
-}
-
 export class LocodeWorkspaceSyncClient {
   constructor(
     private readonly applicationId: string,

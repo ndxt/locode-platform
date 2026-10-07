@@ -17,6 +17,7 @@ export default defineConfig({
         '../../editor-ui/src/ui/EditorDrawer.tsx',
       ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../editor-ui/src/index.ts'),
+      '@shenbi/i18n/core': path.resolve(__dirname, '../../i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../schema/types/index.ts'),
     },

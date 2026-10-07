@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -58,7 +59,28 @@ public class DevelopTaskController extends BaseController {
     @Autowired
     private WorkGroupManager workGroupManager;
 
-    @Operation(summary = "创建 Issue", description = "项目成员可创建；仅项目开发者、项目经理和租户管理员可在创建时设置负责人或标签")
+    @Operation(summary = "准备反馈附件目录", description = "应用所属租户用户可幂等准备当前应用的 attachments/feedback 目录；仅该目录设置为租户可读、可写，文件仍通过现有上传接口提交")
+    @PostMapping("/attachment-folder")
+    @WrapUpResponseBody
+    public JSONObject prepareIssueAttachmentFolder(
+            @Parameter(description = "应用编号", required = true) @RequestParam String applicationId,
+            @Parameter(description = "租户编号，用于校验应用归属") @RequestParam(required = false) String topUnit,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        FileFolderInfo folder = developTaskManager.prepareIssueAttachmentFolder(
+            application.getApplicationId(), application.getTopUnit(), currentUser.getUserCode());
+        JSONObject result = new JSONObject();
+        result.put("applicationId", application.getApplicationId());
+        result.put("topUnit", application.getTopUnit());
+        result.put("libraryId", folder.getLibraryId());
+        result.put("folderPath", "attachments/feedback");
+        result.put("folderId", folder.getFolderId());
+        return result;
+    }
+
+    @Operation(summary = "创建 Issue", description = "应用所属租户用户可创建标准模板 Issue；仅项目开发者、项目经理和租户管理员可使用空白模板或在创建时设置负责人、自由标签")
     @PostMapping
     @WrapUpResponseBody
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
@@ -68,7 +90,7 @@ public class DevelopTaskController extends BaseController {
                 I18nSupport.getMessage("error.611.issue_content_required"));
         }
         ApplicationInfo application = resolveApplication(issue.getApplicationId(), issue.getTopUnit());
-        assertProjectMember(application, currentUser);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
         issue.setApplicationId(application.getApplicationId());
         issue.setTopUnit(application.getTopUnit());
         String templateId = normalizeTemplateId(issue.getIssueTemplateId());

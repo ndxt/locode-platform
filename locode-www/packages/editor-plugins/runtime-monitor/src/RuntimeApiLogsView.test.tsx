@@ -67,6 +67,9 @@ describe('application API log history', () => {
         />,
       );
       await screen.findByText('查询ES失败:Connection is closed');
+      expect(
+        container.querySelector('.runtime-api-logs')?.classList.contains('runtime-api-logs--file'),
+      ).toBe(Boolean(fixedOptApiId));
       expect(screen.queryByText('暂无接口日志')).toBeNull();
       expect(container.querySelector('.runtime-api-logs__pagination')).toBeNull();
       expect(request).toHaveBeenCalledTimes(1);

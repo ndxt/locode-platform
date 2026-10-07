@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { readLocodeDevEnv } from '../../../../../scripts/locode-dev-config.mjs'
 
 export interface ExampleProviderConfig {
   provider: string
@@ -56,7 +58,6 @@ const DEFAULT_EXAMPLE_MAX_TURNS = 80
 const DEFAULT_LOCAL_SELECTION_FILE = '.agent-runtime.local.json'
 
 export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig> {
-  const runtimeCwd = resolveRuntimeCwd()
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
     printHelp()
@@ -65,7 +66,12 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   if (args.newSession && args.resumeSessionId) {
     throw new Error('--new-session cannot be used with --resume.')
   }
-  const envFile = await loadEnvLocal(runtimeCwd, args.envFile)
+  const startupEnv = readLocodeDevEnv()
+  for (const [key, value] of Object.entries(startupEnv)) {
+    if (value !== undefined) process.env[key] = value
+  }
+  const envFile = existsSync(startupEnv.WEB_API_ENV_FILE) ? startupEnv.WEB_API_ENV_FILE : undefined
+  const runtimeCwd = resolveRuntimeCwd()
   const localSelectionFile = resolveLocalSelectionFile(args, runtimeCwd)
   const localSelection = await loadLocalSelection(localSelectionFile)
   const provider = (args.provider ?? localSelection.provider ?? env('AI_PROVIDER', 'openai')).trim()
@@ -168,7 +174,6 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
 
 interface ExampleArgs {
   cwd?: string
-  envFile?: string
   logFile?: string
   sessionStore?: string
   resumeSessionId?: string
@@ -186,23 +191,6 @@ interface ExampleArgs {
 
 function resolveRuntimeCwd(): string {
   return path.resolve(optionalEnv('AGENT_RUNTIME_CWD') ?? process.env.INIT_CWD ?? process.cwd())
-}
-
-async function loadEnvLocal(runtimeCwd: string, envFileArg?: string): Promise<string | undefined> {
-  const envFileValue = envFileArg ?? env('ENV_FILE', '.env.local')
-  const envFile = path.isAbsolute(envFileValue)
-    ? envFileValue
-    : path.resolve(runtimeCwd, envFileValue)
-  let content: string
-  try {
-    content = await readFile(envFile, 'utf8')
-  } catch {
-    return undefined
-  }
-  for (const [key, value] of parseEnv(content)) {
-    if (process.env[key] === undefined) process.env[key] = value
-  }
-  return envFile
 }
 
 function parseArgs(args: string[]): ExampleArgs {
@@ -223,14 +211,6 @@ function parseArgs(args: string[]): ExampleArgs {
     }
     if (arg.startsWith('--workspace=')) {
       parsed.cwd = arg.slice('--workspace='.length)
-      continue
-    }
-    if (arg === '--env-file') {
-      parsed.envFile = requireValue(args, ++index, arg)
-      continue
-    }
-    if (arg.startsWith('--env-file=')) {
-      parsed.envFile = arg.slice('--env-file='.length)
       continue
     }
     if (arg === '--provider') {
@@ -326,7 +306,6 @@ function printHelp(): void {
 Options:
   --cwd <path>          Workspace directory the agent can read/write.
   --workspace <path>    Alias for --cwd.
-  --env-file <path>     Env file to load. Defaults to .env.local.
   --provider <name>     Provider key, for example qwen. Saved locally by default.
   -m, --model <name>    Model id. Saved locally by default.
   --selection-file <path>
@@ -457,51 +436,6 @@ function normalizeModelSelection(value: unknown): Record<string, string> | undef
 
 function timestampForFile(date: Date): string {
   return date.toISOString().replace(/[:.]/g, '-')
-}
-
-function parseEnv(content: string): Array<[string, string]> {
-  const entries: Array<[string, string]> = []
-  for (const rawLine of content.replace(/\r\n/g, '\n').split('\n')) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) continue
-    const normalized = line.startsWith('export ') ? line.slice(7).trim() : line
-    const index = normalized.indexOf('=')
-    if (index <= 0) continue
-    const key = normalized.slice(0, index).trim()
-    const value = parseEnvValue(normalized.slice(index + 1).trim())
-    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) entries.push([key, value])
-  }
-  return entries
-}
-
-function parseEnvValue(value: string): string {
-  if (value.startsWith('"')) return parseDoubleQuoted(value)
-  if (value.startsWith("'")) return parseSingleQuoted(value)
-  const commentIndex = value.indexOf(' #')
-  return (commentIndex === -1 ? value : value.slice(0, commentIndex)).trim()
-}
-
-function parseDoubleQuoted(value: string): string {
-  const end = findClosingQuote(value, '"')
-  const body = end === -1 ? value.slice(1) : value.slice(1, end)
-  return body
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\')
-}
-
-function parseSingleQuoted(value: string): string {
-  const end = findClosingQuote(value, "'")
-  return end === -1 ? value.slice(1) : value.slice(1, end)
-}
-
-function findClosingQuote(value: string, quote: '"' | "'"): number {
-  for (let index = 1; index < value.length; index++) {
-    if (value[index] === quote && value[index - 1] !== '\\') return index
-  }
-  return -1
 }
 
 function providerPrefix(provider: string): string {

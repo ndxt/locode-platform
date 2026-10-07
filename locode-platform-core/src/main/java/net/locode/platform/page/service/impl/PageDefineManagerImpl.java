@@ -7,6 +7,9 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.impl.ApplicationRuntimePageValidator;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.dao.PageDefineDao;
@@ -35,6 +38,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
      private PageDraftDao pageDraftDao;
      @Autowired
      private ApplicationDocumentManager applicationDocumentManager;
+     @Autowired
+     private ApplicationInfoDao applicationInfoDao;
 
     @Override
     public PageDraft createPageDraft(PageDraft pageDraft) {
@@ -55,6 +60,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
 
     @Override
     public void moveToRecycleBin(String pageId) {
+        PageDraft draft = pageDraftDao.getObjectById(pageId);
+        if (draft != null) assertNotApplicationBound(draft.getApplicationId(), pageId);
         pageDraftDao.moveToRecycleBin(pageId);
         pageDefineDao.moveToRecycleBin(pageId);
     }
@@ -67,10 +74,16 @@ public class PageDefineManagerImpl implements PageDefineManager {
 
     @Override
     public void deleteFromRecycleBin(String applicationId, List<String> pageIds) {
+        for (String pageId : pageIds) assertNotApplicationBound(applicationId, pageId);
         Map<String, Object> idMap = CollectionsOpt.createHashMap(
                 "applicationId", applicationId, "deleted", "T", "pageId_in", pageIds);
         pageDraftDao.deleteObjectsByProperties(idMap);
         pageDefineDao.deleteObjectsByProperties(idMap);
+    }
+
+    private void assertNotApplicationBound(String applicationId, String pageId) {
+        ApplicationInfo application = applicationInfoDao.getApplicationForUpdate(applicationId);
+        if (application != null) ApplicationRuntimePageValidator.assertNotBound(application.getAppSetUp(), pageId);
     }
 
     @Override

@@ -1,3 +1,16 @@
+import {
+  ApplicationPageHostProvider,
+  type ApplicationLoginValues,
+  type ApplicationLoginState,
+} from '@shenbi/locode-runtime-components';
+import { PlatformApplicationPage } from './runtime/application_pages/PlatformApplicationPage';
+import { builtinLoginPages } from './builtin_pages/registry';
+import {
+  readApplicationPageReference,
+  DEFAULT_LOGIN_PAGE_REFERENCE,
+  DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  type ApplicationPageReference,
+} from '@shenbi/schema';
 import { applicationsText } from './i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { readApplicationImConfig } from '@shenbi/im/config';
@@ -40,12 +53,13 @@ import {
   type LocodeRuntimePageDetail,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
-import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
+import { ApplicationHeader } from './builtin_pages/shared/ApplicationChrome';
+import { ApplicationRuntimeLayout } from './runtime/application_pages/ApplicationRuntimeLayout';
 import {
   findFirstApplicationMenuPageId,
   loadApplicationMenuModules,
-} from './admin/application-menu';
-import { LoginPage, type LoginDirectoryOption } from './login/LoginPage';
+} from './runtime/application_pages/application-menu';
+import { type LoginDirectoryOption } from './builtin_pages/login/default';
 import { resolveCapabilityTenant, useCapabilityStore } from './runtime/agent/use-capability-store';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import {
@@ -79,6 +93,7 @@ interface PageLoadState {
   topUnit?: string;
   pageParams?: Record<string, string>;
   draftPreview?: boolean;
+  emptyEntry?: boolean;
   error?: string;
   errorKind?: 'definition' | 'draft' | 'permission' | 'load';
 }
@@ -547,6 +562,13 @@ function getMobileRouteTransitionClassName(
   ].join(' ');
 }
 
+function defaultUnconfiguredPageReference(
+  value: unknown,
+  fallback: ApplicationPageReference,
+): unknown {
+  return value == null || value === '' ? fallback : value;
+}
+
 export function App() {
   const locale = useCurrentLocale();
   const location = useLocation();
@@ -634,7 +656,20 @@ export function App() {
   const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
     loading: Boolean(routeContext.applicationId && !directPageRoute && !documentsRoute),
   });
-  const auth = useLocodeAuth(locodeContext, {
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const applicationAuthContext = useMemo(
+    () => ({
+      ...locodeContext,
+      ...(applicationPreload.application?.topUnit
+        ? { bootstrapTopUnit: applicationPreload.application.topUnit }
+        : {}),
+    }),
+    [locodeContext, applicationPreload.application?.topUnit],
+  );
+  const auth = useLocodeAuth(applicationAuthContext, {
+    listenUnauthorized: false,
+    loadDirectories: false,
     enabled:
       directPageRoute ||
       documentsRoute ||
@@ -642,27 +677,125 @@ export function App() {
       (applicationPreload.applicationId === routeContext.applicationId &&
         !applicationPreload.loading),
   });
+  const authRef = useRef(auth);
+  authRef.current = auth;
+  const unauthorizedRecoveryRef = useRef(new Set<string>());
+  const recoveringRef = useRef(false);
+  const loginRequiredRef = useRef(loginRequired);
+  loginRequiredRef.current = loginRequired;
+  useLayoutEffect(() => {
+    const handleUnauthorized = (event: Event) => {
+      const key = (event as CustomEvent<{ requestKey?: string }>).detail?.requestKey ?? 'runtime';
+      if (loginRequiredRef.current) return;
+      if (recoveringRef.current) {
+        unauthorizedRecoveryRef.current.add(key);
+        return;
+      }
+      if (
+        unauthorizedRecoveryRef.current.has(key) ||
+        authRef.current.state.status !== 'authenticated'
+      ) {
+        setLoginRequired(true);
+        return;
+      }
+      recoveringRef.current = true;
+      unauthorizedRecoveryRef.current.add(key);
+      void authRef.current.refreshSession().then((restored) => {
+        recoveringRef.current = false;
+        if (restored) setSessionRevision((value) => value + 1);
+        else setLoginRequired(true);
+      });
+    };
+    const handleRequestSucceeded = (event: Event) => {
+      const key = (event as CustomEvent<{ requestKey?: string }>).detail?.requestKey;
+      if (key) unauthorizedRecoveryRef.current.delete(key);
+    };
+    window.addEventListener('locode-auth-required', handleUnauthorized);
+    window.addEventListener('locode-request-succeeded', handleRequestSucceeded);
+    return () => {
+      window.removeEventListener('locode-auth-required', handleUnauthorized);
+      window.removeEventListener('locode-request-succeeded', handleRequestSucceeded);
+    };
+  }, []);
+  const requestLogin = useCallback(() => setLoginRequired(true), []);
+  const logout = useCallback(async () => {
+    setLoginRequired(false);
+    unauthorizedRecoveryRef.current.clear();
+    await auth.logout();
+    setSessionRevision((value) => value + 1);
+  }, [auth.logout]);
+  const [loginState, setLoginState] = useState<
+    Pick<ApplicationLoginState, 'submitting' | 'error' | 'captchaUrl'>
+  >({ submitting: false });
+  const onRefreshCaptcha = useCallback(async () => {
+    const captchaUrl = await auth.loadCaptcha();
+    setLoginState((state) => ({ ...state, captchaUrl }));
+    return captchaUrl;
+  }, [auth.loadCaptcha]);
+  const onApplicationLogin = useCallback(
+    async (values: ApplicationLoginValues) => {
+      setLoginState((state) => ({ ...state, submitting: true, error: undefined }));
+      try {
+        const loggedIn = await auth.login(values);
+        if (!loggedIn) throw new Error(applicationsText('signInFailedCheckYourAccountAnd'));
+        unauthorizedRecoveryRef.current.clear();
+        setLoginRequired(false);
+        setSessionRevision((value) => value + 1);
+      } catch (error) {
+        setLoginState((state) => ({ ...state, error: extractErrorMessage(error) }));
+        void onRefreshCaptcha().catch(() => undefined);
+        throw error;
+      } finally {
+        setLoginState((state) => ({ ...state, submitting: false }));
+      }
+    },
+    [auth.login, onRefreshCaptcha],
+  );
   const loginDirectoriesClient = useMemo(() => new LocodeApiClient(), []);
   const [tenantLoginDirectories, setTenantLoginDirectories] = useState<
     TenantLoginDirectoriesState | undefined
   >(undefined);
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
+  const loginFetch = useMemo(
+    () => createLocodeAuthorizedFetch(undefined, { unauthorizedMode: 'throw' }),
+    [],
+  );
+  const loginClient = useMemo(() => new LocodeApiClient(undefined, 'throw'), []);
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
   const resourceApplicationId = routeContext.applicationId ?? loadState.pageDetail?.applicationId;
   const gatewayExecutor = useMemo(
-    () => createLocodeGatewayExecutor(undefined, { applicationId: resourceApplicationId }),
+    () =>
+      createLocodeGatewayExecutor(undefined, {
+        applicationId: resourceApplicationId,
+        kind: 'resource',
+      }),
     [resourceApplicationId],
   );
   const gatewayDownloader = useMemo(
-    () => createLocodeGatewayDownloader(undefined, { applicationId: resourceApplicationId }),
+    () =>
+      createLocodeGatewayDownloader(undefined, {
+        applicationId: resourceApplicationId,
+        kind: 'resource',
+      }),
     [resourceApplicationId],
   );
   useEffect(() => {
     runtimePageCacheRef.current = new Map();
-  }, [routeContext.applicationId, routeContext.draftPreview]);
+  }, [
+    routeContext.applicationId,
+    routeContext.draftPreview,
+    auth.state.user?.userCode,
+    sessionRevision,
+  ]);
   const [mobilePageCacheEntries, setMobilePageCacheEntries] = useState<MobilePageCacheEntry[]>([]);
   const mobilePageCacheEntriesRef = useRef<MobilePageCacheEntry[]>([]);
+  useLayoutEffect(() => {
+    runtimePageCacheRef.current.clear();
+    mobilePageCacheEntriesRef.current = [];
+    setMobilePageCacheEntries([]);
+    setLoadState({ loading: true });
+  }, [auth.state.user?.userCode, sessionRevision]);
   const mobileRouteResultsRef = useRef(new Map<string, MobileRouteResultEntry>());
   const mobileRouteResultVersionRef = useRef(0);
   const [, setMobileRouteResultTick] = useState(0);
@@ -704,7 +837,7 @@ export function App() {
     (pageId: string, applicationId = routeContext.applicationId) =>
       routeContext.draftPreview
         ? loadLocodeRuntimePageDraftDetail(pageId, undefined, { applicationId })
-        : loadLocodeRuntimePageDetail(pageId, undefined, { applicationId }),
+        : loadLocodeRuntimePageDetail(pageId, undefined, { applicationId, kind: 'resource' }),
     [routeContext.draftPreview, routeContext.applicationId],
   );
   const fileLoader = useCallback(
@@ -712,6 +845,16 @@ export function App() {
       const normalizedFileId = fileId.trim();
       if (!normalizedFileId) {
         throw new Error(applicationsText('pageFileIDIsMissing'));
+      }
+      const framework = readApplicationPageReference(
+        applicationPreload.application?.appSetUp?.frameworkPage,
+      );
+      if (
+        !directPageRoute &&
+        framework?.source === 'platform' &&
+        framework.id === normalizedFileId
+      ) {
+        throw new Error(applicationsText('applicationFrameworkRecursiveTarget'));
       }
       if (
         normalizedFileId === loadState.pageId &&
@@ -750,6 +893,8 @@ export function App() {
       loadState.pageId,
       routeContext.draftPreview,
       resourceApplicationId,
+      directPageRoute,
+      applicationPreload.application?.appSetUp?.frameworkPage,
     ],
   );
 
@@ -797,7 +942,7 @@ export function App() {
   // 未登录时按应用所属租户拉取企业登录目录，替代全局 LDAP 目录列表
   useEffect(() => {
     const topUnit =
-      auth.state.status === 'unauthenticated' &&
+      loginRequired &&
       routeContext.applicationId &&
       applicationPreload.applicationId === routeContext.applicationId
         ? applicationPreload.application?.topUnit?.trim() || undefined
@@ -831,7 +976,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [applicationPreload, auth.state.status, loginDirectoriesClient, routeContext.applicationId]);
+  }, [applicationPreload, loginRequired, loginDirectoriesClient, routeContext.applicationId]);
 
   useEffect(() => {
     if (routeContext.swaggerRoute) {
@@ -871,9 +1016,10 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated') {
+    if (auth.state.status === 'checking' || loginRequired) {
       return;
     }
+    if (routeContext.applicationId && applicationPreload.loading) return;
     if (routeContext.swaggerRoute || documentsRoute) {
       setLoadState({ loading: false });
       return;
@@ -919,6 +1065,10 @@ export function App() {
         }
 
         if (resolvedPageId) {
+          const frameworkRef = readApplicationPageReference(application?.appSetUp?.frameworkPage);
+          if (frameworkRef?.source === 'platform' && frameworkRef.id === resolvedPageId) {
+            throw new Error(applicationsText('applicationFrameworkRecursiveTarget'));
+          }
           pageDetail = await loadRuntimePageDetailForRoute(resolvedPageId);
           resolvedPageId = pageDetail.pageId ?? resolvedPageId;
           resolvedApplicationId = directPageRoute
@@ -939,7 +1089,19 @@ export function App() {
             resolvedPageId = findFirstApplicationMenuPageId(modules, resolvedApplicationId);
           }
           if (!resolvedPageId) {
-            throw new Error(applicationsText('applicationHasNoEntryPage'));
+            if (!cancelled)
+              setLoadState({
+                loading: false,
+                emptyEntry: true,
+                application,
+                ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
+                ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+              });
+            return;
+          }
+          const frameworkRef = readApplicationPageReference(application.appSetUp?.frameworkPage);
+          if (frameworkRef?.source === 'platform' && frameworkRef.id === resolvedPageId) {
+            throw new Error(applicationsText('applicationFrameworkRecursiveTarget'));
           }
           replaceApplicationEntryUrl(resolvedPageId, resolvedApplicationId!, location, navigate);
           return;
@@ -992,6 +1154,10 @@ export function App() {
     };
   }, [
     auth.state.status,
+    auth.state.user?.userCode,
+    sessionRevision,
+    loginRequired,
+    applicationPreload.loading,
     applicationPreload.application,
     applicationPreload.error,
     directPageRoute,
@@ -1196,7 +1362,7 @@ export function App() {
       ? tenantLoginDirectories
       : undefined;
   const isTenantLoginDirectoriesPending =
-    auth.state.status === 'unauthenticated' && tenantLoginDirectoriesForUnit?.status === 'loading';
+    loginRequired && tenantLoginDirectoriesForUnit?.status === 'loading';
 
   if (
     isApplicationPreloadPending ||
@@ -1234,7 +1400,7 @@ export function App() {
         <DocumentsShell
           status={auth.state.status}
           user={documentsUser}
-          onLogout={auth.logout}
+          onLogout={logout}
           onLogin={() => {
             navigate({ pathname: '/', search: location.search, hash: '' });
           }}
@@ -1250,41 +1416,83 @@ export function App() {
   }
 
   // Not logged in — show Ant Design login page
-  if (auth.state.status === 'unauthenticated') {
+  if (loginRequired) {
     const tenantDirectoriesReady = tenantLoginDirectoriesForUnit?.status === 'loaded';
     const tenantDirectories = tenantDirectoriesReady
       ? tenantLoginDirectoriesForUnit.directories
       : EMPTY_TENANT_LOGIN_DIRECTORIES;
+    const loginReference = readApplicationPageReference(
+      defaultUnconfiguredPageReference(
+        applicationPreload.application?.appSetUp?.loginPage,
+        DEFAULT_LOGIN_PAGE_REFERENCE,
+      ),
+    );
+    const Login =
+      loginReference?.source === 'builtin'
+        ? builtinLoginPages[loginReference.id as keyof typeof builtinLoginPages]
+        : undefined;
+    const loginHostState: ApplicationLoginState = {
+      ...loginState,
+      onLogin: onApplicationLogin,
+      onRefreshCaptcha,
+      directories: tenantDirectoriesReady ? tenantDirectories : auth.ldapDirectories,
+      directoriesLoading: tenantDirectoriesReady ? false : auth.ldapDirectoriesLoading,
+    };
     return (
-      <LoginPage
-        appName={runtimeShellApplicationName}
-        ldapDirectories={tenantDirectoriesReady ? tenantDirectories : auth.ldapDirectories}
-        ldapDirectoriesLoading={tenantDirectoriesReady ? false : auth.ldapDirectoriesLoading}
-        directoryMode={
-          tenantDirectoriesReady
-            ? {
-                label: applicationsText('enterpriseSignIn'),
-                hidden: tenantDirectories.length === 0,
-                initialMode: tenantDirectories.length > 0 ? 'ldap' : 'password',
-              }
-            : undefined
-        }
-        loadCaptcha={auth.loadCaptcha}
-        onLogin={async (values) => {
-          const loggedIn = await auth.login({
-            username: values.username,
-            password: values.password,
-            checkCode: values.checkCode,
-            mode: values.mode,
-            ...(values.mode === 'ldap' && values.directoryId
-              ? { directoryId: values.directoryId }
-              : {}),
-          });
-          if (!loggedIn) {
-            throw new Error(applicationsText('signInFailedCheckYourAccountAnd'));
-          }
+      <ApplicationPageHostProvider
+        value={{
+          login: loginHostState,
+          auth: { status: 'unauthenticated' },
+          configuration: applicationPreload.application?.appSetUp,
         }}
-      />
+      >
+        {Login ? (
+          <Login
+            appName={runtimeShellApplicationName}
+            ldapDirectories={loginHostState.directories ?? []}
+            ldapDirectoriesLoading={Boolean(loginHostState.directoriesLoading)}
+            directoryMode={
+              tenantDirectoriesReady
+                ? {
+                    label: applicationsText('enterpriseSignIn'),
+                    hidden: !tenantDirectories.length,
+                    initialMode: tenantDirectories.length ? 'ldap' : 'password',
+                  }
+                : undefined
+            }
+            loadCaptcha={onRefreshCaptcha}
+            onLogin={onApplicationLogin}
+          />
+        ) : loginReference?.source === 'platform' ? (
+          <PlatformApplicationPage
+            pageId={loginReference.id}
+            role="login"
+            applicationId={runtimeShellApplicationId}
+            topUnit={loginTopUnit}
+            draftPreview={routeContext.draftPreview}
+            fetcher={loginFetch}
+            gatewayExecutor={createLocodeGatewayExecutor(loginClient, {
+              applicationId: resourceApplicationId,
+              kind: 'resource',
+            })}
+            gatewayDownloader={createLocodeGatewayDownloader(loginClient, {
+              applicationId: resourceApplicationId,
+              kind: 'resource',
+            })}
+            fileLoader={async (id) =>
+              (
+                await loadLocodeRuntimePageDetail(id, loginClient, {
+                  applicationId: resourceApplicationId,
+                  kind: 'resource',
+                })
+              ).schema
+            }
+            params={runtimePageParams}
+          />
+        ) : (
+          <Result status="error" title={applicationsText('applicationPageConfigurationError')} />
+        )}
+      </ApplicationPageHostProvider>
     );
   }
 
@@ -1292,9 +1500,10 @@ export function App() {
   if (!routeContext.pageId && !routeContext.applicationId) {
     return (
       <>
-        <AdminHeader
+        <ApplicationHeader
           user={auth.state.user!}
-          onLogout={auth.logout}
+          onLogout={logout}
+          onLogin={requestLogin}
           title={applicationsText('locodePlatform')}
         />
         <div className="runtime-center runtime-center-with-header">
@@ -1311,14 +1520,15 @@ export function App() {
   if (routeContext.swaggerRoute && routeContext.applicationId) {
     return (
       <Layout className="runtime-swagger-shell">
-        <AdminHeader
+        <ApplicationHeader
           title={
             runtimeShellApplicationName
               ? `${runtimeShellApplicationName} Swagger`
               : applicationsText('swaggerDocumentation')
           }
           user={auth.state.user!}
-          onLogout={auth.logout}
+          onLogout={logout}
+          onLogin={requestLogin}
         />
         <Layout.Content className="runtime-swagger-shell-content">
           <ApplicationSwaggerPage
@@ -1397,7 +1607,7 @@ export function App() {
         {reactPageSource !== undefined ? (
           <Suspense fallback={<RuntimeSpin description={applicationsText('loadingPage')} />}>
             <ReactPageRuntimeView
-              key={loadedRuntimeRouteIdentity ?? routeIdentity}
+              key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
               source={reactPageProject?.source ?? reactPageSource}
               entryFileName={reactPageProject?.entryFileName}
               modules={reactPageProject?.modules}
@@ -1414,7 +1624,7 @@ export function App() {
         ) : (
           <RuntimePageView
             capabilityStore={capabilityStore}
-            key={loadedRuntimeRouteIdentity ?? routeIdentity}
+            key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
             schema={loadState.page!}
             fetcher={runtimeFetch}
             gatewayExecutor={gatewayExecutor}
@@ -1543,7 +1753,7 @@ export function App() {
     );
   };
 
-  if (loadState.loading || (!loadState.page && !loadState.error)) {
+  if (loadState.loading || (!loadState.page && !loadState.error && !loadState.emptyEntry)) {
     if (shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
       if (directPageRoute) {
         return renderMobileRouteCache(cachedMobileRouteEntry, 'enter');
@@ -1551,6 +1761,24 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
+          configuration={applicationPreload.application?.appSetUp}
+          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+          frameworkPage={
+            defaultUnconfiguredPageReference(
+              applicationPreload.application?.appSetUp?.frameworkPage,
+              DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+            ) as ApplicationPageReference
+          }
+          roleRuntime={{
+            applicationId: runtimeShellApplicationId,
+            topUnit: imApplication?.topUnit,
+            draftPreview: routeContext.draftPreview,
+            fetcher: runtimeFetch,
+            gatewayExecutor,
+            gatewayDownloader,
+            fileLoader,
+            params: runtimePageParams,
+          }}
           imEnabled={imConfig.enabled}
           imPlacement={imConfig.placement}
           topUnit={imApplication?.topUnit}
@@ -1560,7 +1788,8 @@ export function App() {
           currentPageId={runtimeShellPageId}
           onCurrentMenuNameChange={handleCurrentMenuNameChange}
           user={auth.state.user!}
-          onLogout={auth.logout}
+          onLogout={logout}
+          onLogin={requestLogin}
         >
           {renderMobileRouteCache(cachedMobileRouteEntry, 'enter')}
         </ApplicationRuntimeLayout>
@@ -1575,6 +1804,24 @@ export function App() {
 
         return (
           <ApplicationRuntimeLayout
+            configuration={applicationPreload.application?.appSetUp}
+            key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+            frameworkPage={
+              defaultUnconfiguredPageReference(
+                applicationPreload.application?.appSetUp?.frameworkPage,
+                DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+              ) as ApplicationPageReference
+            }
+            roleRuntime={{
+              applicationId: runtimeShellApplicationId,
+              topUnit: imApplication?.topUnit,
+              draftPreview: routeContext.draftPreview,
+              fetcher: runtimeFetch,
+              gatewayExecutor,
+              gatewayDownloader,
+              fileLoader,
+              params: runtimePageParams,
+            }}
             imEnabled={imConfig.enabled}
             imPlacement={imConfig.placement}
             topUnit={imApplication?.topUnit}
@@ -1584,7 +1831,8 @@ export function App() {
             currentPageId={runtimeShellPageId}
             onCurrentMenuNameChange={handleCurrentMenuNameChange}
             user={auth.state.user!}
-            onLogout={auth.logout}
+            onLogout={logout}
+            onLogin={requestLogin}
           >
             {renderMobileRouteCache(cachedMobilePreviousEntry, 'exit')}
           </ApplicationRuntimeLayout>
@@ -1597,6 +1845,24 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
+          configuration={applicationPreload.application?.appSetUp}
+          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+          frameworkPage={
+            defaultUnconfiguredPageReference(
+              applicationPreload.application?.appSetUp?.frameworkPage,
+              DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+            ) as ApplicationPageReference
+          }
+          roleRuntime={{
+            applicationId: runtimeShellApplicationId,
+            topUnit: imApplication?.topUnit,
+            draftPreview: routeContext.draftPreview,
+            fetcher: runtimeFetch,
+            gatewayExecutor,
+            gatewayDownloader,
+            fileLoader,
+            params: runtimePageParams,
+          }}
           imEnabled={imConfig.enabled}
           imPlacement={imConfig.placement}
           topUnit={imApplication?.topUnit}
@@ -1606,7 +1872,8 @@ export function App() {
           currentPageId={runtimeShellPageId}
           onCurrentMenuNameChange={handleCurrentMenuNameChange}
           user={auth.state.user!}
-          onLogout={auth.logout}
+          onLogout={logout}
+          onLogin={requestLogin}
         >
           {renderRuntimePageShell('exit')}
         </ApplicationRuntimeLayout>
@@ -1623,6 +1890,24 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        configuration={applicationPreload.application?.appSetUp}
+        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+        frameworkPage={
+          defaultUnconfiguredPageReference(
+            applicationPreload.application?.appSetUp?.frameworkPage,
+            DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+          ) as ApplicationPageReference
+        }
+        roleRuntime={{
+          applicationId: runtimeShellApplicationId,
+          topUnit: imApplication?.topUnit,
+          draftPreview: routeContext.draftPreview,
+          fetcher: runtimeFetch,
+          gatewayExecutor,
+          gatewayDownloader,
+          fileLoader,
+          params: runtimePageParams,
+        }}
         imEnabled={imConfig.enabled}
         imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
@@ -1632,7 +1917,8 @@ export function App() {
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
-        onLogout={auth.logout}
+        onLogout={logout}
+        onLogin={requestLogin}
       >
         <RuntimeSpin description={applicationsText('loadingPage')} />
       </ApplicationRuntimeLayout>
@@ -1643,13 +1929,35 @@ export function App() {
     if (directPageRoute) {
       return (
         <div className="runtime-center">
-          <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
+          {loadState.emptyEntry ? (
+            <Result status="info" title={applicationsText('applicationEmptyEntry')} />
+          ) : (
+            <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
+          )}
         </div>
       );
     }
 
     return (
       <ApplicationRuntimeLayout
+        configuration={applicationPreload.application?.appSetUp}
+        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+        frameworkPage={
+          defaultUnconfiguredPageReference(
+            applicationPreload.application?.appSetUp?.frameworkPage,
+            DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+          ) as ApplicationPageReference
+        }
+        roleRuntime={{
+          applicationId: runtimeShellApplicationId,
+          topUnit: imApplication?.topUnit,
+          draftPreview: routeContext.draftPreview,
+          fetcher: runtimeFetch,
+          gatewayExecutor,
+          gatewayDownloader,
+          fileLoader,
+          params: runtimePageParams,
+        }}
         imEnabled={imConfig.enabled}
         imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
@@ -1659,10 +1967,15 @@ export function App() {
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
-        onLogout={auth.logout}
+        onLogout={logout}
+        onLogin={requestLogin}
       >
         <div className="runtime-center runtime-center-in-shell">
-          <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
+          {loadState.emptyEntry ? (
+            <Result status="info" title={applicationsText('applicationEmptyEntry')} />
+          ) : (
+            <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
+          )}
         </div>
       </ApplicationRuntimeLayout>
     );
@@ -1675,6 +1988,24 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        configuration={applicationPreload.application?.appSetUp}
+        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+        frameworkPage={
+          defaultUnconfiguredPageReference(
+            applicationPreload.application?.appSetUp?.frameworkPage,
+            DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+          ) as ApplicationPageReference
+        }
+        roleRuntime={{
+          applicationId: runtimeShellApplicationId,
+          topUnit: imApplication?.topUnit,
+          draftPreview: routeContext.draftPreview,
+          fetcher: runtimeFetch,
+          gatewayExecutor,
+          gatewayDownloader,
+          fileLoader,
+          params: runtimePageParams,
+        }}
         imEnabled={imConfig.enabled}
         imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
@@ -1684,7 +2015,8 @@ export function App() {
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
         user={auth.state.user!}
-        onLogout={auth.logout}
+        onLogout={logout}
+        onLogin={requestLogin}
       >
         {renderMobileRouteCache(currentMobilePageCacheEntry, 'enter')}
       </ApplicationRuntimeLayout>
@@ -1697,6 +2029,24 @@ export function App() {
 
   return (
     <ApplicationRuntimeLayout
+      configuration={applicationPreload.application?.appSetUp}
+      key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+      frameworkPage={
+        defaultUnconfiguredPageReference(
+          applicationPreload.application?.appSetUp?.frameworkPage,
+          DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+        ) as ApplicationPageReference
+      }
+      roleRuntime={{
+        applicationId: runtimeShellApplicationId,
+        topUnit: imApplication?.topUnit,
+        draftPreview: routeContext.draftPreview,
+        fetcher: runtimeFetch,
+        gatewayExecutor,
+        gatewayDownloader,
+        fileLoader,
+        params: runtimePageParams,
+      }}
       imEnabled={imConfig.enabled}
       imPlacement={imConfig.placement}
       topUnit={imApplication?.topUnit}
@@ -1706,7 +2056,8 @@ export function App() {
       currentPageId={runtimeShellPageId}
       onCurrentMenuNameChange={handleCurrentMenuNameChange}
       user={auth.state.user!}
-      onLogout={auth.logout}
+      onLogout={logout}
+      onLogin={requestLogin}
     >
       {renderRuntimePageShell('enter')}
     </ApplicationRuntimeLayout>

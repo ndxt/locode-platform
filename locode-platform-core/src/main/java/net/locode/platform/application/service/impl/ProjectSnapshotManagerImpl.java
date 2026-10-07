@@ -242,6 +242,16 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                         diagnostic(diagnostics, "dependency_missing", "ERROR", definition.objectKey(), reference.path());
                         continue;
                     }
+                    if (request.snapshotType() == ProjectSnapshotRequest.SnapshotType.RELEASE
+                            && "application".equals(definition.kind()) && "$.appSetUp.frameworkPage.id".equals(reference.path())) {
+                        for (SnapshotDefinition framework : objects.get(reference.token())) if ("PUBLISHED".equals(framework.state())) {
+                            try {
+                                JSONObject desktop = framework.body().getJSONObject("pageDefinition"), mobile = framework.body().getJSONObject("appPageDefinition");
+                                if (desktop != null) net.locode.platform.application.utils.ApplicationConfigurationFields.validateFrameworkDefinition(desktop);
+                                if (mobile != null) net.locode.platform.application.utils.ApplicationConfigurationFields.validateFrameworkDefinition(mobile);
+                            } catch (ObjectException error) { diagnostic(diagnostics, "application_framework_invalid", "ERROR", definition.objectKey(), reference.path()); }
+                        }
+                    }
                     // 流程正整数是可选择的定义版本；本体表摘要/API发布时间等只作原生绑定receipt。
                     if ("flow".equals(reference.kind()) && reference.version() != null && objects.get(reference.token()).stream().noneMatch(value -> reference.version().equals(value.version()))) {
                         SnapshotDefinition exact = candidates.getOrDefault(reference.token(), List.of()).stream()

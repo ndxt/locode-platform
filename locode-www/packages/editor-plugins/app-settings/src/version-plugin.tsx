@@ -43,6 +43,7 @@ export function createProjectVersionPlugin() {
       workbenchViews: [
         {
           id: PROJECT_VERSION_VIEW_ID,
+          consolePolicy: 'close-on-enter',
           useViewLabelForTab: true,
           get label() {
             return i18n.t('version.viewLabel', { ns: 'pluginAppSettings' });

@@ -358,7 +358,7 @@
   width: 72px;
 }
 
-@media (max-width: 1280px) {
+@media (width < 640px) {
   .admin-calendar-page__calendar-panel,
   .admin-calendar-page__info-panel {
     min-height: 320px;
@@ -446,11 +446,6 @@
 }
 
 @media (max-width: 1280px) {
-  .resizable-split-pane {
-    display: flex;
-    flex-direction: column;
-  }
-
   .admin-current-tenant-page__profile-main {
     flex-direction: row;
     align-items: center;

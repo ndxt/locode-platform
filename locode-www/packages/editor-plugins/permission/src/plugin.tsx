@@ -16,6 +16,7 @@ export const permissionPlugin = defineEditorPlugin({
     workbenchViews: [
       {
         id: 'permission.menu',
+        consolePolicy: 'disabled',
         getTabLabel: (tab) =>
           typeof tab.params?.fileId === 'string' && tab.params.fileId
             ? tab.fileName
@@ -47,6 +48,7 @@ export const permissionPlugin = defineEditorPlugin({
       },
       {
         id: 'permission.role',
+        consolePolicy: 'disabled',
         useViewLabelForTab: true,
         order: 20,
         get label() {
@@ -62,6 +64,7 @@ export const permissionPlugin = defineEditorPlugin({
       },
       {
         id: 'permission.grant',
+        consolePolicy: 'disabled',
         useViewLabelForTab: true,
         order: 30,
         get label() {

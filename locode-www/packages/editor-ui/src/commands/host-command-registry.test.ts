@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createHostCommandRegistry,
+  hostCommandsToContextMenus,
+  hostCommandsToShortcuts,
   type HostCommandRegistryOptions,
 } from './host-command-registry';
 
@@ -14,6 +16,7 @@ function createOptions(
     hasFileContextPanel: false,
     showInspector: true,
     showConsole: true,
+    canToggleConsole: true,
     hasAssistantPanel: false,
     showAssistantPanel: false,
     isMaximized: false,
@@ -133,5 +136,44 @@ describe('host-command-registry', () => {
 
     expect(toggleConsole?.when).toBe('designerWorkbenchMode && !inputFocused');
     expect(toggleInspector?.when).toBe('designerWorkbenchMode && !inputFocused');
+  });
+
+  it('omits the console command and its context menu and shortcut when the console is disabled', () => {
+    const options = createOptions({ canToggleConsole: false });
+    const commands = createHostCommandRegistry(options);
+
+    expect(commands.some((command) => command.id === 'layout.toggleConsole')).toBe(false);
+    expect(
+      hostCommandsToShortcuts(commands).some(
+        (shortcut) => shortcut.commandId === 'layout.toggleConsole',
+      ),
+    ).toBe(false);
+    expect(
+      hostCommandsToContextMenus(commands).some(
+        (menu) => menu.commandId === 'layout.toggleConsole',
+      ),
+    ).toBe(false);
+    expect(commands.some((command) => command.id === 'layout.toggleInspector')).toBe(true);
+    expect(options.setShowConsole).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('toggles an available console from visible=%s', (showConsole) => {
+    const options = createOptions({ showConsole });
+    const commands = createHostCommandRegistry(options);
+    const command = commands.find((item) => item.id === 'layout.toggleConsole');
+
+    command?.execute();
+
+    expect(command?.title).toBe(
+      showConsole ? 'hostCommands.hideConsole' : 'hostCommands.showConsole',
+    );
+    expect(command?.shortcut).toBe('Mod+J');
+    expect(hostCommandsToShortcuts(commands)).toContainEqual(
+      expect.objectContaining({ commandId: 'layout.toggleConsole', keybinding: 'Mod+J' }),
+    );
+    expect(hostCommandsToContextMenus(commands)).toContainEqual(
+      expect.objectContaining({ commandId: 'layout.toggleConsole', area: 'activity-bar' }),
+    );
+    expect(options.setShowConsole).toHaveBeenCalledWith(!showConsole);
   });
 });

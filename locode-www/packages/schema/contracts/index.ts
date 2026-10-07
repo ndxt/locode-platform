@@ -1,3 +1,10 @@
+import {
+  applicationOutletContract,
+  applicationMenuContract,
+  applicationUserMenuContract,
+  applicationImEntryContract,
+  applicationLoginFormContract,
+} from './page/other/application-pages';
 import type { ComponentContract } from '../types/contract';
 export * from './contract-display';
 
@@ -322,6 +329,11 @@ export const builtinContracts: ComponentContract[] = [
   watermarkContract,
 
   // Other
+  applicationOutletContract,
+  applicationMenuContract,
+  applicationUserMenuContract,
+  applicationImEntryContract,
+  applicationLoginFormContract,
   affixContract,
   appContract,
   configProviderContract,

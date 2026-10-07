@@ -35,8 +35,8 @@ export interface StatePresetField {
 /**
  * A component state preset template.
  *
- * Templates are registered declaratively and rendered by the
- * `StatePresetTemplatePicker` UI component in the editor.
+ * Templates are registered declaratively and resolved by the editor's
+ * `context-type-resolver` when inferring context schemas.
  */
 export interface StatePresetTemplate {
   /** Unique template identifier. */
