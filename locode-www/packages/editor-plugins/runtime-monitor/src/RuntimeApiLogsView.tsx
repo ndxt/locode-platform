@@ -59,18 +59,31 @@ function StatusBadge({ status }: { status: 'success' | 'error' }) {
   );
 }
 
-export function RuntimeApiLogsView({ context }: { context: PluginContext }) {
+export function RuntimeApiLogsView({
+  context,
+  fixedOptApiId,
+}: {
+  context: PluginContext;
+  fixedOptApiId?: string;
+}) {
   useCurrentLocale();
   const backend = getPluginBackendAccess(context);
   return (
     <ApiLogsContent
-      key={`${backend.topUnit ?? ''}:${backend.applicationId ?? ''}`}
+      key={`${backend.topUnit ?? ''}:${backend.applicationId ?? ''}:${fixedOptApiId ?? ''}`}
       context={context}
+      {...(fixedOptApiId ? { fixedOptApiId } : {})}
     />
   );
 }
 
-function ApiLogsContent({ context }: { context: PluginContext }) {
+function ApiLogsContent({
+  context,
+  fixedOptApiId,
+}: {
+  context: PluginContext;
+  fixedOptApiId?: string;
+}) {
   useCurrentLocale();
   const [draftApiId, setDraftApiId] = useState('');
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
@@ -95,7 +108,7 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
     setError('');
     setSelectedId('');
     setDetail(undefined);
-    void listRuntimeApiLogs(contextRef.current, filters, pageNo, pageSize)
+    void listRuntimeApiLogs(contextRef.current, filters, pageNo, pageSize, fixedOptApiId)
       .then((page) => {
         if (!current) return;
         setLogs(page.rows);
@@ -118,7 +131,7 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
     return () => {
       current = false;
     };
-  }, [filters, pageNo, pageSize, refreshKey]);
+  }, [filters, pageNo, pageSize, refreshKey, fixedOptApiId]);
 
   useEffect(() => {
     let current = true;
@@ -129,7 +142,7 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
       return;
     }
     setDetailLoading(true);
-    void getRuntimeApiLog(contextRef.current, selectedId)
+    void getRuntimeApiLog(contextRef.current, selectedId, fixedOptApiId)
       .then((nextDetail) => {
         if (current) setDetail(nextDetail);
       })
@@ -148,13 +161,13 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
     return () => {
       current = false;
     };
-  }, [selectedId, refreshKey]);
+  }, [selectedId, refreshKey, fixedOptApiId]);
 
   const applyFilters = () => {
     setPageNo(1);
     setFilters((current) => ({
       ...current,
-      optApiId: draftApiId,
+      optApiId: fixedOptApiId ?? draftApiId,
       beginTime: dateRange?.[0]?.format('YYYY-MM-DD HH:mm:ss') ?? '',
       endTime: dateRange?.[1]?.format('YYYY-MM-DD HH:mm:ss') ?? '',
     }));
@@ -163,12 +176,18 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
   return (
     <section
       className="runtime-api-logs"
-      aria-label={i18n.t('logs.currentApplication', { ns: 'pluginRuntimeMonitor' })}
+      aria-label={i18n.t(fixedOptApiId ? 'logs.currentApi' : 'logs.currentApplication', {
+        ns: 'pluginRuntimeMonitor',
+      })}
     >
       <header className="runtime-api-logs__toolbar">
         <div>
           <strong>{i18n.t('logs.api', { ns: 'pluginRuntimeMonitor' })}</strong>
-          <span>{i18n.t('logs.allApis', { ns: 'pluginRuntimeMonitor' })}</span>
+          <span>
+            {fixedOptApiId
+              ? i18n.t('logs.onlyApi', { ns: 'pluginRuntimeMonitor', id: fixedOptApiId })
+              : i18n.t('logs.allApis', { ns: 'pluginRuntimeMonitor' })}
+          </span>
         </div>
         <Button
           size="small"
@@ -186,8 +205,9 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
             <div className="runtime-api-logs__query-row">
               <Input
                 size="small"
-                allowClear
-                value={draftApiId}
+                allowClear={!fixedOptApiId}
+                readOnly={Boolean(fixedOptApiId)}
+                value={fixedOptApiId ?? draftApiId}
                 placeholder={i18n.t('filters.apiIdPlaceholder', { ns: 'pluginRuntimeMonitor' })}
                 aria-label={i18n.t('fields.apiId', { ns: 'pluginRuntimeMonitor' })}
                 onChange={(event) => setDraftApiId(event.target.value)}
@@ -261,7 +281,7 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
               <div className="runtime-api-logs__empty">
                 <Spin size="small" />
               </div>
-            ) : logs.length ? (
+            ) : error ? null : logs.length ? (
               logs.map((log) => (
                 <button
                   key={text(log.logId)}
@@ -283,22 +303,26 @@ function ApiLogsContent({ context }: { context: PluginContext }) {
               </div>
             )}
           </div>
-          <div className="runtime-api-logs__pagination">
-            <span>{i18n.t('pagination.total', { ns: 'pluginRuntimeMonitor', count: total })}</span>
-            <Pagination
-              size="small"
-              simple
-              current={pageNo}
-              pageSize={pageSize}
-              total={total}
-              showSizeChanger
-              pageSizeOptions={[10, 20, 50]}
-              onChange={(page, size) => {
-                setPageNo(size === pageSize ? page : 1);
-                setPageSize(size);
-              }}
-            />
-          </div>
+          {!error ? (
+            <div className="runtime-api-logs__pagination">
+              <span>
+                {i18n.t('pagination.total', { ns: 'pluginRuntimeMonitor', count: total })}
+              </span>
+              <Pagination
+                size="small"
+                simple
+                current={pageNo}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                pageSizeOptions={[10, 20, 50]}
+                onChange={(page, size) => {
+                  setPageNo(size === pageSize ? page : 1);
+                  setPageSize(size);
+                }}
+              />
+            </div>
+          ) : null}
         </aside>
         <main className="runtime-api-logs__detail">
           {detailLoading ? (

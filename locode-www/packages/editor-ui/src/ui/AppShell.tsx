@@ -53,7 +53,7 @@ import { WorkspaceSearchPalette } from './WorkspaceSearchPalette';
 import type { WorkspaceTreeNodeOpenInfo } from '../hooks/useWorkspaceHost';
 import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
-import type { JobStatusController } from './ApiLogsPanel';
+import type { JobStatusController } from './JobStatusPanel';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';

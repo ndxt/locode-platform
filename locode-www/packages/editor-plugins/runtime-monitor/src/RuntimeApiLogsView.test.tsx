@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ReactNode } from 'react';
 import { RuntimeApiLogsView } from './RuntimeApiLogsView';
+import { FileApiLogsView } from './FileApiLogsView';
 import { changeLanguage } from '@shenbi/i18n/core';
 
 vi.mock('@shenbi/editor-ui', () => ({
@@ -51,6 +52,119 @@ function contextFor(request: ReturnType<typeof vi.fn>): PluginContext {
 }
 
 describe('application API log history', () => {
+  it.each([undefined, 'api-a'])(
+    'shows backend query failure without an empty result for API scope %s',
+    async (fixedOptApiId) => {
+      const request = vi.fn(async () => ({
+        code: 601,
+        message: '查询ES失败:Connection is closed',
+        data: null,
+      }));
+      const { container } = render(
+        <RuntimeApiLogsView
+          context={contextFor(request)}
+          {...(fixedOptApiId ? { fixedOptApiId } : {})}
+        />,
+      );
+      await screen.findByText('查询ES失败:Connection is closed');
+      expect(screen.queryByText('暂无接口日志')).toBeNull();
+      expect(container.querySelector('.runtime-api-logs__pagination')).toBeNull();
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledWith('/dde/log', {
+        query: expect.objectContaining({
+          applicationId: 'current-app',
+          topUnit: 'current-tenant',
+          ...(fixedOptApiId ? { optApiId: fixedOptApiId } : {}),
+        }),
+      });
+    },
+  );
+  it('uses the same backend history in a file console and keeps its API filter after resets', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/dde/log') return { objList: LOGS, pageDesc: { totalRows: 1 } };
+      if (path.endsWith('/details')) return [{ stepNo: 1, logInfo: '当前接口真实执行信息' }];
+      return LOGS.find((record) => path.endsWith(record.logId));
+    });
+    const context = {
+      file: { id: 'local-editor-file', type: 'api', name: 'Current API' },
+      environment: {
+        pluginContext: {
+          ...contextFor(request),
+          filesystem: {
+            queryFileOptions: () => [
+              { rawValue: 'local-editor-file', remoteId: 'api-a', label: 'Current API' },
+            ],
+          } as PluginContext['filesystem'],
+        },
+      },
+    };
+    render(<FileApiLogsView context={context} />);
+    await screen.findByText('当前接口真实执行信息');
+    expect(screen.getByLabelText('接口 ID')).toHaveProperty('value', 'api-a');
+    expect(screen.getByLabelText('接口 ID')).toHaveProperty('readOnly', true);
+    expect(screen.queryByTitle('api-b')).toBeNull();
+    expect(screen.queryByText('超时')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '失败' }));
+    await waitFor(() =>
+      expect(request).toHaveBeenLastCalledWith('/dde/log/log-a/details', undefined),
+    );
+    expect(request).toHaveBeenCalledWith('/dde/log', {
+      query: expect.objectContaining({ optApiId: 'api-a', errorPieces_gt: 0 }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/dde/log', {
+        query: {
+          topUnit: 'current-tenant',
+          applicationId: 'current-app',
+          optApiId: 'api-a',
+          pageNo: 1,
+          pageSize: 20,
+          orderBy: 'runBeginTime desc',
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+    await waitFor(() => {
+      expect(request.mock.calls.filter(([path]) => path === '/dde/log').length).toBe(4);
+    });
+    for (const [path, options] of request.mock.calls as [
+      string,
+      { query?: Record<string, unknown> }?,
+    ][]) {
+      if (path === '/dde/log') expect(options?.query?.optApiId).toBe('api-a');
+    }
+  });
+
+  it.each([
+    {},
+    { runtimeId: 'api-a', status: 'missing' },
+    { runtimeId: 'api-a', remoteId: 'api-b' },
+  ])(
+    'does not query all API logs when a file has no confirmed backend API identity: %j',
+    (identity) => {
+      const request = vi.fn();
+      render(
+        <FileApiLogsView
+          context={{
+            file: { id: 'local-only-api', type: 'api' },
+            environment: {
+              pluginContext: {
+                ...contextFor(request),
+                filesystem: {
+                  queryFileOptions: () => [
+                    { rawValue: 'local-only-api', label: 'Unbound', ...identity },
+                  ],
+                } as PluginContext['filesystem'],
+              },
+            },
+          }}
+        />,
+      );
+      expect(screen.getByText('当前接口尚未绑定后台接口 ID，请完成同步后查看日志。')).toBeTruthy();
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
   it('shows records from multiple APIs and loads the chosen execution details', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/dde/log') return { objList: LOGS, pageDesc: { totalRows: 2 } };
@@ -61,7 +175,13 @@ describe('application API log history', () => {
     const { container } = render(<RuntimeApiLogsView context={contextFor(request)} />);
     await screen.findByTitle('api-b');
     expect(request).toHaveBeenCalledWith('/dde/log', {
-      query: { topUnit: 'current-tenant', applicationId: 'current-app', pageNo: 1, pageSize: 20 },
+      query: {
+        topUnit: 'current-tenant',
+        applicationId: 'current-app',
+        pageNo: 1,
+        pageSize: 20,
+        orderBy: 'runBeginTime desc',
+      },
     });
     fireEvent.click(screen.getByTitle('api-b').closest('button')!);
     await waitFor(() => expect(request).toHaveBeenCalledWith('/dde/log/log-b/details', undefined));

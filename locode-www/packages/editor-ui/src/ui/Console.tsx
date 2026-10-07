@@ -4,12 +4,13 @@ import type {
   BottomPanelTabRenderContext,
   EditorDiagnostic,
 } from '@shenbi/editor-plugin-api';
+import { getFileOptionRuntimeId, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { Maximize, Minimize, X } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { getPresentedFileDiagnostics } from '../diagnostics/diagnostic-presentation';
 import { getConsoleTabIds } from './console-tabs';
-import { ApiLogsPanel, type JobStatusController } from './ApiLogsPanel';
+import { JobStatusBar, type JobStatusController } from './JobStatusPanel';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
 import { ResourcePanel } from './ResourcePanel';
@@ -71,6 +72,14 @@ export function Console({
   const [localMaximized, setLocalMaximized] = useState(false);
   const isMaximized = maximized ?? localMaximized;
   const contributed = tabs.find((tab) => tab.id === activeTab);
+  const pluginContext = panelContext.environment?.pluginContext;
+  const apiOption =
+    activeFile?.taskType === 'T' && pluginContext
+      ? getPluginStorageAccess(pluginContext)
+          .filesystem?.queryFileOptions?.('api')
+          .find((option) => option.rawValue === (activeFile?.fileId ?? panelContext.file?.id))
+      : undefined;
+  const runtimeApiId = apiOption ? getFileOptionRuntimeId(apiOption) : undefined;
   const { lastResult, isRunning } = useExecutionStore();
   const diagnosticFiles = useDiagnosticStore((state) => state.files);
   const currentFileDiagnostics = React.useMemo(() => {
@@ -177,7 +186,26 @@ export function Console({
         </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
-        {contributed ? (
+        {activeTab === 'output' ? (
+          <div className="flex h-full min-h-0 flex-col overflow-hidden">
+            {activeFile?.taskType === 'T' && runtimeApiId && jobController ? (
+              <JobStatusBar
+                key={runtimeApiId}
+                optApiId={runtimeApiId}
+                jobController={jobController}
+              />
+            ) : null}
+            <div className="min-h-0 flex-1">
+              {contributed ? (
+                contributed.render(panelContext)
+              ) : (
+                <div className="p-3 text-[12px] text-text-secondary">
+                  {t('console.logsUnavailable')}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : contributed ? (
           contributed.render(panelContext)
         ) : activeTab === 'problems' ? (
           <ProblemsPanel
@@ -186,12 +214,6 @@ export function Console({
           />
         ) : activeTab === 'resources' ? (
           <ResourcePanel resourceCommandExecutor={resourceCommandExecutor} />
-        ) : activeTab === 'output' ? (
-          <ApiLogsPanel
-            {...(activeFile?.fileId ? { optApiId: activeFile.fileId } : {})}
-            {...(activeFile?.taskType ? { taskType: activeFile.taskType } : {})}
-            {...(jobController ? { jobController } : {})}
-          />
         ) : activeTab === 'debug' ? (
           activeFile?.fileType === 'api' ? (
             <ExecutionOutput />

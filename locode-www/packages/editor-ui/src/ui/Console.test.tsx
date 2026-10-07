@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Console } from './Console';
 import { DEFAULT_GATEWAY_DEBUG_DRAFT, useExecutionStore } from '../store/executionStore';
@@ -126,92 +127,53 @@ describe('Console', () => {
     expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(1);
   });
 
-  it('日志与状态页会展示默认错误记录详情', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-
-    expect(screen.getByText('历史执行记录')).toBeInTheDocument();
-    expect(screen.getByText('基础信息')).toBeInTheDocument();
-    expect(screen.getByText(/获取用户信息/)).toBeInTheDocument();
-    expect(screen.getByText('调用下游服务 - user-service')).toBeInTheDocument();
-    expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
+  it('日志与状态页由插件展示后台日志，宿主不生成模拟记录', () => {
+    const context = { file: { id: 'api-1', type: 'api', name: 'API 1' } };
+    const renderLogs = vi.fn(() => <div>后台接口日志</div>);
+    render(
+      <Console
+        selectedTab="output"
+        activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }}
+        panelContext={context}
+        tabs={[{ id: 'output', label: '日志与状态', fileTypes: ['api'], render: renderLogs }]}
+      />,
+    );
+    expect(screen.getByText('后台接口日志')).toBeInTheDocument();
+    expect(renderLogs).toHaveBeenCalledWith(context);
+    expect(screen.queryByText('获取用户信息')).not.toBeInTheDocument();
+    expect(screen.queryByText('超时')).not.toBeInTheDocument();
   });
 
-  it('日志与状态页支持展开节点查看入参并折叠卸载数据', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-    fireEvent.click(screen.getByRole('button', { name: /请求参数/ }));
-
-    expect(screen.getByText(/"query": \{/)).toBeInTheDocument();
-    expect(screen.getAllByText(/"userId": 10086/).length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByRole('button', { name: /请求参数/ }));
-
-    expect(screen.queryByText(/"query": \{/)).not.toBeInTheDocument();
+  it('缺少日志插件时提示连接后台且不展示模拟日志', () => {
+    render(<Console selectedTab="output" activeFile={{ fileId: 'api-1', fileType: 'api' }} />);
+    expect(screen.getByText('请启用运行与监控插件并连接后台后查看接口日志。')).toBeInTheDocument();
+    expect(screen.queryByText('获取用户信息')).not.toBeInTheDocument();
   });
 
-  it('日志与状态页支持在节点数据 tab 间切换', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-
-    expect(screen.getAllByText(/Connection refused/).length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByRole('button', { name: '入参' }));
-    expect(screen.getByText(/"service": "user-service"/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '上下文' }));
-    expect(screen.getByText(/"circuitBreaker": "closed"/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '错误' }));
-    expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
-  });
-
-  it('日志与状态页支持选择历史记录切换详情', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-    fireEvent.click(screen.getByText('req-8f7a3e1c'));
-
-    expect(screen.getByText(/查询订单列表/)).toBeInTheDocument();
-    expect(screen.getByText('/api/order/list')).toBeInTheDocument();
-    expect(screen.getByText(/返回成功响应/)).toBeInTheDocument();
-    expect(screen.getByText(/"total": 128/)).toBeInTheDocument();
-  });
-
-  it('日志与状态页支持状态筛选', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-    fireEvent.change(screen.getByLabelText('状态筛选'), { target: { value: 'timeout' } });
-
-    expect(screen.getByText(/生成统计报表/)).toBeInTheDocument();
-    expect(screen.getByText('/api/report/monthly')).toBeInTheDocument();
-    expect(screen.getByText('GATEWAY-TIMEOUT')).toBeInTheDocument();
-  });
-
-  it('日志与状态页支持搜索请求 ID 或接口名', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-    fireEvent.change(screen.getByLabelText('搜索请求ID或接口名'), {
-      target: { value: '查询订单' },
-    });
-
-    expect(screen.getByText(/查询订单列表/)).toBeInTheDocument();
-    expect(screen.getAllByText('req-8f7a3e1c').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/获取用户信息/)).not.toBeInTheDocument();
-  });
-
-  it('日志与状态页支持清空本地模拟日志', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
-
-    fireEvent.click(screen.getByText('日志与状态'));
-    fireEvent.click(screen.getByRole('button', { name: '清空' }));
-
-    expect(screen.getAllByText('暂无接口日志').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/获取用户信息/)).not.toBeInTheDocument();
+  it('接口日志插件挂载时仍保留定时任务状态，并使用后台接口 ID', async () => {
+    const listRuns = vi.fn(async () => []);
+    render(
+      <Console
+        selectedTab="output"
+        activeFile={{ fileId: 'local-api-file', fileType: 'api', taskType: 'T' }}
+        panelContext={{
+          environment: {
+            pluginContext: {
+              filesystem: {
+                queryFileOptions: () => [
+                  { rawValue: 'local-api-file', remoteId: 'backend-api', label: 'Timer' },
+                ],
+              } as PluginFileSystemService,
+            },
+          },
+        }}
+        jobController={{ listRuns, cancel: vi.fn(), trigger: vi.fn() }}
+        tabs={[{ id: 'output', label: '日志与状态', render: () => <div>后台接口日志</div> }]}
+      />,
+    );
+    await waitFor(() => expect(listRuns).toHaveBeenCalledWith('backend-api'));
+    expect(screen.getByText('后台接口日志')).toBeInTheDocument();
+    expect(screen.getByText('任务状态')).toBeInTheDocument();
+    expect(listRuns).not.toHaveBeenCalledWith('local-api-file');
   });
 });

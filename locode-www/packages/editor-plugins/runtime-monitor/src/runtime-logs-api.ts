@@ -21,7 +21,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function unwrapRuntimeLogPayload(value: unknown): unknown {
-  return isRecord(value) && 'code' in value ? value.data : value;
+  if (!isRecord(value) || !('code' in value)) return value;
+  if (value.code !== 0 && value.code !== '0') {
+    const message = typeof value.message === 'string' ? value.message.trim() : '';
+    throw createDisplayError(
+      () => message || i18n.t('errors.apiRead', { ns: 'pluginRuntimeMonitor' }),
+    );
+  }
+  return value.data;
 }
 
 export function readRuntimeLogPage(value: unknown): RuntimeLogPage {
@@ -89,6 +96,7 @@ export async function listRuntimeApiLogs(
   filters: RuntimeApiLogFilters,
   pageNo = 1,
   pageSize = 20,
+  fixedOptApiId?: string,
 ): Promise<RuntimeLogPage> {
   const scope = getLogBackend(context);
   const query: Record<string, unknown> = {
@@ -96,8 +104,10 @@ export async function listRuntimeApiLogs(
     applicationId: scope.applicationId,
     pageNo,
     pageSize,
+    orderBy: 'runBeginTime desc',
   };
-  if (filters.optApiId.trim()) query.optApiId = filters.optApiId.trim();
+  const optApiId = fixedOptApiId ?? filters.optApiId.trim();
+  if (optApiId) query.optApiId = optApiId;
   Object.assign(query, logTimeFilters(filters));
   if (filters.result === 'success') query.errorPieces = 0;
   if (filters.result === 'error') query.errorPieces_gt = 0;
@@ -105,7 +115,10 @@ export async function listRuntimeApiLogs(
   return {
     ...page,
     rows: page.rows.filter(
-      (row) => row.applicationId === scope.applicationId && row.topUnit === scope.topUnit,
+      (row) =>
+        row.applicationId === scope.applicationId &&
+        row.topUnit === scope.topUnit &&
+        (!fixedOptApiId || row.optApiId === fixedOptApiId),
     ),
   };
 }
@@ -113,11 +126,15 @@ export async function listRuntimeApiLogs(
 export async function getRuntimeApiLog(
   context: PluginContext,
   logId: string,
+  fixedOptApiId?: string,
 ): Promise<{ log: Record<string, unknown>; details: Record<string, unknown>[] }> {
   const scope = getLogBackend(context);
   const path = `/dde/log/${encodeURIComponent(logId)}`;
   const log = unwrapRuntimeLogPayload(await scope.backend.request(path));
   assertLogScope(log, scope);
+  if (fixedOptApiId && log.optApiId !== fixedOptApiId) {
+    throw createDisplayError(() => i18n.t('errors.wrongApi', { ns: 'pluginRuntimeMonitor' }));
+  }
   const details = unwrapRuntimeLogPayload(await scope.backend.request(`${path}/details`));
   return { log, details: Array.isArray(details) ? details.filter(isRecord) : [] };
 }

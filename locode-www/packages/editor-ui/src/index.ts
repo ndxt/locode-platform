@@ -7,7 +7,7 @@ export * from './ui/CodexMcpSetupButton';
 export * from './ui/ActivityBar';
 export * from './ui/ActivityBarBadge';
 export * from './ui/Console';
-export * from './ui/ApiLogsPanel';
+export * from './ui/JobStatusPanel';
 export * from './ui/StatusBar';
 export * from './ui/EditorTabs';
 export * from './ui/WorkbenchToolbar';

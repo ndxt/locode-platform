@@ -9,6 +9,7 @@ import {
 } from './constants';
 import { RuntimeMonitorSidebar } from './RuntimeMonitorSidebar';
 import { RuntimeApiLogsView } from './RuntimeApiLogsView';
+import { FileApiLogsView } from './FileApiLogsView';
 import { RuntimeSystemLogsView } from './RuntimeSystemLogsView';
 import './styles.css';
 
@@ -20,6 +21,16 @@ export function createRuntimeMonitorPlugin() {
     },
     version: '0.1.0',
     contributes: {
+      bottomPanelTabs: [
+        {
+          id: 'output',
+          fileTypes: ['api'],
+          get label() {
+            return i18n.t('console.output', { ns: 'editorUi' });
+          },
+          render: (context) => <FileApiLogsView context={context} />,
+        },
+      ],
       activityBarItems: [
         {
           id: RUNTIME_MONITOR_PANEL_ID,

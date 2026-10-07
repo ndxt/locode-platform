@@ -4,10 +4,37 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
+  container: runtime-api-logs / inline-size;
   color: var(--color-text-primary, #1f2937);
   background: var(--color-bg-canvas, #f8fafc);
   font-size: 12px;
+}
+
+/* Size this shared view by its available pane width, including the file console. */
+.runtime-api-logs > .resizable-split-pane {
+  min-height: 300px;
+  grid-template-columns:
+    minmax(var(--resizable-split-left-min), var(--resizable-split-left-width))
+    12px minmax(var(--resizable-split-right-min), 1fr);
+  gap: 0;
+}
+
+.runtime-api-logs > .resizable-split-pane > .resizable-split-pane__resizer {
+  display: block;
+}
+
+@container runtime-api-logs (max-width: 832px) {
+  .runtime-api-logs > .resizable-split-pane {
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(300px, auto) minmax(240px, auto);
+    gap: 12px;
+  }
+
+  .runtime-api-logs > .resizable-split-pane > .resizable-split-pane__resizer {
+    display: none;
+  }
 }
 
 .runtime-api-logs__toolbar {
@@ -44,13 +71,14 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
   background: var(--color-bg-panel, #fff);
 }
 
 .runtime-api-logs__filters {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 10px;
   padding: 14px;
   border-bottom: 1px solid var(--color-border-ide, #e5e7eb);
@@ -124,7 +152,7 @@
 
 .runtime-api-logs__records {
   flex: 1;
-  min-height: 0;
+  min-height: 96px;
   overflow: auto;
 }
 

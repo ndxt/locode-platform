@@ -28,7 +28,13 @@ describe('current application runtime logs', () => {
     const { context, request } = createContext();
     await listRuntimeApiLogs(context, EMPTY_FILTERS);
     expect(request).toHaveBeenCalledWith('/dde/log', {
-      query: { applicationId: 'current-app', topUnit: 'current-tenant', pageNo: 1, pageSize: 20 },
+      query: {
+        applicationId: 'current-app',
+        topUnit: 'current-tenant',
+        pageNo: 1,
+        pageSize: 20,
+        orderBy: 'runBeginTime desc',
+      },
     });
   });
 
@@ -51,6 +57,7 @@ describe('current application runtime logs', () => {
         topUnit: 'current-tenant',
         pageNo: 2,
         pageSize: 50,
+        orderBy: 'runBeginTime desc',
         optApiId: 'api-a',
         runBeginTime_ge: '2026-10-01 00:00:00',
         runBeginTime_le: '2026-10-06 23:59:59',
@@ -68,6 +75,7 @@ describe('current application runtime logs', () => {
         topUnit: 'current-tenant',
         pageNo: 1,
         pageSize: 20,
+        orderBy: 'runBeginTime desc',
         runBeginTime_ge: '2026-10-05 17:00:00',
       },
     });
@@ -78,6 +86,7 @@ describe('current application runtime logs', () => {
         topUnit: 'current-tenant',
         pageNo: 1,
         pageSize: 20,
+        orderBy: 'runBeginTime desc',
         runBeginTime_le: '2026-10-05 23:59:59',
       },
     });
@@ -164,6 +173,44 @@ describe('current application runtime logs', () => {
     expect(request).toHaveBeenCalledWith('/dde/log/foreign%2Fid', undefined);
   });
 
+  it('pins file history to its backend API ID even when a filter names another API', async () => {
+    const { context, request } = createContext();
+    const current = { ...CURRENT_LOG, optApiId: 'bound-api' };
+    request.mockResolvedValue({
+      objList: [current, { ...CURRENT_LOG, logId: 'foreign-api', optApiId: 'other-api' }],
+      pageDesc: { totalRows: 1 },
+    });
+    expect(
+      await listRuntimeApiLogs(
+        context,
+        { ...EMPTY_FILTERS, optApiId: 'other-api', result: 'success' },
+        1,
+        20,
+        'bound-api',
+      ),
+    ).toEqual({ rows: [current], total: 1 });
+    expect(request).toHaveBeenCalledWith('/dde/log', {
+      query: {
+        applicationId: 'current-app',
+        topUnit: 'current-tenant',
+        pageNo: 1,
+        pageSize: 20,
+        orderBy: 'runBeginTime desc',
+        optApiId: 'bound-api',
+        errorPieces: 0,
+      },
+    });
+  });
+
+  it('rejects details from another API before reading steps in a file console', async () => {
+    const { context, request } = createContext();
+    request.mockResolvedValue({ ...CURRENT_LOG, optApiId: 'other-api' });
+    await expect(getRuntimeApiLog(context, 'log-current', 'bound-api')).rejects.toThrow(
+      '不属于当前接口',
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('loads API details only after validating application and tenant ownership', async () => {
     const { context, request } = createContext();
     request.mockResolvedValueOnce(CURRENT_LOG).mockResolvedValueOnce([{ stepNo: 1 }]);
@@ -213,6 +260,34 @@ describe('current application runtime logs', () => {
         },
       }),
     ).toEqual({ rows: [CURRENT_LOG], total: 25000 });
+  });
+
+  it('surfaces a backend error envelope instead of interpreting a failed ES query as zero logs', async () => {
+    const { context, request } = createContext();
+    const failure = { code: 601, message: '查询ES失败:Connection is closed', data: null };
+    request.mockResolvedValue(failure);
+    await expect(listRuntimeApiLogs(context, EMPTY_FILTERS)).rejects.toThrow(failure.message);
+    expect(() => readRuntimeLogPage(failure)).toThrow(failure.message);
+  });
+
+  it.each(['log', 'details'])('surfaces backend error envelopes when loading %s', async (stage) => {
+    const { context, request } = createContext();
+    const failure = { code: 601, message: '查询ES失败:Connection is closed' };
+    if (stage === 'details') request.mockResolvedValueOnce(CURRENT_LOG);
+    request.mockResolvedValue(failure);
+    await expect(getRuntimeApiLog(context, 'log-current')).rejects.toThrow(failure.message);
+    expect(request).toHaveBeenCalledTimes(stage === 'log' ? 1 : 2);
+  });
+
+  it('preserves wrapped success payloads for numeric and serialized zero codes', () => {
+    for (const code of [0, '0']) {
+      expect(
+        readRuntimeLogPage({ code, data: { objList: [CURRENT_LOG], pageDesc: { totalRows: 5 } } }),
+      ).toEqual({
+        rows: [CURRENT_LOG],
+        total: 5,
+      });
+    }
   });
 
   it('supports logs without a persisted execution-step document', async () => {
