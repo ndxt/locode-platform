@@ -313,20 +313,6 @@
       "reset": "重置",
       "noContext": "当前文件暂无调试上下文。"
     },
-    "runtimeLogs": {
-      "title": "日志",
-      "count": "{{count}} 条",
-      "running": "{{count}} 进行中",
-      "idle": "空闲",
-      "clear": "清空",
-      "empty": "当前文件暂无联调日志",
-      "selectHint": "请选择一条日志查看详情",
-      "noContext": "当前文件暂无日志上下文",
-      "request": "请求",
-      "response": "响应",
-      "error": "错误",
-      "trace": "网关轨迹 ({{count}})"
-    },
     "timeline": {
       "error": "错误",
       "paused": "已暂停",

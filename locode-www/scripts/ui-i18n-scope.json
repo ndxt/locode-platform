@@ -372,11 +372,6 @@
       "reason": "canonical TypeSchema 的字段描述/技术元数据/Session User 类型标识，供表达式或 AI 使用；不按界面语言改写元数据或业务字段。"
     },
     {
-      "file": "apps/locode-shell/src/locode/locode-type-provider.ts",
-      "text": "Session User",
-      "reason": "canonical TypeSchema 的字段描述/技术元数据/Session User 类型标识，供表达式或 AI 使用；不按界面语言改写元数据或业务字段。"
-    },
-    {
       "file": "apps/locode-shell/src/locode/workspace-sync-outbox.ts",
       "text": "恢复基线只能在恢复发送锁内更新",
       "reason": "Outbox 原本的校验/失败文案会写入 lastError、aggregate state 或恢复记录；保持持久化同步及恢复数据原文，非本轮本地显示投影。PROJECT_GENERATION_CHANGED 是技术代码。"
@@ -495,101 +490,6 @@
       "file": "apps/preview/src/components/WorkspaceRecoveryPanel.tsx",
       "text": "remote",
       "reason": "恢复差异面板读取内容的 side 标识；按钮显示文字已独立翻译，恢复数据及原文不改写。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "{{state.keyword ? \"搜索: \" + state.keyword : \"请输入搜索关键词\"}}",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "北京",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "广州",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "上海",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "搜索关键词...",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "选择城市",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-compiled.ts",
-      "text": "state.keyword",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "__fragment",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "{{state.keyword ? \"搜索: \" + state.keyword : \"请输入搜索关键词\"}}",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "北京",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "广州",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "上海",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "搜索关键词...",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "选择城市",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "Angular",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "card_title",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "Shenbi 低代码引擎 Demo",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "Svelte",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
-    },
-    {
-      "file": "apps/preview/src/demo-schema.ts",
-      "text": "Vue",
-      "reason": "会生成/复制为业务页面的 canonical Schema 示例、默认值及业务列名；本轮只投影设计器固定界面，不随平台语言改写应用内容。"
     },
     {
       "file": "apps/preview/src/docs-screenshot-entry.tsx",
@@ -6197,16 +6097,6 @@
       "reason": "canonical FLOW_NODE_DEFINITIONS 说明保留为来源元数据；实际平台面板通过 node-presentation.ts 的稳定类型键和 source guard 提供双语展示。"
     },
     {
-      "file": "packages/editor-ui/src/ai/demo-schema.ts",
-      "text": "已通过 AI Bridge 执行 schema.replace",
-      "reason": "写入演示 PageSchema 的页面标题和业务正文；应用数据不随平台语言改写。"
-    },
-    {
-      "file": "packages/editor-ui/src/ai/demo-schema.ts",
-      "text": "AI 生成演示页面",
-      "reason": "写入演示 PageSchema 的页面标题和业务正文；应用数据不随平台语言改写。"
-    },
-    {
       "file": "packages/editor-ui/src/component-presets/form-quick-insert.ts",
       "text": "表单数据",
       "reason": "生成并写入 PageSchema 的表单字段标签/placeholder/context schema 元数据；属于用户应用模板值，不是平台固定 chrome。"
@@ -6540,11 +6430,6 @@
       "file": "packages/editor-ui/src/ui/ResourcePanel.tsx",
       "text": "@keyframes resource-panel-fade {\n            from {\n              opacity: 0;\n              transform: translateY(2px);\n            }\n            to {\n              opacity: 1;\n              transform: translateY(0);\n            }\n          }",
       "reason": "JSX style 标签内 CSS keyframes 源码，不显示为界面文字。"
-    },
-    {
-      "file": "packages/editor-ui/src/ui/RuntimeLogsOutput.tsx",
-      "text": "ms",
-      "reason": "国际时间单位 ms；runtime 日志正文保持原值。"
     },
     {
       "file": "packages/editor-ui/src/ui/StatusBar.tsx",

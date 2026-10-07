@@ -313,20 +313,6 @@
       "reset": "Reset",
       "noContext": "No debug context for the current file."
     },
-    "runtimeLogs": {
-      "title": "Logs",
-      "count": "{{count}} entries",
-      "running": "{{count}} running",
-      "idle": "Idle",
-      "clear": "Clear",
-      "empty": "No logs for the current file.",
-      "selectHint": "Select a log entry to view details.",
-      "noContext": "No log context for the current file.",
-      "request": "Request",
-      "response": "Response",
-      "error": "Error",
-      "trace": "Gateway Trace ({{count}})"
-    },
     "timeline": {
       "error": "ERROR",
       "paused": "PAUSED",

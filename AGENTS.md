@@ -190,7 +190,6 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
   `packages/editor-plugins/*`.
 - `locode-www/AGENTS.md` contains the detailed guidance for the active editor shell, preview app,
   schema packages, and Gateway editor plugin. Read that file before changing the modern frontend.
-- `materials`（纯 TS 库，`tsc` 编译）。
 - Shared `tsconfig.base.json`: `target: ESNext`, `module: ESNext`, `moduleResolution: Bundler`,
   `strict: true`, `isolatedModules: true`.
 - Active editor/frontend packages are React + TypeScript (React 19, Vite 6).

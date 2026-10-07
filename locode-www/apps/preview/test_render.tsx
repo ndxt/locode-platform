@@ -1,1 +1,0 @@
-import React from 'react'; import { renderToString } from 'react-dom/server'; import { Button, Descriptions } from 'antd'; console.log(renderToString(<Button data-shenbi-node-id='btn1'>Btn</Button>));

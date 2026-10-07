@@ -409,7 +409,7 @@ pnpm --filter @locode2/mcp test
 3. **【待决】Owner 清单**：十一个 Skill 和 MCP 工具域还没有可检索的实名 Owner 表。
 4. **【待决】Agent 能力矩阵**：现有 README 分别描述能力，但缺少一个由各 owning package 共同确认的轻量矩阵。
 5. **【待决】旧 Skill 镜像**：`vendor/claude-lib/skills/locode` 已与根 `skills/locode` 分叉，当前打包只认根 `skills/`；需要归档、移除或显式标记为非真源。
-6. **【待决】旧生成器**：`scripts/generate-skill-refs.ts` 仍面向已废弃的 `.claude/skills/shenbi-schema`，不应进入当前更新 SOP，后续需确认移除。
+6. **旧生成器已移除**：原 `scripts/generate-skill-refs.ts` 面向废弃的 `.claude/skills/shenbi-schema`。组件引用文档使用当前 Locode Skills 生成和契约检查流程维护。
 7. **【待决】MCP README 分工**：公开包与 vendor 私有实现各有 README。建议公开安装、版本和认证以 `packages/locode-mcp/README.md` 为准，内部实现/调试留在 vendor README，并减少重复内容。
 8. **【待决】发布清单**：Skill/MCP 版本目前分散在 package、README、依赖和测试中，尚无统一的版本更新与回滚清单。
 
