@@ -5,7 +5,7 @@ import { FileExplorer } from '@shenbi/editor-plugin-files';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { getPluginCommandAccess } from '@shenbi/editor-plugin-api';
-import { LoaderCircle, Pause, Play, Square } from 'lucide-react';
+import { BugPlay, LoaderCircle, Pause, Play, Square } from 'lucide-react';
 import { buildTestCenterOpenViewPayload } from './constants';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
 import { loadTestCaseStatsIndex } from './storage';
@@ -373,27 +373,40 @@ export function TestCenterPanel({ context, store }: TestCenterPanelProps) {
   );
 
   return (
-    <FileExplorer
-      tree={state.targetTree}
-      activeFileId={state.selectedTargetId}
-      readOnly
-      visibleFileTypes={TEST_CENTER_FILE_TYPES}
-      emptyText={
-        state.loadingTargets
-          ? i18n.t('loading.files', { ns: 'pluginTestCenter' })
-          : i18n.t('empty.targets', { ns: 'pluginTestCenter' })
-      }
-      renderNodeMeta={renderNodeMeta}
-      toolbarExtra={toolbarExtra}
-      onVisibleFileOrderChange={handleVisibleFileOrderChange}
-      fileOpenTrigger="singleClick"
-      onSelectFile={(fileId) => store.selectTarget(fileId)}
-      onOpenFile={(fileId) => void openWorkbench(fileId)}
-      onCreateFile={noopCreateFile}
-      onCreateDirectory={noopCreateDirectory}
-      onDeleteNode={noopDeleteNode}
-      onRenameNode={noopRenameNode}
-      onRefresh={() => void refresh()}
-    />
+    <div className="test-center-sidebar">
+      <div className="test-center-sidebar__brand">
+        <span className="test-center-sidebar__logo">
+          <BugPlay size={19} />
+        </span>
+        <div>
+          <strong>{i18n.t('title', { ns: 'pluginTestCenter' })}</strong>
+          <small>{i18n.t('sidebar.subtitle', { ns: 'pluginTestCenter' })}</small>
+        </div>
+      </div>
+      <div className="test-center-sidebar__tree">
+        <FileExplorer
+          tree={state.targetTree}
+          activeFileId={state.selectedTargetId}
+          readOnly
+          visibleFileTypes={TEST_CENTER_FILE_TYPES}
+          emptyText={
+            state.loadingTargets
+              ? i18n.t('loading.files', { ns: 'pluginTestCenter' })
+              : i18n.t('empty.targets', { ns: 'pluginTestCenter' })
+          }
+          renderNodeMeta={renderNodeMeta}
+          toolbarExtra={toolbarExtra}
+          onVisibleFileOrderChange={handleVisibleFileOrderChange}
+          fileOpenTrigger="singleClick"
+          onSelectFile={(fileId) => store.selectTarget(fileId)}
+          onOpenFile={(fileId) => void openWorkbench(fileId)}
+          onCreateFile={noopCreateFile}
+          onCreateDirectory={noopCreateDirectory}
+          onDeleteNode={noopDeleteNode}
+          onRenameNode={noopRenameNode}
+          onRefresh={() => void refresh()}
+        />
+      </div>
+    </div>
   );
 }

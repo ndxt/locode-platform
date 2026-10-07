@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { CircleDot } from 'lucide-react';
 import { changeLanguage } from '@shenbi/i18n';
 import { createIssuesPlugin } from './plugin';
-import { ISSUES_ACTIVITY_ITEM_ID, ISSUES_LIST_VIEW_ID, ISSUES_PRIMARY_PANEL_ID } from './constants';
+import {
+  ISSUES_ACTIVITY_ITEM_ID,
+  ISSUES_COMPOSE_VIEW_ID,
+  ISSUES_DETAIL_VIEW_ID,
+  ISSUES_LIST_VIEW_ID,
+  ISSUES_PRIMARY_PANEL_ID,
+  ISSUES_STATS_VIEW_ID,
+} from './constants';
 
 describe('Issues plugin manifest', () => {
   it('relabels the same contributions and handlers in both locales', async () => {
@@ -44,8 +51,13 @@ describe('Issues plugin manifest', () => {
       plugin.contributes?.workbenchViews?.some((view) => view.id === ISSUES_LIST_VIEW_ID),
     ).toBe(true);
   });
-  it('associates embedded workbench views with Issues', () => {
-    const plugin = createIssuesPlugin({ relatedViewIds: ['test-center'] });
-    expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toContain('test-center');
+  it('associates only issue views with the activity entry, keeping Test Center independent', () => {
+    const plugin = createIssuesPlugin();
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toEqual([
+      ISSUES_LIST_VIEW_ID,
+      ISSUES_STATS_VIEW_ID,
+      ISSUES_DETAIL_VIEW_ID,
+      ISSUES_COMPOSE_VIEW_ID,
+    ]);
   });
 });

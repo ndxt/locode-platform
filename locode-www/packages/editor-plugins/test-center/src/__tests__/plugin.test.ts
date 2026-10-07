@@ -24,6 +24,8 @@ vi.mock('../storage', async (importActual) => ({
 }));
 
 import {
+  TEST_CENTER_ACTIVITY_ITEM_ID,
+  TEST_CENTER_PRIMARY_PANEL_ID,
   TEST_CENTER_RUN_TARGETS_COMMAND_ID,
   TEST_CENTER_WORKBENCH_VIEW_ID,
   createTestCenterPlugin,
@@ -44,7 +46,7 @@ function createSidebarContext(execute = vi.fn(async () => undefined)): SidebarTa
 }
 
 function getPluginStore(instance: ReturnType<typeof createTestCenterInstance>): TestCenterStore {
-  const rendered = instance.renderSidebar(createSidebarContext());
+  const rendered = instance.plugin.contributes?.primaryPanels?.[0]?.render(createSidebarContext());
   expect(React.isValidElement(rendered)).toBe(true);
   return (rendered as React.ReactElement<{ store: TestCenterStore }>).props.store;
 }
@@ -95,12 +97,12 @@ async function waitUntil(predicate: () => boolean): Promise<void> {
 }
 
 describe('test center plugin', () => {
-  it('shares the host-rendered tree store with the workbench and routes run commands to its host panel', async () => {
-    const instance = createTestCenterInstance({ hostPanelId: 'issues' });
+  it('shares its primary panel store with the workbench and routes run commands to the test center', async () => {
+    const instance = createTestCenterInstance();
     const { plugin } = instance;
-    expect(plugin.contributes?.activityBarItems).toBeUndefined();
-    expect(plugin.contributes?.primaryPanels).toBeUndefined();
-    const tree = instance.renderSidebar(createSidebarContext()) as React.ReactElement<{
+    const tree = plugin.contributes?.primaryPanels?.[0]?.render(
+      createSidebarContext(),
+    ) as React.ReactElement<{
       store: TestCenterStore;
     }>;
     const view = plugin.contributes?.workbenchViews?.[0]?.render(createContext(), {
@@ -115,7 +117,9 @@ describe('test center plugin', () => {
       targetIds: [],
       waitForCompletion: false,
     });
-    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', { panelId: 'issues' });
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
+      panelId: TEST_CENTER_PRIMARY_PANEL_ID,
+    });
   });
   beforeEach(() => {
     loadTestTargetTreeMock.mockReset();
@@ -124,14 +128,30 @@ describe('test center plugin', () => {
     saveTestCaseStatsForTargetMock.mockResolvedValue(true);
   });
 
-  it('registers the test workbench without owning a navigation item or sidebar panel', () => {
+  it('registers an independent test center navigation item and panel for its workbench tabs', () => {
     const plugin = createTestCenterPlugin();
-    expect(plugin.contributes?.activityBarItems).toBeUndefined();
-    expect(plugin.contributes?.primaryPanels).toBeUndefined();
+    expect(plugin.contributes?.activityBarItems).toHaveLength(1);
+    expect(plugin.contributes?.activityBarItems?.[0]).toMatchObject({
+      id: TEST_CENTER_ACTIVITY_ITEM_ID,
+      order: 91,
+      section: 'main',
+      target: {
+        type: 'workbenchMode',
+        modeId: 'ide',
+        panelId: TEST_CENTER_PRIMARY_PANEL_ID,
+      },
+      relatedViewIds: [TEST_CENTER_WORKBENCH_VIEW_ID],
+    });
+    expect(plugin.contributes?.primaryPanels).toHaveLength(1);
+    expect(plugin.contributes?.primaryPanels?.[0]).toMatchObject({
+      id: TEST_CENTER_PRIMARY_PANEL_ID,
+      modeId: 'ide',
+      keepAlive: true,
+    });
     expect(plugin.contributes?.workbenchViews?.[0]?.id).toBe(TEST_CENTER_WORKBENCH_VIEW_ID);
   });
 
-  it('opens the test workbench and starts a global target run without selecting a sidebar by default', async () => {
+  it('opens the test center panel and workbench and starts a global target run', async () => {
     const target: TestTargetFile = {
       id: 'api-1',
       name: '空白证查询',
@@ -155,7 +175,9 @@ describe('test center plugin', () => {
       waitForCompletion: false,
     })) as { status: string };
 
-    expect(execute).not.toHaveBeenCalledWith('workbench.openPrimaryPanel', expect.anything());
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
+      panelId: TEST_CENTER_PRIMARY_PANEL_ID,
+    });
     expect(execute).toHaveBeenCalledWith(
       'workbench.openView',
       expect.objectContaining({ instanceId: 'api-1', activate: true }),
@@ -213,6 +235,24 @@ describe('test center plugin', () => {
       error: '端口连线错误',
     });
     expect(result.failures[0]?.assertionResults).toHaveLength(1);
+  });
+
+  it('does not change navigation when running without activation', async () => {
+    const target: TestTargetFile = { id: 'api-1', name: '查询', fileType: 'api' };
+    loadTestTargetTreeMock.mockResolvedValue({ tree: [], targets: [target] });
+    loadEmbeddedTestCasesMock.mockResolvedValue([createCase(target)]);
+    const instance = createTestCenterInstance();
+    const store = getPluginStore(instance);
+    const execute = vi.fn(async () => undefined);
+
+    await instance.plugin.contributes?.commands?.[0]?.execute(createContext(execute), {
+      targetIds: ['api-1'],
+      activate: false,
+      waitForCompletion: false,
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(store.getState().globalRun.status).toBe('running');
   });
 
   it('opens a dedicated test case workbench tab for each target file', () => {

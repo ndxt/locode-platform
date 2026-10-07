@@ -6,6 +6,7 @@ import Vditor from 'vditor';
 import type { VditorContentHandle, VditorContentProps, VditorTheme } from './types';
 import { createLocodeVditorUpload } from './upload';
 import { useVditorTheme } from './useVditorTheme';
+import { getVditorContentTheme } from './vditor-theme';
 
 type VditorRuntime = Vditor & {
   vditor?: {
@@ -111,7 +112,7 @@ function applyTheme(editor: Vditor | null, theme: VditorTheme): void {
     return;
   }
 
-  editor.setTheme(theme, theme, theme === 'dark' ? 'native' : 'github');
+  editor.setTheme(theme, getVditorContentTheme(theme), theme === 'dark' ? 'native' : 'github');
 }
 
 export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>(
@@ -255,17 +256,18 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
         placeholder: resolvedPlaceholder,
         cache: { enable: false },
         preview: {
-          theme: { current: resolvedTheme },
+          theme: { current: getVditorContentTheme(resolvedTheme) },
           hljs: { style: resolvedTheme === 'dark' ? 'native' : 'github' },
         },
         upload: createLocodeVditorUpload(upload, (markdown) => {
-          if (!editor) {
+          if (disposed || !editor || !isVditorReady(editor)) {
             return;
           }
           editor.insertMD(markdown);
           editor.focus();
         }),
         input: (nextValue: string) => {
+          if (disposed) return;
           latestValueRef.current = nextValue;
           if (suppressChangeRef.current) {
             return;
@@ -356,6 +358,7 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
     return (
       <div
         ref={containerRef}
+        data-vditor-theme={theme}
         className={`vditor-tools-content ${className}`.trim()}
         style={editorStyle}
       />

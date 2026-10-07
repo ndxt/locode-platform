@@ -1,16 +1,22 @@
 # Test Center Editor Plugin
 
 测试中心插件用 VFS 文件树作为测试目标来源，将测试用例嵌入目标文件的草稿或 VFS 正文保存，
-由宿主组合测试侧栏与导航入口。
+提供独立的测试侧栏与导航入口。
 
-`createTestCenterInstance({ hostPanelId: 'issues' })` 返回 `plugin` 和 `renderSidebar`。
-侧栏、用例工作台和运行命令共用实例内的 store。插件只注册工作台视图和运行命令，宿主负责
-渲染侧栏并关联 `test-center` 工作台视图，折叠时须保留侧栏挂载。运行命令在提供 `hostPanelId`
-时打开指定宿主面板；省略时直接打开用例工作台并执行测试，不选择侧栏面板。
+`createTestCenterPlugin()` 注册独立的活动栏入口、主侧栏面板、`test-center` 工作台视图和
+运行命令。活动栏默认 order 为 91，位于任务（order 90）与版本与发布（Git）之间。
+侧栏、用例工作台和运行命令共用插件实例内的 store；运行命令打开测试中心侧栏及目标用例
+工作台后执行测试。任务侧栏只呈现任务导航与操作。
+
+测试侧栏顶部与任务侧栏采用一致的图标、标题和简短说明布局，下方保留目标文件树及执行工具栏。
+
+测试中心主侧栏声明 `keepAlive: true`，首次打开后切换任务、文件或隐藏侧栏仍保留组件，
+使跨文件批量测试继续推进，并保留暂停与继续状态。未打开时不提前挂载；插件移除或
+工作区变化时，宿主卸载并清理该面板。
 
 ## Scope
 
-- `renderSidebar` 展示 `page | mobile | api` 文件，当前应用 IDE 将其组合在 Issues 侧栏中。
+- 独立测试中心侧栏展示 `page | mobile | api` 文件，用于选择测试目标和执行测试。
 - workbench view 展示用例列表、JSON 编辑器、执行结果和请求日志。
 - 默认接口执行使用 sandbox runner，不写真实后端。
 - 显式 `remoteDebug` 模式才会调用 `filesystem.executeFile(fileId, request, { mode: 'debug' })`。

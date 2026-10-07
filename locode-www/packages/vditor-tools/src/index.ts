@@ -1,5 +1,6 @@
 import 'vditor/dist/index.css';
 import './style.css';
+import './theme.css';
 
 export { VditorContent } from './VditorContent';
 export { VditorDialog } from './VditorDialog';

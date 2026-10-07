@@ -47,7 +47,7 @@ describe('AdminHeader', () => {
       />,
     );
 
-    expect(screen.queryByText('反馈 Issue')).not.toBeInTheDocument();
+    expect(screen.queryByText('问题反馈')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('平台管理员'));
 
@@ -57,7 +57,7 @@ describe('AdminHeader', () => {
       '主题设置',
       '退出登录',
     ]);
-    expect(screen.queryByText('反馈 Issue')).not.toBeInTheDocument();
+    expect(screen.queryByText('问题反馈')).not.toBeInTheDocument();
     expect(appearanceItem.closest('li')?.querySelector('.anticon-setting')).toBeInTheDocument();
 
     fireEvent.click(appearanceItem);
@@ -75,5 +75,27 @@ describe('AdminHeader', () => {
     const action = screen.getByRole('button', { name: '聊天入口' });
     expect(action.closest('.admin-header-right')?.firstElementChild).toBe(action);
     expect(screen.getByText('User')).toBeInTheDocument();
+  });
+
+  it('places optional problem feedback after theme settings', async () => {
+    const onOpenFeedback = vi.fn();
+    render(
+      <AdminHeader
+        user={{ displayName: '应用用户', loginName: 'member', raw: {} }}
+        onLogout={vi.fn(async () => undefined)}
+        onOpenAppearance={vi.fn()}
+        onOpenFeedback={onOpenFeedback}
+      />,
+    );
+    fireEvent.click(screen.getByText('应用用户'));
+    await screen.findByText('问题反馈');
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      '修改密码',
+      '主题设置',
+      '问题反馈',
+      '退出登录',
+    ]);
+    fireEvent.click(screen.getByText('问题反馈'));
+    expect(onOpenFeedback).toHaveBeenCalledOnce();
   });
 });

@@ -188,7 +188,10 @@ interface LabeledRenderContribution<TContext> extends OrderedContribution {
 
 export type SidebarTabContribution = LabeledRenderContribution<SidebarTabRenderContext>;
 
-export type PrimaryPanelContribution = LabeledRenderContribution<SidebarTabRenderContext>;
+export interface PrimaryPanelContribution extends LabeledRenderContribution<SidebarTabRenderContext> {
+  /** Keep the panel mounted after its first activation, including while the sidebar is hidden. */
+  keepAlive?: boolean;
+}
 
 export interface FileContextPanelContribution extends LabeledRenderContribution<SidebarTabRenderContext> {
   fileTypes?: string[];

@@ -16,6 +16,7 @@ import {
 } from 'react';
 import * as AntdIcons from '@ant-design/icons';
 import {
+  BugOutlined,
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -63,6 +64,7 @@ import './admin.css';
 import type { ApplicationImPlacement } from '@shenbi/im/config';
 
 const ApplicationIm = lazy(() => import('../im/ApplicationIm'));
+const RuntimeIssueFeedbackModal = lazy(() => import('../issues/RuntimeIssueFeedbackModal'));
 
 const { Header, Sider, Content } = Layout;
 const SIDER_WIDTH_STORAGE_KEY = 'locode:applications:sider-width';
@@ -165,6 +167,7 @@ interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
   onOpenAppearance?: (() => void) | undefined;
+  onOpenFeedback?: (() => void) | undefined;
   title?: string | undefined;
   navigation?: ReactNode | undefined;
   primaryColor?: string | undefined;
@@ -394,6 +397,7 @@ export function AdminHeader({
   user,
   onLogout,
   onOpenAppearance,
+  onOpenFeedback,
   title,
   navigation,
   primaryColor = '#2563eb',
@@ -430,6 +434,16 @@ export function AdminHeader({
             icon: <SettingOutlined />,
             label: applicationsText('themeSettings'),
             onClick: onOpenAppearance,
+          },
+        ]
+      : []),
+    ...(onOpenFeedback
+      ? [
+          {
+            key: 'issue-feedback',
+            icon: <BugOutlined />,
+            label: applicationsText('issueFeedback'),
+            onClick: onOpenFeedback,
           },
         ]
       : []),
@@ -495,6 +509,10 @@ export function ApplicationRuntimeLayout({
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [settings, setSettings] = useApplicationLayoutSettings();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [feedbackSession, setFeedbackSession] = useState<{ scope: string } | null>(null);
+  const feedbackScope = JSON.stringify([topUnit, applicationId, user.userCode]);
+  const feedbackAvailable = Boolean(applicationId && topUnit && user.userCode);
+  useEffect(() => setFeedbackSession(null), [feedbackScope]);
   const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
   const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
   const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
@@ -644,6 +662,9 @@ export function ApplicationRuntimeLayout({
             user={user}
             onLogout={onLogout}
             onOpenAppearance={() => setAppearanceOpen(true)}
+            onOpenFeedback={
+              feedbackAvailable ? () => setFeedbackSession({ scope: feedbackScope }) : undefined
+            }
           />
           <Content className="admin-content application-runtime-content">
             <div className="application-runtime-card">{children}</div>
@@ -667,6 +688,21 @@ export function ApplicationRuntimeLayout({
           settings={settings}
           onChange={setSettings}
         />
+        {feedbackSession?.scope === feedbackScope && feedbackAvailable ? (
+          <Suspense fallback={null}>
+            <RuntimeIssueFeedbackModal
+              applicationId={applicationId!}
+              topUnit={topUnit!}
+              userCode={user.userCode!}
+              currentPageId={currentPageId}
+              modules={modules}
+              editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
+              onClose={() => {
+                setFeedbackSession((current) => (current === feedbackSession ? null : current));
+              }}
+            />
+          </Suspense>
+        ) : null}
       </Layout>
     </ConfigProvider>
   );

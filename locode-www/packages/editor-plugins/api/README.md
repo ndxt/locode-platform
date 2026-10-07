@@ -19,6 +19,7 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 - `EditorPluginManifest`
 - contribution 类型：
   - `activityBarItems`
+  - `primaryPanels`
   - `sidebarTabs`
   - `inspectorTabs`
   - `auxiliaryPanels`
@@ -28,6 +29,8 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
   - `shortcuts`
 
 `activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedFileTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。设置 `hidden: true` 只会隐藏活动栏按钮，不会移除对应的 panel、命令、文件关联或 workbench view。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
+
+`PrimaryPanelContribution.keepAlive?: boolean` 允许主侧栏在首次可见激活后保持挂载。切换入口或模式、隐藏侧栏时，宿主隐藏该面板并保留组件；未打开的面板不提前挂载。移除贡献或切换工作区时清理已挂载面板。未设置 `keepAlive` 的面板在切换或关闭侧栏时卸载。
 
 `auxiliaryPanels` 默认停靠在工作区右侧。面板可声明 `floatable: true`，由宿主提供应用内弹出、拖动、缩放和恢复停靠能力；浮动布局属于宿主状态，插件不应自行保存位置或创建浏览器窗口。未声明该字段的旧面板保持原有停靠行为。
 

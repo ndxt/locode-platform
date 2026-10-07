@@ -165,7 +165,7 @@ describe('monitoring and test center with real bilingual resources', () => {
     const renderIdentity = view.render;
     const getStore = () =>
       (
-        instance.renderSidebar({
+        instance.plugin.contributes!.primaryPanels![0]!.render({
           environment: {},
           selection: {},
           commands: {},

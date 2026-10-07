@@ -16,6 +16,8 @@
     "@ant-design/icons": "^6.1.0",
     "@ant-design/x": "^2.8.0",
     "@ant-design/x-markdown": "^2.8.0",
+    "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/editor-plugin-issues": "workspace:*",
     "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/engine": "workspace:*",

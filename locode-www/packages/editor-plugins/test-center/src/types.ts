@@ -254,8 +254,6 @@ export interface TestCaseDraftClient {
 }
 
 export interface TestCenterOptions {
-  /** Optional host sidebar panel to open when activating a test run. */
-  hostPanelId?: string | undefined;
   id?: string;
   name?: string;
   viewOrder?: number;

@@ -4,6 +4,7 @@
   "status.passed": "Passed",
   "tab.targetCases": "{{name}} · Tests",
   "title": "Test center",
+  "sidebar.subtitle": "Manage page and API test cases",
   "templates.apiQuery": "Normal query",
   "commands.runDescription": "Open the test center and run saved test cases for the selected page or API.",
   "counts.tooltip": "Passed {{passed}}, failed {{failed}}, skipped {{skipped}}, not run {{notRun}}, enabled {{enabled}}, total {{total}}",

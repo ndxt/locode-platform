@@ -1,6 +1,3 @@
-import type { ReactNode } from 'react';
-import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-
 export type IssueState = 'O' | 'C';
 export type IssueClass = 'B' | 'F' | 'T';
 export type IssuePriority = 'A' | 'B' | 'C' | 'D' | 'E';
@@ -122,13 +119,4 @@ export interface IssueComposeDraft {
 export interface CreateIssuesPluginOptions {
   activityOrder?: number;
   panelOrder?: number;
-  relatedViewIds?: string[] | undefined;
-  secondarySection?: IssuesSidebarSection | undefined;
-}
-
-export interface IssuesSidebarSection {
-  id: string;
-  label: string;
-  icon?: ReactNode;
-  render: (context: SidebarTabRenderContext) => ReactNode;
 }

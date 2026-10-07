@@ -13,7 +13,6 @@ import {
 } from './constants';
 import { IssueSaveRegistry } from './save-registry';
 import { IssueStore } from './store';
-import { IssuesSidebarSections } from './IssuesSidebarSections';
 import type { CreateIssuesPluginOptions } from './types';
 import {
   IssueComposeView,
@@ -57,7 +56,6 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
             ISSUES_STATS_VIEW_ID,
             ISSUES_DETAIL_VIEW_ID,
             ISSUES_COMPOSE_VIEW_ID,
-            ...(options.relatedViewIds ?? []),
           ],
         },
       ],
@@ -69,14 +67,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
             return issueText('navigation.issues');
           },
           order: options.panelOrder ?? 50,
-          render: (context) =>
-            options.secondarySection ? (
-              <IssuesSidebarSections context={context} secondary={options.secondarySection}>
-                <IssuesSidebar context={context} store={store} compact />
-              </IssuesSidebarSections>
-            ) : (
-              <IssuesSidebar context={context} store={store} />
-            ),
+          render: (context) => <IssuesSidebar context={context} store={store} />,
         },
       ],
       workbenchViews: [

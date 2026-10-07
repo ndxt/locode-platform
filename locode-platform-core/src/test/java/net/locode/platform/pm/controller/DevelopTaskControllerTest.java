@@ -8,7 +8,9 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import net.locode.platform.framework.logbook.OperationLogCenter;
@@ -18,6 +20,7 @@ import net.locode.platform.pm.po.DevelopTaskInfo;
 import net.locode.platform.pm.po.DevelopTaskLog;
 import net.locode.platform.pm.service.DevelopTaskManager;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,6 +97,7 @@ class DevelopTaskControllerTest {
     void ordinaryMemberCannotCreateIssueWithAssigneeOrLabels() {
         ApplicationInfo application = application();
         DevelopTaskInfo issue = issue();
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
         issue.setTaskOfficer("developer02");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
         when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "projectMember"));
@@ -107,6 +111,136 @@ class DevelopTaskControllerTest {
             assertThrows(ObjectException.class, () -> controller.createIssue(issue, request));
 
             verify(developTaskManager, never()).createIssue(any(), any());
+        }
+    }
+
+    @Test
+    void tenantUserWithoutProjectMembershipCanCreateStandardTemplateIssue() {
+        DevelopTaskInfo issue = issue();
+        issue.setTopUnit(null);
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        issue.setTaskContent("## 问题描述\n保存失败\n\n## 复现步骤\n点击保存\n\n"
+            + "## 期望结果\n保存成功\n\n## 实际结果\n提示失败");
+        issue.setIssueLabels("bug");
+        UserUnit tenantMembership = new UserUnit();
+        tenantMembership.setUserCode("tenant-user");
+        tenantMembership.setTopUnit("tenant-a");
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(developTaskManager.createIssue(same(issue), any(UserInfo.class))).thenAnswer(invocation -> issue);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class);
+             MockedStatic<CodeRepositoryUtil> repository = mockStatic(CodeRepositoryUtil.class);
+             MockedStatic<WebOptUtils> web = mockStatic(WebOptUtils.class);
+             MockedStatic<OperationLogCenter> operationLog = mockStatic(OperationLogCenter.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("tenant-user"));
+            repository.when(() -> CodeRepositoryUtil.listUserUnits("tenant-a", "tenant-user"))
+                .thenReturn(List.of(tenantMembership));
+            security.when(() -> SecurityMetadata.assertTenantUser("tenant-a", "tenant-user"))
+                .thenCallRealMethod();
+
+            DevelopTaskInfo created = controller.createIssue(issue, request);
+
+            assertSame(issue, created);
+            assertEquals("tenant-a", created.getTopUnit());
+            assertNull(created.getIssueLabels());
+            security.verify(() -> SecurityMetadata.assertTenantUser("tenant-a", "tenant-user"));
+            verify(workGroupManager).getMember("app-a", "tenant-user");
+            verify(developTaskManager).createIssue(issue, user("tenant-user"));
+            verify(applicationManager, never()).checkApplicationDeveloper(any(ApplicationInfo.class), anyString());
+        }
+    }
+
+    @Test
+    void userOutsideApplicationTenantIsRejectedBeforeProjectRoleChecks() {
+        DevelopTaskInfo issue = issue();
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class);
+             MockedStatic<CodeRepositoryUtil> repository = mockStatic(CodeRepositoryUtil.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("outsider"));
+            repository.when(() -> CodeRepositoryUtil.listUserUnits("tenant-a", "outsider"))
+                .thenReturn(List.of());
+            security.when(() -> SecurityMetadata.assertTenantUser("tenant-a", "outsider"))
+                .thenCallRealMethod();
+
+            ObjectException forbidden = assertThrows(ObjectException.class,
+                () -> controller.createIssue(issue, request));
+            assertEquals(ResponseData.ERROR_FORBIDDEN, forbidden.getExceptionCode());
+            security.verify(() -> SecurityMetadata.assertTenantUser("tenant-a", "outsider"));
+            verifyNoInteractions(workGroupManager, developTaskManager);
+        }
+    }
+
+    @Test
+    void createRejectsIncorrectApplicationTenantBeforeTenantAuthorization() {
+        DevelopTaskInfo issue = issue();
+        issue.setTopUnit("another-tenant");
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("tenant-user"));
+
+            assertThrows(ObjectException.class, () -> controller.createIssue(issue, request));
+
+            security.verifyNoInteractions();
+            verifyNoInteractions(workGroupManager, developTaskManager);
+        }
+    }
+
+    @Test
+    void tenantUserWithoutProjectMembershipStillCannotReadIssueMetadata() {
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("tenant-user"));
+
+            assertThrows(ObjectException.class,
+                () -> controller.getIssueCapabilities("app-a", null, request));
+            assertThrows(ObjectException.class,
+                () -> controller.listLabelSuggestions("app-a", null, request));
+            assertThrows(ObjectException.class,
+                () -> controller.countIssues("app-a", null, request));
+            assertThrows(ObjectException.class,
+                () -> controller.getIssueStats("app-a", null, "O", 30, request));
+            assertThrows(ObjectException.class,
+                () -> controller.listIssues("app-a", null, "O", null, null, null, null,
+                    null, null, null, null, null, new PageDesc(1, 20), request));
+
+            verifyNoInteractions(developTaskManager);
+        }
+    }
+
+    @Test
+    void tenantUserWithoutProjectMembershipStillCannotReadOrChangeOwnIssue() {
+        DevelopTaskInfo issue = issue();
+        issue.setTaskReporter("tenant-user");
+        when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application());
+        when(developTaskManager.getIssue("task-1")).thenReturn(issue);
+
+        try (MockedStatic<SessionDataUtils> session = mockStatic(SessionDataUtils.class);
+             MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user("tenant-user"));
+
+            assertThrows(ObjectException.class, () -> controller.getIssue("task-1", request));
+            assertThrows(ObjectException.class, () -> controller.updateIssue("task-1", issue(), request));
+            assertThrows(ObjectException.class, () -> controller.changeIssueState("task-1", null, request));
+            assertThrows(ObjectException.class, () -> controller.assignIssue("task-1", null, request));
+            assertThrows(ObjectException.class, () -> controller.updateIssueLabels("task-1", null, request));
+            assertThrows(ObjectException.class,
+                () -> controller.listIssueComments("task-1", new PageDesc(1, 20), request));
+            assertThrows(ObjectException.class, () -> controller.addIssueComment("task-1", null, request));
+
+            verify(developTaskManager, never()).updateIssue(anyString(), any(), any());
+            verify(developTaskManager, never()).changeIssueState(anyString(), any(), any());
+            verify(developTaskManager, never()).assignIssue(anyString(), any(), any());
+            verify(developTaskManager, never()).updateIssueLabels(anyString(), any(), any());
+            verify(developTaskManager, never()).listIssueComments(anyString(), any());
+            verify(developTaskManager, never()).addIssueComment(anyString(), any(), any());
         }
     }
 

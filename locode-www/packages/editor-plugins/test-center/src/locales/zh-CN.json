@@ -4,6 +4,7 @@
   "status.passed": "通过",
   "tab.targetCases": "{{name}} · 用例",
   "title": "测试中心",
+  "sidebar.subtitle": "页面与接口用例管理",
   "templates.apiQuery": "正常查询",
   "commands.runDescription": "打开测试中心并执行指定页面或接口的已保存测试用例。",
   "counts.tooltip": "通过 {{passed}}，失败 {{failed}}，跳过 {{skipped}}，未执行 {{notRun}}，启用 {{enabled}}，总数 {{total}}",

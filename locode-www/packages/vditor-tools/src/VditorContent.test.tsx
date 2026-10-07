@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
 import { VditorContent } from './VditorContent';
 import { vditorLocaleResources } from './i18n';
+import type { LocodeVditorUploadOptions } from './types';
 
 const capture = vi.hoisted(() => ({ instances: [] as MockEditor[], deferReady: false }));
 
@@ -18,6 +19,7 @@ interface MockEditor {
     i18n: Record<string, string>;
     after: () => void;
     input: (value: string) => void;
+    upload: { handler: (files: File[]) => Promise<null> };
   };
   vditor: {
     options: Record<string, unknown>;
@@ -33,6 +35,8 @@ interface MockEditor {
   };
   destroy: ReturnType<typeof vi.fn>;
   setValue: ReturnType<typeof vi.fn>;
+  insertMD: ReturnType<typeof vi.fn>;
+  focus: ReturnType<typeof vi.fn>;
 }
 
 vi.mock('vditor', () => ({
@@ -40,6 +44,8 @@ vi.mock('vditor', () => ({
     markdown: string;
     vditor: MockEditor['vditor'];
     destroy = vi.fn();
+    insertMD = vi.fn();
+    focus = vi.fn();
     setValue = vi.fn((value: string) => {
       this.markdown = value;
     });
@@ -103,7 +109,7 @@ afterEach(async () => {
   await changeLanguage('zh-CN');
 });
 
-async function mount(controlled = false) {
+async function mount(controlled = false, upload?: LocodeVditorUploadOptions) {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -114,6 +120,7 @@ async function mount(controlled = false) {
         {...(controlled ? { value: '# 标题\nOpen 原始业务正文' } : {})}
         defaultValue={'# 标题\nOpen 原始业务正文'}
         theme="classic"
+        upload={upload}
         onChange={onChange}
       />,
     ),
@@ -122,6 +129,31 @@ async function mount(controlled = false) {
 }
 
 describe('Vditor platform locale', () => {
+  it('ignores upload completion and input callbacks after the editor is unmounted', async () => {
+    let completeUpload: ((result: { files: { fileId: string }[] }) => void) | undefined;
+    const uploadHandler = vi.fn(
+      () =>
+        new Promise<{ files: { fileId: string }[] }>((resolve) => {
+          completeUpload = resolve;
+        }),
+    );
+    const { editor, onChange } = await mount(true, { uploadHandler });
+    const pendingUpload = editor.options.upload.handler([
+      new File(['image'], 'shot.png', { type: 'image/png' }),
+    ]);
+    expect(uploadHandler).toHaveBeenCalledTimes(1);
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(editor.destroy).toHaveBeenCalledTimes(1);
+    editor.options.input('late input');
+    completeUpload!({ files: [{ fileId: 'image-1' }] });
+    await pendingUpload;
+    expect(editor.insertMD).not.toHaveBeenCalled();
+    expect(editor.focus).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(host?.childNodes).toHaveLength(0);
+  });
+
   it('updates existing chrome in both directions without replacing the instance, draft, selection or history', async () => {
     await changeLanguage('zh-CN');
     const { editor, onChange } = await mount();

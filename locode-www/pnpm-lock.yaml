@@ -74,9 +74,15 @@ importers:
       '@ant-design/x-markdown':
         specifier: ^2.8.0
         version: 2.8.0(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@shenbi/editor-plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/editor-plugins/api
       '@shenbi/editor-plugin-documents':
         specifier: workspace:*
         version: link:../../packages/editor-plugins/documents
+      '@shenbi/editor-plugin-issues':
+        specifier: workspace:*
+        version: link:../../packages/editor-plugins/issues
       '@shenbi/editor-plugin-react-page':
         specifier: workspace:*
         version: link:../../packages/editor-plugins/react-page

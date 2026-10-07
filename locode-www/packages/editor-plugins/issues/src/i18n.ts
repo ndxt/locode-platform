@@ -52,10 +52,6 @@ export const issuesLocaleResources = {
       allOpen: '全部未关闭任务',
       related: '当前资源相关',
       currentResource: '当前资源',
-      expand: '展开{{name}}',
-      collapse: '折叠{{name}}',
-      resize: '调整任务与{{name}}高度',
-      resizeHelp: '拖动调整高度；方向键微调，Home / End 调至最小 / 最大',
     },
     list: {
       subtitle: '集中跟踪项目中的缺陷、需求与研发任务',
@@ -84,6 +80,7 @@ export const issuesLocaleResources = {
       notLinked: '未关联',
     },
     editor: {
+      feedbackTitle: '问题反馈',
       changeTemplateConfirm: '更换模板会清空已填写的正文内容，标题和右侧属性将保留。确认继续吗？',
       discardConfirm: '确认放弃当前任务草稿吗？',
       overwriteConfirm: '该任务已被其他人更新。仍要覆盖当前可编辑字段吗？',
@@ -222,11 +219,6 @@ export const issuesLocaleResources = {
       allOpen: 'All open issues',
       related: 'Related to current resource',
       currentResource: 'Current resource',
-      expand: 'Expand {{name}}',
-      collapse: 'Collapse {{name}}',
-      resize: 'Resize Issues and {{name}}',
-      resizeHelp:
-        'Drag to resize; use arrow keys for adjustments and Home / End for minimum / maximum',
     },
     list: {
       subtitle: 'Track project bugs, feature requests and development tasks',
@@ -255,6 +247,7 @@ export const issuesLocaleResources = {
       notLinked: 'Not linked',
     },
     editor: {
+      feedbackTitle: 'Problem feedback',
       changeTemplateConfirm:
         'Changing the template clears the description but keeps the title and properties. Continue?',
       discardConfirm: 'Discard this issue draft?',

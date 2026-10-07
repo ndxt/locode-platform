@@ -56,6 +56,7 @@ import { Console } from './Console';
 import type { JobStatusController } from './JobStatusPanel';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
+import { PrimaryPanelHost } from './PrimaryPanelHost';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import { JsonDocumentEditor } from './JsonDocumentEditor';
 import '../styles/editor-ui.css';
@@ -4611,9 +4612,10 @@ export function AppShell({
           />
         </div>
 
-        {effectiveShowSidebar ? (
+        {effectiveShowSidebar || allPrimaryPanels.some((panel) => panel.keepAlive) ? (
           <div
-            style={{ width: sidebarSize }}
+            hidden={!effectiveShowSidebar}
+            style={{ width: sidebarSize, display: effectiveShowSidebar ? undefined : 'none' }}
             className="relative shrink-0 flex flex-col h-full min-h-0 overflow-visible"
             data-shenbi-shortcut-area="sidebar"
             onContextMenu={(event) => openContextMenu('sidebar', event)}
@@ -4630,7 +4632,12 @@ export function AppShell({
                 <div
                   className={`flex-1 min-h-0 ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
                 >
-                  {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
+                  <PrimaryPanelHost
+                    key={workspaceId}
+                    panels={allPrimaryPanels}
+                    activePanelId={effectiveShowSidebar ? activePrimaryPanel?.id : undefined}
+                    context={panelRenderContext}
+                  />
                 </div>
               </div>
               <div

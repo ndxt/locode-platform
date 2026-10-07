@@ -344,7 +344,7 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
-  it('保留 MCP 桥接并把测试中心嵌入 Issues，不暴露活动列表', () => {
+  it('保留 MCP 桥接，测试中心独立位于任务和 Git 之间', () => {
     const context = createContext('shell');
     context.locode = { applicationId: 'app-1' };
     context.mcpActivityController = {
@@ -357,11 +357,29 @@ describe('preview-plugin-registry', () => {
     expect(activity.find((item) => item.id === 'sitemap')).toBeUndefined();
     expect(activity.find((item) => item.id === 'debug')).toBeUndefined();
     const testCenter = manifests.find((manifest) => manifest.id === 'shenbi.plugin.test-center');
-    expect(testCenter?.contributes?.activityBarItems).toBeUndefined();
-    expect(testCenter?.contributes?.primaryPanels).toBeUndefined();
-    expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).toContain(
+    expect(testCenter?.contributes?.activityBarItems?.[0]).toMatchObject({
+      id: 'test-center.activity',
+      relatedViewIds: ['test-center'],
+      target: { type: 'workbenchMode', modeId: 'ide', panelId: 'test-center' },
+    });
+    expect(testCenter?.contributes?.primaryPanels?.[0]).toMatchObject({
+      id: 'test-center',
+      keepAlive: true,
+    });
+    expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).not.toContain(
       'test-center',
     );
+    const mainActivityIds = activity
+      .filter((item) => item.section === 'main' && !item.hidden)
+      .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+      .map((item) => item.id);
+    const issuesIndex = mainActivityIds.indexOf('issues.activity');
+    expect(issuesIndex).toBeGreaterThanOrEqual(0);
+    expect(mainActivityIds.slice(issuesIndex, issuesIndex + 3)).toEqual([
+      'issues.activity',
+      'test-center.activity',
+      'project-version',
+    ]);
     const views = manifests
       .flatMap((manifest) => manifest.contributes?.workbenchViews ?? [])
       .map((view) => view.id);

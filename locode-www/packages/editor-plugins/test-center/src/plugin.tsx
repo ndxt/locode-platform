@@ -1,32 +1,32 @@
 import { i18n } from './i18n';
-import type { ReactNode } from 'react';
-import {
-  defineEditorPlugin,
-  type EditorPluginManifest,
-  type SidebarTabRenderContext,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { BugPlay } from 'lucide-react';
 import { TestCenterPanel } from './TestCenterPanel';
 import { TestCenterWorkbenchView } from './TestCenterWorkbenchView';
-import { TEST_CENTER_RUN_TARGETS_COMMAND_ID, TEST_CENTER_WORKBENCH_VIEW_ID } from './constants';
+import {
+  TEST_CENTER_ACTIVITY_ITEM_ID,
+  TEST_CENTER_PRIMARY_PANEL_ID,
+  TEST_CENTER_RUN_TARGETS_COMMAND_ID,
+  TEST_CENTER_WORKBENCH_VIEW_ID,
+} from './constants';
 import { createTestCenterRunTargetsCommand } from './run-targets-command';
 import { createTestCenterStore } from './test-center-store';
 import type { TestCenterOptions } from './types';
 import './styles/test-center.css';
 
-export { TEST_CENTER_RUN_TARGETS_COMMAND_ID, TEST_CENTER_WORKBENCH_VIEW_ID };
+export {
+  TEST_CENTER_ACTIVITY_ITEM_ID,
+  TEST_CENTER_PRIMARY_PANEL_ID,
+  TEST_CENTER_RUN_TARGETS_COMMAND_ID,
+  TEST_CENTER_WORKBENCH_VIEW_ID,
+};
 
 export interface TestCenterInstance {
   plugin: EditorPluginManifest;
-  renderSidebar: (context: SidebarTabRenderContext) => ReactNode;
 }
 
 export function createTestCenterInstance(options: TestCenterOptions = {}): TestCenterInstance {
   const store = createTestCenterStore();
-  const renderSidebar = (context: SidebarTabRenderContext) => (
-    <TestCenterPanel context={context} store={store} />
-  );
-
   const plugin = defineEditorPlugin({
     id: options.id ?? 'shenbi.plugin.test-center',
     get name() {
@@ -34,6 +34,35 @@ export function createTestCenterInstance(options: TestCenterOptions = {}): TestC
     },
     version: '0.1.0',
     contributes: {
+      activityBarItems: [
+        {
+          id: TEST_CENTER_ACTIVITY_ITEM_ID,
+          get label() {
+            return i18n.t('title', { ns: 'pluginTestCenter' });
+          },
+          icon: BugPlay,
+          order: 91,
+          section: 'main',
+          target: {
+            type: 'workbenchMode',
+            modeId: 'ide',
+            panelId: TEST_CENTER_PRIMARY_PANEL_ID,
+          },
+          relatedViewIds: [TEST_CENTER_WORKBENCH_VIEW_ID],
+        },
+      ],
+      primaryPanels: [
+        {
+          id: TEST_CENTER_PRIMARY_PANEL_ID,
+          modeId: 'ide',
+          get label() {
+            return i18n.t('title', { ns: 'pluginTestCenter' });
+          },
+          order: 91,
+          keepAlive: true,
+          render: (context) => <TestCenterPanel context={context} store={store} />,
+        },
+      ],
       workbenchViews: [
         {
           id: TEST_CENTER_WORKBENCH_VIEW_ID,
@@ -54,10 +83,10 @@ export function createTestCenterInstance(options: TestCenterOptions = {}): TestC
           ),
         },
       ],
-      commands: [createTestCenterRunTargetsCommand(store, options.hostPanelId)],
+      commands: [createTestCenterRunTargetsCommand(store)],
     },
   });
-  return { plugin, renderSidebar };
+  return { plugin };
 }
 
 export function createTestCenterPlugin(options: TestCenterOptions = {}): EditorPluginManifest {
