@@ -15143,27 +15143,37 @@
     "nextNecessaryAction": "First use readonly currentUser/loginInfo and TestOnt01 project snapshot/originalmodule/API identities to resolve the user-reported file visibility and originalSID storage after companyswitch. Then complete genuineUserD Toftxj8v/TestOnt01 localhost login/proxy8GETreadiness and scoped originaltwoflow/node/ESreceipts reads under actual current permissioncontract. No normalbusiness write, replayeddecision/unknownstage/newnative probe or localSC6FB2pass promotion."
   },
   "currentBackendRuntimeObservation": {
-    "kind": "p25-root-reported-current-backend-observation-pending-admission",
-    "recordedAt": "2026-10-07T01:46:08.151Z",
-    "observationSource": "ROOT process observation; independent runtime admission pending",
-    "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
+    "kind": "p25-current-backend-selected-process-observation",
+    "preparedOnly": false,
+    "observedAt": "2026-10-07T01:51:42.1581044Z",
+    "observedBy": "root",
     "pid": 43960,
+    "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
+    "javaPath": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
     "javaMajor": 17,
-    "profile": "local-mysql",
-    "jarPath": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
-    "additionalConfigReported": true,
-    "configContentsReadHere": false,
-    "sourceHead": null,
+    "java17ExpectedPathMatched": true,
+    "listener8080IdentityMatched": true,
+    "selectedPrimaryJar": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
+    "selectedPrimaryJarArgumentPresent": true,
+    "profileLocalMysql": true,
+    "originalAdditionalConfigPathPresent": true,
+    "additionalConfigArgumentPresent": true,
+    "jdbcArgumentAbsent": true,
     "loadedSourceHead": null,
-    "loadedSourceIdentity": "unknown",
-    "observedWorkspaceHeadPrefix": "a43",
-    "workspaceHeadIsRuntimeHead": false,
     "currentDatabaseIdentity": "unverified",
-    "currentUserIdentity": "unverified",
-    "currentTokenOrSelectedRuntimeModel": "unverified",
+    "workspaceSourceHead": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
+    "workspaceHeadIsRuntimeLoadedEvidence": false,
+    "rootStopInvoked": false,
+    "backendRestarted": false,
+    "rawCommandlinePrintedSaved": false,
+    "privateConfigContentsPrintedSavedHashed": false,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-backend-process-root-observation.actual-20261007-01.json",
+      "sha256": "d448280eef4746875ce2db355f85e4462c8b0522ec6a7da92b7819fc859d042b"
+    },
+    "sourceHead": null,
     "readinessPassed": false,
-    "wholeApplicationReadinessPassed": false,
-    "noBusinessWholeAcceptanceClaim": true
+    "wholeApplicationReadinessPassed": false
   },
   "localEvidenceActiveRuntimeBoundary": {
     "scope": "Local8of41/legal1of20/storage11 results are retained observations before company database switch; current10416 company runtime and publication evidence do not promote SC6FB2 checks.",
@@ -16844,21 +16854,38 @@
   },
   "currentExecutionPause": null,
   "currentRuntimeSourceVersion": {
-    "kind": "p25-root-reported-current-backend-observation-pending-admission",
-    "recordedAt": "2026-10-07T01:46:08.151Z",
+    "kind": "p25-current-backend-selected-process-observation",
+    "preparedOnly": false,
+    "observedAt": "2026-10-07T01:51:42.1581044Z",
+    "observedBy": "root",
     "pid": 43960,
-    "javaMajor": 17,
-    "profile": "local-mysql",
-    "sourceHead": null,
-    "loadedSourceHead": null,
-    "jarPath": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
-    "additionalConfigReported": true,
     "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
-    "observedWorkspaceHeadPrefix": "a43",
-    "workspaceHeadIsRuntimeHead": false,
+    "javaPath": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+    "javaMajor": 17,
+    "java17ExpectedPathMatched": true,
+    "listener8080IdentityMatched": true,
+    "selectedPrimaryJar": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
+    "selectedPrimaryJarArgumentPresent": true,
+    "profileLocalMysql": true,
+    "originalAdditionalConfigPathPresent": true,
+    "additionalConfigArgumentPresent": true,
+    "jdbcArgumentAbsent": true,
+    "loadedSourceHead": null,
     "currentDatabaseIdentity": "unverified",
-    "currentUserIdentity": "unverified",
-    "scope": "P25 ROOT reported process exists; source, DB, token/model and runtime readiness pending independent admission"
+    "workspaceSourceHead": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
+    "workspaceHeadIsRuntimeLoadedEvidence": false,
+    "rootStopInvoked": false,
+    "backendRestarted": false,
+    "rawCommandlinePrintedSaved": false,
+    "privateConfigContentsPrintedSavedHashed": false,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-backend-process-root-observation.actual-20261007-01.json",
+      "sha256": "d448280eef4746875ce2db355f85e4462c8b0522ec6a7da92b7819fc859d042b"
+    },
+    "sourceHead": null,
+    "readinessPassed": false,
+    "wholeApplicationReadinessPassed": false,
+    "scope": "P25 selected running process observed; company DB, loaded source and current UserD remain unverified; no controlled restart this segment."
   },
   "historicalExecutionPause": {
     "observedAt": "2026-10-07T00:32:39.298Z",
@@ -16886,5 +16913,78 @@
       "LIST exact read-only entry/definition/draft reconciliation; no POST replay",
       "DETAIL normal formal URL with original business id; current legal UserD permission before positive data acceptance"
     ]
+  },
+  "p25CompanyRuntimeResumeObservation": {
+    "kind": "p25-company-runtime-resume-network-admission-blocked",
+    "preparedOnly": false,
+    "recordedAt": "2026-10-07T01:58:36.625Z",
+    "status": "waiting-required-company-mysql-queryability",
+    "userPaused": false,
+    "userResumed": true,
+    "sourceReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-source-identity-root-review.actual-20261007-01.json",
+      "sha256": "03bf50c469566664fe28de340feb609cec80c67a4873c0490e234bbc201adc42"
+    },
+    "nativeHumanIdleAndModel": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/original-author-human-idle-and-model-closure.actual-20261007-01.json",
+      "sha256": "3d650098388d2cf9dc53095602065b2ce75514ac28971e9b09fd39c4da24221a"
+    },
+    "freshNativeIndexedDBSnapshotAvailable": false,
+    "historical318Messages18LedgerNotFreshClaimed": true,
+    "jdbcAttempts": [
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-jdbc-preparation-20261007-01/company-startup-fixed-readonly-preflight.actual-20261007-01.json",
+        "sha256": "de4770af5ac022839a85a29f5c4a408c0b0ee843413b1ed542e824a70d722d9f"
+      },
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-jdbc-preparation-20261007-02/company-startup-fixed-readonly-preflight.actual-20261007-02.json",
+        "sha256": "9e6c5793d4d1640292454f4b7ae8122d1ba63946b7b86df149f130f50b0d3595"
+      }
+    ],
+    "cachedCentitConnect": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/centit-cached-connect.actual-20261007-01.json",
+      "sha256": "16586a7c8eef293e4dc119fea1bae46a12793546641edcf8e5d0361864eb491c"
+    },
+    "unauthenticatedMySQLHello": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/mysql-hello-socket-observation.actual-20261007-01.json",
+      "sha256": "1256f5ecadd22a21a98d03eb6f3341ac43553730606fb8bdcf110cc1f8e0a8ab"
+    },
+    "fixedSELECTAttempts": 0,
+    "rootBackendStops": 0,
+    "buildCommandsExecuted": 0,
+    "backendLaunches": 0,
+    "HTTPReadinessRequests": 0,
+    "businessWrites": 0,
+    "publishRequests": 0,
+    "workflowActions": 0,
+    "newAuthorDispatches": 0,
+    "newNativeTraceIds": [],
+    "newCostIncrement": null,
+    "historicalCostCoverageGapsRetained": true,
+    "humanInterventionRequired": "Company client must verify identical development MySQL endpoint SELECT 1, or supply corrected endpoint; EOF before initial greeting was observed both directly and after Centit connect.",
+    "wholeAcceptance": "unverified",
+    "companyAcceptanceComplete": false,
+    "originalPlanComplete": false,
+    "reportRef": "p25-company-resume-current-unfinished-report.md",
+    "machineReportRef": "p25-company-resume-current-unfinished-report.json",
+    "priorSixDocCommit": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
+    "priorSixDocPushSucceeded": true,
+    "nextNecessaryActions": [
+      "fresh company three-SELECT preflight including global RUNNING0 and exact original TestOnt01 scope",
+      "actual current PID/idle gate; stop only verified backend; core force install, backend force package, root frozen pnpm install all succeed before hidden company launch",
+      "saved-token refresh on login page then actual UserD permission and IDE/portal proxy checks",
+      "LIST pure read-only publish reconciliation; DETAIL formally published normal portal with original business id; no unknown POST replay"
+    ]
+  },
+  "p25CurrentUnfinishedReportObservation": {
+    "reportRef": "p25-company-resume-current-unfinished-report.md",
+    "machineReportRef": "p25-company-resume-current-unfinished-report.json",
+    "status": "waiting-required-company-mysql-queryability",
+    "preparedOnly": false,
+    "wholeAcceptance": "unverified",
+    "currentBackendPid": 43960,
+    "currentDatabaseIdentity": "unverified",
+    "backendRestarted": false,
+    "originalPlanComplete": false
   }
 }
