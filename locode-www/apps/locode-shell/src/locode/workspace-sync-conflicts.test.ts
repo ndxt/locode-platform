@@ -1,9 +1,8 @@
-import { IndexedDBFileSystemAdapter, type WorkspaceConflictRecord } from '@shenbi/editor-core';
+import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { disposeLocodeDraftLinkStore } from './draft-link-store';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
-import { groupMetadataConflicts, stableMetadataConflict } from './workspace-sync-conflicts';
 import type { WorkspaceSyncSnapshotResponse, WorkspaceSyncChange } from './workspace-sync-protocol';
 
 beforeEach(() => {
@@ -122,47 +121,3 @@ it.each([
     }
   },
 );
-
-function conflict(
-  id: string,
-  overrides: Partial<WorkspaceConflictRecord> = {},
-): WorkspaceConflictRecord {
-  return {
-    id,
-    projectId: 'p',
-    fileId: 'local',
-    remoteFileId: 'remote',
-    operationId: 'snapshot:1',
-    reason: 'path conflict',
-    createdAt: 1,
-    ...overrides,
-  };
-}
-
-it('groups legacy metadata observations without mutating or deleting the raw records', () => {
-  const records = [1, 2, 3].map((rev) =>
-    conflict(`metadata-path:${rev}:remote`, { operationId: `snapshot:${rev}`, createdAt: rev }),
-  );
-  const before = structuredClone(records);
-  const groups = groupMetadataConflicts(records);
-  expect(groups).toHaveLength(1);
-  expect(groups[0]!.records).toHaveLength(3);
-  expect(groups[0]!.conflict.id).toBe('metadata-path:3:remote');
-  expect(records).toEqual(before);
-});
-
-it('retains different identities, known versions, operation conflicts and content snapshots', () => {
-  const records = [
-    conflict('metadata-path:1:a', { remoteContentRevision: '1' }),
-    conflict('metadata-path:2:a', { remoteContentRevision: '2' }),
-    conflict('metadata-path:3:b', { remoteFileId: 'other' }),
-    conflict('metadata-version:3:local'),
-    conflict('conflict:op1', { operationId: 'op1' }),
-    conflict('conflict:op2', { operationId: 'op2' }),
-    conflict('metadata-path:4:a', { local: { marker: 'unique recovery body' } }),
-  ];
-  expect(groupMetadataConflicts(records)).toHaveLength(records.length);
-  expect(stableMetadataConflict(records[0]!).id).not.toEqual(
-    stableMetadataConflict(records[1]!).id,
-  );
-});

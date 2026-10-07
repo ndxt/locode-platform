@@ -9,13 +9,9 @@ import { PagePanel, createPageConsoleLogPatch } from './PagePanel';
 import {
   compactTreeToContextSchema,
   contextSchemaToCompactTree,
-  validateCompactSchemaTree,
 } from './PageContextSchemaTreeEditor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
-import {
-  createMetadataObjectContextSchema,
-  createTableStateContextPreset,
-} from './page-context-schema-presets';
+import { createMetadataObjectContextSchema } from './page-context-schema-presets';
 import { PanelSidecarProvider } from '../ui/PanelSidecar';
 
 beforeAll(() => {
@@ -325,12 +321,6 @@ describe('PagePanel', () => {
     });
   });
 
-  it('rejects compact tree shapes that would break schema semantics', () => {
-    expect(validateCompactSchemaTree({ 'bad-name': 'string' })).toMatchObject({ valid: false });
-    expect(validateCompactSchemaTree(['string', 'number'])).toMatchObject({ valid: false });
-    expect(validateCompactSchemaTree({ ok: 'plain text' })).toMatchObject({ valid: false });
-  });
-
   it('merges default-value schema inference by only filling missing object fields', () => {
     const merged = mergePageContextValueSchemaWithDefaultValue(
       { kind: 'object', properties: {} },
@@ -618,50 +608,6 @@ describe('PagePanel', () => {
     });
     expect(generated.properties?.add_time).toBeUndefined();
     expect(generated.properties?.USER_CODE).toBeUndefined();
-  });
-
-  it('creates table state presets with selected metadata row schema', () => {
-    const rowSchema: ContextValueSchema = {
-      kind: 'object',
-      properties: {
-        id: { kind: 'number', required: true },
-      },
-    };
-
-    const preset = createTableStateContextPreset(rowSchema);
-
-    expect(preset.defaultValue).toEqual({
-      loading: false,
-      pagination: { current: 1, pageSize: 10, total: 0 },
-      selectedRowKeys: [],
-      selectedRows: [],
-      sorter: {},
-      tableData: [],
-    });
-    expect(preset.schema).toMatchObject({
-      kind: 'object',
-      properties: {
-        loading: { kind: 'boolean' },
-        pagination: {
-          kind: 'object',
-          properties: {
-            current: { kind: 'number' },
-            pageSize: { kind: 'number' },
-            total: { kind: 'number' },
-          },
-        },
-        selectedRowKeys: { kind: 'array', items: { kind: 'any' } },
-        selectedRows: {
-          kind: 'array',
-          items: { kind: 'object', properties: { id: { kind: 'number', required: true } } },
-        },
-        sorter: { kind: 'object', allowUnknownChildren: true },
-        tableData: {
-          kind: 'array',
-          items: { kind: 'object', properties: { id: { kind: 'number', required: true } } },
-        },
-      },
-    });
   });
 
   it('anchors context detail panel to the sidebar sidecar host instead of the viewport', async () => {

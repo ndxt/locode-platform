@@ -50,14 +50,8 @@ type CompactSchemaValue = string | CompactSchemaObject | CompactSchemaValue[];
 interface CompactSchemaObject {
   [key: string]: CompactSchemaValue;
 }
-type CompactPathSegment = string | number;
 type TreePathSegment = string | typeof ARRAY_ITEM_SEGMENT;
 type TreePath = TreePathSegment[];
-
-interface ValidationResult {
-  valid: boolean;
-  message?: string | undefined;
-}
 
 interface PickerState {
   path: TreePath | null;
@@ -215,53 +209,6 @@ export function compactTreeToContextSchema(
   }
 
   return createSchemaForCompactKind('any', previous, previous?.source ?? source);
-}
-
-export function validateCompactSchemaTree(value: unknown): ValidationResult {
-  return validateCompactSchemaValue(value, []);
-}
-
-function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]): ValidationResult {
-  if (Array.isArray(value)) {
-    if (value.length !== 1) {
-      return {
-        valid: false,
-        get message() {
-          return i18n.t('contextUi.errors.singleArrayItem', { ns: 'editorUi' });
-        },
-      };
-    }
-    return validateCompactSchemaValue(value[0], [...path, 0]);
-  }
-
-  if (isRecord(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) {
-        return {
-          valid: false,
-          get message() {
-            return i18n.t('contextUi.errors.fieldName', { ns: 'editorUi', name: key });
-          },
-        };
-      }
-      const result = validateCompactSchemaValue(child, [...path, key]);
-      if (!result.valid) {
-        return result;
-      }
-    }
-    return { valid: true };
-  }
-
-  if (isCompactPrimitiveKind(value)) {
-    return { valid: true };
-  }
-
-  return {
-    valid: false,
-    get message() {
-      return i18n.t('contextUi.errors.fieldType', { ns: 'editorUi' });
-    },
-  };
 }
 
 function pathToDomId(path: readonly TreePathSegment[]): string {

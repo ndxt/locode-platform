@@ -584,12 +584,6 @@ export function buildLocodeAgentSetupPrompt(
   ].join('\n');
 }
 
-export function buildLocodeMcpServerScriptPath(localWorkspacePath?: string | undefined): string {
-  assertLocodeMcpReleaseAvailable();
-  void localWorkspacePath;
-  return LOCODE_MCP_NPM_PACKAGE;
-}
-
 export function getCodexMcpSetupMissingFields(
   input: CodexMcpSetupInput,
 ): CodexMcpSetupMissingField[] {

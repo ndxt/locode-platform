@@ -26,7 +26,6 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
   - `useSelectionSync`
   - `useNodePatchDispatch`
   - `usePluginContext`
-  - `useShellModeUrl`
 - 页面上下文编辑和诊断基础：
   - `PagePanel` 中的参数、State、Method IO schema 编辑入口
   - 页面诊断中的 `params/state/method` 引用路径校验

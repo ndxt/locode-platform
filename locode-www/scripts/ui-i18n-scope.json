@@ -4637,41 +4637,6 @@
       "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
     },
     {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "from",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "integer",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "modelForm.NewEntry.onSubmit.enterAValidSemanticIdAndName",
-      "reason": "语义资源键；经本模块翻译函数或 UI error descriptor 在读取/渲染时解析，实际展示已有 zh-CN/en-US 资源。"
-    },
-    {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "modelForm.NewEntry.onSubmit.theSemanticIdAlreadyExists",
-      "reason": "语义资源键；经本模块翻译函数或 UI error descriptor 在读取/渲染时解析，实际展示已有 zh-CN/en-US 资源。"
-    },
-    {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "money",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "number",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/editor-plugins/ontology/src/ModelForm.tsx",
-      "text": "to",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
       "file": "packages/editor-plugins/ontology/src/ModelGraph.tsx",
       "text": "modelGraph.copy.cannotAccessClipboard",
       "reason": "语义资源键；经本模块翻译函数或 UI error descriptor 在读取/渲染时解析，实际展示已有 zh-CN/en-US 资源。"
@@ -6200,41 +6165,6 @@
       "file": "packages/editor-ui/src/panels/ComponentQuickInsertPanel.tsx",
       "text": "selectedKeys: Array&lt;string&gt;",
       "reason": "显示生成 schema 的字段名/TS 类型签名，技术 token 保留；平台操作说明已国际化。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "loading",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "pagination",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "selectedRowKeys",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "selectedRows",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "sorter",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "Table State",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
-    },
-    {
-      "file": "packages/editor-ui/src/panels/page-context-schema-presets.ts",
-      "text": "tableData",
-      "reason": "canonical 表格状态 schema 的字段名及 label；生成用户数据，不随语言变更。"
     },
     {
       "file": "packages/editor-ui/src/panels/PalettePanel.tsx",

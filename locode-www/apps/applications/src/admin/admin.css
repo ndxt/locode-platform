@@ -339,29 +339,6 @@
   margin: 0 auto;
 }
 
-.admin-layout-content-fixed .admin-welcome {
-  max-width: 1200px;
-}
-
-.admin-welcome {
-  max-width: 680px;
-  margin: 40px auto 0;
-  text-align: center;
-}
-
-.admin-welcome-title {
-  font-size: 26px;
-  font-weight: 700;
-  color: #111827;
-  margin-bottom: 8px;
-}
-
-.admin-welcome-sub {
-  font-size: 15px;
-  color: #6b7280;
-  margin-bottom: 32px;
-}
-
 .admin-menu-skeleton {
   padding: 16px 12px;
   display: flex;

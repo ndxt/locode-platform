@@ -5,7 +5,6 @@ import {
   buildCodexMcpAddCommand,
   buildCodexMcpToml,
   buildLocodeAgentSetupPrompt,
-  buildLocodeMcpServerScriptPath,
   buildOpenCodeMcpJsonc,
   buildOpenCodeMcpSetupCommand,
   buildLocodeMcpStatusScopeStorageKey,
@@ -72,7 +71,6 @@ describe('codex-mcp-setup', () => {
           '尚未完成发布验证',
         );
       }
-      expect(() => buildLocodeMcpServerScriptPath()).toThrow('尚未完成发布验证');
     }
   });
 
@@ -466,10 +464,9 @@ describe('codex-mcp-setup', () => {
     expect(toml).toContain('LOCODE_AUTH_MODE = "session"');
   });
 
-  it('keeps the legacy path helper harmless while resolving the npm package', () => {
+  it('normalizes the Codex MCP workspace path', () => {
     expect(normalizeCodexMcpWorkspacePath(String.raw`C:\locode-www\\`)).toBe(
       String.raw`C:\locode-www`,
     );
-    expect(buildLocodeMcpServerScriptPath(String.raw`C:\locode-www`)).toBe(LOCODE_MCP_NPM_PACKAGE);
   });
 });

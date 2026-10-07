@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { flowDocumentToBackendFormat } from './flow-backend-format';
 import { flowDocumentToGraph, flowGraphToDocument } from './flow-document';
-import { applyWorkflowAutoLayout } from './flow-auto-layout';
+import { layoutFlowCanvasDocument } from './flow-layout-worker';
 import { FLOW_NODE_HEIGHT, getFlowNodeFallbackSize } from './flow-node-ports';
 import type {
   FlowCanvasEdge,
@@ -511,7 +511,7 @@ function edgesCross(
   return false;
 }
 
-describe('workflow auto layout', () => {
+describe('workflow canvas document layout', () => {
   it('preserves frontend node ports through document graph conversion', () => {
     const document = createLinearDocument();
     document.nodes[1]!.ports = [
@@ -572,14 +572,12 @@ describe('workflow auto layout', () => {
   });
 
   it('lays out a linear flow top to bottom and assigns vertical ports', async () => {
-    const graph = flowDocumentToGraph(createLinearDocument());
-    const layout = await applyWorkflowAutoLayout({
+    const document = createLinearDocument();
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const start = layout.nodes.find((node) => node.id === 'start-1');
     const commonly = layout.nodes.find((node) => node.id === 'commonly-1');
     const end = layout.nodes.find((node) => node.id === 'end-1');
@@ -599,14 +597,12 @@ describe('workflow auto layout', () => {
   });
 
   it('lays out a linear flow left to right and assigns horizontal ports', async () => {
-    const graph = flowDocumentToGraph(createLinearDocument());
-    const layout = await applyWorkflowAutoLayout({
+    const document = createLinearDocument();
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'horizontal',
     });
+    const layout = flowDocumentToGraph(result.document);
     const start = layout.nodes.find((node) => node.id === 'start-1');
     const commonly = layout.nodes.find((node) => node.id === 'commonly-1');
     const end = layout.nodes.find((node) => node.id === 'end-1');
@@ -626,14 +622,12 @@ describe('workflow auto layout', () => {
   });
 
   it('spreads branch route ports instead of merging them at the center', async () => {
-    const graph = flowDocumentToGraph(createBranchDocument(3));
-    const layout = await applyWorkflowAutoLayout({
+    const document = createBranchDocument(3);
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
     const sourcePorts =
       branch?.data.ports
@@ -671,14 +665,13 @@ describe('workflow auto layout', () => {
         mode: 'manual',
       },
     ];
-    const graph = flowDocumentToGraph(document);
-    const layout = await applyWorkflowAutoLayout({
+    document.edges.find((edge) => edge.id === 'edge-branch-1')!.sourceHandle =
+      'branch-route-edge-branch-1';
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
     const port = branch?.data.ports?.find(
       (item) => item.id === layout.edges.find((edge) => edge.id === 'edge-branch-1')?.sourceHandle,
@@ -695,14 +688,12 @@ describe('workflow auto layout', () => {
   });
 
   it('separates branch targets into distinct lanes in vertical layout', async () => {
-    const graph = flowDocumentToGraph(createBranchDocument(2));
-    const layout = await applyWorkflowAutoLayout({
+    const document = createBranchDocument(2);
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
     const firstRoute = layout.nodes.find((node) => node.id === 'route-1');
     const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
@@ -716,14 +707,12 @@ describe('workflow auto layout', () => {
   });
 
   it('routes diagonal branch exits through relative convex waypoints', async () => {
-    const graph = flowDocumentToGraph(createBranchDocument(2));
-    const layout = await applyWorkflowAutoLayout({
+    const document = createBranchDocument(2);
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const leftEdge = layout.edges.find((candidate) => candidate.id === 'edge-branch-1');
     const edge = layout.edges.find((candidate) => candidate.id === 'edge-branch-2');
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
@@ -751,14 +740,12 @@ describe('workflow auto layout', () => {
   });
 
   it('separates branch targets into distinct lanes in horizontal layout', async () => {
-    const graph = flowDocumentToGraph(createBranchDocument(2));
-    const layout = await applyWorkflowAutoLayout({
+    const document = createBranchDocument(2);
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'horizontal',
     });
+    const layout = flowDocumentToGraph(result.document);
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
     const firstRoute = layout.nodes.find((node) => node.id === 'route-1');
     const secondRoute = layout.nodes.find((node) => node.id === 'route-2');
@@ -790,14 +777,12 @@ describe('workflow auto layout', () => {
   });
 
   it('keeps spine nodes centered and routes fork-join edges through separated waypoints', async () => {
-    const graph = flowDocumentToGraph(createForkJoinDocument());
-    const layout = await applyWorkflowAutoLayout({
+    const document = createForkJoinDocument();
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const start = layout.nodes.find((node) => node.id === 'start-1');
     const branch = layout.nodes.find((node) => node.id === 'branch-1');
     const leftRoute = layout.nodes.find((node) => node.id === 'route-left');
@@ -819,14 +804,12 @@ describe('workflow auto layout', () => {
   });
 
   it('keeps multi-input join nodes on the visual spine and separates branch labels', async () => {
-    const graph = flowDocumentToGraph(createBranchJoinDocument());
-    const layout = await applyWorkflowAutoLayout({
+    const document = createBranchJoinDocument();
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const start = layout.nodes.find((node) => node.id === 'start-1');
     const budgetBranch = layout.nodes.find((node) => node.id === 'budget-branch');
     const departmentReview = layout.nodes.find((node) => node.id === 'department-review');
@@ -885,14 +868,11 @@ describe('workflow auto layout', () => {
         laneOrder: 1,
       },
     ];
-    const graph = flowDocumentToGraph(document);
-    const layout = await applyWorkflowAutoLayout({
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: graph.stages,
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const stage = layout.stages.find((item) => item.stageCode === 'approval');
     expect(stage).toBeTruthy();
     const stageY = Number(stage?.laneY ?? 0);
@@ -939,14 +919,11 @@ describe('workflow auto layout', () => {
 
   it('persists routes as versioned edge presentation metadata without runtime fields', async () => {
     const document = createForkJoinDocument();
-    const graph = flowDocumentToGraph(document);
-    const layout = await applyWorkflowAutoLayout({
+    const result = await layoutFlowCanvasDocument(document, {
       operation: 'rearrange',
-      nodes: graph.nodes,
-      edges: graph.edges,
-      stages: [],
       direction: 'vertical',
     });
+    const layout = flowDocumentToGraph(result.document);
     const nextDocument = flowGraphToDocument({
       id: document.id,
       name: document.name,

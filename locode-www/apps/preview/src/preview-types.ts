@@ -6,7 +6,6 @@ import type {
   CanvasEditingState,
   FilesHostAdapter,
   HostPluginRegistration,
-  ShellMode,
   WorkspaceHostState,
 } from '@shenbi/editor-ui';
 import type { ActiveProjectConfig } from './constants';
@@ -20,7 +19,7 @@ export type ScenarioKey =
   | 'drawer-detail'
   | 'nine-grid';
 
-export type AppMode = ShellMode;
+export type AppMode = 'scenarios' | 'shell';
 export type RenderMode = 'direct' | 'iframe';
 
 export const DEFAULT_RENDER_MODE: RenderMode =

@@ -332,10 +332,6 @@ function normalizeBootstrapAuthInfo(payload: unknown): LocodeBootstrapAuthInfo |
   };
 }
 
-export function getLocodeBootstrapAuth(): LocodeBootstrapAuthInfo | undefined {
-  return normalizeBootstrapAuthInfo(getLocodeCache().bootstrapAuth);
-}
-
 export function setLocodeBootstrapAuth(input: {
   accessToken?: string;
   topUnit?: string;

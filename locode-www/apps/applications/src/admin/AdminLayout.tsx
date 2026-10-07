@@ -16,7 +16,6 @@ import {
 } from 'react';
 import * as AntdIcons from '@ant-design/icons';
 import {
-  AppstoreOutlined,
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -29,7 +28,6 @@ import {
   Layout,
   Menu,
   Skeleton,
-  Typography,
   message,
   theme as antdTheme,
   type ThemeConfig,
@@ -39,7 +37,7 @@ import zhCN from 'antd/locale/zh_CN';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { resolveLocodeUserAvatarUrl } from '../../../locode-shell/src/locode/auth';
-import { LocodeApiClient, resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
+import { resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
 import { ApplicationSettingsDrawer } from './ApplicationSettingsDrawer';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import {
@@ -163,11 +161,6 @@ function useApplicationLayoutSettings(): [
   return [settings, updateSettings];
 }
 
-interface AdminLayoutProps {
-  user: LocodeSessionUser;
-  onLogout: () => Promise<void>;
-}
-
 interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
@@ -203,19 +196,8 @@ interface ResizableAdminSiderProps {
   width: number;
   children: ReactNode;
 }
-
-interface AppInfo {
-  applicationId: string;
-  appName: string;
-}
-
-const client = new LocodeApiClient();
 type AntdIconComponent = ComponentType<{ className?: string; style?: CSSProperties }>;
 const iconRegistry = AntdIcons as unknown as Record<string, AntdIconComponent | undefined>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 function clampSiderWidth(width: number): number {
   if (!Number.isFinite(width)) {
@@ -296,23 +278,6 @@ function useResizableSiderWidth(): [
   }, []);
 
   return [siderWidth, handleResizeStart, handleResizeKeyDown];
-}
-
-async function loadApplications(): Promise<AppInfo[]> {
-  const data = await client.request<unknown>('/app/info');
-  const dataRecord = isRecord(data) ? data : undefined;
-  const list = Array.isArray(data)
-    ? data
-    : dataRecord && Array.isArray(dataRecord.list)
-      ? dataRecord.list
-      : [];
-  return (list as unknown[])
-    .filter(isRecord)
-    .map((item) => ({
-      applicationId: String(item.applicationId ?? item.id ?? ''),
-      appName: String(item.appName ?? item.name ?? applicationsText('unnamedApplication')),
-    }))
-    .filter((item) => item.applicationId);
 }
 
 function renderMenuIcon(iconUri: string | undefined): ReactNode {
@@ -422,149 +387,6 @@ function renderMenuSkeleton() {
         <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
       ))}
     </div>
-  );
-}
-
-export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
-  const locale = useCurrentLocale();
-  const [collapsed, setCollapsed] = useState(false);
-  const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
-  const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
-  const [menuLoading, setMenuLoading] = useState(true);
-  const [settings, setSettings] = useApplicationLayoutSettings();
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
-  const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
-  const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
-  const sideMenuTheme = getSideMenuTheme(settings);
-  const topMenuTheme = getTopMenuTheme(settings);
-  const isTopNavigation = settings.navigationMode === 'top';
-
-  useEffect(() => {
-    let cancelled = false;
-    setMenuLoading(true);
-
-    async function buildMenu() {
-      try {
-        const apps = await loadApplications();
-        if (cancelled) return;
-
-        const items: ItemType<MenuItemType>[] = await Promise.all(
-          apps.map(async (app) => {
-            let children: ItemType<MenuItemType>[] = [];
-            try {
-              const modules = await loadApplicationMenuModules(app.applicationId);
-              if (!cancelled) {
-                children = modules.map((mod) => ({
-                  key: `module-${mod.moduleId}`,
-                  icon: renderMenuIcon(mod.iconUri),
-                  label: mod.moduleName,
-                }));
-              }
-            } catch {
-              // ignore module load failure for individual app
-            }
-            return {
-              key: `app-${app.applicationId}`,
-              icon: <AppstoreOutlined />,
-              label: app.appName,
-              children: children.length > 0 ? children : undefined,
-            };
-          }),
-        );
-
-        if (!cancelled) {
-          setMenuItems(items);
-        }
-      } catch {
-        if (!cancelled) {
-          setMenuItems([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setMenuLoading(false);
-        }
-      }
-    }
-
-    void buildMenu();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const today = new Date().toLocaleDateString(locale, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
-
-  return (
-    <ConfigProvider theme={themeConfig}>
-      <Layout className={layoutClassName} style={layoutStyle}>
-        {!isTopNavigation ? (
-          <ResizableAdminSider
-            collapsed={collapsed}
-            menuTheme={sideMenuTheme}
-            onCollapse={setCollapsed}
-            onResizeKeyDown={handleResizeKeyDown}
-            onResizeStart={handleResizeStart}
-            title={applicationsText('locodePlatform')}
-            width={siderWidth}
-          >
-            {menuLoading ? (
-              renderMenuSkeleton()
-            ) : (
-              <Menu
-                className="admin-sider-menu"
-                inlineIndent={16}
-                items={menuItems}
-                mode="inline"
-                theme={sideMenuTheme}
-              />
-            )}
-          </ResizableAdminSider>
-        ) : null}
-
-        <Layout className="admin-body">
-          <AdminHeader
-            navigation={
-              isTopNavigation && !menuLoading ? (
-                <Menu
-                  className="admin-top-menu"
-                  items={menuItems}
-                  mode="horizontal"
-                  theme={topMenuTheme}
-                />
-              ) : null
-            }
-            primaryColor={settings.primaryColor}
-            title={isTopNavigation ? applicationsText('locodePlatform') : undefined}
-            user={user}
-            onLogout={onLogout}
-            onOpenAppearance={() => setAppearanceOpen(true)}
-          />
-          <Content className="admin-content">
-            <div className="admin-welcome">
-              <Typography.Title className="admin-welcome-title" level={2}>
-                {applicationsText('welcomeBack')}
-                {user.displayName}
-              </Typography.Title>
-              <Typography.Text className="admin-welcome-sub" type="secondary">
-                {today}
-              </Typography.Text>
-            </div>
-          </Content>
-        </Layout>
-        <ApplicationSettingsDrawer
-          open={appearanceOpen}
-          onClose={() => setAppearanceOpen(false)}
-          settings={settings}
-          onChange={setSettings}
-        />
-      </Layout>
-    </ConfigProvider>
   );
 }
 

@@ -194,13 +194,6 @@ export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema
   return merged as unknown as PageSchema;
 }
 
-export async function loadLocodeRuntimePage(
-  pageId: string,
-  client = new LocodeApiClient(),
-): Promise<PageSchema> {
-  return (await loadLocodeRuntimePageDetail(pageId, client)).schema;
-}
-
 export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
