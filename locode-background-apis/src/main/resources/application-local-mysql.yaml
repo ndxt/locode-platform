@@ -1,6 +1,8 @@
 # Local MySQL development database described in C:/develop/MySql.md.
 # Session persistence uses the existing H2 store; domain data remains in MySQL.
 framework:
+  app:
+    psw-encrypt-type: BCrypt
   jdbc:
     driver: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${LOCODE_LOCAL_MYSQL_HOST:127.0.0.1}:${LOCODE_LOCAL_MYSQL_PORT:3306}/locotest?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
