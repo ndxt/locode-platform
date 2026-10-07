@@ -2163,48 +2163,6 @@ function CategoryIcon({ category }: { category: ActionFlowDef['category'] }) {
   }
 }
 
-function ActionListItem({
-  name,
-  category,
-  actionCount,
-  extra,
-  isActive = false,
-  onClick,
-  onDelete,
-}: {
-  name: string;
-  category: ActionFlowDef['category'];
-  actionCount: number;
-  extra?: string | undefined;
-  isActive?: boolean | undefined;
-  onClick: () => void;
-  onDelete?: ((e: React.MouseEvent) => void) | undefined;
-}) {
-  useCurrentLocale();
-  return (
-    <div onClick={onClick} className={`af-list-item${isActive ? ' af-list-item--active' : ''}`}>
-      <CategoryIcon category={category} />
-      <div className="af-list-item__text">
-        <span className="af-list-item__name">{name}</span>
-        <div className="af-list-item__meta">
-          <span>{logicFlowText('list.actionCount', { count: actionCount })}</span>
-          {extra && <span>{extra}</span>}
-        </div>
-      </div>
-      {onDelete && (
-        <button
-          onClick={onDelete}
-          className="af-list-item__delete"
-          title={logicFlowText('list.deleteFlow')}
-        >
-          <Trash2 size={12} />
-        </button>
-      )}
-      <ChevronRight size={14} strokeWidth={1.5} className="af-list-item__chevron" />
-    </div>
-  );
-}
-
 // ===========================================================================
 // LogicOverlay — the full Action flow editor panel
 // ===========================================================================

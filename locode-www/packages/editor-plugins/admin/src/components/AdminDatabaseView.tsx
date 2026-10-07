@@ -2500,10 +2500,6 @@ export function AdminDatabaseView({
     [loadTableFieldOptions, message, relationChildTableOptions],
   );
 
-  const addRelationMapRow = useCallback(() => {
-    setRelationMapRows((previous) => ensureEditableRelationMapRows(previous));
-  }, []);
-
   const updateRelationMapRow = useCallback(
     (key: string, patch: Partial<AdminDatabaseRelationMapRow>) => {
       setRelationMapRows((previous) =>
@@ -2514,12 +2510,6 @@ export function AdminDatabaseView({
     },
     [],
   );
-
-  const removeRelationMapRow = useCallback((key: string) => {
-    setRelationMapRows((previous) =>
-      ensureEditableRelationMapRows(previous.filter((item) => item.key !== key)),
-    );
-  }, []);
 
   const cancelRelationEdit = useCallback(() => {
     const editingKey = relationEditingKey;

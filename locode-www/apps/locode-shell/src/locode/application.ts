@@ -374,14 +374,6 @@ function compareModuleOrder(left: LocodeModuleInfo, right: LocodeModuleInfo): nu
   return 0;
 }
 
-/**
- * @deprecated 资源模块机制已退役（数据库资源文档改为应用级 tableDesign 文档），
- * 仅保留供存量 {appId}_db 模块的隐藏判断
- */
-export function getLocodeResourceModuleId(applicationId: string): string {
-  return `${applicationId}_db`;
-}
-
 function cloneLocodeModuleInfo(module: LocodeModuleInfo): LocodeModuleInfo {
   return {
     ...module,

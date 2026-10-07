@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@shenbi/i18n/core';
 import { LogicOverlay } from '@shenbi/editor-plugin-logic-flow';
 import type { PagePanelOpenMethodRequest } from '@shenbi/editor-plugin-api';
 import type { ContextValueSchema, PageSchema } from '@shenbi/schema';
@@ -1432,7 +1433,12 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
       target: { value: 'rows' },
     });
-    expect(screen.getByText('已存在同名 State')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        i18n.t('contextUi.variables.duplicateName', { ns: 'editorUi' }) +
+          i18n.t('contextUi.variables.stateLabel', { ns: 'editorUi' }),
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('confirm-add-state')).toBeDisabled();
     fireEvent.click(screen.getByTestId('confirm-add-state'));
     expect(onPatchSchema).not.toHaveBeenCalled();

@@ -24,7 +24,6 @@ type EmbeddedTestFileContent = Record<string, unknown> & {
 type EmbeddedBackendDraft = Record<string, unknown>;
 
 let embeddedCaseSeq = 0;
-const TEST_CENTER_STATS_VERSION = 1;
 const inFlightBackendDraftReads = new Map<string, Promise<EmbeddedBackendDraft | undefined>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,16 +143,6 @@ function extractTestCenterStats(testStats: unknown): Record<string, TestCaseStat
     }
   }
   return result;
-}
-
-function buildTestCenterStatsPayload(
-  statsByTargetId: Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    version: TEST_CENTER_STATS_VERSION,
-    updatedAt: new Date().toISOString(),
-    statsByTargetId,
-  };
 }
 
 function serializeTestCaseStats(

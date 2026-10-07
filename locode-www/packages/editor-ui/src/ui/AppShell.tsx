@@ -3612,7 +3612,6 @@ export function AppShell({
     : isSpacePressed || activeCanvasTool === 'pan'
       ? 'canvas-cursor-grab'
       : 'cursor-default';
-  const canFocusCanvasSelection = Boolean(selectedNodeSchemaId && canvasSurface);
   const selectionOverlayActions = React.useMemo<SelectionOverlayAction[]>(() => {
     const commonActions: Array<{
       id: string;

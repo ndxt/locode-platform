@@ -79,7 +79,6 @@ type SettingsScriptItem = {
   codeTitle: string;
   language: 'css' | 'typescript';
 };
-type HostUrlAction = 'preview' | 'openIde';
 type ProjectMember = {
   userCode: string;
   userName: string;
@@ -389,11 +388,6 @@ function buildSavePayload(
       { enabled: values.imEnabled, placement: values.imPlacement },
     ),
   };
-}
-function extractHostUrl(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (!isRecord(value)) return '';
-  return pickString(value, 'url');
 }
 function IconButton({
   label,
@@ -775,37 +769,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       notifyError(i18n.t('feedback.copyFailed', { ns: 'pluginAppSettings' }));
     }
   }, [applicationId, form, notifyError, notifySuccess, notifyWarning]);
-  const openHostUrl = React.useCallback(
-    async (action: HostUrlAction) => {
-      if (!applicationId) {
-        notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
-        return;
-      }
-      try {
-        const result = await executeHostCommand<unknown>(
-          APP_SETTINGS_APPLICATION_COMMAND_IDS[action],
-          { applicationId, topUnit },
-        );
-        const url = extractHostUrl(result).trim();
-        if (!url) {
-          notifyWarning(
-            action === 'preview'
-              ? i18n.t('settings.runtimeUrlEmpty', { ns: 'pluginAppSettings' })
-              : i18n.t('settings.ideUrlEmpty', { ns: 'pluginAppSettings' }),
-          );
-          return;
-        }
-        window.open(url, '_blank', 'noopener,noreferrer');
-      } catch (error) {
-        notifyError(
-          error instanceof Error
-            ? error.message
-            : i18n.t('settings.urlFailed', { ns: 'pluginAppSettings' }),
-        );
-      }
-    },
-    [applicationId, executeHostCommand, notifyError, notifyWarning, topUnit],
-  );
   const handleSave = React.useCallback(async () => {
     try {
       const values = await form.validateFields();

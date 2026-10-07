@@ -62,8 +62,6 @@
   "noParentModule": "No parent module",
   "unnamedModule": "Unnamed module",
   "menuConfiguration": "Menu configuration",
-  "missing": "Missing",
-  "exists": "Exists",
   "tenantTopUnitIsMissingCannotSaveMenuPermissions": "Tenant topUnit is missing. Cannot save menu permissions.",
   "applicationIDIsMissingCannotSyncBusinessModules": "Application ID is missing. Cannot sync business modules.",
   "noMenuConfigurationToSynchronize": "No menu configuration to synchronize.",

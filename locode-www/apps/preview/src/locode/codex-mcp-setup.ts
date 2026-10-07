@@ -42,7 +42,6 @@ declare const process:
   | undefined;
 
 export type CodexMcpSetupMissingField = 'authToken' | 'mcpStatusScope';
-export type LocodeMcpSetupMissingField = CodexMcpSetupMissingField;
 export type LocodeMcpAuthMode = 'session' | 'bearer';
 export type LocodeMcpClientKind = 'codex' | 'opencode' | 'claude-code';
 
@@ -603,8 +602,6 @@ export function getCodexMcpSetupMissingFields(
   }
   return missingFields;
 }
-
-export const getLocodeMcpSetupMissingFields = getCodexMcpSetupMissingFields;
 
 export function maskCodexMcpToken(token?: string | undefined): string {
   const normalized = normalizeText(token);

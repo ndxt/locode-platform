@@ -51,8 +51,6 @@
   "method.selectParam": "选择参数",
   "method.return": "返回值 (Return)",
   "method.returnType": "返回类型",
-  "list.actionCount": "{{count}} 个动作",
-  "list.deleteFlow": "删除逻辑流",
   "debug.disableMethodLog": "关闭方法日志",
   "debug.enableMethodLog": "开启方法日志",
   "debug.methodLog": "方法日志",

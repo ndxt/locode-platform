@@ -1,7 +1,6 @@
-import type { EditorStateSnapshot, VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { AdminHostAdapter, AdminHostRuntimeContext } from '@shenbi/editor-plugin-admin';
-import type { PageSchema } from '@shenbi/schema';
 import type { McpActivityController } from '@shenbi/editor-plugin-mcp-activity';
 import type {
   CanvasEditingState,
@@ -34,12 +33,6 @@ export interface LocodeWorkspaceChange {
   previousPath?: string | undefined;
   fileType?: import('@shenbi/editor-core').FileType | undefined;
   content?: import('@shenbi/editor-core').FileContent | undefined;
-}
-
-export interface PersistedShellSession {
-  tabs: import('@shenbi/editor-core').TabManagerSnapshot;
-  expandedIds: string[];
-  focusedId?: string | undefined;
 }
 
 export interface PreviewWorkspaceEvents {
@@ -100,8 +93,3 @@ export type PreviewPluginRegistration = HostPluginRegistration<
   PreviewPluginFactoryContext,
   EditorPluginManifest
 >;
-
-export interface PreviewScenarioState {
-  initialScenarioSnapshots: Record<ScenarioKey, EditorStateSnapshot>;
-  initialScenarioSchemas: Record<ScenarioKey, PageSchema>;
-}

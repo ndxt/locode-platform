@@ -62,8 +62,6 @@
   "noParentModule": "无上级业务",
   "unnamedModule": "未命名业务",
   "menuConfiguration": "菜单配置",
-  "missing": "不存在",
-  "exists": "已存在",
   "tenantTopUnitIsMissingCannotSaveMenuPermissions": "当前环境缺少租户 topUnit，无法保存菜单权限。",
   "applicationIDIsMissingCannotSyncBusinessModules": "当前环境缺少应用 ID，无法同步业务模块。",
   "noMenuConfigurationToSynchronize": "缺少需要同步的菜单配置。",

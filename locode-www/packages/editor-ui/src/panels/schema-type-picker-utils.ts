@@ -20,42 +20,6 @@ export interface SchemaTypeCatalogOption {
   group: 'basic' | 'complex' | 'component' | 'reference';
 }
 
-export const BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
-  value: ContextValueSchemaKind;
-  label: string;
-}> = [
-  {
-    value: 'string',
-    get label() {
-      return i18n.t('contextUi.types.string', { ns: 'editorUi' });
-    },
-  },
-  {
-    value: 'number',
-    get label() {
-      return i18n.t('contextUi.types.number', { ns: 'editorUi' });
-    },
-  },
-  {
-    value: 'boolean',
-    get label() {
-      return i18n.t('contextUi.types.boolean', { ns: 'editorUi' });
-    },
-  },
-  {
-    value: 'any',
-    get label() {
-      return i18n.t('contextUi.types.any', { ns: 'editorUi' });
-    },
-  },
-  {
-    value: 'void',
-    get label() {
-      return i18n.t('contextUi.types.void', { ns: 'editorUi' });
-    },
-  },
-];
-
 export const CONTEXT_SCHEMA_TYPE_OPTIONS: SchemaTypeCatalogOption[] = [
   {
     value: 'string',

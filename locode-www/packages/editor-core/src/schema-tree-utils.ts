@@ -105,17 +105,6 @@ export function isRootLevelTreeId(treeId: string | undefined): boolean {
   return Boolean(treeId && (treeId === 'body' || /^body\.\d+$/.test(treeId)));
 }
 
-export function canDropInsideComponent(
-  componentType: string | undefined,
-  resolveContract: SchemaComponentContractResolver,
-): boolean {
-  if (!componentType) {
-    return false;
-  }
-  const contract = resolveContract(componentType);
-  return Boolean(contract?.children && ['node', 'nodes', 'mixed'].includes(contract.children.type));
-}
-
 function canNodeAcceptChildren(
   node: SchemaNode,
   resolveContract: SchemaComponentContractResolver,

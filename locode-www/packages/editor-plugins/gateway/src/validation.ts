@@ -94,9 +94,6 @@ export function isValidConnection(
     return false;
   }
 
-  const sourceData = sourceNode.data as GatewayNodeData;
-  const targetData = targetNode.data as GatewayNodeData;
-
   // 3. Find port schemas
   const sourcePort = findPort(sourceNode, sourceHandle, 'output');
   const targetPort = findPort(targetNode, targetHandle, 'input');

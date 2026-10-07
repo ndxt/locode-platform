@@ -287,7 +287,6 @@ interface RemoteDraftVersion {
   lastUpdateTime?: string | undefined;
   remoteUpdatedAt?: number | undefined;
 }
-type LocalSharedFileContentState = 'clean' | 'dirty' | 'missing';
 const LOCAL_CONTENT_MISSING_ERROR_CODE = 'LOCAL_CONTENT_MISSING';
 const AGENT_WRITE_CONFLICT_ERROR_CODE = 'AGENT_WRITE_CONFLICT';
 function createLocalContentMissingError(fileId: string): Error & {
@@ -6838,37 +6837,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       `/app/document/${deleted ? 'recycle' : 'list'}/${encodeURIComponent(this.options.applicationId)}`,
     );
     return extractRows(payload).filter(isRecord);
-  }
-  private async getLocalSharedFileContentState(
-    projectId: string,
-    node: FSNodeMetadata,
-    link: LocodeDraftLink | undefined,
-  ): Promise<LocalSharedFileContentState> {
-    // IndexedDB exposes this bit without reading the content store. This is
-    // important during hydration: a missing row must be repairable without
-    // turning every file refresh into a full content read.
-    if (node.contentCached === false) {
-      return 'missing';
-    }
-    try {
-      const content = await this.baseVfs.readFile(projectId, node.id);
-      if (!link?.lastSyncedDigest) {
-        return 'dirty';
-      }
-      const digest = getDraftDigest(
-        node,
-        node.fileType === REACT_PAGE_FILE_TYPE
-          ? ((await this.collectReactPageProjectFiles(
-              projectId,
-              node,
-              content,
-            )) as unknown as FileContent)
-          : content,
-      );
-      return digest !== normalizeDraftDigest(link.lastSyncedDigest) ? 'dirty' : 'clean';
-    } catch {
-      return 'missing';
-    }
   }
   private async decorateWorkspaceConflicts(
     projectId: string,
