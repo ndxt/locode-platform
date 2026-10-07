@@ -181,7 +181,7 @@ framework:
       - /apis/pm/help
   # 请求速率限制
   rate-limit:
-    enabled: ${LOCODE_RATE_LIMIT_ENABLED:true}
+    enabled: ${LOCODE_RATE_LIMIT_ENABLED:false} # 这个依赖 framework.cache-redis.enabled
     default-limit: 100      # 每分钟默认请求限制
     login-limit: 10         # 登录接口每分钟限制
     sms-limit: 1            # 短信接口每分钟限制

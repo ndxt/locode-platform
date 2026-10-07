@@ -110,10 +110,13 @@ public class FilterConfig {
     }
 
     /**
-     * 请求速率限制过滤器（仅当 framework.rate-limit.enabled=true 时注册）
+     * 请求速率限制过滤器（仅当 framework.rate-limit.enabled 与 framework.cache-redis.enabled
+     * 均为 true（或缺省视为 true）时注册，依赖 cacheRedisTemplate）
      */
     @Bean
-    @ConditionalOnProperty(name = "framework.rate-limit.enabled", havingValue = "true", matchIfMissing = true)
+    @ConditionalOnProperty(
+            name = {"framework.rate-limit.enabled", "framework.cache-redis.enabled"},
+            havingValue = "true", matchIfMissing = true)
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilter(
             @Qualifier("cacheRedisTemplate") StringRedisTemplate cacheRedisTemplate) {
         ApplicationProperties.RateLimitConfig rlConfig = applicationProperties.getRateLimit();
