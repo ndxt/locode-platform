@@ -331,5 +331,12 @@
   "catalogIncomplete": "The {{value0}} response is incomplete",
   "agent.responseInterruptedWithReason": "{{content}}\n\nResponse interrupted: {{reason}}",
   "capability.navigationCandidates": "navigation candidates",
-  "capability.businessCatalog": "business capability catalog"
+  "capability.businessCatalog": "business capability catalog",
+  "applicationPageWrongApplication": "The selected page belongs to a different application",
+  "applicationFrameworkOutletRequired": "A framework page must mount exactly one ApplicationOutlet",
+  "applicationPageConfigurationError": "Application page configuration error",
+  "applicationImSlotRequired": "Header messaging requires ApplicationImEntry in the framework",
+  "applicationEmptyEntry": "No business entry is configured or no pages are accessible",
+  "applicationLoginDependencyUnauthorized": "A login page dependency requires authentication. Correct its anonymous access configuration.",
+  "applicationFrameworkRecursiveTarget": "A framework page cannot be its own business entry or nested business page"
 }

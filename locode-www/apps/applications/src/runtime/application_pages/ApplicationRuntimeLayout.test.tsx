@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdminHeader } from './AdminLayout';
+import { ApplicationHeader } from '../../builtin_pages/shared/ApplicationChrome';
 
 class ResizeObserverStub {
   observe() {}
@@ -9,7 +9,7 @@ class ResizeObserverStub {
   disconnect() {}
 }
 
-describe('AdminHeader', () => {
+describe('ApplicationHeader', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -40,7 +40,7 @@ describe('AdminHeader', () => {
     const onOpenAppearance = vi.fn();
 
     render(
-      <AdminHeader
+      <ApplicationHeader
         user={{ displayName: '平台管理员', loginName: 'admin', raw: {} }}
         onLogout={vi.fn(async () => undefined)}
         onOpenAppearance={onOpenAppearance}
@@ -66,7 +66,7 @@ describe('AdminHeader', () => {
 
   it('renders header actions before the user menu', () => {
     render(
-      <AdminHeader
+      <ApplicationHeader
         user={{ displayName: 'User', loginName: 'user', raw: {} }}
         onLogout={vi.fn(async () => undefined)}
         actions={<button>聊天入口</button>}
@@ -80,7 +80,7 @@ describe('AdminHeader', () => {
   it('places optional problem feedback after theme settings', async () => {
     const onOpenFeedback = vi.fn();
     render(
-      <AdminHeader
+      <ApplicationHeader
         user={{ displayName: '应用用户', loginName: 'member', raw: {} }}
         onLogout={vi.fn(async () => undefined)}
         onOpenAppearance={vi.fn()}

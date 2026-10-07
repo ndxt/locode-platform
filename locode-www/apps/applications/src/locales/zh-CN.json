@@ -331,5 +331,12 @@
   "catalogIncomplete": "{{value0}}响应不完整",
   "agent.responseInterruptedWithReason": "{{content}}\n\n回复中断：{{reason}}",
   "capability.navigationCandidates": "页面候选",
-  "capability.businessCatalog": "业务能力目录"
+  "capability.businessCatalog": "业务能力目录",
+  "applicationPageWrongApplication": "所选页面不属于当前应用",
+  "applicationFrameworkOutletRequired": "框架页面必须且只能挂载一个 ApplicationOutlet",
+  "applicationPageConfigurationError": "应用页面配置错误",
+  "applicationImSlotRequired": "顶部即时通讯需要框架挂载 ApplicationImEntry",
+  "applicationEmptyEntry": "尚未配置业务入口，或没有可访问页面",
+  "applicationLoginDependencyUnauthorized": "登录页面的依赖要求认证，请修正该页面的匿名访问配置",
+  "applicationFrameworkRecursiveTarget": "框架页面不能同时作为自己的业务入口或嵌套业务页面"
 }

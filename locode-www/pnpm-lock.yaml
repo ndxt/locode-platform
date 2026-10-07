@@ -1420,6 +1420,9 @@ importers:
       '@shenbi/editor-ui':
         specifier: workspace:*
         version: link:../../editor-ui
+      '@shenbi/locode-runtime-components':
+        specifier: workspace:*
+        version: link:../../locode-runtime-components
       '@shenbi/monaco-tools':
         specifier: workspace:*
         version: link:../../monaco-tools

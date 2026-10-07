@@ -304,7 +304,14 @@ describe('createLocodeAdminCommandBindings', () => {
       appName: 'Demo',
       generation: '7',
       projectRevision: '9007199254740993',
-      appSetUp: { applicationId: 'app-1', appName: 'Demo', logLevel: '0' },
+      appSetUp: {
+        applicationId: 'app-1',
+        appName: 'Demo',
+        logLevel: '0',
+        loginPage: { source: 'platform', id: 'real-login-page-id' },
+        frameworkPage: { source: 'builtin', id: 'framework-default' },
+        pageCode: 'business-page-id',
+      },
     };
 
     await setApplication(payload);

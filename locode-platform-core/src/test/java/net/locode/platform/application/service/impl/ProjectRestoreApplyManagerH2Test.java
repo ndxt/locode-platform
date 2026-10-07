@@ -654,7 +654,7 @@ class ProjectRestoreApplyManagerH2Test {
             jdbc.execute("create table TEST_RUNTIME_AND_BUSINESS(K varchar(32) primary key,V varchar(2000))");
             jdbc.update("insert into TEST_RUNTIME_AND_BUSINESS values('runtime-business-sentinel','preserved')");
             jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,GIT_CONFIG_REVISION,APP_NAME,APP_SET_UP,GIT_CONFIG) values('B','tenant','T',?,7,2,1,'Project',?,?)", IDENTITY,
-                    "{\"loginPage\":\"default\",\"im\":{\"groupId\":\"runtime-group\"}}", "{\"tokenCiphertext\":\"private-current\"}");
+                    "{\"loginPage\":{\"source\":\"builtin\",\"id\":\"login-default\"},\"im\":{\"groupId\":\"runtime-group\"}}", "{\"tokenCiphertext\":\"private-current\"}");
             jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('original-update','B','Current module','O'),('original-remove','B','Remove this draft','O')");
             jdbc.update("insert into F_PAGE_DEFINE(PAGE_ID,MODULE_ID,APPLICATION_ID,TOP_UNIT,PAGE_DEFINITION,IS_DELETED) values('formal-sentinel','original-update','B','tenant','{\"formal\":true}',false)");
             ApplicationDocument workspace = new ApplicationDocument(); workspace.setDocId(ApplicationDocument.buildSingletonDocId("B", "workspace")); workspace.setApplicationId("B"); workspace.setDocType("workspace"); workspace.setDeleted(false); workspace.setDocContent(workspaceContent("current-directory", 40, false)); documents.saveNewObject(workspace);
@@ -662,6 +662,7 @@ class ProjectRestoreApplyManagerH2Test {
             for (Object owner : List.of(writer, targets)) {
                 wire(owner, "applications", applications); wire(owner, "modules", modules); wire(owner, "documents", documents); wire(owner, "roles", roles); wire(owner, "powers", powers); wire(owner, "resources", resources); wire(owner, "flows", flows); wire(owner, "ontologies", ontologies);
             }
+            ApplicationRuntimePageValidator runtimePages = new ApplicationRuntimePageValidator(); wire(runtimePages, "pageDraftDao", pageDrafts); wire(runtimePages, "pageDefineDao", pages); wire(writer, "runtimePageValidator", runtimePages);
             wire(writer, "pages", pageDrafts); wire(writer, "publishedPages", pages); wire(writer, "apis", apiDrafts); wire(writer, "publishedApis", apis); wire(writer, "userRoles", userRoles); wire(writer, "tables", tables); wire(writer, "formalTables", formalTables); wire(writer, "resourcePermissions", permissions); wire(writer, "gate", gate);
             wire(targets, "pageDrafts", pageDrafts); wire(targets, "pages", pages); wire(targets, "apiDrafts", apiDrafts); wire(targets, "apis", apis); wire(targets, "tableDrafts", tables); wire(targets, "tables", formalTables); wire(targets, "columns", columns); wire(targets, "relations", relations);
             ProjectImportNativeReceiptVerifier receipts = new ProjectImportNativeReceiptVerifier(); wire(receipts, "documents", documents);

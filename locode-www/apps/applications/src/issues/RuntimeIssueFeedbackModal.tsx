@@ -7,7 +7,7 @@ import {
 } from '@shenbi/editor-plugin-issues/feedback';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { applicationsText } from '../i18n';
-import type { ApplicationMenuModule } from '../admin/application-menu';
+import type { ApplicationMenuModule } from '../runtime/application_pages/application-menu';
 import { buildFilePreviewUrl, uploadLocodeFile } from '../runtime/file-upload-api';
 import {
   createRuntimeFeedbackContext,

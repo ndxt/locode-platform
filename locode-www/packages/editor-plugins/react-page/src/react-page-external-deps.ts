@@ -43,6 +43,12 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
     allowStaticImport: true,
   },
   {
+    specifier: '@shenbi/locode-runtime-components',
+    kind: 'host',
+    version: 'host',
+    allowStaticImport: true,
+  },
+  {
     specifier: '@react-three/fiber',
     kind: 'host',
     version: 'host',

@@ -228,8 +228,10 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 | --- | --- |
 | gitConfig 可公开配置 | configVersion、enabled、repositoryUrl、authType=TOKEN、developmentBranch、releaseBranch、tagPrefix、authorName、authorEmail；只允许 HTTP/HTTPS clone URL |
 | gitConfig 服务端秘密 | encryptionVersion、tokenCiphertext；仅专用后端读，普通项目实体序列化、日志、操作 JSON、Git/ZIP 都排除；不增加凭据引用表 |
-| appSetUp 运行设置 | logLevel、loginPage、powerLimit、heartbeat、i18n、useCss/cssCode、useJs/jsCode、useRoute/routeCode；IM 配置继续在 appSetUp.im |
+| appSetUp 运行设置 | logLevel、loginPage、frameworkPage、pageCode、powerLimit、heartbeat、i18n、useCss/cssCode、useJs/jsCode、useRoute/routeCode、publicApiDoc，共14个RUNTIME_FIELDS键；loginPage/frameworkPage为source/id引用对象，pageCode为独立业务入口；IM 配置继续在 appSetUp.im |
 | ApplicationInfo 实体字段 | appName、applicationDesc、logoFileId 等保持原归属；可移植业务 DTO 不顺带写 gitConfig、IM群、成员、凭据或目标项目 ID |
+
+登录页与框架页的引用只在source=platform时通过`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id`提取真实页面依赖；source=builtin的稳定ID原样保留，不参与平台资源映射。缺失、null或空字符串表示未配置，运行端使用内置默认。跨项目追加导入保留目标appSetUp及登录页、框架页、业务入口配置；来源FULL包的配置用于来源描述和依赖核对，不借导入覆写目标全局设置。PARTIAL应用描述不携带appSetUp；同项目FULL恢复才按允许字段回写配置。
 
 专用 Git GET 只返回公开配置、configRevision、hasCredential 与已验证能力，不返回 tokenCiphertext 或可解析秘密的原始 gitConfig。PUT 使用 credentialAction=KEEP/REPLACE/CLEAR；KEEP 不修改秘密，REPLACE 必须有非空新值，CLEAR 明确移除。输入 token 不进入 URL、shell 参数、截图或持久 operation。encryptionVersion 由服务端设定，不允许调用者提交密文、选择解密格式或引用另一个项目的凭据。
 

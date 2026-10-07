@@ -1,5 +1,5 @@
-import { applicationsText } from '../i18n';
-import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import { applicationsText } from '../../i18n';
+import { LocodeApiClient } from '../../../../locode-shell/src/locode/client';
 
 export interface ApplicationMenuModule {
   moduleId: string;
@@ -132,7 +132,7 @@ export async function loadApplicationMenuModules(
   applicationId: string,
 ): Promise<ApplicationMenuModule[]> {
   const data = await client.request<unknown>(
-    `/sys/auth/modules/${encodeURIComponent(applicationId)}`,
+    `/app/runtime/${encodeURIComponent(applicationId)}/menus`,
   );
   return flattenApplicationMenuTree(buildApplicationMenuTree(data), applicationId);
 }

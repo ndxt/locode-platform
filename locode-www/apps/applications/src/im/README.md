@@ -18,7 +18,7 @@ handling. Notifications are in-page only.
 or `header`. The shared config reader handles legacy, invalid and serialized settings.
 The setting applies to desktop and mobile after re-entering/reloading the application.
 Floating entries keep the 24px corner anchor and unread badge; header mode uses a 36px
-theme-aware button in `AdminHeader`'s generic `actions` slot, before the user menu.
+theme-aware button in `ApplicationHeader`'s generic `actions` slot, before the user menu.
 The host passes its slot element to `ApplicationIm.headerContainer`; a Portal renders
 the entry from the existing connection subtree. It never mounts a second provider.
 

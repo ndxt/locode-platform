@@ -51,18 +51,19 @@ class ProjectRestoreDraftWriterH2Test {
         JSONObject protectedSetup = JSONObject.of("groupId", "preserved-group", "nestedNull", null,
                 "array", JSONArray.of(JSONObject.of("leaf", null), null));
         env.jdbc.update("update F_APPLICATION_INFO set APP_SET_UP=? where APPLICATION_ID='B'",
-                com.alibaba.fastjson2.JSON.toJSONString(JSONObject.of("loginPage", "current-login", "im", protectedSetup),
+                com.alibaba.fastjson2.JSON.toJSONString(JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "im", protectedSetup),
                         com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
         JSONObject body = JSONObject.of("applicationId", "B", "topUnit", "tenant", "appName", "Historical app", "appType", "D",
-                "applicationDesc", null, "logoFileId", null, "appSetUp", JSONObject.of("loginPage", null, "heartbeat", null));
+                "applicationDesc", null, "logoFileId", null, "appSetUp", JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "heartbeat", null));
         env.writer.write(env.application, new ProjectImportDefinition(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of("application",
                 JSONObject.of("applicationId", "B")), "CURRENT", null, "PROJECT", null,
                 new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)), env.user);
         ApplicationInfo actual = env.applications.getObjectById("B");
         Assertions.assertEquals("Historical app", actual.getAppName()); Assertions.assertEquals(protectedSetup, actual.getAppSetUp().getJSONObject("im"));
-        for (String field : List.of("loginPage", "heartbeat")) {
+        for (String field : List.of("heartbeat")) {
             Assertions.assertTrue(actual.getAppSetUp().containsKey(field)); Assertions.assertNull(actual.getAppSetUp().get(field));
         }
+        Assertions.assertEquals("login-default", actual.getAppSetUp().getJSONObject("loginPage").getString("id"));
         Assertions.assertEquals(7L, actual.getProjectRevision()); Assertions.assertEquals(2L, actual.getGeneration());
         Assertions.assertEquals(1L, actual.getGitConfigRevision()); env.assertFormalPreserved();
     }

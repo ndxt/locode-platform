@@ -1,4 +1,4 @@
-import { applicationsText } from '../i18n';
+import { applicationsText } from '../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { type ReactNode } from 'react';
 import { CheckOutlined, CloseOutlined, LayoutOutlined, MenuFoldOutlined } from '@ant-design/icons';

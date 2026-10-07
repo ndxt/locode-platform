@@ -1,3 +1,10 @@
+import {
+  ApplicationOutlet,
+  ApplicationMenu,
+  ApplicationUserMenu,
+  ApplicationImEntry,
+  ApplicationLoginForm,
+} from '@shenbi/locode-runtime-components';
 import { applicationsText } from '../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import {
@@ -649,6 +656,11 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   DictionaryPicker,
   UnitUserPicker,
   AgentBubble,
+  ApplicationOutlet,
+  ApplicationMenu,
+  ApplicationUserMenu,
+  ApplicationImEntry,
+  ApplicationLoginForm,
   WorkflowInstanceGraph: RuntimeWorkflowInstanceGraph,
   Select: SafeSelect as ComponentType<any>,
   Table: SafeTable as ComponentType<any>,

@@ -82,7 +82,8 @@ class ProjectSnapshotManagerTest {
             Assertions.assertEquals(1, locations.size()); Assertions.assertEquals("BODY", locations.getJSONObject(0).getString("role"));
         }
         Assertions.assertTrue(archive.files().keySet().stream().anyMatch(path -> path.startsWith(".locode/orphans/document/")));
-        Assertions.assertEquals("default", jsonFile(archive, ".locode/application.json").getJSONObject("appSetUp").getString("loginPage"));
+        Assertions.assertEquals("login-default", jsonFile(archive, ".locode/application.json").getJSONObject("appSetUp").getJSONObject("loginPage").getString("id"));
+        Assertions.assertEquals("zh_CN", jsonFile(archive, ".locode/application.json").getJSONObject("appSetUp").get("i18n"));
         ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
         Assertions.assertEquals(archive.manifest(), restored.manifest());
         Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectArchiveSupport.contentDigest(restored.manifest()));
@@ -349,7 +350,7 @@ class ProjectSnapshotManagerTest {
         app.setProjectIdentity("ABCDEFGHIJKLMNOPQRSTUV"); app.setProjectRevision(3L);
         List<SnapshotDefinition> definitions = new ArrayList<>();
         definitions.add(def("application", JSONObject.of("applicationId", "app"), "CURRENT", null, null, "PROJECT",
-                JSONObject.of("applicationId", "app", "topUnit", "tenant", "appName", "OA", "appSetUp", JSONObject.of("loginPage", "default", "i18n", true))));
+                JSONObject.of("applicationId", "app", "topUnit", "tenant", "appName", "OA", "appSetUp", JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "i18n", "zh_CN"))));
         for (String module : List.of("app_common", "business")) definitions.add(current("module", JSONObject.of("moduleId", module), JSONObject.of("moduleId", module, "applicationId", "app", "moduleName", module)));
         for (String state : List.of("DRAFT", "PUBLISHED")) {
             JSONObject body = page("page-desktop", "DRAFT".equals(state) ? "D1" : "B0");

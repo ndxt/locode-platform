@@ -330,8 +330,7 @@ public final class ProjectArchiveIO {
         for (String field : List.of("gitConfig", "gitConfigRevision", "projectRevision", "generation", "projectIdentity", "imGroupId")) if (application.containsKey(field)) throw invalid("context", field);
         if (application.get("appSetUp") != null && !(application.get("appSetUp") instanceof JSONObject)) throw invalid("context", "appSetUp");
         JSONObject appSetUp = application.getJSONObject("appSetUp");
-        Set<String> allowed = new HashSet<>(ApplicationConfigurationFields.RUNTIME_FIELDS); allowed.add("pageCode");
-        if (appSetUp != null && (!allowed.containsAll(appSetUp.keySet()) || appSetUp.get("pageCode") != null && !(appSetUp.get("pageCode") instanceof String))) throw invalid("context", "appSetUp classification");
+        if (appSetUp != null && !ApplicationConfigurationFields.RUNTIME_FIELDS.containsAll(appSetUp.keySet())) throw invalid("context", "appSetUp classification");
         try { ApplicationConfigurationFields.validateRuntimePatch(appSetUp); }
         catch (ObjectException failure) { throw invalid("context", "appSetUp"); }
     }

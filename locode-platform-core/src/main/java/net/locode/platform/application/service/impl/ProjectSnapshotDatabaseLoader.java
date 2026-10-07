@@ -420,7 +420,7 @@ public class ProjectSnapshotDatabaseLoader {
         JSONObject original = application.getAppSetUp();
         if (original == null) return result;
         for (String field : original.keySet()) {
-            if (ApplicationConfigurationFields.RUNTIME_FIELDS.contains(field) || "pageCode".equals(field)) {
+            if (ApplicationConfigurationFields.RUNTIME_FIELDS.contains(field)) {
                 result.put(field, original.get(field));
             } else if ("im".equals(field)) {
                 diagnostic(diagnostics, "application_im_excluded", "INFO", application.getApplicationId());
@@ -432,8 +432,6 @@ public class ProjectSnapshotDatabaseLoader {
         }
         try { ApplicationConfigurationFields.validateRuntimePatch(result); }
         catch (ObjectException error) { diagnostic(diagnostics, "application_config_invalid", "ERROR", application.getApplicationId()); }
-        if (result.get("pageCode") != null && !(result.get("pageCode") instanceof String))
-            diagnostic(diagnostics, "application_config_invalid", "ERROR", application.getApplicationId());
         return result;
     }
     private static List<?> byModules(BaseDaoImpl<?, ?> dao, List<String> ids) {

@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { changeLanguage } from '@shenbi/i18n';
-import { ApplicationRuntimeLayout } from '../admin/AdminLayout';
-import { APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY } from '../admin/application-layout-settings';
+import { ApplicationRuntimeLayout } from '../runtime/application_pages/ApplicationRuntimeLayout';
+import { APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY } from '../runtime/application_pages/application-layout-settings';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -23,8 +23,8 @@ vi.mock('../../../locode-shell/src/locode/client', async (importOriginal) => {
   };
 });
 
-vi.mock('../admin/application-menu', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../admin/application-menu')>()),
+vi.mock('../runtime/application_pages/application-menu', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runtime/application_pages/application-menu')>()),
   loadApplicationMenuModules: vi.fn(async () => []),
 }));
 

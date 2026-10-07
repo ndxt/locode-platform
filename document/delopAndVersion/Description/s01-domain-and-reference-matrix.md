@@ -64,7 +64,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | 建议adapter / 路径 | 类型与转换规则 | 确认程度 / 证据 |
 | --- | --- | --- |
 | ApplicationReferenceAdapter：`$.applicationId`、`$.topUnit` | 执行上下文固定为真实目标，不相信包归属；应用主体导入不更新 | 已确认字段E05，处理为合同 |
-| ApplicationReferenceAdapter：`$.appSetUp.pageCode`、`$.appSetUp.loginPage` | FULL允许配置中的page引用；loginPage为空或`default`是内置选择，其余按真实页面ID。PARTIAL描述容器不携带appSetUp，不能借此覆写目标全局设置 | E36的应用入口与settings实际生产/消费；S03共享提取器只处理明确字段 |
+| ApplicationReferenceAdapter：`$.appSetUp.pageCode`、`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id` | FULL允许配置中的page引用；loginPage/frameworkPage使用`{source:'builtin'或'platform',id}`对象，仅source=platform的id按真实页面资源提取和映射，builtin稳定ID不产生页面依赖。缺失、null或空字符串表示未配置，运行端采用内置默认；非空旧字符串不属于当前合同。PARTIAL描述容器不携带appSetUp；追加导入保留目标运行配置，即使来源为FULL也不覆写目标登录页、框架页或业务入口 | E36的应用入口与settings实际生产/消费；共享提取器只处理明确路径及来源类别 |
 | ApplicationReferenceAdapter：`$.logoFileId` | EXTERNAL_FILE typed引用；保留来源描述字段，不读取文件记录/附件字节，跨项目绑定须由实际文件权限证明 | E05及S03应用白名单；S07实际proof，不能用包内声明代替目标证据 |
 | ModuleReferenceAdapter：`$.preModuleId`、`$.pageCode` | module、page；moduleConfig只能按已声明形态细分 | 字段已确认E06；moduleConfig内具体typed路径待真实样例 |
 | PageReferenceAdapter：`$.moduleId`、`$.applicationId`、`$.topUnit` | 直接归属映射 | 已确认E07 |
@@ -143,7 +143,7 @@ S03/S07扩充的最少拒绝变体覆盖：重复objectKey、同一对象重复�
 | 待核对项 | 必须取得的证据 | 对当前S01的影响 |
 | --- | --- | --- |
 | page/React内部导航、action、fetch、消息键、sourceKey真实位置 | 现有页面contracts＋现有fixtures＋T01实际保存正文；记录精确JSON路径/discriminator和值类型 | 不能写“全部页面引用已支持”；S03收集、S07适配前补齐 |
-| moduleConfig与appSetUp分类 | appSetUp的12键及pageCode已由S02/活动调用者确认，见E36；moduleConfig、mobile/optAgent其他扩展仍需producer/consumer证据 | FULL appSetUp按白名单归档；im关系排除；未知扩展ERROR阻断完整包，PARTIAL仅应用描述；不整对象盲恢复 |
+| moduleConfig与appSetUp分类 | appSetUp的14个运行键已由ApplicationConfigurationFields/活动调用者确认，含loginPage、frameworkPage及pageCode，见E36；moduleConfig、mobile/optAgent其他扩展仍需producer/consumer证据 | FULL appSetUp按白名单归档；im关系排除；未知扩展ERROR阻断完整包，PARTIAL仅应用描述；追加导入保留目标配置，不整对象盲恢复 |
 | 草稿表/正式表身份配对及共享影响 | ER sources、TableStruct发布/恢复接口与真实服务metadata映射；共享项目权限 | 同名无证据不配对；formal目标只能真实绑定/待发布诊断 |
 | 流程精确子版本、roleType/局部角色、D(C)调用 | 实际最小流程图、发布输出和运行选择规则 | 不能把所有roleCode作为系统角色，不能仅正版本最大值选发布 |
 | referenceType/referenceData、规则/表达式动态引用 | 真实列定义、规则contract和目标资源兼容证据 | 未能判定必需引用则阻断；不采用全文replaceAll |
@@ -194,6 +194,6 @@ S01规范化fixture可冻结上述已确认实体边界与诊断规则，不能�
 | E33 | [workflow/po/FlowInstance.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/FlowInstance.java)、[NodeInstance.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/NodeInstance.java)、[FlowWorkTeam.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/FlowWorkTeam.java)、FlowVariable/FlowStage/FlowOrganize，与E12的Define实体区分 |
 | E34 | [file/po/FileFolderInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/file/po/FileFolderInfo.java)：17；原ApplicationVersionManagerImpl附件导出和正式表转草稿是S01审计对象，旧v1入口已移除。新loader不注入File/运行实例DAO，也不读业务数据库 |
 | E35 | [application/service/impl/WorkspaceSyncManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/WorkspaceSyncManagerImpl.java)：613～614 validateIdentifier拒绝长度超过160的标识；634对nodeId调用该校验 |
-| E36 | [application/utils/ApplicationConfigurationFields.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ApplicationConfigurationFields.java)：RUNTIME_FIELDS为logLevel/loginPage/powerLimit/heartbeat/i18n/useCss/cssCode/useJs/jsCode/useRoute/routeCode/publicApiDoc共12键；[applications/App.tsx](../../../locode-www/apps/applications/src/App.tsx)：485读取appSetUp.pageCode；[SettingsWorkbenchView.tsx](../../../locode-www/packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx)：157～160定义loginPage空/default内置值，668～686使用实际页面运行ID。mobile/optAgent定向检索未发现活动producer/consumer，仍为未分类扩展，不添加兼容别名 |
+| E36 | [application/utils/ApplicationConfigurationFields.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ApplicationConfigurationFields.java)：RUNTIME_FIELDS为logLevel/loginPage/frameworkPage/pageCode/powerLimit/heartbeat/i18n/useCss/cssCode/useJs/jsCode/useRoute/routeCode/publicApiDoc共14键，PAGE_REF_FIELDS为loginPage/frameworkPage；appSetUp.i18n为应用语言选择字符串（zh_CN／zh_TW／en_US），不是启用国际化的Boolean；当前applications运行端继续使用用户全局locale，本次不新增应用语言消费行为；[applications/App.tsx](../../../locode-www/apps/applications/src/App.tsx)按显式路由、appSetUp.pageCode、可访问菜单确定业务页；[application-runtime.ts](../../../locode-www/packages/schema/types/application-runtime.ts)定义source/id对象及login-default/framework-default内置目录；[SettingsWorkbenchView.tsx](../../../locode-www/packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx)按来源分组，平台页面使用真实运行资源ID并独立保存pageCode。mobile/optAgent应用扩展仍需活动producer/consumer证据，不添加兼容别名 |
 
 本文件的核对结果是合同与后续验证清单。不存在“因文档列出了路径，所以全部领域adapter已经覆盖”的验收结论。

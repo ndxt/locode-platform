@@ -59,5 +59,15 @@
   "assignee": "Assignee: ",
   "nodeExecutionCount": "Node execution count: {{value0}}",
   "noWorkflowGraphData": "No workflow graph data",
-  "workflowGraphLabel": "{{value0}} workflow instance graph"
+  "workflowGraphLabel": "{{value0}} workflow instance graph",
+  "applicationOutletPreview": "Business content: current route at runtime",
+  "applicationMenuPreview": "Application menu",
+  "applicationUserMenuPreview": "User menu / guest sign in",
+  "applicationImPreview": "Instant messaging entry",
+  "applicationPasswordLogin": "Account and password",
+  "applicationDirectoryLogin": "Enterprise directory",
+  "applicationUsername": "Account",
+  "applicationPassword": "Password",
+  "applicationCaptcha": "Verification code",
+  "applicationLogin": "Sign in"
 }

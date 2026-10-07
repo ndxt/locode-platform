@@ -3,6 +3,14 @@ import { createDisplayError } from '@shenbi/i18n/core';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import React from 'react';
+import {
+  DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  DEFAULT_LOGIN_PAGE_REFERENCE,
+  getBuiltinApplicationPages,
+  readApplicationPageReference,
+  type ApplicationPageReference,
+  type ApplicationPageRole,
+} from '@shenbi/schema';
 import { readApplicationImConfig, type ApplicationImPlacement } from '@shenbi/im/config';
 import { mergeSettingsConfiguration, type SettingsConfiguration } from './settings-configuration';
 import {
@@ -37,7 +45,6 @@ import {
   Save,
   Shield,
   SquareFunction,
-  Trash2,
   UsersRound,
   X,
 } from 'lucide-react';
@@ -54,7 +61,9 @@ type SettingsFormValues = {
   appName: string;
   applicationDesc: string;
   logLevel: '0' | '1' | '3' | '7';
-  loginPage: string;
+  loginPage: ApplicationPageReference | undefined;
+  frameworkPage: ApplicationPageReference | undefined;
+  pageCode: string;
   powerLimit: boolean;
   heartbeat: boolean;
   i18n: string;
@@ -71,6 +80,21 @@ type SettingsViewState = SettingsFormValues & {
   generation: string;
   topUnit: string;
   logoPreviewUrl: string;
+};
+type SettingsSection = 'basic' | 'runtime' | 'scripts';
+const SETTINGS_SECTION_FIELDS: Record<SettingsSection, Array<keyof SettingsFormValues>> = {
+  basic: ['appName', 'applicationDesc', 'logoFileId', 'i18n'],
+  runtime: [
+    'loginPage',
+    'frameworkPage',
+    'pageCode',
+    'powerLimit',
+    'heartbeat',
+    'imEnabled',
+    'imPlacement',
+    'logLevel',
+  ],
+  scripts: ['useCss', 'cssCode', 'useJs', 'jsCode', 'useRoute', 'routeCode'],
 };
 type SettingsScriptItem = {
   enabledField: 'useCss' | 'useJs' | 'useRoute';
@@ -89,6 +113,7 @@ type ProjectMemberUserOption = {
   label: string;
   value: string;
 };
+type PageSelectOption = { value: string; label: string; disabled?: boolean };
 const PROJECT_MEMBER_COMMAND_IDS = {
   listMembers: 'locode.projectMembers.list',
   addMember: 'locode.projectMembers.add',
@@ -103,7 +128,9 @@ const DEFAULT_FORM_VALUES: SettingsFormValues = {
   appName: '',
   applicationDesc: '',
   logLevel: '0',
-  loginPage: '',
+  loginPage: DEFAULT_LOGIN_PAGE_REFERENCE,
+  frameworkPage: DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  pageCode: '',
   powerLimit: false,
   heartbeat: false,
   i18n: 'zh_CN',
@@ -168,20 +195,19 @@ const I18N_OPTIONS = [
   { value: 'zh_TW', label: '繁體中文' },
   { value: 'en_US', label: 'English' },
 ];
-const DEFAULT_LOGIN_PAGE_OPTIONS = [
-  {
-    value: '',
-    get label() {
-      return i18n.t('settings.noLogin', { ns: 'pluginAppSettings' });
-    },
-  },
-  {
-    value: 'default',
-    get label() {
-      return i18n.t('settings.defaultLoginPage', { ns: 'pluginAppSettings' });
-    },
-  },
-];
+function pageReferenceOptionValue(
+  reference: ApplicationPageReference | undefined,
+): string | undefined {
+  return reference ? `${reference.source}:${reference.id}` : undefined;
+}
+
+function pageReferenceFromOption(value: string): ApplicationPageReference | undefined {
+  const separator = value.indexOf(':');
+  return readApplicationPageReference({
+    source: value.slice(0, separator),
+    id: value.slice(separator + 1),
+  });
+}
 const SETTINGS_DETAIL_CACHE_TTL_MS = 1500;
 const settingsDetailInflight = new Map<string, Promise<unknown>>();
 const settingsDetailCache = new Map<
@@ -337,7 +363,15 @@ function normalizeSettingsState(
     projectRevision: typeof record.projectRevision === 'string' ? record.projectRevision : '',
     generation: typeof record.generation === 'string' ? record.generation : '',
     logLevel: normalizeLogLevel(setup.logLevel),
-    loginPage: pickString(setup, 'loginPage'),
+    loginPage:
+      setup.loginPage == null || setup.loginPage === ''
+        ? DEFAULT_LOGIN_PAGE_REFERENCE
+        : readApplicationPageReference(setup.loginPage),
+    frameworkPage:
+      setup.frameworkPage == null || setup.frameworkPage === ''
+        ? DEFAULT_FRAMEWORK_PAGE_REFERENCE
+        : readApplicationPageReference(setup.frameworkPage),
+    pageCode: pickString(setup, 'pageCode'),
     powerLimit: parseBoolean(setup.powerLimit),
     heartbeat: parseBoolean(setup.heartbeat),
     i18n: pickString(setup, 'i18n') || DEFAULT_FORM_VALUES.i18n,
@@ -350,8 +384,8 @@ function normalizeSettingsState(
   };
 }
 function buildSavePayload(
+  section: SettingsSection,
   values: SettingsFormValues,
-  topUnit: string,
   projectRevision: string,
   generation: string,
   original?: SettingsConfiguration,
@@ -359,32 +393,45 @@ function buildSavePayload(
   if (!/^\d+$/.test(projectRevision)) {
     throw createDisplayError(() => i18n.t('settings.revisionMissing', { ns: 'pluginAppSettings' }));
   }
-  const baseData = {
+  const payload = {
     applicationId: values.applicationId,
-    logoFileId: values.logoFileId,
-    appName: values.appName,
-    applicationDesc: values.applicationDesc,
-    topUnit,
-  };
-  return {
-    ...baseData,
     projectRevision,
     generation,
-    ...mergeSettingsConfiguration(
-      original,
-      baseData,
-      {
-        logLevel: values.logLevel,
-        loginPage: values.loginPage,
-        powerLimit: values.powerLimit,
-        heartbeat: values.heartbeat,
-        i18n: values.i18n,
+  };
+  if (section === 'basic') {
+    return {
+      ...payload,
+      logoFileId: values.logoFileId,
+      appName: values.appName,
+      applicationDesc: values.applicationDesc,
+      appSetUp: { i18n: values.i18n },
+    };
+  }
+  if (section === 'scripts') {
+    return {
+      ...payload,
+      appSetUp: {
         useCss: values.useCss,
         cssCode: values.cssCode,
         useJs: values.useJs,
         jsCode: values.jsCode,
         useRoute: values.useRoute,
         routeCode: values.routeCode,
+      },
+    };
+  }
+  return {
+    ...payload,
+    ...mergeSettingsConfiguration(
+      { appSetUp: { im: original?.appSetUp.im } },
+      {},
+      {
+        logLevel: values.logLevel,
+        loginPage: values.loginPage,
+        frameworkPage: values.frameworkPage,
+        pageCode: values.pageCode,
+        powerLimit: values.powerLimit,
+        heartbeat: values.heartbeat,
       },
       { enabled: values.imEnabled, placement: values.imPlacement },
     ),
@@ -422,10 +469,12 @@ function IconButton({
 }
 function LogoUploadDropzone({
   previewUrl,
+  disabled,
   uploading,
   onUpload,
 }: {
   previewUrl: string;
+  disabled: boolean;
   uploading: boolean;
   onUpload: (file: File) => void;
 }) {
@@ -438,7 +487,7 @@ function LogoUploadDropzone({
         return Upload.LIST_IGNORE;
       }}
       className="settings-upload"
-      disabled={uploading}
+      disabled={disabled}
       maxCount={1}
       showUploadList={false}
     >
@@ -472,7 +521,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   useLocaleFormErrors(form);
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const savingRef = React.useRef(false);
+  const [savingSection, setSavingSection] = React.useState<SettingsSection | undefined>();
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
+  const [uploadedLogoPreview, setUploadedLogoPreview] = React.useState<{
+    fileId: string;
+    url: string;
+  }>();
   const [settingsState, setSettingsState] = React.useState<SettingsViewState | null>(null);
   const [projectMembersLoading, setProjectMembersLoading] = React.useState(true);
   const [projectMembersSubmitting, setProjectMembersSubmitting] = React.useState(false);
@@ -498,7 +553,11 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
   const activeApplicationId = React.useRef(applicationId);
   activeApplicationId.current = applicationId;
   const logoPreviewUrl =
-    settingsState?.logoPreviewUrl || buildLogoPreviewUrl(formValues.logoFileId);
+    uploadedLogoPreview?.fileId === formValues.logoFileId
+      ? uploadedLogoPreview.url
+      : formValues.logoFileId === settingsState?.logoFileId
+        ? settingsState.logoPreviewUrl
+        : buildLogoPreviewUrl(formValues.logoFileId);
   const working = loading || saving || uploadingLogo;
   const notifySuccess = React.useCallback(
     (message: string) => {
@@ -529,15 +588,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       void messageApi.error(message);
     },
     [feedbackAccess, messageApi],
-  );
-  const confirmAction = React.useCallback(
-    async (message: string) => {
-      if (feedbackAccess.dialogs?.confirm) {
-        return feedbackAccess.dialogs.confirm(message);
-      }
-      return window.confirm(message);
-    },
-    [feedbackAccess],
   );
   const executeHostCommand = React.useCallback(
     async <T,>(commandId: string, payload?: Record<string, unknown>): Promise<T> => {
@@ -663,10 +713,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     [applicationId, executeHostCommand, loadProjectMembers, notifyError, notifySuccess],
   );
   const loadSettings = React.useCallback(
-    async (options?: { force?: boolean }) => {
+    async (options?: { force?: boolean; savedSection?: SettingsSection }) => {
       const sequence = ++settingsLoadSequence.current;
-      setSettingsState(null);
-      form.setFieldsValue({ ...DEFAULT_FORM_VALUES, applicationId });
+      if (!options?.savedSection) {
+        setSettingsState(null);
+        setUploadedLogoPreview(undefined);
+        form.setFieldsValue({ ...DEFAULT_FORM_VALUES, applicationId });
+      }
       if (!applicationId) {
         return;
       }
@@ -688,9 +741,21 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           );
         }
         setSettingsState(normalized);
-        form.setFieldsValue(normalized);
+        if (options?.savedSection) {
+          form.setFieldsValue(
+            Object.fromEntries(
+              SETTINGS_SECTION_FIELDS[options.savedSection].map((field) => [
+                field,
+                normalized[field],
+              ]),
+            ),
+          );
+          if (options.savedSection === 'basic') setUploadedLogoPreview(undefined);
+        } else form.setFieldsValue(normalized);
       } catch (error) {
         if (sequence === settingsLoadSequence.current) {
+          // The write may have succeeded. Keep every draft, but do not reuse its old revision.
+          if (options?.savedSection) setSettingsState(null);
           notifyError(
             error instanceof Error
               ? error.message
@@ -709,50 +774,99 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       settingsLoadSequence.current += 1;
     };
   }, [loadSettings]);
-  const [, refreshLoginPageOptions] = React.useState(0);
-  const loginPageOptions = (() => {
-    const currentValue = formValues.loginPage.trim();
-    const pageOptions =
-      storageAccess.filesystem
-        ?.queryFileOptions?.('page')
-        .map((option) => {
-          const fileId = getFileOptionRuntimeId(option);
-          if (!fileId) {
-            return null;
-          }
-          const label = option.filePath?.trim()
-            ? `${option.label} (${option.filePath.trim()})`
-            : option.label;
-          return {
-            value: fileId,
-            label,
-          };
-        })
-        .filter(
-          (
-            option,
-          ): option is {
-            value: string;
-            label: string;
-          } => Boolean(option),
-        )
-        .sort((left, right) => left.label.localeCompare(right.label, 'zh-CN')) ?? [];
-    const nextOptions: Array<{
-      value: string;
-      label: string;
-      disabled?: boolean;
-    }> = [...DEFAULT_LOGIN_PAGE_OPTIONS, ...pageOptions];
-    if (currentValue && !nextOptions.some((item) => item.value === currentValue)) {
-      nextOptions.push({
-        value: currentValue,
-        get label() {
-          return i18n.t('settings.invalidBinding', { ns: 'pluginAppSettings', name: currentValue });
-        },
-        disabled: true,
+  const [, refreshPageOptions] = React.useState(0);
+  const queryPlatformPageOptions = (types: Array<'page' | 'react-page' | 'mobile'>) =>
+    dedupeSelectOptions(
+      types.flatMap((type) =>
+        (storageAccess.filesystem?.queryFileOptions?.(type) ?? [])
+          .map((option) => {
+            const fileId = getFileOptionRuntimeId(option);
+            if (!fileId) {
+              return null;
+            }
+            const label = option.filePath?.trim()
+              ? `${option.label} (${option.filePath.trim()})`
+              : option.label;
+            return {
+              value: fileId,
+              label,
+            };
+          })
+          .filter(
+            (
+              option,
+            ): option is {
+              value: string;
+              label: string;
+            } => Boolean(option),
+          )
+          .sort((left, right) => left.label.localeCompare(right.label, 'zh-CN')),
+      ),
+    );
+  const platformPageOptions = queryPlatformPageOptions(['page', 'react-page']);
+  const entryPlatformPageOptions = queryPlatformPageOptions(['page', 'react-page', 'mobile']);
+  const buildPageOptions = (
+    role: ApplicationPageRole,
+    current: ApplicationPageReference | undefined,
+  ) => {
+    const builtinOptions = getBuiltinApplicationPages(role).map((page) => ({
+      value: `builtin:${page.id}`,
+      label: i18n.t(page.nameKey, { ns: 'pluginAppSettings' }),
+    }));
+    const platformOptions = platformPageOptions.map((page) => ({
+      ...page,
+      value: `platform:${page.value}`,
+    }));
+    const currentValue = pageReferenceOptionValue(current);
+    const validValues = new Set(
+      [...builtinOptions, ...platformOptions].map((option) => option.value),
+    );
+    const options: Array<{ label: string; options: PageSelectOption[] }> = [
+      {
+        label: i18n.t('settings.builtinPages', { ns: 'pluginAppSettings' }),
+        options: builtinOptions,
+      },
+      {
+        label: i18n.t('settings.platformPages', { ns: 'pluginAppSettings' }),
+        options: platformOptions,
+      },
+    ];
+    if (currentValue && !validValues.has(currentValue)) {
+      options.push({
+        label: i18n.t('settings.invalidBindings', { ns: 'pluginAppSettings' }),
+        options: [
+          {
+            value: currentValue,
+            label: i18n.t('settings.invalidBinding', {
+              ns: 'pluginAppSettings',
+              name: current?.id,
+            }),
+            disabled: true,
+          },
+        ],
       });
     }
-    return dedupeSelectOptions(nextOptions);
-  })();
+    return { options, validValues };
+  };
+  const loginPageOptions = buildPageOptions('login', formValues.loginPage);
+  const frameworkPageOptions = buildPageOptions('framework', formValues.frameworkPage);
+  const entryPageOptions: PageSelectOption[] = [
+    { value: '', label: i18n.t('settings.autoEntryPage', { ns: 'pluginAppSettings' }) },
+    ...entryPlatformPageOptions,
+  ];
+  const entryPageValid =
+    !formValues.pageCode ||
+    entryPlatformPageOptions.some((option) => option.value === formValues.pageCode);
+  if (!entryPageValid) {
+    entryPageOptions.push({
+      value: formValues.pageCode,
+      label: i18n.t('settings.invalidBinding', {
+        ns: 'pluginAppSettings',
+        name: formValues.pageCode,
+      }),
+      disabled: true,
+    });
+  }
   const copyApplicationId = React.useCallback(async () => {
     const currentApplicationId = form.getFieldValue('applicationId') || applicationId;
     if (!currentApplicationId) {
@@ -770,104 +884,76 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       notifyError(i18n.t('feedback.copyFailed', { ns: 'pluginAppSettings' }));
     }
   }, [applicationId, form, notifyError, notifySuccess, notifyWarning]);
-  const handleSave = React.useCallback(async () => {
-    try {
-      const values = await form.validateFields();
-      const nextValues: SettingsFormValues = {
-        ...DEFAULT_FORM_VALUES,
-        ...values,
-        applicationId,
-      };
-      if (!nextValues.applicationId) {
-        notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
-        return;
-      }
-      if (settingsState?.applicationId !== applicationId) {
-        throw createDisplayError(() =>
-          i18n.t('settings.readBeforeSave', { ns: 'pluginAppSettings' }),
-        );
-      }
+  const handleSave = React.useCallback(
+    async (section: SettingsSection) => {
+      if (savingRef.current || loading || uploadingLogo) return;
+      savingRef.current = true;
       setSaving(true);
-      await executeHostCommand(
-        APP_SETTINGS_APPLICATION_COMMAND_IDS.set,
-        buildSavePayload(
-          nextValues,
-          topUnit,
-          settingsState?.projectRevision ?? '',
-          settingsState?.generation ?? '',
-          settingsState?.configuration,
-        ),
-      );
-      invalidateCachedSettingsDetail(nextValues.applicationId);
-      if (activeApplicationId.current !== applicationId) return;
-      notifySuccess(i18n.t('feedback.saved', { ns: 'pluginAppSettings' }));
-      await loadSettings({ force: true });
-    } catch (error) {
-      if (error instanceof Error && error.message) {
-        notifyError(error.message);
+      setSavingSection(section);
+      try {
+        const values = await form.validateFields(SETTINGS_SECTION_FIELDS[section]);
+        const nextValues: SettingsFormValues = {
+          ...DEFAULT_FORM_VALUES,
+          ...settingsState,
+          ...values,
+          applicationId,
+        };
+        if (!nextValues.applicationId) {
+          notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
+          return;
+        }
+        if (settingsState?.applicationId !== applicationId) {
+          throw createDisplayError(() =>
+            i18n.t('settings.readBeforeSave', { ns: 'pluginAppSettings' }),
+          );
+        }
+        await executeHostCommand(
+          APP_SETTINGS_APPLICATION_COMMAND_IDS.set,
+          buildSavePayload(
+            section,
+            nextValues,
+            settingsState?.projectRevision ?? '',
+            settingsState?.generation ?? '',
+            settingsState?.configuration,
+          ),
+        );
+        invalidateCachedSettingsDetail(nextValues.applicationId);
+        if (activeApplicationId.current !== applicationId) return;
+        notifySuccess(i18n.t('feedback.saved', { ns: 'pluginAppSettings' }));
+        await loadSettings({ force: true, savedSection: section });
+      } catch (error) {
+        if (
+          activeApplicationId.current === applicationId &&
+          error instanceof Error &&
+          error.message
+        ) {
+          notifyError(error.message);
+        }
+      } finally {
+        setSaving(false);
+        setSavingSection(undefined);
+        savingRef.current = false;
       }
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    applicationId,
-    executeHostCommand,
-    form,
-    loadSettings,
-    notifyError,
-    notifySuccess,
-    notifyWarning,
-    settingsState?.configuration,
-    settingsState?.applicationId,
-    settingsState?.projectRevision,
-    topUnit,
-  ]);
-  const handleDelete = React.useCallback(async () => {
-    const currentApplicationId = form.getFieldValue('applicationId') || applicationId;
-    const currentAppName = form.getFieldValue('appName') || currentApplicationId;
-    if (!currentApplicationId) {
-      notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
-      return;
-    }
-    const confirmed = await confirmAction(
-      i18n.t('settings.confirmDelete', { ns: 'pluginAppSettings', name: currentAppName }),
-    );
-    if (!confirmed) {
-      return;
-    }
-    setSaving(true);
-    try {
-      await executeHostCommand(APP_SETTINGS_APPLICATION_COMMAND_IDS.remove, {
-        applicationId: currentApplicationId,
-      });
-      notifySuccess(i18n.t('feedback.deleted', { ns: 'pluginAppSettings' }));
-      await commandAccess.execute('workbench.openView', {
-        viewId: 'admin.myApplications',
-        get label() {
-          return i18n.t('settings.myApplications', { ns: 'pluginAppSettings' });
-        },
-      });
-    } catch (error) {
-      notifyError(
-        error instanceof Error
-          ? error.message
-          : i18n.t('feedback.deleteFailed', { ns: 'pluginAppSettings' }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    applicationId,
-    commandAccess,
-    confirmAction,
-    executeHostCommand,
-    form,
-    notifyError,
-    notifySuccess,
-    notifyWarning,
-  ]);
+    },
+    [
+      applicationId,
+      executeHostCommand,
+      form,
+      loadSettings,
+      notifyError,
+      notifySuccess,
+      notifyWarning,
+      settingsState?.configuration,
+      settingsState?.applicationId,
+      settingsState?.projectRevision,
+      loading,
+      uploadingLogo,
+      settingsState?.generation,
+    ],
+  );
   const handleLogoUpload = React.useCallback(
     async (file: File) => {
+      if (savingRef.current || loading || uploadingLogo) return;
       if (!applicationId) {
         notifyWarning(i18n.t('settings.applicationIdMissing', { ns: 'pluginAppSettings' }));
         return;
@@ -884,6 +970,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           },
         );
         const payload = isRecord(result) ? result : {};
+        if (activeApplicationId.current !== applicationId) return;
         const logoFileId = pickString(payload, 'fileId').trim();
         if (!logoFileId) {
           throw createDisplayError(() =>
@@ -893,16 +980,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         const previewUrl =
           pickString(payload, 'previewUrl').trim() || buildLogoPreviewUrl(logoFileId);
         form.setFieldValue('logoFileId', logoFileId);
-        setSettingsState((previous) => {
-          if (previous) {
-            return { ...previous, logoFileId, logoPreviewUrl: previewUrl };
-          }
-          return {
-            ...normalizeSettingsState(form.getFieldsValue(true), applicationId, fallbackTopUnit),
-            logoFileId,
-            logoPreviewUrl: previewUrl,
-          };
-        });
+        setUploadedLogoPreview({ fileId: logoFileId, url: previewUrl });
         notifySuccess(i18n.t('feedback.uploaded', { ns: 'pluginAppSettings' }));
       } catch (error) {
         notifyError(
@@ -917,12 +995,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     [
       applicationId,
       executeHostCommand,
-      fallbackTopUnit,
       form,
+      loading,
       notifyError,
       notifySuccess,
       notifyWarning,
       topUnit,
+      uploadingLogo,
     ],
   );
   if (!applicationId) {
@@ -1035,35 +1114,6 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           labelCol={{ span: 6 }}
           wrapperCol={{ flex: 'auto' }}
         >
-          <div className="settings-basic-form__header">
-            <h2 className="settings-section-title">
-              <Info size={18} color="#1668dc" />
-              <span>{i18n.t('settings.basicInformation', { ns: 'pluginAppSettings' })}</span>
-            </h2>
-            <div className="settings-basic-form__header-actions">
-              <Button
-                type="primary"
-                aria-label={i18n.t('settings.saveApplication', { ns: 'pluginAppSettings' })}
-                className="settings-save-button"
-                loading={saving || loading}
-                onClick={() => void handleSave()}
-              >
-                <Save size={14} />
-                {i18n.t('save', { ns: 'common' })}
-              </Button>
-              <Button
-                danger
-                className="settings-save-button"
-                loading={working || loading}
-                disabled={working || loading}
-                onClick={() => void handleDelete()}
-              >
-                <Trash2 size={14} />
-                {i18n.t('delete', { ns: 'common' })}
-              </Button>
-            </div>
-          </div>
-
           <Form.Item name="logoFileId" hidden>
             <Input />
           </Form.Item>
@@ -1078,8 +1128,16 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
           </Form.Item>
 
           <div className="settings-basic-grid">
-            <section className="settings-basic-section">
-              <div className="settings-basic-fields settings-basic-fields--3-col">
+            <section
+              className="settings-basic-section"
+              data-settings-section="basic"
+              aria-label={i18n.t('settings.basicInformation', { ns: 'pluginAppSettings' })}
+            >
+              <h3 className="settings-section-title">
+                <Info size={18} color="#1668dc" />
+                <span>{i18n.t('settings.basicInformation', { ns: 'pluginAppSettings' })}</span>
+              </h3>
+              <div className="settings-basic-fields">
                 <Form.Item
                   label={i18n.t('settings.applicationId', { ns: 'pluginAppSettings' })}
                   name="applicationId"
@@ -1124,6 +1182,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 <Form.Item label="Logo">
                   <LogoUploadDropzone
                     previewUrl={logoPreviewUrl}
+                    disabled={working}
                     uploading={uploadingLogo}
                     onUpload={(file) => {
                       void handleLogoUpload(file);
@@ -1137,33 +1196,45 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                   <TextArea rows={4} />
                 </Form.Item>
               </div>
+              <div className="settings-section-actions">
+                <Button
+                  type="primary"
+                  className="settings-save-button"
+                  aria-label={i18n.t('settings.saveBasicInformation', { ns: 'pluginAppSettings' })}
+                  loading={savingSection === 'basic'}
+                  disabled={working || !settingsState}
+                  onClick={() => void handleSave('basic')}
+                >
+                  <Save size={14} />
+                  {i18n.t('save', { ns: 'common' })}
+                </Button>
+              </div>
             </section>
 
-            <section className="settings-basic-section">
+            <section
+              className="settings-basic-section"
+              data-settings-section="runtime"
+              aria-label={i18n.t('settings.accessAndRuntime', { ns: 'pluginAppSettings' })}
+            >
               <h3 className="settings-section-title">
                 <Shield size={18} color="#1668dc" />
                 <span>{i18n.t('settings.accessAndRuntime', { ns: 'pluginAppSettings' })}</span>
               </h3>
-              <div className="settings-basic-fields settings-basic-fields--3-col">
-                <Form.Item
-                  label={i18n.t('settings.logLevel', { ns: 'pluginAppSettings' })}
-                  name="logLevel"
-                >
-                  <Select
-                    aria-label={i18n.t('settings.logLevel', { ns: 'pluginAppSettings' })}
-                    options={LOG_LEVEL_OPTIONS}
-                  />
-                </Form.Item>
+              <div className="settings-basic-fields">
                 <Form.Item
                   label={i18n.t('settings.loginPage', { ns: 'pluginAppSettings' })}
                   name="loginPage"
+                  extra={i18n.t('settings.loginPageHelp', { ns: 'pluginAppSettings' })}
+                  getValueProps={(value: ApplicationPageReference | undefined) => ({
+                    value: pageReferenceOptionValue(value),
+                  })}
+                  getValueFromEvent={pageReferenceFromOption}
                   rules={[
                     {
+                      required: true,
                       validator: (_, value) =>
-                        !value ||
-                        loginPageOptions.some(
-                          (option) => !option.disabled && option.value === value,
-                        )
+                        value &&
+                        loginPageOptions.validValues.has(pageReferenceOptionValue(value) ?? '')
                           ? Promise.resolve()
                           : Promise.reject(
                               createDisplayError(() =>
@@ -1177,9 +1248,73 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                     showSearch
                     aria-label={i18n.t('settings.loginPage', { ns: 'pluginAppSettings' })}
                     optionFilterProp="label"
-                    options={loginPageOptions}
+                    options={loginPageOptions.options}
                     onOpenChange={(open) => {
-                      if (open) refreshLoginPageOptions((value) => value + 1);
+                      if (open) refreshPageOptions((value) => value + 1);
+                    }}
+                    popupMatchSelectWidth={false}
+                  />
+                </Form.Item>
+                <Form.Item
+                  label={i18n.t('settings.frameworkPage', { ns: 'pluginAppSettings' })}
+                  name="frameworkPage"
+                  extra={i18n.t('settings.frameworkPageHelp', { ns: 'pluginAppSettings' })}
+                  getValueProps={(value: ApplicationPageReference | undefined) => ({
+                    value: pageReferenceOptionValue(value),
+                  })}
+                  getValueFromEvent={pageReferenceFromOption}
+                  rules={[
+                    {
+                      required: true,
+                      validator: (_, value) =>
+                        value &&
+                        frameworkPageOptions.validValues.has(pageReferenceOptionValue(value) ?? '')
+                          ? Promise.resolve()
+                          : Promise.reject(
+                              createDisplayError(() =>
+                                i18n.t('settings.invalidFrameworkBinding', {
+                                  ns: 'pluginAppSettings',
+                                }),
+                              ),
+                            ),
+                    },
+                  ]}
+                >
+                  <Select
+                    showSearch
+                    aria-label={i18n.t('settings.frameworkPage', { ns: 'pluginAppSettings' })}
+                    optionFilterProp="label"
+                    options={frameworkPageOptions.options}
+                    onOpenChange={(open) => {
+                      if (open) refreshPageOptions((value) => value + 1);
+                    }}
+                    popupMatchSelectWidth={false}
+                  />
+                </Form.Item>
+                <Form.Item
+                  label={i18n.t('settings.entryPage', { ns: 'pluginAppSettings' })}
+                  name="pageCode"
+                  extra={i18n.t('settings.entryPageHelp', { ns: 'pluginAppSettings' })}
+                  rules={[
+                    {
+                      validator: (_, value) =>
+                        !value || entryPlatformPageOptions.some((option) => option.value === value)
+                          ? Promise.resolve()
+                          : Promise.reject(
+                              createDisplayError(() =>
+                                i18n.t('settings.invalidEntryBinding', { ns: 'pluginAppSettings' }),
+                              ),
+                            ),
+                    },
+                  ]}
+                >
+                  <Select
+                    showSearch
+                    aria-label={i18n.t('settings.entryPage', { ns: 'pluginAppSettings' })}
+                    optionFilterProp="label"
+                    options={entryPageOptions}
+                    onOpenChange={(open) => {
+                      if (open) refreshPageOptions((value) => value + 1);
                     }}
                     popupMatchSelectWidth={false}
                   />
@@ -1196,7 +1331,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                   label={i18n.t('settings.disableHeartbeat', { ns: 'pluginAppSettings' })}
                   name="heartbeat"
                   valuePropName="checked"
-                  extra={i18n.t('settings.refreshToApply', { ns: 'pluginAppSettings' })}
+                  extra={i18n.t('settings.heartbeatHelp', { ns: 'pluginAppSettings' })}
                 >
                   <Switch />
                 </Form.Item>
@@ -1237,15 +1372,41 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                     ]}
                   />
                 </Form.Item>
+                <Form.Item
+                  label={i18n.t('settings.logLevel', { ns: 'pluginAppSettings' })}
+                  name="logLevel"
+                >
+                  <Select
+                    aria-label={i18n.t('settings.logLevel', { ns: 'pluginAppSettings' })}
+                    options={LOG_LEVEL_OPTIONS.map(({ value, label }) => ({ value, label }))}
+                  />
+                </Form.Item>
+              </div>
+              <div className="settings-section-actions">
+                <Button
+                  type="primary"
+                  className="settings-save-button"
+                  aria-label={i18n.t('settings.saveAccessAndRuntime', { ns: 'pluginAppSettings' })}
+                  loading={savingSection === 'runtime'}
+                  disabled={working || !settingsState}
+                  onClick={() => void handleSave('runtime')}
+                >
+                  <Save size={14} />
+                  {i18n.t('save', { ns: 'common' })}
+                </Button>
               </div>
             </section>
 
-            <section className="settings-basic-section">
+            <section
+              className="settings-basic-section"
+              data-settings-section="scripts"
+              aria-label={i18n.t('settings.extensionScripts', { ns: 'pluginAppSettings' })}
+            >
               <h3 className="settings-section-title">
                 <Code2 size={18} color="#1668dc" />
                 <span>{i18n.t('settings.extensionScripts', { ns: 'pluginAppSettings' })}</span>
               </h3>
-              <div className="settings-basic-fields settings-basic-fields--3-col">
+              <div className="settings-basic-fields">
                 {SCRIPT_ITEMS.map((script) => {
                   const enabled = Boolean(formValues[script.enabledField]);
                   return (
@@ -1255,7 +1416,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                           <Switch />
                         </Form.Item>
                         <MonacoDialog
-                          disabled={!enabled}
+                          disabled={working || !enabled}
                           height={520}
                           language={script.language}
                           title={script.codeTitle}
@@ -1287,6 +1448,19 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                     </Form.Item>
                   );
                 })}
+              </div>
+              <div className="settings-section-actions">
+                <Button
+                  type="primary"
+                  className="settings-save-button"
+                  aria-label={i18n.t('settings.saveExtensionScripts', { ns: 'pluginAppSettings' })}
+                  loading={savingSection === 'scripts'}
+                  disabled={working || !settingsState}
+                  onClick={() => void handleSave('scripts')}
+                >
+                  <Save size={14} />
+                  {i18n.t('save', { ns: 'common' })}
+                </Button>
               </div>
             </section>
           </div>

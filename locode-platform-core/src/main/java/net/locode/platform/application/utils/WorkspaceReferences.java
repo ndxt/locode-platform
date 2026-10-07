@@ -46,7 +46,13 @@ public final class WorkspaceReferences {
                 case "menu" -> "module";
                 default -> null;
             };
-            if (family != null && item instanceof String id) {
+            if (ApplicationConfigurationFields.PAGE_REF_FIELDS.contains(field) && item instanceof JSONObject reference) {
+                JSONObject rewritten = JSON.parseObject(reference.toJSONString());
+                if ("platform".equals(reference.getString("source")) && reference.get("id") instanceof String id) {
+                    rewritten.put("id", mappings.getOrDefault("page", Map.of()).getOrDefault(id, id));
+                }
+                item = rewritten;
+            } else if (family != null && item instanceof String id) {
                 item = mappings.getOrDefault(family, Map.of()).getOrDefault(id, id);
             } else if ("sourceKey".equals(field) && item instanceof String key) {
                 String[] parts = key.split(":", 3);

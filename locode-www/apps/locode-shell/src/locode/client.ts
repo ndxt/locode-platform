@@ -7,6 +7,19 @@ import {
 } from './database-project-generations';
 
 export const LOCODE_USER_PROFILE_UPDATED_EVENT = 'locode-user-profile-updated';
+export const LOCODE_REQUEST_SUCCEEDED_EVENT = 'locode-request-succeeded';
+export function locodeRequestIdentity(path: string | URL, method = 'GET'): string {
+  const url = new URL(path, window.location.origin);
+  return `${method.toUpperCase()}:${url.pathname}${url.search}`;
+}
+export function emitLocodeRequestSucceeded(path: string | URL, method = 'GET'): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(LOCODE_REQUEST_SUCCEEDED_EVENT, {
+      detail: { requestKey: locodeRequestIdentity(path, method) },
+    }),
+  );
+}
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -549,7 +562,10 @@ export interface LocodeMcpAccessTokenCreateResponse extends LocodeMcpAccessToken
 }
 
 export class LocodeApiClient {
-  constructor(private readonly apiPrefix: string = resolveLocodeApiPrefix()) {}
+  constructor(
+    private readonly apiPrefix: string = resolveLocodeApiPrefix(),
+    private readonly unauthorizedMode: 'emit' | 'throw' = 'emit',
+  ) {}
 
   private resolvePath(path: string): string {
     if (/^https?:\/\//.test(path)) {
@@ -653,9 +669,16 @@ export class LocodeApiClient {
         errorPayload,
         { httpStatus: response.status },
       );
-      if (response.status === 401 && options.unauthorizedMode !== 'throw') {
+      if (
+        response.status === 401 &&
+        (options.unauthorizedMode ?? this.unauthorizedMode) !== 'throw'
+      ) {
         clearLocodeAuthCache();
-        window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+        window.dispatchEvent(
+          new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT, {
+            detail: { requestKey: locodeRequestIdentity(url, method) },
+          }),
+        );
       }
       throw error;
     }
@@ -681,12 +704,24 @@ export class LocodeApiClient {
           throw shellError(() => shellText('messages.theTableStructureHasNoResourceOwner'));
         await captureDatabaseProjectGenerations(this, value.serviceId);
       }
+      emitLocodeRequestSucceeded(url, method);
       return value as T;
     } catch (error) {
       const responseCode =
         error instanceof Error && typeof (error as Error & { status?: unknown }).status === 'number'
           ? (error as Error & { status: number }).status
           : 400;
+      if (
+        [401, 302].includes(responseCode) &&
+        (options.unauthorizedMode ?? this.unauthorizedMode) !== 'throw'
+      ) {
+        clearLocodeAuthCache();
+        window.dispatchEvent(
+          new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT, {
+            detail: { requestKey: locodeRequestIdentity(url, method) },
+          }),
+        );
+      }
       throw new LocodeApiError(
         error instanceof Error ? error.message : extractErrorMessage(payload),
         responseCode >= 400 ? responseCode : 400,
@@ -710,7 +745,7 @@ export class LocodeApiClient {
         signal: requestSignal.signal,
         cache: 'no-store',
       });
-      if (response.status === 401) {
+      if (response.status === 401 && this.unauthorizedMode !== 'throw') {
         clearLocodeAuthCache();
         window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
       }
@@ -815,12 +850,20 @@ export class LocodeApiClient {
         } catch {
           // Keep the status-based fallback when the file endpoint does not return JSON.
         }
-        if (response.status === 401) {
+        if (
+          response.status === 401 &&
+          (options.unauthorizedMode ?? this.unauthorizedMode) !== 'throw'
+        ) {
           clearLocodeAuthCache();
-          window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+          window.dispatchEvent(
+            new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT, {
+              detail: { requestKey: locodeRequestIdentity(url, method) },
+            }),
+          );
         }
         throw new LocodeApiError(message, response.status);
       }
+      emitLocodeRequestSucceeded(url, method);
       const blob = await response.blob();
       return URL.createObjectURL(blob);
     } finally {

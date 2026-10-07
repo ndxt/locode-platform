@@ -144,6 +144,7 @@ class ApplicationConfigurationSafetyTest {
     private static ApplicationManagerImpl manager(ApplicationInfoDao dao) {
         ApplicationManagerImpl manager = new ApplicationManagerImpl();
         ReflectionTestUtils.setField(manager, "applicationInfoDao", dao);
+        ReflectionTestUtils.setField(manager, "runtimePageValidator", new ApplicationRuntimePageValidator());
         ProjectWriteGateManager gate = Mockito.mock(ProjectWriteGateManager.class);
         Mockito.lenient().when(gate.execute(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(4)).get());

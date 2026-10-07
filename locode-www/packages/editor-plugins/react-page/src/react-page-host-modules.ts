@@ -1,3 +1,4 @@
+import * as ApplicationPages from '@shenbi/locode-runtime-components';
 import * as React from 'react';
 import * as Fiber from '@react-three/fiber';
 import * as Drei from '@react-three/drei';
@@ -28,6 +29,7 @@ function createModule(namespace: Record<string, unknown>, defaultValue?: unknown
 }
 
 export const REACT_PAGE_HOST_MODULES: ReactPageExternalModuleMap = {
+  '@shenbi/locode-runtime-components': createModule(ApplicationPages),
   react: createModule(React, React),
   '@react-three/fiber': createModule(Fiber),
   '@react-three/drei': createModule(Drei),

@@ -1,8 +1,8 @@
-import { applicationsText } from '../i18n';
+import { applicationsText } from '../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { Form, Input, Modal, Spin, message } from 'antd';
-import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import { LocodeApiClient } from '../../../../locode-shell/src/locode/client';
 
 interface ChangePasswordModalProps {
   open: boolean;

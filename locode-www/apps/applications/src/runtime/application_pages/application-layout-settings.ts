@@ -1,4 +1,4 @@
-import { applicationsText } from '../i18n';
+import { applicationsText } from '../../i18n';
 export type ApplicationPageStyle = 'light' | 'side-dark' | 'dark';
 export type ApplicationNavigationMode = 'side' | 'top';
 export type ApplicationContentWidth = 'fluid' | 'fixed';

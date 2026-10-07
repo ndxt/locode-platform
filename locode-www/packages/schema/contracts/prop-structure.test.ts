@@ -38,6 +38,14 @@ describe('prop-structure consistency', () => {
 
       if (contract.props) {
         for (const { key: propName, prop } of getContractPropEntries(contract)) {
+          // Plain properties have no conditional checks below. Avoid an empty suite.
+          if (
+            prop.type !== 'enum' &&
+            (prop.default === undefined || prop.deprecated) &&
+            !prop.oneOf
+          ) {
+            continue;
+          }
           describe(`prop: ${propName}`, () => {
             if (prop.type === 'enum') {
               it('enum prop should have non-empty enum array', () => {

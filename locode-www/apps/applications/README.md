@@ -1,5 +1,43 @@
 # Applications
 
+## 应用登录和框架页面
+
+内置模板固定存放在 `src/builtin_pages/login/<template>/index.tsx` 和
+`src/builtin_pages/framework/<template>/index.tsx`，各自包含 `styles.css` 和页面测试。
+当前模板为 `login/default`（`login-default`）与 `framework/default`（`framework-default`）。
+共用展示组件和样式位于 `src/builtin_pages/shared`；路由、认证、菜单、页面装配、
+IM 和反馈等宿主能力位于 `src/runtime/application_pages`。已移除原 `src/login` 和
+`src/admin` 实现路径，无旧路径转发、别名或页面副本。
+
+新增模板依次创建模板目录，在 schema `types/application-runtime.ts` 注册角色及中英名称键，
+在 `src/builtin_pages/registry.tsx` 将稳定 ID 绑定到组件，然后完善测试和此说明。
+同步后台 `ApplicationConfigurationFields.validatePageRef` 的内置 ID／角色校验；完整规范见
+[内置页面目录说明](./src/builtin_pages/README.md)。
+稳定 ID 不随文件或目录重命名改变；页面样式限定模板根节点。默认框架不会被其他模板引用。
+
+`appSetUp.loginPage` 与 `appSetUp.frameworkPage` 都采用 `{ source, id }`：
+`builtin` 选择注册的稳定 ID；`platform` 选择当前应用真实平台页面 ID，正式运行读取已发布定义。
+未设置、null 或空字符串采用默认模板；非法对象和非空旧字符串会显示配置错误。
+业务入口仍由 `pageCode` 控制，未指定时使用当前可访问菜单第一页，无可用页时显示空状态。
+
+运行端允许访客访问公开页面，仅后台明确未登录响应或用户主动登录时展示登录页面。
+会话恢复探测采用静默认证失败；业务未登录信号按请求合并，每次失败过程至多恢复一次，
+同一请求成功后清除该请求恢复标记。403 和网络错误保持原错误，不打开登录；登录后恢复原路由读取，
+不自动重放保存、删除等写请求。IDE 仍保持其既有登录行为。
+
+平台 PageSchema 可使用 `ApplicationLoginForm`、`ApplicationMenu`、`ApplicationUserMenu`、
+`ApplicationImEntry` 和 `ApplicationOutlet`。框架必须且只能挂载一个 Outlet；模板切换清理实例，
+业务路由切换保持框架实例。顶部 IM 需要一个 `ApplicationImEntry`，访客不初始化 IM 或反馈。
+React 页面从 `@shenbi/locode-runtime-components` 导入同一组组件及 `useApplicationPageHost`，
+编译白名单使用宿主的同一模块实例，Provider 和页面之间共享上下文。
+
+登录宿主在 `params.auth` 提供提交状态、错误、验证码与目录，并在 `params.props` 注入
+`onLogin` 和 `onRefreshCaptcha`，支持 PageSchema `callProp`；其他用户 props 保留，保留名称由宿主覆盖。
+框架通过 `params.application.configuration` 或 `useApplicationPageHost().configuration` 读取
+`appSetUp`。内置模板也接收 `configuration` prop，包括 `powerLimit` 和 `heartbeat`；
+`heartbeat: true` 表示禁用心跳。模板可以自行消费这两个参数，当前默认模板尚未主动消费它们，
+宿主不以这两个参数强制认证或重建心跳逻辑。后台 API 权限始终由后台独立判定。
+
 应用运行时使用 `ApplicationRuntimeLayout` 提供应用菜单、页面和用户菜单。用户菜单中的
 “问题反馈”位于主题设置下方，直接打开与 IDE 共用的缺陷表单，固定 Bug 模板与标签。
 普通租户用户可创建反馈，负责人和自由标签不可修改；反馈直接提交当前应用及其租户，

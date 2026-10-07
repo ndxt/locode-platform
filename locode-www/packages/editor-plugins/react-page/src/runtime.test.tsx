@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReactPageRuntimeView } from './runtime';
 import { createReactPageTemplate } from './react-page-template';
+import { ApplicationPageHostProvider } from '@shenbi/locode-runtime-components';
 
 const externalDepsMock = vi.hoisted(() => ({
   loadReactPageExternalDependency: vi.fn(),
@@ -34,6 +35,30 @@ afterEach(() => {
 });
 
 describe('ReactPageRuntimeView', () => {
+  it('shares the application host context with compiled application page imports', async () => {
+    externalDepsMock.loadReactPageExternalModules.mockImplementation(async (specifiers, options) =>
+      Object.fromEntries(specifiers.map((name: string) => [name, options.hostModules[name]])),
+    );
+    render(
+      <ApplicationPageHostProvider
+        value={{
+          outlet: <div>Host business content</div>,
+          configuration: { powerLimit: true, heartbeat: true },
+        }}
+      >
+        <ReactPageRuntimeView
+          source={`import { ApplicationOutlet, useApplicationPageHost } from '@shenbi/locode-runtime-components';
+export default function Framework() {
+  const host = useApplicationPageHost();
+  return <main><p>{JSON.stringify(host.configuration)}</p><ApplicationOutlet /></main>;
+}`}
+        />
+      </ApplicationPageHostProvider>,
+    );
+    expect(await screen.findByText('Host business content')).toBeTruthy();
+    expect(screen.getByText('{"powerLimit":true,"heartbeat":true}')).toBeTruthy();
+  });
+
   it('injects typed page parameters and updates them when navigation changes', async () => {
     const source = `export default function Page({ React, locode }) {
       return <main>{JSON.stringify(locode.params)}</main>;

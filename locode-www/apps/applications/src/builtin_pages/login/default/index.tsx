@@ -1,15 +1,14 @@
 /// <reference types="vite/client" />
-import { ApplicationsLanguageSelector } from '../locale';
+import { ApplicationsLanguageSelector } from '../../../locale';
 
-import { applicationsText } from '../i18n';
+import { applicationsText } from '../../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, ConfigProvider, Form, Input, Radio, Select } from 'antd';
 import type { RadioChangeEvent } from 'antd';
 import { LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
-import zhCN from 'antd/locale/zh_CN';
-import './login.css';
+import './styles.css';
 
 export type LoginMode = 'password' | 'ldap';
 

@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import { DEFAULT_LOGIN_PAGE_REFERENCE, DEFAULT_FRAMEWORK_PAGE_REFERENCE } from '@shenbi/schema';
 import { invokeAdminHostAction } from '../admin-host';
 import { getAdminPageModule } from '../admin-page-modules';
 import { canDeleteAdminApplication, canViewAdminApplicationDetail } from '../admin-permissions';
@@ -614,7 +615,15 @@ export function AdminApplicationView({
     const { createLocalDatabase, ...record } = values;
     setCreateSaving(true);
     try {
-      const result = await invoke('create', { record });
+      const result = await invoke('create', {
+        record: {
+          ...record,
+          appSetUp: {
+            loginPage: DEFAULT_LOGIN_PAGE_REFERENCE,
+            frameworkPage: DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+          },
+        },
+      });
       if (!result.ok) {
         notifyError(result.reason ?? adminText('failedToCreateTheApplication'));
         return;

@@ -1,5 +1,19 @@
-import { ApplicationsLanguageSelector } from '../locale';
-import { applicationsText } from '../i18n';
+import { ApplicationHeader } from '../../builtin_pages/shared/ApplicationChrome';
+import {
+  PlatformApplicationPage,
+  type PlatformApplicationPageProps,
+} from './PlatformApplicationPage';
+import {
+  readApplicationPageReference,
+  DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  type ApplicationPageReference,
+} from '@shenbi/schema';
+import { builtinFrameworkPages } from '../../builtin_pages/registry';
+import {
+  ApplicationPageHostProvider,
+  type ApplicationPageHost,
+} from '@shenbi/locode-runtime-components';
+import { applicationsText } from '../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import {
   lazy,
@@ -8,6 +22,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
   type ComponentType,
   type CSSProperties,
   type KeyboardEvent,
@@ -15,32 +30,11 @@ import {
   type ReactNode,
 } from 'react';
 import * as AntdIcons from '@ant-design/icons';
-import {
-  BugOutlined,
-  DownOutlined,
-  KeyOutlined,
-  LogoutOutlined,
-  SettingOutlined,
-} from '@ant-design/icons';
-import {
-  Avatar,
-  ConfigProvider,
-  Dropdown,
-  Layout,
-  Menu,
-  Skeleton,
-  message,
-  theme as antdTheme,
-  type ThemeConfig,
-} from 'antd';
+import { ConfigProvider, theme as antdTheme, type ThemeConfig } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
-import zhCN from 'antd/locale/zh_CN';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
-import { resolveLocodeUserAvatarUrl } from '../../../locode-shell/src/locode/auth';
-import { resolveLocodeApiPrefix } from '../../../locode-shell/src/locode/client';
+import type { LocodeSessionUser } from '../../../../locode-shell/src/locode/auth';
 import { ApplicationSettingsDrawer } from './ApplicationSettingsDrawer';
-import { ChangePasswordModal } from './ChangePasswordModal';
 import {
   readApplicationLayoutSettings,
   writeApplicationLayoutSettings,
@@ -59,14 +53,12 @@ import {
   buildRuntimeDraftPreviewSearch,
   buildRuntimePagePath,
   isRuntimeDraftPreviewSearch,
-} from '../runtime/runtime-router';
-import './admin.css';
+} from '../runtime-router';
 import type { ApplicationImPlacement } from '@shenbi/im/config';
 
-const ApplicationIm = lazy(() => import('../im/ApplicationIm'));
-const RuntimeIssueFeedbackModal = lazy(() => import('../issues/RuntimeIssueFeedbackModal'));
+const ApplicationIm = lazy(() => import('../../im/ApplicationIm'));
+const RuntimeIssueFeedbackModal = lazy(() => import('../../issues/RuntimeIssueFeedbackModal'));
 
-const { Header, Sider, Content } = Layout;
 const SIDER_WIDTH_STORAGE_KEY = 'locode:applications:sider-width';
 const DEFAULT_SIDER_WIDTH = 220;
 const MIN_SIDER_WIDTH = 200;
@@ -163,22 +155,15 @@ function useApplicationLayoutSettings(): [
   return [settings, updateSettings];
 }
 
-interface AdminHeaderProps {
-  user: LocodeSessionUser;
-  onLogout: () => Promise<void>;
-  onOpenAppearance?: (() => void) | undefined;
-  onOpenFeedback?: (() => void) | undefined;
-  title?: string | undefined;
-  navigation?: ReactNode | undefined;
-  primaryColor?: string | undefined;
-  actions?: ReactNode;
-}
-
-interface ApplicationRuntimeLayoutProps {
+export interface ApplicationRuntimeLayoutProps {
+  configuration?: Record<string, unknown> | undefined;
+  frameworkPage?: ApplicationPageReference | undefined;
+  roleRuntime?: Omit<PlatformApplicationPageProps, 'pageId' | 'role'> | undefined;
   imEnabled?: boolean | undefined;
   imPlacement?: ApplicationImPlacement | undefined;
   topUnit?: string | undefined;
-  user: LocodeSessionUser;
+  user?: LocodeSessionUser | undefined;
+  onLogin?: (() => void) | undefined;
   onLogout: () => Promise<void>;
   applicationId?: string | undefined;
   applicationName?: string | undefined;
@@ -188,17 +173,6 @@ interface ApplicationRuntimeLayoutProps {
   children: ReactNode;
 }
 
-interface ResizableAdminSiderProps {
-  collapsed: boolean;
-  menuTheme: MenuTheme;
-  logoFileId?: string | undefined;
-  onCollapse: (collapsed: boolean) => void;
-  onResizeKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
-  onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  title: string;
-  width: number;
-  children: ReactNode;
-}
 type AntdIconComponent = ComponentType<{ className?: string; style?: CSSProperties }>;
 const iconRegistry = AntdIcons as unknown as Record<string, AntdIconComponent | undefined>;
 
@@ -312,182 +286,13 @@ function buildModuleMenuItems(
   return getApplicationRootMenuModules(modules, applicationId, childrenByParent).map(toItem);
 }
 
-function resolveLogoPreviewUrl(logoFileId: string | undefined): string {
-  return logoFileId
-    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(logoFileId)}`
-    : '';
-}
-
-function SiderBrand({
-  title,
-  collapsed,
-  logoFileId,
-}: {
-  title: string;
-  collapsed: boolean;
-  logoFileId?: string | undefined;
-}) {
-  useCurrentLocale();
-  const logoSrc = resolveLogoPreviewUrl(logoFileId) || '/locode/logo.png';
-  return (
-    <div className="admin-sider-brand">
-      <img
-        alt={applicationsText('logo')}
-        className="admin-sider-logo"
-        src={logoSrc}
-        onError={(event) => {
-          (event.currentTarget as HTMLImageElement).style.display = 'none';
-        }}
-      />
-      {!collapsed && <span className="admin-sider-title">{title}</span>}
-    </div>
-  );
-}
-
-function ResizableAdminSider({
-  collapsed,
-  menuTheme,
-  logoFileId,
-  onCollapse,
-  onResizeKeyDown,
-  onResizeStart,
-  title,
-  width,
-  children,
-}: ResizableAdminSiderProps) {
-  useCurrentLocale();
-  return (
-    <Sider
-      className="admin-sider"
-      collapsible
-      collapsed={collapsed}
-      collapsedWidth={64}
-      onCollapse={onCollapse}
-      theme={menuTheme}
-      width={width}
-    >
-      <SiderBrand title={title} collapsed={collapsed} logoFileId={logoFileId} />
-      <div className="admin-sider-scroll">{children}</div>
-      {!collapsed ? (
-        <div
-          aria-label={applicationsText('resizeMenu')}
-          aria-orientation="vertical"
-          className="admin-sider-resize-handle"
-          role="separator"
-          tabIndex={0}
-          onKeyDown={onResizeKeyDown}
-          onPointerDown={onResizeStart}
-        />
-      ) : null}
-    </Sider>
-  );
-}
-
-function renderMenuSkeleton() {
-  return (
-    <div className="admin-menu-skeleton">
-      {Array.from({ length: 5 }).map((_, i) => (
-        <Skeleton.Button active block key={i} size="medium" style={{ borderRadius: 6 }} />
-      ))}
-    </div>
-  );
-}
-
-export function AdminHeader({
-  user,
-  onLogout,
-  onOpenAppearance,
-  onOpenFeedback,
-  title,
-  navigation,
-  primaryColor = '#2563eb',
-  actions,
-}: AdminHeaderProps) {
-  useCurrentLocale();
-  const [changePwdOpen, setChangePwdOpen] = useState(false);
-  const [logoutLoading, setLogoutLoading] = useState(false);
-
-  const avatarUrl = useMemo(() => resolveLocodeUserAvatarUrl(user), [user]);
-
-  const handleLogout = useCallback(async () => {
-    setLogoutLoading(true);
-    try {
-      await onLogout();
-    } catch {
-      message.error(applicationsText('signOutFailed'));
-    } finally {
-      setLogoutLoading(false);
-    }
-  }, [onLogout]);
-
-  const userDropdownItems: ItemType<MenuItemType>[] = [
-    {
-      key: 'change-password',
-      icon: <KeyOutlined />,
-      label: applicationsText('changePassword'),
-      onClick: () => setChangePwdOpen(true),
-    },
-    ...(onOpenAppearance
-      ? [
-          {
-            key: 'appearance',
-            icon: <SettingOutlined />,
-            label: applicationsText('themeSettings'),
-            onClick: onOpenAppearance,
-          },
-        ]
-      : []),
-    ...(onOpenFeedback
-      ? [
-          {
-            key: 'issue-feedback',
-            icon: <BugOutlined />,
-            label: applicationsText('issueFeedback'),
-            onClick: onOpenFeedback,
-          },
-        ]
-      : []),
-    { type: 'divider' },
-    {
-      key: 'logout',
-      icon: <LogoutOutlined />,
-      label: logoutLoading ? applicationsText('signingOut') : applicationsText('signOut'),
-      danger: true,
-      onClick: () => void handleLogout(),
-    },
-  ];
-
-  return (
-    <>
-      <Header className="admin-header">
-        <div className="admin-header-left">
-          {title ? <span className="admin-header-title">{title}</span> : null}
-          {navigation ? <div className="admin-header-navigation">{navigation}</div> : null}
-        </div>
-
-        <div className="admin-header-right">
-          {actions}
-          <ApplicationsLanguageSelector />
-          <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
-            <div className="admin-user-trigger">
-              <Avatar size={30} src={avatarUrl} style={{ background: primaryColor }}>
-                {Array.from(user.displayName?.trim() || '?')[0]}
-              </Avatar>
-              <span className="admin-user-name">{user.displayName}</span>
-              <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
-            </div>
-          </Dropdown>
-        </div>
-      </Header>
-
-      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
-    </>
-  );
-}
-
 export function ApplicationRuntimeLayout({
+  configuration,
+  frameworkPage = DEFAULT_FRAMEWORK_PAGE_REFERENCE,
+  roleRuntime,
   user,
   onLogout,
+  onLogin,
   applicationId,
   applicationName,
   logoFileId,
@@ -499,7 +304,7 @@ export function ApplicationRuntimeLayout({
   topUnit,
 }: ApplicationRuntimeLayoutProps) {
   useCurrentLocale();
-  const showIm = Boolean(imEnabled && applicationId && topUnit && user.userCode);
+  const showIm = Boolean(imEnabled && applicationId && topUnit && user?.userCode);
   const [imHeaderContainer, setImHeaderContainer] = useState<HTMLDivElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
@@ -510,8 +315,8 @@ export function ApplicationRuntimeLayout({
   const [settings, setSettings] = useApplicationLayoutSettings();
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [feedbackSession, setFeedbackSession] = useState<{ scope: string } | null>(null);
-  const feedbackScope = JSON.stringify([topUnit, applicationId, user.userCode]);
-  const feedbackAvailable = Boolean(applicationId && topUnit && user.userCode);
+  const feedbackScope = JSON.stringify([topUnit, applicationId, user?.userCode]);
+  const feedbackAvailable = Boolean(applicationId && topUnit && user?.userCode);
   useEffect(() => setFeedbackSession(null), [feedbackScope]);
   const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
   const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
@@ -562,7 +367,7 @@ export function ApplicationRuntimeLayout({
     return () => {
       cancelled = true;
     };
-  }, [applicationId]);
+  }, [applicationId, user?.userCode]);
 
   useEffect(() => {
     setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, currentPageId));
@@ -589,121 +394,192 @@ export function ApplicationRuntimeLayout({
     [applicationId, currentPageId, draftPreviewSearch, navigate],
   );
 
+  const [slotCounts, setSlotCounts] = useState({ outlet: 0, im: 0 });
+  const registerSlot = useCallback((slot: 'outlet' | 'im') => {
+    setSlotCounts((value) => ({ ...value, [slot]: value[slot] + 1 }));
+    return () => setSlotCounts((value) => ({ ...value, [slot]: Math.max(0, value[slot] - 1) }));
+  }, []);
+  const outletClaimRef = useRef(0);
+  const claimOutlet = useCallback(() => {
+    const allowed = outletClaimRef.current === 0;
+    outletClaimRef.current += 1;
+    const releaseSlot = registerSlot('outlet');
+    return {
+      allowed,
+      release: () => {
+        outletClaimRef.current -= 1;
+        releaseSlot();
+      },
+    };
+  }, [registerSlot]);
+  const hostValue = useMemo<ApplicationPageHost>(
+    () => ({
+      auth: { status: user ? 'authenticated' : 'unauthenticated', user },
+      configuration,
+      outlet: children,
+      menuItems,
+      currentPageId,
+      menuLoading,
+      onNavigate: (pageId) => handleRuntimeMenuClick(`page-${pageId}`),
+      userMenu: (
+        <ApplicationHeader
+          user={user}
+          onLogout={onLogout}
+          onLogin={onLogin}
+          onOpenAppearance={() => setAppearanceOpen(true)}
+          onOpenFeedback={
+            feedbackAvailable ? () => setFeedbackSession({ scope: feedbackScope }) : undefined
+          }
+        />
+      ),
+      imEnabled: showIm,
+      imPlacement,
+      onImContainer: setImHeaderContainer,
+      registerSlot,
+      claimOutlet,
+    }),
+    [
+      configuration,
+      children,
+      menuItems,
+      currentPageId,
+      menuLoading,
+      handleRuntimeMenuClick,
+      user,
+      onLogout,
+      onLogin,
+      feedbackAvailable,
+      feedbackScope,
+      showIm,
+      imPlacement,
+      registerSlot,
+      claimOutlet,
+    ],
+  );
+  const frameworkReference = readApplicationPageReference(frameworkPage);
+  const Framework =
+    frameworkReference?.source === 'builtin'
+      ? builtinFrameworkPages[frameworkReference.id as keyof typeof builtinFrameworkPages]
+      : undefined;
   return (
-    <ConfigProvider theme={themeConfig}>
-      <Layout
-        className={layoutClassName}
-        style={
-          {
-            ...layoutStyle,
-            '--locode-floating-right-bottom-offset':
-              showIm && imPlacement === 'right-bottom'
-                ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
-                : '0px',
-            '--locode-floating-left-bottom-offset':
-              showIm && imPlacement === 'left-bottom'
-                ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
-                : '0px',
-          } as CSSProperties
-        }
-      >
-        {!isTopNavigation ? (
-          <ResizableAdminSider
+    <ApplicationPageHostProvider value={hostValue}>
+      <ConfigProvider theme={themeConfig}>
+        {Framework ? (
+          <Framework
+            configuration={configuration}
+            layoutClassName={layoutClassName}
+            layoutStyle={layoutStyle}
+            showIm={showIm}
+            imPlacement={imPlacement}
+            isTopNavigation={isTopNavigation}
             collapsed={collapsed}
             logoFileId={logoFileId}
-            menuTheme={sideMenuTheme}
-            onCollapse={setCollapsed}
-            onResizeKeyDown={handleResizeKeyDown}
-            onResizeStart={handleResizeStart}
-            title={applicationName ?? applicationsText('locodePlatform')}
-            width={siderWidth}
-          >
-            {menuLoading ? (
-              renderMenuSkeleton()
-            ) : (
-              <Menu
-                className="admin-sider-menu"
-                inlineIndent={16}
-                items={menuItems}
-                mode="inline"
-                openKeys={collapsed ? [] : openKeys}
-                selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
-                theme={sideMenuTheme}
-                onClick={({ key }) => handleRuntimeMenuClick(String(key))}
-                onOpenChange={(keys) => setOpenKeys(keys.map(String))}
-              />
-            )}
-          </ResizableAdminSider>
-        ) : null}
-
-        <Layout className="admin-body">
-          <AdminHeader
-            actions={
-              showIm && imPlacement === 'header' ? (
-                <div className="admin-header-action-slot" ref={setImHeaderContainer} />
-              ) : null
-            }
-            navigation={
-              isTopNavigation && !menuLoading ? (
-                <Menu
-                  className="admin-top-menu"
-                  items={menuItems}
-                  mode="horizontal"
-                  selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
-                  theme={topMenuTheme}
-                  onClick={({ key }) => handleRuntimeMenuClick(String(key))}
-                />
-              ) : null
-            }
-            primaryColor={settings.primaryColor}
-            title={
-              isTopNavigation ? (applicationName ?? applicationsText('locodePlatform')) : undefined
-            }
+            sideMenuTheme={sideMenuTheme}
+            setCollapsed={setCollapsed}
+            handleResizeKeyDown={handleResizeKeyDown}
+            handleResizeStart={handleResizeStart}
+            applicationName={applicationName}
+            siderWidth={siderWidth}
+            menuLoading={menuLoading}
+            menuItems={menuItems}
+            openKeys={openKeys}
+            currentPageId={currentPageId}
+            handleRuntimeMenuClick={handleRuntimeMenuClick}
+            setOpenKeys={setOpenKeys}
+            setImHeaderContainer={setImHeaderContainer}
+            topMenuTheme={topMenuTheme}
+            settings={settings}
             user={user}
             onLogout={onLogout}
-            onOpenAppearance={() => setAppearanceOpen(true)}
-            onOpenFeedback={
-              feedbackAvailable ? () => setFeedbackSession({ scope: feedbackScope }) : undefined
-            }
-          />
-          <Content className="admin-content application-runtime-content">
-            <div className="application-runtime-card">{children}</div>
-          </Content>
-        </Layout>
-        {showIm ? (
-          <Suspense fallback={null}>
-            <ApplicationIm
-              key={`${user.userCode}:${topUnit}`}
-              applicationId={applicationId!}
-              topUnit={topUnit!}
-              currentUserCode={user.userCode!}
-              placement={imPlacement}
-              headerContainer={imHeaderContainer}
+            onLogin={onLogin}
+            setAppearanceOpen={setAppearanceOpen}
+            feedbackAvailable={feedbackAvailable}
+            setFeedbackSession={setFeedbackSession}
+            feedbackScope={feedbackScope}
+          >
+            {showIm ? (
+              <Suspense fallback={null}>
+                <ApplicationIm
+                  key={`${user?.userCode}:${topUnit}`}
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  currentUserCode={user?.userCode!}
+                  placement={imPlacement}
+                  headerContainer={imHeaderContainer}
+                />
+              </Suspense>
+            ) : null}
+            <ApplicationSettingsDrawer
+              open={appearanceOpen}
+              onClose={() => setAppearanceOpen(false)}
+              settings={settings}
+              onChange={setSettings}
             />
-          </Suspense>
-        ) : null}
-        <ApplicationSettingsDrawer
-          open={appearanceOpen}
-          onClose={() => setAppearanceOpen(false)}
-          settings={settings}
-          onChange={setSettings}
-        />
-        {feedbackSession?.scope === feedbackScope && feedbackAvailable ? (
-          <Suspense fallback={null}>
-            <RuntimeIssueFeedbackModal
-              applicationId={applicationId!}
-              topUnit={topUnit!}
-              userCode={user.userCode!}
-              currentPageId={currentPageId}
-              modules={modules}
-              editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
-              onClose={() => {
-                setFeedbackSession((current) => (current === feedbackSession ? null : current));
-              }}
+            {feedbackSession?.scope === feedbackScope && feedbackAvailable ? (
+              <Suspense fallback={null}>
+                <RuntimeIssueFeedbackModal
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  userCode={user?.userCode!}
+                  currentPageId={currentPageId}
+                  modules={modules}
+                  editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
+                  onClose={() => {
+                    setFeedbackSession((current) => (current === feedbackSession ? null : current));
+                  }}
+                />
+              </Suspense>
+            ) : null}
+          </Framework>
+        ) : frameworkReference?.source === 'platform' && roleRuntime ? (
+          <>
+            <PlatformApplicationPage
+              {...roleRuntime}
+              pageId={frameworkReference.id}
+              role="framework"
             />
-          </Suspense>
-        ) : null}
-      </Layout>
-    </ConfigProvider>
+            {slotCounts.outlet > 1 && (
+              <div role="alert">{applicationsText('applicationFrameworkOutletRequired')}</div>
+            )}
+            {showIm && (
+              <Suspense fallback={null}>
+                <ApplicationIm
+                  key={`${user?.userCode}:${topUnit}`}
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  currentUserCode={user?.userCode!}
+                  placement={imPlacement}
+                  headerContainer={imHeaderContainer}
+                />
+              </Suspense>
+            )}
+            {showIm && imPlacement === 'header' && slotCounts.im !== 1 && (
+              <div role="alert">{applicationsText('applicationImSlotRequired')}</div>
+            )}
+            <ApplicationSettingsDrawer
+              open={appearanceOpen}
+              onClose={() => setAppearanceOpen(false)}
+              settings={settings}
+              onChange={setSettings}
+            />
+            {feedbackSession?.scope === feedbackScope && feedbackAvailable && (
+              <Suspense fallback={null}>
+                <RuntimeIssueFeedbackModal
+                  applicationId={applicationId!}
+                  topUnit={topUnit!}
+                  userCode={user?.userCode!}
+                  currentPageId={currentPageId}
+                  modules={modules}
+                  editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
+                  onClose={() => setFeedbackSession(null)}
+                />
+              </Suspense>
+            )}
+          </>
+        ) : (
+          <div role="alert">{applicationsText('applicationPageConfigurationError')}</div>
+        )}
+      </ConfigProvider>
+    </ApplicationPageHostProvider>
   );
 }

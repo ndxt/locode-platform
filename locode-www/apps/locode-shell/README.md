@@ -23,6 +23,8 @@ Java API 的 8080 是默认值，实际端口由根 `LOCODE_API_PORT` 设置，�
 
 项目由管理人员在管理平台创建，开发 IDE 负责打开和切换已有项目。项目菜单的“打开其他应用”直接展示当前用户有开发权限的应用列表，包括其他租户的应用。在线 Locode 项目使用服务端原生项目版本与发布工作台配置 Git 仓库并执行版本操作；项目下拉框不提供新建项目或克隆仓库入口。旧 GitLab OAuth 工程选择、分支读取、同步导航和本地 VFS 写删链路已移除。
 
+应用“访问与运行”设置通过普通 ApplicationInfo 更新保存 `appSetUp.loginPage`、`frameworkPage` 的 `source/id` 引用对象和独立业务入口 `pageCode`。宿主保持原对象、未知扩展、项目修订与冻结代数，不将内置 ID 改成文件 ID，也不通过 Git 配置保存运行项。
+
 控制台单文件版本管理通过 `file-version-bindings.ts` 读取当前页面/API/流程的 Git 原生历史和授权的当前 native BODY；current 下载将最新未保存编辑覆盖到该 BODY，未变的 JSON 字符串原文保持，JSON 外部排版使用 PrettyFormat 的 tab/LF 与冒号格式。未首次保存的文件直接从内存构造 native JSON，不创建后台草稿，也没有 Git 历史。历史恢复/单 JSON 导入仅替换当前工作正文，保持文件节点/native ID、名称、项目/租户/module、SOURCE_ID 与当前审计/发布元数据。flow 单文件仅导出定义：只投影顶层及 flowJsonDesc 声明的 stages/roles/variables/organizes；导入/恢复忽略来源上下文并保留当前上下文，需要正确维护上下文才能正常工作。Git 历史原文仍保持，flow 的单文件下载是定义投影后 PrettyFormat，不能当作原 Git 字节 SHA 证明。类型校验、激活代数、原正文比较和最终实时写冻结检查拒绝迟到或过期操作；随后用户正常保存，不调用整项目 Restore。跨项目依赖与脚本字符串不自动映射或改写。
 
 真实 clean replacement 对显式 `dbApplied=true`、`changed=false` 的原无变化回执核对冻结的项目修订与代数。吻合时直接释放检查，保留缓存、clean tabs 和原 native client 基线；不读取新 snapshot 或采用新代数。缺失/字符串 changed、未知状态或任何计数不一致仍冻结原会话。Restore 已核对无变化结果也记录原回执代数，Git 重试不重复替换。

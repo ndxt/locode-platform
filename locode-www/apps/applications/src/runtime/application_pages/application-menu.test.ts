@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
 }));
 
-vi.mock('../../../locode-shell/src/locode/client', () => ({
+vi.mock('../../../../locode-shell/src/locode/client', () => ({
   LocodeApiClient: vi.fn(function LocodeApiClient() {
     return { request: mocks.request };
   }),
@@ -84,7 +84,7 @@ describe('loadApplicationMenuModules', () => {
       },
     ]);
     expect(mocks.request).toHaveBeenCalledOnce();
-    expect(mocks.request).toHaveBeenCalledWith('/sys/auth/modules/app%20%2Fcn');
+    expect(mocks.request).toHaveBeenCalledWith('/app/runtime/app%20%2Fcn/menus');
   });
 
   it('hides menu subtrees and promotes only descendants of non-menu containers', async () => {
@@ -147,10 +147,7 @@ describe('loadApplicationMenuModules', () => {
 
     const modules = await loadApplicationMenuModules('app-1');
 
-    expect(modules.map((item) => item.moduleId)).toEqual([
-      'first-promoted-root',
-      'visible-root',
-    ]);
+    expect(modules.map((item) => item.moduleId)).toEqual(['first-promoted-root', 'visible-root']);
     expect(modules.find((item) => item.moduleId === 'first-promoted-root')?.preModuleId).toBe(
       'app-1',
     );
@@ -225,7 +222,7 @@ describe('loadApplicationMenuModules', () => {
 
     await expect(loadApplicationMenuModules('empty-app')).resolves.toEqual([]);
     expect(mocks.request).toHaveBeenCalledOnce();
-    expect(mocks.request).toHaveBeenCalledWith('/sys/auth/modules/empty-app');
+    expect(mocks.request).toHaveBeenCalledWith('/app/runtime/empty-app/menus');
   });
 
   it('propagates authorized endpoint failures without requesting the full module list', async () => {
@@ -234,6 +231,6 @@ describe('loadApplicationMenuModules', () => {
 
     await expect(loadApplicationMenuModules('app-1')).rejects.toBe(error);
     expect(mocks.request).toHaveBeenCalledOnce();
-    expect(mocks.request).toHaveBeenCalledWith('/sys/auth/modules/app-1');
+    expect(mocks.request).toHaveBeenCalledWith('/app/runtime/app-1/menus');
   });
 });

@@ -2173,5 +2173,35 @@
     "props/style/description": "Style configuration supporting arc, pin, pointer, and text property prefixes",
     "props/theme/description": "Theme: light or dark",
     "events/onReady/description": "Callback after the chart is rendered"
+  },
+  "page/ApplicationOutlet": {
+    "description": "Current business page outlet; the framework must mount exactly one",
+    "usageScenario": "Custom application login and framework pages; host capabilities at runtime and placeholders in design",
+    "props/className/description": "Component style class",
+    "props/style/description": "Component presentation styles"
+  },
+  "page/ApplicationMenu": {
+    "description": "Authorized runtime menu; the host navigates to business pages",
+    "usageScenario": "Custom application login and framework pages; host capabilities at runtime and placeholders in design",
+    "props/className/description": "Component style class",
+    "props/style/description": "Component presentation styles"
+  },
+  "page/ApplicationUserMenu": {
+    "description": "Current user menu with a sign in entry for guests",
+    "usageScenario": "Custom application login and framework pages; host capabilities at runtime and placeholders in design",
+    "props/className/description": "Component style class",
+    "props/style/description": "Component presentation styles"
+  },
+  "page/ApplicationImEntry": {
+    "description": "Header messaging entry; the host manages connections and messages",
+    "usageScenario": "Custom application login and framework pages; host capabilities at runtime and placeholders in design",
+    "props/className/description": "Component style class",
+    "props/style/description": "Component presentation styles"
+  },
+  "page/ApplicationLoginForm": {
+    "description": "Application login form using host password, directory and captcha capabilities",
+    "usageScenario": "Custom application login and framework pages; host capabilities at runtime and placeholders in design",
+    "props/className/description": "Component style class",
+    "props/style/description": "Component presentation styles"
   }
 }

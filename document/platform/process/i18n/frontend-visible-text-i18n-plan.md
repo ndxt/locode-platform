@@ -53,7 +53,7 @@
 | 页面契约和 Gateway 契约的 `displayNameKey` 使用方式不一致                    | `editor-ui/src/panels/page-palette-assets.ts`、`gateway/src/components/gateway-palette-assets.ts` | 建立统一的契约展示解析，而不是对字段名机械替换 |
 | Setter 已有翻译，但属性组、内嵌字段、表格列和部分说明直接显示契约文字        | `setter/src/SetterPanel.tsx`、`CompactObjectListField.tsx`                                        | 查到具体属性路径，逐类补齐                     |
 | 默认校验提示和 Gateway 实例标签会写入文档                                    | `setter/src/SetterPanel.tsx`、`gateway/src/components/GatewayCanvas.tsx`、`gateway-document.ts`   | 展示翻译不写回用户文档；验证切换前后正文相同   |
-| Applications 入口与部分子树固定使用中文组件库 locale                         | `apps/applications/src/main.tsx`、`admin/AdminLayout.tsx`                                         | 接入平台界面语言；避免扩大到业务应用语言设计   |
+| Applications 入口与部分子树固定使用中文组件库 locale                         | `apps/applications/src/main.tsx`、`runtime/application_pages/ApplicationRuntimeLayout.tsx`、`builtin_pages/framework/default/index.tsx` | 接入平台界面语言；避免扩大到业务应用语言设计   |
 | Setter 测试 mock 固定中文，Gateway/Workflow 存在复用                         | `setter/src/test/react-i18next.mock.tsx` 及相关 Vitest 配置                                       | 关键国际化用例必须使用真实资源和语言事件       |
 | 当前插件目录已新增 `runtime-monitor`，`gitlab-sync` 已移除                   | `packages/editor-plugins/*`、`apps/preview/src/preview-plugin-registry.tsx`                       | 按当前实际注册入口覆盖，不恢复旧插件           |
 

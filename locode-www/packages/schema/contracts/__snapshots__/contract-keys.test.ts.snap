@@ -128,6 +128,76 @@ exports[`contract-keys snapshot > App keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > ApplicationImEntry keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": null,
+  "componentType": "ApplicationImEntry",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > ApplicationLoginForm keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": null,
+  "componentType": "ApplicationLoginForm",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > ApplicationMenu keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": null,
+  "componentType": "ApplicationMenu",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > ApplicationOutlet keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": null,
+  "componentType": "ApplicationOutlet",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
+exports[`contract-keys snapshot > ApplicationUserMenu keys snapshot 1`] = `
+{
+  "category": "other",
+  "childrenType": null,
+  "componentType": "ApplicationUserMenu",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > AutoComplete keys snapshot 1`] = `
 {
   "category": "data-entry",
@@ -2764,4 +2834,4 @@ exports[`contract-keys snapshot > WorkflowInstanceGraph keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `113`;
+exports[`contract-keys snapshot > total component count 1`] = `118`;

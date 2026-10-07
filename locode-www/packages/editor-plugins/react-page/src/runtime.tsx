@@ -630,7 +630,7 @@ function ReactPageRuntimeContent({
   if (state.compiled.ok) {
     const PreviewComponent = state.compiled.component;
     return (
-      <div className={className}>
+      <div className={className} data-react-page-ready="true">
         <ReactPageErrorBoundary resetKey={resetKey ?? source}>
           <PreviewComponent React={React} antd={antd} icons={Icons} locode={state.locode} />
         </ReactPageErrorBoundary>
