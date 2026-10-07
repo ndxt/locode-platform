@@ -163,7 +163,7 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 
 `CanvasRendererHostContext.interaction.requestBottomPanelTab(tabId)` 为可选方法，宿主负责展开并激活适用标签。未支持此能力的宿主不会获得画布内替代抽屉；协议不增加 PluginContext 服务。`onDeactivate` 用于提交当前编辑，不能另建业务工作副本。异步领域控制器由文件 renderer 持有，标签切换不销毁它。
 
-仓库同时保留 `src/plugin.ts` 和供扩展名省略解析使用的 `src/plugin.js`，贡献聚合变更须同步两者；浏览器回归验证实际加载的运行时入口。
+插件协议以 `src/*.ts` 为唯一源，包根入口保持 `src/index.ts`，省略扩展名的导入解析到 TypeScript；编译生成的 JavaScript 仅作为 `dist` 构建产物。Inspector 贡献聚合保留同 `id` 的候选及原对象身份，宿主先按 `fileTypes` 和 `shouldRender` 筛选适用项，再按 `id` 去重并按 `order` 排序。浏览器回归验证实际加载的运行时入口。
 
 底部标签可通过 `statusText(context)` 提供简短实时状态；状态或计数变化使用 `subscribe` 通知宿主，正文渲染更新无需通知标签元数据。
 
