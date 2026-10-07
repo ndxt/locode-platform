@@ -16,8 +16,7 @@
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "lexical": "^0.31.0",
-    "@lexical/react": "^0.31.0",
-    "@lexical/utils": "^0.31.0"
+    "@lexical/react": "^0.31.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",

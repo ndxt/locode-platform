@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
+import { i18n } from '@shenbi/i18n';
 
 vi.mock('../canvas/iframe-pool', () => {
   function createMockIframe(): HTMLIFrameElement {
@@ -71,9 +72,21 @@ function AppShell(props: AppShellProps) {
 }
 
 describe('AppShell iframe canvas mode', () => {
-  it('会把画布内容挂载到 iframe 文档内，并同步为像素高度', async () => {
+  it('内容高度模式会把画布内容挂载到 iframe 文档内，并同步为像素高度', async () => {
     const view = render(
-      <AppShell renderMode="iframe">
+      <AppShell
+        renderMode="iframe"
+        pluginContext={{
+          document: {
+            getSchema: () => ({
+              id: 'iframe-page',
+              viewport: { mode: 'content', widthMode: 'fill' },
+              body: { id: 'node-1', component: 'Container', props: {} },
+            }),
+            replaceSchema: vi.fn(),
+          },
+        }}
+      >
         <div data-shenbi-node-id="node-1">Iframe Node</div>
       </AppShell>,
     );
@@ -279,10 +292,14 @@ describe('AppShell iframe canvas mode', () => {
     fireEvent(window, new Event('resize'));
 
     await waitFor(() => {
-      expect(screen.getByRole('toolbar', { name: 'Selected Node Actions' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('toolbar', {
+          name: i18n.t('shellChrome.selection.actions', { ns: 'editorUi' }),
+        }),
+      ).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTitle('Duplicate'));
+    fireEvent.click(screen.getByTitle(i18n.t('selectionActions.duplicate', { ns: 'editorUi' })));
     expect(duplicateExecute).toHaveBeenCalled();
     expect(onCanvasDeselectNode).not.toHaveBeenCalled();
   });

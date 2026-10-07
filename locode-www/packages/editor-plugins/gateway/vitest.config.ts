@@ -14,6 +14,7 @@ export default defineConfig({
       '@shenbi/editor-plugin-files': path.resolve(__dirname, '../files/src/index.ts'),
       '@shenbi/editor-plugin-setter': path.resolve(__dirname, '../setter/src/index.ts'),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../editor-ui/src/index.ts'),
+      '@shenbi/i18n/core': path.resolve(__dirname, '../../i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../i18n/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, '../setter/src/test/monaco-tools.mock.tsx'),
       '@shenbi/schema': path.resolve(__dirname, '../../schema/types/index.ts'),
