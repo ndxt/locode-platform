@@ -32,6 +32,8 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 `PrimaryPanelContribution.keepAlive?: boolean` 允许主侧栏在首次可见激活后保持挂载。切换入口或模式、隐藏侧栏时，宿主隐藏该面板并保留组件；未打开的面板不提前挂载。移除贡献或切换工作区时清理已挂载面板。未设置 `keepAlive` 的面板在切换或关闭侧栏时卸载。
 
+`WorkbenchViewContribution.consolePolicy` 声明工作台页的控制台规则：`disabled` 隐藏控制台并禁用顶部按钮、命令及快捷键；`close-on-enter` 在打开、切回或再次打开该页时收起控制台，用户仍可手动打开。省略时保留宿主原有行为。宿主也在进入关联活动栏或主侧栏时收起一次；普通文件页的能力仍按文件类型提供，不因侧栏归属被禁用。后台打开（`activate: false`）不影响当前页。
+
 `auxiliaryPanels` 默认停靠在工作区右侧。面板可声明 `floatable: true`，由宿主提供应用内弹出、拖动、缩放和恢复停靠能力；浮动布局属于宿主状态，插件不应自行保存位置或创建浏览器窗口。未声明该字段的旧面板保持原有停靠行为。
 
 ## 当前稳定服务面

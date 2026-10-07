@@ -27,6 +27,7 @@ import {
   type PluginContext,
   type WorkbenchModeId,
   type WorkbenchViewDocumentContext,
+  type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
 import {
@@ -714,6 +715,17 @@ function getInitialActiveEditorTab(
   return tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0];
 }
 
+function activityClosesConsole(
+  item: ActivityBarItemContribution,
+  views: readonly WorkbenchViewContribution[],
+): boolean {
+  const viewIds = [...(item.relatedViewIds ?? [])];
+  if (item.target?.type === 'workbenchView' || item.target?.type === 'workbenchMode') {
+    if (item.target.viewId) viewIds.push(item.target.viewId);
+  }
+  return views.some((view) => view.consolePolicy && viewIds.includes(view.id));
+}
+
 function resolveInitialWorkbenchModeId(
   workspaceId: string,
   tabs: TabState[] | undefined,
@@ -1331,6 +1343,15 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const consolePolicy = activeWorkbenchView?.consolePolicy;
+  const consolePolicyRef = React.useRef(consolePolicy);
+  consolePolicyRef.current = consolePolicy;
+  React.useLayoutEffect(() => {
+    if (consolePolicy) {
+      setShowConsole(false);
+      setPreviousPanelState((previous) => ({ ...previous, console: false }));
+    }
+  }, [workspaceId, activeWorkbenchTab?.fileId, consolePolicy]);
   const canvasRuntimeBindingRef = React.useRef<{
     fileId: string;
     runtime: CanvasRendererHostRuntime;
@@ -1851,7 +1872,18 @@ export function AppShell({
     canUseDesignerPanels && canToggleFileContextPanel && !fileUnavailable;
   const effectiveShowFileContextPanel = effectiveCanToggleFileContextPanel && showFileContextPanel;
   const effectiveShowInspector = canUseDesignerPanels && showInspector && !fileUnavailable;
-  const effectiveShowConsole = canUseDesignerPanels && showConsole;
+  const canToggleConsole = canUseDesignerPanels && consolePolicy !== 'disabled';
+  const effectiveShowConsole = canToggleConsole && showConsole;
+  const canToggleConsoleRef = React.useRef(canToggleConsole);
+  canToggleConsoleRef.current = canToggleConsole;
+  const setConsoleVisible = React.useCallback((visible: boolean) => {
+    if (visible && !canToggleConsoleRef.current) return;
+    layoutInteractionVersionRef.current += 1;
+    setShowConsole(visible);
+    if (!visible) {
+      setPreviousPanelState((previous) => ({ ...previous, console: false }));
+    }
+  }, []);
   const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
   const registeredAuxiliaryPanels = React.useMemo(
     () => resolveVisibleAuxiliaryPanels(pluginContributes.auxiliaryPanels, activeWorkbenchModeId),
@@ -1954,6 +1986,9 @@ export function AppShell({
         );
       if (activityItem) {
         setActiveActivityItemId(activityItem.id);
+        if (activityClosesConsole(activityItem, workbenchViews)) {
+          setConsoleVisible(false);
+        }
       }
       if (!showSidebar) {
         setCurrentSidebarVisible(true);
@@ -1966,6 +2001,8 @@ export function AppShell({
       resolvedActivityItems,
       setCurrentSidebarVisible,
       showSidebar,
+      setConsoleVisible,
+      workbenchViews,
     ],
   );
   const syncActivityPanelForMode = React.useCallback(
@@ -2088,6 +2125,12 @@ export function AppShell({
       layoutInteractionVersionRef.current += 1;
       optimisticActiveEditorTabIdRef.current = fileId;
       const nextTab = tabs?.find((tab) => tab.fileId === fileId);
+      if (
+        isWorkbenchTabState(nextTab) &&
+        workbenchViews.find((view) => view.id === nextTab.viewId)?.consolePolicy
+      ) {
+        setConsoleVisible(false);
+      }
       const nextModeId = getTabWorkbenchModeId(nextTab, workbenchViews);
       setActiveWorkbenchModeId(nextModeId);
       if (nextTab && nextTab.fileId !== activeEditorTab?.fileId) {
@@ -2136,6 +2179,7 @@ export function AppShell({
       allResolvedActivityItems,
       onActivateTab,
       syncFilePrimaryPanelForTab,
+      setConsoleVisible,
       tabs,
       workbenchViews,
     ],
@@ -2149,6 +2193,7 @@ export function AppShell({
         hasFileContextPanel: effectiveCanToggleFileContextPanel,
         showInspector: effectiveShowInspector,
         showConsole: effectiveShowConsole,
+        canToggleConsole,
         hasAssistantPanel: auxiliaryPanels.length > 0,
         showAssistantPanel: showAssistantPanel && !inspectorSpace.hidden,
         isMaximized,
@@ -2163,11 +2208,7 @@ export function AppShell({
             setShowInspector(value);
           }
         },
-        setShowConsole: (value) => {
-          if (canUseDesignerPanels) {
-            setShowConsole(value);
-          }
-        },
+        setShowConsole: setConsoleVisible,
         setShowAssistantPanel: (value) => {
           markAuxiliaryPanelInteraction();
           if (value) inspectorSpace.restore();
@@ -2212,6 +2253,8 @@ export function AppShell({
       activeCanvasTool,
       canOpenComponentQuickInsert,
       canUseDesignerPanels,
+      canToggleConsole,
+      setConsoleVisible,
       canvasScale,
       auxiliaryPanels.length,
       auxiliaryPanels,
@@ -2513,6 +2556,15 @@ export function AppShell({
   const resolvedPluginContext = React.useMemo<PluginContext>(() => {
     let context!: PluginContext;
     const execute = (commandId: string, payload?: unknown) => {
+      if (commandId === 'layout.toggleConsole' && !canToggleConsoleRef.current) return;
+      if (
+        commandId === 'workbench.openView' &&
+        isRecord(payload) &&
+        payload.activate !== false &&
+        workbenchViews.find((view) => view.id === payload.viewId)?.consolePolicy
+      ) {
+        setConsoleVisible(false);
+      }
       if (commandId === 'canvas.revealTarget') {
         return enqueueCanvasRevealTarget(payload);
       }
@@ -2543,6 +2595,8 @@ export function AppShell({
     persistence,
     pluginContext,
     pluginContributes.commands,
+    setConsoleVisible,
+    workbenchViews,
     workspaceId,
   ]);
   React.useEffect(() => {
@@ -2728,13 +2782,13 @@ export function AppShell({
     () => (tabs ?? []).filter(isFileTabState).map((tab) => tab.fileId),
     [tabs],
   );
-  const showBottomPanel = React.useCallback(() => setShowConsole(true), []);
+  const showBottomPanel = React.useCallback(() => setConsoleVisible(true), [setConsoleVisible]);
   const bottomPanel = useBottomPanel({
     workspaceId,
     openFileIds: bottomOpenFiles,
     context: bottomPanelContext,
     contributions: pluginContributes.bottomPanelTabs,
-    visible: showConsole,
+    visible: effectiveShowConsole,
     show: showBottomPanel,
   });
   const handleRequestBottomPanelTab = bottomPanel.request;
@@ -2919,7 +2973,7 @@ export function AppShell({
               : (nextState.showSidebar ?? true),
           );
           setShowInspector(nextState.showInspector ?? true);
-          setShowConsole(nextState.showConsole ?? false);
+          setShowConsole(consolePolicyRef.current ? false : (nextState.showConsole ?? false));
           if (hasWorkbenchPanelSync) {
             setActivePrimaryPanelId(
               typeof workbenchPanelSyncId === 'string' ? workbenchPanelSyncId : '',
@@ -3315,6 +3369,9 @@ export function AppShell({
         setShowAssistantPanel(false);
       }
       return;
+    }
+    if (activityClosesConsole(item, workbenchViews)) {
+      setConsoleVisible(false);
     }
     setActiveActivityItemId(item.id);
     if (item.closeAuxiliaryOnSelect) {
@@ -4547,12 +4604,12 @@ export function AppShell({
           setIsMaximized(false);
         }}
         showConsole={effectiveShowConsole}
-        canToggleConsole={canUseDesignerPanels}
+        canToggleConsole={canToggleConsole}
         onToggleConsole={() => {
-          if (!canUseDesignerPanels) {
+          if (!canToggleConsole) {
             return;
           }
-          setShowConsole(!showConsole);
+          setConsoleVisible(!effectiveShowConsole);
           setIsMaximized(false);
         }}
         assistantPanelButtons={assistantPanelButtons}

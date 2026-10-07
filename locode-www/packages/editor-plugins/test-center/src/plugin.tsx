@@ -66,6 +66,7 @@ export function createTestCenterInstance(options: TestCenterOptions = {}): TestC
       workbenchViews: [
         {
           id: TEST_CENTER_WORKBENCH_VIEW_ID,
+          consolePolicy: 'close-on-enter',
           getTabLabel: (tab) => {
             const targetName = tab.params?.targetName;
             return typeof targetName === 'string' && targetName

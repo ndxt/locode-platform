@@ -29,6 +29,7 @@ export const appSettingsPlugin = defineEditorPlugin({
     workbenchViews: [
       {
         id: APP_SETTINGS_WORKBENCH_VIEW_ID,
+        consolePolicy: 'disabled',
         get label() {
           return getSettingsLabel();
         },

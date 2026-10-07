@@ -48,6 +48,7 @@ const dictionaryPlugin = defineEditorPlugin({
     workbenchViews: [
       {
         id: 'dictionary.resources',
+        consolePolicy: 'disabled',
         useViewLabelForTab: true,
         order: 0,
         get label() {
@@ -63,6 +64,7 @@ const dictionaryPlugin = defineEditorPlugin({
       },
       {
         id: 'dictionary.dict',
+        consolePolicy: 'disabled',
         getTabLabel: (tab) =>
           !tab.params?.platformTitle &&
           typeof tab.params?.catalogCode === 'string' &&
@@ -93,6 +95,7 @@ const dictionaryPlugin = defineEditorPlugin({
       },
       {
         id: 'dictionary.validation',
+        consolePolicy: 'disabled',
         useViewLabelForTab: true,
         order: 20,
         get label() {
@@ -103,6 +106,7 @@ const dictionaryPlugin = defineEditorPlugin({
       },
       {
         id: 'dictionary.permissionExpression',
+        consolePolicy: 'disabled',
         useViewLabelForTab: true,
         order: 30,
         get label() {

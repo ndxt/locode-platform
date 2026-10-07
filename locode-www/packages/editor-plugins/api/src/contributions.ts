@@ -317,6 +317,8 @@ export interface WorkbenchViewContribution extends OrderedContribution {
    * Opt in only for views that need the same save/run/import/export controls as editor files.
    */
   showWorkbenchToolbar?: boolean;
+  /** Disable the shared console, or close it whenever this view is entered/opened. */
+  consolePolicy?: 'disabled' | 'close-on-enter';
   render: (context: PluginContext, tab: WorkbenchViewRenderContext) => React.ReactNode;
 }
 

@@ -197,7 +197,7 @@ function ApiLogsContent({
 
   return (
     <section
-      className="runtime-api-logs"
+      className={`runtime-api-logs${fixedOptApiId ? ' runtime-api-logs--file' : ''}`}
       aria-label={i18n.t(fixedOptApiId ? 'logs.currentApi' : 'logs.currentApplication', {
         ns: 'pluginRuntimeMonitor',
       })}

@@ -149,9 +149,10 @@
   background: var(--primary);
 }
 
-@media (max-width: 1280px) {
+@media (width < 640px) {
   .resizable-split-pane {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
   }
 

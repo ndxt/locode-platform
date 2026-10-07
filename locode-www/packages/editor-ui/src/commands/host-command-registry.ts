@@ -29,6 +29,7 @@ export interface HostCommandRegistryOptions {
   hasFileContextPanel: boolean;
   showInspector: boolean;
   showConsole: boolean;
+  canToggleConsole: boolean;
   hasAssistantPanel: boolean;
   showAssistantPanel: boolean;
   isMaximized: boolean;
@@ -353,26 +354,30 @@ export function createHostCommandRegistry(
         options.setShowFileContextPanel(!options.showFileContextPanel);
       },
     },
-    {
-      id: 'layout.toggleConsole',
-      get title() {
-        return options.showConsole ? t('hostCommands.hideConsole') : t('hostCommands.showConsole');
-      },
-      get category() {
-        return t('hostCommands.category.layout');
-      },
-      aliases: ['toggle console', 'bottom panel'],
-      keywords: ['console', 'layout', 'logs'],
-      get description() {
-        return t('hostCommands.description.toggleConsole');
-      },
-      shortcut: 'Mod+J',
-      when: 'designerWorkbenchMode && !inputFocused',
-      priority: 10,
-      execute: () => {
-        options.setShowConsole(!options.showConsole);
-      },
-    },
+    options.canToggleConsole
+      ? {
+          id: 'layout.toggleConsole',
+          get title() {
+            return options.showConsole
+              ? t('hostCommands.hideConsole')
+              : t('hostCommands.showConsole');
+          },
+          get category() {
+            return t('hostCommands.category.layout');
+          },
+          aliases: ['toggle console', 'bottom panel'],
+          keywords: ['console', 'layout', 'logs'],
+          get description() {
+            return t('hostCommands.description.toggleConsole');
+          },
+          shortcut: 'Mod+J',
+          when: 'designerWorkbenchMode && !inputFocused',
+          priority: 10,
+          execute: () => {
+            options.setShowConsole(!options.showConsole);
+          },
+        }
+      : undefined,
     {
       id: 'layout.toggleInspector',
       get title() {

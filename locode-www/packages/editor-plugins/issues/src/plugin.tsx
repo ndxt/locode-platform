@@ -73,6 +73,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
       workbenchViews: [
         {
           id: ISSUES_LIST_VIEW_ID,
+          consolePolicy: 'close-on-enter',
           modeId: 'ide',
           useViewLabelForTab: true,
           get label() {
@@ -84,6 +85,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         },
         {
           id: ISSUES_STATS_VIEW_ID,
+          consolePolicy: 'close-on-enter',
           modeId: 'ide',
           useViewLabelForTab: true,
           get label() {
@@ -95,6 +97,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         },
         {
           id: ISSUES_DETAIL_VIEW_ID,
+          consolePolicy: 'close-on-enter',
           modeId: 'ide',
           get label() {
             return issueText('navigation.detail');
@@ -112,6 +115,7 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
         },
         {
           id: ISSUES_COMPOSE_VIEW_ID,
+          consolePolicy: 'close-on-enter',
           modeId: 'ide',
           useViewLabelForTab: true,
           get label() {

@@ -398,6 +398,48 @@ describe('preview-plugin-registry', () => {
     );
   });
 
+  it('declares console policies for the actual IDE settings, configuration and task workbenches', () => {
+    const context = createContext('shell');
+    context.locode = { applicationId: 'app-1', topUnit: 'tenant-a' };
+    const views = resolvePreviewPlugins(context).flatMap(
+      (manifest) => manifest.contributes?.workbenchViews ?? [],
+    );
+
+    expect(
+      views
+        .filter((view) => view.consolePolicy === 'disabled')
+        .map((view) => view.id)
+        .sort(),
+    ).toEqual([
+      'dictionary.dict',
+      'dictionary.permissionExpression',
+      'dictionary.resources',
+      'dictionary.validation',
+      'permission.grant',
+      'permission.menu',
+      'permission.role',
+      'settings',
+    ]);
+    expect(
+      views
+        .filter((view) => view.consolePolicy === 'close-on-enter')
+        .map((view) => view.id)
+        .sort(),
+    ).toEqual([
+      'issues.compose',
+      'issues.detail',
+      'issues.list',
+      'issues.stats',
+      'project-version',
+      'test-center',
+    ]);
+    expect(
+      views
+        .filter((view) => view.consolePolicy)
+        .every((view) => !view.modeId || view.modeId === 'ide'),
+    ).toBe(true);
+  });
+
   it('Locode Agent 插件接收工作区变更订阅函数', () => {
     const context = createContext('shell');
     const subscribeWorkspaceChanges = vi.fn(() => vi.fn());

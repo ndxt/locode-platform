@@ -558,7 +558,9 @@ export function IssueEditor({
   }
 
   return (
-    <main className="issues-page issues-editor-page">
+    <main
+      className={`issues-page issues-editor-page${feedback ? ' issues-editor-page--feedback' : ''}`}
+    >
       <header className="issues-page__header">
         <div>
           <h1>

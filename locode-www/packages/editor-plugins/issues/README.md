@@ -9,6 +9,11 @@ filters and statistics. Test Center contributes its own activity entry immediate
 above Git; each plugin owns its sidebar, store and workbench views. Issues adds no `PluginContext`
 services.
 
+All four task workbench views declare `consolePolicy: 'close-on-enter'`. Selecting the Tasks
+navigation entry, entering a task tab or opening a task page closes the console. The toolbar button
+and Ctrl/Cmd+J remain available to reopen it; task pages show project resources in the console.
+Switching to another task page closes it again without changing file editor console behavior.
+
 Visible platform text uses the `pluginIssues` namespace registered by `src/i18n.ts`. Manifest
 labels use getters so one plugin instance, its store and its save registry survive locale changes.
 Fixed list/statistics/compose tabs opt into live contribution labels; issue detail tabs keep their
@@ -28,6 +33,11 @@ plugin, sidebar, statistics, store, editor UI or Monaco. It fixes the Bug templa
 shows “问题反馈” / “Problem feedback”, and disables assignee and free-label changes. Priority,
 deadline, Markdown, required sections, resource references and image validation match IDE compose.
 The IDE wrapper continues to supply its permissions, metadata, refresh and workbench navigation.
+
+IDE compose and detail keep their main content and metadata sidebar side by side when the browser
+viewport is at least 640px wide, and stack them below 640px. Runtime feedback carries the
+`issues-editor-page--feedback` modifier and keeps its existing 1000px stacking threshold. Filters,
+statistics charts and template cards retain their own responsive rules.
 
 Runtime callers provide `context` with the current application/user backend request, persistence,
 confirmation and notifications, plus `onCancel`, `onCreated`, and an authenticated `upload.uploadHandler`.

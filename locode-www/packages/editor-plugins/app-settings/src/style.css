@@ -8,6 +8,11 @@
   padding: 20px;
 }
 
+.resizable-split-pane.settings-workbench {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 .settings-members-pane {
   min-width: 0;
   overflow: hidden;
@@ -249,5 +254,23 @@
 
   .settings-basic-field-span-2 {
     grid-column: auto;
+  }
+}
+
+@media (width < 640px) {
+  .resizable-split-pane.settings-workbench {
+    overflow: auto;
+  }
+
+  .settings-members-pane,
+  .settings-basic-form {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  .settings-members-pane__list {
+    height: auto;
+    overflow: visible;
   }
 }

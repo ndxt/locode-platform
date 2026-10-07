@@ -14,6 +14,10 @@
 使跨文件批量测试继续推进，并保留暂停与继续状态。未打开时不提前挂载；插件移除或
 工作区变化时，宿主卸载并清理该面板。
 
+`test-center` 工作台声明 `consolePolicy: 'close-on-enter'`。点击测试中心入口、切入用例
+工作台或打开另一个测试目标时关闭控制台；顶部按钮和 `Ctrl/Cmd+J` 仍可手动打开。
+控制台开关不改变测试中心侧栏的保活与批量测试执行状态。
+
 ## Scope
 
 - 独立测试中心侧栏展示 `page | mobile | api` 文件，用于选择测试目标和执行测试。
@@ -21,6 +25,10 @@
 - 默认接口执行使用 sandbox runner，不写真实后端。
 - 显式 `remoteDebug` 模式才会调用 `filesystem.executeFile(fileId, request, { mode: 'debug' })`。
 - 页面用例首版提供 DOM step runner 和固定步骤合同，运行容器由测试中心视图托管。
+
+工作台的用例列表和详情主区在浏览器 viewport 宽度至少 640px 时保持左右排列，低于 640px
+时上下排列并隐藏两区之间的拖动分隔条。详情内部的输入、结果和 JSON 对比区继续使用原有
+980px 响应式规则及内部拖动分隔条显示规则。
 
 ## Workbench actions
 

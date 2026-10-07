@@ -1169,25 +1169,31 @@
   color: #334155;
 }
 
-@media (max-width: 980px) {
+@media (width < 640px) {
   .test-center-workbench {
     display: flex;
     flex-direction: column;
     overflow: auto;
   }
 
-  .test-center-case-column {
+  .test-center-workbench > .test-center-case-column {
     flex: none;
     height: 220px;
     border-right: 0;
     border-bottom: 1px solid #dbe3ef;
   }
 
-  .test-center-detail-column {
+  .test-center-workbench > .test-center-detail-column {
     flex: none;
     overflow: visible;
   }
 
+  .test-center-workbench > .test-center-workbench-resizer {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
   .test-center-top-row {
     grid-template-columns: 1fr;
   }
@@ -1215,7 +1221,7 @@
     max-height: 320px;
   }
 
-  .test-center-layout-resizer {
+  .test-center-detail-column .test-center-layout-resizer {
     display: none;
   }
 }

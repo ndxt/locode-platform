@@ -550,30 +550,54 @@
   margin-left: 8px;
   color: #94a3b8;
 }
-@media (max-width: 1000px) {
+@media (width < 640px) {
   .issues-detail__grid {
     grid-template-columns: 1fr;
   }
-  .issues-editor-grid {
+  .issues-editor-page:not(.issues-editor-page--feedback) .issues-editor-grid {
     display: block;
     overflow-y: auto;
     scrollbar-gutter: stable;
   }
-  .issues-editor-main {
+  .issues-editor-page:not(.issues-editor-page--feedback) .issues-editor-main {
     height: auto;
     min-height: 520px;
     padding-right: 0;
     overflow: visible;
   }
-  .issues-editor-vditor {
+  .issues-editor-page:not(.issues-editor-page--feedback) .issues-editor-vditor {
     height: 460px;
     min-height: 460px;
   }
   .issues-detail__aside,
-  .issues-editor-aside {
+  .issues-editor-page:not(.issues-editor-page--feedback) .issues-editor-aside {
     width: auto;
   }
-  .issues-editor-aside {
+  .issues-editor-page:not(.issues-editor-page--feedback) .issues-editor-aside {
+    max-height: none;
+    margin-top: 16px;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 1000px) {
+  .issues-editor-page--feedback .issues-editor-grid {
+    display: block;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .issues-editor-page--feedback .issues-editor-main {
+    height: auto;
+    min-height: 520px;
+    padding-right: 0;
+    overflow: visible;
+  }
+  .issues-editor-page--feedback .issues-editor-vditor {
+    height: 460px;
+    min-height: 460px;
+  }
+  .issues-editor-page--feedback .issues-editor-aside {
+    width: auto;
     max-height: none;
     margin-top: 16px;
     overflow: visible;
