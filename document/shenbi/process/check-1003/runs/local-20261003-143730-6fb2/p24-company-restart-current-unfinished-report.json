@@ -1,0 +1,568 @@
+{
+  "kind": "p24-company-restart-build-complete-mysql-handshake-blocked-current-unfinished-report",
+  "preparedOnly": false,
+  "recordedAt": "2026-10-07T00:31:27.908Z",
+  "runId": "local-20261003-143730-6fb2",
+  "wholeAcceptance": "unverified",
+  "originalPlanComplete": false,
+  "companyAcceptanceComplete": false,
+  "status": "user-paused-backend-stopped-build-complete-company-not-started",
+  "identity": {
+    "local": {
+      "tenant": "Tydmpovh",
+      "application": "SC6FB2",
+      "module": "TUU-VzJYL-_uUWQzXXau7A",
+      "resource": "KIjh8CsqOwq93LPR6eux4w",
+      "businessSchema": "shenbi_check_1003_6fb2"
+    },
+    "company": {
+      "application": "TestOnt01",
+      "topUnit": "Toftxj8v",
+      "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+      "actorLoginName": "UserD",
+      "historicalUserCode": "Uuxbgvbt",
+      "currentCompanyActorNotReauthenticatedThisSegment": true
+    }
+  },
+  "denominators": {
+    "originalMainTargets": 15,
+    "currentMainTargets": 15,
+    "requirements": 12,
+    "requirementSubchecks": 41,
+    "originalApis": 7,
+    "currentApis": 7,
+    "pages": 4,
+    "nativeCases": 20,
+    "fields": 11,
+    "plannedNormalRecords": 3,
+    "plannedForeignRecords": 1,
+    "plannedWorkflowInstances": 2,
+    "actualBusinessRows": 1,
+    "actualWorkflowInstances": 0,
+    "scopeEventsRef": "scope-events.jsonl"
+  },
+  "localAcceptanceBoundary": {
+    "subchecksPassed": 8,
+    "totalSubchecks": 41,
+    "nativeCasesPassed": 1,
+    "totalNativeCases": 20,
+    "passedNativeCase": "legal-draft",
+    "parentTargetsPassed": 0,
+    "parentRequirementsPassed": 0,
+    "wholeAPIsPassed": 0,
+    "wholePagesPassed": 0,
+    "storageDimensionFieldsPassed": 11,
+    "observedBeforeCompanyDatabaseSwitch": true,
+    "companyResultsNotLocalPasses": true,
+    "subcheckIDs": [
+      "R02-01",
+      "R02-02",
+      "R03-01",
+      "R03-02",
+      "R03-03",
+      "R04-01",
+      "R05-01",
+      "R11-01"
+    ]
+  },
+  "nativeAuthor": {
+    "sessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "reuseRequired": true,
+    "freshHumanIdleConfirmation": true,
+    "freshHumanModelConfirmation": "glm-5.3 已确认",
+    "model": "glm-5.3",
+    "provider": "zhipu",
+    "protocol": "anthropic",
+    "MaxEngineId": "claude",
+    "effort": "medium",
+    "nativeThinkingEnabled": true,
+    "nativeSubagentsEnabled": false,
+    "settingsPolicy": "preserve original values; current glm-5.3 selected by human confirmation; capability GET only verifies availability/protocol",
+    "historicalStoredMessages": 318,
+    "historicalLedgerItems": 18,
+    "historicalLedgerId": "b01-r2",
+    "freshIndexedDBSnapshotAvailable": false,
+    "originalUnsavedContentsIndependentlyVerified": false,
+    "rootBrowserReloadsOrNavigations": 0,
+    "newRootAuthorDispatches": 0,
+    "newRootNativeTraceIds": [],
+    "lastRecordedTraceIdentityCount": 64,
+    "globalCurrentTraceCountIndependentlyVerified": false,
+    "historicalLedgerDriftMissingInspectCheckpointOverrunAndUnknownsRetained": true,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/original-author-human-idle-and-model-closure.actual-20261007-02.json",
+      "sha256": "38dc1ba9b7c882fd0a88606574cc2163805f75fdea142c41369a85a2d1030b47"
+    },
+    "capabilityEvidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/public-model-capability.actual-20261007-02.json",
+      "sha256": "3b0a450f16136fdb97eee129a28d13e238f600873811253f7826a0be1812b354"
+    },
+    "firstWrongArrayShapeProbePreserved": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/public-model-capability.actual-20261007-01.json",
+      "sha256": "5a6464f535102d20a1a3161f6557c8c08dd8071f7133b97e2a0a4a2a2d60f29b"
+    }
+  },
+  "restart": {
+    "oldPid": 14168,
+    "oldPid10416NotStopped": true,
+    "verifiedStop": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/backend-stop-receipt.actual-20261007-01.json",
+      "sha256": "09bcbdcfaa263f99d7e44c40ed91d4a70e21847917dc1c0e55697ed5f5d08685"
+    },
+    "currentBackendPid": null,
+    "listener8080Open": false,
+    "backendStartAttempts": 0,
+    "loadedSourceHead": null,
+    "buildSourceHead": "352456164253e8cc181c535cf232406131cf545b",
+    "buildCompletion": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261007-03/build-execution.json",
+      "sha256": "144f92af79ae2d765746925e48a4bfbb4b98f38a79a33bd6ec167f446150f449"
+    },
+    "backendJar": {
+      "path": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
+      "sha256": "f46751a5cfbf3b14e779c75ab2ac5eeebfe677855ff4f82ecda3429c29a52c5a",
+      "hashScope": "Observed during P24 completed build; mutable target path, frozen evidence is buildCompletion",
+      "volatileArtifactPath": true,
+      "currentFileHashClaim": false
+    },
+    "coreArtifacts": {
+      "targetPath": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\target\\locode-platform-core-1.0-SNAPSHOT.jar",
+      "targetSha256": "bf806d87b72d6b0424efdb40a7e51d97e1bc290842b5f18a8d21dd78879f11bd",
+      "installedPath": "D:\\appdata\\maven3\\repo\\net\\locode\\locode-platform-core\\1.0-SNAPSHOT\\locode-platform-core-1.0-SNAPSHOT.jar",
+      "installedSha256": "bf806d87b72d6b0424efdb40a7e51d97e1bc290842b5f18a8d21dd78879f11bd",
+      "embeddedEntry": "BOOT-INF/lib/locode-platform-core-1.0-SNAPSHOT.jar",
+      "embeddedSha256": "bf806d87b72d6b0424efdb40a7e51d97e1bc290842b5f18a8d21dd78879f11bd",
+      "allEqual": true,
+      "installedPathSource": "successful core-install normal Installing line; no settings/credential reads",
+      "pathHashScope": "P24 build-observed target/installed/embedded hashes; target and installed paths are mutable and not current file pins",
+      "volatileArtifactPaths": [
+        "targetPath",
+        "installedPath"
+      ],
+      "currentFileHashClaim": false
+    },
+    "sevenAffectedClassesVerified": true,
+    "sourcePinCount": 19,
+    "sourceIdentityEvidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/current-source-identity-root-review.actual-20261007-01.json",
+      "sha256": "22396a0e1d6b631c74ff91d8a46943de0c7577870bced6dba641dfee160d557c"
+    },
+    "buildCommands": [
+      {
+        "id": "core-install",
+        "cwd": "D:/projects/centit/locode-platform",
+        "executable": "mvn",
+        "arguments": [
+          "-o",
+          "-pl",
+          "locode-platform-core",
+          "-am",
+          "install",
+          "-DskipTests",
+          "-Dmaven.jar.forceCreation=true",
+          "-B"
+        ],
+        "startedAt": "2026-10-07T00:15:33.7851971+00:00",
+        "endedAt": "2026-10-07T00:16:25.6374998+00:00",
+        "exitCode": 0,
+        "logPath": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\normal-gateway-company-runtime-deployment-20261007-01\\core-install.log",
+        "logSha256": "c77ed03fc48dd477734d874f8a1ad0b314c3b3e3f91341acf8bba7715c270a87"
+      },
+      {
+        "id": "backend-package",
+        "cwd": "D:/projects/centit/locode-platform",
+        "executable": "mvn",
+        "arguments": [
+          "-o",
+          "-f",
+          "locode-background-apis/pom.xml",
+          "package",
+          "-DskipTests",
+          "-Dmaven.jar.forceCreation=true",
+          "-B"
+        ],
+        "startedAt": "2026-10-07T00:16:25.6754931+00:00",
+        "endedAt": "2026-10-07T00:16:33.4074239+00:00",
+        "exitCode": 0,
+        "logPath": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\normal-gateway-company-runtime-deployment-20261007-01\\backend-package.log",
+        "logSha256": "76a4a8c65ea6bdf89cbad62ec6a7e21c39b3b297b2bd2fbf6422e50d31f37272"
+      },
+      {
+        "id": "frontend-install",
+        "cwd": "D:/projects/centit/locode-platform/locode-www",
+        "executable": "pnpm",
+        "arguments": [
+          "install",
+          "--frozen-lockfile",
+          "--offline"
+        ],
+        "startedAt": "2026-10-07T00:16:33.4158920+00:00",
+        "endedAt": "2026-10-07T00:16:34.7363913+00:00",
+        "exitCode": 0,
+        "logPath": "C:\\Users\\codef\\.locode\\agent-acceptance\\local-20261003-143730-6fb2\\normal-gateway-company-runtime-deployment-20261007-01\\frontend-install.log",
+        "logSha256": "55d4b45f59fe8c85bb300bbc965864f9451b55a2cfa9b1eb269fdf14f8e77722"
+      }
+    ],
+    "extraBuildCommandsAfterOriginalThree": 0,
+    "packageBuildsAreTestEvidence": false,
+    "newTestExecution": 0,
+    "oldTestsNotClaimedForCurrentHead": true,
+    "firstPostCheckFailurePreserved": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261007-01/build-execution.json",
+      "sha256": "f72ad0bc871657dbbdf477c7b2778a4241740f319da760dc1b1039c356847f25"
+    },
+    "firstPostCheckFailure": "stdin pipe ended; Windows path prefix gate reproduced; actual original child stderr not available",
+    "invalidIntermediateCompletionPreserved": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261007-02/build-execution.json",
+      "sha256": "1601305f707dd1b8f7677bfed8963209773467efbc31940c367151dddcf8cc13"
+    },
+    "invalidIntermediateMissingConfigFieldNeverAdmitted": true,
+    "configSupplement": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/packaged-config-memory-attestation.actual-20261007-01.json",
+      "sha256": "b948d8c1f67cf0c7f14904673fc19930d3a65a9d0d01e112e784eeab8e1b5f95"
+    },
+    "independentBuildReview": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/actual-independent-review.json",
+      "sha256": "e9305acf27c8e7316e55192148288a1e7e6b3358385143bc5af241889ddbce6a"
+    },
+    "prospectiveRuntime": {
+      "preparedOnly": true,
+      "sourceDevelopmentDatabase": "application.yaml company development definition; credentials and URL never printed/saved/hashed",
+      "profile": "local-mysql",
+      "JDK17": true,
+      "H2Session": true,
+      "RedisSessionAndCacheDisabled": true,
+      "profileJdbcExists": true,
+      "sourceMainUrlUsernamePasswordRequireThreeExplicitChildENVOverrides": [
+        "FRAMEWORK_JDBC_URL",
+        "FRAMEWORK_JDBC_USERNAME",
+        "FRAMEWORK_JDBC_PASSWORD"
+      ],
+      "connectTimeoutMs": 10000,
+      "socketTimeoutMs": 60000,
+      "backendMcpTokenEnabled": false,
+      "backendMcpPolicySeparateFromJdbcOverride": true,
+      "originalHomeAndManagedKeyOnlyInMemory": true,
+      "defaultDatabaseAndHomeFilesUnmodified": true,
+      "IM5180NotStarted": true,
+      "helperPreparationReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/v07-four-helpers-independent-review.prepared-20261007-01.json",
+        "sha256": "fc4293c02197a956df65979e96e9af0f86b82225c0bbfe852c8d891477ea5e71"
+      }
+    },
+    "runtimeObservationScope": "historical P24 pause-time observation, not current process/listener state"
+  },
+  "connection": {
+    "jdbcAttempts": 6,
+    "totalFixedSELECTAttempts": 3,
+    "successfulJdbcSnapshots": 1,
+    "failedBeforeFirstFixedSELECT": 5,
+    "probes": [
+      {
+        "attempt": 1,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-jdbc-preparation-20261007-01/company-startup-fixed-readonly-preflight.actual-20261007-01.json",
+          "sha256": "c52c82de6f48730a00a07ce46eeff05dd9f4b3d4c0ec7e80d1dd16496e5d79a6"
+        },
+        "startedAt": "2026-10-07T00:06:04.800662100Z",
+        "endedAt": "2026-10-07T00:06:11.348776600Z",
+        "outcome": "observed-readonly-preflight-only",
+        "tcpGate": {
+          "reachable": true,
+          "observedAt": "2026-10-07T00:06:04.367Z",
+          "elapsedMs": 305
+        },
+        "SELECTAttempts": 3,
+        "failureType": null,
+        "sqlState": null,
+        "vendorCode": null,
+        "failurePhase": null,
+        "causeChain": null,
+        "successfulScope": [
+          {
+            "applicationId": "TestOnt01",
+            "topUnit": "Toftxj8v",
+            "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+            "projectRevision": 3,
+            "generation": 1
+          }
+        ],
+        "globalRunningCount": 0
+      },
+      {
+        "attempt": 2,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-jdbc-preparation-20261007-02/company-startup-fixed-readonly-preflight.actual-20261007-02.json",
+          "sha256": "300e6468e1511c856388bf91da36ddc35fa4c93642da86d0eb56b85b980468dd"
+        },
+        "startedAt": "2026-10-07T00:18:51.069079600Z",
+        "endedAt": "2026-10-07T00:19:03.830384700Z",
+        "outcome": "preflight-closed-unverified",
+        "tcpGate": {
+          "reachable": true,
+          "observedAt": "2026-10-07T00:18:50.734Z",
+          "elapsedMs": 298
+        },
+        "SELECTAttempts": 0,
+        "failureType": "CommunicationsException",
+        "sqlState": "08S01",
+        "vendorCode": 0,
+        "failurePhase": null,
+        "causeChain": null,
+        "successfulScope": null,
+        "globalRunningCount": null
+      },
+      {
+        "attempt": 3,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-jdbc-preparation-20261007-03/company-startup-fixed-readonly-preflight.actual-20261007-03.json",
+          "sha256": "1980762335edc150c28f5d619ba00c5d249e0d893ea52a313c897469a22b47d8"
+        },
+        "startedAt": "2026-10-07T00:20:32.780523Z",
+        "endedAt": "2026-10-07T00:20:36.557823300Z",
+        "outcome": "preflight-closed-unverified",
+        "tcpGate": {
+          "reachable": true,
+          "observedAt": "2026-10-07T00:20:32.460Z",
+          "elapsedMs": 361
+        },
+        "SELECTAttempts": 0,
+        "failureType": "CommunicationsException",
+        "sqlState": "08S01",
+        "vendorCode": 0,
+        "failurePhase": null,
+        "causeChain": null,
+        "successfulScope": null,
+        "globalRunningCount": null
+      },
+      {
+        "attempt": 4,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-jdbc-preparation-20261007-04/company-startup-fixed-readonly-preflight.actual-20261007-04.json",
+          "sha256": "02fb37cae36d274665076d66ccc79537e514c3d419730388f3f57536cea0ab09"
+        },
+        "startedAt": "2026-10-07T00:21:26.703061300Z",
+        "endedAt": "2026-10-07T00:21:30.481643700Z",
+        "outcome": "preflight-closed-unverified",
+        "tcpGate": {
+          "reachable": true,
+          "observedAt": "2026-10-07T00:21:26.379Z",
+          "elapsedMs": 304
+        },
+        "SELECTAttempts": 0,
+        "failureType": "CommunicationsException",
+        "sqlState": "08S01",
+        "vendorCode": 0,
+        "failurePhase": null,
+        "causeChain": null,
+        "successfulScope": null,
+        "globalRunningCount": null
+      },
+      {
+        "attempt": 5,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-jdbc-preparation-20261007-05/company-startup-fixed-readonly-preflight.actual-20261007-05.json",
+          "sha256": "98c9beff361c1e6b7ea7ec50df05c498cfbefee9ff81f641b1115660d7ea3981"
+        },
+        "startedAt": "2026-10-07T00:23:01.317755300Z",
+        "endedAt": "2026-10-07T00:23:21.975198900Z",
+        "outcome": "preflight-closed-unverified",
+        "tcpGate": {
+          "reachable": true,
+          "observedAt": "2026-10-07T00:23:00.870Z",
+          "elapsedMs": 310
+        },
+        "SELECTAttempts": 0,
+        "failureType": "CommunicationsException",
+        "sqlState": "08S01",
+        "vendorCode": 0,
+        "failurePhase": null,
+        "causeChain": null,
+        "successfulScope": null,
+        "globalRunningCount": null
+      },
+      {
+        "attempt": 6,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-jdbc-preparation-20261007-06/company-startup-fixed-readonly-preflight.actual-20261007-06.json",
+          "sha256": "414e97a0e6e39a81c3ea485eed8f740158570b5292c3f6b2061ba816f8d29c61"
+        },
+        "startedAt": "2026-10-07T00:26:59.632192400Z",
+        "endedAt": "2026-10-07T00:27:04.504602Z",
+        "outcome": "preflight-closed-unverified",
+        "tcpGate": {
+          "reachable": true,
+          "observedAt": "2026-10-07T00:26:59.176Z",
+          "elapsedMs": 310
+        },
+        "SELECTAttempts": 0,
+        "failureType": "CommunicationsException",
+        "sqlState": "08S01",
+        "vendorCode": 0,
+        "failurePhase": "connect-handshake",
+        "causeChain": [
+          {
+            "depth": 0,
+            "class": "com.mysql.cj.jdbc.exceptions.CommunicationsException",
+            "sqlState": "08S01",
+            "vendorCode": 0,
+            "messageCategory": "unclassified"
+          },
+          {
+            "depth": 1,
+            "class": "com.mysql.cj.exceptions.CJCommunicationsException",
+            "messageCategory": "unclassified"
+          },
+          {
+            "depth": 2,
+            "class": "java.io.EOFException",
+            "messageCategory": "unexpected-end-of-stream"
+          }
+        ],
+        "successfulScope": null,
+        "globalRunningCount": null
+      }
+    ],
+    "automaticCachedVPNRedials": [
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/centit-vpn-redial.actual-20261007-01.json",
+        "sha256": "cab55b75ad4b887724e28a493076166574b1aa51fc279db5deca60849405efbb"
+      },
+      {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/centit-vpn-redial.actual-20261007-02.json",
+        "sha256": "c9f851eb52ae406c425d6fe53abf5a8ac365c1117eadd41949d8f44420414bcf"
+      }
+    ],
+    "humanRecoveryReported": true,
+    "postHumanRecoveryJdbcSuccess": false,
+    "unauthenticatedHello": {
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p24-company-runtime-preparation-20261007-01/mysql-hello-socket-observation.actual-20261007-01.json",
+        "sha256": "8a4b064110b0aaf4e51fbaf32e9fc8d041dcaeafb6e366e0359ebe3e1fc4e4f5"
+      },
+      "kind": "p24-one-unauthenticated-mysql-hello-observation",
+      "preparedOnly": false,
+      "startedAt": "2026-10-07T00:28:45.654Z",
+      "tcpAttempts": 1,
+      "SQL": 0,
+      "credentialsUsed": false,
+      "authenticationPacketSent": false,
+      "rawPacketsSavedPrintedHashed": false,
+      "tcpConnected": true,
+      "connectedAt": "2026-10-07T00:28:45.954Z",
+      "outcome": "initial-hello-timeout",
+      "bytesReceived": 0,
+      "errorCode": null,
+      "endedAt": "2026-10-07T00:28:55.960Z"
+    },
+    "networkDiagnosis": {
+      "startedAt": "2026-10-07T00:18:51.069079600Z",
+      "endedAt": "2026-10-07T00:28:55.960Z",
+      "limitMs": 1200000,
+      "elapsedMs": 604891,
+      "withinLimit": true,
+      "physicalRootCause": "unknown; JDBC EOF during connection handshake; TCP-only probe received no initial MySQL greeting in 10 seconds",
+      "VPNOnlyCauseProven": false,
+      "credentialErrorProven": false,
+      "poolExhaustionProven": false
+    },
+    "freshStartupRUNNINGAndIdentityGatePassed": false,
+    "SpringNotStarted": true,
+    "humanAssistanceRequired": "verify actual MySQL connection/query through company development endpoint; TCP/VPN connected alone does not satisfy JDBC startup gate"
+  },
+  "companyAcceptance": {
+    "snapshotScope": "P23 last observed publication retained; no company HTTP/business retest while backend stopped",
+    "P23Evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p23-user-requested-pause-checkpoint.actual-20261005-01.json",
+      "sha256": "0e95ccc833f7a97338199c81b9f4ce4b3225bf4efef38dfa669bffab7354f8c8"
+    },
+    "form": {
+      "pageId": "6f947b7dd41af055cd4fd39061a87283",
+      "formalPublication": "historically observed",
+      "formalNormalPortal": "historically rendered",
+      "currentPortalRetest": false
+    },
+    "detail": {
+      "pageId": "89cf8e132eedeacdc8d7c5c6f178d33d",
+      "formalPublication": "P23 formal entry HTTP200/code0 and matching digest",
+      "digest": "919ffdf9350129fb2fa199e9ee3e3a44680b9fb9278b42209614e675d23f81a8",
+      "currentPortalOrBusinessPermissionRetest": false
+    },
+    "list": {
+      "pageId": "5cbf395fd649f6a735b064c721fda2ff",
+      "priorPOST": "HTTP200/code500",
+      "lastFormalEntry": "P23 HTTP200/code404",
+      "originalPublicationOutcome": "unknown-not-rollback-proven",
+      "POSTReplayed": false
+    },
+    "review": "not-published; pending handling-context/terminal behavior",
+    "mapping": "not-closed",
+    "terminalUpdate": "fixed7API lacks actual update/reopen route; no manual SQL/management PUT substitute",
+    "originalFlowCount": 2,
+    "newFlows": 0,
+    "decisions": 0,
+    "resubmissions": 0,
+    "thirdInstanceCreated": false,
+    "unknownStageReplayed": false,
+    "currentUserDMcpPositiveEvidence": "not-retested; historical403 is negative permission evidence only",
+    "companyNative19Of20": "historical-not-promoted-to-local-or-current-whole-pass"
+  },
+  "segmentActions": {
+    "publicModelGETs": 2,
+    "HTTPOrigins": [
+      "http://localhost:3100"
+    ],
+    "businessGatewayRunOrFakeRequests": 0,
+    "companyHttpReadinessRequests": 0,
+    "publicationPOSTs": 0,
+    "businessWrites": 0,
+    "DDL": 0,
+    "permissionChanges": 0,
+    "modelRequests": 0,
+    "newNativeTraces": 0,
+    "newCostIncrement": null,
+    "old57To64CostBytesNotRepackaged": true,
+    "usageEstimated": false,
+    "fullRunUsage": null,
+    "totalSavings": null
+  },
+  "interventions": {
+    "lastReconciled": {
+      "through": "I154",
+      "total": 154,
+      "codex": 132,
+      "human": 22
+    },
+    "P23P24AggregateReconciliation": "pending; no inferred total",
+    "thisTurnHumanConfirmations": [
+      "AI 已闲置",
+      "glm-5.3 已确认",
+      "公司连接已恢复"
+    ]
+  },
+  "nextNecessaryActions": [
+    "先取得新鲜公司JDBC三SELECT成功、全库RUNNING0和精确TestOnt01 identity；之后释放实际Start Go，仅启动当前已构建JAR，文档提交HEAD与构建源码HEAD应分别核对，不伪写构建HEAD。",
+    "公司后台启动后登录页先刷新既有标签，用已保存令牌恢复正常UserD；失败才请验证码登录。随后核当前公司身份、IDE/门户代理和受影响文档模块，保持原作者标签与会话。",
+    "只读协调LIST正式entry/definition/draft，不重放原publish POST；DETAIL用带原业务id的正式链接验门户与当前权限，FORM可独立验证既有成果。",
+    "REVIEW/映射/terminal-update依赖真实作者与合法办理上下文；不决定、不重提、不追加第三实例。失败生成无相关公共改善不重派，首次max_tokens无作者进展即收束。"
+  ],
+  "humanInterventionNeeded": true,
+  "userPause": {
+    "observedAt": "2026-10-07T00:32:39.298Z",
+    "request": "连接不上，还是等回到公司再继续，暂停任务",
+    "executionResumptionRequiresUserNotification": true,
+    "noAdditionalRuntimeNetworkModelOrGitActionsAfterPause": true,
+    "gitCommitAndPush": "not performed after pause; current report files remain uncommitted",
+    "currentBackendLastObserved": "8080 closed; original PID14168 stopped; no company backend launched",
+    "scope": "Historical P24 pause; resumption later confirmed by human. Statements about no subsequent actions apply only before resumption."
+  },
+  "snapshotAsOf": "2026-10-07T00:32:39.298Z",
+  "historicalPausedSnapshot": true,
+  "snapshotScope": "P24 pause-time historical snapshot; current user has resumed. P25 process observation and future rebuild/admission are separate, not P24 current state.",
+  "currentProcessNotRevalidatedByThisP24Report": true,
+  "resumeObservationBoundary": {
+    "rootReportsUserResumed": true,
+    "currentPidReported": 43960,
+    "currentProcessAdmission": "P25 pending; current identity/database/model/token and loaded source not established by this P24 report"
+  }
+}

@@ -1,3 +1,13 @@
+# 当前交接 2026-10-07（P25恢复准备，未验收）
+
+用户已恢复任务。ROOT新观察 PID43960/JDK17/local-mysql、主工作区 target JAR 与 additionalConfig，进程创建于2026-10-07T01:12:33.6587180Z；实际加载源码、公司数据库、当前UserD身份/token/模型与readiness尚未核。工作区HEAD前缀a43是ROOT观察，不能当运行源码HEAD。先受控核当前运行及新鲜公司协议/RUNNING0，再推进验收。
+
+P24报告冻结到2026-10-07T00:32:39.298Z暂停时点：PID14168已停/8080闭只是当时观察；构建352456与JAR/core摘要是历史buildCompletion证据，活动target/installed路径字节现已漂移，不把它们称当前pins。P23 DETAIL正式entry/code0/摘要919f发布层成立且未验正常门户；LIST旧PUB500/entry404仍unknown，不POST重放；只读协调entry/definition/draft后，DETAIL正式链接带原业务id并先核UserD合法业务权限。FORM既有成果可独立只读验证；REVIEW/mapping/terminal-update仍缺。无相关公共改善不重派失败作者模型。
+
+原15/12/41/20/7API/4页/11字段/18账本/预期2实例固定，本地8/41、legal-draft1/20、父项0、11字段仅存储层，Trace64/无新成本与usage推算；P23/P24干预聚合尚未核。下文P24及此前为历史快照，旧暂停/旧PID/DETAIL未发布文句不替代本前置边界。
+
+---
+
 # 当前交接 2026-10-05（I154）
 
 本P22段冻结到07:51:51.937Z最后失败/TCP。用户后续确认公司连接已恢复，属P23新恢复增量；本段未纳入恢复后协议验证或I155，不抹旧失败。
@@ -502,3 +512,14 @@ P22六份记录已写但尚未提交/推送；其I154及失败快照保留。P23
 ### 仅提交推送授权（2026-10-05）
 
 用户随后授权提交并推送本任务此前修改，后续验收继续暂停，等用户到公司后明确通知再恢复。本次仅封存P22六份记录及上述P23暂停交接；P22是07:51失败快照，P23详情正式摘要已确认的后续状态以暂停交接为准。Git操作不恢复业务验收，不新增HTTP/SQL/模型请求或重启后台。提交范围不含其他任务的源代码修改。
+
+
+## P24 用户明确暂停（2026-10-07T00:32:39.298Z）
+
+用户确认公司客户端也无法连接，要求等回公司后再继续。暂停后仅保存交接；没有继续网络/SQL/HTTP/模型/服务/Git动作。三步构建安装已成功，当前构建源码352456164253e8cc181c535cf232406131cf545b，JARf46751a5cfbf3b14e779c75ab2ac5eeebfe677855ff4f82ecda3429c29a52c5a，core target/installed/embedded一致，七class一致，未重跑已交付测试或生产前端构建。初次断管/无效中间完成回执保留，补配置校验及独审通过，额外构建命令0。
+
+8080原实际PID14168已验证停止，原PID10416仅历史；新公司后台尚未启动，不宣称重启完成。首次三SELECT成功的RUNNING0/scope只属旧时点，后五次0固定SQL/08S01；最后cause为握手EOF。不带凭据TCP连接可达但10秒0字节无MySQL hello，两次Centit重拨未恢复。恢复时先新鲜验证公司JDBC，再核实际Go/当前已构建Jar与源码变化，成功后隐藏启动；不能重放LIST/DETAIL publish或启动新流程。
+
+原SID与18账本复用合同不改，用户本轮确认AI闲置及glm-5.3；公开选项证zhipu/glm-5.3/anthropic。当前IAB持久IDB不可观察，318/18为历史，未保存内容精确保全未证。无新Trace/cost，历史漂移/inspect/checkpoint/unknown/成本缺口保留，P23/P24干预总数待核。FORM/DETAIL已发布的P23后续层保留；LIST500/404不能推rollback，REVIEW/mapping/terminal-update未闭。
+
+当前完整记录：[P24报告](p24-company-restart-current-unfinished-report.md)及[机器记录](p24-company-restart-current-unfinished-report.json)。本段六文件尚未提交推送，用户暂停不触发新的Git操作；两份无关task-histories未读取或纳入。
