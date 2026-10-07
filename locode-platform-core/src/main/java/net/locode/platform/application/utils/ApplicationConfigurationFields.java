@@ -20,9 +20,8 @@ public final class ApplicationConfigurationFields {
     public static final Set<String> GIT_FIELDS = Set.of("configVersion", "enabled", "repositoryUrl", "authType",
             "developmentBranch", "releaseBranch", "tagPrefix", "authorName", "authorEmail",
             "encryptionVersion", "tokenCiphertext");
-    public static final Set<String> LEGACY_GIT_FIELDS = Set.of("gitType", "gitUrl", "gitToken", "localBranch", "remoteBranch");
-    private static final Set<String> FORBIDDEN_RUNTIME_FIELDS = Set.of("gitConfig", "gitType", "gitUrl", "gitToken",
-            "localBranch", "remoteBranch", "repositoryUrl", "authType", "developmentBranch", "releaseBranch",
+    private static final Set<String> FORBIDDEN_RUNTIME_FIELDS = Set.of("gitConfig",
+            "repositoryUrl", "authType", "developmentBranch", "releaseBranch",
             "tagPrefix", "encryptionVersion", "tokenCiphertext");
 
     private ApplicationConfigurationFields() { }

@@ -135,7 +135,6 @@ React 源码和文档正文属于设计内容，必须导出；文件库中的�
 | `GitRepoManagerImpl.java:73–104,805 起` | token HTTP 认证、配置解析；还接受 SSH URL | 保留 HTTP Token 路线，移除 SSH URL 假支持，补明确初始化契约 |
 | Git 控制器授权与项目读取 | 请求可提供 topUnit，服务随后读取 applicationId | 授权必须以实际项目租户为准，不信任请求中的租户或包中的归属 |
 | `ApplicationController.java:155`、`ApplicationInfo.java:44–46` | 项目信息直接返回实体，gitConfig 无专用秘密读写 DTO | 必须避免凭据随普通项目读取返回 |
-| 前端 gitlab-sync | 本地 VFS 与 GitLab OAuth 文件同步，活动入口隐藏 | 与项目版本职责不同；不能用该 pull 直接恢复数据库项目 |
 | 前端 app-settings | README 写有版本职责，实际界面没有版本页或按钮 | 新建版本发布工作台并修正 README，不虚构旧页面清理任务 |
 
 相关 Java 路径位于 `locode-platform-core/src/main/java/net/locode/platform/application/` 下的 `controller/`、`service/impl/`、`utils/`、`po/`；本体位于 `ontology/`，角色位于 `system/po/`，权限与数据范围位于 `dde/po/`。上述行号是本轮代码位置，实施时以类和方法为稳定定位。
@@ -238,7 +237,7 @@ JSON 对象键、对象集合、文件列表按契约排序；有业务意义的
 {
   "configVersion": 2,
   "enabled": true,
-  "repositoryUrl": "<从 GitLab 复制的 clone URL>",
+  "repositoryUrl": "<Git 仓库的 HTTP(S) clone URL>",
   "authType": "TOKEN",
   "encryptionVersion": "AES_GCM_V1",
   "tokenCiphertext": "<仅后端保存的密文，不进入响应或归档>",
@@ -488,12 +487,10 @@ IDE 左侧新增“版本与发布（git）”，放在 Issues 任务跟踪下�
 
 - `packages/editor-plugins/issues/src/plugin.tsx:38` 和 `packages/editor-plugins/im/src/plugin.tsx:28`：Issues 与项目组员导航顺序；组员入口属于 IM 插件。
 - `packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx:287–345` 与 `settings-configuration.ts:14–25`：运行字段目前读取并写入 gitConfig，需同步整改。
-- `packages/editor-plugins/gitlab-sync/src/GitLabSyncPanel.tsx:557–609`：旧 pull 按 VFS 文件树覆盖/删除，不做项目数据库恢复。
-- `apps/preview/src/features/gitlab-sync/createPreviewGitLabSyncAdapter.ts:24–120`：仅对象内容作为 JSON 文件同步，字符串 Markdown/源码与类型恢复不足，错误可被忽略。
 - `apps/locode-shell/src/locode/client.ts`：已有 FormData 支持与授权 blob 下载，可复用。
 - `apps/locode-shell/src/locode/synced-vfs.ts`、`draft-link-store.ts`：恢复后重新初始化与旧队列阻断的关键位置。
 
-这些路径相对 `locode-www/`。不将项目版本语义放进 `editor-ui` 或 `engine`；确需增加宿主能力时在 `editor-plugins/api` 统一定义。现有隐藏 gitlab-sync 的项目文件同步路径应在确认用途后移除或与新工作台合并，不能让用户通过另一入口绕过完整性和恢复预检。
+这些路径相对 `locode-www/`。不将项目版本语义放进 `editor-ui` 或 `engine`；确需增加宿主能力时在 `editor-plugins/api` 统一定义。旧浏览器 OAuth 工程和文件同步入口已经移除，原生项目工作台统一执行完整性检查与恢复预检。
 
 ### 页面组成
 

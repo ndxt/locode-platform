@@ -1,6 +1,6 @@
 # S01 活动调用与项目写入门禁核对
 
-日期：2026-10-02。范围：当前仓库源码的定向核对；只形成实施清单，不修改实现、不连接测试 GitLab、不使用 Token、不创建测试项目。
+日期：2026-10-02；入口状态于 2026-10-07 复核。范围：仓库源码的定向核对；只形成实施清单，不连接远端 Git、不使用 Token、不创建测试项目。
 
 本清单配合 [项目版本与发布方案](./project-version-and-release-design.md) 和 [实施计划](../process/project-version-and-release-plan.md) 使用。总体背景采用 [architecture.md](../../platform/Description/architecture.md)：workspace 目录组织与业务模块权限/上下文分开，平台库定义与业务数据库、流程实例、文件库分开。
 
@@ -9,7 +9,7 @@
 1. 当前页面、API、流程和普通文档的在线保存已有 workspace 事务、修订、幂等回执、持久 Outbox 和冲突保护，必须保留这些能力。它们尚不等于本期的项目版本 revision/generation 门禁。
 2. 配置与管理插件、应用设置、数据库设计、模块上下文、本体评审以及外部 MCP 存在领域接口直写。只修改 `/app/workspace/{applicationId}/commit` 或只禁止 UI 按钮不能阻断恢复前生成的旧请求。
 3. 用户已确认 `GitVersionController`、`ApplicationVersionController` 的旧公开接口没有真实投入使用、没有其他调用。以该事实为准，两组旧公开接口直接按新目标整组替换，不需要的接口直接删除，不设兼容层，也不受旧代码合同约束。旧后端内部依赖随实现一起重构、适当复用或移除；只需清理代码、文档和测试引用，不作为上线兼容迁移障碍。该确认仅针对旧版本/Git 接口，不能扩展为所有领域、Workspace 或 MCP 接口无人使用。
-4. 隐藏 `gitlab-sync` 仍注册；欢迎页确实使用它的 OAuth 公共客户端。在线 Locode 的旧 VFS push/pull 接线与独立 OAuth 工程功能分开处理，不能删除整个包后使欢迎页失效。
+4. 旧浏览器 OAuth 工程登录、工程选择和 VFS 文件同步已经移除。IDE 打开管理员创建的现有应用，Git 配置与版本操作使用原生项目版本工作台。
 5. `ApplicationInfo.gitConfig` 当前混入运行设置；S02 必须同时调整设置保存、读取、DTO 和测试，不能让普通设置继续回写旧 gitConfig 覆盖新秘密配置。
 
 核对使用 `rg` 的文件/路由/方法检索以及源码阅读，包含根 `AGENTS.md`、`locode-www/AGENTS.md`。本次没有运行登录、HTTP、浏览器、数据库或构建测试；下文的“活动”表示定位到注册/调用源码，不表示已通过实际运行验收。行号以本次源码为准。
@@ -115,14 +115,13 @@ S08-A 前端已落盘并定向验证：Workspace snapshot/changes/commit/reconci
 
 静态检索范围为 `locode-www/apps`、`packages`、`skills`、`vendor/claude-lib/packages/locode-mcp`，检索 `/app/git`、`/app/version`、`/app/exchange`、`GitVersion`、`ApplicationVersion`，未定位旧 HTTP 调用；用户关于未投入使用且没有其他调用的确认作为处理依据，不再将未知外部调用列为删除旧接口的前置条件。替换时一并重构或移除旧内部服务调用、测试和文档引用，使当前代码可构建、新目标可验证；不增加旧合同兼容层。第 2 至 4 节的活动领域/Workspace/MCP 写入口及保存保护继续按真实用途保留和改造。
 
-### 5.2 GitLab/OAuth 的真实用途
+### 5.2 当前 Git 入口
 
 | 接线 | 当前证据 | 处理 |
 | --- | --- | --- |
-| 隐藏插件注册 | `packages/editor-plugins/gitlab-sync/src/plugin.tsx:14,38` order=1000、hidden=true；`apps/preview/src/preview-plugin-registry.tsx:500,773` 工厂及注册；`hooks/usePreviewPlugins.tsx:302` adapter 创建 | 隐藏不等于未加载。在线 Locode 的 VFS 文件 push/pull 接线在 S12/S15 替换，不能再暴露绕过完整项目预检的入口。 |
-| 独立 OAuth 客户端及欢迎页 | `gitlab-client.ts:100,125` 使用 `/api/gitlab` 代理/OAuth；`WelcomeScreen.tsx:46,572,648,665` 登录、工程选择、认证通知；`App.tsx:3874,3882` 实际渲染并传 service；`services/gitlab/previewGitLabService.ts:53,67`；`usePreviewProjectState.ts:147` | 保留已定位独立 OAuth 工程登录/选择用途。若拆出公共客户端，更新欢迎页、服务、hook、测试及导出，不能只删除 plugin 包使 import 悬空；不把 OAuth browser GitLab projectId 自动当作 ApplicationInfo Git 配置。代理运行可用性尚未实测。 |
-| 旧 VFS 同步行为 | `GitLabSyncPanel.tsx:523,558` push/pull；`:567–600` 遍历远端写入/删除本地 VFS；adapter `:20,21` 读浏览器 gitlabProjectId/branch，`:39` 只导出 object，`:53` JSON.parse，`:42,96,110` 捕获失败 | 与服务端 1 至 4 全量采集/恢复不同；字符串 Markdown/源码、类型和 DB 内容完整性不足。不能复用 pull 作为全项目恢复。样式可以参考主题变量，数据路径替换为新后端计划合同。 |
-| 旧独立工程组件 | `apps/preview/src/ProjectListPage.tsx:41,47,236` 有代理与登录代码 | 定向 TSX 搜索只定位组件定义，未定位它的渲染引用；不要标为当前活动欢迎页，也不要据此误删已确认活动的 WelcomeScreen OAuth。删除该组件前按实际路由/动态装配复核。 |
+| 现有项目入口 | `apps/locode-shell/src/locode/useLocodePreviewHost.tsx`；`apps/preview/src/preview-plugin-registry.tsx` | 打开现有应用并注册原生版本工作台；不提供浏览器 OAuth 仓库登录、克隆或独立工程入口。 |
+| 原生 Git 配置与版本 | `packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx`；`packages/editor-plugins/app-settings/src/VersionWorkbenchView.tsx`；后端 `application/controller/GitVersionController.java` | 每个应用保存仓库配置，通过后端项目版本合同保存、同步、发布和恢复。仓库托管平台不决定项目身份。 |
+| 既存运行配置归属迁移 | 后端 `ApplicationController.java` 的 `configuration-migrations`；`ApplicationConfigurationMigrationManagerImpl.java` | 管理员显式预检并将混入 Git 配置的运行字段移回 `appSetUp`，保留现行原生 Git 仓库、分支和密文。旧仓库类型与明文令牌转换已移除。 |
 
 新入口在 Issues 下、项目组员上：`issues/src/plugin.tsx:39` order90，IM 插件提供项目组员（`im/src/plugin.tsx`），新 `version-release` order95。复用工作台注册和主题；三个页面为 Git 保存/恢复、正式版本、功能复用。Git 配置只保留一个表单，其他页面链接它。`app-settings/README.md:9` 提到“版本”等设置 UI，但当前设置实现没有旧版本页，不能记录“清理旧版本页面”作为已查到事实。
 
@@ -153,9 +152,9 @@ S08-A 前端已落盘并定向验证：Workspace snapshot/changes/commit/reconci
 2. S03/S04 固定真实全量/所选采集、正式来源、包合同和目录索引，保留有效转换器；S06/S07 固定来源映射/资源绑定/选中更新与保护规则。
 3. S08 在后端所有上表项目写入口及 Manager 写事务、前端 session/Outbox/直写表单/工具 stage 同批接 generation；缺失条件不得通过自动补新 generation 绕过。项目操作实现复用共同事务核心。
 4. S09–S11 建立 tag 发布、无 Git 的 CURRENT 交换、固定 commit 的 RELEASE 交换及追加导入；两控制器旧公开 API 直接整组替换或删除，内部依赖按新目标重构/复用/移除，同批清理旧文档和测试引用。保留活动领域行为与实际用户数据，不为未使用旧接口增加兼容步骤。
-5. S12–S14 接入新工作台和完整冻结/结果核对/重载；移除在线 Locode 旧 VFS GitLab 文件同步接线，保留实际 OAuth 工程用途。S15 按真实构建/运行检索收尾清理，不留旧写入口兜底。
+5. S12–S14 接入新工作台和完整冻结/结果核对/重载；旧浏览器工程与文件同步入口已经移除。S15 按真实构建/运行检索收尾清理，不留旧写入口兜底。
 
-进入实际恢复/导入验收前的阻断项：仍有任一项目直写缺失 generation；旧 Outbox/stage 被重新贴新 generation；配置表单可覆盖 Git 秘密字段；内部 commitArtifact 可接受未受门禁保护的外部旧请求；项目未知操作解除冻结；共享表/资源冲突被视为项目独占；旧 GitLab pull 仍能作为在线恢复替代入口。上述是后续实施验收条件，不表示 S01 静态审计已实现这些保护。
+进入实际恢复/导入验收前的阻断项：仍有任一项目直写缺失 generation；旧 Outbox/stage 被重新贴新 generation；配置表单可覆盖 Git 秘密字段；内部 commitArtifact 可接受未受门禁保护的外部旧请求；项目未知操作解除冻结；共享表/资源冲突被视为项目独占；文件同步可绕过项目预检并直接作为在线恢复入口。上述是后续实施验收条件，不表示 S01 静态审计已实现这些保护。
 
 实施对应直写接线时按当前源码核对路由，例如 `admin-command-bindings.ts:1045` 的 `/res/table/updateFromSql` 对应 `TableDesignController.java:214`；不能根据旧 README 猜路由或新增兼容 alias。此处不修改实现，实际可用性由对应测试确认。
 

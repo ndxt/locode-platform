@@ -34,6 +34,6 @@ class GitConfigValidatorTest {
         JSONObject config = GitConfigValidator.defaults("0123456789abcdefghijAB");
         config.put("developmentBranch", "bad..branch");
         Assertions.assertThrows(ObjectException.class, () -> GitConfigValidator.validatePublic(config));
-        Assertions.assertThrows(ObjectException.class, () -> GitConfigValidator.readStored(JSONObject.of("gitToken", "test-only-token"), "0123456789abcdefghijAB"));
+        Assertions.assertThrows(ObjectException.class, () -> GitConfigValidator.readStored(JSONObject.of("unknownField", "unknown-value"), "0123456789abcdefghijAB"));
     }
 }

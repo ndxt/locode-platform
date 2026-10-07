@@ -28,7 +28,7 @@ class ApplicationConfigurationSafetyTest {
     @Test
     void ordinarySerializationHidesEntireGitConfigurationAndKeepsDecimalCounters() {
         ApplicationInfo application = application();
-        application.setGitConfig(JSONObject.of("tokenCiphertext", "private-ciphertext", "gitToken", "private-token"));
+        application.setGitConfig(JSONObject.of("tokenCiphertext", "private-ciphertext", "repositoryUrl", "https://private-repository.invalid/repo.git"));
         application.setProjectRevision(9007199254740993L);
         JSONObject response = JSON.parseObject(JSON.toJSONString(application));
         Assertions.assertFalse(response.containsKey("gitConfig"));
@@ -42,7 +42,7 @@ class ApplicationConfigurationSafetyTest {
     @Test
     void httpPatchRequiresOriginalStringRevisionAndIgnoresProtectedColumns() {
         JSONObject input = JSONObject.of("applicationId", "app", "projectRevision", "5", "appName", "Changed",
-                "gitConfig", JSONObject.of("gitToken", "untrusted"), "projectIdentity", "attacker",
+                "gitConfig", JSONObject.of("tokenCiphertext", "untrusted"), "projectIdentity", "attacker",
                 "generation", "0", "gitConfigRevision", "0", "topUnit", "attacker-tenant");
         ApplicationInfo patch = ReflectionTestUtils.invokeMethod(ApplicationController.class, "applicationPatch", input);
         Assertions.assertEquals(5L, patch.getProjectRevision());

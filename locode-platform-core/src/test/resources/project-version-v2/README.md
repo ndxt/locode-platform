@@ -67,4 +67,4 @@ configuration remains HTTPS Token. It covers cold history/diff/tag reads through
 refs, unchanged HEAD/local branches, the original remote commit as the first local write's parent,
 preserved ordinary files and collisions, native identity checks, and remote rewinds/deletions.
 Reads return only the manifest-managed native tree; unmanaged ordinary files stay in the branch.
-These tests do not contact an HTTP server or GitLab and do not prove remote deployment acceptance.
+These tests do not contact an HTTP server or remote Git repository and do not prove remote deployment acceptance.
