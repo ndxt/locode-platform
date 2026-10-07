@@ -21,6 +21,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readLocodeDevEnv } from '../../../../../scripts/locode-dev-config.mjs';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -134,8 +135,14 @@ const MODEL_OUTPUT_LIMIT_CODE = 'MODEL_OUTPUT_LIMIT';
 const MAX_REDIRECTS = 10;
 const LOCODE_SKILLS_MCP_SERVER = 'locode-skills';
 const SKILL_RESOURCE_PREFIX = 'skill://';
-const loadedEnvFile = await loadEnvLocal(process.cwd());
 const locodeWwwRoot = resolveLocodeWwwRoot(process.cwd());
+const startupEnv = readLocodeDevEnv(locodeWwwRoot);
+for (const [key, value] of Object.entries(startupEnv)) {
+  if (value !== undefined) process.env[key] = value;
+}
+const loadedEnvFile = existsSync(startupEnv.WEB_API_ENV_FILE)
+  ? startupEnv.WEB_API_ENV_FILE
+  : undefined;
 const agentSkillDirs = resolveAgentSkillDirs();
 const agentInstructionFiles = resolveAgentInstructionFiles();
 const agentSkillWorkspace = createNodeWorkspaceAdapter(resolveSkillWorkspaceRoot(agentSkillDirs));
@@ -1137,7 +1144,7 @@ function resolveLocodeApiBaseUrlFromEnv(): string {
   return (
     optionalEnv('LOCODE_API_BASE_URL') ??
     optionalEnv('AGENT_LOCODE_API_BASE_URL') ??
-    `http://localhost:${applicationsPort}/apis/locode`
+    `http://${optionalEnv('LOCODE_DEV_HOST') ?? 'localhost'}:${applicationsPort}/apis/locode`
   );
 }
 
@@ -4130,36 +4137,6 @@ function isMainModule(): boolean {
   return Boolean(entry && resolve(entry) === fileURLToPath(import.meta.url));
 }
 
-async function loadEnvLocal(startDir: string): Promise<string | undefined> {
-  const explicitEnvFile = optionalEnv('WEB_API_ENV_FILE') ?? optionalEnv('ENV_FILE');
-  const candidates = explicitEnvFile
-    ? [isAbsolute(explicitEnvFile) ? explicitEnvFile : resolve(process.cwd(), explicitEnvFile)]
-    : parentDirs(startDir).flatMap((dir) => [
-        resolve(dir, '.env.local'),
-        resolve(dir, 'env.local'),
-        resolve(dir, '.env.production'),
-        resolve(dir, 'env.production'),
-      ]);
-  for (const envFile of candidates) {
-    const loaded = await loadEnvFile(envFile);
-    if (loaded) return loaded;
-  }
-  return undefined;
-}
-
-async function loadEnvFile(envFile: string): Promise<string | undefined> {
-  let content: string;
-  try {
-    content = await readFile(envFile, 'utf8');
-  } catch {
-    return undefined;
-  }
-  for (const [key, value] of parseEnv(content)) {
-    if (process.env[key] === undefined) process.env[key] = value;
-  }
-  return envFile;
-}
-
 function parentDirs(startDir: string): string[] {
   const dirs: string[] = [];
   let current = resolve(startDir);
@@ -4207,49 +4184,4 @@ function isLocodeWwwRoot(dir: string): boolean {
 
 function toPosixPath(path: string): string {
   return path.replace(/\\/g, '/');
-}
-
-function parseEnv(content: string): Array<[string, string]> {
-  const entries: Array<[string, string]> = [];
-  for (const rawLine of content.replace(/\r\n/g, '\n').split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const normalized = line.startsWith('export ') ? line.slice(7).trim() : line;
-    const index = normalized.indexOf('=');
-    if (index <= 0) continue;
-    const key = normalized.slice(0, index).trim();
-    const value = parseEnvValue(normalized.slice(index + 1).trim());
-    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) entries.push([key, value]);
-  }
-  return entries;
-}
-
-function parseEnvValue(value: string): string {
-  if (value.startsWith('"')) return parseDoubleQuoted(value);
-  if (value.startsWith("'")) return parseSingleQuoted(value);
-  const commentIndex = value.indexOf(' #');
-  return (commentIndex === -1 ? value : value.slice(0, commentIndex)).trim();
-}
-
-function parseDoubleQuoted(value: string): string {
-  const end = findClosingQuote(value, '"');
-  const body = end === -1 ? value.slice(1) : value.slice(1, end);
-  return body
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\');
-}
-
-function parseSingleQuoted(value: string): string {
-  const end = findClosingQuote(value, "'");
-  return end === -1 ? value.slice(1) : value.slice(1, end);
-}
-
-function findClosingQuote(value: string, quote: '"' | "'"): number {
-  for (let index = 1; index < value.length; index++) {
-    if (value[index] === quote && value[index - 1] !== '\\') return index;
-  }
-  return -1;
 }

@@ -4,16 +4,19 @@
 
 ## Configuration
 
-By default the server loads the repository root `.env.local`, the same file used by the cwd app. Existing process environment variables win over values in the file.
+The server uses the shared `locode-www/.env.local` for frontend and LLM Agent startup configuration. Existing process environment variables win over values in this file. App, vendor, build-output, and parent-directory environment files are not discovered or merged.
 
-Use `WEB_API_ENV_FILE` or `ENV_FILE` to point at another file:
+The shared configuration reader sets `WEB_API_ENV_FILE` to the absolute path of this root file. A direct package launch uses the same reader; historical file pointers and `ENV_FILE` do not select another environment file:
 
 ```powershell
-$env:WEB_API_ENV_FILE="C:\path\to\.env.local"
 pnpm --filter @local/claude-code-agent-web-api dev
 ```
 
-Supported model variables match the cwd app:
+Configure model variables in the shared file. API keys remain on the Node server and are never added to browser environment definitions. Builds do not copy environment files into `dist`.
+
+The runtime business API base defaults to `http://<LOCODE_DEV_HOST>:<APPLICATIONS_PORT>/apis/locode`, with `localhost` and `8890` as defaults. `LOCODE_API_BASE_URL` explicitly overrides this address. Mobile pairing retains its explicit `MOBILE_AGENT_LOCODE_API_BASE_URL` override.
+
+Supported model variables:
 
 ```dotenv
 AI_PROVIDER=centit
@@ -165,11 +168,11 @@ below the same reply's parameter card; only its declared page inputs can carry k
 
 ## Start
 
-From the repository root:
+From `locode-www`:
 
 ```powershell
 pnpm --filter @local/claude-code-agent-web-api dev
 pnpm --filter @local/claude-code-agent-web-app dev
 ```
 
-The web app proxies `/api/*` to `http://127.0.0.1:8787` by default.
+The optional Agent web app uses `AGENT_WEB_PORT` (default `5173`). Its `/api/*` proxy uses `WEB_API_ORIGIN` or the shared `LOCODE_DEV_HOST` and `WEB_API_PORT` (default `localhost:3100`). Choose a separate `AGENT_WEB_PORT` when running it alongside the editor.

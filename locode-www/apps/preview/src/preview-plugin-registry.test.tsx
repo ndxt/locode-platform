@@ -175,9 +175,10 @@ describe('preview-plugin-registry', () => {
     const context = createContext('shell');
     if (origin === 'host') context.locode = { applicationId: 'online-app' };
     else if (origin === 'config') context.project.activeProjectConfig!.applicationId = 'online-app';
-    expect(getEnabledPreviewPluginIds(context)).not.toContain('shenbi.plugin.gitlab-sync');
-    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).not.toContain(
-      'shenbi.plugin.gitlab-sync',
+    const filePluginIds = ['shenbi.plugin.files', 'shenbi.plugin.files.commands'];
+    expect(getEnabledPreviewPluginIds(context)).toEqual(expect.arrayContaining(filePluginIds));
+    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).toEqual(
+      expect.arrayContaining(filePluginIds),
     );
   });
   it('injects the current application and module into the Preview Agent context', () => {
@@ -374,8 +375,8 @@ describe('preview-plugin-registry', () => {
   });
 
   it('AI 使用统计插件使用当前项目的 Agent IndexedDB 命名规则', () => {
-    expect(locodeAgentAiUsageDatabaseName('gitlab/42 preview')).toBe(
-      'claude-code-agent-locode-gitlab_42_preview',
+    expect(locodeAgentAiUsageDatabaseName('project/42 preview')).toBe(
+      'claude-code-agent-locode-project_42_preview',
     );
   });
 

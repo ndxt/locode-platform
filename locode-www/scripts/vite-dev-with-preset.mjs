@@ -4,7 +4,11 @@
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { extractLocodeApiPreset } from './locode-api-preset-args.mjs';
+import {
+  extractLocodeApiPreset,
+  readLocodeDevEnv,
+  resolveLocodeApiConfig,
+} from './locode-dev-config.mjs';
 
 function getForwardedArgs(argv) {
   return argv[0] === '--' ? argv.slice(1) : argv;
@@ -17,6 +21,8 @@ function resolveViteBin() {
 }
 
 const { preset, passthrough } = extractLocodeApiPreset(getForwardedArgs(process.argv.slice(2)));
+const devEnv = readLocodeDevEnv();
+const cliApiConfig = preset ? resolveLocodeApiConfig(devEnv, { preset }) : undefined;
 
 const viteBin = resolveViteBin();
 const command = viteBin ? process.execPath : process.platform === 'win32' ? 'vite.cmd' : 'vite';
@@ -27,7 +33,16 @@ if (preset) {
 }
 
 const child = spawn(command, args, {
-  env: { ...process.env, ...(preset ? { LOCODE_API_PRESET: preset } : {}) },
+  env: {
+    ...devEnv,
+    ...(cliApiConfig
+      ? {
+          LOCODE_API_PRESET: cliApiConfig.preset,
+          LOCODE_API_TARGET: cliApiConfig.target,
+          LOCODE_API_REWRITE_PREFIX: cliApiConfig.rewritePrefix,
+        }
+      : {}),
+  },
   stdio: 'inherit',
 });
 

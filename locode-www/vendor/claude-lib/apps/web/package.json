@@ -28,6 +28,6 @@
   "scripts": {
     "build": "pnpm --filter @local/claude-code-agent-web-ui build && vite build",
     "check": "pnpm --filter @local/claude-code-agent-web-ui build && tsc -p tsconfig.json --noEmit",
-    "dev": "vite --host 127.0.0.1"
+    "dev": "vite"
   }
 }

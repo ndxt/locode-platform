@@ -434,7 +434,10 @@ for await (const event of session.send('Read package.json and summarize it')) {
 
 该示例使用真实的 OpenAI 兼容 Chat Completions 流式接口，并将运行时事件打印到终端。
 
-在项目根目录创建 `.env.local`：
+在宿主前端工作区 `locode-www` 根目录创建共享 `.env.local`；前端与 Web API Agent 使用这一份配置：
+
+CWD 示例也读取这份配置，运行目录和 `--cwd` 只影响工作区与会话路径。
+`ENV_FILE` 和 `--env-file` 不再选择另一份环境文件；用户已保存的供应商/模型选择继续保留。
 
 ```dotenv
 AI_PROVIDERS=centit,deepseek,qwen,anthropic,ofox,tencent,n1n

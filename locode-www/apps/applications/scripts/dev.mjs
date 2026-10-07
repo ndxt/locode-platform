@@ -7,7 +7,11 @@ import {
   resolveApplicationsPort,
 } from '../../../scripts/applications-runtime-port-utils.mjs';
 import { canBindPort } from '../../../scripts/preview-web-port-utils.mjs';
-import { extractLocodeApiPreset } from '../../../scripts/locode-api-preset-args.mjs';
+import {
+  extractLocodeApiPreset,
+  readLocodeDevEnv,
+  resolveLocodeApiConfig,
+} from '../../../scripts/locode-dev-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -25,7 +29,10 @@ function getForwardedArgs(argv) {
 }
 
 async function main() {
-  const port = resolveApplicationsPort();
+  const devEnv = readLocodeDevEnv();
+  const { preset, passthrough } = extractLocodeApiPreset(getForwardedArgs(process.argv.slice(2)));
+  const cliApiConfig = preset ? resolveLocodeApiConfig(devEnv, { preset }) : undefined;
+  const port = resolveApplicationsPort(devEnv);
   const shouldStart = await canBindPort(port);
 
   if (!shouldStart) {
@@ -40,21 +47,21 @@ async function main() {
     return;
   }
 
-  const { preset, passthrough } = extractLocodeApiPreset(getForwardedArgs(process.argv.slice(2)));
-
   const viteInvocation = resolveViteInvocation();
-  const child = spawn(
-    viteInvocation.command,
-    [...viteInvocation.args, ...passthrough],
-    {
-      env: {
-        ...process.env,
-        APPLICATIONS_PORT: String(port),
-        ...(preset ? { LOCODE_API_PRESET: preset } : {}),
-      },
-      stdio: 'inherit',
+  const child = spawn(viteInvocation.command, [...viteInvocation.args, ...passthrough], {
+    env: {
+      ...devEnv,
+      APPLICATIONS_PORT: String(port),
+      ...(cliApiConfig
+        ? {
+            LOCODE_API_PRESET: cliApiConfig.preset,
+            LOCODE_API_TARGET: cliApiConfig.target,
+            LOCODE_API_REWRITE_PREFIX: cliApiConfig.rewritePrefix,
+          }
+        : {}),
     },
-  );
+    stdio: 'inherit',
+  });
 
   child.on('error', (error) => {
     console.error('Failed to start applications dev server.', error);

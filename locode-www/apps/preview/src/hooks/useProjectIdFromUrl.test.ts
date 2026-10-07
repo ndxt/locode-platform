@@ -31,7 +31,7 @@ describe('parseProjectIdFromUrl', () => {
   });
 
   it('extracts project ID from path with trailing slash', () => {
-    expect(parseProjectIdFromUrl('/gitlab-42/')).toBe('gitlab-42');
+    expect(parseProjectIdFromUrl('/project-42/')).toBe('project-42');
   });
 
   it('extracts project ID ignoring deeper segments', () => {

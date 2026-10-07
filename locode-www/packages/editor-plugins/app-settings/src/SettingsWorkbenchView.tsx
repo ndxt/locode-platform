@@ -304,10 +304,11 @@ function resolveLocodeApiPrefix(): string {
     import.meta as ImportMeta & {
       env?: {
         PROD?: boolean;
+        VITE_LOCODE_API_PREFIX?: string;
       };
     }
   ).env;
-  return env?.PROD ? '/locode2/api' : '/apis/locode';
+  return env?.VITE_LOCODE_API_PREFIX?.trim() || (env?.PROD ? '/locode2/api' : '/apis/locode');
 }
 function normalizeSettingsState(
   source: unknown,

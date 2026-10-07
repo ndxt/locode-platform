@@ -5,27 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { releaseWorkspaceVitePort } from './preview-web-cleanup.mjs';
 import { resolveApplicationsPort } from './applications-runtime-port-utils.mjs';
 import { canBindPort, resolvePort } from './preview-web-port-utils.mjs';
-
-const TARGET_PRESETS = {
-  0: 'localhost',
-  1: 'local',
-  2: 'yang',
-  3: 'company-ip',
-  4: 'company-cloud',
-  localhost: 'localhost',
-  local: 'local',
-  yang: 'yang',
-  'company-ip': 'company-ip',
-  'company-cloud': 'company-cloud',
-};
-
-const TARGET_LABELS = {
-  localhost: 'http://localhost:8080',
-  local: 'http://192.168.137.10:8080',
-  yang: 'http://192.168.133.23:8080',
-  'company-ip': 'http://192.168.134.250:30659',
-  'company-cloud': 'https://cloud.centit.com/locode/v2',
-};
+import {
+  LOCODE_API_PRESETS,
+  normalizeLocodeApiPreset,
+  readLocodeDevEnv,
+  resolveLocodeApiConfig,
+} from './locode-dev-config.mjs';
 
 function findOnPath(fileNames) {
   const pathValue = process.env.PATH || process.env.Path || process.env.path || '';
@@ -62,18 +47,25 @@ function resolvePnpmInvocation(args) {
   return { command: 'pnpm', args };
 }
 
-function printHelp() {
+function printHelp(env) {
+  const targets = LOCODE_API_PRESETS.map((entry, index) => {
+    let target = entry.targetKey && env[entry.targetKey]?.trim();
+    if (!target && (entry.preset === 'localhost' || entry.preset === 'local')) {
+      try {
+        target = resolveLocodeApiConfig(env, { preset: entry.preset }).target;
+      } catch {
+        target = 'LOCODE_DEV_HOST + LOCODE_API_PORT';
+      }
+    }
+    return `  ${index}, ${entry.preset.padEnd(14)} ${target || entry.targetKey}`;
+  }).join('\n');
   console.log(`Usage: pnpm preview:web [-t target] [-p port]
 
 Targets:
-  0, localhost      ${TARGET_LABELS.localhost}
-  1, local          ${TARGET_LABELS.local}
-  2, yang           ${TARGET_LABELS.yang}
-  3, company-ip     ${TARGET_LABELS['company-ip']}
-  4, company-cloud  ${TARGET_LABELS['company-cloud']}
+${targets}
 
 Options:
-  -p, --port <port>  Localhost backend port override (default 8080);
+  -p, --port <port>  Override LOCODE_API_PORT (default 8080);
                      only valid with the localhost target.
 `);
 }
@@ -121,51 +113,53 @@ function parseArgs(argv) {
 }
 
 const options = parseArgs(process.argv.slice(2));
+const devEnv = readLocodeDevEnv();
 
 if (options.help) {
-  printHelp();
+  printHelp(devEnv);
   process.exit(0);
 }
 
 const normalizedTarget = options.target?.trim();
-const preset = normalizedTarget ? TARGET_PRESETS[normalizedTarget] : undefined;
+const preset = normalizeLocodeApiPreset(normalizedTarget);
 
 if (normalizedTarget && !preset) {
   console.error(`Unknown Locode API target "${normalizedTarget}".`);
-  printHelp();
+  printHelp(devEnv);
   process.exit(1);
 }
 
 const normalizedPort = options.port?.trim();
-let localhostTarget;
+let port;
 
 if (normalizedPort) {
   if (preset !== 'localhost') {
     console.error('The -p/--port option is only valid with the localhost target (-t 0).');
-    printHelp();
+    printHelp(devEnv);
     process.exit(1);
   }
-  const port = Number(normalizedPort);
+  port = Number(normalizedPort);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error(`Invalid port "${normalizedPort}"; expected an integer between 1 and 65535.`);
-    printHelp();
+    printHelp(devEnv);
     process.exit(1);
   }
-  localhostTarget = `http://localhost:${port}`;
 }
 
+let apiConfig;
+try {
+  apiConfig = resolveLocodeApiConfig(devEnv, { preset, port });
+} catch (error) {
+  console.error(`[preview:web] ${error.message}`);
+  process.exit(1);
+}
 if (preset) {
-  console.log(
-    `[preview:web] LOCODE_API_PRESET=${preset} (${localhostTarget ?? TARGET_LABELS[preset]})`,
-  );
+  console.log(`[preview:web] LOCODE_API_PRESET=${preset} (${apiConfig.target})`);
 }
 
-const webApiPort = resolvePort(process.env.WEB_API_PORT ?? process.env.PORT, 3100);
-const applicationsPort = resolveApplicationsPort();
-const previewPort = resolvePort(
-  process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT,
-  5173,
-);
+const webApiPort = resolvePort(devEnv.WEB_API_PORT ?? devEnv.PORT, 3100);
+const applicationsPort = resolveApplicationsPort(devEnv);
+const previewPort = resolvePort(devEnv.PREVIEW_PORT ?? devEnv.VITE_PREVIEW_PORT, 5173);
 try {
   const workspaceRoot = fileURLToPath(new URL('..', import.meta.url));
   await releaseWorkspaceVitePort(previewPort, workspaceRoot);
@@ -196,11 +190,16 @@ let child;
 try {
   child = spawn(pnpmInvocation.command, pnpmInvocation.args, {
     env: {
-      ...process.env,
+      ...devEnv,
       APPLICATIONS_PORT: String(applicationsPort),
       PREVIEW_PORT: String(previewPort),
-      ...(preset ? { LOCODE_API_PRESET: preset } : {}),
-      ...(localhostTarget ? { LOCODE_API_TARGET: localhostTarget } : {}),
+      ...(preset
+        ? {
+            LOCODE_API_PRESET: apiConfig.preset,
+            LOCODE_API_TARGET: apiConfig.target,
+            LOCODE_API_REWRITE_PREFIX: apiConfig.rewritePrefix,
+          }
+        : {}),
     },
     stdio: 'inherit',
   });

@@ -448,6 +448,7 @@ test('server resolves the runtime Locode API base using the configured precedenc
     'AGENT_LOCODE_API_BASE_URL',
     'APPLICATIONS_PORT',
     'VITE_APPLICATIONS_PORT',
+    'LOCODE_DEV_HOST',
   ] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
 
@@ -469,6 +470,16 @@ test('server resolves the runtime Locode API base using the configured precedenc
         expectedBaseUrl: 'http://localhost:8892/apis/locode',
       },
       {
+        name: 'shared development host and applications port',
+        env: { LOCODE_DEV_HOST: '192.168.1.27', APPLICATIONS_PORT: '8892' },
+        expectedBaseUrl: 'http://192.168.1.27:8892/apis/locode',
+      },
+      {
+        name: 'invalid applications port uses the default with the shared host',
+        env: { LOCODE_DEV_HOST: 'dev.example.test', APPLICATIONS_PORT: 'invalid' },
+        expectedBaseUrl: 'http://dev.example.test:8890/apis/locode',
+      },
+      {
         name: 'agent Locode API base',
         env: {
           AGENT_LOCODE_API_BASE_URL: 'https://agent.example/api',
@@ -481,6 +492,7 @@ test('server resolves the runtime Locode API base using the configured precedenc
         env: {
           LOCODE_API_BASE_URL: 'https://primary.example/api',
           AGENT_LOCODE_API_BASE_URL: 'https://agent.example/api',
+          LOCODE_DEV_HOST: '192.168.1.27',
         },
         expectedBaseUrl: 'https://primary.example/api',
       },

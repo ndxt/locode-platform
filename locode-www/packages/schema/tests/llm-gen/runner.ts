@@ -8,57 +8,14 @@ import type {
   LLMResponse,
 } from './types';
 import { validateSchema } from './validator';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-
-type LocalEnvMap = Record<string, string>;
-
-let cachedLocalEnv: LocalEnvMap | null = null;
-
-function loadLocalEnv(): LocalEnvMap {
-  if (cachedLocalEnv) {
-    return cachedLocalEnv;
-  }
-
-  const envPath = path.resolve(__dirname, '../../../../.env.local');
-
-  if (!fs.existsSync(envPath)) {
-    cachedLocalEnv = {};
-    return cachedLocalEnv;
-  }
-
-  const parsed: LocalEnvMap = {};
-  const content = fs.readFileSync(envPath, 'utf-8');
-
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) {
-      continue;
-    }
-
-    const separatorIndex = line.indexOf('=');
-    if (separatorIndex <= 0) {
-      continue;
-    }
-
-    const key = line.slice(0, separatorIndex).trim();
-    const value = line.slice(separatorIndex + 1).trim();
-    parsed[key] = value;
-  }
-
-  cachedLocalEnv = parsed;
-  return parsed;
-}
-
-function getLocalEnvValue(key: string): string | undefined {
-  return process.env[key] || loadLocalEnv()[key];
-}
+import { readLocodeDevEnv } from '../../../../scripts/locode-dev-config.mjs';
 
 function resolveDefaultLLMConfig(): Pick<TestRunnerConfig, 'apiEndpoint' | 'apiKey' | 'model'> {
+  const env = readLocodeDevEnv();
   return {
-    apiEndpoint: getLocalEnvValue('CENTIT_BASE_URL'),
-    apiKey: getLocalEnvValue('CENTIT_API_KEY'),
-    model: getLocalEnvValue('CENTIT_PLANNER_MODEL') || 'qwq',
+    apiEndpoint: env.CENTIT_BASE_URL,
+    apiKey: env.CENTIT_API_KEY,
+    model: env.CENTIT_PLANNER_MODEL || 'qwq',
   };
 }
 

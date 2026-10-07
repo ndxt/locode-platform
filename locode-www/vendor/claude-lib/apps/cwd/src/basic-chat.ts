@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     providerConfig = await loadExampleProviderConfig()
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
-    console.error('Example .env.local:')
+    console.error('Example locode-www/.env.local:')
     console.error('  AI_PROVIDER=centit')
     console.error('  CENTIT_BASE_URL=https://cloud.centit.com/locode/api/llvm')
     console.error('  CENTIT_API_KEY=replace-me')

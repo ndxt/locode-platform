@@ -2,12 +2,24 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLocodePublicDefines } from '../../../../apps/locode-public-config';
+import {
+  readLocodeDevEnv,
+  resolveLocodeServiceOrigin,
+} from '../../../../scripts/locode-dev-config.mjs';
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = resolve(appDir, '../..');
+const devEnv = readLocodeDevEnv();
+const webApiOrigin =
+  devEnv.WEB_API_ORIGIN?.trim() ||
+  resolveLocodeServiceOrigin(devEnv, Number(devEnv.WEB_API_PORT) || 3100);
 
 export default defineConfig({
+  envDir: false,
+  envPrefix: [],
   plugins: [react()],
+  define: createLocodePublicDefines(devEnv),
   resolve: {
     alias: [
       {
@@ -41,10 +53,12 @@ export default defineConfig({
     ],
   },
   server: {
-    port: 5173,
+    port: Number(devEnv.AGENT_WEB_PORT) || 5173,
+    strictPort: true,
+    host: devEnv.VITE_DEV_HOST ?? '127.0.0.1',
     proxy: {
       '/api': {
-        target: process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3100',
+        target: webApiOrigin,
         changeOrigin: true,
       },
     },
