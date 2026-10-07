@@ -46,14 +46,32 @@ class RedisCacheConfigurationTest {
                 Assertions.assertNull(context.getStartupFailure());
                 var template = context.getBean("cacheRedisTemplate", StringRedisTemplate.class);
                 Assertions.assertNotNull(template.getConnectionFactory());
+                Assertions.assertFalse(context.containsBean("rateLimitFilter"));
                 ((LettuceConnectionFactory) template.getConnectionFactory()).destroy();
             });
         }
     }
 
     @Test
-    void enabledLimiterStillRequiresRedis() {
+    void disabledCacheAlsoDisablesEnabledLimiter() {
         runner.withPropertyValues("framework.cache-redis.enabled=false", "framework.rate-limit.enabled=true")
-                .run(context -> Assertions.assertNotNull(context.getStartupFailure()));
+                .run(context -> {
+                    Assertions.assertNull(context.getStartupFailure());
+                    Assertions.assertFalse(context.containsBean("cacheRedisTemplate"));
+                    Assertions.assertFalse(context.containsBean("rateLimitFilter"));
+                    Assertions.assertTrue(context.containsBean("securityHeadersFilter"));
+                });
+    }
+
+    @Test
+    void enabledCacheAndLimiterRegisterRedisBackedLimiter() {
+        runner.withPropertyValues("framework.cache-redis.enabled=true", "framework.rate-limit.enabled=true")
+                .run(context -> {
+                    Assertions.assertNull(context.getStartupFailure());
+                    Assertions.assertTrue(context.containsBean("rateLimitFilter"));
+                    var template = context.getBean("cacheRedisTemplate", StringRedisTemplate.class);
+                    Assertions.assertNotNull(template.getConnectionFactory());
+                    ((LettuceConnectionFactory) template.getConnectionFactory()).destroy();
+                });
     }
 }
