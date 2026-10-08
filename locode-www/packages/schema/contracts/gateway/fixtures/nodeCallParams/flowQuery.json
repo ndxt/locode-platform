@@ -1,9 +1,9 @@
 {
   "flowQuery": "流程实例和流程节点查询",
   "callParams": {
-    "queryType": "flow | node",
+    "queryType": "flow | node | definition",
     "queryParams": {
-      "__description": "查询过滤条件。topUnit 由运行上下文强制提供；常用条件包括 beginTime、endTime、applicationId、moduleId、flowCode、flowOptId、flowOptName、flowOptTag、instState/flowState、nodeCode、nodeName、nodeState、unitCode、userCode",
+      "__description": "查询过滤条件。topUnit 由运行上下文强制提供；常用条件包括 beginTime、endTime、applicationId、moduleId、flowCode、flowOptId、flowOptName、flowOptTag、instState/flowState、nodeCode、nodeName、nodeState、unitCode、userCode；definition: flowCode 必填，flowVersion 可选（0/省略为最新），moduleId 可选精确匹配，应用/租户范围来自当前接口，返回可启动正式版本摘要，不返回完整流程图。",
       "__type__": "list-as-map",
       "value": [
         {

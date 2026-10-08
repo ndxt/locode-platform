@@ -8,6 +8,8 @@
 
 Gateway `meta.optDesc` 的静态校验与后台草稿保存/发布共用 256 个 UTF-16 单元的存储上限（H2 `VARCHAR(256)` 的实际计数方式）；不截断输入，超限须缩写功能说明并把详细设计放入需求或模型文档。
 
+Gateway `flow-query` 的 `queryType: definition` 返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。查询结果不是启动授权凭据，`create-flow` 仍在定义状态变更锁内再次核验所选正版本、启用状态和归属；既有实例恢复不重新选择流程版本。
+
 - 定义页面 Schema 类型：
   - `PageSchema`
   - `SchemaNode`

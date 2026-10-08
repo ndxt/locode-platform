@@ -19,6 +19,9 @@ import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
+import net.locode.platform.workflow.commons.WorkflowDefinitionPolicy;
+import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.dto.*;
 import net.locode.platform.workflow.po.*;
@@ -56,6 +59,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     private NodeInfoDao nodeInfoDao;
     @Autowired
     private FlowInfoDao flowInfoDao;
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
     @Autowired
     private FlowTransitionDao flowTransitionDao;
     @Autowired
@@ -211,6 +216,8 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
     public FlowInstance createInstanceInside(CreateFlowOptions options,
                                               VariableTranslate varTrans) {
 
+        // Shared with publish/disable/recycle: definition cannot change during a NEW instance transaction.
+        flowInfoDao.lockFlowDraft(options.getFlowCode());
         Date createTime = new Date(System.currentTimeMillis());
         if (options.getFlowVersion() == null || options.getFlowVersion() < 1) {
             options.version(flowInfoDao.getLastVersion(options.getFlowCode()));
@@ -226,6 +233,12 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         } else if (!Strings.CS.equals(options.getTopUnit(), wf.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("workflow.611.flow_tenant_mismatch"));
+        }
+        WorkflowDefinitionPolicy.assertStartable(wf);
+        if (StringUtils.isNotBlank(options.getParentFlowInstId())) {
+            FlowInstance parent = flowInstanceDao.getObjectById(options.getParentFlowInstId());
+            WorkflowDefinitionPolicy.assertScope(wf, options.getTopUnit(),
+                parent == null ? null : parent.getApplicationId());
         }
         //获取流程实例编号
         String flowInstId = StringUtils.isBlank(options.getFlowInstId()) ?
@@ -1685,10 +1698,21 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (context.getLoginInfo() != null) {
             options.setLoginInfo(context.getLoginInfo());
         }
+        // Final scope and selected-version read share the publication/state mutation lock.
+        flowInfoDao.lockFlowDraft(options.getFlowCode());
         int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
             ? flowInfoDao.getLastVersion(options.getFlowCode()) : options.getFlowVersion();
         options.setFlowVersion(flowVersion);
-        // 流程定义存在性与租户一致性在 createInstanceInside 统一校验（避免入口重复加载定义）
+        // Context application is trusted; never accept it from optParams/request body.
+        FlowInfo selectedDefinition = flowInfoDao.getFlowDefineById(options.getFlowCode(), flowVersion);
+        WorkflowDefinitionPolicy.assertScope(selectedDefinition, context.requireTopUnit(), context.getApplicationId());
+        if (StringUtils.isNotBlank(context.getModuleId())) {
+            ModuleInfo commonModule = StringUtils.equals(selectedDefinition.getModuleId(), context.getModuleId())
+                    ? null : moduleInfoDao.getCommonModule(context.getApplicationId());
+            WorkflowDefinitionPolicy.assertGatewayModule(selectedDefinition, context.getApplicationId(),
+                context.getModuleId(), commonModule == null ? null : commonModule.getModuleId());
+        }
+        // Startability is checked under the definition lock only when a NEW instance is created.
         //查询重复的流程
         HashMap<String, Object> conditions = new HashMap<>(8);
         conditions.put("flowCode", options.getFlowCode());
@@ -1718,6 +1742,11 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
             instance = createInstanceInside(options, new ObjectTranslate(
                     CollectionsOpt.unionTwoMap(
                             options.getVariables(), options.getGlobalVariables())));
+        }
+        if (!Objects.equals(instance.getApplicationId(), context.getApplicationId())
+                || !Objects.equals(instance.getTopUnit(), context.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_application_mismatch"));
         }
         return instance;
     }
