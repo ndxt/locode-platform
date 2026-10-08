@@ -1,5 +1,8 @@
 {
   "messages": {
+    "invalidFlowReleaseResponse": "流程发布或历史版本响应无效，请刷新后重试",
+    "flowPublicationInProgress": "流程正在发布，请等待完成",
+    "theCurrentProjectHasChanged": "当前项目已切换，请重新操作",
     "tenantOwner": "租户拥有者",
     "tenantAdministrator": "租户管理员",
     "organizationAdministrator": "组织管理员",

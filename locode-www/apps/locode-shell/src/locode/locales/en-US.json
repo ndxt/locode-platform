@@ -1,5 +1,8 @@
 {
   "messages": {
+    "invalidFlowReleaseResponse": "Invalid workflow publication or version response. Refresh and retry",
+    "flowPublicationInProgress": "Workflow publication is in progress. Wait for completion",
+    "theCurrentProjectHasChanged": "The current project changed. Start the operation again",
     "tenantOwner": "Tenant owner",
     "tenantAdministrator": "Tenant administrator",
     "organizationAdministrator": "Organization administrator",

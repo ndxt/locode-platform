@@ -275,6 +275,8 @@ public class FlowDefineImpl implements FlowDefine {
         newFlowDef.setExpireOpt(flowDef.getExpireOpt());
         newFlowDef.setExpireCallApi(flowDef.getExpireCallApi());
         newFlowDef.setWarningParam(flowDef.getWarningParam());
+        newFlowDef.setLastUpdator(flowDef.getLastUpdator());
+        newFlowDef.setLastUpdateTime(flowDef.getLastUpdateTime());
 
         newFlowDef.setFlowPublishTime(DatetimeOpt.currentUtilDate());
         //newFlowDef.setFirstNodeId(flowData.firstNodeId);
