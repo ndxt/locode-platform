@@ -44,6 +44,28 @@ class ProjectExchangeManagerTest {
     }
 
     @Test
+    void databaseMappingPreviewShowsFrozenIdentityWithoutConnectionPropertiesOrChangingArchive() throws Exception {
+        LoadedProject source = ProjectSnapshotManagerTest.mixed();
+        SnapshotDefinition service = source.definitions().stream().filter(value -> "service".equals(value.kind())).findFirst().orElseThrow();
+        service.body().put("serviceName", "Source database");
+        service.body().put("serviceType", "D");
+        service.body().put("serviceProperties", JSONObject.of("password", "not-for-preview"));
+        ProjectArchivePackage archive = snapshots.assemble(source, new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject uploaded = manager.upload("app", ProjectArchiveIO.writeZip(archive), user);
+            JSONObject row = uploaded.getJSONArray("objects").stream().map(JSONObject.class::cast)
+                    .filter(value -> "service".equals(value.getJSONObject("objectKey").getString("kind"))).findFirst().orElseThrow();
+            Assertions.assertEquals("Source database", row.getString("serviceName"));
+            Assertions.assertEquals("D", row.getString("serviceType"));
+            Assertions.assertFalse(row.containsKey("serviceProperties"));
+            Assertions.assertFalse(row.containsKey("password"));
+            Assertions.assertFalse(row.toJSONString().contains("not-for-preview"));
+            Assertions.assertEquals(archive.manifest(), manager.uploadedArchive("app", uploaded.getString("uploadId"), user).manifest());
+        }
+    }
+
+    @Test
     void exchangePreservesReadinessDiagnosticsWithoutTreatingThemAsFormatErrors() throws Exception {
         ProjectArchivePackage captured = snapshots.assemble(ProjectSnapshotManagerTest.mixed(), new ProjectSnapshotRequest(
                 ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "developer");

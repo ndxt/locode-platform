@@ -228,7 +228,12 @@ export function createProjectVersionCommandBindings({
     ] as const)
       for (const row of rows(value))
         if (string(row[id]))
-          resources.push({ kind, key: { [id]: string(row[id]) }, name: row[name] ?? row[id] });
+          resources.push({
+            kind,
+            key: { [id]: string(row[id]) },
+            name: row[name] ?? row[id],
+            ...(kind === 'service' ? { serviceType: string(row.serviceType) } : {}),
+          });
     const tables = await Promise.all(
       resources
         .filter((row) => row.kind === 'service')

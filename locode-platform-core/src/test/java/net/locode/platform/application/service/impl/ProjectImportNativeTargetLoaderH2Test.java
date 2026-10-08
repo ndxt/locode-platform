@@ -71,6 +71,36 @@ class ProjectImportNativeTargetLoaderH2Test {
     }
     @AfterEach void close() { if (database != null) database.destroy(); }
 
+    @Test void newlyImportedPageWithoutTopLevelModuleHasActualProjectMappingProof() {
+        PageDraftDao pageDrafts = new PageDraftDao(); pageDrafts.setDataSource(database);
+        var pages = new net.locode.platform.page.service.impl.PageDefineManagerImpl();
+        ReflectionTestUtils.setField(pages, "pageDraftDao", pageDrafts);
+        PageDraft draft = new PageDraft(); draft.setPageId("imported-page"); draft.setApplicationId("B"); draft.setTopUnit("tenant");
+        draft.setModuleId(null); draft.setDeleted(false);
+        JSONObject content = JSONObject.of("moduleId", "m", "nullable", null, "body", JSONObject.of("label", "source-module remains text"));
+        draft.setPageDefinition(content); pages.createPageDraft(draft);
+        TypedKey page = key("page", "pageId", "imported-page");
+        var nativeTarget = loader.loadNativeTargets(app, List.of(page)).get(page);
+        Assertions.assertTrue(nativeTarget.authorized()); Assertions.assertTrue(nativeTarget.existing());
+        JSONObject actual = nativeTarget.definitions().get(0).body();
+        Assertions.assertNull(actual.get("moduleId"));
+        JSONObject actualContent = actual.getJSONObject("pageDefinition");
+        Assertions.assertEquals(content, actualContent);
+        Assertions.assertTrue(actualContent.containsKey("nullable")); Assertions.assertNull(actualContent.get("nullable"));
+        Assertions.assertEquals("m", actualContent.getString("moduleId"));
+        Assertions.assertEquals("source-module remains text", actualContent.getJSONObject("body").getString("label"));
+        var mappingProof = loader.loadTargets(app, List.of(page.projectMappingKey())).get(page.projectMappingKey());
+        Assertions.assertNotNull(mappingProof); Assertions.assertFalse(mappingProof.deleted());
+        Assertions.assertEquals(nativeTarget.contentDigest(), mappingProof.contentDigest());
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_PAGE_DEFINE", Integer.class));
+        jdbc.update("update F_PAGE_DRAFT set APPLICATION_ID='C' where PAGE_ID='imported-page'");
+        Assertions.assertFalse(loader.loadNativeTargets(app, List.of(page)).get(page).authorized());
+        Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey())).containsKey(page.projectMappingKey()));
+        jdbc.update("update F_PAGE_DRAFT set APPLICATION_ID='B',TOP_UNIT='foreign' where PAGE_ID='imported-page'");
+        Assertions.assertFalse(loader.loadNativeTargets(app, List.of(page)).get(page).authorized());
+        Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey())).containsKey(page.projectMappingKey()));
+    }
+
     @Test void pageNativeDefinitionsKeepNestedNullsAndDigestDistinguishesMissingMembers() {
         String desktop = "{\"body\":{},\"nullable\":null}";
         String mobile = "{\"body\":[],\"nullable\":null}";
@@ -198,6 +228,28 @@ class ProjectImportNativeTargetLoaderH2Test {
         jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT='second' where DOC_ID='doc'"); Assertions.assertNotEquals(first, loader.loadTargets(app, List.of(key)).get(key).contentDigest());
         jdbc.update("update F_APPLICATION_DOCUMENT set IS_DELETED=true where DOC_ID='doc'"); Assertions.assertTrue(loader.loadTargets(app, List.of(key)).get(key).deleted());
         jdbc.update("update F_APPLICATION_INFO set PROJECT_IDENTITY=? where APPLICATION_ID='B'", "C".repeat(22)); Assertions.assertThrows(ObjectException.class, () -> loader.loadTargets(app, List.of(key)));
+    }
+
+    @Test void applicationRootDocumentUsesActualApplicationOwnershipWhileOtherMissingModulesStayUnproved() {
+        jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT) values('root-doc','B','B','requirement','root body'),('foreign-doc','C','C','requirement','foreign body'),('missing-doc','B','missing','requirement','missing body')");
+        ImportMappingObjectKey root = ImportMappingObjectKey.of("document", JSONObject.of("docId", "root-doc"));
+        var result = loader.loadTargets(app, List.of(root, ImportMappingObjectKey.of("document", JSONObject.of("docId", "foreign-doc")), ImportMappingObjectKey.of("document", JSONObject.of("docId", "missing-doc"))));
+        Assertions.assertEquals("B", result.get(root).applicationId()); Assertions.assertNotNull(result.get(root).contentDigest());
+        Assertions.assertFalse(result.containsKey(ImportMappingObjectKey.of("document", JSONObject.of("docId", "foreign-doc"))));
+        Assertions.assertFalse(result.containsKey(ImportMappingObjectKey.of("document", JSONObject.of("docId", "missing-doc"))));
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_MODULE_INFO where MODULE_ID='B'", Integer.class));
+    }
+
+    @Test void applicationRootPageAndApiStillRequireActualApplicationAndTenantOwnership() {
+        jdbc.update("insert into F_PAGE_DRAFT(PAGE_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,PAGE_DEFINITION) values('root-page','B','tenant','B','{}'),('foreign-page','C','tenant','C','{}'),('foreign-tenant-page','B','other','B','{}')");
+        jdbc.update("insert into F_OPT_API_DRAFT(OPT_API_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,DATA_OPT_DESC_JSON) values('root-api','B','tenant','B','{}'),('foreign-api','C','tenant','C','{}')");
+        TypedKey page = key("page", "pageId", "root-page"), api = key("api", "optApiId", "root-api"), foreignPage = key("page", "pageId", "foreign-page"),
+                foreignTenant = key("page", "pageId", "foreign-tenant-page"), foreignApi = key("api", "optApiId", "foreign-api");
+        var result = loader.loadNativeTargets(app, List.of(page, api, foreignPage, foreignTenant, foreignApi));
+        Assertions.assertTrue(result.get(page).authorized()); Assertions.assertTrue(result.get(api).authorized());
+        for (TypedKey foreign : List.of(foreignPage, foreignTenant, foreignApi)) Assertions.assertFalse(result.get(foreign).authorized());
+        Assertions.assertNotNull(result.get(page).contentDigest()); Assertions.assertNotNull(result.get(api).contentDigest());
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_MODULE_INFO where MODULE_ID='B'", Integer.class));
     }
 
     @Test void rolePowerApiAndModuleDiscriminatorsProveActualOwners() {

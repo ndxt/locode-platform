@@ -261,6 +261,31 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
+    void partialDocumentsKeepApplicationRootContextAndSelectOnlyTheRealCommonModule() throws Exception {
+        LoadedProject loaded = mixed();
+        JSONObject common = loaded.definitions().stream().filter(value -> "app_common".equals(value.sourceKey().getString("moduleId"))).findFirst().orElseThrow().body();
+        common.put("preModuleId", "app"); common.put("moduleType", "C");
+        JSONObject requirement = JSONObject.of("docId", "requirement", "applicationId", "app", "moduleId", "app", "docType", "requirement", "docName", "需求", "docContent", "# app stays in prose\r\n");
+        JSONObject technical = JSONObject.of("docId", "technical", "applicationId", "app", "moduleId", "app_common", "docType", "ontoCandidate", "docName", "技术", "docContent", "{}");
+        loaded.definitions().add(def("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "md", "PROJECT", requirement));
+        loaded.definitions().add(def("document", JSONObject.of("docId", "technical"), "CURRENT", null, "document", "PROJECT", technical));
+        loaded.workspace().getJSONArray("nodes").add(node("requirement-file", null, "需求", "md", "requirement"));
+        loaded.workspace().getJSONArray("nodes").add(node("technical-file", null, "技术", "document", "technical"));
+        ProjectArchivePackage archive = manager.assemble(loaded, selectedNodes("requirement-file", "technical-file"), "developer");
+        ProjectArchiveIO.validate(archive);
+        Assertions.assertEquals("PARTIAL", archive.manifest().getString("packageScope"));
+        Assertions.assertTrue(has(archive, "module", "moduleId", "app_common"));
+        Assertions.assertFalse(has(archive, "module", "moduleId", "app"));
+        Assertions.assertFalse(hasDiagnostic(archive, "snapshot.dependency_missing", "ERROR"));
+        Assertions.assertTrue(archive.manifest().getJSONArray("dependencies").stream().map(value -> (JSONObject) value)
+                .noneMatch(value -> key("module", "moduleId", "app").equals(value.getJSONObject("toObjectKey"))));
+        List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive)));
+        Assertions.assertEquals("app", decoded(decoded, "document", "docId", "requirement", "CURRENT", null).body().getString("moduleId"));
+        Assertions.assertEquals(requirement.getString("docContent"), decoded(decoded, "document", "docId", "requirement", "CURRENT", null).body().getString("docContent"));
+        Assertions.assertEquals("app", decoded(decoded, "module", "moduleId", "app_common", "CURRENT", null).body().getString("preModuleId"));
+    }
+
+    @Test
     void partialDirectoryExpandsDescendantsAndForwardCycleWithoutReverseBusinessOrPermissionClosure() {
         LoadedProject loaded = mixed();
         ProjectArchivePackage archive = manager.assemble(loaded, selectedNodes("category-directory"), "developer");

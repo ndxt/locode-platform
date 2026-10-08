@@ -131,6 +131,22 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
     private static JSONObject preview(ProjectArchivePackage archive) {
         JSONObject manifest = archive.manifest();
         byte[] nodes = archive.files().get(".locode/workspace-nodes.json");
+        Map<String, JSONObject> serviceMetadata = new LinkedHashMap<>();
+        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
+            if ("service".equals(definition.objectKey().getString("kind"))) {
+                JSONObject body = definition.body();
+                serviceMetadata.put(definition.sourceKey().getString("serviceId"),
+                        JSONObject.of("serviceName", body.getString("serviceName"), "serviceType", body.getString("serviceType")));
+            }
+        }
+        // Display safe database identity from the frozen package, never connection properties.
+        for (Object value : manifest.getJSONArray("objects")) {
+            JSONObject object = (JSONObject) value;
+            if ("service".equals(object.getJSONObject("objectKey").getString("kind"))) {
+                JSONObject metadata = serviceMetadata.get(object.getJSONObject("sourceKey").getString("serviceId"));
+                if (metadata != null) object.putAll(metadata);
+            }
+        }
         return JSONObject.of("sourceApplicationId", manifest.getString("sourceApplicationId"), "sourceProjectIdentity", manifest.getString("sourceProjectIdentity"),
                 "packageScope", manifest.getString("packageScope"), "snapshotType", manifest.getString("snapshotType"),
                 "contentDigest", manifest.getString("contentDigest"), "nodes", nodes == null ? new JSONArray() : JSON.parseArray(new String(nodes, java.nio.charset.StandardCharsets.UTF_8)),

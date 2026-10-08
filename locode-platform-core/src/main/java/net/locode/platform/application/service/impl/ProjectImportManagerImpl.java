@@ -15,6 +15,8 @@ import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.system.po.UserInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,6 +29,7 @@ import java.util.Set;
 @Service("projectImportManager")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class ProjectImportManagerImpl implements ProjectImportManager {
+    private static final Logger logger = LoggerFactory.getLogger(ProjectImportManagerImpl.class);
     @Autowired private ProjectImportPlanManager plans;
     @Autowired private ProjectImportApplyManager applyManager;
     @Autowired private ProjectVersionArtifactManager artifacts;
@@ -90,6 +93,8 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
                     || !operation.getCheckpointJson().getBooleanValue("dbApplied")) throw invalid("review_required");
             operations.markSucceeded(appId, operation.getOperationId(), ApplicationVersionOperation.Phase.DB_APPLIED, operation.getResultJson(), user);
         } catch (Exception failure) {
+            logger.error("Template import failed: applicationId={}, operationId={}, phase={}",
+                    appId, operation.getOperationId(), operation.getPhase(), failure);
             try {
                 ApplicationVersionOperation current = operations.getInternal(appId, operation.getOperationId(), user);
                 if (current.getState() != ApplicationVersionOperation.State.SUCCEEDED) {

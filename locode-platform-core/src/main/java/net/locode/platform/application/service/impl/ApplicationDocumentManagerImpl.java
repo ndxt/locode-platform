@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -26,6 +27,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     private ApplicationDocumentDao applicationDocumentDao;
     @Autowired
     private org.springframework.beans.factory.ObjectProvider<net.locode.platform.application.service.ApplicationDocumentWriteGuard> writeGuards;
+    @Autowired
+    private ProjectWriteGateManager projectWriteGate;
 
     private String guardContent(ApplicationDocument document, String content, String userCode) {
         if (writeGuards != null) {
@@ -100,6 +103,16 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     public ApplicationDocument saveWorkspaceDocument(ApplicationDocument input, String userCode) {
+        return saveOrdinaryDocument(input, userCode, true);
+    }
+
+    @Override
+    public ApplicationDocument saveImportedDocument(ApplicationDocument input, String userCode) {
+        projectWriteGate.requireScope(input.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
+        return saveOrdinaryDocument(input, userCode, false);
+    }
+
+    private ApplicationDocument saveOrdinaryDocument(ApplicationDocument input, String userCode, boolean editorWrite) {
         if (StringUtils.isBlank(input.getDocId()) || StringUtils.isBlank(input.getApplicationId())
                 || StringUtils.isBlank(input.getDocType())
                 || ApplicationDocument.isSingletonDocType(input.getDocType())) {
@@ -115,7 +128,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
             }
             existing.setDocName(input.getDocName());
-            fillContent(existing, guardContent(existing, input.getDocContent(), userCode), userCode, DatetimeOpt.currentUtilDate());
+            fillContent(existing, editorWrite ? guardContent(existing, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
             applicationDocumentDao.updateDocumentContent(existing);
             return existing;
         }
@@ -124,7 +137,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         }
         ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), input.getModuleId(),
             input.getDocType(), input.getDocName());
-        fillContent(document, guardContent(document, input.getDocContent(), userCode), userCode, DatetimeOpt.currentUtilDate());
+        fillContent(document, editorWrite ? guardContent(document, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.saveDocument(document);
         return document;
     }

@@ -33,8 +33,10 @@ import {
 import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
 import {
   VersionImportBindings,
+  VersionDatabaseMappings,
   importBindingChoices,
   importBindingSources,
+  missingDatabaseMappings,
   type ImportBindingDrafts,
 } from './VersionImportBindings';
 import './version-style.css';
@@ -178,6 +180,11 @@ function PackagePanel({
   const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
   const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
+  const needsDatabaseMappings = Boolean(
+    mode === 'import' &&
+    source &&
+    missingDatabaseMappings(source, targets, bindings, selection).length,
+  );
   const request = async (task: () => Promise<void>) => {
     setBusy(true);
     setError(() => '');
@@ -231,7 +238,7 @@ function PackagePanel({
           throw createDisplayError(() =>
             i18n.t('version.readTargetBeforePreview', { ns: 'pluginAppSettings' }),
           );
-        const selectedBindings = importBindingChoices(source, bindings);
+        const selectedBindings = importBindingChoices(source, bindings, selection);
         const command = {
           uploadId: source.uploadId,
           selection,
@@ -362,6 +369,22 @@ function PackagePanel({
                     value: versionString(row.id),
                   }))}
                 />
+                <VersionDatabaseMappings
+                  source={source}
+                  targets={targets}
+                  value={bindings}
+                  onChange={setBindings}
+                  selection={selection}
+                />
+                {needsDatabaseMappings && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    title={i18n.t('bindings.databaseMappingsRequired', {
+                      ns: 'pluginAppSettings',
+                    })}
+                  />
+                )}
                 <VersionImportBindings
                   source={source}
                   targets={targets}
@@ -370,15 +393,18 @@ function PackagePanel({
                 />
               </>
             )}
-            <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
+            {mode === 'export' && (
+              <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
+            )}
             <Button
               type="primary"
               loading={busy}
               onClick={() => void preview()}
               disabled={
-                selection.mode === 'SELECTED' &&
-                !selection.nodeIds.length &&
-                !selection.objectKeys.length
+                needsDatabaseMappings ||
+                (selection.mode === 'SELECTED' &&
+                  !selection.nodeIds.length &&
+                  !selection.objectKeys.length)
               }
             >
               {mode === 'export'
@@ -422,8 +448,8 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   );
   const operationTrackingFinished = Boolean(
     operation &&
-      finishedOperation.current?.scope === scope &&
-      finishedOperation.current.operationId === operation.operationId,
+    finishedOperation.current?.scope === scope &&
+    finishedOperation.current.operationId === operation.operationId,
   );
   const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
@@ -485,7 +511,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     const result = versionRecord(await invoke(COMMANDS.dismiss));
     if (!isCurrent()) return false;
     if (result.dismissed !== true)
-      throw createDisplayError(() => i18n.t('version.invalidResponse', { ns: 'pluginAppSettings' }));
+      throw createDisplayError(() =>
+        i18n.t('version.invalidResponse', { ns: 'pluginAppSettings' }),
+      );
     finishedOperation.current = { scope, operationId: versionString(operation.operationId) };
     return true;
   };
@@ -854,9 +882,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                             </Button>
                             <Button
                               type="link"
-                              disabled={
-                                busy || blockingOperation || row.packageScope === 'PARTIAL'
-                              }
+                              disabled={busy || blockingOperation || row.packageScope === 'PARTIAL'}
                               title={
                                 row.packageScope === 'PARTIAL'
                                   ? i18n.t('version.partialRestoreHelp', {

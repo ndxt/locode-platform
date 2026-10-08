@@ -44,10 +44,41 @@ class ProjectSnapshotDynamicReferencesTest {
         Assertions.assertEquals("import.reference.path_unresolved", diagnostics.getJSONObject(0).getString("code"));
         Assertions.assertEquals(original, body.toJSONString());
     }
+    @Test void applicationRootReferencesAreLimitedToDeclaredNativeContextPaths() {
+        JSONObject document = JSONObject.of("docId", "requirement", "applicationId", "A", "moduleId", "A", "docType", "requirement", "docContent", "A stays in prose");
+        SnapshotDefinition rootDocument = new SnapshotDefinition("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "md", "PROJECT", document);
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(rootDocument).isEmpty());
+        JSONObject common = JSONObject.of("moduleId", "A_common", "applicationId", "A", "preModuleId", "A", "moduleType", "C");
+        var references = ProjectSnapshotReferences.extract(new SnapshotDefinition("module", JSONObject.of("moduleId", "A_common"), "CURRENT", null, null, "PROJECT", common));
+        Assertions.assertEquals(List.of("$.moduleId"), references.stream().map(SnapshotReference::path).toList());
+        Assertions.assertEquals("A_common", references.get(0).sourceKey().getString("moduleId"));
+        JSONObject page = JSONObject.of("pageId", "page", "applicationId", "A", "moduleId", "A");
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(new SnapshotDefinition("page", JSONObject.of("pageId", "page"), "DRAFT", "0", null, "PROJECT", page)).isEmpty());
+        JSONObject variable = JSONObject.of("__type__", "variable", "value", "A");
+        document.put("moduleId", variable); String raw = document.toJSONString(); JSONArray diagnostics = new JSONArray();
+        Assertions.assertTrue(ProjectSnapshotReferences.applicationRootPaths("document", document).isEmpty());
+        ProjectSnapshotReferences.extractForImport(rootDocument, diagnostics);
+        Assertions.assertEquals("$.moduleId", diagnostics.getJSONObject(0).getString("referencePath"));
+        Assertions.assertEquals(raw, document.toJSONString());
+    }
     @Test void applicationLogoIsAnExternalAttachmentRatherThanAProjectObjectOrCopiedFile() {
         JSONObject body = JSONObject.of("applicationId", "A", "logoFileId", "logo-file");
         var references = ProjectSnapshotReferences.extract(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", body));
         Assertions.assertEquals(1, references.size()); Assertions.assertEquals("external-file", references.get(0).kind()); Assertions.assertEquals("$.logoFileId", references.get(0).path()); Assertions.assertEquals("EXTERNAL_FILE", references.get(0).dependencyType());
+    }
+
+    @Test void persistedEditorIdentitiesAreCollectedOnlyAtDeclaredNativePaths() {
+        JSONObject graph = JSONObject.of("id", "api", "meta", JSONObject.of("moduleId", "module"), "type", "api-gateway", "nodes", new JSONArray());
+        JSONObject api = JSONObject.of("optApiId", "api", "applicationId", "A", "schemaProps", JSONObject.of("gatewayEditorDocument", graph));
+        var references = ProjectSnapshotReferences.extract(new SnapshotDefinition("api", JSONObject.of("optApiId", "api"), "DRAFT", "0", "api", "PROJECT", api));
+        Assertions.assertEquals(List.of("$.schemaProps.gatewayEditorDocument.id", "$.schemaProps.gatewayEditorDocument.meta.moduleId"), references.stream().map(SnapshotReference::path).toList());
+        Assertions.assertEquals("api", references.get(0).sourceKey().getString("optApiId"));
+        graph.getJSONObject("meta").put("moduleId", "A");
+        Assertions.assertEquals(List.of("$.schemaProps.gatewayEditorDocument.meta.moduleId"), ProjectSnapshotReferences.applicationRootPaths("api", api));
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(new SnapshotDefinition("api", JSONObject.of("optApiId", "api"), "DRAFT", "0", "api", "PROJECT", api)).stream().noneMatch(value -> "module".equals(value.kind())));
+        JSONObject page = JSONObject.of("pageId", "page", "applicationId", "A", "pageDefinition", "{\"moduleId\":\"module\",\"body\":{\"moduleId\":\"local\"}}", "appPageDefinition", JSONObject.of("moduleId", "module"), "dataStructure", JSONObject.of("moduleId", "module"));
+        var pageReferences = ProjectSnapshotReferences.extract(new SnapshotDefinition("page", JSONObject.of("pageId", "page"), "DRAFT", "0", "page", "PROJECT", page));
+        Assertions.assertEquals(List.of("$.pageDefinition.moduleId", "$.appPageDefinition.moduleId", "$.dataStructure.moduleId"), pageReferences.stream().map(SnapshotReference::path).toList());
     }
     @Test void ontologyPoliciesDeclareExactRolePathsWithoutScanningProseOrChangingNativeBody() {
         JSONObject content = JSONObject.of("description", "prose-role", "policies", JSONArray.of(JSONObject.of(

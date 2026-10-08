@@ -115,7 +115,7 @@ public class ProjectImportDraftWriter {
                 if (ApplicationDocument.isSingletonDocType(document.getDocType())) throw invalid();
                 document.setApplicationId(application.getApplicationId()); document.setDeleted(false);
                 if ("ontology".equals(document.getDocType())) document.setDocContent(cleanOntologyDraft(document.getDocContent()));
-                documents.saveWorkspaceDocument(document, user.getUserCode());
+                documents.saveImportedDocument(document, user.getUserCode());
             }
             case "table" -> {
                 // 已存在正式元数据/BOUND共享表只作引用，不在导入中制造全局staging。

@@ -121,6 +121,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 diagnostic(diagnostics, "source_identity_invalid", source, "$.flowVersion", "ERROR"); continue;
             }
             SnapshotDefinition snapshot = new SnapshotDefinition(source.kind(), source.key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
+            List<String> applicationRootPaths = ProjectSnapshotReferences.applicationRootPaths(source.kind(), body);
             List<SnapshotReference> references = ProjectSnapshotReferences.extractForImport(snapshot, extractedDiagnostics);
             for (Object value : extractedDiagnostics) {
                 JSONObject entry = (JSONObject) value;
@@ -146,8 +147,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 if ("W".equals(access) && !"W".equals(proofs.get(key).allowedAccess())) {
                     diagnostic(diagnostics, "binding_unverified", source, reference.path(), "ERROR"); failed = true; continue;
                 }
-                if (("table".equals(reference.kind()) && !reference.path().contains(".sources.draft."))
-                        || ("relation".equals(reference.kind()) && reference.path().endsWith(".metadataRelationId"))) {
+                if (ProjectSnapshotReferences.requiresFormalMetadataReference(snapshot, reference)) {
                     if (!"EXISTING".equals(target.mode())) {
                         diagnostic(diagnostics, "formal_table_binding_required", source, reference.path(), "ERROR"); failed = true; continue;
                     }
@@ -165,6 +165,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 }
             }
             try {
+                for (String path : applicationRootPaths) ProjectImportDeclaredPath.replace(body, path,
+                        definition.body().getString("applicationId"), application.getApplicationId());
                 if (Set.of("directory", "file-node").contains(source.kind())) workspaceNode(body, source, index, verified);
                 else identity(body, source, own.target(), application, references);
                 if ("module".equals(source.kind()) && "C".equals(body.getString("moduleType"))

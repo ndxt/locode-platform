@@ -113,6 +113,59 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
+    void persistedGatewayAndPageModuleIdentitiesUseBindingsAndLeaveLocalIdsAndCodeExact() {
+        JSONObject graph = JSONObject.of("id", "source-api", "type", "api-gateway", "meta", JSONObject.of("moduleId", "old-module"),
+                "nodes", JSONArray.of(JSONObject.of("id", "source-api", "kind", "call-module", "config", JSONObject.of("optApiId", "source-api", "id", "source-api",
+                        "sql", "select 'old-module', 'source-api'", "script", "return 'source-api';", "expression", "${old-module}"))), "edges", new JSONArray());
+        JSONObject api = JSONObject.of("optApiId", "source-api", "applicationId", "A", "moduleId", null,
+                "schemaProps", JSONObject.of("gatewayEditorDocument", graph).toJSONString());
+        JSONObject pageDefinition = JSONObject.of("moduleId", "old-module", "body", JSONObject.of("id", "source-api", "moduleId", "old-module", "text", "source-api old-module"));
+        JSONObject page = JSONObject.of("pageId", "source-page", "applicationId", "A", "moduleId", null,
+                "pageDefinition", pageDefinition.toJSONString(), "appPageDefinition", JSONObject.of("moduleId", "old-module"),
+                "dataStructure", JSONObject.of("moduleId", "old-module", "state", JSONObject.of("moduleId", "local-value")));
+        Preflight result = convert(List.of(def("api", "optApiId", "source-api", api), def("page", "pageId", "source-page", page)),
+                List.of(newBinding("api", "optApiId", "source-api", "target-api"), newBinding("page", "pageId", "source-page", "target-page"),
+                        newBinding("module", "moduleId", "old-module", "target-module")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        JSONObject actualGraph = result.definitions().get(0).body().getJSONObject("schemaProps").getJSONObject("gatewayEditorDocument");
+        Assertions.assertEquals("target-api", actualGraph.getString("id")); Assertions.assertEquals("target-module", actualGraph.getJSONObject("meta").getString("moduleId"));
+        JSONObject sourceNode = graph.getJSONArray("nodes").getJSONObject(0), actualNode = actualGraph.getJSONArray("nodes").getJSONObject(0);
+        Assertions.assertEquals(sourceNode.getString("id"), actualNode.getString("id"));
+        JSONObject actualConfig = actualNode.getJSONObject("config"), expectedConfig = new JSONObject(sourceNode.getJSONObject("config"));
+        expectedConfig.put("optApiId", "target-api"); Assertions.assertEquals(expectedConfig, actualConfig);
+        JSONObject actualPage = result.definitions().get(1).body();
+        Assertions.assertEquals("target-module", actualPage.getJSONObject("pageDefinition").getString("moduleId"));
+        Assertions.assertEquals("target-module", actualPage.getJSONObject("appPageDefinition").getString("moduleId"));
+        Assertions.assertEquals("target-module", actualPage.getJSONObject("dataStructure").getString("moduleId"));
+        Assertions.assertEquals(page.getJSONObject("dataStructure").getJSONObject("state"), actualPage.getJSONObject("dataStructure").getJSONObject("state"));
+        Assertions.assertEquals(pageDefinition.getJSONObject("body"), actualPage.getJSONObject("pageDefinition").getJSONObject("body"));
+        graph.put("id", "other-api"); api.put("schemaProps", JSONObject.of("gatewayEditorDocument", graph));
+        Assertions.assertFalse(convert(List.of(def("api", "optApiId", "source-api", api)),
+                List.of(newBinding("api", "optApiId", "source-api", "target-api"), newBinding("module", "moduleId", "old-module", "target-module"))).canExecute());
+    }
+
+    @Test
+    void declaredEditorApplicationRootsFollowTargetApplicationWithoutModuleBindings() {
+        JSONObject graph = JSONObject.of("id", "source-api", "type", "api-gateway", "meta", JSONObject.of("moduleId", "A"), "nodes", new JSONArray());
+        JSONObject api = JSONObject.of("optApiId", "source-api", "applicationId", "A", "moduleId", "A", "schemaProps", JSONObject.of("gatewayEditorDocument", graph));
+        JSONObject page = JSONObject.of("pageId", "source-page", "applicationId", "A", "moduleId", "A", "pageDefinition", "{\"moduleId\":\"A\",\"text\":\"A stays\"}",
+                "appPageDefinition", JSONObject.of("moduleId", "A", "label", "A stays"), "dataStructure", JSONObject.of("moduleId", "A", "expression", "${A}"));
+        Preflight result = convert(List.of(def("api", "optApiId", "source-api", api), def("page", "pageId", "source-page", page)),
+                List.of(newBinding("api", "optApiId", "source-api", "target-api"), newBinding("page", "pageId", "source-page", "target-page")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        JSONObject actualApi = result.definitions().get(0).body(), actualPage = result.definitions().get(1).body();
+        Assertions.assertEquals("B", actualApi.getString("moduleId")); Assertions.assertEquals("target-api", actualApi.getJSONObject("schemaProps").getJSONObject("gatewayEditorDocument").getString("id"));
+        Assertions.assertEquals("B", actualApi.getJSONObject("schemaProps").getJSONObject("gatewayEditorDocument").getJSONObject("meta").getString("moduleId"));
+        Assertions.assertEquals("B", actualPage.getString("moduleId")); Assertions.assertEquals("B", actualPage.getJSONObject("pageDefinition").getString("moduleId"));
+        Assertions.assertEquals("B", actualPage.getJSONObject("appPageDefinition").getString("moduleId"));
+        Assertions.assertEquals("B", actualPage.getJSONObject("dataStructure").getString("moduleId"));
+        Assertions.assertEquals("${A}", actualPage.getJSONObject("dataStructure").getString("expression"));
+        Assertions.assertEquals("A stays", actualPage.getJSONObject("pageDefinition").getString("text"));
+        Assertions.assertEquals("A stays", actualPage.getJSONObject("appPageDefinition").getString("label"));
+        Assertions.assertEquals("A", graph.getJSONObject("meta").getString("moduleId"));
+    }
+
+    @Test
     void bothGatewayRepresentationsAndSelfCallsUseDeclaredPathsAndKeepSql() {
         JSONObject graph = JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "call-module",
                 "config", JSONObject.of("optApiId", "source-api", "sql", "select 'source-api'"))));
@@ -247,6 +300,42 @@ class ProjectImportReferenceManagerTest {
         List<Binding> unsafe = new ArrayList<>(bindings); unsafe.set(2, newBinding("table", "tableId", "formal-table", "new-unpublished"));
         Preflight rejected = convert(List.of(def("document", "docId", "er", document)), unsafe);
         Assertions.assertFalse(rejected.canExecute()); Assertions.assertTrue(rejected.diagnostics().stream().anyMatch(item -> item.code().endsWith("formal_table_binding_required")));
+        unsafe = new ArrayList<>(bindings); unsafe.set(3, newBinding("relation", "relationId", "formal-relation", "new-unpublished-relation"));
+        rejected = convert(List.of(def("document", "docId", "er", document)), unsafe);
+        Assertions.assertFalse(rejected.canExecute()); Assertions.assertTrue(rejected.diagnostics().stream().anyMatch(item -> item.code().endsWith("formal_table_binding_required")));
+    }
+
+    @Test
+    void apiTableReferencesUseImportedDraftForCreationAndRepeatWhileFormalBaselineIsProvenance() {
+        JSONObject api = JSONObject.of("optApiId", "api", "applicationId", "A", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                JSONObject.of("id", "local-node", "type", "query", "callParams", JSONObject.of("tableId", "source-table", "querySql", "select 'source-table'")))),
+                "schemaProps", JSONObject.of("gatewayEditorDocument", JSONObject.of("id", "api", "type", "api-gateway", "nodes", JSONArray.of(
+                        JSONObject.of("id", "local-node", "kind", "query", "config", JSONObject.of("tableId", "source-table", "label", "source-table"))))));
+        JSONObject draft = JSONObject.of("tableId", "source-table", "serviceId", "source-db", "tableName", "SOURCE_TABLE", "metadataJson", "{\"columns\":[]}");
+        JSONObject formal = JSONObject.of("tableId", "source-table", "serviceId", "source-db", "tableName", "SOURCE_TABLE", "tableType", "T", "columns", new JSONArray());
+        List<ProjectImportDefinition> definitions = List.of(def("api", "optApiId", "api", api), def("table", "tableId", "source-table", draft),
+                ProjectImportDefinition.of("table", JSONObject.of("tableId", "source-table"), "FORMAL_BASELINE", null, "PROJECT", null, formal));
+        for (Binding table : List.of(newBinding("table", "tableId", "source-table", "target-table"), existing("table", "tableId", "source-table", "target-table"))) {
+            Preflight result = convert(definitions, List.of(newBinding("api", "optApiId", "api", "target-api"), table,
+                    resource("service", "serviceId", "source-db", "target-db")));
+            Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+            JSONObject output = result.definitions().stream().filter(value -> "api".equals(value.sourceKey().kind())).findFirst().orElseThrow().body();
+            JSONObject backend = output.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0);
+            JSONObject editor = output.getJSONObject("schemaProps").getJSONObject("gatewayEditorDocument");
+            Assertions.assertEquals("target-table", backend.getJSONObject("callParams").getString("tableId"));
+            Assertions.assertEquals("target-table", editor.getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getString("tableId"));
+            Assertions.assertEquals("target-api", editor.getString("id"));
+            Assertions.assertEquals("local-node", backend.getString("id"));
+            Assertions.assertEquals("select 'source-table'", backend.getJSONObject("callParams").getString("querySql"));
+            Assertions.assertEquals("source-table", editor.getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getString("label"));
+            var importedDraft = result.definitions().stream().filter(value -> "table".equals(value.sourceKey().kind()) && "DRAFT".equals(value.sourceState())).findFirst().orElseThrow();
+            Assertions.assertEquals("DRAFT_ONLY", importedDraft.disposition());
+            Assertions.assertEquals("target-db", importedDraft.body().getString("serviceId"));
+            Assertions.assertEquals("PROVENANCE_ONLY", result.definitions().stream().filter(value -> "FORMAL_BASELINE".equals(value.sourceState())).findFirst().orElseThrow().disposition());
+        }
+        Preflight unknown = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertFalse(unknown.canExecute());
+        Assertions.assertTrue(unknown.diagnostics().stream().anyMatch(value -> value.code().endsWith("dependency_unbound") && value.referencePath().endsWith(".tableId")));
     }
 
     @Test
@@ -400,6 +489,34 @@ class ProjectImportReferenceManagerTest {
         Assertions.assertFalse(result.canExecute()); Assertions.assertTrue(result.definitions().isEmpty());
         Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "import.reference.path_unresolved".equals(value.code()) && "ERROR".equals(value.severity())));
         Assertions.assertEquals("variable", api.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getJSONObject("databaseId").getString("__type__"));
+    }
+
+    @Test
+    void applicationRootDocumentsAndModuleParentsFollowApplicationIdentityWithoutInventingModuleBindings() {
+        ModuleInfoDao modules = Mockito.mock(ModuleInfoDao.class);
+        Mockito.when(modules.requireCommonModuleId("B")).thenReturn("B_common");
+        ReflectionTestUtils.setField(manager, "modules", modules);
+        JSONObject document = JSONObject.of("docId", "requirement", "applicationId", "A", "moduleId", "A", "docType", "requirement", "docContent", "A and A_common stay in prose\r\n");
+        JSONObject common = JSONObject.of("moduleId", "A_common", "applicationId", "A", "preModuleId", "A", "moduleType", "C");
+        List<ProjectImportDefinition> source = List.of(
+                ProjectImportDefinition.of("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "PROJECT", "md", document),
+                ProjectImportDefinition.of("module", JSONObject.of("moduleId", "A_common"), "CURRENT", null, "PROJECT", null, common));
+        Preflight result = convert(source, List.of(newBinding("document", "docId", "requirement", "target-document"), existing("module", "moduleId", "A_common", "B_common")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        JSONObject actualDocument = result.definitions().stream().filter(value -> "document".equals(value.sourceKey().kind())).findFirst().orElseThrow().body();
+        JSONObject actualCommon = result.definitions().stream().filter(value -> "module".equals(value.sourceKey().kind())).findFirst().orElseThrow().body();
+        Assertions.assertEquals("B", actualDocument.getString("applicationId")); Assertions.assertEquals("B", actualDocument.getString("moduleId"));
+        Assertions.assertEquals(document.getString("docContent"), actualDocument.getString("docContent"));
+        Assertions.assertEquals("B_common", actualCommon.getString("moduleId")); Assertions.assertEquals("B", actualCommon.getString("preModuleId"));
+        Assertions.assertEquals("A", document.getString("moduleId")); Assertions.assertEquals("A", common.getString("preModuleId"));
+        document.put("moduleId", "missing-module");
+        Assertions.assertFalse(convert(List.of(ProjectImportDefinition.of("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "PROJECT", "md", document)),
+                List.of(newBinding("document", "docId", "requirement", "target-document"))).canExecute());
+        document.put("moduleId", JSONObject.of("__type__", "variable", "value", "A")); String original = document.toJSONString();
+        Preflight dynamic = convert(List.of(ProjectImportDefinition.of("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "PROJECT", "md", document)),
+                List.of(newBinding("document", "docId", "requirement", "target-document")));
+        Assertions.assertFalse(dynamic.canExecute()); Assertions.assertTrue(dynamic.diagnostics().stream().anyMatch(value -> "import.reference.path_unresolved".equals(value.code())));
+        Assertions.assertEquals(original, document.toJSONString());
     }
 
     private Preflight convert(List<ProjectImportDefinition> definitions, List<Binding> bindings) {

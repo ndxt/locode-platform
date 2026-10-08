@@ -364,7 +364,9 @@ describe('project version workbench', () => {
     expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
     fireEvent.click(reload);
     await waitFor(() =>
-      expect(execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace)).toHaveLength(2),
+      expect(
+        execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace),
+      ).toHaveLength(2),
     );
     expect(execute.mock.calls.filter(([command]) => command === IDS.dismiss)).toHaveLength(1);
   });
@@ -562,6 +564,195 @@ describe('project version workbench', () => {
       }),
     ).toEqual([]);
   });
+  it('maps source databases only to associated target databases before previewing the selected template', async () => {
+    const apiKey = { kind: 'api', portableKey: 'source-stock-api' };
+    const databaseKey = { kind: 'service', portableKey: 'source-h2' };
+    const unusedKey = { kind: 'document', portableKey: 'unused-document' };
+    const uploaded = {
+      uploadId: 'database-template',
+      nodes: [
+        { id: 'stock-file', type: 'file', name: '库存查询.api.json' },
+        { id: 'doc-file', type: 'file', name: '未选说明.json' },
+      ],
+      objects: [
+        {
+          objectKey: { kind: 'file-node', portableKey: 'stock-file' },
+          sourceKey: { id: 'stock-file' },
+        },
+        {
+          objectKey: { kind: 'file-node', portableKey: 'doc-file' },
+          sourceKey: { id: 'doc-file' },
+        },
+        {
+          objectKey: apiKey,
+          sourceKey: { optApiId: 'source-stock-api' },
+          definitions: [
+            { state: 'DRAFT', locations: [{ role: 'BODY', path: '接口/库存查询.api.json' }] },
+          ],
+        },
+        {
+          objectKey: unusedKey,
+          sourceKey: { docId: 'unused-document' },
+          definitions: [
+            { state: 'CURRENT', locations: [{ role: 'BODY', path: '文档/未选说明.json' }] },
+          ],
+        },
+        {
+          objectKey: databaseKey,
+          sourceKey: { serviceId: 'source-h2' },
+          serviceName: '来源 H2 数据库',
+          serviceType: 'D',
+          definitions: [
+            {
+              state: 'CURRENT',
+              locations: [{ role: 'BODY', path: '.locode/services/source-h2.json' }],
+            },
+          ],
+        },
+        {
+          objectKey: { kind: 'service', portableKey: 'source-http' },
+          sourceKey: { serviceId: 'source-http' },
+          serviceName: '来源 HTTP 服务',
+          serviceType: 'H',
+          definitions: [],
+        },
+      ],
+      dependencies: [
+        {
+          fromObjectKey: { kind: 'file-node', portableKey: 'stock-file' },
+          toObjectKey: apiKey,
+          dependencyType: 'PROJECT',
+          required: true,
+          referencePath: '$.remoteId',
+        },
+        {
+          fromObjectKey: { kind: 'file-node', portableKey: 'doc-file' },
+          toObjectKey: unusedKey,
+          dependencyType: 'PROJECT',
+          required: true,
+          referencePath: '$.remoteId',
+        },
+        {
+          fromObjectKey: apiKey,
+          toObjectKey: databaseKey,
+          dependencyType: 'RESOURCE',
+          required: true,
+          referencePath: '$.steps.query.config.databaseId',
+        },
+      ],
+      coverage: {
+        diagnostics: [{ severity: 'ERROR', objectKey: unusedKey, message: '未选文档的引用问题' }],
+      },
+    };
+    const execute = vi.fn(async (command: string, payload?: unknown) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.upload) return uploaded;
+      if (command === IDS.targetOptions)
+        return {
+          generation: '4',
+          projectRevision: '9',
+          directories: [],
+          resources: [
+            { kind: 'service', key: { serviceId: 'target-h2' }, name: '目标 H2', serviceType: 'D' },
+            {
+              kind: 'service',
+              key: { serviceId: 'target-http' },
+              name: '目标 HTTP',
+              serviceType: 'H',
+            },
+            {
+              kind: 'service',
+              key: { serviceId: 'target-redis' },
+              name: '目标 Redis',
+              serviceType: 'R',
+            },
+          ],
+        };
+      if (command === IDS.importPlan) {
+        const selection = (payload as { selection: { nodeIds: string[] } }).selection;
+        return selection.nodeIds.includes('doc-file')
+          ? {
+              planId: 'selected-doc-plan',
+              canExecute: false,
+              diagnostics: [{ severity: 'ERROR', message: '本次已选文档的引用问题' }],
+              actions: [],
+            }
+          : { planId: 'database-plan', canExecute: true, diagnostics: [], actions: [] };
+      }
+      throw new Error(command);
+    });
+    const view = render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'target-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['zip'], 'template.zip')] },
+    });
+    await screen.findByText('数据库映射');
+    expect(screen.getByText('接口/库存查询.api.json')).toBeInTheDocument();
+    expect(screen.getByText('文档/未选说明.json')).toBeInTheDocument();
+    expect(screen.queryByText('未选文档的引用问题')).not.toBeInTheDocument();
+    expect(screen.getByText('source-h2')).toBeInTheDocument();
+    expect(screen.getByText('$.steps.query.config.databaseId（必需）')).toBeInTheDocument();
+    const preview = screen.getByRole('button', { name: '预览导入计划' });
+    expect(preview).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('选择目录或对象'));
+    const documentNode = screen.getByText('未选说明.json').closest('.ant-tree-treenode')!;
+    fireEvent.click(documentNode.querySelector('.ant-tree-checkbox')!);
+    expect(preview).toBeEnabled();
+    expect(screen.queryByText('数据库映射')).not.toBeInTheDocument();
+    fireEvent.click(documentNode.querySelector('.ant-tree-checkbox')!);
+    const node = screen.getByText('库存查询.api.json').closest('.ant-tree-treenode')!;
+    fireEvent.click(node.querySelector('.ant-tree-checkbox')!);
+    expect(preview).toBeDisabled();
+    const database = screen.getByRole('combobox', { name: '来源 H2 数据库目标数据库' });
+    const databaseRow = database.closest('tr')!;
+    expect(within(databaseRow).queryByText('高级：明确绑定原键')).not.toBeInTheDocument();
+    fireEvent.mouseDown(database.closest('.ant-select')!);
+    expect(await screen.findByText('目标 H2 (target-h2)')).toBeInTheDocument();
+    expect(screen.queryByText('目标 HTTP (target-http)')).not.toBeInTheDocument();
+    expect(screen.queryByText('目标 Redis (target-redis)')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('目标 H2 (target-h2)'));
+    expect(preview).toBeEnabled();
+    fireEvent.click(preview);
+    await screen.findByRole('button', { name: '确认添加到当前项目' });
+    expect(execute).toHaveBeenCalledWith(IDS.importPlan, {
+      uploadId: 'database-template',
+      selection: { mode: 'SELECTED', nodeIds: ['stock-file'], objectKeys: [] },
+      targetDirectoryId: null,
+      moduleBindings: [],
+      resourceBindings: [{ source: databaseKey, target: { serviceId: 'target-h2' } }],
+      confirmedUpdateKeys: [],
+      expectedRevision: '9',
+      expectedGeneration: '4',
+    });
+    expect(screen.queryByText('未选文档的引用问题')).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    fireEvent.click(node.querySelector('.ant-tree-checkbox')!);
+    fireEvent.click(documentNode.querySelector('.ant-tree-checkbox')!);
+    expect(preview).toBeEnabled();
+    expect(screen.queryByText('数据库映射')).not.toBeInTheDocument();
+    fireEvent.click(preview);
+    await screen.findByText('本次已选文档的引用问题');
+    expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
+    expect(execute).toHaveBeenLastCalledWith(
+      IDS.importPlan,
+      expect.objectContaining({
+        selection: { mode: 'SELECTED', nodeIds: ['doc-file'], objectKeys: [] },
+        resourceBindings: [],
+      }),
+    );
+  });
+
   it('requires a selected update confirmation and re-plans with the original project counters before execution', async () => {
     const execute = vi.fn(async (command: string, payload?: unknown) => {
       if (command === IDS.pending) return null;
@@ -597,7 +788,7 @@ describe('project version workbench', () => {
       commands: { execute },
     } as unknown as PluginContext;
     const view = render(<VersionWorkbenchView pluginContext={context} />);
-    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
     await screen.findByText('选择项目 ZIP 包');
     const input = view.container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, {
@@ -605,7 +796,7 @@ describe('project version workbench', () => {
     });
     await screen.findByText('预览导入计划');
     fireEvent.click(screen.getByText('预览导入计划'));
-    const update = await screen.findByLabelText('更新 页面');
+    const update = await screen.findByLabelText('更新 页面 / page-source');
     expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
     fireEvent.click(update);
     await waitFor(() =>
@@ -661,17 +852,17 @@ describe('project version workbench', () => {
         {
           objectKey: pageKey,
           sourceKey: { pageId: 'source-page' },
-          definitions: [{ path: '工作台/主页.page.tsx.json' }],
+          definitions: [{ locations: [{ path: '工作台/主页.page.tsx.json', role: 'BODY' }] }],
         },
         {
           objectKey: ruleKey,
           sourceKey: { ruleId: 'source-rule' },
-          definitions: [{ path: '.locode/rules/姓名校验.json' }],
+          definitions: [{ locations: [{ path: '.locode/rules/姓名校验.json', role: 'BODY' }] }],
         },
         {
           objectKey: relationKey,
           sourceKey: { relationId: 'source-relation' },
-          definitions: [{ path: '.locode/relations/客户关系.json' }],
+          definitions: [{ locations: [{ path: '.locode/relations/客户关系.json', role: 'BODY' }] }],
         },
       ],
       dependencies: [
@@ -738,7 +929,7 @@ describe('project version workbench', () => {
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
     await screen.findByText('选择项目 ZIP 包');
     fireEvent.change(view.container.querySelector('input[type="file"]')!, {
       target: { files: [new File(['zip'], 'bindings.zip')] },
@@ -757,7 +948,7 @@ describe('project version workbench', () => {
       fireEvent.change(screen.getByLabelText(field), { target: { value } });
     };
     manual('明确绑定到其他已有页面', '工作台/主页.page.tsx.json目标pageId', 'target-page');
-    manual('明确绑定到其他已有包外文件', '包外文件目标fileId', 'target-file');
+    manual('明确绑定到其他已有包外文件', '包外文件 / file-portable目标fileId', 'target-file');
     manual(
       '明确绑定到其他已有表关系',
       '.locode/relations/客户关系.json目标relationId',
@@ -812,7 +1003,7 @@ describe('project version workbench', () => {
             {
               objectKey: powerKey,
               sourceKey: { roleCode: 'source-role', optApiId: 'source-api' },
-              definitions: [{ path: sourcePath }],
+              definitions: [{ locations: [{ path: sourcePath, role: 'BODY' }] }],
             },
           ],
           dependencies: [
@@ -843,7 +1034,7 @@ describe('project version workbench', () => {
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
     await screen.findByText('选择项目 ZIP 包');
     fireEvent.change(view.container.querySelector('input[type="file"]')!, {
       target: { files: [new File(['zip'], 'roles.zip')] },
@@ -857,10 +1048,10 @@ describe('project version workbench', () => {
     fireEvent.change(screen.getByLabelText(`${sourcePath}目标roleCode`), {
       target: { value: 'target-role' },
     });
-    fireEvent.change(screen.getByLabelText('角色目标roleCode'), {
+    fireEvent.change(screen.getByLabelText('角色 / external-role目标roleCode'), {
       target: { value: 'target-external-role' },
     });
-    expect(within(roleRow).queryByLabelText('角色目标optApiId')).toBeNull();
+    expect(within(roleRow).queryByLabelText('角色 / external-role目标optApiId')).toBeNull();
     fireEvent.click(screen.getByText('预览导入计划'));
     await screen.findByText(`请为${sourcePath}选择目标对象或填写完整的明确绑定原键`);
     expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(0);
@@ -929,13 +1120,13 @@ describe('project version workbench', () => {
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
     await screen.findByText('选择项目 ZIP 包');
     fireEvent.change(view.container.querySelector('input[type="file"]')!, {
       target: { files: [new File(['zip'], 'missing.zip')] },
     });
     await screen.findByText('$.events.load.api（必需）');
-    expect(screen.getByLabelText('接口来源版本7的目标版本')).toHaveValue('');
+    expect(screen.getByLabelText('接口 / missing-project-api来源版本7的目标版本')).toHaveValue('');
     fireEvent.click(screen.getByText('预览导入计划'));
     await screen.findByText('项目依赖对象缺失');
     expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();

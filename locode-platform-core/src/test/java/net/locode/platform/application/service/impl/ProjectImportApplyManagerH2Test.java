@@ -19,11 +19,13 @@ import net.locode.platform.application.service.ProjectImportApplyManager.*;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportMappingManager.ExpectedMapping;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.ontology.service.OntologyCandidateWriteGuard;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -37,6 +39,39 @@ class ProjectImportApplyManagerH2Test {
     private static final String TARGET = "B".repeat(22), SOURCE = "A".repeat(22), OPERATION = "O".repeat(22);
     private static final TypedKey MODULE = TypedKey.of("module", JSONObject.of("moduleId", "source-module"));
     private static final TypedKey DIRECTORY = TypedKey.of("directory", JSONObject.of("id", "source-directory"));
+
+    @Test
+    void importedCandidateUsesRealVersionScopeWhileNormalEditingAndUnscopedImportStayBlocked() {
+        Environment env = new Environment();
+        String id = "0123456789abcdef0123456789abcdef", raw = "{\r\n  \"candidate\": {\"text\":\"source text\",\"nullable\":null},\r\n  \"reviewHistory\": []\r\n}";
+        ApplicationDocument input = new ApplicationDocument(); input.setDocId(id); input.setApplicationId("B"); input.setModuleId("B");
+        input.setDocType("ontoCandidate"); input.setDocName("technical"); input.setDocContent(raw);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ObjectException editing = Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.documentManager.saveWorkspaceDocument(input, "developer")));
+            Assertions.assertTrue(editing.getMessage().contains("候选"));
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.documentManager.saveImportedDocument(input, "developer")));
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.gate.execute("B", "2", env.user, ProjectWriteGateManager.WriteMode.CONTENT,
+                    () -> env.documentManager.saveImportedDocument(input, "developer"))));
+            Assertions.assertEquals(0, env.jdbc.queryForObject("select count(*) from F_APPLICATION_DOCUMENT where DOC_ID=?", Integer.class, id));
+            TypedKey key = TypedKey.of("document", JSONObject.of("docId", id));
+            var converted = new ProjectImportReferenceManager.ConvertedDefinition(key, key, "CURRENT", null, "DRAFT_ONLY", ApplicationDocument.class.getName(),
+                    JSONObject.of("docId", id, "applicationId", "B", "moduleId", "B", "docType", "ontoCandidate", "docName", "technical", "docContent", raw).toJSONString());
+            ProjectImportDraftWriter writer = (ProjectImportDraftWriter) ReflectionTestUtils.getField(env.apply, "drafts");
+            env.transaction.executeWithoutResult(status -> env.gate.execute("B", "2", env.user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
+                writer.write(env.applications.getObjectById("B"), converted, Decision.CREATE, null, env.user); return null;
+            }));
+            Assertions.assertEquals(raw, env.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, id));
+            ApplicationDocument stored = env.documentManager.getDocumentById(id);
+            Assertions.assertEquals("B", stored.getApplicationId()); Assertions.assertEquals("B", stored.getModuleId());
+            Assertions.assertEquals("ontoCandidate", stored.getDocType()); Assertions.assertEquals("technical", stored.getDocName());
+            Assertions.assertEquals("developer", stored.getCreator()); Assertions.assertNotNull(stored.getCreateTime());
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.documentManager.saveWorkspaceDocument(input, "developer")));
+            env.jdbc.update("update F_APPLICATION_DOCUMENT set IS_DELETED=true where DOC_ID=?", id);
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.gate.execute("B", "2", env.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> env.documentManager.saveImportedDocument(input, "developer"))));
+            Assertions.assertEquals(raw, env.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, id));
+        }
+    }
 
     @Test
     void appendCommitsNativeDraftNodesMappingsCountersAndJournalAndKeepsUnselectedSentinels() {
@@ -207,6 +242,8 @@ class ProjectImportApplyManagerH2Test {
         final ProjectImportMappingManagerImpl mapping = new ProjectImportMappingManagerImpl();
         final ApplicationVersionOperationManager journal = Mockito.mock(ApplicationVersionOperationManager.class);
         final ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl();
+        final ApplicationDocumentManagerImpl documentManager = new ApplicationDocumentManagerImpl();
+        final ProjectWriteGateManagerImpl gate = new ProjectWriteGateManagerImpl();
         final TransactionTemplate transaction;
         final UserInfo user = new UserInfo();
         final ProjectArchivePackage archive;
@@ -228,10 +265,13 @@ class ProjectImportApplyManagerH2Test {
             ApplicationImportMappingDao mappingDao = new ApplicationImportMappingDao(); mappingDao.setDataSource(data);
             ReflectionTestUtils.setField(targets, "applications", applications); ReflectionTestUtils.setField(targets, "modules", modules); ReflectionTestUtils.setField(targets, "documents", documentDao);
             ReflectionTestUtils.setField(mapping, "applicationInfoDao", applications); ReflectionTestUtils.setField(mapping, "mappingDao", mappingDao);
-            ProjectWriteGateManagerImpl gate = new ProjectWriteGateManagerImpl(); ReflectionTestUtils.setField(gate, "applicationInfoDao", applications);
-            ApplicationDocumentManagerImpl documentManager = new ApplicationDocumentManagerImpl(); ReflectionTestUtils.setField(documentManager, "applicationDocumentDao", documentDao);
+            ReflectionTestUtils.setField(gate, "applicationInfoDao", applications);
+            ReflectionTestUtils.setField(documentManager, "applicationDocumentDao", documentDao); ReflectionTestUtils.setField(documentManager, "projectWriteGate", gate);
+            DefaultListableBeanFactory guards = new DefaultListableBeanFactory(); guards.registerSingleton("candidateGuard", new OntologyCandidateWriteGuard());
+            ReflectionTestUtils.setField(documentManager, "writeGuards", guards.getBeanProvider(ApplicationDocumentWriteGuard.class));
             WorkspaceSyncManagerImpl workspace = new WorkspaceSyncManagerImpl(); ReflectionTestUtils.setField(workspace, "applicationDocumentManager", documentManager); ReflectionTestUtils.setField(workspace, "applicationInfoDao", applications); ReflectionTestUtils.setField(workspace, "projectWriteGateManager", gate);
             ProjectImportDraftWriter drafts = new ProjectImportDraftWriter(); ReflectionTestUtils.setField(drafts, "modules", modules); ReflectionTestUtils.setField(drafts, "gate", gate);
+            ReflectionTestUtils.setField(drafts, "documents", documentManager);
             ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
             ReflectionTestUtils.setField(apply, "applications", applications); ReflectionTestUtils.setField(apply, "gate", gate); ReflectionTestUtils.setField(apply, "operations", journal);
             ReflectionTestUtils.setField(apply, "references", references); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mapping);

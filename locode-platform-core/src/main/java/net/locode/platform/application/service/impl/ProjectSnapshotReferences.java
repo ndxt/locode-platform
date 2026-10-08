@@ -26,6 +26,12 @@ final class ProjectSnapshotReferences {
 
     private ProjectSnapshotReferences() { }
 
+    static boolean requiresFormalMetadataReference(SnapshotDefinition definition, SnapshotReference reference) {
+        if (!"document".equals(definition.kind()) || !"tableDesign".equals(definition.body().getString("docType"))) return false;
+        return "table".equals(reference.kind()) && reference.path().matches("\\$\\.docContent\\.tables\\[[0-9]+\\]\\.sources\\.metadata\\.id")
+                || "relation".equals(reference.kind()) && reference.path().matches("\\$\\.docContent\\.(graph\\.)?relations\\[[0-9]+\\]\\.metadataRelationId");
+    }
+
     static List<SnapshotReference> extract(SnapshotDefinition definition) {
         return extract(definition, null, false);
     }
@@ -66,6 +72,7 @@ final class ProjectSnapshotReferences {
                 for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure")) {
                     JSONObject content = object(body.get(field));
                     if (content != null) {
+                        collector.add("module", content.get("moduleId"), "$." + field + ".moduleId", null);
                         page(content, "$." + field, collector);
                         externalFiles(content, "$." + field, collector);
                     }
@@ -166,7 +173,12 @@ final class ProjectSnapshotReferences {
         JSONObject document = schema == null ? null : object(schema.get("gatewayEditorDocument"));
         JSONObject backend = object(body.get("dataOptDescJson"));
         if (backend != null) gatewayGraph(backend, "$.dataOptDescJson", collector);
-        if (document != null) gatewayGraph(document, "$.schemaProps.gatewayEditorDocument", collector);
+        if (document != null) {
+            if (document.containsKey("id")) collector.add("api", body.get("optApiId"), "$.schemaProps.gatewayEditorDocument.id", null);
+            JSONObject meta = object(document.get("meta"));
+            if (meta != null) collector.add("module", meta.get("moduleId"), "$.schemaProps.gatewayEditorDocument.meta.moduleId", null);
+            gatewayGraph(document, "$.schemaProps.gatewayEditorDocument", collector);
+        }
         JSONObject ext = object(body.get("extProps")); JSONObject job = ext == null ? null : object(ext.get("job"));
         if (job != null && job.get("upstreamDeps") instanceof List<?> ids) for (int i = 0; i < ids.size(); i++)
             collector.add("api", ids.get(i), "$.extProps.job.upstreamDeps[" + i + "]", null);
@@ -219,6 +231,25 @@ final class ProjectSnapshotReferences {
     private static void workflowQueryFlow(Object parameters, String path, RefCollector collector) {
         OptionValue flow = option(parameters, "flowCode", path, collector);
         if (flow != null) collector.add("flow", flow.value(), flow.path(), null);
+    }
+
+    /** Native application roots are context, not a synthetic F_MODULE_INFO row. */
+    static List<String> applicationRootPaths(String kind, JSONObject body) {
+        List<String> declaredPaths = switch (kind) {
+            case "document" -> List.of("$.moduleId");
+            case "module" -> List.of("$.preModuleId");
+            case "api" -> List.of("$.moduleId", "$.schemaProps.gatewayEditorDocument.meta.moduleId");
+            case "page" -> List.of("$.moduleId", "$.pageDefinition.moduleId", "$.appPageDefinition.moduleId", "$.dataStructure.moduleId");
+            default -> List.of();
+        };
+        Object applicationId = body.get("applicationId");
+        if (!(applicationId instanceof String id) || StringUtils.isBlank(id)) return List.of();
+        List<String> paths = new ArrayList<>();
+        for (String path : declaredPaths) {
+            try { if (id.equals(ProjectImportDeclaredPath.value(body, path))) paths.add(path); }
+            catch (IllegalArgumentException absentPath) { }
+        }
+        return List.copyOf(paths);
     }
 
     private record OptionValue(Object value, String path) { }
@@ -447,10 +478,13 @@ final class ProjectSnapshotReferences {
         private final List<SnapshotReference> references;
         private final JSONArray diagnostics;
         private final boolean importMapping;
+        private final List<String> applicationRootPaths;
         private RefCollector(SnapshotDefinition definition, List<SnapshotReference> references, JSONArray diagnostics, boolean importMapping) {
             this.definition = definition; this.references = references; this.diagnostics = diagnostics; this.importMapping = importMapping;
+            this.applicationRootPaths = applicationRootPaths(definition.kind(), definition.body());
         }
         private void add(String kind, Object value, String path, String version) {
+            if ("module".equals(kind) && applicationRootPaths.contains(path)) return;
             if (value == null || value instanceof String text && text.isBlank()) return;
             if (!OptNodeParamUtil.isStaticReference(value)) { unresolved(path); return; }
             String id = (String) value;

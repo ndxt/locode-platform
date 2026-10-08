@@ -45,6 +45,9 @@ public interface ApplicationDocumentManager {
     /** workspace 事务内按稳定 DOC_ID 保存普通文档，不允许系统单例或自动恢复已删除文档。 */
     ApplicationDocument saveWorkspaceDocument(ApplicationDocument document, String userCode);
 
+    /** 已证明模板导入在VERSION作用域保存原生文档；保留身份与回收保护，不调用编辑/评审入口。 */
+    ApplicationDocument saveImportedDocument(ApplicationDocument document, String userCode);
+
 
     void restoreDocument(String docId);
 

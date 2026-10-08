@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
@@ -20,10 +21,16 @@ import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.resource.dao.MetaColumnDao;
+import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.po.RoleFormula;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -70,6 +77,9 @@ class ProjectImportBindingVerifierH2Test {
         createEntityTable(RoleFormula.class, "F_ROLE_FORMULA", null);
         createEntityTable(net.locode.platform.page.po.PageDraft.class, "F_PAGE_DRAFT", null);
         createEntityTable(net.locode.platform.page.po.PageDefine.class, "F_PAGE_DEFINE", null);
+        createEntityTable(TableStruct.class, "F_TABLE_STRUCT", "TABLE_ID");
+        createEntityTable(MetaTable.class, "F_META_TABLE", "TABLE_ID");
+        createEntityTable(MetaColumn.class, "F_META_COLUMN", null);
         jdbc.update("insert into F_APPLICATION_INFO (APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY) values ('B','tenant','T',?)", "B".repeat(22));
         verifier = new ProjectImportBindingVerifierImpl();
         nativeTargets = new ProjectImportNativeTargetLoader(); ReflectionTestUtils.setField(verifier, "nativeTargets", nativeTargets);
@@ -79,6 +89,7 @@ class ProjectImportBindingVerifierH2Test {
         inject("applications", new ApplicationInfoDao()); inject("modules", new ModuleInfoDao()); inject("resources", new ApplicationResourcesDao());
         inject("services", new DataServiceDao()); inject("formulas", new RoleFormulaDao());
         inject("catalogs", new DataCatalogDao()); inject("dictionaries", new DataDictionaryDao());
+        injectNative("tableDrafts", new TableStructDao()); injectNative("tables", new MetaTableDao()); injectNative("columns", new MetaColumnDao());
     }
 
     @AfterEach
@@ -188,6 +199,93 @@ class ProjectImportBindingVerifierH2Test {
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(definition), List.of(binding)).get(binding.source()).compatible());
     }
 
+    @Test
+    void importedTableDraftCanBeCreatedAndImportedAgainWithoutAFormalTarget() {
+        associateTableService();
+        Binding service = resource("service", "serviceId", "source-db", "target-db");
+        Binding freshTable = new Binding(TypedKey.of("table", JSONObject.of("tableId", "source-table")),
+                TypedKey.of("table", JSONObject.of("tableId", "target-table")), "NEW", "W", null, Map.of());
+        List<ProjectImportDefinition> definitions = List.of(tableService(), tableDraft(), tableBaseline(), apiTableReference());
+        Map<TypedKey, BindingProof> proofs = verifier.proveAuthorized(application(), definitions, List.of(service, freshTable));
+        BindingProof freshProof = proofs.get(freshTable.source());
+        Assertions.assertTrue(proofs.get(service.source()).authorized());
+        Assertions.assertEquals("W", proofs.get(service.source()).allowedAccess());
+        Assertions.assertTrue(freshProof.authorized()); Assertions.assertTrue(freshProof.compatible());
+        Assertions.assertFalse(freshProof.existing()); Assertions.assertTrue(freshProof.keyCapacityVerified());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(tableService()), List.of(service, freshTable))
+                .get(freshTable.source()).compatible(), "An out-of-package table has no draft to create");
+        Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(tableService(), tableBaseline()), List.of(service, freshTable))
+                .get(freshTable.source()).compatible(), "A formal-only source cannot create a draft");
+        insertTargetTableDraft();
+        Binding existingTable = new Binding(freshTable.source(), freshTable.target(), "EXISTING", "W", DIGEST, Map.of());
+        BindingProof repeated = verifier.proveAuthorized(application(), definitions, List.of(service, existingTable)).get(existingTable.source());
+        Assertions.assertTrue(repeated.existing()); Assertions.assertTrue(repeated.authorized());
+        Assertions.assertTrue(repeated.compatible(), "A source draft updates the actual draft even when its source includes a formal baseline");
+        Assertions.assertEquals("W", repeated.allowedAccess()); Assertions.assertNotNull(repeated.contentDigest());
+        List<ProjectImportDefinition> explicitFormal = new ArrayList<>(definitions); explicitFormal.add(erMetadataReference());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), explicitFormal, List.of(service, existingTable)).get(existingTable.source()).compatible(),
+                "An ER metadata reference still requires actual formal metadata when the same key also has an imported draft");
+        jdbc.update("delete from F_APPLICATION_RESOURCES where RESOURCE_ID='target-db'");
+        Assertions.assertFalse(verifier.proveAuthorized(application(), definitions, List.of(service, existingTable)).get(existingTable.source()).authorized());
+        jdbc.update("insert into F_APPLICATION_RESOURCES (APPLICATION_ID,TOP_UNIT,RESOURCE_ID,RESOURCE_TYPE,ASSOCIATION_TYPE) values ('B','tenant','target-db','1','W')");
+        jdbc.update("update F_DATA_SERVICE set TOP_UNIT='foreign' where SERVICE_ID='target-db'");
+        Assertions.assertFalse(verifier.proveAuthorized(application(), definitions, List.of(service, existingTable)).get(existingTable.source()).authorized());
+    }
+
+    @Test
+    void formalOnlyTableSourceStillRequiresAnExactActualFormalBaseline() {
+        associateTableService(); insertTargetTableDraft();
+        Binding service = resource("service", "serviceId", "source-db", "target-db");
+        Binding table = new Binding(TypedKey.of("table", JSONObject.of("tableId", "source-table")),
+                TypedKey.of("table", JSONObject.of("tableId", "target-table")), "EXISTING", "R", DIGEST, Map.of());
+        List<ProjectImportDefinition> definitions = List.of(tableService(), tableBaseline());
+        List<ProjectImportDefinition> mixedWithEr = List.of(tableService(), tableDraft(), tableBaseline(), erMetadataReference());
+        BindingProof draftOnly = verifier.proveAuthorized(application(), definitions, List.of(service, table)).get(table.source());
+        Assertions.assertTrue(draftOnly.authorized()); Assertions.assertFalse(draftOnly.compatible());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), mixedWithEr, List.of(service, table)).get(table.source()).compatible());
+        jdbc.update("insert into F_META_TABLE (TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE) values ('target-table','target-db','PHYSICAL_TABLE','T')");
+        jdbc.update("insert into F_META_COLUMN (TABLE_ID,COLUMN_NAME,COLUMN_TYPE,FIELD_TYPE,COLUMN_LENGTH,SCALE,PRIMARY_KEY,MANDATORY) values ('target-table','CODE','VARCHAR','string',64,0,?,?)", false, true);
+        BindingProof matching = verifier.proveAuthorized(application(), definitions, List.of(service, table)).get(table.source());
+        Assertions.assertTrue(matching.authorized()); Assertions.assertTrue(matching.compatible());
+        Assertions.assertTrue(verifier.proveAuthorized(application(), mixedWithEr, List.of(service, table)).get(table.source()).compatible());
+        jdbc.update("update F_META_COLUMN set COLUMN_LENGTH=32 where TABLE_ID='target-table' and COLUMN_NAME='CODE'");
+        Assertions.assertFalse(verifier.proveAuthorized(application(), definitions, List.of(service, table)).get(table.source()).compatible());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), mixedWithEr, List.of(service, table)).get(table.source()).compatible());
+    }
+
+    private void associateTableService() {
+        jdbc.update("insert into F_DATA_SERVICE (SERVICE_ID,TOP_UNIT,SERVICE_TYPE) values ('target-db','tenant','D')");
+        jdbc.update("insert into F_APPLICATION_RESOURCES (APPLICATION_ID,TOP_UNIT,RESOURCE_ID,RESOURCE_TYPE,ASSOCIATION_TYPE) values ('B','tenant','target-db','1','W')");
+    }
+    private void insertTargetTableDraft() {
+        jdbc.update("insert into F_TABLE_STRUCT (TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE,PUBLISH_STATUS,COLUMN_FIELD_JSON) values ('target-table','target-db','CURRENT_DRAFT','T','N','{}')");
+    }
+    private static ProjectImportDefinition tableService() {
+        return ProjectImportDefinition.of("service", JSONObject.of("serviceId", "source-db"), "CURRENT", null, "TENANT", null,
+                JSONObject.of("serviceId", "source-db", "serviceType", "D"));
+    }
+    private static ProjectImportDefinition tableDraft() {
+        return ProjectImportDefinition.of("table", JSONObject.of("tableId", "source-table"), "DRAFT", null, "PROJECT", "table",
+                JSONObject.of("tableId", "source-table", "serviceId", "source-db", "tableName", "SOURCE_DRAFT", "tableType", "T", "metadataJson", new JSONObject()));
+    }
+    private static ProjectImportDefinition tableBaseline() {
+        return ProjectImportDefinition.of("table", JSONObject.of("tableId", "source-table"), "FORMAL_BASELINE", null, "PROJECT", "table",
+                JSONObject.of("tableId", "source-table", "serviceId", "source-db", "tableName", "PHYSICAL_TABLE", "tableType", "T", "columns", List.of(
+                        JSONObject.of("columnName", "CODE", "columnType", "VARCHAR", "fieldType", "string", "columnLength", 64, "scale", 0, "primaryKey", false, "mandatory", true))));
+    }
+    private static ProjectImportDefinition apiTableReference() {
+        return ProjectImportDefinition.of("api", JSONObject.of("optApiId", "source-api"), "DRAFT", null, "PROJECT", "api",
+                JSONObject.of("optApiId", "source-api", "applicationId", "source-project", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                        JSONObject.of("id", "query-node", "type", "query", "callParams", JSONObject.of("tableId", "source-table"))))));
+    }
+    private static ProjectImportDefinition erMetadataReference() {
+        JSONObject design = JSONObject.of("format", "unified", "tables", JSONArray.of(JSONObject.of("id", "canvas-table", "sources", JSONObject.of(
+                "draft", JSONObject.of("id", "source-table"), "metadata", JSONObject.of("id", "source-table")))));
+        return ProjectImportDefinition.of("document", JSONObject.of("docId", "source-er"), "CURRENT", null, "PROJECT", "tableDesign",
+                JSONObject.of("docId", "source-er", "docType", "tableDesign", "docContent", design.toJSONString()));
+    }
+
+    private void injectNative(String field, BaseDaoImpl<?, ?> dao) { dao.setDataSource(platform); ReflectionTestUtils.setField(nativeTargets, field, dao); }
     private void inject(String field, BaseDaoImpl<?, ?> dao) { dao.setDataSource(platform); if (!"modules".equals(field)) ReflectionTestUtils.setField(verifier, field, dao); if (Set.of("applications", "modules", "resources").contains(field)) ReflectionTestUtils.setField(nativeTargets, field, dao); }
     private static ApplicationInfo application() { ApplicationInfo value = new ApplicationInfo(); value.setApplicationId("B"); value.setTopUnit("tenant"); value.setProjectIdentity("B".repeat(22)); return value; }
     private static ProjectImportDefinition module(String id, String type) { return ProjectImportDefinition.of("module", JSONObject.of("moduleId", id), "CURRENT", null, "PROJECT", null, JSONObject.of("moduleId", id, "moduleType", type)); }
@@ -200,6 +298,7 @@ class ProjectImportBindingVerifierH2Test {
         for (Field field : type.getDeclaredFields()) {
             Column column = field.getAnnotation(Column.class); if (column == null) continue;
             String sqlType = field.getType() == Long.class || field.getType() == long.class ? "BIGINT" : field.getType() == Integer.class ? "INT"
+                    : field.getType() == Boolean.class || field.getType() == boolean.class ? "BOOLEAN"
                     : java.util.Date.class.isAssignableFrom(field.getType()) ? "TIMESTAMP" : field.getType() == JSONObject.class ? "CLOB" : "VARCHAR(1024)";
             if (column.name().equalsIgnoreCase(insensitiveKey)) sqlType = "VARCHAR_IGNORECASE(64) PRIMARY KEY";
             columns.add(column.name() + " " + sqlType);

@@ -2,7 +2,15 @@ import { createDisplayError } from '@shenbi/i18n/core';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import { Checkbox, Input, Select, Space, Table, Tag } from 'antd';
-import { versionRecord, versionRows, versionString, type VersionRecord } from './version-commands';
+import {
+  versionDefinitionPath,
+  versionRecord,
+  versionRows,
+  versionString,
+  type VersionRecord,
+  type VersionSelection,
+} from './version-commands';
+import { selectedVersionObjectTokens } from './VersionSelection';
 const NATIVE_KEYS: Record<string, string[]> = {
   module: ['moduleId'],
   page: ['pageId'],
@@ -101,6 +109,7 @@ type BindingSource = {
   };
   name: string;
   nativeKey?: VersionRecord;
+  serviceType?: string;
   references: VersionRecord[];
   versions: string[];
 };
@@ -124,10 +133,11 @@ export function importBindingSources(source: VersionRecord): BindingSource[] {
         token,
         source: { kind, portableKey },
         name:
-          versionString(versionRows(object?.definitions ?? [])[0]?.path) ||
-          KIND_NAMES[kind] ||
-          kind,
+          versionString(object?.serviceName) ||
+          versionDefinitionPath(object) ||
+          `${KIND_NAMES[kind] || kind} / ${portableKey}`,
         ...(object?.sourceKey ? { nativeKey: versionRecord(object.sourceKey) } : {}),
+        ...(object?.serviceType ? { serviceType: versionString(object.serviceType) } : {}),
         references: [],
         versions: [],
       });
@@ -144,8 +154,15 @@ export function importBindingSources(source: VersionRecord): BindingSource[] {
   }
   return [...result.values()];
 }
-export function importBindingChoices(source: VersionRecord, drafts: ImportBindingDrafts) {
+export function importBindingChoices(
+  source: VersionRecord,
+  drafts: ImportBindingDrafts,
+  selection: VersionSelection,
+) {
+  const selected = selectedVersionObjectTokens(source, selection);
   return importBindingSources(source).flatMap((row) => {
+    if (row.source.kind === 'service' && row.serviceType === 'D' && !selected.has(row.token))
+      return [];
     const draft = drafts[row.token];
     if (!draft) return [];
     const fields = bindingNativeKeys(row);
@@ -175,6 +192,26 @@ export function importBindingChoices(source: VersionRecord, drafts: ImportBindin
     ];
   });
 }
+export function missingDatabaseMappings(
+  source: VersionRecord,
+  targets: VersionRecord | undefined,
+  drafts: ImportBindingDrafts,
+  selection: VersionSelection,
+) {
+  const selected = selectedVersionObjectTokens(source, selection);
+  const allowed = new Set(
+    versionRows(targets?.resources ?? [])
+      .filter((row) => row.kind === 'service' && row.serviceType === 'D')
+      .map((row) => versionString(versionRecord(row.key).serviceId)),
+  );
+  return importBindingSources(source).filter(
+    (row) =>
+      row.source.kind === 'service' &&
+      row.serviceType === 'D' &&
+      selected.has(row.token) &&
+      !allowed.has(drafts[row.token]?.target.serviceId ?? ''),
+  );
+}
 export function VersionImportBindings({
   source,
   targets,
@@ -187,7 +224,9 @@ export function VersionImportBindings({
   onChange: (value: ImportBindingDrafts) => void;
 }) {
   useCurrentLocale();
-  const sources = importBindingSources(source);
+  const sources = importBindingSources(source).filter(
+    (row) => row.source.kind !== 'service' || row.serviceType !== 'D',
+  );
   const options = versionRows(targets?.resources ?? []);
   const update = (row: BindingSource, draft?: ImportBindingDraft) => {
     const next = { ...value };
@@ -243,15 +282,17 @@ export function VersionImportBindings({
                         name: row.name,
                       })}
                       style={{ minWidth: 220 }}
-                      placeholder={
-                        row.source.kind === 'module'
-                          ? i18n.t('bindings.createModule', { ns: 'pluginAppSettings' })
-                          : i18n.t('bindings.defaultPlan', { ns: 'pluginAppSettings' })
-                      }
+                      placeholder={i18n.t('bindings.defaultPlan', { ns: 'pluginAppSettings' })}
                       value={draft ? JSON.stringify(draft.target) : undefined}
                       options={options
                         .filter((target) => {
                           if (target.kind !== row.source.kind) return false;
+                          if (
+                            row.source.kind === 'service' &&
+                            row.serviceType &&
+                            target.serviceType !== row.serviceType
+                          )
+                            return false;
                           const key = versionRecord(target.key);
                           return (
                             Object.keys(key).length === fields.length &&
@@ -354,6 +395,99 @@ export function VersionImportBindings({
                 </Space>
               );
             },
+          },
+        ]}
+      />
+    </Space>
+  );
+}
+
+export function VersionDatabaseMappings({
+  source,
+  targets,
+  value,
+  onChange,
+  selection,
+}: {
+  source: VersionRecord;
+  targets: VersionRecord | undefined;
+  value: ImportBindingDrafts;
+  onChange: (value: ImportBindingDrafts) => void;
+  selection: VersionSelection;
+}) {
+  useCurrentLocale();
+  const selected = selectedVersionObjectTokens(source, selection);
+  const databases = importBindingSources(source).filter(
+    (row) => row.source.kind === 'service' && row.serviceType === 'D' && selected.has(row.token),
+  );
+  if (!databases.length) return null;
+  const options = versionRows(targets?.resources ?? []).filter(
+    (row) => row.kind === 'service' && row.serviceType === 'D',
+  );
+  return (
+    <Space orientation="vertical" style={{ width: '100%' }}>
+      <strong>{i18n.t('bindings.databaseMappings', { ns: 'pluginAppSettings' })}</strong>
+      <p className="version-help">
+        {i18n.t('bindings.databaseMappingHelp', { ns: 'pluginAppSettings' })}
+      </p>
+      <Table
+        size="small"
+        pagination={false}
+        rowKey="token"
+        dataSource={databases}
+        columns={[
+          {
+            get title() {
+              return i18n.t('bindings.sourceDatabase', { ns: 'pluginAppSettings' });
+            },
+            render: (_, row) => (
+              <Space orientation="vertical">
+                <strong>{row.name}</strong>
+                <code>{versionString(row.nativeKey?.serviceId) || row.source.portableKey}</code>
+                {row.references.map((reference, index) => (
+                  <span key={index}>
+                    {versionString(reference.referencePath)}
+                    {reference.required === true
+                      ? i18n.t('bindings.required', { ns: 'pluginAppSettings' })
+                      : i18n.t('bindings.optional', { ns: 'pluginAppSettings' })}
+                  </span>
+                ))}
+              </Space>
+            ),
+          },
+          {
+            get title() {
+              return i18n.t('bindings.targetDatabase', { ns: 'pluginAppSettings' });
+            },
+            render: (_, row) => (
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                aria-label={i18n.t('bindings.databaseTargetLabel', {
+                  ns: 'pluginAppSettings',
+                  name: row.name,
+                })}
+                style={{ minWidth: 250 }}
+                placeholder={i18n.t('bindings.selectAssociatedDatabase', {
+                  ns: 'pluginAppSettings',
+                })}
+                notFoundContent={i18n.t('bindings.noAssociatedDatabases', {
+                  ns: 'pluginAppSettings',
+                })}
+                value={value[row.token]?.target.serviceId}
+                options={options.map((target) => {
+                  const id = versionString(versionRecord(target.key).serviceId);
+                  return { value: id, label: `${versionString(target.name)} (${id})` };
+                })}
+                onChange={(id) => {
+                  const next = { ...value };
+                  if (id) next[row.token] = { target: { serviceId: id }, exactVersions: {} };
+                  else delete next[row.token];
+                  onChange(next);
+                }}
+              />
+            ),
           },
         ]}
       />

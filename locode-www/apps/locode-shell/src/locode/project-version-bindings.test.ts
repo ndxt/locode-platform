@@ -223,9 +223,9 @@ describe('version host commands', () => {
     vi.useFakeTimers();
     try {
       const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
-      await expect(
-        bindings[IDS.download]!({ kind: 'snapshot', id: plan.planId }),
-      ).resolves.toEqual({ downloaded: true });
+      await expect(bindings[IDS.download]!({ kind: 'snapshot', id: plan.planId })).resolves.toEqual(
+        { downloaded: true },
+      );
       expect(readArchive).toHaveBeenCalledExactlyOnceWith(
         `/app/git/B/snapshot-plans/${plan.planId}/archive`,
       );
@@ -316,7 +316,9 @@ describe('version host commands', () => {
           objList: [{ ruleId: 'rule-native', ruleCode: 'display-code', ruleName: '姓名校验' }],
         };
       if (path.includes('/services/'))
-        return { objList: [{ serviceId: 'service-native', serviceName: '开发数据库' }] };
+        return {
+          objList: [{ serviceId: 'service-native', serviceName: '开发数据库', serviceType: 'D' }],
+        };
       if (path === '/res/meta/tables/service-native')
         return [{ tableId: 'table-native', tableLabelName: '用户表' }];
       return [];
@@ -327,7 +329,12 @@ describe('version host commands', () => {
       generation: '4',
       projectRevision: '9',
       resources: [
-        { kind: 'service', key: { serviceId: 'service-native' }, name: '开发数据库' },
+        {
+          kind: 'service',
+          key: { serviceId: 'service-native' },
+          name: '开发数据库',
+          serviceType: 'D',
+        },
         { kind: 'rule', key: { ruleId: 'rule-native' }, name: '姓名校验' },
         { kind: 'table', key: { tableId: 'table-native' }, name: '开发数据库 / 用户表' },
       ],

@@ -328,8 +328,10 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         if (body.containsKey("applicationId") && !app.getApplicationId().equals(body.getString("applicationId"))) return false;
         if (body.containsKey("topUnit") && !app.getTopUnit().equals(body.getString("topUnit"))) return false;
         String module = body.getString("moduleId");
+        if (Set.of("document", "page", "api").contains(kind) && ProjectSnapshotReferences.applicationRootPaths(kind, body).contains("$.moduleId"))
+            return app.getApplicationId().equals(body.getString("applicationId"));
         if ("i18n".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
-        if (module == null || module.isBlank()) return "document".equals(kind) && app.getApplicationId().equals(body.getString("applicationId"));
+        if (module == null || module.isBlank()) return Set.of("document", "page").contains(kind) && app.getApplicationId().equals(body.getString("applicationId"));
         if ("ontology".equals(kind)) {
             JSONObject definitionJson;
             try { definitionJson = JSON.parseObject(body.getString("definitionJson")); } catch (RuntimeException error) { return false; }
