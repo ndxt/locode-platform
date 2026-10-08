@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.config.ApplicationProperties;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -50,23 +51,16 @@ class ProjectVersionArtifactManagerTest {
         try (var files = Files.list(path(key).getParent())) { Assertions.assertEquals(1, files.count()); }
     }
 
-    @Test void gitVersionArtifactsFreezeNativeContentWhileImportRemainsStrict() throws Exception {
+    @Test void allArtifactsFreezeNativeContentWithoutRunningBusinessValidation() throws Exception {
         ProjectArchivePackage source = archive(); JSONObject manifest = source.manifest();
         manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
-        ProjectArchivePackage archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, source.files()));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, source.files()));
         ProjectVersionArtifactManagerImpl store = store(); String key = store.write(OPERATION, "snapshot", archive);
         Assertions.assertEquals(archive.manifest(), store.read(key, archive.manifest().getString("contentDigest")).manifest());
-        for (String kind : List.of("release", "restore-source", "restore", "protection")) {
+        for (String kind : List.of("release", "restore-source", "restore", "protection", "import")) {
             String versionKey = store.write(OPERATION, kind, archive);
             Assertions.assertEquals(archive.manifest(), store.read(versionKey, archive.manifest().getString("contentDigest")).manifest());
         }
-        for (String kind : List.of("import")) {
-            Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, kind, archive));
-            Assertions.assertFalse(Files.exists(path("operations/" + OPERATION + "/" + kind + ".zip")));
-        }
-        byte[] snapshot = Files.readAllBytes(path(key));
-        Path imported = path("operations/" + OPERATION + "/import.zip"); Files.write(imported, snapshot);
-        Assertions.assertThrows(ObjectException.class, () -> store.read("operations/" + OPERATION + "/import.zip", archive.manifest().getString("contentDigest")));
     }
 
     @Test void restoreSourceProtectionAndAppliedResultHaveIndependentImmutableArtifacts() throws Exception {
@@ -95,7 +89,9 @@ class ProjectVersionArtifactManagerTest {
         ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
         String key = store.write(OPERATION, "import", archive); byte[] first = Files.readAllBytes(path(key));
         Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
-        files.put("React/sample.page.tsx.json", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        JSONObject page = com.alibaba.fastjson2.JSON.parseObject(files.get("React/sample.page.tsx.json"));
+        page.put("pageName", "Changed page name");
+        files.put("React/sample.page.tsx.json", ProjectArchiveSupport.canonicalBytes(page));
         ProjectArchivePackage changed = ProjectArchiveIO.prepare(new ProjectArchivePackage(archive.manifest(), files));
         Assertions.assertNotEquals(archive.manifest().getString("contentDigest"), changed.manifest().getString("contentDigest"));
         Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "import", changed));

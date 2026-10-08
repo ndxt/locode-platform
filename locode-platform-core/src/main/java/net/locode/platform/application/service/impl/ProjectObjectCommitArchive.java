@@ -144,7 +144,7 @@ final class ProjectObjectCommitArchive {
                 "contextNodeIds", addedNodes.stream().filter(id -> fileNode == null || !id.equals(fileNode.getString("id"))).toList()));
         manifest.put("objects", new JSONArray(new ArrayList<>(committed.values()))); manifest.put("files", fileIndex);
         manifest.put("dependencies", dependencies); manifest.put("coverage", JSONObject.of("included", included, "excluded", excluded, "diagnostics", diagnostics));
-        return ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
+        return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
     }
 
     private static boolean unchanged(ProjectArchivePackage previous, ProjectArchivePackage current, String identity,

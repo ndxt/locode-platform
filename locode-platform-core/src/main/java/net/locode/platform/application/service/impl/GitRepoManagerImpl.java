@@ -558,7 +558,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
             for (String source : sources) {
                 Ref actual = fetched.getAdvertisedRef(source); if (actual == null || actual.getObjectId() == null) throw error("remote_unavailable");
                 String commitId; try (RevWalk walk = new RevWalk(repo)) { commitId = walk.parseCommit(actual.getObjectId()).name(); }
-                ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(controlledTree(app, rawTree(repo, commitId)));
+                ProjectArchivePackage archive = ProjectArchiveIO.readTree(controlledTree(app, rawTree(repo, commitId)));
                 String type = source.equals("refs/heads/" + config.getString("developmentBranch")) ? "DRAFT" : "RELEASE";
                 if (!type.equals(archive.manifest().getString("snapshotType"))) throw error("archive_invalid");
                 verified.put("refs/locode-cache/" + source.substring("refs/".length()), actual.getObjectId());
@@ -594,10 +594,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
             JSONObject manifest = JSON.parseObject(bytes); if (manifest == null || !(manifest.get("files") instanceof JSONArray files)) throw error("archive_invalid");
             Map<String, byte[]> managed = new LinkedHashMap<>(); managed.put(ProjectArchiveIO.MANIFEST_PATH, bytes);
             for (Object value : files) { if (!(value instanceof JSONObject file) || !(file.get("path") instanceof String path) || !raw.containsKey(path) || managed.putIfAbsent(path, raw.get(path)) != null) throw error("archive_invalid"); }
-            ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(managed); JSONObject identity = archive.manifest();
+            ProjectArchivePackage archive = ProjectArchiveIO.readTree(managed); JSONObject identity = archive.manifest();
             if (!Set.of("FULL", "PARTIAL").contains(identity.getString("packageScope")) || !Objects.equals(app.getApplicationId(), identity.getString("sourceApplicationId"))
                     || !Objects.equals(app.getTopUnit(), identity.getString("sourceTopUnit")) || !Objects.equals(app.getProjectIdentity(), identity.getString("sourceProjectIdentity"))) throw error("archive_invalid");
-            ProjectArchiveIO.decodeVersionDefinitions(archive);
+            ProjectArchiveIO.decodeDefinitions(archive);
             return managed;
         } catch (ObjectException known) { throw known; }
         catch (RuntimeException malformed) { throw error("archive_invalid"); }

@@ -253,7 +253,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         Map<TypedKey, Set<String>> result = new HashMap<>();
         for (ProjectImportDefinition definition : definitions) {
             SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition, new JSONArray())) {
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition)) {
                 String type = ProjectSnapshotReferences.requiredServiceType(nativeDefinition, reference);
                 if (type != null) result.computeIfAbsent(TypedKey.of(reference.kind(), reference.sourceKey()), ignored -> new LinkedHashSet<>()).add(type);
             }

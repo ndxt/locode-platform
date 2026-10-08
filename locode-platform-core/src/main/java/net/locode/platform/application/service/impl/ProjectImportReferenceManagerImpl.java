@@ -10,14 +10,12 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
-import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportReferenceManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
-import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.WorkspaceReferences;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -46,26 +44,6 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             "lastUpdateTime", "publishedBy", "publishTime", "publishedTime", "flowPublishTime", "dependencyHash", "publishedDigest",
             "lastRunTime", "nextRunTime", "generation", "projectIdentity", "projectRevision", "gitConfigRevision", "gitConfig",
             "imGroupId", "logoFileId", "appSetUp", "publishState", "publishStatus", "flowState", "allotTime", "allotUser");
-
-    @Override
-    public Preflight prepareArchiveReferences(String applicationId, String expectedProjectIdentity, ProjectArchivePackage archive,
-                                              List<TypedKey> selectedObjectKeys, ProjectImportBindingIndex index,
-                                              ProjectImportBindingVerifier verifier, UserInfo user) {
-        ApplicationInfo application = authorizedApplication(applicationId, expectedProjectIdentity, user);
-        if (selectedObjectKeys == null || selectedObjectKeys.size() > 10000
-                || new HashSet<>(selectedObjectKeys).size() != selectedObjectKeys.size()) throw invalid("binding_invalid");
-        Set<TypedKey> selection = new HashSet<>(selectedObjectKeys); Set<TypedKey> found = new HashSet<>();
-        List<ProjectImportDefinition> definitions = new ArrayList<>();
-        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
-            String kind = definition.objectKey().getString("kind"); TypedKey source = TypedKey.of(kind, definition.sourceKey());
-            if (selection.contains(source)) {
-                found.add(source); definitions.add(ProjectImportDefinition.of(kind, definition.sourceKey(), definition.state(), definition.version(),
-                        definition.scope(), definition.fileType(), definition.body()));
-            }
-        }
-        if (!found.equals(selection)) throw invalid("definition_invalid");
-        return convert(application, definitions, index, verifier, user);
-    }
 
     @Override
     public Preflight prepareReferences(String applicationId, String expectedProjectIdentity, List<ProjectImportDefinition> definitions,

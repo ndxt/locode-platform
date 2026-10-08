@@ -61,8 +61,8 @@ class ProjectRestoreManagerTest {
         user = new UserInfo(); user.setUserCode("developer");
         ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig config = new ApplicationProperties.AppConfig(); config.setRepoDir(directory.toString()); properties.setApp(config);
         repository = new TestRepository(properties); artifacts = new ProjectVersionArtifactManagerImpl(properties);
-        sourceCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(source), branch(), null, "S".repeat(22), "Historical source").getString("commitId");
-        originalHead = repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(protection), branch(), sourceCommit, "P".repeat(22), "Current protected state").getString("commitId");
+        sourceCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(source), branch(), null, "S".repeat(22), "Historical source").getString("commitId");
+        originalHead = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(protection), branch(), sourceCommit, "P".repeat(22), "Current protected state").getString("commitId");
         snapshots = Mockito.mock(ProjectSnapshotManager.class); apply = Mockito.mock(ProjectRestoreApplyManager.class); operations = Mockito.mock(ApplicationVersionOperationManager.class);
         ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class); Mockito.when(applications.getObjectById(app.getApplicationId())).thenReturn(app);
         Mockito.when(snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> protection);
@@ -121,8 +121,8 @@ class ProjectRestoreManagerTest {
     void fullDevelopmentBackupWithReadinessErrorsCanBecomeAWholeProjectRestorePlan() throws Exception {
         JSONObject manifest = protection.manifest();
         manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
-        ProjectArchivePackage development = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, protection.files()));
-        String commit = repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(development), branch(), originalHead,
+        ProjectArchivePackage development = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, protection.files()));
+        String commit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(development), branch(), originalHead,
                 "D".repeat(22), "Development backup").getString("commitId");
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.plan(app.getApplicationId(), commit, user);
@@ -311,7 +311,7 @@ class ProjectRestoreManagerTest {
             JSONObject command = command(manager.plan(app.getApplicationId(), sourceCommit, user));
             app.setGeneration(3L); Assertions.assertThrows(ObjectException.class, () -> manager.execute(app.getApplicationId(), command, user)); app.setGeneration(2L);
             app.setGitConfigRevision(1L); Assertions.assertThrows(ObjectException.class, () -> manager.execute(app.getApplicationId(), command, user)); app.setGitConfigRevision(0L);
-            repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(source), branch(), originalHead, "H".repeat(22), "Concurrent head");
+            repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(source), branch(), originalHead, "H".repeat(22), "Concurrent head");
             Assertions.assertThrows(ObjectException.class, () -> manager.execute(app.getApplicationId(), command, user));
             Mockito.verify(apply, Mockito.never()).apply(Mockito.anyString(), Mockito.any(), Mockito.any()); Assertions.assertTrue(journal.isEmpty());
         }
@@ -347,11 +347,11 @@ class ProjectRestoreManagerTest {
     private JSONObject view() { ApplicationVersionOperation op = operation(); JSONObject result = JSONObject.of("operationId", op.getOperationId(), "state", op.getOperationState(), "phase", op.getOperationPhase(), "result", op.getResultJson(), "dbApplied", op.getCheckpointJson().getBooleanValue("dbApplied")); if (op.getState() != ApplicationVersionOperation.State.SUCCEEDED && op.getCheckpointJson().getBooleanValue("dbApplied")) result.put("status", "DB_APPLIED_GIT_PENDING"); return result; }
     private String branch() { return app.getGitConfig().getString("developmentBranch"); }
     private Path artifactPath(String key) { return directory.resolve("project-version-artifacts").resolve(key); }
-    private void assertTree(ProjectArchivePackage expected, String commit) throws Exception { Map<String, byte[]> actual = repository.readCommit(app, commit), tree = ProjectArchiveIO.versionTreeFiles(expected); Assertions.assertEquals(tree.keySet(), actual.keySet()); for (String path : tree.keySet()) Assertions.assertArrayEquals(tree.get(path), actual.get(path), path); }
+    private void assertTree(ProjectArchivePackage expected, String commit) throws Exception { Map<String, byte[]> actual = repository.readCommit(app, commit), tree = ProjectArchiveIO.treeFiles(expected); Assertions.assertEquals(tree.keySet(), actual.keySet()); for (String path : tree.keySet()) Assertions.assertArrayEquals(tree.get(path), actual.get(path), path); }
     private static void wire(Object target, String field, Object value) { ReflectionTestUtils.setField(target, field, value); }
     private static ProjectArchivePackage body(ProjectArchivePackage original, String text, String revision) {
         Map<String, byte[]> files = new LinkedHashMap<>(original.files()); String path = files.keySet().stream().filter(value -> value.endsWith(".md.json")).findFirst().orElseThrow(); JSONObject document = JSON.parseObject(files.get(path)); document.put("docContent", text); files.put(path, ProjectArchiveSupport.canonicalBytes(document));
-        JSONObject manifest = original.manifest(); manifest.put("captureRevision", revision); return ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
+        JSONObject manifest = original.manifest(); manifest.put("captureRevision", revision); return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
     }
     private static class TestRepository extends GitRepoManagerImpl {
         boolean failPush; String remote;

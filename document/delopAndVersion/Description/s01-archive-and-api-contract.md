@@ -50,11 +50,11 @@ module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采�
 
 路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知清单 kind/版本或文件完整性错误阻断 Git 操作。导入时另行验证原生字段与必需引用，不能跳过对象后报告成功；不增加业务格式转换封套。
 
-Git 保存、历史读取、同项目恢复与发布版本标记使用独立的 version storage 入口，始终校验清单 schema、路径、文件 bytes/SHA256、完整 JSON、正文主键、来源项目身份与 docContent/工作区形状；不检查业务字段值、引用完整性、配置分类或运行字段类型。FULL 版本直接序列化 ApplicationInfo.appSetUp 的完整 JSONObject（包括空对象或 null），不筛选白名单、不迁移类型、不回写源数据库；引用提取结果保留在 manifest，不据此判断版本合法性。FULL 表示采集范围，不是跨项目导入的可执行凭证。发布版本取已经发布的正式定义，RELEASE 不允许 DRAFT 正文，创建tag不代替页面/API/流程的领域发布或业务校验。普通归档 validate/readTree/readZip/decodeDefinitions 仍采用严格交换合同，CURRENT/RELEASE 内容交换与导入保留所选依赖、迁移和目标绑定预检。文件损坏、非法身份和无法解释的 JSON 始终阻断 Git。
+Git 保存、历史读取、同项目恢复、版本标记和 ZIP 文件交换共用 ProjectArchiveIO 的单一格式入口，校验清单 schema、路径、文件 bytes/SHA256、完整 JSON、BODY 位置、正文原主键、来源项目身份与 docContent/工作区形状；不检查业务字段值、依赖是否齐全、配置分类或运行字段类型，也不以 coverage 中的历史 ERROR 阻断文件读写。FULL 直接序列化 ApplicationInfo.appSetUp 的完整 JSONObject（包括空对象或 null），未知扩展和旧字段类型原样保留。引用提取只记录明确静态引用，不影响版本合法性。FULL 表示采集范围，不是跨项目导入的可执行凭证。RELEASE 读取已发布记录而不判断流程能否运行，不允许 DRAFT 正文；创建 tag 不代替领域发布。模板导入的主键冲突、目标绑定、权限、精确版本和引用转换由 ProjectImport 服务统一处理，上传读取归档不执行这些目标检查。文件损坏、非法身份和无法解释的 JSON 始终阻断读写。
 
 默认引用提取仅收集明确静态路径，不发动态、未知节点、必填值或参数语法诊断，不执行表达式。`OptNodeParamUtil` 的共享静态判定复用实际运行包装类型，variable/template/variable-template/json-string-template 等包装保留原文，constant/function/expression 不作为运行包装展开；list-as-map 以最后同key值生效且template优先。跨项目导入独立使用 extractForImport，只对不能自动重写的引用路径记录 `import.reference.path_unresolved` 迁移事实；它不检查表达式合法性。Git保存、恢复和发布计划不展示接口开发诊断。
 
-同项目 FULL DRAFT Git 恢复使用同一 version storage 合同：固定 SHA、来源租户/应用/项目身份、正文原键、JSON/工作区结构、路径及文件摘要仍需有效，不执行接口字段值、引用完整性或配置类型校验。源版本、当前保护快照和 DB 已应用检查点都按版本存储冻结，允许含尚未完成的接口和历史扩展设置。appSetUp 完整替换为源 JSONObject，其他非 Markdown docContent 经明确 codec 序列化回数据库字符串；不改业务引用值、不执行跨项目绑定转换。原键占用与归属、授权、HEAD/revision/generation/configRevision CAS、共享表及运行引用保护继续有效；恢复仅更新研发态，不覆盖正式数据与运行凭据。
+同项目 FULL DRAFT Git 恢复使用统一归档合同：固定 SHA、来源租户/应用/项目身份、正文原键、JSON/工作区结构、路径及文件摘要仍需有效，不执行接口字段值、引用完整性或配置类型校验。源版本、当前保护快照和 DB 已应用检查点都按版本存储冻结，允许含尚未完成的接口和历史扩展设置。appSetUp 完整替换为源 JSONObject，其他非 Markdown docContent 经明确 codec 序列化回数据库字符串；不改业务引用值、不执行跨项目绑定转换。原键占用与归属、授权、HEAD/revision/generation/configRevision CAS、共享表及运行引用保护继续有效；恢复仅更新研发态，不覆盖正式数据与运行凭据。
 
 恢复复用原生目标读取器的专用归属模式：实际page/api/flow/document行自身applicationId证明同应用时，历史moduleId是否存在不作为归属或恢复条件；ApplicationInfo的实际租户已经验证，原生行topUnit为空是中性值，非null时必须匹配该租户。来源正文使用同一归属原则；跨项目导入的原有归属规则不变。RolePower没有应用字段，须由实际角色及API/module证明归属；实际目标缺失时可使用同一已验证源归档中明确owned的API/module，来源正文不能覆盖实际外项目原键冲突。不能证明归属的复合行仍拒绝，表及共享服务继续使用真实授权和共享影响证明。
 
@@ -109,7 +109,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 - `uploads/import-plans/imports` POST：可整包/子集，固定当前目标追加。
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 
-已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按配置的开发/发布分支和 tag 前缀 fetch 对象；FULL/PARTIAL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。DRAFT与RELEASE都使用version storage校验，RELEASE另要求正式快照不含DRAFT正文。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
+已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按配置的开发/发布分支和 tag 前缀 fetch 对象；FULL/PARTIAL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。DRAFT与RELEASE都使用统一归档格式校验，RELEASE另要求正式快照不含DRAFT正文。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
 
 项目与对象历史沿 first-parent 读取连续的受控提交；当前 head 始终严格验证存储合同，遇到首次不含 manifest.json 的祖先结束受控历史，不解析其他合同。边界后的第一个对象定义相对于空历史作为首版本显示。祖先含 manifest.json 但存储包损坏时仍报错，不能将损坏包当作历史边界；固定 SHA 读取也不放宽。
 

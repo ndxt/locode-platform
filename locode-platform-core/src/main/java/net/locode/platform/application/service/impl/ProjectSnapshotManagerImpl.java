@@ -207,7 +207,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     JSONObject body = JSON.parseObject(JSON.toJSONString(definition.body(), JSONWriter.Feature.WriteMapNullValue)); body.remove("appSetUp");
                     referenceSource = new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
                 }
-                List<SnapshotReference> references = new ArrayList<>(ProjectSnapshotReferences.extract(referenceSource, diagnostics));
+                List<SnapshotReference> references = new ArrayList<>(ProjectSnapshotReferences.extract(referenceSource));
                 if ("flow".equals(definition.kind())) {
                     // 四类流程定义是模块级设计上下文；只正向带入当前流程所属模块，不能拉入反向业务引用。
                     for (List<SnapshotDefinition> rows : objects.values()) for (SnapshotDefinition context : rows)
@@ -427,7 +427,6 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         JSONArray result = new JSONArray();
         for (Object item : source) {
             JSONObject diagnostic = (JSONObject) item;
-            if (diagnostic.getString("code").startsWith("snapshot.application_config_")) continue;
             if (diagnostic.getJSONObject("objectKey") != null && !included.contains(keyToken(diagnostic.getJSONObject("objectKey")))) continue;
             if (diagnostic.getString("sourceId") != null && !sourceIds.contains(diagnostic.getString("sourceId"))
                     && !Set.of("snapshot.workspace_invalid", "snapshot.workspace_missing").contains(diagnostic.getString("code"))) continue;

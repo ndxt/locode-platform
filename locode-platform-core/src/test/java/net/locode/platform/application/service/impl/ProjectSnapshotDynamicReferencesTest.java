@@ -12,28 +12,28 @@ class ProjectSnapshotDynamicReferencesTest {
         for (Object value : List.of("=${request.databaseId}", "${request.databaseId}", JSONObject.of("__type__", "variable", "value", "databaseId"),
                 JSONObject.of("__type__", "template", "value", "${databaseId}"), JSONObject.of("__type__", "variable-template", "value", "databaseId"),
                 JSONObject.of("__type__", "json-string-template", "value", "\"${databaseId}\""), JSONObject.of("__type__", "json-string", "value", "\"databaseId\""))) {
-            JSONObject body = api(value); String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
-            var references = ProjectSnapshotReferences.extract(definition(body), diagnostics);
+            JSONObject body = api(value); String original = body.toJSONString();
+            var references = ProjectSnapshotReferences.extract(definition(body));
             Assertions.assertTrue(references.stream().noneMatch(reference -> "service".equals(reference.kind())));
-            Assertions.assertTrue(diagnostics.isEmpty()); Assertions.assertEquals(original, body.toJSONString());
+            Assertions.assertEquals(original, body.toJSONString());
         }
     }
     @Test void missingValuesUnknownWrappersAndUnterminatedExpressionsRemainEditorResponsibilities() {
         for (Object value : List.of("${broken", "=", JSONObject.of("__type__", "constant"), JSONObject.of("__type__", "variable", "value", 12), JSONObject.of("__type__", "unknown", "value", "db"))) {
-            JSONArray diagnostics = new JSONArray(); ProjectSnapshotReferences.extract(definition(api(value)), diagnostics);
-            Assertions.assertTrue(diagnostics.isEmpty());
+            JSONObject body = api(value); String original = body.toJSONString();
+            ProjectSnapshotReferences.extract(definition(body)); Assertions.assertEquals(original, body.toJSONString());
         }
-        JSONArray missing = new JSONArray(); ProjectSnapshotReferences.extract(definition(api(null)), missing); Assertions.assertTrue(missing.isEmpty());
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(api(null))).isEmpty());
         JSONObject unknown = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
                 JSONObject.of("type", "extension-node", "callParams", JSONObject.of("databaseId", "unclassified")),
                 JSONObject.of("type", "sqlQuery", "callParams", null))));
-        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(unknown), missing).isEmpty()); Assertions.assertTrue(missing.isEmpty());
-        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(JSONObject.of("optApiId", "api")), missing).isEmpty());
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(unknown)).isEmpty());
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(JSONObject.of("optApiId", "api"))).isEmpty());
         for (Object nodes : List.of("invalid-current-draft", new JSONObject(), 42)) {
             JSONObject raw = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", nodes));
             String original = raw.toJSONString();
-            Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(raw), missing).isEmpty());
-            Assertions.assertTrue(missing.isEmpty()); Assertions.assertEquals(original, raw.toJSONString());
+            Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(raw)).isEmpty());
+            Assertions.assertEquals(original, raw.toJSONString());
         }
     }
     @Test void onlyImportReportsThatRuntimeIdentityCannotBeAutomaticallyRewritten() {
@@ -45,8 +45,8 @@ class ProjectSnapshotDynamicReferencesTest {
         Assertions.assertEquals(original, body.toJSONString());
     }
     @Test void applicationLogoIsAnExternalAttachmentRatherThanAProjectObjectOrCopiedFile() {
-        JSONObject body = JSONObject.of("applicationId", "A", "logoFileId", "logo-file"); JSONArray diagnostics = new JSONArray();
-        var references = ProjectSnapshotReferences.extract(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", body), diagnostics);
+        JSONObject body = JSONObject.of("applicationId", "A", "logoFileId", "logo-file");
+        var references = ProjectSnapshotReferences.extract(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", body));
         Assertions.assertEquals(1, references.size()); Assertions.assertEquals("external-file", references.get(0).kind()); Assertions.assertEquals("$.logoFileId", references.get(0).path()); Assertions.assertEquals("EXTERNAL_FILE", references.get(0).dependencyType());
     }
     @Test void ontologyPoliciesDeclareExactRolePathsWithoutScanningProseOrChangingNativeBody() {
@@ -55,12 +55,12 @@ class ProjectSnapshotDynamicReferencesTest {
         for (String kind : List.of("document", "ontology")) {
             JSONObject body = "document".equals(kind) ? JSONObject.of("docId", "draft", "docType", "ontology", "docContent", content)
                     : JSONObject.of("ontologyId", "published", "definitionJson", content.toJSONString());
-            String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
-            var references = ProjectSnapshotReferences.extract(new SnapshotDefinition(kind, JSONObject.of("id", kind), "CURRENT", null, null, "PROJECT", body), diagnostics);
+            String original = body.toJSONString();
+            var references = ProjectSnapshotReferences.extract(new SnapshotDefinition(kind, JSONObject.of("id", kind), "CURRENT", null, null, "PROJECT", body));
             Assertions.assertEquals(List.of("policy-role", "property-role"), references.stream().map(reference -> reference.sourceKey().getString("roleCode")).toList());
             String prefix = "document".equals(kind) ? "$.docContent" : "$.definitionJson";
             Assertions.assertEquals(List.of(prefix + ".policies[0].roles[0]", prefix + ".policies[0].propertyRules[0].roles[0]"), references.stream().map(SnapshotReference::path).toList());
-            Assertions.assertTrue(diagnostics.isEmpty()); Assertions.assertEquals(original, body.toJSONString());
+            Assertions.assertEquals(original, body.toJSONString());
         }
     }
     private static JSONObject api(Object databaseId) { return JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "sqlQuery", "callParams", JSONObject.of("databaseId", databaseId, "querySql", "select 1"))))); }

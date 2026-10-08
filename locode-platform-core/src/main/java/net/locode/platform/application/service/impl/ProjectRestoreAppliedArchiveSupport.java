@@ -22,11 +22,11 @@ final class ProjectRestoreAppliedArchiveSupport {
     private ProjectRestoreAppliedArchiveSupport() { }
 
     static JSONObject checkpoint(ProjectArchivePackage archive) {
-        Map<String, byte[]> files = ProjectArchiveIO.versionTreeFiles(archive);
+        Map<String, byte[]> files = ProjectArchiveIO.treeFiles(archive);
         JSONObject manifest = archive.manifest();
         assertFullDraft(manifest);
         try {
-            String zip = Base64.getEncoder().encodeToString(ProjectArchiveIO.writeVersionZip(archive));
+            String zip = Base64.getEncoder().encodeToString(ProjectArchiveIO.writeZip(archive));
             return JSONObject.of(ARCHIVE_FIELD, JSONObject.of("zipBase64", zip, "treeDigest", treeDigest(files)),
                     "restoreContentDigest", manifest.getString("contentDigest"), "restoreCaptureRevision", manifest.getString("captureRevision"));
         } catch (IOException failure) { throw invalid(); }
@@ -43,8 +43,8 @@ final class ProjectRestoreAppliedArchiveSupport {
                     || zip.isEmpty() || zip.length() > 4L * ((ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes() + 2) / 3)) throw invalid();
             byte[] encoded = Base64.getDecoder().decode(zip);
             if (!Base64.getEncoder().encodeToString(encoded).equals(zip)) throw invalid();
-            ProjectArchivePackage archive = ProjectArchiveIO.readVersionZip(encoded);
-            Map<String, byte[]> tree = ProjectArchiveIO.versionTreeFiles(archive);
+            ProjectArchivePackage archive = ProjectArchiveIO.readZip(encoded);
+            Map<String, byte[]> tree = ProjectArchiveIO.treeFiles(archive);
             if (!Objects.equals(treeDigest(tree), string(frozen, "treeDigest"))) throw invalid();
             JSONObject manifest = archive.manifest(); assertFullDraft(manifest);
             if (!Objects.equals(operation.getApplicationId(), manifest.get("sourceApplicationId"))

@@ -476,9 +476,6 @@ describe('single file native version host', () => {
       fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [{}], transList: [] } }),
     ).toThrow('标识');
     expect(() =>
-      fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [], transList: [] } }),
-    ).toThrow('不能为空');
-    expect(() =>
       fileVersionToDocument('flow', {
         flowJsonDesc: { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] },
       }),
@@ -486,15 +483,24 @@ describe('single file native version host', () => {
     expect(() =>
       fileVersionToDocument('api', { dataOptDescJson: { nodes: [{}], edges: [] } }),
     ).toThrow('标识');
-    expect(() =>
+  });
+
+  it('decodes unfinished graphs without imposing runnable or reference-closure rules', () => {
+    expect(
+      fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [], transList: [] } }),
+    ).toMatchObject({ nodes: [], edges: [] });
+    expect(
       fileVersionToDocument('api', {
         dataOptDescJson: {
           type: 'api-gateway',
           nodes: [],
-          edges: [{ id: 'e', source: 'missing', target: 'missing' }],
+          edges: [{ id: 'e', source: 'missing-source', target: 'missing-target' }],
         },
       }),
-    ).toThrow('不存在');
+    ).toMatchObject({
+      nodes: [],
+      edges: [{ id: 'e', source: 'missing-source', target: 'missing-target' }],
+    });
   });
 
   it('keeps target flow identity, draft version, audit and current context on foreign flow import', async () => {

@@ -94,8 +94,8 @@ class GitVersionPackageTest {
                     "severity", "WARN", "message", "Unresolved development reference", "objectKey", from,
                     "referencePath", "$.docContent.api"));
         }
-        ProjectArchivePackage version = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
-        return ProjectArchiveIO.versionTreeFiles(version);
+        ProjectArchivePackage version = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+        return ProjectArchiveIO.treeFiles(version);
     }
 
     @Test
@@ -112,27 +112,29 @@ class GitVersionPackageTest {
         Assertions.assertTrue(setup.getJSONObject("customSettings").containsKey("optional"));
         Assertions.assertEquals("FULL", manager.getCommits(app, branch, 100).getJSONObject(0).getString("packageScope"));
         Assertions.assertEquals(1, manager.getObjectHistory(app, branch, "document", "doc-plan", 100).getJSONArray("commits").size());
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.readTree(stored)));
+        var decoded = ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.readTree(stored));
+        Assertions.assertEquals(setup, decoded.stream().filter(value -> "application".equals(value.objectKey().getString("kind")))
+                .findFirst().orElseThrow().body().getJSONObject("appSetUp"));
     }
 
     @Test
-    void developmentGitVersionsKeepUnresolvedDependencyFactsAndStrictExchangeStillRejectsThem() throws Exception {
+    void developmentGitVersionsKeepUnresolvedDependencyFactsWithoutArchiveReadinessRules() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
         Map<String, byte[]> files = developmentVersionFiles("正文", false, true);
         String commit = manager.createSnapshotCommit(app, files, "development", null, "0000000000000000000001", "backup").getString("commitId");
         Map<String, byte[]> stored = manager.readCommit(app, commit);
-        ProjectArchivePackage version = ProjectArchiveIO.readVersionTree(stored);
+        ProjectArchivePackage version = ProjectArchiveIO.readTree(stored);
         Assertions.assertTrue(version.manifest().getJSONArray("dependencies").stream().anyMatch(value ->
                 "missing-api".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("portableKey"))));
         Assertions.assertEquals("WARN", version.manifest().getJSONObject("coverage").getJSONArray("diagnostics")
                 .getJSONObject(version.manifest().getJSONObject("coverage").getJSONArray("diagnostics").size() - 1).getString("severity"));
-        Assertions.assertFalse(ProjectArchiveIO.decodeVersionDefinitions(version).isEmpty());
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(stored));
+        Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(version).isEmpty());
+        Assertions.assertEquals(version.manifest(), ProjectArchiveIO.readTree(stored).manifest());
         Assertions.assertEquals(1, manager.getCommits(app, "development", 100).size());
     }
 
     @Test
-    void releaseGitTreesPreserveFormalBodiesWithoutApplyingStrictExchangeReadiness() throws Exception {
+    void releaseGitTreesPreserveFormalBodiesAndEditorErrorMetadataWithoutArchiveReadinessRules() throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>(developmentVersionFiles("正文", true, true));
         JSONObject manifest = JSON.parseObject(files.get(ProjectArchiveIO.MANIFEST_PATH)); manifest.put("snapshotType", "RELEASE");
         manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "STORED_EDITOR_FACT",
@@ -149,12 +151,12 @@ class GitVersionPackageTest {
                 "0000000000000000000001", "release").getString("commitId");
         Map<String, byte[]> stored = manager.readCommit(app, commit);
         for (String path : files.keySet()) Assertions.assertArrayEquals(files.get(path), stored.get(path));
-        ProjectArchivePackage version = ProjectArchiveIO.readVersionTree(stored);
+        ProjectArchivePackage version = ProjectArchiveIO.readTree(stored);
         Assertions.assertEquals("RELEASE", version.manifest().getString("snapshotType"));
         Assertions.assertEquals("ERROR", version.manifest().getJSONObject("coverage").getJSONArray("diagnostics")
                 .getJSONObject(version.manifest().getJSONObject("coverage").getJSONArray("diagnostics").size() - 1).getString("severity"));
-        Assertions.assertFalse(ProjectArchiveIO.decodeVersionDefinitions(version).isEmpty());
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(stored));
+        Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(version).isEmpty());
+        Assertions.assertEquals(version.manifest(), ProjectArchiveIO.readTree(stored).manifest());
         Assertions.assertEquals(commit, manager.getRepositoryStatus(app, "release").getString("head"));
     }
 

@@ -14,14 +14,8 @@ import net.locode.platform.application.service.*;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
-import net.locode.platform.application.utils.WorkspaceReferences;
-import net.locode.platform.dde.po.OptApiDraft;
-import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.page.po.PageDefine;
-import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.workflow.po.FlowInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -185,7 +179,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     }
 
     private static List<ProjectImportDefinition> definitions(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.decodeVersionDefinitions(archive).stream().map(value -> new ProjectImportDefinition(
+        return ProjectArchiveIO.decodeDefinitions(archive).stream().map(value -> new ProjectImportDefinition(
                 TypedKey.of(value.objectKey().getString("kind"), value.sourceKey()), value.state(), value.version(), value.scope(), null,
                 new String(ProjectArchiveSupport.canonicalBytes(value.body()), StandardCharsets.UTF_8))).toList();
     }
@@ -211,7 +205,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         }); return result;
     }
     private static void assertArchive(ApplicationInfo app, ProjectArchivePackage archive) {
-        if (archive == null) throw blocked("ARCHIVE_REQUIRED", null); ProjectArchiveIO.validateVersionArchive(archive); JSONObject manifest = archive.manifest();
+        if (archive == null) throw blocked("ARCHIVE_REQUIRED", null); ProjectArchiveIO.validate(archive); JSONObject manifest = archive.manifest();
         if (!"FULL".equals(manifest.getString("packageScope")) || !"DRAFT".equals(manifest.getString("snapshotType")) || !app.getApplicationId().equals(manifest.getString("sourceApplicationId"))
                 || !app.getTopUnit().equals(manifest.getString("sourceTopUnit")) || !app.getProjectIdentity().equals(manifest.getString("sourceProjectIdentity"))) throw blocked("SAME_PROJECT_FULL_DRAFT_REQUIRED", null);
     }
@@ -238,15 +232,13 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         String kind = value.sourceKey().kind();
         String field = "flow".equals(kind) ? "flowPublishTime" : Set.of("api", "page").contains(kind) ? "publishTime" : null;
         if (field == null || body.get(field) == null) return;
-        // Compare the declared native Date value; retain archive text and all other fields unchanged.
-        Date date = switch (kind) {
-            case "api" -> "DRAFT".equals(value.state()) ? body.toJavaObject(OptApiDraft.class).getPublishTime() : body.toJavaObject(OptApiInfo.class).getPublishTime();
-            case "page" -> "DRAFT".equals(value.state()) ? body.toJavaObject(PageDraft.class).getPublishTime() : body.toJavaObject(PageDefine.class).getPublishTime();
-            case "flow" -> body.toJavaObject(FlowInfo.class).getFlowPublishTime();
-            default -> throw blocked("DEFINITION_DATE_INVALID", value.sourceKey());
-        };
-        if (date == null) throw blocked("DEFINITION_DATE_INVALID", value.sourceKey());
-        body.put(field, date.getTime());
+        // Normalize this comparison field only; do not convert or validate the whole business PO.
+        try {
+            Date date = body.getDate(field);
+            if (date != null) body.put(field, date.getTime());
+        } catch (RuntimeException unrecognizedDate) {
+            // An unrecognized stored value remains part of the digest and the untouched archive.
+        }
     }
     private static boolean nativeKind(TypedKey key) { return !Set.of("application", "resource-binding").contains(key.kind()); }
     private static boolean workspace(ProjectImportDefinition value) { return value != null && "document".equals(value.sourceKey().kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.body().getString("docType")); }
@@ -272,17 +264,6 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     private static void validateWorkspace(Map<TypedKey, ProjectImportDefinition> desired) {
         ProjectImportDefinition document = desired.values().stream().filter(ProjectRestoreApplyManagerImpl::workspace).findFirst().orElseThrow(() -> blocked("WORKSPACE_MISSING", null));
         JSONObject tree = workspaceBusiness(document.body().getString("docContent")).getJSONObject("fileTree"); JSONArray nodes = tree.getJSONArray("nodes"); WorkspaceFilePaths.paths(nodes);
-        Set<TypedKey> active = new HashSet<>(); for (Object value : nodes) {
-            JSONObject node = (JSONObject) value; if ("file".equals(node.getString("type"))) {
-                String kind = WorkspaceReferences.family(node.getString("fileType")); String field = switch (kind) { case "page" -> "pageId"; case "api" -> "optApiId"; case "flow" -> "flowCode"; default -> "docId"; };
-                TypedKey key = TypedKey.of(kind, JSONObject.of(field, node.getString("remoteId")));
-                ProjectImportDefinition draft = desired.get(key);
-                if (draft == null || Boolean.TRUE.equals(draft.body().get("deleted"))) throw blocked("ACTIVE_NODE_WITHOUT_DRAFT", key);
-                active.add(key);
-            }
-        }
-        for (ProjectImportDefinition value : desired.values()) if (Set.of("page", "api", "flow").contains(value.sourceKey().kind())
-                && !Boolean.TRUE.equals(value.body().get("deleted")) && !active.contains(value.sourceKey())) throw blocked("ACTIVE_DRAFT_NODE_REPAIR_REQUIRED", value.sourceKey());
     }
     static String rebuildWorkspace(String source, String previous, String appId, UserInfo user) {
         JSONObject body = workspaceBusiness(source); JSONObject old = previous == null ? new JSONObject() : JSON.parseObject(previous), oldSync = old == null ? null : old.getJSONObject("workspaceSync");

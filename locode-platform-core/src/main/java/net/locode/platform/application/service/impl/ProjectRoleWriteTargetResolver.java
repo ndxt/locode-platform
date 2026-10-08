@@ -110,7 +110,7 @@ public class ProjectRoleWriteTargetResolver {
     }
 
     private static void addReferencedApplication(String roleCode, SnapshotDefinition definition, Set<String> affected) {
-        if (ProjectSnapshotReferences.extract(definition, new JSONArray()).stream().anyMatch(reference ->
+        if (ProjectSnapshotReferences.extract(definition).stream().anyMatch(reference ->
                 "role".equals(reference.kind()) && roleCode.equals(reference.sourceKey().getString("roleCode"))))
             affected.add(definition.body().getString("applicationId"));
     }

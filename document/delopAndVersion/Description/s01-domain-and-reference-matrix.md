@@ -24,7 +24,9 @@
 
 ## 1 至 4 类采集与写入矩阵
 
-所有开发采集采用一致的项目revision，并记录实际依赖的资源摘要；下表领域来源规则对Git FULL和CURRENT开发交换相同，后者可裁剪为PARTIAL。Git只忠实保存数据库正文，不据业务字段值、配置类型和引用完整性判断保存/同项目恢复/正式版本标记是否合法；CURRENT/RELEASE内容交换与导入保留依赖与迁移预检。FULL/PARTIAL只声明范围，不表示可以跨项目应用。RELEASE必须取固定的正式定义且不含DRAFT，普通文档和没有独立发布态的配置标为CURRENT。跨项目导入一律开发态追加；Git恢复是同项目FULL开发态替换，两者不能共用删除语义。
+所有开发采集采用一致的项目revision，并记录实际依赖的资源摘要；下表领域来源规则对Git FULL和CURRENT开发交换相同，后者可裁剪为PARTIAL。Git及原生归档读写只忠实保存数据库正文，不据业务字段值、配置类型、依赖闭包或coverage诊断判断保存、下载、上传、同项目恢复或正式版本标记是否合法。归档边界保留格式、路径、文件与包摘要、原生正文位置和来源身份检查；FULL/PARTIAL只声明范围，不表示可以跨项目应用。RELEASE必须取固定的正式定义且不含DRAFT，普通文档和没有独立发布态的配置标为CURRENT。跨项目模板导入一律开发态追加；Git恢复是同项目FULL开发态替换，两者不能共用删除语义。
+
+默认引用采集仅识别可静态定位的原生引用，动态wrapper、未知扩展、缺少业务参数及表达式原文都由编辑器负责，不生成参数语法错误。跨项目模板导入另调用`extractForImport`：只有无法确定实际重写位置时记录`import.reference.path_unresolved`迁移事实，并由导入计划/执行证明目标绑定、精确版本、资源权限和兼容性。已验证归档可以包含缺失引用及历史ERROR诊断；这些数据不能在通用上传、选择或下载入口被提前解释为模板转换失败。
 
 当前唯一归档格式是数据库原生 JSON：每个 definition 只有一个 BODY，序列化真实 `@Column` 字段，保留页面定义、源码/modules、真实主键及文档属性，不经过页面、Gateway 或 Flow 文件 codec，不建立 artifact-index 或源码拆分副本。plan/requirement 的 docContent 保持 Markdown 原字符串；其它 docType 的 docContent 在归档封套中从数据库 JSON 字符串展开为 JSON 值，导入/恢复写回数据库前再序列化字符串。归档JSON正文采用 `JSON.toJSONString(obj, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)` 便于逐行diff；显式null保留，结构中的普通字符串与源码不再解析或重新排版，不保证被展开 JSON 的原外层空白及键顺序。身份及manifest摘要的canonical JSON独立保持紧凑排序。流程 nodeList/transList、表 columns、字典条目和本体依赖按真实子定义附入。目录使用 IDE 原相对名，已有 `.json` 保持，其余追加 `.json`（如 `.page.tsx.json`、`.md.json`）；路径不推断正文类型。采集保留真实审计/发布字段作来源历史证据，目标写入另清除并按目标领域生成。`OptApiDraft/OptApiInfo.lastRunTime/nextRunTime` 是已证实运行回执，明确排除并记录 INFO；FlowInfo 没有这两列，不能按名称推断其他对象也要删字段。应用与服务秘密仍按已确认白名单排除。
 
@@ -32,7 +34,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 
 | 领域 / 建议 kind | 实体与关键键、字段 | DRAFT / CURRENT 来源 | RELEASE 来源 | 导入与恢复允许写入 |
 | --- | --- | --- | --- | --- |
-| 应用容器 / application | `ApplicationInfo.applicationId/topUnit/appName/appStatus/appType/applicationDesc/appSetUp`，另有 gitConfig、imGroupId、logoFileId、审计字段，E05、E36 | Git FULL保存项目说明和原始appSetUp JSONObject，未知扩展/旧类型不删改；内容交换仍采用交换合同。PARTIAL应用上下文仅描述，不携带全局设置。应用配置属于第4类，不因运行时使用而全部排除 | 无独立发布态的完整appSetUp冻结为CURRENT，不重复编辑器字段值或类型校验 | 追加导入保留目标 ApplicationInfo、全局设置、Git 配置与 IM 关系；同项目 Git 恢复完整替换历史 appSetUp JSONObject（含 null、旧类型和扩展），不做运行配置白名单或字段值检查；顶层 Git 凭据、IM 运行身份与项目计数器保持目标现状，追加导入仍保留目标配置 |
+| 应用容器 / application | `ApplicationInfo.applicationId/topUnit/appName/appStatus/appType/applicationDesc/appSetUp`，另有 gitConfig、imGroupId、logoFileId、审计字段，E05、E36 | Git FULL及原生归档保存项目说明和原始appSetUp JSONObject，未知扩展/旧类型不删改。PARTIAL应用上下文仅描述，不携带全局设置。应用配置属于第4类，不因运行时使用而全部排除 | 无独立发布态的完整appSetUp冻结为CURRENT，不重复编辑器字段值或类型校验 | 追加导入保留目标 ApplicationInfo、全局设置、Git 配置与 IM 关系；同项目 Git 恢复完整替换历史 appSetUp JSONObject（含 null、旧类型和扩展），不做运行配置白名单或字段值检查；顶层 Git 凭据、IM 运行身份与项目计数器保持目标现状，追加导入仍保留目标配置 |
 | 模块 / module | `ModuleInfo.moduleId/applicationId/preModuleId/pageCode/moduleConfig/sourceId` 及显示/排序字段，E06 | 全部项目模块含通用模块 | 当前模块配置 | 导入绑定目标已有模块，或追加实际所选模块及必要祖先；不按目录创建模块。恢复研发模块配置，通用模块受保护 |
 | 页面 / page | `PageDraft` 与 `PageDefine` 的 pageId/moduleId/applicationId/topUnit/pageDefinition/appPageDefinition/dataStructure/pageTag/deleted/sourceId，E07 | 活动草稿；全部未删除、没有草稿的最新有效正式对象补归档；不以“是否被引用”作为收集门槛 | 正式 PageDefine，不取未发布草稿 | 写 PageDraft 和 workspace 增量；不调用页面发布。同项目恢复草稿，不能覆盖正式 PageDefine |
 | React 页面 / page | 同一页面身份；实际`pageDefinition`或`appPageDefinition`的config.source和可选modules源码，fileType=react-page，E08 | 原生页面行及真实定义字段，source/modules保留原位置，无额外元数据字段 | 对应正式页面原生行的源码与定义 | 保留source/modules原字符串，不对子串做ID替换；结构化绑定由page adapter处理。默认采集只提取静态路径，动态表达式原文保留；跨项目导入仅记录无法自动重写的路径事实 |

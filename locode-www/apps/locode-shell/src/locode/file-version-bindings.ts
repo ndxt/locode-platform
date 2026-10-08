@@ -225,8 +225,6 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
   const edges = document.edges as unknown[];
   if (!Array.isArray(nodes) || !Array.isArray(edges))
     throw shellError(() => shellText('messages.theJsonIsMissingNodesOrEdges'));
-  if (kind === 'flow' && !nodes.length)
-    throw shellError(() => shellText('messages.theWorkflowJsonMustContainNodes'));
   if (kind === 'flow') {
     for (const key of ['variables', 'stages', 'roles', 'organizes']) {
       if (document[key] === undefined) continue;
@@ -274,13 +272,8 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
     const edge = record(value);
     const source = edge[kind === 'api' ? 'source' : 'startNodeId'];
     const target = edge[kind === 'api' ? 'target' : 'endNodeId'];
-    if (
-      typeof source !== 'string' ||
-      typeof target !== 'string' ||
-      !ids.has(source) ||
-      !ids.has(target)
-    ) {
-      throw shellError(() => shellText('messages.aJsonEdgeReferencesAMissingNode'));
+    if (typeof source !== 'string' || typeof target !== 'string') {
+      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
     }
   }
   return document;
@@ -359,9 +352,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
   if (!Array.isArray(data.nodeList) || !Array.isArray(data.transList)) {
     throw shellError(() => shellText('messages.theWorkflowJsonHasNoNodelistOrTranslist'));
   }
-  if (!data.nodeList.length)
-    throw shellError(() => shellText('messages.theWorkflowJsonMustContainNodes'));
-  const ids = graphIds(data.nodeList, 'nodeId');
+  graphIds(data.nodeList, 'nodeId');
   graphIds(data.transList, 'transId');
   for (const value of data.nodeList) {
     const node = record(value);
@@ -374,13 +365,8 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
   }
   for (const value of data.transList) {
     const edge = record(value);
-    if (
-      typeof edge.startNodeId !== 'string' ||
-      typeof edge.endNodeId !== 'string' ||
-      !ids.has(edge.startNodeId) ||
-      !ids.has(edge.endNodeId)
-    ) {
-      throw shellError(() => shellText('messages.aWorkflowJsonEdgeReferencesAMissingNode'));
+    if (typeof edge.startNodeId !== 'string' || typeof edge.endNodeId !== 'string') {
+      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
     }
   }
   return validateGraph(

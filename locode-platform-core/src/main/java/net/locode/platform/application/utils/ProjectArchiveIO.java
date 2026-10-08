@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
-import net.locode.platform.application.dto.ArchivePreflightReport;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.framework.common.I18nSupport;
@@ -69,14 +68,6 @@ public final class ProjectArchiveIO {
 
     /** Recomputes byte facts, never repairs scope/selection/typed identities or unlisted files. */
     public static ProjectArchivePackage prepare(ProjectArchivePackage source) {
-        return prepare(source, false);
-    }
-
-    public static ProjectArchivePackage prepareVersionArchive(ProjectArchivePackage source) {
-        return prepare(source, true);
-    }
-
-    private static ProjectArchivePackage prepare(ProjectArchivePackage source, boolean versionStorage) {
         if (source == null) throw invalid("context", "package");
         JSONObject manifest = source.manifest();
         Map<String, byte[]> files = source.files();
@@ -90,46 +81,20 @@ public final class ProjectArchiveIO {
         }
         manifest.put("contentDigest", ProjectArchiveSupport.contentDigest(manifest));
         ProjectArchivePackage frozen = new ProjectArchivePackage(manifest, files);
-        if (versionStorage) validateVersionArchive(frozen); else validate(frozen);
+        validate(frozen);
         return frozen;
     }
 
     public static void validate(ProjectArchivePackage archive) { validate(archive, DEFAULT_LIMITS); }
 
-    /** Stores native version content without imposing editor business rules. */
-    public static void validateVersionArchive(ProjectArchivePackage archive) {
-        decodeDefinitions(validatedArchive(archive, DEFAULT_LIMITS, true), true);
-    }
-
-    public static ArchivePreflightReport preflight(ProjectArchivePackage archive) {
-        try {
-            validate(archive);
-            JSONObject manifest = archive.manifest();
-            List<ArchivePreflightReport.Diagnostic> diagnostics = new ArrayList<>();
-            for (Object value : manifest.getJSONObject("coverage").getJSONArray("diagnostics")) {
-                JSONObject diagnostic = (JSONObject) value;
-                diagnostics.add(new ArchivePreflightReport.Diagnostic(diagnostic.getString("code"), diagnostic.getString("severity"), diagnostic.getString("message")));
-            }
-            return new ArchivePreflightReport(true, manifest.getString("packageScope"), manifest.getString("snapshotType"),
-                manifest.getString("contentDigest"), archive.files().size(), manifest.getJSONArray("objects").size(),
-                archive.files().values().stream().mapToLong(bytes -> bytes.length).sum(), diagnostics);
-        } catch (ObjectException error) {
-            return new ArchivePreflightReport(false, null, null, null, 0, 0, 0,
-                List.of(new ArchivePreflightReport.Diagnostic("ARCHIVE_PRECHECK_FAILED", "ERROR", error.getMessage())));
-        }
-    }
-
+    /** Validates storage facts and native identities, not editor or runtime business rules. */
     public static void validate(ProjectArchivePackage archive, Limits limits) {
         validatedArchive(archive, limits);
     }
 
-    private record ValidatedArchive(JSONObject manifest, Map<String, byte[]> files) { }
+    private record ValidatedArchive(JSONObject manifest, Map<String, Object> json) { }
 
     private static ValidatedArchive validatedArchive(ProjectArchivePackage archive, Limits limits) {
-        return validatedArchive(archive, limits, false);
-    }
-
-    private static ValidatedArchive validatedArchive(ProjectArchivePackage archive, Limits limits, boolean versionStorage) {
         if (archive == null || limits == null) throw invalid("context", "package");
         JSONObject manifest = archive.manifest();
         Map<String, byte[]> files = archive.files();
@@ -155,6 +120,9 @@ public final class ProjectArchiveIO {
         if (!files.keySet().equals(listed.keySet())) throw invalid("extra_entry", "files");
         rejectFileParents(listed.keySet());
         if (!listed.containsKey(".locode/workspace-nodes.json") || !listed.containsKey(".locode/application.json") || "PARTIAL".equals(manifest.getString("packageScope")) && listed.containsKey(WORKSPACE_PATH)) throw invalid("context", "");
+        Map<String, Object> json = new HashMap<>();
+        for (Map.Entry<String, byte[]> file : files.entrySet()) json.put(file.getKey(), parseJson(utf8(file.getValue(), file.getKey()), file.getKey()));
+        validateNativeContext(manifest, json);
         Map<String, JSONObject> objects = new LinkedHashMap<>();
         Map<String, List<JSONObject>> locationOwners = new HashMap<>();
         for (Object value : manifest.getJSONArray("objects")) {
@@ -181,21 +149,21 @@ public final class ProjectArchiveIO {
                     if (pointer != null && (!pointer.isEmpty() && !pointer.startsWith("/") || pointer.matches(".*~(?![01]).*"))) throw invalid("pointer", path);
                     locationOwners.computeIfAbsent(path, unused -> new ArrayList<>()).add(object);
                 }
-                bodyLocation(definition);
+                JSONObject location = bodyLocation(definition);
+                String path = location.getString("path");
+                Object nativeBody = pointer(json.get(path), location.getString("pointer"), path);
+                if (!(nativeBody instanceof JSONObject body)) throw invalid("json", path);
+                for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(body.get(field))) throw invalid("source_key", kind);
                 if ("document".equals(kind)) {
-                    JSONObject location = bodyLocation(definition);
-                    String path = location.getString("path");
-                    Object nativeBody = pointer(parseJson(utf8(files.get(path), path), path), location.getString("pointer"), path);
-                    if (!(nativeBody instanceof JSONObject document)) throw invalid("json", path);
-                    ProjectDocumentArchiveFormat.validateArchive(document);
+                    ProjectDocumentArchiveFormat.validateArchive(body);
                 }
             }
         }
         for (String path : listed.keySet()) if (!CONTEXT_FILES.contains(path) && !locationOwners.containsKey(path)) throw invalid("extra_entry", path);
-        validateClosure(manifest, objects, versionStorage);
+        validateInventory(manifest, objects);
         if (!ProjectArchiveSupport.contentDigest(manifest).equals(manifest.getString("contentDigest"))) throw invalid("content_digest", "");
         if ((long) files.size() + 1 + directories(files.keySet()).size() > limits.maxEntries()) throw invalid("limits", "entries");
-        return new ValidatedArchive(manifest, files);
+        return new ValidatedArchive(manifest, json);
     }
 
     public static void validateSourceKey(String kind, JSONObject sourceKey) {
@@ -224,14 +192,6 @@ public final class ProjectArchiveIO {
 
     /** Git trees use the same bounded byte-level manifest and whole-package checks as ZIP input. */
     public static ProjectArchivePackage readTree(Map<String, byte[]> source) {
-        return readTree(source, false);
-    }
-
-    public static ProjectArchivePackage readVersionTree(Map<String, byte[]> source) {
-        return readTree(source, true);
-    }
-
-    private static ProjectArchivePackage readTree(Map<String, byte[]> source, boolean versionStorage) {
         if (source == null || source.size() > DEFAULT_LIMITS.maxEntries()) throw invalid("limits", "entries");
         Map<String, byte[]> files = new LinkedHashMap<>(); Set<String> folded = new HashSet<>(); long total = 0;
         for (Map.Entry<String, byte[]> entry : source.entrySet()) {
@@ -241,7 +201,7 @@ public final class ProjectArchiveIO {
             total = boundedTotal(total, entry.getValue().length, DEFAULT_LIMITS, entry.getKey());
             files.put(entry.getKey(), entry.getValue().clone());
         }
-        return packageEntries(files, DEFAULT_LIMITS, versionStorage);
+        return packageEntries(files, DEFAULT_LIMITS);
     }
 
     public static ProjectArchivePackage readDirectory(Path root, Limits limits) throws IOException {
@@ -274,15 +234,7 @@ public final class ProjectArchiveIO {
     }
 
     public static byte[] writeZip(ProjectArchivePackage source) throws IOException {
-        return writeZip(source, false);
-    }
-
-    public static byte[] writeVersionZip(ProjectArchivePackage source) throws IOException {
-        return writeZip(source, true);
-    }
-
-    private static byte[] writeZip(ProjectArchivePackage source, boolean versionStorage) throws IOException {
-        ProjectArchivePackage archive = prepare(source, versionStorage);
+        ProjectArchivePackage archive = prepare(source);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
             for (String directory : directories(archive)) { ZipEntry entry = new ZipEntry(directory + "/"); entry.setTime(0); zip.putNextEntry(entry); zip.closeEntry(); }
@@ -298,14 +250,6 @@ public final class ProjectArchiveIO {
     public static ProjectArchivePackage readZip(byte[] bytes) throws IOException { return readZip(bytes, DEFAULT_LIMITS); }
 
     public static ProjectArchivePackage readZip(byte[] bytes, Limits limits) throws IOException {
-        return readZip(bytes, limits, false);
-    }
-
-    public static ProjectArchivePackage readVersionZip(byte[] bytes) throws IOException {
-        return readZip(bytes, DEFAULT_LIMITS, true);
-    }
-
-    private static ProjectArchivePackage readZip(byte[] bytes, Limits limits, boolean versionStorage) throws IOException {
         if (bytes == null || bytes.length > limits.maxZipBytes()) throw invalid("limits", "zip");
         Map<String, ZipFact> central = zipDirectory(bytes, limits);
         Map<String, byte[]> files = new LinkedHashMap<>();
@@ -327,24 +271,17 @@ public final class ProjectArchiveIO {
             }
         } catch (IOException | IllegalArgumentException error) { throw invalid("zip", ""); }
         if (!seen.equals(central.keySet())) throw invalid("zip", "entries");
-        ProjectArchivePackage archive = packageEntries(files, limits, versionStorage);
+        ProjectArchivePackage archive = packageEntries(files, limits);
         if (!directories(archive).containsAll(dirs)) throw invalid("extra_entry", "directory");
         return archive;
     }
 
     /** Document archive JSON values are decoded to database strings at this explicit native boundary. */
     public static List<DecodedDefinition> decodeDefinitions(ProjectArchivePackage archive) {
-        return decodeDefinitions(validatedArchive(archive, DEFAULT_LIMITS), false);
+        return decodeDefinitions(validatedArchive(archive, DEFAULT_LIMITS));
     }
 
-    public static List<DecodedDefinition> decodeVersionDefinitions(ProjectArchivePackage archive) {
-        return decodeDefinitions(validatedArchive(archive, DEFAULT_LIMITS, true), true);
-    }
-
-    private static List<DecodedDefinition> decodeDefinitions(ValidatedArchive validated, boolean versionStorage) {
-        Map<String, Object> json = new HashMap<>();
-        for (Map.Entry<String, byte[]> file : validated.files().entrySet()) json.put(file.getKey(), parseJson(utf8(file.getValue(), file.getKey()), file.getKey()));
-        validateNativeContext(validated.manifest(), json, versionStorage);
+    private static List<DecodedDefinition> decodeDefinitions(ValidatedArchive validated) {
         List<DecodedDefinition> result = new ArrayList<>();
         for (Object objectValue : validated.manifest().getJSONArray("objects")) {
             JSONObject object = (JSONObject) objectValue;
@@ -353,9 +290,7 @@ public final class ProjectArchiveIO {
                 JSONObject definition = (JSONObject) definitionValue;
                 JSONObject location = bodyLocation(definition);
                 String path = location.getString("path");
-                Object value = pointer(json.get(path), location.getString("pointer"), path);
-                if (!(value instanceof JSONObject body)) throw invalid("json", path);
-                for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(body.get(field))) throw invalid("source_key", object.getJSONObject("objectKey").getString("kind"));
+                JSONObject body = (JSONObject) pointer(validated.json().get(path), location.getString("pointer"), path);
                 JSONObject databaseBody = "document".equals(object.getJSONObject("objectKey").getString("kind"))
                         ? ProjectDocumentArchiveFormat.toDatabase(body) : body;
                 result.add(new DecodedDefinition(object.getJSONObject("objectKey"), sourceKey,
@@ -375,7 +310,7 @@ public final class ProjectArchiveIO {
         @Override public JSONObject body() { return copy(body); }
     }
 
-    private static void validateNativeContext(JSONObject manifest, Map<String, Object> json, boolean versionStorage) {
+    private static void validateNativeContext(JSONObject manifest, Map<String, Object> json) {
         if (!(json.get(".locode/application.json") instanceof JSONObject application) || !manifest.get("sourceApplicationId").equals(application.get("applicationId"))
                 || !(json.get(".locode/workspace-nodes.json") instanceof JSONArray)) throw invalid("context", ".locode/application.json");
         if (json.containsKey(WORKSPACE_PATH)) {
@@ -386,10 +321,6 @@ public final class ProjectArchiveIO {
         }
         for (String field : List.of("gitConfig", "gitConfigRevision", "projectRevision", "generation", "projectIdentity", "imGroupId")) if (application.containsKey(field)) throw invalid("context", field);
         if (application.get("appSetUp") != null && !(application.get("appSetUp") instanceof JSONObject)) throw invalid("context", "appSetUp");
-        JSONObject appSetUp = application.getJSONObject("appSetUp");
-        if (!versionStorage && appSetUp != null && !ApplicationConfigurationFields.RUNTIME_FIELDS.containsAll(appSetUp.keySet())) throw invalid("context", "appSetUp classification");
-        try { if (!versionStorage) ApplicationConfigurationFields.validateRuntimePatch(appSetUp); }
-        catch (ObjectException failure) { throw invalid("context", "appSetUp"); }
     }
 
     private static JSONObject bodyLocation(JSONObject definition) {
@@ -407,24 +338,14 @@ public final class ProjectArchiveIO {
         return value == null ? null : JSON.parseObject(new String(ProjectArchiveSupport.canonicalBytes(value), StandardCharsets.UTF_8));
     }
 
-    private static void validateClosure(JSONObject manifest, Map<String, JSONObject> objects, boolean versionStorage) {
-        for (Object value : manifest.getJSONObject("coverage").getJSONArray("diagnostics")) {
-            if (!versionStorage && "ERROR".equals(((JSONObject) value).getString("severity"))) throw invalid("coverage", "ERROR diagnostics");
-        }
+    private static void validateInventory(JSONObject manifest, Map<String, JSONObject> objects) {
         for (Object value : manifest.getJSONArray("dependencies")) {
             JSONObject dependency = (JSONObject) value;
-            if (!objects.containsKey(key(dependency.getJSONObject("fromObjectKey")))) throw invalid("closure", "source");
+            if (!objects.containsKey(key(dependency.getJSONObject("fromObjectKey")))) throw invalid("dependency_inventory", "source");
             String type = dependency.getString("dependencyType");
             String targetKind = dependency.getJSONObject("toObjectKey").getString("kind");
             boolean external = "external-file".equals(targetKind);
-            if (external != "EXTERNAL_FILE".equals(type) || ("RESOURCE".equals(type) && !RESOURCE_KINDS.contains(targetKind))) throw invalid("closure", "type");
-            JSONObject target = objects.get(key(dependency.getJSONObject("toObjectKey")));
-            if (!versionStorage && !external && target == null) throw invalid("closure", "target");
-            String version = dependency.getString("version");
-            // Flow versions identify historical definitions. Other native bindings can carry
-            // receipts (for example ER snapshot MD5 or API publishTime), not artifact versions.
-            if (!versionStorage && Boolean.TRUE.equals(dependency.getBoolean("required")) && "flow".equals(targetKind) && version != null && target != null
-                    && target.getJSONArray("definitions").stream().noneMatch(item -> version.equals(((JSONObject) item).getString("version")))) throw invalid("closure", "version");
+            if (external != "EXTERNAL_FILE".equals(type) || ("RESOURCE".equals(type) && !RESOURCE_KINDS.contains(targetKind))) throw invalid("dependency_inventory", "type");
         }
         Set<String> included = new HashSet<>();
         for (Object value : manifest.getJSONObject("coverage").getJSONArray("included")) included.add(key(value));
@@ -538,15 +459,11 @@ public final class ProjectArchiveIO {
     }
 
     private static ProjectArchivePackage packageEntries(Map<String, byte[]> entries, Limits limits) {
-        return packageEntries(entries, limits, false);
-    }
-
-    private static ProjectArchivePackage packageEntries(Map<String, byte[]> entries, Limits limits, boolean versionStorage) {
         byte[] bytes = entries.remove(MANIFEST_PATH);
         Object parsed = parseJson(utf8(bytes, MANIFEST_PATH), MANIFEST_PATH);
         if (!(parsed instanceof JSONObject manifest)) throw invalid("schema", "");
         ProjectArchivePackage archive = new ProjectArchivePackage(manifest, entries);
-        if (versionStorage) decodeDefinitions(validatedArchive(archive, limits, true), true); else validate(archive, limits);
+        validate(archive, limits);
         return archive;
     }
 
@@ -562,10 +479,6 @@ public final class ProjectArchiveIO {
     /** Writer's readable manifest plus untouched native payload bytes, shared by Git and ZIP. */
     public static Map<String, byte[]> treeFiles(ProjectArchivePackage archive) {
         validate(archive); return java.util.Collections.unmodifiableMap(allFiles(archive));
-    }
-
-    public static Map<String, byte[]> versionTreeFiles(ProjectArchivePackage archive) {
-        validateVersionArchive(archive); return java.util.Collections.unmodifiableMap(allFiles(archive));
     }
 
     private static Set<String> directories(ProjectArchivePackage archive) { return directories(archive.files().keySet()); }

@@ -102,7 +102,7 @@ class ProjectGitManagerTest {
         JSONObject application = com.alibaba.fastjson2.JSON.parseObject(files.get(".locode/application.json"));
         JSONObject setup = JSONObject.of("loginPage", "legacy-page", "optAgent", JSONObject.of("userCode", "original-agent"), "applicationDesc", "Original description");
         application.put("appSetUp", setup); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(application));
-        archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
+        archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.snapshotPlan(app.getApplicationId(), user);
             Assertions.assertTrue(plan.getBooleanValue("canExecute"));
@@ -111,14 +111,15 @@ class ProjectGitManagerTest {
             byte[] preview = manager.snapshotPlanArchive(app.getApplicationId(), plan.getString("planId"), user);
             Mockito.verifyNoInteractions(journal);
             Assertions.assertFalse(Files.exists(Path.of(repository.buildLocalRepoPath(app))));
-            Assertions.assertEquals(archive.manifest(), ProjectArchiveIO.readVersionZip(preview).manifest());
-            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readZip(preview));
+            Assertions.assertEquals(archive.manifest(), ProjectArchiveIO.readZip(preview).manifest());
+            Assertions.assertEquals(setup, com.alibaba.fastjson2.JSON.parseObject(ProjectArchiveIO.readZip(preview).files()
+                    .get(".locode/application.json")).getJSONObject("appSetUp"));
             UserInfo other = new UserInfo(); other.setUserCode("other-developer");
             Assertions.assertThrows(ObjectException.class, () -> manager.snapshotPlanArchive(app.getApplicationId(), plan.getString("planId"), other));
             JSONObject receipt = manager.snapshot(app.getApplicationId(), command(plan), user);
             Assertions.assertEquals("SUCCEEDED", receipt.getString("state"));
             String commitId = receipt.getJSONObject("result").getString("commitId");
-            ProjectArchivePackage stored = ProjectArchiveIO.readVersionTree(repository.readCommit(app, commitId));
+            ProjectArchivePackage stored = ProjectArchiveIO.readTree(repository.readCommit(app, commitId));
             Assertions.assertEquals("FULL", stored.manifest().getString("packageScope"));
             Assertions.assertEquals(archive.manifest(), stored.manifest());
             Assertions.assertEquals(setup, com.alibaba.fastjson2.JSON.parseObject(stored.files().get(".locode/application.json")).getJSONObject("appSetUp"));
@@ -136,7 +137,16 @@ class ProjectGitManagerTest {
     void malformedNativeBodyStillBlocksTheDevelopmentPlan() throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
         files.put("React/sample.page.tsx.json", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(archive.manifest(), files));
+        JSONObject manifest = archive.manifest();
+        for (Object value : manifest.getJSONArray("files")) {
+            JSONObject file = (JSONObject) value;
+            if ("React/sample.page.tsx.json".equals(file.getString("path"))) {
+                byte[] bytes = files.get(file.getString("path"));
+                file.put("bytes", bytes.length); file.put("sha256", ProjectArchiveSupport.sha256(bytes));
+            }
+        }
+        manifest.put("contentDigest", ProjectArchiveSupport.contentDigest(manifest));
+        archive = new ProjectArchivePackage(manifest, files);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.snapshotPlan(app.getApplicationId(), user);
             Assertions.assertFalse(plan.getBooleanValue("canExecute"));

@@ -26,7 +26,7 @@ class ProjectArchiveIOTest {
     @TempDir Path temporary;
 
     @Test
-    void versionStoragePreservesFullDraftWithBusinessErrorsWhileApplyReadersRemainStrict() throws Exception {
+    void gitAndZipPreserveBusinessDiagnosticsUnresolvedReferencesAndRawSetup() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
         JSONObject manifest = source.manifest();
         manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "TEST_MISSING_REF", "severity", "ERROR", "message", "Unresolved development reference"));
@@ -38,57 +38,56 @@ class ProjectArchiveIOTest {
         JSONObject setup = JSONObject.of("loginPage", "legacy-page", "powerLimit", "legacy-string", "optAgent", JSONObject.of("userCode", "author"),
                 "applicationId", "original-app", "logoFileId", "logo", "appName", "Original", "applicationDesc", "description", "topUnit", "original-tenant", "im", JSONObject.of("custom", true));
         application.put("appSetUp", setup); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(application));
-        ProjectArchivePackage archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
         Assertions.assertEquals("FULL", archive.manifest().getString("packageScope"));
         Assertions.assertEquals("ERROR", archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics").getJSONObject(archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics").size() - 1).getString("severity"));
-        byte[] zip = ProjectArchiveIO.writeVersionZip(archive);
-        ProjectArchivePackage read = ProjectArchiveIO.readVersionZip(zip);
+        byte[] zip = ProjectArchiveIO.writeZip(archive);
+        ProjectArchivePackage read = ProjectArchiveIO.readZip(zip);
         Assertions.assertEquals(archive.manifest(), read.manifest());
-        Assertions.assertEquals(setup, ProjectArchiveIO.decodeVersionDefinitions(read).stream().filter(value -> "application".equals(value.objectKey().getString("kind"))).findFirst().orElseThrow().body().getJSONObject("appSetUp"));
-        Assertions.assertArrayEquals(files.get(".locode/application.json"), ProjectArchiveIO.readVersionTree(ProjectArchiveIO.versionTreeFiles(read)).files().get(".locode/application.json"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(archive));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(archive));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readZip(zip));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(ProjectArchiveIO.versionTreeFiles(archive)));
+        Assertions.assertEquals(setup, ProjectArchiveIO.decodeDefinitions(read).stream().filter(value -> "application".equals(value.objectKey().getString("kind"))).findFirst().orElseThrow().body().getJSONObject("appSetUp"));
+        Assertions.assertArrayEquals(files.get(".locode/application.json"), ProjectArchiveIO.readTree(ProjectArchiveIO.treeFiles(read)).files().get(".locode/application.json"));
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(archive));
+        Path directory = temporary.resolve("raw-business-content");
+        ProjectArchiveIO.writeDirectory(directory, archive);
+        Assertions.assertEquals(archive.manifest(), ProjectArchiveIO.readDirectory(directory).manifest());
     }
 
     @Test
-    void versionStorageAllowsUnresolvedReferencesInPublishedDefinitionsButNeverReleaseDrafts() throws Exception {
+    void unresolvedPublishedReferencesAreStoredButReleaseInventoryCannotClaimDrafts() throws Exception {
         ProjectArchivePackage source = fixture("full-package"); JSONObject manifest = source.manifest();
         JSONObject dependency = manifest.getJSONArray("dependencies").getJSONObject(0);
         dependency.put("toObjectKey", ProjectArchiveSupport.objectKey("api", JSONObject.of("optApiId", "absent-api")));
         dependency.put("dependencyType", "PROJECT");
-        ProjectArchivePackage archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, source.files()));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(archive));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, source.files()));
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(archive));
         manifest = archive.manifest(); manifest.put("snapshotType", "RELEASE");
         for (Object value : manifest.getJSONArray("objects")) for (Object definition : ((JSONObject) value).getJSONArray("definitions")) {
             JSONObject body = (JSONObject) definition;
             if ("DRAFT".equals(body.getString("state"))) body.put("state", "PUBLISHED");
         }
-        ProjectArchivePackage release = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, source.files()));
+        ProjectArchivePackage release = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, source.files()));
         Assertions.assertEquals("RELEASE", release.manifest().getString("snapshotType"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(release));
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(release));
         JSONObject draftRelease = source.manifest(); draftRelease.put("snapshotType", "RELEASE");
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(draftRelease, source.files())));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(draftRelease, source.files())));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"{invalid", "[]", "{\"pageId\":\"wrong-source\"}", "{\"pageId\":\"page-main\",\"pageId\":\"page-main\"}"})
-    void versionStorageCannotAcceptMalformedNativeBodyOrWrongIdentity(String body) throws Exception {
+    void rejectsMalformedNativeBodyOrWrongIdentity(String body) throws Exception {
         ProjectArchivePackage source = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
         files.put("React/sample.page.tsx.json", body.getBytes(StandardCharsets.UTF_8));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(source.manifest(), files)));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
     }
 
     @Test
-    void versionStoragePreservesRawApplicationSetupButRejectsNonObjectShapeAndTopLevelGitConfig() throws Exception {
+    void rawApplicationSetupIsPreservedButNonObjectShapeAndTopLevelGitConfigAreRejected() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
         JSONObject setup = JSONObject.of("custom", JSONObject.of("authType", "original-value"));
-        ProjectArchivePackage saved = ProjectArchiveIO.prepareVersionArchive(changeJson(source, ".locode/application.json", application -> application.put("appSetUp", setup)));
-        Assertions.assertEquals(setup, ProjectArchiveIO.decodeVersionDefinitions(saved).stream().filter(value -> "application".equals(value.objectKey().getString("kind"))).findFirst().orElseThrow().body().getJSONObject("appSetUp"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(saved));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepareVersionArchive(changeJson(source, ".locode/application.json", application -> application.put("appSetUp", "invalid-string"))));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepareVersionArchive(changeJson(source, ".locode/application.json", application -> application.put("gitConfig", new JSONObject()))));
+        ProjectArchivePackage saved = ProjectArchiveIO.prepare(changeJson(source, ".locode/application.json", application -> application.put("appSetUp", setup)));
+        Assertions.assertEquals(setup, ProjectArchiveIO.decodeDefinitions(saved).stream().filter(value -> "application".equals(value.objectKey().getString("kind"))).findFirst().orElseThrow().body().getJSONObject("appSetUp"));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(changeJson(source, ".locode/application.json", application -> application.put("appSetUp", "invalid-string"))));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(changeJson(source, ".locode/application.json", application -> application.put("gitConfig", new JSONObject()))));
     }
 
     private Path fixturePath(String name) throws Exception {
@@ -196,13 +195,10 @@ class ProjectArchiveIOTest {
     }
 
     @Test
-    void gitEnvelopeDoesNotParseOrTransformNativeBusinessPayload() throws Exception {
+    void archiveRejectsMalformedNativeJsonAtTheStorageBoundary() throws Exception {
         ProjectArchivePackage source = fixture("full-package"); Map<String, byte[]> files = new LinkedHashMap<>(source.files());
         files.put("React/sample.page.tsx.json", "{unfinished native JSON".getBytes(StandardCharsets.UTF_8));
-        ProjectArchivePackage opaque = ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files));
-        ProjectArchivePackage read = ProjectArchiveIO.readTree(allEntries(opaque));
-        Assertions.assertArrayEquals(files.get("React/sample.page.tsx.json"), read.files().get("React/sample.page.tsx.json"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(read));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
     }
 
     private JSONObject decoded(ProjectArchivePackage archive, String kind, String key, String state) {
@@ -211,17 +207,14 @@ class ProjectArchiveIOTest {
     }
 
     @Test
-    void nativeImportChecksSourcePrimaryKeysAndMissingPointers() throws Exception {
+    void archiveChecksOriginalPrimaryKeysAndBodyPointers() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
-        ProjectArchivePackage wrong = ProjectArchiveIO.prepare(changeJson(source, "React/sample.page.tsx.json", page -> page.put("pageId", "other")));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(wrong));
-        ProjectArchivePackage missing = ProjectArchiveIO.prepare(mutate(source, manifest -> {
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(changeJson(source, "React/sample.page.tsx.json", page -> page.put("pageId", "other"))));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, manifest -> {
             JSONObject module = manifest.getJSONArray("objects").stream().map(value -> (JSONObject) value)
                     .filter(value -> "module".equals(value.getJSONObject("objectKey").getString("kind"))).findFirst().orElseThrow();
             module.getJSONArray("definitions").getJSONObject(0).getJSONArray("locations").getJSONObject(0).put("pointer", "/999");
-        }));
-        Assertions.assertTrue(ProjectArchiveIO.preflight(missing).valid());
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(missing));
+        })));
     }
 
     @Test
@@ -272,10 +265,10 @@ class ProjectArchiveIOTest {
     }
 
     @Test
-    void rejectsMissingDependencyExactVersionDuplicateObjectAndDefinition() throws Exception {
+    void storesUnresolvedDependenciesButRejectsDuplicateStorageIdentities() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("dependencies").getJSONObject(0).put("toObjectKey", JSONObject.of("kind", "api", "portableKey", "missing")))));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> {
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("dependencies").getJSONObject(0).put("toObjectKey", JSONObject.of("kind", "api", "portableKey", "missing")))));
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.prepare(mutate(source, m -> {
             m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", JSONObject.of("kind", "api", "portableKey", "api-query"),
                 "toObjectKey", JSONObject.of("kind", "flow", "portableKey", "flow-main"), "referencePath", "/normalizedBindings/flow",
                 "dependencyType", "PROJECT", "required", true, "version", "99"));
@@ -325,15 +318,16 @@ class ProjectArchiveIOTest {
     }
 
     @Test
-    void preflightRejectsSecretsOnlineReceiptsErrorsAndDuplicateJsonKeys() throws Exception {
+    void archiveRejectsSecretsInvalidContextAndDuplicateJsonKeysButPreservesDiagnostics() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
-        Assertions.assertTrue(ProjectArchiveIO.preflight(source).valid());
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(source));
         ProjectArchivePackage unsafe = changeJson(source, ".locode/application.json", application -> application.put("gitConfig", JSONObject.of("tokenCiphertext", "synthetic-test-value")));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.prepare(unsafe)));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(ProjectArchiveIO.prepare(changeJson(source, ".locode/workspace.json", w -> w.put("docType", "plan")))));
         ProjectArchivePackage diagnosticError = mutate(source, m -> m.getJSONObject("coverage").getJSONArray("diagnostics")
                 .add(JSONObject.of("code", "MISSING_BODY", "severity", "ERROR", "message", "Synthetic test diagnostic")));
-        Assertions.assertFalse(ProjectArchiveIO.preflight(diagnosticError).valid());
+        ProjectArchivePackage saved = ProjectArchiveIO.prepare(diagnosticError);
+        Assertions.assertEquals(saved.manifest(), ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(saved)).manifest());
         Map<String, byte[]> entries = allEntries(source);
         entries.put(ProjectArchiveIO.MANIFEST_PATH, new String(entries.get(ProjectArchiveIO.MANIFEST_PATH), StandardCharsets.UTF_8)
                 .replace("\"formatVersion\":2", "\"formatVersion\":2,\"formatVersion\":2").getBytes(StandardCharsets.UTF_8));

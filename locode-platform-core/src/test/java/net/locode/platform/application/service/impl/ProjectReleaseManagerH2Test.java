@@ -64,7 +64,7 @@ class ProjectReleaseManagerH2Test {
             JSONObject setup = JSONObject.of("loginPage", "original-runtime-value", "extension",
                     JSONObject.of("__type__", "variable-template", "value", "currentProject.settings"));
             body.put("appSetUp", setup); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(body));
-            ProjectArchivePackage raw = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
+            ProjectArchivePackage raw = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
             Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(raw);
             JSONObject plan = env.manager.plan("app", JSONObject.of("versionLabel", "0.01"), env.user);
             Assertions.assertTrue(plan.getBooleanValue("canExecute"));

@@ -42,14 +42,14 @@ class ProjectRestoreAppliedArchiveSupportTest {
         String persisted = JSON.toJSONString(operation.getCheckpointJson(), JSONWriter.Feature.WriteMapNullValue);
         operation.setCheckpointJson(JSON.parseObject(persisted));
         ProjectArchivePackage restored = ProjectRestoreAppliedArchiveSupport.read(operation);
-        Map<String, byte[]> before = ProjectArchiveIO.versionTreeFiles(original), after = ProjectArchiveIO.versionTreeFiles(restored);
+        Map<String, byte[]> before = ProjectArchiveIO.treeFiles(original), after = ProjectArchiveIO.treeFiles(restored);
         Assertions.assertEquals(before.keySet(), after.keySet()); before.forEach((path, bytes) -> Assertions.assertArrayEquals(bytes, after.get(path)));
         long rawBytes = before.values().stream().mapToLong(bytes -> bytes.length).sum();
         Assertions.assertTrue(rawBytes > (4L << 20));
         Assertions.assertTrue(persisted.getBytes(StandardCharsets.UTF_8).length < rawBytes / 5);
         Assertions.assertEquals(Set.of("zipBase64", "treeDigest"), frozen(operation).keySet());
         Assertions.assertEquals(treeDigest(before), frozen(operation).getString("treeDigest"));
-        Assertions.assertArrayEquals(ProjectArchiveIO.writeVersionZip(original),
+        Assertions.assertArrayEquals(ProjectArchiveIO.writeZip(original),
                 Base64.getDecoder().decode(frozen(operation).getString("zipBase64")));
         JSONObject nativeBody = JSON.parseObject(after.get(".locode/application.json"));
         Assertions.assertTrue(nativeBody.containsKey("logoFileId")); Assertions.assertNull(nativeBody.get("logoFileId"));
@@ -92,7 +92,7 @@ class ProjectRestoreAppliedArchiveSupportTest {
         ProjectArchivePackage archive = archive("actual-app", "actual-tenant", "ABCDEFGHIJKLMNOPQRSTUV", 21L, "Original");
         ApplicationVersionOperation original = operation(archive, true);
         byte[] validZip = Base64.getDecoder().decode(frozen(original).getString("zipBase64"));
-        byte[] changedZip = zip(new TreeMap<>(ProjectArchiveIO.versionTreeFiles(archive)));
+        byte[] changedZip = zip(new TreeMap<>(ProjectArchiveIO.treeFiles(archive)));
         ByteBuffer localHeader = ByteBuffer.wrap(changedZip).order(ByteOrder.LITTLE_ENDIAN);
         Assertions.assertEquals(0x04034b50, localHeader.getInt(0));
         int payloadOffset = 30 + Short.toUnsignedInt(localHeader.getShort(26)) + Short.toUnsignedInt(localHeader.getShort(28));
@@ -109,7 +109,7 @@ class ProjectRestoreAppliedArchiveSupportTest {
     void recomputedTreeDigestCannotBypassNativeArchiveValidation() throws IOException {
         ProjectArchivePackage archive = archive("actual-app", "actual-tenant", "ABCDEFGHIJKLMNOPQRSTUV", 9007199254740993L, "Original");
         ApplicationVersionOperation unchanged = operation(archive, false);
-        Map<String, byte[]> tree = new TreeMap<>(ProjectArchiveIO.versionTreeFiles(archive));
+        Map<String, byte[]> tree = new TreeMap<>(ProjectArchiveIO.treeFiles(archive));
         String nativeText = new String(tree.get(".locode/application.json"), StandardCharsets.UTF_8);
         tree.put(".locode/application.json", nativeText.replace("Original", "Corrupted").getBytes(StandardCharsets.UTF_8));
         frozen(unchanged).put("zipBase64", Base64.getEncoder().encodeToString(zip(tree)));
@@ -122,8 +122,8 @@ class ProjectRestoreAppliedArchiveSupportTest {
         ProjectArchivePackage original = archive("actual-app", "actual-tenant", "ABCDEFGHIJKLMNOPQRSTUV", 21L, "Original");
         ProjectArchivePackage replacement = archive("different-app", "different-tenant", "Z".repeat(22), 21L, "Original");
         ApplicationVersionOperation operation = operation(original, true);
-        frozen(operation).put("zipBase64", Base64.getEncoder().encodeToString(ProjectArchiveIO.writeVersionZip(replacement)));
-        frozen(operation).put("treeDigest", treeDigest(ProjectArchiveIO.versionTreeFiles(replacement)));
+        frozen(operation).put("zipBase64", Base64.getEncoder().encodeToString(ProjectArchiveIO.writeZip(replacement)));
+        frozen(operation).put("treeDigest", treeDigest(ProjectArchiveIO.treeFiles(replacement)));
         Assertions.assertThrows(ObjectException.class, () -> ProjectRestoreAppliedArchiveSupport.read(operation));
     }
 
@@ -145,7 +145,7 @@ class ProjectRestoreAppliedArchiveSupportTest {
                 new SnapshotDefinition("document", JSONObject.of("docId", docId), "CURRENT", null, null, "PROJECT", document));
         ProjectArchivePackage archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(app, tree, definitions, new JSONArray()),
                 new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "original-author");
-        ProjectArchiveIO.validateVersionArchive(archive); return archive;
+        ProjectArchiveIO.validate(archive); return archive;
     }
 
     static ApplicationVersionOperation operation(ProjectArchivePackage archive, boolean changed) {

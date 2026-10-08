@@ -72,7 +72,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         Map<TypedKey, String> requiredResources = new LinkedHashMap<>();
         for (ProjectImportDefinition definition : candidates) if (!ProjectImportDraftSource.context(definition)) {
             SnapshotDefinition nativeRow = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow, new JSONArray())) if (RESOURCES.contains(reference.kind())) {
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow)) if (RESOURCES.contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); String access = ProjectSnapshotReferences.requiredResourceAccess(nativeRow, reference);
                 requiredResources.merge(key, access, (a, b) -> "W".equals(a) || "W".equals(b) ? "W" : "R");
             }

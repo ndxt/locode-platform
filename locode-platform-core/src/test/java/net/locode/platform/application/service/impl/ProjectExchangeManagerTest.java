@@ -44,20 +44,23 @@ class ProjectExchangeManagerTest {
     }
 
     @Test
-    void developmentStoragePackageWithReadinessErrorsCannotBeUploadedForImportOrExportedAsApplicable() throws Exception {
+    void exchangePreservesReadinessDiagnosticsWithoutTreatingThemAsFormatErrors() throws Exception {
         ProjectArchivePackage captured = snapshots.assemble(ProjectSnapshotManagerTest.mixed(), new ProjectSnapshotRequest(
                 ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "developer");
         JSONObject manifest = captured.manifest();
         manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
-        ProjectArchivePackage archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, captured.files()));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, captured.files()));
         Mockito.doReturn(archive).when(snapshots).capture(Mockito.eq("app"), Mockito.any(), Mockito.same(user));
-        byte[] versionZip = ProjectArchiveIO.writeVersionZip(archive);
+        byte[] versionZip = ProjectArchiveIO.writeZip(archive);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject sources = manager.exportSources("app", "CURRENT", null, user);
             Assertions.assertEquals("FULL", sources.getString("packageScope"));
             Assertions.assertTrue(sources.getJSONObject("coverage").getJSONArray("diagnostics").stream().anyMatch(value -> "DEVELOPMENT_NOT_READY".equals(((JSONObject) value).getString("code")) && "ERROR".equals(((JSONObject) value).getString("severity"))));
-            Assertions.assertThrows(ObjectException.class, () -> manager.upload("app", versionZip, user));
-            Assertions.assertThrows(ObjectException.class, () -> manager.exportPlan("app", current("ALL", new JSONArray()), user));
+            Assertions.assertTrue(manager.upload("app", versionZip, user).getBooleanValue("canPlan"));
+            JSONObject plan = manager.exportPlan("app", current("ALL", new JSONArray()), user);
+            Assertions.assertTrue(plan.getBooleanValue("canDownload"));
+            ProjectArchivePackage downloaded = ProjectArchiveIO.readZip(manager.download("app", plan.getString("planId"), user));
+            Assertions.assertEquals(archive.manifest(), downloaded.manifest());
         }
     }
 

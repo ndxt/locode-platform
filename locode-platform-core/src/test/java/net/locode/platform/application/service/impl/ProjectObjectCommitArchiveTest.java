@@ -87,14 +87,14 @@ class ProjectObjectCommitArchiveTest {
         application.put("appSetUp", JSONObject.of("loginPage", "legacy-page", "i18n", true,
                 "optAgent", JSONObject.of("custom", null, "enabled", true)));
         previousFiles.put(applicationPath, ProjectArchiveSupport.canonicalBytes(application));
-        ProjectArchivePackage previous = ProjectArchiveIO.prepareVersionArchive(
+        ProjectArchivePackage previous = ProjectArchiveIO.prepare(
                 new ProjectArchivePackage(source.manifest(), previousFiles));
         String path = bodyPath(object(previous, "document", "doc-plan"));
         Map<String, byte[]> currentFiles = new LinkedHashMap<>(previous.files());
         JSONObject document = JSON.parseObject(currentFiles.get(path));
         document.put("docContent", "a single changed document");
         currentFiles.put(path, ProjectArchiveSupport.canonicalBytes(document));
-        ProjectArchivePackage current = ProjectArchiveIO.prepareVersionArchive(
+        ProjectArchivePackage current = ProjectArchiveIO.prepare(
                 new ProjectArchivePackage(previous.manifest(), currentFiles));
 
         ProjectArchivePackage result = ProjectObjectCommitArchive.merge(previous, current, "document", "doc-plan");
@@ -103,8 +103,8 @@ class ProjectObjectCommitArchiveTest {
         Assertions.assertArrayEquals(previous.files().get(applicationPath), result.files().get(applicationPath));
         Assertions.assertArrayEquals(previous.files().get("公共/查询.api.json"), result.files().get("公共/查询.api.json"));
         Assertions.assertArrayEquals(current.files().get(path), result.files().get(path));
-        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.decodeVersionDefinitions(result));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(result));
+        Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.decodeDefinitions(result));
+        Assertions.assertEquals(application.getJSONObject("appSetUp"), JSON.parseObject(result.files().get(applicationPath)).getJSONObject("appSetUp"));
     }
 
     @Test

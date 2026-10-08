@@ -76,12 +76,12 @@ These tests do not contact an HTTP server or remote Git repository and do not pr
 
 Git development-version tests also preserve a complete appSetUp JSON object, including unknown
 extension fields and old value types, and unresolved dependency facts with diagnostics. Local writes,
-fixed reads and cold private-cache history use version-storage validation; strict exchange decoding
-still rejects those business-invalid packages. RELEASE version storage also preserves raw bodies
-and old diagnostic metadata; it requires formal source definitions and rejects DRAFT definitions.
-Creating a release tag and downloading its complete ZIP use version storage, without repeating
-the editors' parameter validation. Same-project Git Restore
-uses that same version-storage contract, restores the complete appSetUp object and document strings,
+fixed reads, cold private-cache history and ZIP exchange share one storage-format validator.
+Application value types, diagnostic severity and unresolved dependency targets do not gate file
+transport. RELEASE preserves published records without checking whether a workflow is runnable;
+its inventory still rejects DRAFT definitions. Template import separately proves target identity,
+permissions and reference conversion in its planner. Same-project Git Restore
+uses the shared archive contract, restores the complete appSetUp object and document strings,
 and does not validate interface field values or reference completeness. Ownership, original keys,
 concurrency, workspace structure, file hashes and shared/runtime protections remain enforced.
 Default reference discovery records static paths only and never validates or executes expressions.

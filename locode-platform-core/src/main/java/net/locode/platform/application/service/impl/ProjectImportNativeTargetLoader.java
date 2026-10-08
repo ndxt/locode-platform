@@ -30,6 +30,7 @@ import net.locode.platform.resource.dao.*;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.FlowInfo;
+import org.apache.commons.lang3.StringUtils;
 import net.locode.platform.workflow.service.FlowPublicationDigest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -161,10 +162,16 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         loadDefinitions(new LinkedHashSet<>(keys), definitions, fits, existing, currentRead, mode);
         // Resolve actual ownership via referenced native module/API/role/table rows, never via package claims.
         Set<TypedKey> related = new LinkedHashSet<>();
-        for (List<ProjectImportDefinition> values : new ArrayList<>(definitions.values())) for (ProjectImportDefinition definition : values) {
+        List<ProjectImportDefinition> ownershipRows = new ArrayList<>(); definitions.values().forEach(ownershipRows::addAll);
+        if (restoreSource != null) ownershipRows.addAll(restoreSource);
+        for (ProjectImportDefinition definition : ownershipRows) {
             JSONObject body = definition.body(); add(related, "module", "moduleId", body.getString("moduleId"));
             if ("relation".equals(definition.sourceKey().kind())) { add(related, "table", "tableId", body.getString("parentTableId")); add(related, "table", "tableId", body.getString("childTableId")); }
-            if (power(definition.sourceKey())) { add(related, "role", "roleCode", body.getString("roleCode")); add(related, "A".equals(body.getString("powerType")) ? "api" : "module", "A".equals(body.getString("powerType")) ? "optApiId" : "moduleId", body.getString("optApiId")); }
+            if (power(definition.sourceKey())) {
+                add(related, "role", "roleCode", body.getString("roleCode"));
+                if ("A".equals(body.getString("powerType"))) add(related, "api", "optApiId", body.getString("optApiId"));
+                else if ("M".equals(body.getString("powerType"))) add(related, "module", "moduleId", body.getString("optApiId"));
+            }
         }
         related.removeAll(definitions.keySet()); loadDefinitions(related, definitions, fits, existing, currentRead, mode);
         Set<TypedKey> relatedModules = new LinkedHashSet<>();
@@ -178,14 +185,19 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             ownership = new LinkedHashMap<>(definitions);
             for (ProjectImportDefinition source : restoreSource) {
                 String kind = source.sourceKey().kind(); JSONObject body = source.body();
-                if (!Set.of("api", "module").contains(kind) || !application.getApplicationId().equals(body.getString("applicationId"))
+                if (!Set.of("api", "module", "role").contains(kind) || power(source.sourceKey()) || !"PROJECT".equals(source.scope())
+                        || !("api".equals(kind) ? "DRAFT" : "CURRENT").equals(source.state())
+                        || !application.getApplicationId().equals(body.getString("applicationId"))
                         || body.get("topUnit") != null && !application.getTopUnit().equals(body.getString("topUnit"))) continue;
                 // Actual rows always win: a source body cannot authorize a foreign original-key collision.
-                if (definitions.getOrDefault(source.sourceKey(), List.of()).isEmpty())
-                    ownership.computeIfAbsent(source.sourceKey(), ignored -> new ArrayList<>()).add(source);
+                if (!existing.contains(source.sourceKey()) && fits.contains(source.sourceKey()))
+                    ownership.put(source.sourceKey(), List.of(source));
             }
         }
         Map<TypedKey, List<ProjectImportDefinition>> ownershipFacts = ownership;
+        Map<TypedKey, List<ProjectImportDefinition>> sourcePowers = new LinkedHashMap<>();
+        if (restoreSource != null) for (ProjectImportDefinition source : restoreSource) if (power(source.sourceKey()))
+            sourcePowers.computeIfAbsent(source.sourceKey(), ignored -> new ArrayList<>()).add(source);
         Map<TypedKey, Set<String>> receipts = mode == ProjectImportNativeKeys.ReadMode.DEFAULT ? nativeReceipts(definitions) : Map.of();
         Map<TypedKey, NativeTarget> result = new LinkedHashMap<>();
         for (TypedKey key : new LinkedHashSet<>(keys)) {
@@ -193,11 +205,13 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             if (!supported(key)) continue;
             List<ProjectImportDefinition> values = definitions.getOrDefault(key, List.of());
             boolean owned = values.isEmpty() || values.stream().allMatch(value -> authorized(application, value, ownershipFacts, serviceAccess, restoreSource != null));
+            if (restoreSource != null && power(key)) owned &= sourcePowers.getOrDefault(key, List.of()).stream()
+                    .allMatch(value -> authorized(application, value, ownershipFacts, serviceAccess, true));
             List<ProjectImportDefinition> digestValues = mode == ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT && Set.of("page", "api", "flow", "table").contains(key.kind())
                     ? values.stream().filter(value -> "DRAFT".equals(value.state())).toList() : values;
             List<ProjectImportDefinition> current = currentDefinitions(values); boolean deleted = current.stream().anyMatch(value -> Boolean.TRUE.equals(value.body().get("deleted")) || "ontology".equals(key.kind()) && "deprecated".equals(value.body().getString("publishState")));
             String access = "table".equals(key.kind()) || "relation".equals(key.kind()) ? tableAccess(key, values, definitions, serviceAccess) : "W";
-            boolean multiple = "module".equals(key.kind()) && owned && current.size() == 1
+            boolean multiple = mode == ProjectImportNativeKeys.ReadMode.DEFAULT && "module".equals(key.kind()) && owned && current.size() == 1
                     && "C".equals(current.get(0).body().getString("moduleType"))
                     && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId"));
             result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access,
@@ -256,7 +270,8 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                         if (dao == ontologies) { version = row.getString("version"); state = "0".equals(version) ? "DRAFT" : "PUBLISHED"; }
                         if (dao == pages && mode == ProjectImportNativeKeys.ReadMode.DEFAULT) version = PagePublicationDigest.digest(row.toJavaObject(PageDefine.class));
                         if (dao == apis && mode == ProjectImportNativeKeys.ReadMode.DEFAULT) version = ApiPublicationDigest.digest(row.toJavaObject(OptApiInfo.class));
-                        String scope = "role".equals(kind) && !power(key) && !"S".equals(row.getString("roleType")) ? "TENANT" : "PROJECT";
+                        String scope = "role".equals(kind) && !power(key) && !"S".equals(row.getString("roleType"))
+                                && !(mode == ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT && StringUtils.isNotBlank(row.getString("applicationId"))) ? "TENANT" : "PROJECT";
                         target.get(key).add(new ProjectImportDefinition(key, state, version, scope, Set.of("api", "flow").contains(kind) ? kind : null, JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
                     }
                 });
@@ -290,13 +305,20 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         if (restoreOwnership && "document".equals(kind))
             return app.getApplicationId().equals(body.getString("applicationId"))
                     && (body.get("topUnit") == null || app.getTopUnit().equals(body.getString("topUnit")));
+        if (restoreOwnership && "role".equals(kind) && !power(definition.sourceKey()) && StringUtils.isNotBlank(body.getString("applicationId")))
+            return projectRoleOwned(app, definition);
         if ("module".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
         if ("role".equals(kind) && !power(definition.sourceKey())) return "S".equals(body.getString("roleType")) && app.getTopUnit().equals(body.getString("topUnit")) && app.getApplicationId().equals(body.getString("applicationId"))
                 || "D".equals(body.getString("roleType")) && app.getTopUnit().equals(body.getString("topUnit")) || "F".equals(body.getString("roleType")) && "system".equals(body.getString("topUnit"));
         if (power(definition.sourceKey())) {
             TypedKey role = TypedKey.of("role", JSONObject.of("roleCode", body.getString("roleCode")));
-            String type = body.getString("powerType"); if (!Set.of("A", "M").contains(String.valueOf(type))) return false;
+            List<ProjectImportDefinition> roleRows = all.getOrDefault(role, List.of());
+            boolean projectRole = restoreOwnership && !roleRows.isEmpty() && roleRows.stream().allMatch(value -> projectRoleOwned(app, value));
+            String type = body.getString("powerType"); if (!Set.of("A", "M").contains(String.valueOf(type))) return projectRole;
             TypedKey owner = TypedKey.of("A".equals(type) ? "api" : "module", JSONObject.of("A".equals(type) ? "optApiId" : "moduleId", body.getString("optApiId")));
+            List<ProjectImportDefinition> ownerRows = all.getOrDefault(owner, List.of());
+            if (projectRole) return !all.containsKey(owner) || !ownerRows.isEmpty()
+                    && ownerRows.stream().allMatch(value -> authorized(app, value, all, services, true));
             return !all.getOrDefault(role, List.of()).isEmpty() && !all.getOrDefault(owner, List.of()).isEmpty()
                     && all.get(role).stream().allMatch(value -> authorized(app, value, all, services, restoreOwnership))
                     && all.get(owner).stream().allMatch(value -> authorized(app, value, all, services, restoreOwnership));
@@ -316,6 +338,11 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                     || definitionJson.getString("ontologyId") == null || !body.getString("ontologyId").equals(OntologyIdentity.storageId(app.getTopUnit(), app.getApplicationId(), module, definitionJson.getString("ontologyId")))) return false;
         }
         return all.getOrDefault(TypedKey.of("module", JSONObject.of("moduleId", module)), List.of()).stream().anyMatch(value -> app.getApplicationId().equals(value.body().getString("applicationId")));
+    }
+    private static boolean projectRoleOwned(ApplicationInfo app, ProjectImportDefinition role) {
+        JSONObject body = role.body();
+        return app.getApplicationId().equals(body.getString("applicationId"))
+                && (body.get("topUnit") == null || app.getTopUnit().equals(body.getString("topUnit")));
     }
     private static boolean tableOwned(ApplicationInfo app, String id, Map<TypedKey, List<ProjectImportDefinition>> all, Map<String, String> services) {
         if (id == null) return false; List<ProjectImportDefinition> values = all.getOrDefault(TypedKey.of("table", JSONObject.of("tableId", id)), List.of());

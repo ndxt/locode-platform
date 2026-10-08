@@ -70,7 +70,7 @@ class ProjectRestoreOperationCheckpointH2Test {
             ApplicationVersionOperation applied = operations.getObjectById(id);
             Assertions.assertEquals(sourceDigest, applied.getContentDigest()); Assertions.assertEquals("ops/" + id + "/restore-source.zip", applied.getArtifactKey());
             Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectRestoreAppliedArchiveSupport.read(applied).manifest().getString("contentDigest"));
-            long nativeBytes = ProjectArchiveIO.versionTreeFiles(archive).values().stream().mapToLong(value -> value.length).sum();
+            long nativeBytes = ProjectArchiveIO.treeFiles(archive).values().stream().mapToLong(value -> value.length).sum();
             Assertions.assertTrue(nativeBytes > 256 << 10);
             Assertions.assertTrue(jdbc.queryForObject("select length(CHECKPOINT_JSON) from F_APPLICATION_VERSION_OPERATION where OPERATION_ID=?", Integer.class, id) < nativeBytes / 5);
             Assertions.assertEquals(java.util.Set.of("zipBase64", "treeDigest"), applied.getCheckpointJson()

@@ -48,8 +48,8 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     private static final Set<String> BLOCKED_REASONS = Set.of("APPLICATION_UNAVAILABLE", "PROTECTION_REVISION_CHANGED",
             "ORIGINAL_KEY_OCCUPIED", "PROTECTION_CONTENT_CHANGED", "PLAN_INVALID", "TARGET_CHANGED", "TARGET_CONTENT_CHANGED",
             "WORKSPACE_MISSING", "SAME_PROJECT_BODY_REQUIRED", "ORIGINAL_KEY_CAPACITY", "MULTIPLE_CURRENT_DEFINITIONS",
-            "ARCHIVE_REQUIRED", "SAME_PROJECT_FULL_DRAFT_REQUIRED", "CHANGE_LIST_INVALID", "DEFINITION_DATE_INVALID",
-            "OPERATION_CHANGED", "WORKSPACE_INVALID", "ACTIVE_NODE_WITHOUT_DRAFT", "ACTIVE_DRAFT_NODE_REPAIR_REQUIRED",
+            "ARCHIVE_REQUIRED", "SAME_PROJECT_FULL_DRAFT_REQUIRED", "CHANGE_LIST_INVALID",
+            "OPERATION_CHANGED", "WORKSPACE_INVALID",
             "WORKSPACE_REVISION_INVALID", "ROLE_HAS_USER_ASSIGNMENT", "ROLE_HAS_PRESERVED_PERMISSION", "COMMON_MODULE_REMOVAL",
             "MODULE_HAS_FORMAL_DEFINITION", "TABLE_SERVICE_UNPROVEN", "TABLE_EXCLUSIVE_SCOPE_UNPROVEN",
             "WORKSPACE_REQUIRES_CONTROL_REBUILD", "FORMAL_TABLE_WRITE",
@@ -59,7 +59,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     public JSONObject plan(String appId, String sourceCommitId, UserInfo user) throws Exception {
         sha(sourceCommitId, false);
         ApplicationInfo before = application(appId, user);
-        ProjectArchivePackage source = ProjectArchiveIO.readVersionTree(repositories.readCommit(before, sourceCommitId));
+        ProjectArchivePackage source = ProjectArchiveIO.readTree(repositories.readCommit(before, sourceCommitId));
         assertArchive(before, source);
         ProjectArchivePackage protection = snapshots.capture(appId, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                 ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
@@ -67,7 +67,6 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         assertSameState(before, current);
         assertArchive(current, protection);
         if (!current.getProjectRevision().toString().equals(protection.manifest().getString("captureRevision"))) throw error("stale_plan");
-        ProjectArchiveIO.validateVersionArchive(source); ProjectArchiveIO.validateVersionArchive(protection);
         FrozenPlan prepared = applyManager.prepare(appId, source, protection, user);
         if (!prepared.expectedProjectIdentity().equals(current.getProjectIdentity()) || !prepared.expectedProjectRevision().equals(current.getProjectRevision())
                 || !prepared.expectedGeneration().equals(current.getGeneration())) throw error("stale_plan");
@@ -185,7 +184,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), operation.getPhase(),
                         JSONObject.of("restoreArtifactKey", restoreKey, "restoreContentDigest", applied.manifest().getString("contentDigest")), null, null, null, user);
                 stage = "CREATE_LOCAL_COMMIT";
-                JSONObject commit = repositories.createSnapshotCommit(current, ProjectArchiveIO.versionTreeFiles(applied), input.getString("branch"), input.getString("expectedHead"), operation.getOperationId(), input.getString("note"));
+                JSONObject commit = repositories.createSnapshotCommit(current, ProjectArchiveIO.treeFiles(applied), input.getString("branch"), input.getString("expectedHead"), operation.getOperationId(), input.getString("note"));
                 sha(commit.getString("commitId"), false);
                 operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.LOCAL_COMMITTED,
                         JSONObject.of("commitId", commit.getString("commitId"), "branch", input.getString("branch")), null, null, null, user);
@@ -276,8 +275,8 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
 
     private void verifyCommit(ApplicationInfo app, ApplicationVersionOperation operation, ProjectArchivePackage applied) throws Exception {
         String commitId = operation.getCheckpointJson().getString("commitId"); sha(commitId, false);
-        Map<String, byte[]> actual = repositories.readCommit(app, commitId), expected = ProjectArchiveIO.versionTreeFiles(applied);
-        ProjectArchivePackage recorded = ProjectArchiveIO.readVersionTree(actual); assertArchive(app, recorded);
+        Map<String, byte[]> actual = repositories.readCommit(app, commitId), expected = ProjectArchiveIO.treeFiles(applied);
+        ProjectArchivePackage recorded = ProjectArchiveIO.readTree(actual); assertArchive(app, recorded);
         if (!actual.keySet().equals(expected.keySet()) || actual.entrySet().stream().anyMatch(row -> !Arrays.equals(row.getValue(), expected.get(row.getKey())))) throw error("review_required");
         if (!commitId.equals(repositories.getRepositoryStatus(app, operation.getFrozenInputJson().getString("branch")).getString("head"))) throw error("head_changed");
     }
@@ -291,7 +290,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         }
         if (!("operations/" + operation.getOperationId() + "/restore.zip").equals(key)) throw error("review_required");
         ProjectArchivePackage stored = artifacts.read(key, operation.getCheckpointJson().getString("restoreContentDigest"));
-        Map<String, byte[]> expected = ProjectArchiveIO.versionTreeFiles(applied), actual = ProjectArchiveIO.versionTreeFiles(stored);
+        Map<String, byte[]> expected = ProjectArchiveIO.treeFiles(applied), actual = ProjectArchiveIO.treeFiles(stored);
         if (!actual.keySet().equals(expected.keySet()) || actual.entrySet().stream().anyMatch(row -> !Arrays.equals(row.getValue(), expected.get(row.getKey())))) throw error("review_required");
         return stored;
     }
@@ -325,7 +324,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 || !Objects.equals(before.getGeneration(), after.getGeneration()) || !Objects.equals(before.getGitConfigRevision(), after.getGitConfigRevision()) || !repositories.repositoryKey(before).equals(repositories.repositoryKey(after))) throw error("stale_plan");
     }
     private static void assertArchive(ApplicationInfo app, ProjectArchivePackage archive) {
-        ProjectArchiveIO.validateVersionArchive(archive); JSONObject manifest = archive.manifest();
+        ProjectArchiveIO.validate(archive); JSONObject manifest = archive.manifest();
         if (!"FULL".equals(manifest.getString("packageScope")) || !"DRAFT".equals(manifest.getString("snapshotType")) || !app.getApplicationId().equals(manifest.getString("sourceApplicationId"))
                 || !app.getTopUnit().equals(manifest.getString("sourceTopUnit")) || !app.getProjectIdentity().equals(manifest.getString("sourceProjectIdentity"))) throw error("archive_invalid");
     }

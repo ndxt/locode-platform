@@ -36,7 +36,7 @@ class ProjectImportNativeReceiptVerifier {
             Binding moduleBinding = index.get(TypedKey.of("module", JSONObject.of("moduleId", sourceModule))); if (moduleBinding == null) continue;
             var module = targets.get(moduleBinding.target()); if (module == null || !module.authorized() || !module.existing() || module.deleted()) continue;
             SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition, new JSONArray())) {
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition)) {
                 if (!"table".equals(reference.kind()) || reference.version() == null || !reference.version().matches("[0-9a-f]{32}")) continue;
                 TypedKey source = TypedKey.of("table", reference.sourceKey()); Binding binding = index.get(source); if (binding == null) continue;
                 String targetReceipt = binding.exactVersions().get(reference.version()); if (targetReceipt == null || !targetReceipt.matches("[0-9a-f]{32}")) continue;

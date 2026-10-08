@@ -129,7 +129,7 @@ class ProjectRestoreApplyManagerH2Test {
         ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
-            var sourceTable = ProjectArchiveIO.decodeVersionDefinitions(source).stream().filter(row -> "table".equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
+            var sourceTable = ProjectArchiveIO.decodeDefinitions(source).stream().filter(row -> "table".equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
             Assertions.assertEquals("HISTORICAL_TABLE", sourceTable.body().getString("tableName")); Assertions.assertEquals("S", sourceTable.body().getString("publishStatus"));
             env.jdbc.update("update F_TABLE_STRUCT set TABLE_NAME='CURRENT_TABLE',PUBLISH_STATUS='W' where TABLE_ID='original-table'");
             ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
@@ -168,7 +168,7 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
             Assertions.assertTrue(source.manifest().getJSONArray("dependencies").stream().anyMatch(value ->
                     "missing-api".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("portableKey"))));
-            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(source));
+            Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(source));
             env.jdbc.update("update F_APPLICATION_INFO set APP_SET_UP=? where APPLICATION_ID='B'",
                     JSON.toJSONString(JSONObject.of("currentOnly", true, "im", JSONObject.of("groupId", "runtime-group"))));
             api.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray(), "current", true)); env.apiDrafts.updateObject(api);
@@ -180,7 +180,7 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals(gateway, env.apiDrafts.getObjectById("original-api").getDataOptDescJson());
             Assertions.assertEquals(content, JSON.parseObject(env.documents.getObjectById(document.getDocId()).getDocContent()));
             var frozen = ProjectRestoreAppliedArchiveSupport.read(env.operation());
-            Assertions.assertFalse(ProjectArchiveIO.decodeVersionDefinitions(frozen).isEmpty());
+            Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(frozen).isEmpty());
             Assertions.assertEquals(setup, JSON.parseObject(frozen.files().get(".locode/application.json")).getJSONObject("appSetUp"));
             env.assertCounters(8, 3); env.assertSentinels();
         }
@@ -248,7 +248,7 @@ class ProjectRestoreApplyManagerH2Test {
     }
 
     @Test
-    void restoreRolePowerOwnershipCanUseAnOwnedSourceApiButCannotOverrideAForeignActualApi() {
+    void restoreRolePowerUsesActualProjectRoleOwnershipButCannotOverrideAForeignActualApi() {
         Environment env = new Environment(); env.addApiDraft();
         env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('project-role','Project role','S','tenant','B')");
         env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE) values('project-role','original-api','A')");
@@ -260,12 +260,154 @@ class ProjectRestoreApplyManagerH2Test {
         env.apiDrafts.deleteObjectById("original-api");
         Assertions.assertFalse(env.targets.loadNativeTargets(env.application(), List.of(power)).get(power).authorized());
         Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(sourceApi), false).get(power).authorized());
-        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(), false).get(power).authorized());
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(), false).get(power).authorized());
         sourceBody.put("applicationId", "C");
         env.apiDrafts.saveNewObject(sourceBody.toJavaObject(OptApiDraft.class));
         Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(sourceApi), false).get(power).authorized());
         Assertions.assertEquals(1, env.count("F_ROLE_POWER", "ROLE_CODE='project-role'"));
         env.assertCounters(7, 2); env.assertSentinels();
+    }
+
+    @Test
+    void restorePreservesProjectRoleAndPowerValuesWithoutEnumOrTargetReadinessRules() {
+        Environment env = new Environment();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('raw-role','Historical role','Z','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE,OPT_SCOPE_CODES) values('raw-role','missing-target','Q','raw scopes')");
+        TypedKey role = key("role", "roleCode", "raw-role");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "raw-role", "optApiId", "missing-target"));
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(source).stream().anyMatch(row -> power.key().equals(row.sourceKey())));
+            env.jdbc.update("update F_ROLE_INFO set ROLE_NAME='Current role',ROLE_TYPE='S' where ROLE_CODE='raw-role'");
+            env.jdbc.update("update F_ROLE_POWER set POWER_TYPE='A',OPT_SCOPE_CODES='current scopes' where ROLE_CODE='raw-role'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertFalse(env.targets.loadNativeTargets(env.application(), List.of(power)).get(power).authorized());
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            Assertions.assertEquals(Decision.UPDATE, decision(plan, role)); Assertions.assertEquals(Decision.UPDATE, decision(plan, power));
+            env.apply(plan);
+            Assertions.assertEquals("Z", env.roles.getObjectById("raw-role").getRoleType());
+            Assertions.assertEquals("Historical role", env.roles.getObjectById("raw-role").getRoleName());
+            Assertions.assertEquals("Q", env.powers.getObjectById(power.key()).getPowerType());
+            Assertions.assertEquals("raw scopes", env.powers.getObjectById(power.key()).getOptScopeCodes());
+            var frozen = ProjectArchiveIO.decodeDefinitions(ProjectRestoreAppliedArchiveSupport.read(env.operation()));
+            Assertions.assertEquals("Q", frozen.stream().filter(row -> power.key().equals(row.sourceKey())).findFirst().orElseThrow().body().getString("powerType"));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreCanCreateFrozenProjectRoleAndPowerTogetherWithoutAuthorizingForeignOrSharedRoleKeys() {
+        Environment env = new Environment();
+        TypedKey role = key("role", "roleCode", "raw-role");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "raw-role", "optApiId", "missing-target"));
+        List<ProjectImportDefinition> source = List.of(
+                ProjectImportDefinition.of("role", role.key(), "CURRENT", null, "PROJECT", null,
+                        JSONObject.of("roleCode", "raw-role", "applicationId", "B", "topUnit", "tenant", "roleName", "Raw role", "roleType", "Z")),
+                ProjectImportDefinition.of("role", power.key(), "CURRENT", null, "PROJECT", null,
+                        JSONObject.of("roleCode", "raw-role", "optApiId", "missing-target", "powerType", "Q")));
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        for (String foreignColumn : List.of("APPLICATION_ID", "TOP_UNIT")) {
+            env.jdbc.update("delete from F_ROLE_INFO where ROLE_CODE='raw-role'");
+            env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('raw-role','Foreign role','Z','tenant','B')");
+            env.jdbc.update("update F_ROLE_INFO set " + foreignColumn + "='foreign' where ROLE_CODE='raw-role'");
+            Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        }
+        env.jdbc.update("update F_ROLE_INFO set APPLICATION_ID=null,TOP_UNIT='tenant',ROLE_TYPE='D' where ROLE_CODE='raw-role'");
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        env.jdbc.update("delete from F_ROLE_INFO where ROLE_CODE='raw-role'");
+        env.jdbc.execute("alter table F_ROLE_INFO alter column ROLE_CODE varchar_ignorecase(64)");
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('RAW-ROLE','Foreign collation key','Z','tenant','foreign')");
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        env.jdbc.update("delete from F_ROLE_INFO where ROLE_CODE='RAW-ROLE'");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            List<SnapshotDefinition> current = env.currentDefinitions(), desired = new ArrayList<>(current);
+            for (ProjectImportDefinition row : source) desired.add(snapshot("role", row.sourceKey().key(), row.state(), row.body()));
+            FrozenPlan plan = env.register(env.restore.prepare("B", env.capture(1, desired), env.capture(7, current), env.user));
+            env.apply(plan);
+            Assertions.assertEquals("Z", env.roles.getObjectById("raw-role").getRoleType());
+            Assertions.assertEquals("Q", env.powers.getObjectById(power.key()).getPowerType());
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreChecksIncomingPermissionTargetOwnershipWhenPowerTypeChanges() {
+        Environment env = new Environment(); env.addApiDraft();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('project-role','Project role','S','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE) values('project-role','original-api','A')");
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('original-api','foreign','Foreign module','O')");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "project-role", "optApiId", "original-api"));
+        ProjectImportDefinition source = ProjectImportDefinition.of("role", power.key(), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("roleCode", "project-role", "optApiId", "original-api", "powerType", "M"));
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(), false).get(power).authorized());
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(source), false).get(power).authorized());
+        Assertions.assertEquals("A", env.powers.getObjectById(power.key()).getPowerType()); env.assertSentinels();
+    }
+
+    @Test
+    void sharedRolePermissionsRequireAnOwnedWritableTargetAndCannotUseAnUnwrittenPublishedSource() {
+        Environment env = new Environment(); env.addApiDraft();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT) values('shared-role','Tenant role','D','tenant')");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "shared-role", "optApiId", "original-api"));
+        ProjectImportDefinition permission = ProjectImportDefinition.of("role", power.key(), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("roleCode", "shared-role", "optApiId", "original-api", "powerType", "A"));
+        JSONObject apiBody = ProjectImportNativeKeys.entity(env.apiDrafts.getObjectById("original-api"));
+        ProjectImportDefinition draft = ProjectImportDefinition.of("api", JSONObject.of("optApiId", "original-api"), "DRAFT", "0", "PROJECT", "api", apiBody);
+        ProjectImportDefinition formal = ProjectImportDefinition.of("api", JSONObject.of("optApiId", "original-api"), "PUBLISHED", "formal", "PROJECT", "api", apiBody);
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission), false).get(power).authorized());
+        env.jdbc.update("update F_ROLE_INFO set APPLICATION_ID='' where ROLE_CODE='shared-role'");
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission), false).get(power).authorized());
+        env.apiDrafts.deleteObjectById("original-api");
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission), false).get(power).authorized());
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission, formal), false).get(power).authorized());
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission, draft), false).get(power).authorized());
+        env.assertCounters(7, 2); env.assertSentinels();
+    }
+
+    @Test
+    void restoreRechecksActualRoleOwnershipUnderTheApplyLocks() {
+        Environment env = new Environment();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('raw-role','Historical role','Z','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE) values('raw-role','missing-target','Q')");
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_ROLE_INFO set ROLE_NAME='Current role' where ROLE_CODE='raw-role'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.jdbc.update("update F_ROLE_INFO set APPLICATION_ID='foreign' where ROLE_CODE='raw-role'");
+            Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+            Assertions.assertEquals("foreign", env.roles.getObjectById("raw-role").getApplicationId());
+            Assertions.assertEquals("Current role", env.roles.getObjectById("raw-role").getRoleName());
+            env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreKeepsRawWorkspaceReferencesAndUnindexedDraftsWithoutCommonModuleReadiness() {
+        Environment env = new Environment(); env.addPageDraft();
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('second-common','B','Another common','C')");
+        ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
+        JSONObject content = JSON.parseObject(workspace.getDocContent());
+        JSONArray rawNodes = JSONArray.of(
+                JSONObject.of("id", "formal-node", "type", "file", "name", "Formal.page.json", "remoteId", "formal-sentinel", "fileType", "page"),
+                JSONObject.of("id", "missing-node", "type", "file", "name", "Missing.api.json", "remoteId", "missing-api", "fileType", "api"));
+        content.getJSONObject("fileTree").put("nodes", rawNodes); workspace.setDocContent(content.toJSONString()); env.documents.mergeObject(workspace);
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_PAGE_DRAFT set PAGE_NAME='Current page' where PAGE_ID='original-page'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertThrows(ObjectException.class, () -> env.targets.loadNativeTargets(env.application(), List.of(key("module", "moduleId", "second-common"))));
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.apply(plan);
+            Assertions.assertEquals(2, env.workspace().getJSONObject("fileTree").getJSONArray("nodes").size());
+            Assertions.assertEquals("formal-sentinel", env.workspace().getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0).getString("remoteId"));
+            Assertions.assertEquals("missing-api", env.workspace().getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(1).getString("remoteId"));
+            Assertions.assertEquals(1, env.count("F_PAGE_DRAFT", "PAGE_ID='original-page'"));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
     }
 
     @Test
@@ -382,8 +524,8 @@ class ProjectRestoreApplyManagerH2Test {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectArchivePackage archive = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(
                     ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
-            ProjectArchivePackage zipped = ProjectArchiveIO.readVersionZip(ProjectArchiveIO.writeVersionZip(archive));
-            List<ProjectArchiveIO.DecodedDefinition> pageBodies = ProjectArchiveIO.decodeVersionDefinitions(zipped).stream()
+            ProjectArchivePackage zipped = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
+            List<ProjectArchiveIO.DecodedDefinition> pageBodies = ProjectArchiveIO.decodeDefinitions(zipped).stream()
                     .filter(row -> "page".equals(row.objectKey().getString("kind"))).toList();
             Assertions.assertEquals(2, pageBodies.size());
             for (ProjectArchiveIO.DecodedDefinition definition : pageBodies) {
@@ -400,7 +542,7 @@ class ProjectRestoreApplyManagerH2Test {
                 Assertions.assertTrue(body.getJSONObject("dataStructure").getJSONObject("state").containsKey("initial"));
                 if ("original-page".equals(body.getString("pageId"))) Assertions.assertEquals("existing-lineage", body.getString("sourceId"));
             }
-            Map<String, byte[]> gitFiles = ProjectArchiveIO.versionTreeFiles(archive);
+            Map<String, byte[]> gitFiles = ProjectArchiveIO.treeFiles(archive);
             for (Map.Entry<String, byte[]> entry : zipped.files().entrySet()) {
                 Assertions.assertArrayEquals(gitFiles.get(entry.getKey()), entry.getValue());
                 String formatted = new String(entry.getValue(), StandardCharsets.UTF_8);
@@ -528,14 +670,14 @@ class ProjectRestoreApplyManagerH2Test {
         // Materialize the same frozen-definition path used for stored archives, before export-only supplementation.
         ProjectArchivePackage original = ReflectionTestUtils.invokeMethod(new ProjectSnapshotManagerImpl(), "assemble", loaded,
                 new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "snapshot-author", true, null);
-        Assertions.assertNotNull(original); ProjectArchiveIO.validateVersionArchive(original);
-        byte[] originalBytes = ProjectArchiveIO.writeVersionZip(original);
-        Assertions.assertNull(ProjectArchiveIO.decodeVersionDefinitions(original).stream().filter(row -> UPDATED.key().equals(row.sourceKey())).findFirst().orElseThrow().body().get("sourceId"));
+        Assertions.assertNotNull(original); ProjectArchiveIO.validate(original);
+        byte[] originalBytes = ProjectArchiveIO.writeZip(original);
+        Assertions.assertNull(ProjectArchiveIO.decodeDefinitions(original).stream().filter(row -> UPDATED.key().equals(row.sourceKey())).findFirst().orElseThrow().body().get("sourceId"));
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             FrozenPlan plan = env.register(env.restore.prepare("B", original, env.capture(7, nativeRows), env.user));
             Assertions.assertTrue(plan.changes().stream().allMatch(value -> value.decision() == Decision.REUSE));
             Assertions.assertFalse(env.apply(plan).getBooleanValue("changed")); env.assertCounters(7, 2);
-            Assertions.assertArrayEquals(originalBytes, ProjectArchiveIO.writeVersionZip(original), "Restore must retain the stored archive bytes");
+            Assertions.assertArrayEquals(originalBytes, ProjectArchiveIO.writeZip(original), "Restore must retain the stored archive bytes");
             Assertions.assertNull(env.jdbc.queryForObject("select SOURCE_ID from F_MODULE_INFO where MODULE_ID='original-update'", String.class)); env.assertSentinels();
         }
     }
@@ -565,17 +707,17 @@ class ProjectRestoreApplyManagerH2Test {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                     ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
-            var archived = ProjectArchiveIO.decodeVersionDefinitions(protection).stream().filter(row -> "api".equals(row.objectKey().getString("kind"))
+            var archived = ProjectArchiveIO.decodeDefinitions(protection).stream().filter(row -> "api".equals(row.objectKey().getString("kind"))
                     && "original-api".equals(row.sourceKey().getString("optApiId")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
             Assertions.assertFalse(archived.body().containsKey("lastRunTime")); Assertions.assertFalse(archived.body().containsKey("nextRunTime"));
             Assertions.assertNotNull(archived.body().get("publishTime"));
-            byte[] frozen = ProjectArchiveIO.writeVersionZip(protection);
+            byte[] frozen = ProjectArchiveIO.writeZip(protection);
             FrozenPlan plan = env.register(env.restore.prepare("B", protection, protection, env.user));
             Assertions.assertEquals(Decision.REUSE, decision(plan, key("api", "optApiId", "original-api")));
             Assertions.assertFalse(env.apply(plan).getBooleanValue("changed")); env.assertCounters(7, 2);
             Assertions.assertEquals(new Date(1_700_000_001_000L), env.apiDrafts.getObjectById("original-api").getLastRunTime());
             Assertions.assertEquals(new Date(1_700_000_002_000L), env.apiDrafts.getObjectById("original-api").getNextRunTime());
-            Assertions.assertArrayEquals(frozen, ProjectArchiveIO.writeVersionZip(protection)); env.assertSentinels();
+            Assertions.assertArrayEquals(frozen, ProjectArchiveIO.writeZip(protection)); env.assertSentinels();
         }
     }
 
@@ -593,9 +735,9 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                     ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
             ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
-            byte[] sourceBytes = ProjectArchiveIO.writeVersionZip(source);
+            byte[] sourceBytes = ProjectArchiveIO.writeZip(source);
             for (String kind : List.of("page", "api")) {
-                var definition = ProjectArchiveIO.decodeVersionDefinitions(source).stream()
+                var definition = ProjectArchiveIO.decodeDefinitions(source).stream()
                         .filter(row -> kind.equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
                 Assertions.assertTrue(definition.body().containsKey("publishTime")); Assertions.assertNull(definition.body().get("publishTime"));
             }
@@ -628,11 +770,11 @@ class ProjectRestoreApplyManagerH2Test {
             Assertions.assertEquals("original-update", restoredPage.getModuleId()); Assertions.assertEquals("original-update", restoredApi.getModuleId());
             ProjectArchivePackage applied = ProjectRestoreAppliedArchiveSupport.read(env.operation());
             for (String kind : List.of("page", "api")) {
-                var definition = ProjectArchiveIO.decodeVersionDefinitions(applied).stream()
+                var definition = ProjectArchiveIO.decodeDefinitions(applied).stream()
                         .filter(row -> kind.equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
                 Assertions.assertTrue(definition.body().containsKey("publishTime")); Assertions.assertNull(definition.body().get("publishTime"));
             }
-            Assertions.assertArrayEquals(sourceBytes, ProjectArchiveIO.writeVersionZip(source), "The frozen native source bytes must remain intact");
+            Assertions.assertArrayEquals(sourceBytes, ProjectArchiveIO.writeZip(source), "The frozen native source bytes must remain intact");
             Assertions.assertEquals("DB_APPLIED", env.phase()); env.assertSentinels();
         }
     }
@@ -648,7 +790,7 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                     ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
             List<SnapshotDefinition> desired = new ArrayList<>();
-            for (var row : ProjectArchiveIO.decodeVersionDefinitions(protection)) {
+            for (var row : ProjectArchiveIO.decodeDefinitions(protection)) {
                 JSONObject body = row.body(); String kind = row.objectKey().getString("kind");
                 if (Set.of("directory", "file-node").contains(kind)) continue; // assemble derives these from the native workspace.
                 if ("api".equals(kind) && "DRAFT".equals(row.state())) {
@@ -661,14 +803,14 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectArchivePackage source = env.capture(1, desired);
             Assertions.assertFalse(source.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
                     .anyMatch(value -> "ERROR".equals(((JSONObject) value).getString("severity"))), source.manifest().getJSONObject("coverage").toJSONString());
-            byte[] frozen = ProjectArchiveIO.writeVersionZip(source);
+            byte[] frozen = ProjectArchiveIO.writeZip(source);
             env.apply(env.register(env.restore.prepare("B", source, protection, env.user)));
             OptApiDraft actual = env.apiDrafts.getObjectById("original-api");
             Assertions.assertEquals("Restored name", actual.getOptName()); Assertions.assertEquals(current.getPublishTime(), actual.getPublishTime());
             Assertions.assertEquals(current.getDataOptDescJson(), actual.getDataOptDescJson());
             Assertions.assertEquals(current.getExtProps(), actual.getExtProps());
             Assertions.assertEquals("F", actual.getOptStatus()); Assertions.assertEquals(7, actual.getLogLevel());
-            Assertions.assertArrayEquals(frozen, ProjectArchiveIO.writeVersionZip(source)); env.assertCounters(8, 3); env.assertSentinels();
+            Assertions.assertArrayEquals(frozen, ProjectArchiveIO.writeZip(source)); env.assertCounters(8, 3); env.assertSentinels();
         }
     }
 
@@ -825,14 +967,14 @@ class ProjectRestoreApplyManagerH2Test {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             FrozenPlan plan = env.prepareReplacement(); env.apply(plan);
             ApplicationVersionOperation applied = env.operation();
-            Map<String, byte[]> original = ProjectArchiveIO.versionTreeFiles(ProjectRestoreAppliedArchiveSupport.read(applied));
+            Map<String, byte[]> original = ProjectArchiveIO.treeFiles(ProjectRestoreAppliedArchiveSupport.read(applied));
             env.transaction.executeWithoutResult(status -> env.gate.execute("B", "3", env.user, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
                 env.jdbc.update("update F_MODULE_INFO set MODULE_NAME='Later project edit' where MODULE_ID='original-update'");
                 env.gate.markChanged("B"); return null;
             }));
             ProjectArchivePackage retry = ProjectRestoreAppliedArchiveSupport.read(env.operation());
             assertCapturedModule(retry, "Historical module", "8"); env.assertCounters(9, 3);
-            Map<String, byte[]> recovered = ProjectArchiveIO.versionTreeFiles(retry);
+            Map<String, byte[]> recovered = ProjectArchiveIO.treeFiles(retry);
             Assertions.assertEquals(original.keySet(), recovered.keySet());
             original.forEach((path, bytes) -> Assertions.assertArrayEquals(bytes, recovered.get(path)));
             JSONObject nativeApplication = JSON.parseObject(recovered.get(".locode/application.json"));
@@ -903,11 +1045,11 @@ class ProjectRestoreApplyManagerH2Test {
     }
 
     private static void assertCapturedModule(ProjectArchivePackage archive, String moduleName, String revision) {
-        ProjectArchiveIO.validateVersionArchive(archive);
+        ProjectArchiveIO.validate(archive);
         Assertions.assertEquals("FULL", archive.manifest().getString("packageScope"));
         Assertions.assertEquals("DRAFT", archive.manifest().getString("snapshotType"));
         Assertions.assertEquals(revision, archive.manifest().getString("captureRevision"));
-        var module = ProjectArchiveIO.decodeVersionDefinitions(archive).stream().filter(row -> "module".equals(row.objectKey().getString("kind")) && "original-update".equals(row.sourceKey().getString("moduleId"))).findFirst().orElseThrow();
+        var module = ProjectArchiveIO.decodeDefinitions(archive).stream().filter(row -> "module".equals(row.objectKey().getString("kind")) && "original-update".equals(row.sourceKey().getString("moduleId"))).findFirst().orElseThrow();
         Assertions.assertEquals(moduleName, module.body().getString("moduleName"));
     }
 

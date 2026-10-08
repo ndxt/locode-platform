@@ -181,13 +181,13 @@ class ProjectSnapshotManagerTest {
         loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow().body()
                 .getJSONObject("appSetUp").put("frameworkPage", JSONObject.of("source", "platform", "id", "page-desktop"));
         ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.RELEASE), "developer");
-        ProjectArchiveIO.validateVersionArchive(archive);
+        ProjectArchiveIO.validate(archive);
         Assertions.assertFalse(hasDiagnostic(archive, "snapshot.application_framework_invalid", "ERROR"));
         Assertions.assertEquals("RELEASE", archive.manifest().getString("snapshotType"));
     }
 
     @Test
-    void developmentArchiveRetainsApplicationSetupAndUnresolvedDesignReferencesWithoutRelaxingApply() {
+    void archiveFormatRetainsRawApplicationSetupAndHistoricalBusinessDiagnostics() throws Exception {
         LoadedProject loaded = mixed();
         SnapshotDefinition app = loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow();
         JSONObject setup = JSONObject.of("loginPage", "legacy-page", "i18n", true, "optAgent", JSONObject.of("userCode", "original-agent"), "applicationDesc", "Original description");
@@ -195,11 +195,13 @@ class ProjectSnapshotManagerTest {
         loaded.diagnostics().add(JSONObject.of("code", "DEVELOPMENT_CONFIG_NOT_READY", "severity", "ERROR", "message", "Unclassified settings"));
         ProjectArchivePackage archive = manager.assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                 ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "developer");
-        ProjectArchiveIO.validateVersionArchive(archive);
+        ProjectArchiveIO.validate(archive);
         Assertions.assertEquals("FULL", archive.manifest().getString("packageScope"));
         Assertions.assertEquals(setup, jsonFile(archive, ".locode/application.json").getJSONObject("appSetUp"));
         Assertions.assertTrue(hasDiagnostic(archive, "DEVELOPMENT_CONFIG_NOT_READY", "ERROR"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.decodeDefinitions(archive));
+        ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
+        Assertions.assertEquals(setup, decoded(ProjectArchiveIO.decodeDefinitions(restored), "application", "applicationId", "app", "CURRENT", null).body().getJSONObject("appSetUp"));
+        Assertions.assertTrue(hasDiagnostic(restored, "DEVELOPMENT_CONFIG_NOT_READY", "ERROR"));
     }
 
     @Test
@@ -239,8 +241,8 @@ class ProjectSnapshotManagerTest {
         loaded.definitions().add(designDefinition);
 
         ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
-        ProjectArchivePackage restored = ProjectArchiveIO.readVersionZip(ProjectArchiveIO.writeVersionZip(archive));
-        List<ProjectArchiveIO.DecodedDefinition> definitions = ProjectArchiveIO.decodeVersionDefinitions(restored);
+        ProjectArchivePackage restored = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
+        List<ProjectArchiveIO.DecodedDefinition> definitions = ProjectArchiveIO.decodeDefinitions(restored);
 
         JSONObject flow = decoded(definitions, "flow", "flowCode", "approval", "DRAFT", "0").body();
         Assertions.assertEquals(flowNodes, flow.get("nodeList")); Assertions.assertEquals(flowGraph, flow.get("flowJsonDesc"));
@@ -283,7 +285,7 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void exactFlowVersionAlsoFreezesLatestAndModuleContextButMissingVersionBlocksWriter() {
+    void exactFlowVersionFreezesAvailableDefinitionsAndRecordsMissingVersionsWithoutRejectingTheArchive() {
         LoadedProject loaded = mixed();
         JSONObject api = api("api-create", "create-flow", JSONObject.of("flowCode", "approval", "optParams",
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))));
@@ -299,7 +301,8 @@ class ProjectSnapshotManagerTest {
                 .getJSONObject("optParams").getJSONArray("value").getJSONObject(0).put("value", "9");
         ProjectArchivePackage missing = manager.assemble(loaded, selectedObject(key("api", "optApiId", "api-create")), "developer");
         Assertions.assertTrue(hasDiagnostic(missing, "snapshot.dependency_version_missing", "ERROR"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.validate(missing));
+        ProjectArchiveIO.validate(missing);
+        Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(missing).isEmpty());
     }
 
     @Test

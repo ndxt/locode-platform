@@ -35,8 +35,8 @@ class ProjectWorkflowQueryReferencesTest {
     void actualBackendAndEditorMapsExposeBothOptionalWorkflowPathsWithoutVersionOrTextScanning() {
         for (String kind : List.of("task-list", "flow-query")) for (Object flow : List.of("source-flow")) {
             JSONObject body = api(kind, parameters(flow)); String original = body.toJSONString();
-            JSONArray diagnostics = new JSONArray(); List<SnapshotReference> refs = ProjectSnapshotReferences.extract(snapshot(body), diagnostics);
-            Assertions.assertTrue(diagnostics.isEmpty()); Assertions.assertEquals(2, refs.size());
+            List<SnapshotReference> refs = ProjectSnapshotReferences.extract(snapshot(body));
+            Assertions.assertEquals(2, refs.size());
             Assertions.assertEquals(List.of("$.dataOptDescJson.nodes[0].callParams.queryParams.flowCode",
                     "$.schemaProps.gatewayEditorDocument.nodes[0].config.queryParams.flowCode"), refs.stream().map(SnapshotReference::path).toList());
             for (SnapshotReference ref : refs) {
@@ -71,9 +71,9 @@ class ProjectWorkflowQueryReferencesTest {
     @Test
     void listAsMapUsesOnlyExactStaticFlowCodePathsInBothRepresentations() {
         for (String kind : List.of("task-list", "flow-query")) for (Object flow : List.of("source-flow")) {
-            JSONObject params = list(flow); JSONObject body = api(kind, params); JSONArray diagnostics = new JSONArray();
-            List<SnapshotReference> refs = ProjectSnapshotReferences.extract(snapshot(body), diagnostics);
-            Assertions.assertTrue(diagnostics.isEmpty()); Assertions.assertEquals(2, refs.size());
+            JSONObject params = list(flow); JSONObject body = api(kind, params);
+            List<SnapshotReference> refs = ProjectSnapshotReferences.extract(snapshot(body));
+            Assertions.assertEquals(2, refs.size());
             Assertions.assertTrue(refs.stream().allMatch(ref -> ref.path().endsWith(".queryParams.value[1].value")));
             Preflight result = convert(body, true); Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
             for (JSONObject graph : graphs(result.definitions().get(0).body())) {
@@ -93,14 +93,14 @@ class ProjectWorkflowQueryReferencesTest {
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowCode", "value", null))),
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowCode", "template", ""))));
         for (String kind : List.of("task-list", "flow-query")) for (JSONObject params : values) {
-            JSONObject body = api(kind, params); JSONArray diagnostics = new JSONArray();
-            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body), diagnostics).isEmpty()); Assertions.assertTrue(diagnostics.isEmpty());
+            JSONObject body = api(kind, params);
+            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body)).isEmpty());
             Preflight converted = convert(body, false);
             Assertions.assertTrue(converted.canExecute(), converted.diagnostics().toString());
         }
         for (String kind : List.of("task-list", "flow-query")) {
-            JSONObject body = api(kind, null); JSONArray diagnostics = new JSONArray();
-            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body), diagnostics).isEmpty()); Assertions.assertTrue(diagnostics.isEmpty());
+            JSONObject body = api(kind, null);
+            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body)).isEmpty());
         }
     }
 
@@ -116,8 +116,8 @@ class ProjectWorkflowQueryReferencesTest {
         WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(actual); condition.applyTrustTenant("tenant", "B");
         Assertions.assertFalse(condition.toFilterMap(WorkflowQueryType.FLOW).containsKey("flowCode"));
         for (String kind : List.of("task-list", "flow-query")) {
-            JSONObject body = api(kind, params); String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
-            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body), diagnostics).isEmpty()); Assertions.assertTrue(diagnostics.isEmpty());
+            JSONObject body = api(kind, params); String original = body.toJSONString();
+            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body)).isEmpty());
             Assertions.assertTrue(convert(body, false).canExecute()); Assertions.assertEquals(original, body.toJSONString());
         }
     }
@@ -141,8 +141,8 @@ class ProjectWorkflowQueryReferencesTest {
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowCode", "template", "{flowCode}"))),
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowCode", "value", JSONObject.of("__type__", "variable", "value", "flowCode")))));
         for (String kind : List.of("task-list", "flow-query")) for (Object params : values) {
-            JSONObject body = api(kind, params); String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
-            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body), diagnostics).isEmpty()); Assertions.assertTrue(diagnostics.isEmpty());
+            JSONObject body = api(kind, params); String original = body.toJSONString();
+            Assertions.assertTrue(ProjectSnapshotReferences.extract(snapshot(body)).isEmpty());
             Preflight rejected = convert(body, false); Assertions.assertFalse(rejected.canExecute()); Assertions.assertTrue(rejected.definitions().isEmpty());
             Assertions.assertTrue(rejected.diagnostics().stream().allMatch(value -> "ERROR".equals(value.severity())));
             Assertions.assertEquals(original, body.toJSONString());
@@ -157,15 +157,15 @@ class ProjectWorkflowQueryReferencesTest {
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of("invalid-entry")),
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowCode", "value", "source-flow"),
                         JSONObject.of("key", "flowCode", "value", "other-flow"))))) {
-            JSONObject body = api(kind, params); String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
-            ProjectSnapshotReferences.extract(snapshot(body), diagnostics);
-            Assertions.assertTrue(diagnostics.isEmpty());
+            JSONObject body = api(kind, params); String original = body.toJSONString();
+            ProjectSnapshotReferences.extract(snapshot(body));
+
             Assertions.assertEquals(original, body.toJSONString());
         }
         JSONObject duplicate = api("flow-query", JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(
                 JSONObject.of("key", "flowCode", "value", "ignored-old-flow"), JSONObject.of("key", "flowCode", "value", "source-flow"))));
-        JSONArray diagnostics = new JSONArray(); List<SnapshotReference> references = ProjectSnapshotReferences.extract(snapshot(duplicate), diagnostics);
-        Assertions.assertEquals(2, references.size()); Assertions.assertTrue(diagnostics.isEmpty());
+        List<SnapshotReference> references = ProjectSnapshotReferences.extract(snapshot(duplicate));
+        Assertions.assertEquals(2, references.size());
         Assertions.assertTrue(references.stream().allMatch(value -> "source-flow".equals(value.sourceKey().getString("flowCode")) && value.path().endsWith(".value[1].value")));
         Assertions.assertTrue(convert(duplicate, true).canExecute());
     }

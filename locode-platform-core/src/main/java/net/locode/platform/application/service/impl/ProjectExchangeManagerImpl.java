@@ -74,7 +74,6 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
             archive = snapshots.selectArchive(full, request(ProjectSnapshotRequest.SnapshotType.RELEASE, selection), user.getUserCode());
             commit = releases.get(appId, versionId, user).getString("commitId");
         }
-        ProjectArchiveIO.validate(archive);
         JSONObject facts = JSONObject.of("sourceType", sourceType, "sourceRevision", archive.manifest().getString("captureRevision"),
                 "versionId", versionId, "sourceCommitId", commit, "packageScope", archive.manifest().getString("packageScope"),
                 "selection", archive.manifest().get("selection"), "contentDigest", archive.manifest().getString("contentDigest"));
@@ -95,8 +94,7 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
         ApplicationInfo app = authorized(appId, user);
         if (bytes == null || bytes.length == 0 || bytes.length > ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes()) throw invalid("upload");
         ProjectArchivePackage archive = ProjectArchiveIO.readZip(bytes);
-        // Import accepts native definitions only. This does not convert them or grant target permissions.
-        ProjectArchiveIO.decodeDefinitions(archive);
+        // Reading validates native storage facts; template conversion happens in its own planner.
         JSONObject facts = JSONObject.of("contentDigest", archive.manifest().getString("contentDigest"));
         FrozenPackage frozen = remember("UPLOAD", app, user, facts, archive);
         JSONObject view = preview(archive); view.put("uploadId", frozen.id()); view.put("expiresAt", new Date(frozen.expiry()));

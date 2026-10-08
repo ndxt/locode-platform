@@ -85,7 +85,7 @@ class GitColdRepositoryTest {
                 .getJSONArray("commits").getJSONObject(0).getString("commitId"));
         Map<String, byte[]> stored = manager.readCommit(app, commit);
         for (String path : files.keySet()) Assertions.assertArrayEquals(files.get(path), stored.get(path));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(stored));
+        Assertions.assertEquals(ProjectArchiveIO.readTree(files).manifest(), ProjectArchiveIO.readTree(stored).manifest());
         try (Git git = cache()) {
             Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
             Assertions.assertEquals(commit, git.getRepository().exactRef("refs/locode-cache/heads/" + development()).getObjectId().name());

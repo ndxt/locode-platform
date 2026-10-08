@@ -249,7 +249,7 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 - 资源定义快照是来源说明，不通过同项目Git恢复回写整个租户或重绑定业务引用。恢复不检查历史字段值、引用完整性或资源类型/能力是否仍适合正文；资源关联写入仍核对真实项目/租户与ResourceAdmin权限，表草稿写入核对实际服务权限和共享影响。不能用源W标识给目标加权。
 - 表结构只恢复TableStruct草稿原始内容和状态，不对比MetaTable/Column/Relation、不重算发布状态、不更新正式元数据、不执行DDL、不修改业务行。接口、页面、流程只恢复研发草稿，不发布、不覆盖正式版本。共享表草稿可能影响其他项目时仍核对真实权限与项目范围。
 - 恢复移除角色前检查 UserRole、移除模块/上下文前检查运行实例等引用。不得复用会级联删用户分配的方法：`RolePowerManagerImpl.deleteRole():74–82` 与 `ApplicationManagerImpl.deleteApplication():276–284` 明确会删除 UserRole。必要删除被引用时完整恢复计划阻断，不声称一部分跳过后已完整恢复。
-- 固定源版本、当前保护快照和已应用检查点都通过version storage校验并可回读，允许保存未完成的业务正文；来源身份、原生主键、JSON/目录结构、路径、bytes/SHA和摘要仍需有效。项目内容、权限、workspace、revision/generation 和 DB_APPLIED 回执同事务提交。恢复不得导入旧操作记录、旧版本状态或旧在线 workspace revision/receipt。
+- 固定源版本、当前保护快照和已应用检查点都通过统一归档格式校验并可回读，允许保存未完成的业务正文；来源身份、原生主键、JSON/目录结构、路径、bytes/SHA和摘要仍需有效。项目内容、权限、workspace、revision/generation 和 DB_APPLIED 回执同事务提交。恢复不得导入旧操作记录、旧版本状态或旧在线 workspace revision/receipt。
 - Git 保存/发布记录不是被恢复的项目设计，不回退本合同表中的历史操作和版本；既有来源映射目标被恢复移除后，下次导入命中不存在/回收目标应报告冲突，不能自动复活。
 - 第 5/6 类已有记录和实体文件在版本操作前后保持；版本操作日志、保护产物、operation 回执与测试样例准备的已说明增量单独计量，不把正常审计误判为迁移运行数据。
 

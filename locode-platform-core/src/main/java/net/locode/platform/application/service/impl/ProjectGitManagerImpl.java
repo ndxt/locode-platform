@@ -163,7 +163,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
         JSONObject local = gitRepoManager.getRepositoryStatus(app, branch), remote;
         JSONArray diagnostics = new JSONArray();
         boolean valid = true;
-        try { ProjectArchiveIO.validateVersionArchive(archive); }
+        try { ProjectArchiveIO.validate(archive); }
         catch (ObjectException invalidArchive) {
             valid = false;
             diagnostics.add(JSONObject.of("code", "ARCHIVE_PRECHECK_FAILED", "severity", "ERROR", "message", invalidArchive.getMessage()));
@@ -200,7 +200,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
         if (plan == null || !plan.owner().equals(user.getUserCode()) || !appId.equals(plan.facts().getString("applicationId"))
                 || !app.getTopUnit().equals(plan.facts().getString("topUnit"))
                 || !app.getProjectIdentity().equals(plan.facts().getString("projectIdentity"))) throw error("stale_plan");
-        return ProjectArchiveIO.writeVersionZip(plan.archive());
+        return ProjectArchiveIO.writeZip(plan.archive());
     }
 
     @Override
@@ -312,12 +312,12 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     }
 
     private ProjectArchivePackage readArchive(ApplicationInfo app, String commitId) throws Exception {
-        ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(gitRepoManager.readCommit(app, commitId));
+        ProjectArchivePackage archive = ProjectArchiveIO.readTree(gitRepoManager.readCommit(app, commitId));
         assertArchive(app, archive); return archive;
     }
 
     private static Map<String, byte[]> tree(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.versionTreeFiles(archive);
+        return ProjectArchiveIO.treeFiles(archive);
     }
 
     private ProjectArchivePackage capture(String appId, UserInfo user) {

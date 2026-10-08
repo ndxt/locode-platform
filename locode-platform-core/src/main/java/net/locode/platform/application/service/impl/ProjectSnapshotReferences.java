@@ -26,8 +26,8 @@ final class ProjectSnapshotReferences {
 
     private ProjectSnapshotReferences() { }
 
-    static List<SnapshotReference> extract(SnapshotDefinition definition, JSONArray diagnostics) {
-        return extract(definition, diagnostics, false);
+    static List<SnapshotReference> extract(SnapshotDefinition definition) {
+        return extract(definition, null, false);
     }
 
     static List<SnapshotReference> extractForImport(SnapshotDefinition definition, JSONArray diagnostics) {
@@ -60,7 +60,7 @@ final class ProjectSnapshotReferences {
             case "module" -> {
                 collector.add("module", body.get("preModuleId"), "$.preModuleId", null);
                 collector.add("page", body.get("pageCode"), "$.pageCode", null);
-                if (body.get("moduleConfig") instanceof JSONObject config && !config.isEmpty()) collector.unverified("$.moduleConfig");
+                if (body.get("moduleConfig") instanceof JSONObject config && !config.isEmpty()) collector.unresolved("$.moduleConfig");
             }
             case "page" -> {
                 for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure")) {
@@ -107,7 +107,7 @@ final class ProjectSnapshotReferences {
                     collector.add("rule", column.get("checkRuleId"), path + ".checkRuleId", null);
                     if ("1".equals(column.getString("referenceType"))) collector.add("catalog", column.get("referenceData"), path + ".referenceData", null);
                     else if (Set.of("2", "3", "4").contains(StringUtils.defaultString(column.getString("referenceType")))
-                            && StringUtils.isNotBlank(column.getString("referenceData"))) collector.unverified(path + ".referenceData");
+                            && StringUtils.isNotBlank(column.getString("referenceData"))) collector.unresolved(path + ".referenceData");
                 }
             }
             case "relation" -> {
@@ -266,8 +266,8 @@ final class ProjectSnapshotReferences {
             String roleType = StringUtils.defaultString(node.getString("roleType"));
             if ("RO".equals(roleType)) collector.add("role", node.get("roleCode"), path + ".roleCode", null);
             else if ("SF".equals(roleType)) collector.add("formula", node.get("roleCode"), path + ".roleCode", null);
-            else if (Set.of("GW", "XZ").contains(roleType) && StringUtils.isNotBlank(node.getString("roleCode"))) collector.unverified(path + ".roleCode");
-            else if ("EN".equals(roleType) && StringUtils.isNotBlank(node.getString("powerExp"))) collector.unverified(path + ".powerExp");
+            else if (Set.of("GW", "XZ").contains(roleType) && StringUtils.isNotBlank(node.getString("roleCode"))) collector.unresolved(path + ".roleCode");
+            else if ("EN".equals(roleType) && StringUtils.isNotBlank(node.getString("powerExp"))) collector.unresolved(path + ".powerExp");
             if ("C".equals(node.getString("nodeType"))) {
                 collector.add("page", node.get("optCode"), path + ".optCode", null);
                 JSONObject param = object(node.get("optParam"), path + ".optParam", collector);
@@ -459,7 +459,6 @@ final class ProjectSnapshotReferences {
             // Self calls still need a declared rewrite path, even though closure traversal already has this object.
             if (!references.contains(reference)) references.add(reference);
         }
-        private void unverified(String path) { unresolved(path); }
         private void unresolved(String path) {
             if (!importMapping) return;
             JSONObject value = JSONObject.of("code", "import.reference.path_unresolved", "severity", "ERROR",
