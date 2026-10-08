@@ -2330,10 +2330,29 @@ function PreviewShellAppContent({
               : undefined),
       };
     };
+    const fileVersionPublication = {
+      vfs,
+      projectId: runtimeProjectId,
+      getDirtyFileIds: () =>
+        new Set([
+          ...tabManager
+            .getTabs()
+            .filter((tab) => tab.kind === 'file' && tab.isDirty)
+            .map((tab) => tab.fileId),
+          // Save live edits even before the renderer's dirty event reaches the host.
+          ...(getActiveFile() ? [getActiveFile()!.fileId] : []),
+        ]),
+      getFileRevision: (fileId: string) =>
+        getActiveFile()?.fileId === fileId
+          ? JSON.stringify(getActiveDocument()?.document)
+          : JSON.stringify(fileEditor.sessions?.getSession(fileId)?.workingContent),
+      saveFile: savePublicationFile,
+    };
     const fileVersionHost: Parameters<typeof createFileVersionCommandBindings>[0] = {
       client: locodeDatabaseApiClient,
       applicationId: locodeHostApplicationId,
       topUnit: locodeHostTopUnit,
+      publication: fileVersionPublication,
       getActiveDocument,
       getActiveFile,
       resolveFileIdentity: async (fileId) => {
@@ -2381,24 +2400,7 @@ function PreviewShellAppContent({
         ...fileVersionHost,
         listUsers: () =>
           locodeFlowInstanceApi?.listUsers(locodeHostTopUnit ?? '') ?? Promise.resolve([]),
-        publication: {
-          vfs,
-          projectId: runtimeProjectId,
-          getDirtyFileIds: () =>
-            new Set([
-              ...tabManager
-                .getTabs()
-                .filter((tab) => tab.kind === 'file' && tab.isDirty)
-                .map((tab) => tab.fileId),
-              // Read and save the live renderer even before its dirty event reaches the host.
-              ...(getActiveFile()?.fileType === 'flow' ? [getActiveFile()!.fileId] : []),
-            ]),
-          getFileRevision: (fileId) =>
-            getActiveFile()?.fileId === fileId
-              ? JSON.stringify(getActiveDocument()?.document)
-              : JSON.stringify(fileEditor.sessions?.getSession(fileId)?.workingContent),
-          saveFile: savePublicationFile,
-        },
+        publication: fileVersionPublication,
       }),
     };
   }, [

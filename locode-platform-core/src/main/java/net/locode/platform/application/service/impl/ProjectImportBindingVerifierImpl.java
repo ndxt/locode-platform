@@ -87,6 +87,17 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public ProjectImportBindingVerifier lockForImport(ApplicationInfo application, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+        return lockTargets(application, definitions, bindings, ProjectImportNativeKeys.ReadMode.DEFAULT);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForRestore(ApplicationInfo application, List<Binding> bindings) {
+        lockTargets(application, List.of(), bindings, ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT);
+    }
+
+    private ProjectImportBindingVerifier lockTargets(ApplicationInfo application, List<ProjectImportDefinition> definitions,
+                                                     List<Binding> bindings, ProjectImportNativeKeys.ReadMode mode) {
         if (application == null || definitions == null || bindings == null || definitions.size() > 10000 || bindings.size() > 10000) throw invalid();
         writeGate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
         ApplicationInfo actual = applications.getApplicationForUpdate(application.getApplicationId());
@@ -113,7 +124,8 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
             if ("catalog".equals(kind)) dictionaryRows(ids, true);
         }
         if (targets.stream().anyMatch(key -> "external-file".equals(key.kind()))) externalFiles.lockTargets(targets.stream().filter(key -> "external-file".equals(key.kind())).toList());
-        nativeTargets.lockGlobalTargets(targets);
+        if (mode == ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT) nativeTargets.lockRestoreTargets(targets);
+        else nativeTargets.lockGlobalTargets(targets);
         return (app, user, source, selected) -> {
             writeGate.requireScope(actual.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
             if (org.springframework.transaction.support.TransactionSynchronizationManager.getResource(applications.getDataSource()) != transactionResource

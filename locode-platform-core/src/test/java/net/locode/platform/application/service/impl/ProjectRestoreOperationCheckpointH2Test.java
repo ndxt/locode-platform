@@ -7,6 +7,7 @@ import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.ApplicationVersionOperationManager;
+import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.system.po.UserInfo;
@@ -24,10 +25,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
 
-/** Actual journal CLOB/SQL CAS and platform rollback, including a native tree larger than ordinary metadata. */
+/** Actual journal CLOB/SQL CAS and platform rollback with compact immutable native evidence. */
 class ProjectRestoreOperationCheckpointH2Test {
     @Test
-    void largeNativeRestoreTreeCommitsAndRollsBackWithTheRealJournalAndDomainThenSurvivesPhaseAppend() {
+    void largeCompressedRestoreArchiveCommitsAndRollsBackWithTheRealJournalThenSurvivesPhaseAppend() {
         DriverManagerDataSource data = new DriverManagerDataSource("jdbc:h2:mem:restore_checkpoint_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
         JdbcTemplate jdbc = new JdbcTemplate(data);
         ProjectWriteGateManagerH2Test.schema(jdbc, ApplicationInfo.class); ProjectWriteGateManagerH2Test.schema(jdbc, ApplicationVersionOperation.class);
@@ -69,7 +70,11 @@ class ProjectRestoreOperationCheckpointH2Test {
             ApplicationVersionOperation applied = operations.getObjectById(id);
             Assertions.assertEquals(sourceDigest, applied.getContentDigest()); Assertions.assertEquals("ops/" + id + "/restore-source.zip", applied.getArtifactKey());
             Assertions.assertEquals(archive.manifest().getString("contentDigest"), ProjectRestoreAppliedArchiveSupport.read(applied).manifest().getString("contentDigest"));
-            Assertions.assertTrue(jdbc.queryForObject("select length(CHECKPOINT_JSON) from F_APPLICATION_VERSION_OPERATION where OPERATION_ID=?", Integer.class, id) > 256 << 10);
+            long nativeBytes = ProjectArchiveIO.versionTreeFiles(archive).values().stream().mapToLong(value -> value.length).sum();
+            Assertions.assertTrue(nativeBytes > 256 << 10);
+            Assertions.assertTrue(jdbc.queryForObject("select length(CHECKPOINT_JSON) from F_APPLICATION_VERSION_OPERATION where OPERATION_ID=?", Integer.class, id) < nativeBytes / 5);
+            Assertions.assertEquals(java.util.Set.of("zipBase64", "treeDigest"), applied.getCheckpointJson()
+                    .getJSONObject(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD).keySet());
             byte[] frozenInput = ProjectArchiveSupport.canonicalBytes(applied.getFrozenInputJson());
             byte[] durableArchive = ProjectArchiveSupport.canonicalBytes(applied.getCheckpointJson().get(ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD));
             byte[] appliedReceipt = ProjectArchiveSupport.canonicalBytes(applied.getResultJson());

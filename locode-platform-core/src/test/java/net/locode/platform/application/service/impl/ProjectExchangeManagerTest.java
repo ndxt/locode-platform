@@ -44,6 +44,24 @@ class ProjectExchangeManagerTest {
     }
 
     @Test
+    void developmentStoragePackageWithReadinessErrorsCannotBeUploadedForImportOrExportedAsApplicable() throws Exception {
+        ProjectArchivePackage captured = snapshots.assemble(ProjectSnapshotManagerTest.mixed(), new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "developer");
+        JSONObject manifest = captured.manifest();
+        manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, captured.files()));
+        Mockito.doReturn(archive).when(snapshots).capture(Mockito.eq("app"), Mockito.any(), Mockito.same(user));
+        byte[] versionZip = ProjectArchiveIO.writeVersionZip(archive);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject sources = manager.exportSources("app", "CURRENT", null, user);
+            Assertions.assertEquals("FULL", sources.getString("packageScope"));
+            Assertions.assertTrue(sources.getJSONObject("coverage").getJSONArray("diagnostics").stream().anyMatch(value -> "DEVELOPMENT_NOT_READY".equals(((JSONObject) value).getString("code")) && "ERROR".equals(((JSONObject) value).getString("severity"))));
+            Assertions.assertThrows(ObjectException.class, () -> manager.upload("app", versionZip, user));
+            Assertions.assertThrows(ObjectException.class, () -> manager.exportPlan("app", current("ALL", new JSONArray()), user));
+        }
+    }
+
+    @Test
     void currentFullDownloadKeepsFrozenNativeBytesDespiteSubsequentEditsAndNeverUsesReleaseOrGit() throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.exportPlan("app", current("ALL", new JSONArray()), user);
@@ -53,7 +71,7 @@ class ProjectExchangeManagerTest {
             ProjectArchivePackage downloaded = ProjectArchiveIO.readZip(manager.download("app", plan.getString("planId"), user));
             Assertions.assertEquals(plan.getString("contentDigest"), downloaded.manifest().getString("contentDigest"));
             Assertions.assertEquals("3", downloaded.manifest().getString("captureRevision"));
-            Assertions.assertTrue(new String(downloaded.files().get("workspace/业务/类别/类别.page.json"), java.nio.charset.StandardCharsets.UTF_8).contains("\n"));
+            Assertions.assertTrue(new String(downloaded.files().get("业务/类别/类别.page.json"), java.nio.charset.StandardCharsets.UTF_8).contains("\n"));
             Mockito.verifyNoInteractions(releases);
         }
     }

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
+import net.locode.platform.application.utils.ProjectDocumentArchiveFormat;
 import net.locode.platform.framework.common.I18nSupport;
 
 import java.util.List;
@@ -44,6 +45,7 @@ final class ProjectImportSourceIdentity {
     }
 
     static SnapshotDefinition exportDefinition(SnapshotDefinition definition) {
+        if ("document".equals(definition.kind())) return exportDocumentDefinition(definition);
         if (!supported(definition.kind()) || "table".equals(definition.kind()) && !"DRAFT".equals(definition.state())
                 || definition.body().get("sourceId") != null) return definition;
         JSONObject body = com.alibaba.fastjson2.JSON.parseObject(com.alibaba.fastjson2.JSON.toJSONString(definition.body(),
@@ -51,6 +53,12 @@ final class ProjectImportSourceIdentity {
         body.put("sourceId", definition.sourceKey().getString(FIELDS.get(definition.kind())));
         return new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(),
                 definition.fileType(), definition.scope(), body);
+    }
+
+    static SnapshotDefinition exportDocumentDefinition(SnapshotDefinition definition) {
+        if (!"document".equals(definition.kind())) return definition;
+        return new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(),
+                definition.fileType(), definition.scope(), ProjectDocumentArchiveFormat.toArchive(definition.body()));
     }
 
     private static ObjectException invalid() {

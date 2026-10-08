@@ -877,7 +877,19 @@ describe('document file versions', () => {
       document: fileVersionToDocument('document', native, fileType),
     };
     let nativeId: string | undefined = 'doc-A';
-    const request = vi.fn(async () => ({ kind: 'document', sourceId: 'doc-A', body: native }));
+    const request = vi.fn(async () => ({
+      kind: 'document',
+      sourceId: 'doc-A',
+      body: {
+        ...native,
+        docContent:
+          native.docType === 'plan' || native.docType === 'requirement'
+            ? native.docContent
+            : native.docContent === null
+              ? null
+              : JSON.stringify(native.docContent),
+      },
+    }));
     const replaceDocument = vi.fn<
       (fileId: string, expected: string, content: FileContent) => Promise<void>
     >(async () => undefined);
@@ -997,6 +1009,60 @@ describe('document file versions', () => {
       confirmed: true,
     });
     expect(h.replaceDocument.mock.calls[0]![2]).toEqual({ script });
+  });
+
+  it('converts only the current database text column into an embedded archive JSON value', async () => {
+    const body = { nested: { text: '{"keep":"literal"}', script }, values: [null, true, 3] };
+    const native = { ...identity, docType: 'json', docContent: body };
+    const h = documentHarness('document', native);
+    const current = (await h.bindings[IDS.current]!({ fileId: 'workspace-doc' })) as {
+      content: string;
+    };
+    expect(JSON.parse(current.content).docContent).toEqual(body);
+    expect(current.content).toContain('\n\t"docContent":{\n');
+    expect(current.content).not.toContain('"docContent":"{');
+    expect(native.docContent).toEqual(body);
+    expect(h.replaceDocument).not.toHaveBeenCalled();
+    const preview = (await h.bindings[IDS.preview]!({
+      fileId: 'workspace-doc',
+      content: current.content,
+      format: 'native',
+    })) as { document: unknown; content: string };
+    expect(preview.document).toEqual(body);
+    expect(JSON.parse(preview.content).docContent.nested.text).toBe('{"keep":"literal"}');
+    await h.bindings[IDS.replace]!({
+      fileId: 'workspace-doc',
+      expectedContent: current.content,
+      content: preview.content,
+      format: 'native',
+      confirmed: true,
+    });
+    expect(h.replaceDocument.mock.calls[0]![2]).toEqual(body);
+  });
+
+  it.each([null, false, 37, '{"literal":"JSON-looking string"}'])(
+    'previews archived JSON scalar %j directly without reparsing it as database text',
+    async (value) => {
+      const h = documentHarness('document', { ...identity, docType: 'json', docContent: {} });
+      const preview = (await h.bindings[IDS.preview]!({
+        fileId: 'workspace-doc',
+        content: JSON.stringify({ ...identity, docType: 'json', docContent: value }),
+        format: 'native',
+      })) as { document: unknown; content: string };
+      expect(preview.document).toEqual(value);
+      expect(JSON.parse(preview.content).docContent).toEqual(value);
+      expect(h.request).not.toHaveBeenCalled();
+      expect(h.replaceDocument).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects an embedded object at the database text boundary instead of accepting a second contract', async () => {
+    const native = { ...identity, docType: 'json', docContent: {} };
+    const h = documentHarness('document', native);
+    h.request.mockResolvedValueOnce({ kind: 'document', sourceId: 'doc-A', body: native });
+    await expect(h.bindings[IDS.current]!({ fileId: 'workspace-doc' })).rejects.toThrow(
+      '当前文档正文必须使用数据库 JSON 文本合同',
+    );
   });
 
   it('normalizes database designs while retaining target graph/document identity', async () => {

@@ -72,7 +72,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         if (versionDao.findByLabel(before.getTopUnit(), before.getApplicationId(), label) != null) throw error("label_conflict");
         ProjectArchivePackage archive = snapshotManager.capture(before.getApplicationId(), new ProjectSnapshotRequest(
                 ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
-        ProjectArchiveIO.validate(archive); assertArchive(before, archive);
+        ProjectArchiveIO.validateVersionArchive(archive); assertArchive(before, archive);
         ApplicationInfo current = app(appId, user);
         if (!Objects.equals(before.getProjectRevision(), current.getProjectRevision()) || !Objects.equals(before.getGeneration(), current.getGeneration())
                 || !Objects.equals(before.getGitConfigRevision(), current.getGitConfigRevision())
@@ -92,7 +92,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         JSONObject result = copy(facts); result.remove("topUnit"); result.remove("expectedRemoteHead"); result.remove("repository");
         result.put("expiresAt", new Date(expiry)); result.put("canExecute", true);
         result.put("counts", JSONObject.of("objects", archive.manifest().getJSONArray("objects").size(), "files", archive.files().size()));
-        result.put("diagnostics", archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics")); return result;
+        result.put("diagnostics", new JSONArray()); return result;
     }
 
     @Override
@@ -113,7 +113,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         assertFrozen(current, plan.facts(), true);
         ProjectArchivePackage currentFormal = snapshotManager.capture(current.getApplicationId(), new ProjectSnapshotRequest(
                 ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
-        ProjectArchiveIO.validate(currentFormal); assertArchive(current, currentFormal);
+        ProjectArchiveIO.validateVersionArchive(currentFormal); assertArchive(current, currentFormal);
         if (!plan.facts().getString("contentDigest").equals(currentFormal.manifest().getString("contentDigest"))) throw error("stale_plan");
         return gitRepoManager.withRepositoryLock(current, () -> {
             ApplicationInfo locked = app(appId, user); assertFrozen(locked, plan.facts(), true);
@@ -310,7 +310,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
                 "operationId", version.getOperationId(), "note", version.getNoteInfo(), "createdAt", version.getCreateTime(), "createdBy", version.getCreator(), "releasedAt", version.getReleaseTime());
     }
     private ProjectArchivePackage readArchive(ApplicationInfo app, String commit) throws Exception {
-        ProjectArchivePackage archive = ProjectArchiveIO.readTree(gitRepoManager.readCommit(app, commit)); assertArchive(app, archive); return archive;
+        ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(gitRepoManager.readCommit(app, commit)); assertArchive(app, archive); return archive;
     }
     private static void assertArchive(ApplicationInfo app, ProjectArchivePackage archive) {
         JSONObject manifest = archive.manifest();
@@ -337,7 +337,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
     private static JSONObject config(ApplicationInfo app) { return GitConfigValidator.readStored(app.getGitConfig(), app.getProjectIdentity()); }
     private static JSONObject copy(JSONObject value) { return JSON.parseObject(ProjectArchiveSupport.canonicalBytes(value)); }
     private static Map<String, byte[]> tree(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.treeFiles(archive);
+        return ProjectArchiveIO.versionTreeFiles(archive);
     }
     private static boolean atLeast(ApplicationVersionOperation.Phase phase, ApplicationVersionOperation.Phase threshold) { return phase.ordinal() >= threshold.ordinal(); }
     private static String requestFingerprint(JSONObject request) { JSONObject copy = copy(request); copy.remove("idempotencyKey"); return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(copy)); }

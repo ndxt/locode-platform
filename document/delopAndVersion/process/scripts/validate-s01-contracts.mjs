@@ -15,10 +15,10 @@ const require = createRequire(import.meta.url);
 const Ajv = require(path.join(pnpmRoot, ajvEntry, 'node_modules/ajv')).default;
 const ajv = new Ajv({ allErrors: true, strict: false });
 const readJson = (filename) => JSON.parse(fs.readFileSync(filename, 'utf8'));
-const archiveSchema = ajv.compile(readJson(path.join(schemaRoot, 'project-manifest-v2.schema.json')));
+const archiveSchema = ajv.compile(readJson(path.join(schemaRoot, 'manifest-v2.schema.json')));
 const commandSchema = ajv.compile(readJson(path.join(schemaRoot, 'version-command.schema.json')));
 const endpointSchemas = new Map(['snapshotPlan', 'exportPlan', 'importPlan', 'snapshotExecute',
-  'releasePlan', 'releaseExecute', 'importExecute', 'restorePlan', 'restoreExecute', 'retry'].map((name) =>
+  'objectCommit', 'releasePlan', 'releaseExecute', 'importExecute', 'restorePlan', 'restoreExecute', 'retry'].map((name) =>
   [name, ajv.getSchema(`urn:locode:version-command:v2#/definitions/${name}`)]));
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const normalized = (value) => {
@@ -45,14 +45,14 @@ const checkCommand = ({ requestSchema, body }) => endpointSchemas.get(requestSch
 
 function loadPackage(name) {
   const base = path.join(fixtureRoot, name);
-  const manifest = readJson(path.join(base, 'project-manifest.json'));
+  const manifest = readJson(path.join(base, 'manifest.json'));
   const files = new Map();
   function walk(directory) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const filename = path.join(directory, entry.name);
       assert(!entry.isSymbolicLink(), 'Contract fixtures cannot contain symbolic links.');
       if (entry.isDirectory()) walk(filename);
-      else if (filename !== path.join(base, 'project-manifest.json')) {
+      else if (filename !== path.join(base, 'manifest.json')) {
         files.set(path.relative(base, filename).replaceAll(path.sep, '/'), fs.readFileSync(filename));
       }
     }
@@ -156,7 +156,7 @@ pass('FULL archive', checkArchive(full.manifest, full.files).size === 0);
 pass('PARTIAL archive', checkArchive(partial.manifest, partial.files).size === 0);
 pass('Fixture native objects and manifests are multiline JSON', [full, partial].every((packet) =>
   [...packet.files.values()].every((bytes) => bytes.toString('utf8').includes('\n'))
-  && fs.readFileSync(path.join(fixtureRoot, packet.manifest.packageScope === 'FULL' ? 'full-package' : 'partial-package', 'project-manifest.json'), 'utf8').includes('\n')));
+  && fs.readFileSync(path.join(fixtureRoot, packet.manifest.packageScope === 'FULL' ? 'full-package' : 'partial-package', 'manifest.json'), 'utf8').includes('\n')));
 const closure = new Set(expected.partialSeeds.map(objectKey));
 for (let changed = true; changed;) {
   changed = false;
@@ -185,11 +185,16 @@ pass('RolePower A and M are separate typed targets', permissions[0].optType === 
 pass('Special scope constant all is not a mapped object', permissions[0].optScopeCodes.endsWith(',all')
   && !full.manifest.objects.some((item) => item.objectKey.kind === 'data-scope'
     && item.objectKey.portableKey === 'all'));
-const page = JSON.parse(full.files.get('workspace/请假类别/类别.page.json').toString('utf8'));
+const page = JSON.parse(full.files.get('请假类别/类别.page.json').toString('utf8'));
 pass('Plain text and local component IDs contain source tokens unchanged', page.pageDefinition.text
   === expected.preservedText[0] && page.pageDefinition.componentId === expected.preservedText[1]);
 const workspaceDocument = JSON.parse(full.files.get('.locode/workspace.json').toString('utf8'));
-const workspace = JSON.parse(workspaceDocument.docContent).fileTree;
+pass('JSON-backed workspace docContent is a structured object for archive formatting',
+  workspaceDocument.docContent !== null && typeof workspaceDocument.docContent === 'object'
+  && !Array.isArray(workspaceDocument.docContent));
+pass('Markdown plan docContent remains its original string', typeof JSON.parse(
+  full.files.get('资料/计划.md.json').toString('utf8')).docContent === 'string');
+const workspace = workspaceDocument.docContent.fileTree;
 const selectedNodes = JSON.parse(partial.files.get('.locode/workspace-nodes.json').toString('utf8'));
 pass('Full empty directory and valid extension survive', workspace.nodes
   .some((node) => node.id === 'dir-empty') && workspace.extensionFixture.preserveMe);
@@ -210,14 +215,14 @@ pass('A legal 160-character node ID survives without truncation', full.manifest.
     && item.sourceKey.id === expected.longNodeId
     && item.sourceKey.id.length === 160
     && item.objectKey.portableKey.length === 71));
-const react = JSON.parse(full.files.get('workspace/React/sample.page.tsx.json').toString('utf8'));
+const react = JSON.parse(full.files.get('React/sample.page.tsx.json').toString('utf8'));
 pass('Original React module source ID text is preserved inside the native field',
   react.pageDefinition.config.modules['main.tsx'].includes("'api-query'"));
 pass('Native JSON retains React source and its IDE path without codec sidecars',
   workspace.nodes.some((node) => node.id === 'node-react' && node.fileType === 'react-page')
   && typeof react.pageDefinition.config.source === 'string'
   && !full.files.has('.locode/artifact-index.json')
-  && !full.files.has('workspace/React/sample.modules/main.tsx'));
+  && !full.files.has('React/sample.modules/main.tsx'));
 const vectors = expected.mappingVectors;
 pass('Shared DB occupies the source keys; B/C mapping vector IDs are disjoint',
   vectors.sourceKeysOccupiedInSharedDatabase === true && Object.values(vectors.targets.TargetB)

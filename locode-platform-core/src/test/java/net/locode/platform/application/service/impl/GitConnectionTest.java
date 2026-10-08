@@ -34,7 +34,7 @@ class GitConnectionTest {
     void reportsReadEvidenceAndNeverClaimsWritePermissionWithoutLocalRepository() {
         GitRepoManagerImpl manager = new GitRepoManagerImpl(new ApplicationProperties()) {
             @Override protected Collection<Ref> readRemoteRefs(String url, CredentialsProvider credentials) {
-                return List.of(new ObjectIdRef.Unpeeled(Ref.Storage.NETWORK, "refs/heads/locode/" + identity + "/development", ObjectId.fromString("1".repeat(40))));
+                return List.of(new ObjectIdRef.Unpeeled(Ref.Storage.NETWORK, "refs/heads/development", ObjectId.fromString("1".repeat(40))));
             }
         };
         ReflectionTestUtils.setField(manager, "gitConfigCrypto", crypto);

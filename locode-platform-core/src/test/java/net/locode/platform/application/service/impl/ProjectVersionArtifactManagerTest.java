@@ -34,7 +34,7 @@ class ProjectVersionArtifactManagerTest {
     }
     private Path path(String key) { return temporary.resolve("project-version-artifacts").resolve(key); }
     private ProjectArchivePackage archive() throws Exception {
-        Path file = Path.of(getClass().getResource("/project-version-v2/full-package/project-manifest.json").toURI());
+        Path file = Path.of(getClass().getResource("/project-version-v2/full-package/manifest.json").toURI());
         return ProjectArchiveIO.readDirectory(file.getParent());
     }
 
@@ -48,6 +48,25 @@ class ProjectVersionArtifactManagerTest {
         Assertions.assertEquals(key, store.write(OPERATION, "snapshot", archive));
         Assertions.assertArrayEquals(first, Files.readAllBytes(path(key)));
         try (var files = Files.list(path(key).getParent())) { Assertions.assertEquals(1, files.count()); }
+    }
+
+    @Test void gitVersionArtifactsFreezeNativeContentWhileImportRemainsStrict() throws Exception {
+        ProjectArchivePackage source = archive(); JSONObject manifest = source.manifest();
+        manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, source.files()));
+        ProjectVersionArtifactManagerImpl store = store(); String key = store.write(OPERATION, "snapshot", archive);
+        Assertions.assertEquals(archive.manifest(), store.read(key, archive.manifest().getString("contentDigest")).manifest());
+        for (String kind : List.of("release", "restore-source", "restore", "protection")) {
+            String versionKey = store.write(OPERATION, kind, archive);
+            Assertions.assertEquals(archive.manifest(), store.read(versionKey, archive.manifest().getString("contentDigest")).manifest());
+        }
+        for (String kind : List.of("import")) {
+            Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, kind, archive));
+            Assertions.assertFalse(Files.exists(path("operations/" + OPERATION + "/" + kind + ".zip")));
+        }
+        byte[] snapshot = Files.readAllBytes(path(key));
+        Path imported = path("operations/" + OPERATION + "/import.zip"); Files.write(imported, snapshot);
+        Assertions.assertThrows(ObjectException.class, () -> store.read("operations/" + OPERATION + "/import.zip", archive.manifest().getString("contentDigest")));
     }
 
     @Test void restoreSourceProtectionAndAppliedResultHaveIndependentImmutableArtifacts() throws Exception {
@@ -76,7 +95,7 @@ class ProjectVersionArtifactManagerTest {
         ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
         String key = store.write(OPERATION, "import", archive); byte[] first = Files.readAllBytes(path(key));
         Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
-        files.put("workspace/React/sample.page.tsx.json", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        files.put("React/sample.page.tsx.json", "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         ProjectArchivePackage changed = ProjectArchiveIO.prepare(new ProjectArchivePackage(archive.manifest(), files));
         Assertions.assertNotEquals(archive.manifest().getString("contentDigest"), changed.manifest().getString("contentDigest"));
         Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "import", changed));
@@ -88,7 +107,7 @@ class ProjectVersionArtifactManagerTest {
         ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
         String key = store.write(OPERATION, "restore", archive);
         Map<String, byte[]> tree = new LinkedHashMap<>(ProjectArchiveIO.treeFiles(archive));
-        byte[] body = tree.get("workspace/React/sample.page.tsx.json").clone(); body[0] ^= 1; tree.put("workspace/React/sample.page.tsx.json", body);
+        byte[] body = tree.get("React/sample.page.tsx.json").clone(); body[0] ^= 1; tree.put("React/sample.page.tsx.json", body);
         byte[] tampered = rawZip(tree); Files.write(path(key), tampered);
         Assertions.assertThrows(ObjectException.class, () -> store.read(key, archive.manifest().getString("contentDigest")));
         Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "restore", archive));

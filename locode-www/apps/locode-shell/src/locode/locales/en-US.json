@@ -461,6 +461,12 @@
     "failedToRefreshTheLocalFileTreeRefreshAndRetryParameter": "Failed to refresh the local file tree. Refresh and retry: {{value1}}",
     "recoveryDraftParameter": "Recovery draft: {{value1}}",
     "draftStatusParameter": "Draft status: {{value1}}",
-    "missingRemoteDraftMapping": "Missing remote draft mapping"
+    "missingRemoteDraftMapping": "Missing remote draft mapping",
+    "invalidFileVersionCommitResponse": "The version creation receipt is invalid. Check the original operation.",
+    "fileVersionCommitHostUnavailable": "The current host does not provide document version creation.",
+    "fileVersionCommitInProgress": "A document version is being created. Wait for completion.",
+    "fileVersionCommitContentChanged": "New edits made during version creation were kept. Review them and create a version again.",
+    "fileVersionCommitCannotDismiss": "Only a failed original operation verified by the server to have no local commit can stop tracking.",
+    "theCurrentDocumentContentMustBeStoredAsJsonText": "The current document body must use the database JSON text contract."
   }
 }

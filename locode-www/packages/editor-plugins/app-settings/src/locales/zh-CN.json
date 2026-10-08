@@ -58,7 +58,7 @@
     "importObjectJson": "导入单个对象 JSON",
     "importSizeLimit": "单个文件不能超过 16 MiB，JSON 文件不能为空",
     "importSource": "{{format}} 文件 {{name}}",
-    "exchangeHelp": "导出包含当前未保存的改动。导入或恢复仅替换工作副本，核对后请正常保存。历史来自项目 Git 提交，普通保存不会自动新增历史。",
+    "exchangeHelp": "创建版本会先保存并同步当前文档，再单独提交到 Git；启用远程 Git 时同时推送。导出包含当前未保存的改动。导入或恢复仅替换工作副本，核对后请正常保存。普通保存不会自动新增 Git 历史。",
     "selectHistory": "选择文件历史版本",
     "noHistory": "该对象暂无 Git 历史",
     "historicalVersion": "历史版本",
@@ -82,7 +82,16 @@
     "markdownMustBeText": "Markdown 版本正文必须是文本",
     "documentReadOnlyPreview": "设计文档只读预览",
     "pageBodyMissing": "页面版本缺少页面正文",
-    "previewUnsupported": "此对象类型不支持版本预览"
+    "previewUnsupported": "此对象类型不支持版本预览",
+    "commit": "创建版本",
+    "retryCommit": "核对并重试创建版本",
+    "committed": "已创建当前文档版本 {{commit}}",
+    "committedAndPushed": "已创建当前文档版本 {{commit}} 并推送到远程",
+    "commitPending": "原创建版本操作尚未完成，已保留操作记录。请核对并重试原操作；已有的本地 Git 提交不会重复创建。",
+    "dismissFailure": "结束失败跟踪",
+    "dismissFailureHelp": "核对服务器已失败且未创建本地提交的原操作，再结束本地跟踪；服务器操作记录保留。",
+    "dismissFailureFailed": "无法结束失败跟踪，请继续核对原创建版本操作",
+    "dismissedFailure": "已结束未提交的失败操作跟踪，可以重新创建当前文档版本。"
   },
   "feedback": {
     "operationFailed": "操作失败",
@@ -118,7 +127,6 @@
     "disabled": "Git 未启用",
     "tokenConfigured": "Token 已配置",
     "tokenMissing": "Token 未配置",
-    "projectIdentityPrefix": "项目标识：",
     "enable": "启用 Git",
     "repositoryUrl": "仓库地址",
     "repositoryUrlInput": "Git 仓库地址",
@@ -174,6 +182,8 @@
     "newFile": "新文件",
     "viewContentDiff": "查看正文对比",
     "savePreview": "Git 保存预览",
+    "savePreviewHelp": "Git 原样保存和恢复项目内容，业务校验由各自编辑页面负责。",
+    "downloadPreviewArchive": "下载预览包",
     "confirmSave": "确认保存",
     "contentComparison": "Git 文件正文对比",
     "oldCommitContent": "原提交正文",
@@ -256,8 +266,14 @@
     "enableToEdit": "启用后可编辑"
   },
   "builtinPages": {
-    "loginDefault": { "name": "默认登录页", "description": "账号密码、验证码和企业目录登录。" },
-    "frameworkDefault": { "name": "默认框架页", "description": "导航、用户区域和业务内容区。" }
+    "loginDefault": {
+      "name": "默认登录页",
+      "description": "账号密码、验证码和企业目录登录。"
+    },
+    "frameworkDefault": {
+      "name": "默认框架页",
+      "description": "导航、用户区域和业务内容区。"
+    }
   },
   "version": {
     "invalidResponse": "版本服务返回的数据格式错误",
@@ -281,15 +297,16 @@
     "selectProject": "请先选择项目",
     "restorePreview": "全量恢复预览",
     "confirmFullRestore": "确认全量恢复",
-    "fullRestoreHelp": "全量替换同项目开发态，保留来源对象的原主键。",
+    "fullRestoreHelp": "从所选 Git 版本恢复当前应用的开发内容。",
     "restoreReviewHelp": "下表列出新增、更新和删除。执行前必须关闭或保存所有未保存内容，并结束本地同步操作；恢复前内容会形成保护快照。",
     "sourceCommitPrefix": "来源提交：",
     "sourceSummaryPrefix": "来源摘要：",
     "protectionSummaryPrefix": "保护快照摘要：",
-    "nativeKeyObject": "原键对象",
+    "nativeKeyObject": "项目内容",
     "restoreAction": "恢复处理",
     "confirmReviewedRestore": "已核对具体变更，确认用此提交全量替换当前项目开发态",
-    "pluginName": "项目版本"
+    "pluginName": "项目版本",
+    "partialRestoreHelp": "单文档版本请在控制台“版本管理”中恢复；整项目恢复需要完整快照。"
   },
   "kinds": {
     "module": "模块",
@@ -412,8 +429,8 @@
   "release": {
     "publish": "版本发布",
     "applicationVersions": "应用发布版本",
-    "publishHelp": "发布使用已发布的页面、接口和流程，以及正式表元数据，并创建不可变 Git 标签。",
-    "versionName": "版本名称",
+    "publishHelp": "发布使用已发布的页面、接口和流程，以及正式表元数据，并创建不可变 Git 标签。填写版本号时不含 Git 配置中的 Tag 前缀，最终标签可在预览中确认。",
+    "versionName": "版本号（不含 Tag 前缀）",
     "preview": "预览发布",
     "version": "版本",
     "status": "状态",

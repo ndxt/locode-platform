@@ -11,7 +11,6 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.*;
 import net.locode.platform.application.service.*;
-import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
@@ -21,7 +20,6 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
-import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +41,6 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     @Autowired private ProjectRestoreDraftWriter writer;
     @Autowired private ApplicationVersionOperationManager operations;
     @Autowired private ProjectSnapshotManager snapshots;
-    @Autowired private DataServiceDao services;
     private static final Set<String> GLOBAL = Set.of("service", "catalog", "rule", "formula");
     private static final Set<String> VIRTUAL = Set.of("directory", "file-node");
 
@@ -57,10 +54,11 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         if (!Objects.equals(application.getProjectRevision().toString(), protection.manifest().getString("captureRevision"))) throw blocked("PROTECTION_REVISION_CHANGED", null);
         List<ProjectImportDefinition> sourceRows = definitions(source), protectedRows = definitions(protection);
         Map<TypedKey, ProjectImportDefinition> desired = writable(sourceRows), before = writable(protectedRows);
+        assertOwnedBodies(application, desired.values()); assertOwnedBodies(application, before.values());
         validateWorkspace(desired);
         Set<TypedKey> keys = new LinkedHashSet<>(before.keySet()); keys.addAll(desired.keySet());
         List<TypedKey> nativeKeys = keys.stream().filter(ProjectRestoreApplyManagerImpl::nativeKind).toList();
-        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadNativeTargets(application, nativeKeys);
+        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadRestoreNativeTargets(application, nativeKeys, sourceRows, false);
         Map<TypedKey, JSONObject> nativeBodies = writer.loadBusinessBodies(before.keySet().stream()
                 .filter(ProjectRestoreApplyManagerImpl::nativeKind).filter(key -> !VIRTUAL.contains(key.kind())).toList(), false);
         List<Change> changes = new ArrayList<>();
@@ -78,8 +76,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
                 if (current.stream().noneMatch(value -> value.state().equals(previous.state()) && businessDigest(nativeBusinessDefinition(value, nativeBodies.get(key))).equals(businessDigest(previous)))) throw blocked("PROTECTION_CONTENT_CHANGED", key);
             }
         }
-        List<ProjectImportDefinition> evidence = evidence(sourceRows, protectedRows);
-        List<Binding> bindings = bindings(application, source, evidence, actual, changes, user);
+        List<Binding> bindings = rowBindings(changes, actual);
         writer.assertSafeChanges(application, changes, desired, user, false);
         return new FrozenPlan(null, application.getProjectIdentity(), application.getProjectRevision(), application.getGeneration(), source, protection, changes, bindings);
     }
@@ -108,12 +105,14 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
                 || !Objects.equals(application.getGeneration(), plan.expectedGeneration())) throw blocked("TARGET_CHANGED", null);
         assertArchive(application, plan.sourceArchive()); assertArchive(application, plan.protectionArchive());
         List<ProjectImportDefinition> source = definitions(plan.sourceArchive()), protection = definitions(plan.protectionArchive());
-        List<ProjectImportDefinition> evidence = evidence(source, protection); Map<TypedKey, ProjectImportDefinition> desired = writable(source), before = writable(protection);
+        Map<TypedKey, ProjectImportDefinition> desired = writable(source), before = writable(protection);
+        assertOwnedBodies(application, desired.values()); assertOwnedBodies(application, before.values());
         validateWorkspace(desired); validateChangeList(plan.changes(), desired, before);
-        ProjectImportBindingVerifier currentVerifier = verifier.lockForImport(application, evidence, plan.bindings());
+        verifier.lockForRestore(application, plan.bindings());
         writer.lockRows(application, plan.changes().stream().map(Change::objectKey).filter(value -> !"application".equals(value.kind()) && !VIRTUAL.contains(value.kind())).toList());
         requireOperation(operations.getInternal(applicationId, plan.operationId(), user), plan, application);
-        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadNativeTargets(application, plan.changes().stream().map(Change::objectKey).filter(ProjectRestoreApplyManagerImpl::nativeKind).toList(), true);
+        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = targets.loadRestoreNativeTargets(application,
+                plan.changes().stream().map(Change::objectKey).filter(ProjectRestoreApplyManagerImpl::nativeKind).toList(), source, true);
         for (Change change : plan.changes()) if (!Objects.equals(change.expectedTargetDigest(), targetDigest(application, change.objectKey(), actual, true))) throw blocked("TARGET_CONTENT_CHANGED", change.objectKey());
         Map<TypedKey, JSONObject> nativeBodies = writer.loadBusinessBodies(before.keySet().stream()
                 .filter(ProjectRestoreApplyManagerImpl::nativeKind).filter(key -> !VIRTUAL.contains(key.kind())).toList(), true);
@@ -121,16 +120,13 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
                 && !businessDigest(nativeBusinessDefinition(entry.getValue(), nativeBodies.get(entry.getKey()))).equals(businessDigest(entry.getValue())))
             throw blocked("TARGET_CONTENT_CHANGED", entry.getKey());
         writer.assertSafeChanges(application, plan.changes(), desired, user, true);
-        // 只恢复项目关联，原ResourceAdmin权限在写前核实；后续证明失败时所有关联写同事务回滚。
+        // 只恢复项目关联，ResourceAdmin权限在写前核实；后续写入失败时所有关联同事务回滚。
         for (Change change : plan.changes()) if ("resource-binding".equals(change.objectKey().kind()) && Set.of(Decision.CREATE, Decision.UPDATE).contains(change.decision()))
             writer.write(application, desired.get(change.objectKey()), user);
-        Map<TypedKey, BindingProof> proofs = currentVerifier.proveBindings(application, user, evidence, plan.bindings());
-        assertProofs(plan.bindings(), proofs, false, application, desired, user);
         List<Change> removals = plan.changes().stream().filter(value -> value.decision() == Decision.REMOVE && !"resource-binding".equals(value.objectKey().kind()))
                 .sorted(Comparator.comparingInt(value -> -order(value.objectKey()))).toList();
         for (Change change : removals) writer.remove(application, change.objectKey());
-        // Remove bindings only after the old authorized table/role proof and safe removals have
-        // succeeded. Removing them before proof would invalidate this operation's own evidence.
+        // Keep current resource bindings available until table authorization and safe removals finish.
         for (Change change : plan.changes()) if ("resource-binding".equals(change.objectKey().kind()) && change.decision() == Decision.REMOVE)
             writer.remove(application, change.objectKey());
         for (Change change : plan.changes().stream().filter(value -> Set.of(Decision.CREATE, Decision.UPDATE).contains(value.decision()))
@@ -138,7 +134,6 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
             writer.write(application, desired.get(change.objectKey()), user);
         boolean changed = plan.changes().stream().anyMatch(value -> value.decision() != Decision.REUSE);
         if (changed) {
-            writer.validateRuntimePages(application);
             ProjectImportDefinition workspace = desired.values().stream().filter(ProjectRestoreApplyManagerImpl::workspace).findFirst().orElseThrow(() -> blocked("WORKSPACE_MISSING", null));
             ProjectImportDefinition oldWorkspace = before.values().stream().filter(ProjectRestoreApplyManagerImpl::workspace).findFirst().orElse(null);
             writer.writeWorkspace(application, workspace, rebuildWorkspace(workspace.body().getString("docContent"), oldWorkspace == null ? null : oldWorkspace.body().getString("docContent"), applicationId, user), user);
@@ -151,65 +146,31 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
                 "protectionContentDigest", plan.protectionArchive().manifest().getString("contentDigest"), "changed", changed, "objects", plan.changes().size(), "counts", counts);
     }
 
-    private List<Binding> bindings(ApplicationInfo app, ProjectArchivePackage archive, List<ProjectImportDefinition> evidence,
-                                   Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual, List<Change> changes, UserInfo user) {
-        Map<TypedKey, List<ProjectImportDefinition>> grouped = group(evidence); Map<String, TypedKey> tokens = new HashMap<>(); grouped.keySet().forEach(value -> tokens.put(value.kind() + ":" + value.portableKey(), value));
-        Map<TypedKey, Map<String, String>> versions = new HashMap<>(); Set<TypedKey> external = new HashSet<>();
-        for (Object value : archive.manifest().getJSONArray("dependencies")) {
-            JSONObject dependency = (JSONObject) value, object = dependency.getJSONObject("toObjectKey"); String kind = object.getString("kind");
-            TypedKey key = tokens.get(kind + ":" + object.getString("portableKey"));
-            if ("external-file".equals(kind)) {
-                String id = object.getString("portableKey"); if (id.startsWith("sha256:")) throw blocked("EXTERNAL_FILE_KEY_UNAVAILABLE", null);
-                key = TypedKey.of("external-file", JSONObject.of("fileId", id)); external.add(key);
-            }
-            String version = dependency.getString("version"); if (key != null && version != null) versions.computeIfAbsent(key, ignored -> new HashMap<>()).put(version, version);
-        }
-        Set<TypedKey> changed = new HashSet<>(); changes.stream().filter(value -> value.decision() != Decision.REUSE).forEach(value -> changed.add(value.objectKey()));
-        List<Binding> first = new ArrayList<>(); Set<TypedKey> candidates = new LinkedHashSet<>(grouped.keySet()); candidates.addAll(external);
-        for (TypedKey key : candidates) {
-            if (Set.of("application", "resource-binding").contains(key.kind()) || workspace(grouped.getOrDefault(key, List.of()).stream().findFirst().orElse(null))) continue;
-            boolean global = GLOBAL.contains(key.kind()), file = "external-file".equals(key.kind()); var nativeTarget = actual.get(key);
-            if (!global && !file && nativeTarget == null) nativeTarget = targets.loadNativeTargets(app, List.of(key)).get(key);
-            boolean exists = global || file || nativeTarget != null && nativeTarget.existing();
-            String digest = global ? ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(grouped.get(key).get(0).body())) : file ? "0".repeat(64) : nativeTarget == null ? null : nativeTarget.contentDigest();
-            String access = changed.contains(key) && !global && !file ? "W" : "R";
-            first.add(new Binding(key, key, global ? "RESOURCE" : file ? "EXTERNAL_FILE" : exists ? "EXISTING" : "NEW", access, exists ? digest : null, versions.getOrDefault(key, Map.of())));
-        }
-        Map<TypedKey, BindingProof> proof = verifier.proveBindings(app, user, evidence, first);
-        assertProofs(first, proof, true, app, writable(evidence), user);
-        List<Binding> result = new ArrayList<>(); for (Binding binding : first) {
-            BindingProof row = proof.get(binding.source()); result.add(new Binding(binding.source(), binding.target(), binding.mode(), binding.requiredAccess(), "NEW".equals(binding.mode()) ? null : row.contentDigest(), binding.exactVersions()));
+    /** Typed original-key locks and CAS facts, with no dependency remapping or readiness checks. */
+    private static List<Binding> rowBindings(List<Change> changes, Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual) {
+        List<Binding> result = new ArrayList<>();
+        for (Change change : changes) {
+            TypedKey key = change.objectKey();
+            if (!nativeKind(key)) continue;
+            var target = actual.get(key);
+            boolean exists = target != null && target.contentDigest() != null;
+            result.add(new Binding(key, key, exists ? "EXISTING" : "NEW", change.decision() == Decision.REUSE ? "R" : "W",
+                    exists ? target.contentDigest() : null, Map.of()));
         }
         return List.copyOf(result);
     }
 
-    private void assertProofs(List<Binding> bindings, Map<TypedKey, BindingProof> proofs, boolean preview, ApplicationInfo app, Map<TypedKey, ProjectImportDefinition> desired, UserInfo user) {
-        for (Binding binding : bindings) {
-            BindingProof proof = proofs.get(binding.source());
-            boolean grant = preview && proof != null && (!proof.authorized() || "W".equals(binding.requiredAccess()) && !"W".equals(proof.allowedAccess()))
-                    && grantableResourceBinding(app, desired, binding, proof, user);
-            if (proof == null || !proof.target().equals(binding.target()) || !proof.keyCapacityVerified() || !proof.authorized() && !grant
-                    || !"NEW".equals(binding.mode()) && (!proof.existing() || proof.contentDigest() == null)
-                    || "NEW".equals(binding.mode()) && proof.existing()
-                    || !preview && !"NEW".equals(binding.mode()) && !Objects.equals(binding.expectedTargetDigest(), proof.contentDigest())
-                    || "W".equals(binding.requiredAccess()) && !"W".equals(proof.allowedAccess()) && !grant
-                    || GLOBAL.contains(binding.source().kind()) && !proof.compatible()
-                    || !proof.exactVersions().entrySet().containsAll(binding.exactVersions().entrySet())) throw blocked("DEPENDENCY_UNPROVEN", binding.source());
+    private static void assertOwnedBodies(ApplicationInfo app, Collection<ProjectImportDefinition> definitions) {
+        for (ProjectImportDefinition definition : definitions) {
+            JSONObject body = definition.body(); TypedKey key = definition.sourceKey();
+            boolean applicationOwned = Set.of("application", "module", "page", "api", "flow", "document", "i18n", "resource-binding").contains(key.kind())
+                    || "role".equals(key.kind()) && !key.key().containsKey("optApiId");
+            if (applicationOwned && !Objects.equals(app.getApplicationId(), body.get("applicationId"))
+                    || body.containsKey("applicationId") && !Objects.equals(app.getApplicationId(), body.get("applicationId"))
+                    || body.get("topUnit") != null && !Objects.equals(app.getTopUnit(), body.get("topUnit")))
+                throw blocked("SAME_PROJECT_BODY_REQUIRED", key);
         }
     }
-    private boolean grantableResourceBinding(ApplicationInfo app, Map<TypedKey, ProjectImportDefinition> desired, Binding binding, BindingProof proof, UserInfo user) {
-        if (proof == null || !Set.of("service", "table").contains(binding.source().kind())) return false;
-        ProjectImportDefinition table = desired.get(binding.source());
-        String serviceId = "service".equals(binding.source().kind()) ? binding.target().key().getString("serviceId")
-                : table == null ? null : table.body().getString("serviceId");
-        if (serviceId == null) return false;
-        boolean desiredBinding = desired.values().stream().anyMatch(value -> "resource-binding".equals(value.sourceKey().kind())
-                && serviceId.equals(value.body().getString("resourceId")) && "1".equals(value.body().getString("resourceType"))
-                && (!"W".equals(binding.requiredAccess()) || "W".equals(value.body().getString("associationType"))));
-        if (!desiredBinding) return false; SecurityMetadata.assertResourceAdmin(app.getTopUnit(), user.getUserCode());
-        var actual = services.getDataServiceById(serviceId); return actual != null && app.getTopUnit().equals(actual.getTopUnit());
-    }
-
     private String targetDigest(ApplicationInfo app, TypedKey key, Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual, boolean currentRead) {
         if ("application".equals(key.kind())) return ProjectImportNativeTargetLoader.portableDigest("application", List.of(ProjectImportDefinition.of("application", key.key(), "CURRENT", null, "PROJECT", null, ProjectRestoreDraftWriter.applicationBody(app))));
         if ("resource-binding".equals(key.kind())) {
@@ -224,7 +185,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
     }
 
     private static List<ProjectImportDefinition> definitions(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.decodeDefinitions(archive).stream().map(value -> new ProjectImportDefinition(
+        return ProjectArchiveIO.decodeVersionDefinitions(archive).stream().map(value -> new ProjectImportDefinition(
                 TypedKey.of(value.objectKey().getString("kind"), value.sourceKey()), value.state(), value.version(), value.scope(), null,
                 new String(ProjectArchiveSupport.canonicalBytes(value.body()), StandardCharsets.UTF_8))).toList();
     }
@@ -249,11 +210,8 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
             }
         }); return result;
     }
-    private static List<ProjectImportDefinition> evidence(List<ProjectImportDefinition> source, List<ProjectImportDefinition> protection) {
-        Set<TypedKey> keys = new HashSet<>(); source.forEach(value -> keys.add(value.sourceKey())); List<ProjectImportDefinition> result = new ArrayList<>(source); protection.stream().filter(value -> !keys.contains(value.sourceKey())).forEach(result::add); return List.copyOf(result);
-    }
     private static void assertArchive(ApplicationInfo app, ProjectArchivePackage archive) {
-        if (archive == null) throw blocked("ARCHIVE_REQUIRED", null); ProjectArchiveIO.validate(archive); JSONObject manifest = archive.manifest();
+        if (archive == null) throw blocked("ARCHIVE_REQUIRED", null); ProjectArchiveIO.validateVersionArchive(archive); JSONObject manifest = archive.manifest();
         if (!"FULL".equals(manifest.getString("packageScope")) || !"DRAFT".equals(manifest.getString("snapshotType")) || !app.getApplicationId().equals(manifest.getString("sourceApplicationId"))
                 || !app.getTopUnit().equals(manifest.getString("sourceTopUnit")) || !app.getProjectIdentity().equals(manifest.getString("sourceProjectIdentity"))) throw blocked("SAME_PROJECT_FULL_DRAFT_REQUIRED", null);
     }

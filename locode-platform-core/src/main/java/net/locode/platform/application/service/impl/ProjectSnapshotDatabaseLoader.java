@@ -15,7 +15,6 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.GitConfigValidator;
-import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.dde.dao.*;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -151,8 +150,7 @@ public class ProjectSnapshotDatabaseLoader {
         JSONObject applicationBody = JSONObject.of("applicationId", id, "topUnit", application.getTopUnit(),
                 "appName", application.getAppName(), "appType", application.getAppType(), "applicationDesc", application.getApplicationDesc(), "logoFileId", application.getLogoFileId());
         add(definitions, "application", "CURRENT", null, null, "PROJECT", applicationBody, "applicationId");
-        JSONObject setup = versionableApplicationSetup(application, diagnostics);
-        if (!setup.isEmpty()) applicationBody.put("appSetUp", setup);
+        applicationBody.put("appSetUp", applicationSetup(application));
         List<ModuleInfo> projectModules = safe(modules.listObjectsByProperties(Map.of("applicationId", id)));
         addRows(definitions, "module", projectModules, "moduleId");
         List<String> moduleIds = projectModules.stream().map(ModuleInfo::getModuleId).toList();
@@ -415,24 +413,9 @@ public class ProjectSnapshotDatabaseLoader {
             else add(target, kind, "CURRENT", null, null, "TENANT", body, key);
         }
     }
-    static JSONObject versionableApplicationSetup(ApplicationInfo application, JSONArray diagnostics) {
-        JSONObject result = new JSONObject();
+    static JSONObject applicationSetup(ApplicationInfo application) {
         JSONObject original = application.getAppSetUp();
-        if (original == null) return result;
-        for (String field : original.keySet()) {
-            if (ApplicationConfigurationFields.RUNTIME_FIELDS.contains(field)) {
-                result.put(field, original.get(field));
-            } else if ("im".equals(field)) {
-                diagnostic(diagnostics, "application_im_excluded", "INFO", application.getApplicationId());
-            } else {
-                // 只报告字段名，不复制未知配置值；不能把未分类FULL误称完整。
-                diagnostic(diagnostics, "application_config_unclassified", "ERROR", application.getApplicationId());
-                diagnostics.getJSONObject(diagnostics.size() - 1).put("referencePath", "$.appSetUp." + field);
-            }
-        }
-        try { ApplicationConfigurationFields.validateRuntimePatch(result); }
-        catch (ObjectException error) { diagnostic(diagnostics, "application_config_invalid", "ERROR", application.getApplicationId()); }
-        return result;
+        return original == null ? null : entity(original);
     }
     private static List<?> byModules(BaseDaoImpl<?, ?> dao, List<String> ids) {
         if (ids.isEmpty()) return List.of();

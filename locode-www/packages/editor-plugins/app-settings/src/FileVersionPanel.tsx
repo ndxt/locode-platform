@@ -116,6 +116,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
   }>();
   const historical = historicalData?.target === target ? historicalData : undefined;
   const [branch, setBranch] = React.useState('');
+  const [pendingCommit, setPendingCommit] = React.useState(false);
+  const [canDismissFailedCommit, setCanDismissFailedCommit] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [reading, setReading] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -143,6 +145,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
     setNotice(() => '');
     setError(() => '');
     setReplacement(undefined);
+    setPendingCommit(false);
+    setCanDismissFailedCommit(false);
   }, [target]);
   const invoke = React.useCallback(
     async (command: string, payload?: unknown) => {
@@ -170,6 +174,8 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
         return;
       const commits = versionRows(value.commits ?? []);
       setHistory({ target: requestedTarget, rows: commits });
+      setPendingCommit(value.pendingCommit === true);
+      setCanDismissFailedCommit(value.canDismissFailedCommit === true);
       setBranch(versionString(value.branch));
       setSelected((previous) =>
         commits.some((row) => row.commitId === previous)
@@ -324,8 +330,76 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
               {branch}
             </Tag>
           ) : null}
-          <Button size="small" loading={loading} disabled={busy} onClick={() => void refresh()}>
+          <Button
+            size="small"
+            type="primary"
+            loading={loading}
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
             {i18n.t('fileVersion.refreshHistory', { ns: 'pluginAppSettings' })}
+          </Button>
+          {canDismissFailedCommit ? (
+            <Button
+              size="small"
+              disabled={busy || loading}
+              title={i18n.t('fileVersion.dismissFailureHelp', { ns: 'pluginAppSettings' })}
+              onClick={() =>
+                void request(async () => {
+                  const result = versionRecord(
+                    await invoke(COMMANDS.dismissCommit, { fileId, confirmed: true }),
+                  );
+                  if (!isCurrentTarget(target)) return;
+                  if (result.dismissed !== true)
+                    throw createDisplayError(() =>
+                      i18n.t('fileVersion.dismissFailureFailed', { ns: 'pluginAppSettings' }),
+                    );
+                  await refresh();
+                  if (isCurrentTarget(target))
+                    setNotice(() =>
+                      i18n.t('fileVersion.dismissedFailure', { ns: 'pluginAppSettings' }),
+                    );
+                })
+              }
+            >
+              {i18n.t('fileVersion.dismissFailure', { ns: 'pluginAppSettings' })}
+            </Button>
+          ) : null}
+          <Button
+            size="small"
+            disabled={busy || loading || Boolean(replacement)}
+            onClick={() =>
+              void request(async () => {
+                let value: unknown;
+                try {
+                  value = await invoke(COMMANDS.commit, { fileId });
+                } finally {
+                  if (isCurrentTarget(target)) await refresh();
+                }
+                if (!isCurrentTarget(target)) return;
+                const result = versionRecord(value);
+                const incomplete = result.state !== 'SUCCEEDED';
+                setPendingCommit(incomplete);
+                setNotice(() =>
+                  i18n.t(
+                    incomplete
+                      ? 'fileVersion.commitPending'
+                      : result.syncStatus === 'REMOTE_VERIFIED'
+                        ? 'fileVersion.committedAndPushed'
+                        : 'fileVersion.committed',
+                    { ns: 'pluginAppSettings', commit: versionString(result.commitId).slice(0, 8) },
+                  ),
+                );
+                if (result.error && typeof result.error === 'object') {
+                  const detail = versionString(versionRecord(result.error).detail);
+                  if (detail) setError(() => detail);
+                }
+              })
+            }
+          >
+            {i18n.t(pendingCommit ? 'fileVersion.retryCommit' : 'fileVersion.commit', {
+              ns: 'pluginAppSettings',
+            })}
           </Button>
           <Button
             size="small"
@@ -386,7 +460,9 @@ export function FileVersionPanel({ context }: { context: BottomPanelTabRenderCon
       </div>
       {fileType === 'flow' ? <Alert type="info" showIcon title={getFlowDefinitionHelp()} /> : null}
       {error ? <Alert type="error" showIcon title={error} /> : null}
-      {notice ? <Alert type="success" showIcon title={notice} /> : null}
+      {notice ? (
+        <Alert type={pendingCommit ? 'warning' : 'success'} showIcon title={notice} />
+      ) : null}
       <div className="file-version-panel__selection">
         <Select
           aria-label={i18n.t('fileVersion.selectHistory', { ns: 'pluginAppSettings' })}

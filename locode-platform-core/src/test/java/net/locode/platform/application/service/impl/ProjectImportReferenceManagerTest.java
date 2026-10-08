@@ -115,7 +115,7 @@ class ProjectImportReferenceManagerTest {
     @Test
     void bothGatewayRepresentationsAndSelfCallsUseDeclaredPathsAndKeepSql() {
         JSONObject graph = JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "call-module",
-                "config", JSONObject.of("optApiId", JSONObject.of("__type__", "constant", "value", "source-api"), "sql", "select 'source-api'"))));
+                "config", JSONObject.of("optApiId", "source-api", "sql", "select 'source-api'"))));
         JSONObject api = JSONObject.of("optApiId", "source-api", "applicationId", "A", "apiName", "Self call", "dataOptDescJson", graph.toJSONString(),
                 "schemaProps", JSONObject.of("gatewayEditorDocument", JSON.parseObject(graph.toJSONString())));
         Preflight result = convert(List.of(def("api", "optApiId", "source-api", api)), List.of(newBinding("api", "optApiId", "source-api", "target-api")));
@@ -123,7 +123,7 @@ class ProjectImportReferenceManagerTest {
         JSONObject body = result.definitions().get(0).body();
         for (JSONObject target : List.of(JSON.parseObject(body.getString("dataOptDescJson")), body.getJSONObject("schemaProps").getJSONObject("gatewayEditorDocument"))) {
             JSONObject config = target.getJSONArray("nodes").getJSONObject(0).getJSONObject("config");
-            Assertions.assertEquals("target-api", config.getJSONObject("optApiId").getString("value"));
+            Assertions.assertEquals("target-api", config.getString("optApiId"));
             Assertions.assertEquals("select 'source-api'", config.getString("sql"));
         }
     }
@@ -266,7 +266,7 @@ class ProjectImportReferenceManagerTest {
         JSONObject graph = JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(
                 JSONObject.of("kind", "sql-query", "config", JSONObject.of("databaseId", "db", "sql", "select 'db'")),
                 JSONObject.of("kind", "schema-inspect", "config", JSONObject.of("databaseId", "db", "tableNames", "db", "tableId", "ordinary-field")),
-                JSONObject.of("kind", "commit", "config", JSONObject.of("databaseCodes", JSONObject.of("__type__", "constant", "value", JSONArray.of("db", "db-two")))),
+                JSONObject.of("kind", "commit", "config", JSONObject.of("databaseCodes", JSONArray.of("db", "db-two"))),
                 JSONObject.of("kind", "commit", "config", JSONObject.of("databaseCodes", "db,db-two"))));
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", graph.toJSONString());
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api"),
@@ -277,7 +277,7 @@ class ProjectImportReferenceManagerTest {
         Assertions.assertEquals("select 'db'", nodes.getJSONObject(0).getJSONObject("config").getString("sql"));
         Assertions.assertEquals("ordinary-field", nodes.getJSONObject(1).getJSONObject("config").getString("tableId"));
         Assertions.assertEquals("db", nodes.getJSONObject(1).getJSONObject("config").getString("tableNames"));
-        Assertions.assertEquals(JSONArray.of("target-db", "target-db-two"), nodes.getJSONObject(2).getJSONObject("config").getJSONObject("databaseCodes").getJSONArray("value"));
+        Assertions.assertEquals(JSONArray.of("target-db", "target-db-two"), nodes.getJSONObject(2).getJSONObject("config").getJSONArray("databaseCodes"));
         Assertions.assertEquals("one-native-service", nodes.getJSONObject(3).getJSONObject("config").getString("databaseCodes"));
     }
 
@@ -361,8 +361,8 @@ class ProjectImportReferenceManagerTest {
 
     @Test
     void wrappedListAsMapExactFlowVersionAndModuleChangeButRuntimeExpressionsStay() {
-        JSONArray entries = JSONArray.of(JSONObject.of("key", "flowVersion", "value", JSONObject.of("__type__", "constant", "value", 2)),
-                JSONObject.of("key", "moduleId", "value", JSONObject.of("__type__", "constant", "value", "old-module")),
+        JSONArray entries = JSONArray.of(JSONObject.of("key", "flowVersion", "value", 2),
+                JSONObject.of("key", "moduleId", "value", "old-module"),
                 JSONObject.of("key", "parentFlowInstId", "template", "${parentFlowInstId}"));
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "create-flow",
                 "config", JSONObject.of("flowCode", "old-flow", "optParams", JSONObject.of("__type__", "list-as-map", "value", entries))))));
@@ -371,10 +371,10 @@ class ProjectImportReferenceManagerTest {
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), bindings);
         Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
         JSONArray output = result.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getJSONObject("optParams").getJSONArray("value");
-        Assertions.assertEquals(4, output.getJSONObject(0).getJSONObject("value").getIntValue("value"));
-        Assertions.assertEquals("target-module", output.getJSONObject(1).getJSONObject("value").getString("value"));
+        Assertions.assertEquals(4, output.getJSONObject(0).getIntValue("value"));
+        Assertions.assertEquals("target-module", output.getJSONObject(1).getString("value"));
         Assertions.assertEquals("${parentFlowInstId}", output.getJSONObject(2).getString("template"));
-        entries.add(JSONObject.of("key", "moduleId", "value", "old-module")); Assertions.assertFalse(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
+        entries.add(JSONObject.of("key", "moduleId", "value", "old-module")); Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
     }
 
     @Test
@@ -394,11 +394,11 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void legalDynamicReferenceWarnsOnCaptureButCrossProjectConversionRequiresManualResolution() {
+    void runtimeReferenceIsOnlyAManualRewriteFactForCrossProjectConversion() {
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "sqlQuery", "callParams", JSONObject.of("databaseId", JSONObject.of("__type__", "variable", "value", "databaseId"), "querySql", "select 1")))));
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
         Assertions.assertFalse(result.canExecute()); Assertions.assertTrue(result.definitions().isEmpty());
-        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "snapshot.dynamic_reference".equals(value.code()) && "ERROR".equals(value.severity())));
+        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "import.reference.path_unresolved".equals(value.code()) && "ERROR".equals(value.severity())));
         Assertions.assertEquals("variable", api.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getJSONObject("databaseId").getString("__type__"));
     }
 

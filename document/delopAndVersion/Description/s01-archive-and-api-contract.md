@@ -8,7 +8,8 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 
 | 操作 | 来源 | 范围 | 写入与成功标准 |
 | --- | --- | --- | --- |
-| Git 保存 | 当前服务器开发态 | FULL | 冻结全项目 1～4；区分本地 commit 与远端同步，不改正式定义 |
+| Git 全量保存 | 当前服务器开发态 | FULL | 冻结全项目 1～4及原始appSetUp JSONObject；原样保存正文与配置，不做业务字段值或引用完整性判断；区分本地 commit 与远端同步，不改正式定义 |
+| 当前文档提交 | 当前服务器已保存文档 | PARTIAL | 更新一个对象正文及必要目录元数据，逐字节保留其他已提交正文；首次提交也支持；配置远程时自动推送 |
 | Git 恢复 | 同来源项目固定完整 SHA | FULL | 预览全量增改删、保护快照、事务恢复开发态；不执行 DDL/改正式事实 |
 | 应用发布 | 已发布页面/API、可运行正式流程、真实 metadata | FULL | 不发布草稿；远端 commit/tag 验证完成且版本记录完成才 RELEASED |
 | CURRENT 导出 | 已保存开发内容 | ALL/FULL 或 SELECTED/PARTIAL | 无需 Git/应用版本；冻结包只读下载，不产生 commit/tag |
@@ -19,15 +20,15 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 
 ## 包与身份
 
-包根只包含 `project-manifest.json`、IDE 对应的 `workspace/` 以及 `.locode/` 系统文件。正文路径按真实 parentId/name/fileType 计算，不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
+包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。正文路径按真实 parentId/name/fileType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
 
-机器格式见 [manifest schema](contracts/project-manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。Git 层只检查清单结构、文件路径、限额、bytes/SHA 和摘要，按原字节保存/取得正文。导入层才解析原生 JSON、核对声明引用、真实归属及选择，并执行主键替换。
+机器格式见 [manifest schema](contracts/manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。Git 层检查清单结构、原生 JSON 形状与身份、文件路径、限额、bytes/SHA 和摘要，按原字节保存/取得正文。跨项目导入另核对声明引用、真实归属及选择，并执行主键替换。
 
 | 字段 | 冻结规则 |
 | --- | --- |
 | sourceProjectIdentity | 独立持久 UUID22，不是 applicationId、名称、路径或 Git URL；来源 A/D 相同原主键不混同 |
 | sourceApplicationId / sourceTopUnit | 来源说明，不能产生目标授权；应用 ID 支持当前真实合同的自定义值 |
-| snapshotType / packageScope | DRAFT 或 RELEASE；FULL 或 PARTIAL。Git 保存/恢复/发布只接受 FULL |
+| snapshotType / packageScope | DRAFT 或 RELEASE；FULL 或 PARTIAL。FULL/PARTIAL只声明范围，不保证业务可用；全量 Git 保存/恢复/发布要求 FULL；单文档提交形成 PARTIAL 开发态，不能作为全量恢复或正式发布来源 |
 | selection | mode=ALL/SELECTED；requestedNodeIds、requestedObjectKeys、requiredObjectKeys、contextNodeIds。ALL 不接受选择列表；SELECTED 至少有一个节点或对象 |
 | captureRevision | 一致性读的项目修订号，非负十进制字符串；与已有 workspace revision/baseRevision 字符串独立 |
 | files | 每文件 path、bytes、mediaType、sha256；manifest 本身不进入文件 SHA 循环 |
@@ -43,11 +44,19 @@ S01 不执行数据库迁移，不切换现有 API，不设置 Git/Token，不�
 
 module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采集导出仅在BODY内存中补为自身标量主键；非空追溯值原样保留，不回写源库。固定Git提交及已冻结定义保留原字节，不为下载补值或重算原提交正文。sourceId不进入manifest sourceKey或HTTP命令的新封套，objectKey/portableKey及文件完整性仍按真实主键/原生BODY计算。导入项目对象先核typed映射，再在实际目标租户/项目内按同sourceId唯一匹配复用ID；无匹配时原ID全库未占用则保留，已占用则新分配，写入仍保留来源sourceId。该决定冻结并在锁内重核完整归属/tuple/摘要和CAS；同lineage多来源映射须有真实sourceId证据，内容差异仍明确确认更新。没有原生字段的对象不造sourceId，FULL Git/Restore原键及共享资源REUSE保护不变。
 
-按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 project-manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
+按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
 
 页面的 `pageDefinition`、`appPageDefinition`、`dataStructure` 在 `PageDraft` 和 `PageDefine` 中统一使用 Fastjson2 `JSONObject`，与接口和流程定义一致。HTTP 草稿创建/更新及新采集的页面正文使用 JSON 对象或 null，以现有 PrettyFormat 生成可逐行比较的文件，不为页面添加另一套归档转换。数据库表和列保持原有 JSON 文本存储，DAO 负责对象与文本转换，页面写入显式使用 `WriteMapNullValue` 保留嵌套 null。读取/导出不回写已有行；后续保存/导入/恢复保持 JSON 数据语义、业务数组顺序及源码字符串中的 CRLF，但不保证原 JSON 外层空白、缩进或属性顺序的字节形式。已有固定 Git 提交、冻结包与下载字节仍保持不变，不重写历史提交。
 
 路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知清单 kind/版本或文件完整性错误阻断 Git 操作。导入时另行验证原生字段与必需引用，不能跳过对象后报告成功；不增加业务格式转换封套。
+
+Git 保存、历史读取、同项目恢复与发布版本标记使用独立的 version storage 入口，始终校验清单 schema、路径、文件 bytes/SHA256、完整 JSON、正文主键、来源项目身份与 docContent/工作区形状；不检查业务字段值、引用完整性、配置分类或运行字段类型。FULL 版本直接序列化 ApplicationInfo.appSetUp 的完整 JSONObject（包括空对象或 null），不筛选白名单、不迁移类型、不回写源数据库；引用提取结果保留在 manifest，不据此判断版本合法性。FULL 表示采集范围，不是跨项目导入的可执行凭证。发布版本取已经发布的正式定义，RELEASE 不允许 DRAFT 正文，创建tag不代替页面/API/流程的领域发布或业务校验。普通归档 validate/readTree/readZip/decodeDefinitions 仍采用严格交换合同，CURRENT/RELEASE 内容交换与导入保留所选依赖、迁移和目标绑定预检。文件损坏、非法身份和无法解释的 JSON 始终阻断 Git。
+
+默认引用提取仅收集明确静态路径，不发动态、未知节点、必填值或参数语法诊断，不执行表达式。`OptNodeParamUtil` 的共享静态判定复用实际运行包装类型，variable/template/variable-template/json-string-template 等包装保留原文，constant/function/expression 不作为运行包装展开；list-as-map 以最后同key值生效且template优先。跨项目导入独立使用 extractForImport，只对不能自动重写的引用路径记录 `import.reference.path_unresolved` 迁移事实；它不检查表达式合法性。Git保存、恢复和发布计划不展示接口开发诊断。
+
+同项目 FULL DRAFT Git 恢复使用同一 version storage 合同：固定 SHA、来源租户/应用/项目身份、正文原键、JSON/工作区结构、路径及文件摘要仍需有效，不执行接口字段值、引用完整性或配置类型校验。源版本、当前保护快照和 DB 已应用检查点都按版本存储冻结，允许含尚未完成的接口和历史扩展设置。appSetUp 完整替换为源 JSONObject，其他非 Markdown docContent 经明确 codec 序列化回数据库字符串；不改业务引用值、不执行跨项目绑定转换。原键占用与归属、授权、HEAD/revision/generation/configRevision CAS、共享表及运行引用保护继续有效；恢复仅更新研发态，不覆盖正式数据与运行凭据。
+
+恢复复用原生目标读取器的专用归属模式：实际page/api/flow/document行自身applicationId证明同应用时，历史moduleId是否存在不作为归属或恢复条件；ApplicationInfo的实际租户已经验证，原生行topUnit为空是中性值，非null时必须匹配该租户。来源正文使用同一归属原则；跨项目导入的原有归属规则不变。RolePower没有应用字段，须由实际角色及API/module证明归属；实际目标缺失时可使用同一已验证源归档中明确owned的API/module，来源正文不能覆盖实际外项目原键冲突。不能证明归属的复合行仍拒绝，表及共享服务继续使用真实授权和共享影响证明。
 
 ## 选择、依赖与追加
 
@@ -57,7 +66,7 @@ module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采�
 
 目标目录固定为已有目录或根；落点、所选 key、闭合依赖、模块/资源绑定及确认更新都进入 fingerprint。来源路径仅创建所需层次，既有目录/文件和未选 tombstone/映射保留；同名碰撞要求改落点/明确改名，不按名字合并或自动加后缀。已映射节点不自动搬移。既有 singleton 无可信同源映射时保留/略过，必需引用无法绑定则阻断。
 
-全量研发恢复与追加导入共用身份/引用核心、不同写集合。恢复允许预览内的移除，但不能级联删除 UserRole、成员、实例；有保护冲突阻断整次。导入写集合只有新增/复用/确认更新，不生成目标删除操作，所有选中 ID 预分配后再转换引用。事务同写项目内容、映射、revision/generation 与回执。
+全量研发恢复与追加导入复用原生身份、归属和并发锁核心，采用不同写集合。恢复不作跨项目引用转换，允许预览内的移除，但不能级联删除 UserRole、成员、实例；有保护冲突阻断整次。导入写集合只有新增/复用/确认更新，不生成目标删除操作，所有选中 ID 预分配后再转换引用。项目内容、revision/generation 与回执在同一事务写入；导入另记录来源映射。
 
 ## DTO 与计划生命周期
 
@@ -68,6 +77,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | Selection | mode、nodeIds、objectKeys | ALL 两数组为空；SELECTED 非空，拒绝未知/重复 key |
 | SnapshotPlan | 当前目标路径；无请求 body | FULL，不提供 selection；返回 expectedRevision/expectedGeneration/expectedHead/contentDigest |
 | SnapshotCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、idempotencyKey | note、configRevision 可选；expectedHead 必需，完整 40 位 SHA 或明确 null 空分支，不能省略后盲写 |
+| ObjectCommitCommand | kind、sourceId、idempotencyKey | kind 为 page/api/flow/document；sourceId 是原生主键；note 与 expectedGeneration 可选，传入代数必须匹配。提交正文来自服务器已保存状态，不接受客户端正文、路径、HEAD或配置 |
 | RestorePlan | sourceCommitId | 完整40位SHA固定，同项目FULL DRAFT；返回完整增改删、资源/运行引用诊断及冻结源/保护摘要 |
 | RestoreCommand | planId、fingerprint、expectedRevision、expectedGeneration、expectedHead、configRevision、idempotencyKey | 全部必需；expectedHead为40位SHA或明确null，配置/代数必须等原计划；不接收新正文、变更清单或部分选择 |
 | ReleasePlan | versionLabel | note 可选；全量正式来源，版本及物理仓库标签唯一；不批量发布草稿 |
@@ -83,6 +93,8 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 
 客户端写请求前持久保存 idempotencyKey。同项目同键输入摘要必须一致；超时未收到 operationId 时按原键查询，不能盲目重发找到 ID。结果未知时保持编辑冻结，成功重载，确认未落库/完整回滚才解除；重回项目先核对未决操作。幂等记录与 DB_APPLIED 的事务边界详见持久化合同。
 
+当前文档提交复用持久 SNAPSHOT 操作，内部冻结 kind/sourceId、项目修订/代数、配置修订、父提交与远端父提交；远端失败保留本地提交，重试只使用原归档补原推送。归档保留上一个 Git 版本的其他正文原字节，只替换当前文档主定义和路径元数据，不自动提交引用对象；未提交依赖以 WARN 标明。首个提交使用最小应用上下文和该文件及祖先节点，不写全量 workspace 单例。新的单文档归档是 PARTIAL，整项目恢复仍严格要求 FULL；当前正文与路径均未变化时复用现有提交。共享父目录名称或层级发生冲突时需先保存全量快照，避免移动其他已提交文档。
+
 ## API 固定路径与返回
 
 保留 `GitVersionController` 与 `ApplicationVersionController`，没有第三套交换控制器。详细路径采用主方案 API 表；本文件固定如下不可变规则，后续 DTO 命名可依仓库习惯调整。
@@ -97,7 +109,9 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 - `uploads/import-plans/imports` POST：可整包/子集，固定当前目标追加。
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 
-已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按配置的开发/发布分支和 tag 前缀 fetch 对象；只有 FULL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
+已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按配置的开发/发布分支和 tag 前缀 fetch 对象；FULL/PARTIAL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。DRAFT与RELEASE都使用version storage校验，RELEASE另要求正式快照不含DRAFT正文。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
+
+项目与对象历史沿 first-parent 读取连续的受控提交；当前 head 始终严格验证存储合同，遇到首次不含 manifest.json 的祖先结束受控历史，不解析其他合同。边界后的第一个对象定义相对于空历史作为首版本显示。祖先含 manifest.json 但存储包损坏时仍报错，不能将损坏包当作历史边界；固定 SHA 读取也不放宽。
 
 `readCommit`、文件读取和项目 diff 只返回 manifest 管理的原生项目树；分支中的普通未受控文件不加入包或 ZIP。前向写入保留这些原文件，新的原生路径与原未受控路径或文件父路径碰撞时拒绝。冷分支首次写入必须以经过校验的原远端 head 为父提交，expectedHead 核对该原 head；本地分支引用另以 old=null 做 CAS 创建，不以空历史另建孤立提交。原操作的固定 SHA 与冻结产物不随 fetch 重写，Git 重试不重新采集当前数据库正文。
 
@@ -111,7 +125,7 @@ JSON 沿用 `{code,message,data}`；历史和发布列表当前是 limit 限制�
 
 执行 [契约校验脚本](../process/scripts/validate-s01-contracts.mjs) 检查 schema、全部文件 SHA/bytes、封套 digest、typed keys/引用闭合、选择语义、反向依赖不扩张、A/M 类型、普通正文以及 B/C 映射独立的预期向量。schema/fixture 校验通过只证明 S01 合同自洽；S03/S04/S07/S11 要用实际原生采集器/读取器/映射事务实现同一向量，不能沿用 S01 脚本结果冒充功能测试通过。
 
-Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和非秘密资源描述保持真实属性，不拆源码或 modules，不创建 artifact-index。`.locode/workspace.json` 是原生 ApplicationDocument，docContent 形态原样保留；目录定位读取其文件树。恢复/导入负责目标同步控制元数据，不能重放来源 outbox。
+Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和非秘密资源描述保留真实主键及属性，不拆源码或 modules，不创建 artifact-index。ApplicationDocument 的 plan/requirement docContent 保持 Markdown 原字符串，其余 docType 的 docContent 在归档封套中展开为结构化 JSON 值，再统一 PrettyFormat；数据库 DOC_CONTENT 仍是字符串，导入/恢复写回前将 JSON 值序列化。`.locode/workspace.json` 是该封套，直接从 `docContent.fileTree` 定位目录。不保证已展开 JSON 的原字符串空白、缩进和键顺序；其中普通字符串、源码与 Markdown 原文仍保持。恢复/导入负责目标同步控制元数据，不能重放来源 outbox。
 
 独立请求的当前可执行例子（planId/fingerprint 必须替换为预检原值，下面只说明形状）：
 
@@ -126,6 +140,12 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
 ```
 
 这五个字段是 POST `/app/version/{applicationId}/imports` 的完整白名单。发布执行也必需这五项，可选原 expectedHead/configRevision；研发快照执行额外必需 expectedHead（40 位 SHA 或 null），可选 note/configRevision。FULL RESTORE执行七字段全部必需：这五项加expectedHead/configRevision；预览body只有sourceCommitId。说明不放在发布执行body，而在release-plans中固定。`snapshot-plans`、`connection-tests`和`operations/{operationId}/retries`不接受body；按幂等键查询是GET operations的query参数，不另设写入命令。
+
+## 当前文档提交（2026-10-08）
+
+POST `/app/git/{applicationId}/object-commits` 只接受 `kind`、`sourceId`、`idempotencyKey`，以及可选十进制字符串 `expectedGeneration` 和 `note`。kind 为 page/api/flow/document，sourceId 是对象原生主键。控制台先保存当前文档，再提交服务器已保存正文。服务端读取当前开发分支父提交，冻结正文、目录路径、项目修订与 Git 配置；沿用 SNAPSHOT 持久操作回执、原包重试和远端核对链路。
+
+首次单文档提交携带该对象、必要祖先目录节点及应用身份上下文；后续以已提交归档为基线，只替换当前对象定义，保留其他已提交正文原字节。新单文档归档不携带完整 `.locode/workspace.json`，目录定位使用 `.locode/workspace-nodes.json`；未提交依赖明确报告，不自动提交其他文档。PARTIAL 不能用于全量数据库恢复或直接生成发布 tag。全项目 snapshot 仍重新采集全部对象并形成 FULL 包。正文与路径未变化时复用原提交及其原包范围并报告 noChange。
 
 ## 单对象文件版本面板的只读接口（2026-10-03）
 
@@ -153,7 +173,7 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
       "authorEmail": "locode@localhost",
       "commitTime": "2026-10-03 10:00:00",
       "reused": false,
-      "path": "workspace/module/example.page.json",
+      "path": "module/example.page.json",
       "state": "DRAFT",
       "version": "0",
       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -163,7 +183,7 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
 ```
 
 `commitTime` 沿用项目提交列表的 Date 序列化。历史顺序沿配置开发分支的 first-parent
-从新到旧，服务端逐提交验证同项目 FULL DRAFT 的 manifest 管理树，按 typed objectKey
+从新到旧，服务端以 version storage 校验同项目 FULL/PARTIAL DRAFT 的 manifest 管理树，按 typed objectKey
 匹配该主键。每个提交优先取 DRAFT；对象只有正式定义时，页面/接口取唯一正式定义
 （version 为原生发布摘要），流程严格取最高正整数 PUBLISHED 版本。与父提交相比，
 正文原始字节、BODY 位置、state 或 version 发生变化

@@ -20,12 +20,14 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 @Service("projectVersionArtifactManager")
 public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifactManager {
     private static final String KEY = "operations/[A-Za-z0-9_-]{22}/(snapshot|release|restore-source|restore|protection|import)\\.zip";
+    private static final Set<String> VERSION_KINDS = Set.of("snapshot", "release", "restore-source", "restore", "protection");
     private static final Map<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
     private final ApplicationProperties properties;
 
@@ -36,7 +38,8 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
     public String write(String operationId, String kind, ProjectArchivePackage archive) throws IOException {
         String key = "operations/" + operationId + "/" + kind + ".zip";
         Path target = resolve(key);
-        ProjectArchiveIO.validate(archive);
+        boolean versionStorage = VERSION_KINDS.contains(kind);
+        if (versionStorage) ProjectArchiveIO.validateVersionArchive(archive); else ProjectArchiveIO.validate(archive);
         ReentrantLock lock = LOCKS.computeIfAbsent(target, ignored -> new ReentrantLock(true));
         lock.lock();
         try {
@@ -46,7 +49,7 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
                         ProjectArchiveSupport.canonicalBytes(archive.manifest()))) throw error("conflict");
                 return key;
             }
-            byte[] bytes = ProjectArchiveIO.writeZip(archive);
+            byte[] bytes = versionStorage ? ProjectArchiveIO.writeVersionZip(archive) : ProjectArchiveIO.writeZip(archive);
             if (bytes.length > ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes()) throw error("invalid");
             rejectLinks(target);
             Files.createDirectories(target.getParent());
@@ -71,7 +74,8 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
             byte[] bytes;
             try (InputStream input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) { bytes = input.readNBytes(maximum + 1); }
             if (bytes.length > maximum) throw error("invalid");
-            ProjectArchivePackage archive = ProjectArchiveIO.readZip(bytes);
+            String kind = key.substring(key.lastIndexOf('/') + 1, key.length() - ".zip".length());
+            ProjectArchivePackage archive = VERSION_KINDS.contains(kind) ? ProjectArchiveIO.readVersionZip(bytes) : ProjectArchiveIO.readZip(bytes);
             if (!digest.equals(archive.manifest().getString("contentDigest"))) throw error("conflict");
             return archive;
         } catch (IOException error) { throw error("storage"); }

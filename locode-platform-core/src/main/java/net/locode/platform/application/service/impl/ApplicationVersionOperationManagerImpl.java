@@ -263,7 +263,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         if (JSON.toJSONString(result, JSONWriter.Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8).length > 256 << 10) throw invalid("input");
         return result;
     }
-    /** The validated native tree is immutable internal evidence; ordinary metadata stays bounded. */
+    /** The validated compressed native archive is immutable internal evidence; ordinary metadata stays bounded. */
     private static JSONObject appendCheckpoint(ApplicationVersionOperation operation, JSONObject patch, boolean freezeRestoreArchive) {
         String field = ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD;
         JSONObject original = operation.getCheckpointJson();

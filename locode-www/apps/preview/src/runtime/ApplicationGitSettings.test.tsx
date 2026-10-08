@@ -13,11 +13,11 @@ const CONFIGURATION = {
   configRevision: '9007199254740993',
   enabled: false,
   hasCredential: true,
-  projectIdentity: 'project-a',
+
   repositoryUrl: 'https://git.example/group/repo.git',
-  developmentBranch: 'locode/project-a/development',
-  releaseBranch: 'locode/project-a/release',
-  tagPrefix: 'locode/project-a/v',
+  developmentBranch: 'development',
+  releaseBranch: 'release',
+  tagPrefix: 'v',
   authorName: 'Locode',
   authorEmail: 'locode@localhost',
 };
@@ -205,6 +205,10 @@ describe('application Git settings', () => {
   it('reads only public configuration and distinguishes read verification from unverified writes', async () => {
     const { context, execute } = createHost();
     await mount(context);
+    expect(screen.getByRole('textbox', { name: 'Git 开发分支' })).toHaveValue('development');
+    expect(screen.getByRole('textbox', { name: 'Git 发布分支' })).toHaveValue('release');
+    expect(screen.getByRole('textbox', { name: 'Git Tag 前缀' })).toHaveValue('v');
+    expect(screen.queryByText(/项目标识/)).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue('server-secret-must-not-render')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Git 新 Token')).toHaveValue('');
     expect(screen.getByText('Token 已配置')).toBeVisible();
@@ -220,7 +224,7 @@ describe('application Git settings', () => {
     const { context, execute } = createHost();
     await mount(context);
     fireEvent.change(screen.getByRole('textbox', { name: 'Git 开发分支' }), {
-      target: { value: 'locode/project-a/work' },
+      target: { value: 'feature/work' },
     });
     expect(screen.getByRole('button', { name: '检测 Git 连接' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '保存 Git 配置' }));
@@ -230,7 +234,7 @@ describe('application Git settings', () => {
         expect.objectContaining({
           applicationId: 'app-a',
           expectedConfigRevision: CONFIGURATION.configRevision,
-          developmentBranch: 'locode/project-a/work',
+          developmentBranch: 'feature/work',
           credentialAction: 'KEEP',
         }),
       ),

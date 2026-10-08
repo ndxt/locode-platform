@@ -35,7 +35,7 @@ class GitColdRepositoryTest {
     private ApplicationInfo app;
     private LocalTransportManager manager;
     private Path remote;
-    private static final String DOCUMENT = "workspace/资料/计划.md.json";
+    private static final String DOCUMENT = "资料/计划.md.json";
 
     @BeforeEach
     void initialize() throws Exception {
@@ -76,6 +76,57 @@ class GitColdRepositoryTest {
     }
 
     @Test
+    void coldDevelopmentHistoryCachesFullVersionsWithRawConfigurationAndUnresolvedReferences() throws Exception {
+        Map<String, byte[]> files = GitVersionPackageTest.developmentVersionFiles("development body", true, true);
+        String commit = seed(development(), null, files);
+        Assertions.assertEquals(commit, manager.getRepositoryStatus(app, development()).getString("head"));
+        Assertions.assertEquals(1, manager.getCommits(app, development(), 100).size());
+        Assertions.assertEquals(commit, manager.getObjectHistory(app, development(), "document", "doc-plan", 100)
+                .getJSONArray("commits").getJSONObject(0).getString("commitId"));
+        Map<String, byte[]> stored = manager.readCommit(app, commit);
+        for (String path : files.keySet()) Assertions.assertArrayEquals(files.get(path), stored.get(path));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.readTree(stored));
+        try (Git git = cache()) {
+            Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
+            Assertions.assertEquals(commit, git.getRepository().exactRef("refs/locode-cache/heads/" + development()).getObjectId().name());
+        }
+        Assertions.assertEquals(commit, remoteHead(development()));
+    }
+
+    @Test
+    void coldHistoryTreatsAnUnmanagedAncestorAsTheBeginningOfTheManagedHistory() throws Exception {
+        String earlier = seed(development(), null, nativeFiles("earlier"));
+        String boundary = seed(development(), earlier, Map.of("README.md", bytes("ordinary repository")));
+        String first = seed(development(), boundary, nativeFiles("first"));
+        String latest = seed(development(), first, nativeFiles("latest"));
+        var commits = manager.getCommits(app, development(), 100);
+        Assertions.assertEquals(2, commits.size());
+        Assertions.assertEquals(latest, commits.getJSONObject(0).getString("commitId"));
+        Assertions.assertEquals(first, commits.getJSONObject(1).getString("commitId"));
+        JSONObject history = manager.getObjectHistory(app, development(), "page", "page-main", 100);
+        Assertions.assertEquals(1, history.getJSONArray("commits").size());
+        Assertions.assertEquals(first, history.getJSONArray("commits").getJSONObject(0).getString("commitId"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, boundary));
+        try (Git git = cache()) {
+            Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
+            Assertions.assertEquals(latest, git.getRepository().exactRef("refs/locode-cache/heads/" + development()).getObjectId().name());
+        }
+        Assertions.assertEquals(latest, remoteHead(development()));
+    }
+
+    @Test
+    void coldHistoryDoesNotTreatACorruptPresentManifestAsAnUnmanagedBoundary() throws Exception {
+        Map<String, byte[]> corruptFiles = new LinkedHashMap<>(nativeFiles("corrupt"));
+        corruptFiles.put(ProjectArchiveIO.MANIFEST_PATH, bytes("{}"));
+        String corrupt = seed(development(), null, corruptFiles);
+        String latest = seed(development(), corrupt, nativeFiles("valid head"));
+        Assertions.assertEquals(latest, manager.getRepositoryStatus(app, development()).getString("head"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getCommits(app, development(), 100));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, development(), "page", "page-main", 100));
+        Assertions.assertEquals(latest, remoteHead(development()));
+    }
+
+    @Test
     void coldWriteUsesVerifiedRemoteParentAndSeparatelyCasCreatesLocalBranchPreservingOrdinaryFiles() throws Exception {
         Map<String, byte[]> original = new LinkedHashMap<>(nativeFiles("old")); original.put("README.md", bytes("maintained separately\n"));
         String previous = seed(development(), null, original);
@@ -96,11 +147,11 @@ class GitColdRepositoryTest {
 
     @Test
     void managedOutputDoesNotIncludeOrdinaryFilesAndNewNativePathCannotTakeThemOver() throws Exception {
-        Map<String, byte[]> original = new LinkedHashMap<>(nativeFiles("old")); original.put("workspace/manual.md.json", bytes("user managed plain file"));
+        Map<String, byte[]> original = new LinkedHashMap<>(nativeFiles("old")); original.put("manual.md.json", bytes("user managed plain file"));
         String previous = seed(development(), null, original);
         Assertions.assertEquals(nativeFiles("old").keySet(), manager.readCommit(app, previous).keySet());
         Assertions.assertThrows(ObjectException.class, () -> manager.createSnapshotCommit(app,
-                GitVersionPackageTest.nativeFiles("replacement", "workspace/manual.md.json", "DRAFT"), development(), previous, "C".repeat(22), "save"));
+                GitVersionPackageTest.nativeFiles("replacement", "manual.md.json", "DRAFT"), development(), previous, "C".repeat(22), "save"));
         Assertions.assertNull(manager.getRepositoryStatus(app, development()).getString("localHead"));
         Assertions.assertEquals(previous, remoteHead(development()));
     }
@@ -118,7 +169,7 @@ class GitColdRepositoryTest {
 
     @Test
     void nonLocodeRemoteTreeCannotBeTakenOverOrReturnedAsProjectHistory() throws Exception {
-        String unrelated = seed(development(), null, Map.of("project-manifest.json", bytes("{}"), "README.md", bytes("ordinary repository")));
+        String unrelated = seed(development(), null, Map.of("manifest.json", bytes("{}"), "README.md", bytes("ordinary repository")));
         Assertions.assertThrows(ObjectException.class, () -> manager.getRepositoryStatus(app, development()));
         Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, unrelated));
         Assertions.assertThrows(ObjectException.class, () -> manager.createSnapshotCommit(app, nativeFiles("replacement"), development(), unrelated, "D".repeat(22), "save"));

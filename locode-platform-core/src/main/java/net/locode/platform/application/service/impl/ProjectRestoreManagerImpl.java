@@ -19,17 +19,21 @@ import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.system.po.UserInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.SQLException;
 import java.util.*;
 
 /** 文件/Git编排不占用平台事务；DB_APPLIED之后禁止再次Apply或重新采集正文。 */
 @Service("projectRestoreManager")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
+    private static final Logger logger = LoggerFactory.getLogger(ProjectRestoreManagerImpl.class);
     @Autowired private ApplicationInfoDao applications;
     @Autowired private ProjectSnapshotManager snapshots;
     @Autowired private ProjectRestoreApplyManager applyManager;
@@ -40,12 +44,22 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     private static final Set<String> REQUIRED = Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision");
     private final Map<String, RestorePlan> plans = new LinkedHashMap<>();
     private record RestorePlan(String owner, JSONObject facts, FrozenPlan applyPlan, long expiry, long bytes) { }
+    private record FailureReason(String code, String detail) { }
+    private static final Set<String> BLOCKED_REASONS = Set.of("APPLICATION_UNAVAILABLE", "PROTECTION_REVISION_CHANGED",
+            "ORIGINAL_KEY_OCCUPIED", "PROTECTION_CONTENT_CHANGED", "PLAN_INVALID", "TARGET_CHANGED", "TARGET_CONTENT_CHANGED",
+            "WORKSPACE_MISSING", "SAME_PROJECT_BODY_REQUIRED", "ORIGINAL_KEY_CAPACITY", "MULTIPLE_CURRENT_DEFINITIONS",
+            "ARCHIVE_REQUIRED", "SAME_PROJECT_FULL_DRAFT_REQUIRED", "CHANGE_LIST_INVALID", "DEFINITION_DATE_INVALID",
+            "OPERATION_CHANGED", "WORKSPACE_INVALID", "ACTIVE_NODE_WITHOUT_DRAFT", "ACTIVE_DRAFT_NODE_REPAIR_REQUIRED",
+            "WORKSPACE_REVISION_INVALID", "ROLE_HAS_USER_ASSIGNMENT", "ROLE_HAS_PRESERVED_PERMISSION", "COMMON_MODULE_REMOVAL",
+            "MODULE_HAS_FORMAL_DEFINITION", "TABLE_SERVICE_UNPROVEN", "TABLE_EXCLUSIVE_SCOPE_UNPROVEN",
+            "WORKSPACE_REQUIRES_CONTROL_REBUILD", "FORMAL_TABLE_WRITE",
+            "FORMAL_FLOW_WRITE", "RESOURCE_BINDING_INVALID", "APPLICATION_REMOVAL", "WORKSPACE_KEY_INVALID", "DOMAIN_WRITE_UNSUPPORTED");
 
     @Override
     public JSONObject plan(String appId, String sourceCommitId, UserInfo user) throws Exception {
         sha(sourceCommitId, false);
         ApplicationInfo before = application(appId, user);
-        ProjectArchivePackage source = ProjectArchiveIO.readTree(repositories.readCommit(before, sourceCommitId));
+        ProjectArchivePackage source = ProjectArchiveIO.readVersionTree(repositories.readCommit(before, sourceCommitId));
         assertArchive(before, source);
         ProjectArchivePackage protection = snapshots.capture(appId, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                 ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
@@ -53,7 +67,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         assertSameState(before, current);
         assertArchive(current, protection);
         if (!current.getProjectRevision().toString().equals(protection.manifest().getString("captureRevision"))) throw error("stale_plan");
-        if (!ProjectArchiveIO.preflight(source).valid() || !ProjectArchiveIO.preflight(protection).valid()) throw error("archive_invalid");
+        ProjectArchiveIO.validateVersionArchive(source); ProjectArchiveIO.validateVersionArchive(protection);
         FrozenPlan prepared = applyManager.prepare(appId, source, protection, user);
         if (!prepared.expectedProjectIdentity().equals(current.getProjectIdentity()) || !prepared.expectedProjectRevision().equals(current.getProjectRevision())
                 || !prepared.expectedGeneration().equals(current.getGeneration())) throw error("stale_plan");
@@ -76,8 +90,8 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         for (ProjectRestoreApplyManager.Decision decision : ProjectRestoreApplyManager.Decision.values()) counts.put(decision.name(), prepared.changes().stream().filter(value -> value.decision() == decision).count());
         view.put("counts", counts);
         view.put("changes", prepared.toFacts().getJSONArray("changes"));
-        JSONArray diagnostics = new JSONArray(); diagnostics.addAll(source.manifest().getJSONObject("coverage").getJSONArray("diagnostics")); diagnostics.addAll(protection.manifest().getJSONObject("coverage").getJSONArray("diagnostics"));
-        view.put("diagnostics", diagnostics); return view;
+        // Git restore exposes storage and ownership failures, not interface-development readiness diagnostics.
+        view.put("diagnostics", new JSONArray()); return view;
     }
 
     @Override
@@ -114,23 +128,34 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 ApplicationVersionOperation.Phase.REMOTE_VERIFIED).contains(original.getPhase())) throw error("review_required");
         ApplicationInfo app = application(appId, user);
         return repositories.withRepositoryLock(app, () -> {
-            ApplicationVersionOperation operation = operations.getInternal(appId, operationId, user);
-            assertFrozen(application(appId, user), operation.getFrozenInputJson(), operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY, operation);
-            ProjectArchivePackage source = null, protection = null;
-            if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
-                source = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
-                protection = artifacts.read(operation.getProtectionArtifactKey(), operation.getFrozenInputJson().getString("protectionContentDigest"));
-                frozen(operation, source, protection); assertHeads(app, operation.getFrozenInputJson());
-            } else {
-                ProjectArchivePackage applied = appliedArchive(operation);
-                if (operation.getPhase() != ApplicationVersionOperation.Phase.DB_APPLIED) verifyCommit(app, operation, applied);
+            ApplicationVersionOperation operation = original;
+            String stage = "VERIFY_RETRY_STATE";
+            try {
+                operation = operations.getInternal(appId, operationId, user);
+                assertFrozen(application(appId, user), operation.getFrozenInputJson(), operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY, operation);
+                ProjectArchivePackage source = null, protection = null;
+                if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
+                    stage = "READ_RETRY_ARTIFACTS";
+                    source = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
+                    protection = artifacts.read(operation.getProtectionArtifactKey(), operation.getFrozenInputJson().getString("protectionContentDigest"));
+                    frozen(operation, source, protection); assertHeads(app, operation.getFrozenInputJson());
+                } else {
+                    stage = "VERIFY_RETRY_EVIDENCE";
+                    ProjectArchivePackage applied = appliedArchive(operation);
+                    if (operation.getPhase() != ApplicationVersionOperation.Phase.DB_APPLIED) verifyCommit(app, operation, applied);
+                }
+                stage = "RETRY_JOURNAL";
+                operation = operations.retry(appId, operationId, operation.getPhase(), user);
+                return run(appId, operation, source, protection, user);
+            } catch (Exception failure) {
+                logFailure(appId, operation, stage, failure);
+                throw failure;
             }
-            operation = operations.retry(appId, operationId, operation.getPhase(), user);
-            return run(appId, operation, source, protection, user);
         });
     }
 
     private JSONObject run(String appId, ApplicationVersionOperation operation, ProjectArchivePackage source, ProjectArchivePackage protection, UserInfo user) throws Exception {
+        String stage = "PREPARE_ARTIFACTS";
         try {
             JSONObject input = operation.getFrozenInputJson();
             if (operation.getPhase() == ApplicationVersionOperation.Phase.PREPARED) {
@@ -141,57 +166,118 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                         new JSONObject(), sourceKey, protectionKey, source.manifest().getString("contentDigest"), user);
             }
             if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
+                stage = "VERIFY_PRE_APPLY_STATE";
                 ApplicationInfo current = application(appId, user); assertFrozen(current, input, true, operation); assertHeads(current, input);
+                stage = "READ_FROZEN_ARTIFACTS";
                 source = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
                 protection = artifacts.read(operation.getProtectionArtifactKey(), input.getString("protectionContentDigest"));
+                stage = "APPLY_DATABASE";
                 applyManager.apply(appId, frozen(operation, source, protection).withOperationId(operation.getOperationId()), user);
+                stage = "READ_DATABASE_RECEIPT";
                 operation = operations.getInternal(appId, operation.getOperationId(), user);
             }
+            stage = "READ_APPLIED_EVIDENCE";
             ProjectArchivePackage applied = appliedArchive(operation);
             ApplicationInfo current = application(appId, user); assertFrozen(current, input, false, operation);
             if (operation.getPhase() == ApplicationVersionOperation.Phase.DB_APPLIED) {
+                stage = "WRITE_RESTORE_ARTIFACT";
                 String restoreKey = artifacts.write(operation.getOperationId(), "restore", applied);
                 operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), operation.getPhase(),
                         JSONObject.of("restoreArtifactKey", restoreKey, "restoreContentDigest", applied.manifest().getString("contentDigest")), null, null, null, user);
-                JSONObject commit = repositories.createSnapshotCommit(current, ProjectArchiveIO.treeFiles(applied), input.getString("branch"), input.getString("expectedHead"), operation.getOperationId(), input.getString("note"));
+                stage = "CREATE_LOCAL_COMMIT";
+                JSONObject commit = repositories.createSnapshotCommit(current, ProjectArchiveIO.versionTreeFiles(applied), input.getString("branch"), input.getString("expectedHead"), operation.getOperationId(), input.getString("note"));
                 sha(commit.getString("commitId"), false);
                 operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.LOCAL_COMMITTED,
                         JSONObject.of("commitId", commit.getString("commitId"), "branch", input.getString("branch")), null, null, null, user);
             }
+            stage = "VERIFY_LOCAL_COMMIT";
             verifyCommit(current, operation, applied);
             String commitId = operation.getCheckpointJson().getString("commitId");
             if (input.getBooleanValue("enabled")) {
                 if (operation.getPhase() == ApplicationVersionOperation.Phase.LOCAL_COMMITTED) {
+                    stage = "PUSH_BRANCH";
                     current = application(appId, user); assertFrozen(current, input, false, operation);
                     repositories.pushBranch(current, input.getString("branch"), commitId, input.getString("expectedRemoteHead"));
                     operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.BRANCH_PUSHED,
                             JSONObject.of("remoteCommitId", commitId), null, null, null, user);
                 }
                 if (operation.getPhase() == ApplicationVersionOperation.Phase.BRANCH_PUSHED) {
+                    stage = "VERIFY_REMOTE_COMMIT";
                     if (!commitId.equals(repositories.getRemoteStatus(current).getString("developmentHead"))) throw error("remote_not_verified");
                     operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.REMOTE_VERIFIED,
                             JSONObject.of("remoteVerified", true), null, null, null, user);
                 }
             }
+            stage = "COMPLETE_OPERATION";
             operations.markSucceeded(appId, operation.getOperationId(), operation.getPhase(), JSONObject.of("commitId", commitId, "sourceCommitId", input.getString("sourceCommitId"),
                     "restoreContentDigest", applied.manifest().getString("contentDigest"), "syncStatus", input.getBooleanValue("enabled") ? "REMOTE_VERIFIED" : "LOCAL_ONLY"), user);
         } catch (Exception failure) {
+            logFailure(appId, operation, stage, failure);
+            FailureReason reason = failureReason(failure);
             try {
                 ApplicationVersionOperation current = operations.getInternal(appId, operation.getOperationId(), user);
                 if (current.getState() != ApplicationVersionOperation.State.SUCCEEDED) {
                     if (current.getCheckpointJson() != null && current.getCheckpointJson().getBooleanValue("dbApplied"))
-                        operations.markNeedsReview(appId, current.getOperationId(), current.getPhase(), "DB_APPLIED_GIT_PENDING", I18nSupport.getMessage("error.project_restore.execution_failed"), user);
-                    else operations.markFailed(appId, current.getOperationId(), current.getPhase(), "RESTORE_FAILED", I18nSupport.getMessage("error.project_restore.execution_failed"), user);
+                        operations.markNeedsReview(appId, current.getOperationId(), current.getPhase(), "DB_APPLIED_GIT_PENDING", reason.detail(), user);
+                    else operations.markFailed(appId, current.getOperationId(), current.getPhase(), reason.code(), reason.detail(), user);
                 }
-            } catch (Exception journalUnavailable) { throw error("review_required"); }
+            } catch (Exception journalUnavailable) {
+                logFailure(appId, operation, "WRITE_FAILURE_RECEIPT", journalUnavailable);
+                throw error("review_required");
+            }
         }
         return operations.getOperation(appId, operation.getOperationId(), user);
     }
 
+    private static FailureReason failureReason(Throwable failure) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof ObjectException domain && domain.getObjectData() instanceof JSONObject facts
+                    && facts.get("diagnostics") instanceof JSONArray diagnostics) {
+                for (Object value : diagnostics) if (value instanceof JSONObject diagnostic
+                        && diagnostic.get("code") instanceof String code && BLOCKED_REASONS.contains(code)) {
+                    return new FailureReason("RESTORE_" + code, I18nSupport.getMessage("error.project_restore.execution_blocked", code));
+                }
+            }
+            if (cause instanceof SQLException sql && sql.getSQLState() != null) {
+                if (sql.getSQLState().startsWith("08")) return new FailureReason("RESTORE_DATABASE_CONNECTION_FAILED",
+                        I18nSupport.getMessage("error.project_restore.database_connection_failed"));
+                if (sql.getSQLState().startsWith("40")) return new FailureReason("RESTORE_DATABASE_TRANSACTION_FAILED",
+                        I18nSupport.getMessage("error.project_restore.database_transaction_failed"));
+            }
+        }
+        return new FailureReason("RESTORE_FAILED", I18nSupport.getMessage("error.project_restore.execution_failed"));
+    }
+
+    private static void logFailure(String appId, ApplicationVersionOperation operation, String stage, Throwable failure) {
+        logger.error("Project restore failed application={} operation={} phase={} stage={} reason={}", appId,
+                operation == null ? null : operation.getOperationId(), operation == null ? null : operation.getOperationPhase(), stage, failureReason(failure).code(),
+                diagnosticException(failure, Collections.newSetFromMap(new IdentityHashMap<>())));
+    }
+
+    /** Keep exception classes, locations and JDBC codes; arbitrary messages can contain native content or credentials. */
+    private static Throwable diagnosticException(Throwable failure, Set<Throwable> seen) {
+        if (failure == null || !seen.add(failure) || seen.size() > 16) return null;
+        String type = failure.getClass().getName();
+        if (failure instanceof SQLException sql) {
+            String state = sql.getSQLState();
+            type += " SQLState=" + (state != null && state.matches("[A-Za-z0-9]{5}") ? state : "unknown") + " vendorCode=" + sql.getErrorCode();
+        }
+        Exception safe = new Exception(type);
+        safe.setStackTrace(failure.getStackTrace());
+        Throwable cause = diagnosticException(failure.getCause(), seen);
+        if (cause != null) safe.initCause(cause);
+        for (Throwable suppressed : failure.getSuppressed()) {
+            Throwable safeSuppressed = diagnosticException(suppressed, seen);
+            if (safeSuppressed != null) safe.addSuppressed(safeSuppressed);
+        }
+        return safe;
+    }
+
     private void verifyCommit(ApplicationInfo app, ApplicationVersionOperation operation, ProjectArchivePackage applied) throws Exception {
         String commitId = operation.getCheckpointJson().getString("commitId"); sha(commitId, false);
-        Map<String, byte[]> actual = repositories.readCommit(app, commitId), expected = ProjectArchiveIO.treeFiles(applied);
-        ProjectArchivePackage recorded = ProjectArchiveIO.readTree(actual); assertArchive(app, recorded);
+        Map<String, byte[]> actual = repositories.readCommit(app, commitId), expected = ProjectArchiveIO.versionTreeFiles(applied);
+        ProjectArchivePackage recorded = ProjectArchiveIO.readVersionTree(actual); assertArchive(app, recorded);
         if (!actual.keySet().equals(expected.keySet()) || actual.entrySet().stream().anyMatch(row -> !Arrays.equals(row.getValue(), expected.get(row.getKey())))) throw error("review_required");
         if (!commitId.equals(repositories.getRepositoryStatus(app, operation.getFrozenInputJson().getString("branch")).getString("head"))) throw error("head_changed");
     }
@@ -205,7 +291,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         }
         if (!("operations/" + operation.getOperationId() + "/restore.zip").equals(key)) throw error("review_required");
         ProjectArchivePackage stored = artifacts.read(key, operation.getCheckpointJson().getString("restoreContentDigest"));
-        Map<String, byte[]> expected = ProjectArchiveIO.treeFiles(applied), actual = ProjectArchiveIO.treeFiles(stored);
+        Map<String, byte[]> expected = ProjectArchiveIO.versionTreeFiles(applied), actual = ProjectArchiveIO.versionTreeFiles(stored);
         if (!actual.keySet().equals(expected.keySet()) || actual.entrySet().stream().anyMatch(row -> !Arrays.equals(row.getValue(), expected.get(row.getKey())))) throw error("review_required");
         return stored;
     }
@@ -239,7 +325,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 || !Objects.equals(before.getGeneration(), after.getGeneration()) || !Objects.equals(before.getGitConfigRevision(), after.getGitConfigRevision()) || !repositories.repositoryKey(before).equals(repositories.repositoryKey(after))) throw error("stale_plan");
     }
     private static void assertArchive(ApplicationInfo app, ProjectArchivePackage archive) {
-        ProjectArchiveIO.validate(archive); JSONObject manifest = archive.manifest();
+        ProjectArchiveIO.validateVersionArchive(archive); JSONObject manifest = archive.manifest();
         if (!"FULL".equals(manifest.getString("packageScope")) || !"DRAFT".equals(manifest.getString("snapshotType")) || !app.getApplicationId().equals(manifest.getString("sourceApplicationId"))
                 || !app.getTopUnit().equals(manifest.getString("sourceTopUnit")) || !app.getProjectIdentity().equals(manifest.getString("sourceProjectIdentity"))) throw error("archive_invalid");
     }

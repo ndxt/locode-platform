@@ -24,18 +24,18 @@
 
 ## 1 至 4 类采集与写入矩阵
 
-所有开发采集采用一致的项目 revision，并记录实际依赖的资源摘要；下表来源规则对 Git FULL 和 CURRENT 开发交换相同，后者可裁剪为 PARTIAL。RELEASE 必须取固定的正式定义，普通文档和没有独立发布态的配置标为 CURRENT。跨项目导入一律开发态追加；Git 恢复是同项目 FULL 开发态替换，两者不能共用删除语义。
+所有开发采集采用一致的项目revision，并记录实际依赖的资源摘要；下表领域来源规则对Git FULL和CURRENT开发交换相同，后者可裁剪为PARTIAL。Git只忠实保存数据库正文，不据业务字段值、配置类型和引用完整性判断保存/同项目恢复/正式版本标记是否合法；CURRENT/RELEASE内容交换与导入保留依赖与迁移预检。FULL/PARTIAL只声明范围，不表示可以跨项目应用。RELEASE必须取固定的正式定义且不含DRAFT，普通文档和没有独立发布态的配置标为CURRENT。跨项目导入一律开发态追加；Git恢复是同项目FULL开发态替换，两者不能共用删除语义。
 
-当前唯一归档格式是数据库原生 JSON：每个 definition 只有一个 BODY，序列化真实 `@Column` 字段，保留页面定义、源码/modules、docContent 的原属性及字符串内容，不经过页面、Gateway 或 Flow 文件 codec，不建立 artifact-index 或源码拆分副本。归档JSON正文采用 `JSON.toJSONString(obj, JSONWriter.Feature.PrettyFormat)` 便于逐行diff；显式null保留，内嵌String不再解析或重新排版。身份及manifest摘要的canonical JSON独立保持紧凑排序。流程 nodeList/transList、表 columns、字典条目和本体依赖按真实子定义附入。目录使用 IDE 原相对名，已有 `.json` 保持，其余追加 `.json`（如 `.page.tsx.json`、`.md.json`）；路径不推断正文类型。采集保留真实审计/发布字段作来源历史证据，目标写入另清除并按目标领域生成。`OptApiDraft/OptApiInfo.lastRunTime/nextRunTime` 是已证实运行回执，明确排除并记录 INFO；FlowInfo 没有这两列，不能按名称推断其他对象也要删字段。应用与服务秘密仍按已确认白名单排除。
+当前唯一归档格式是数据库原生 JSON：每个 definition 只有一个 BODY，序列化真实 `@Column` 字段，保留页面定义、源码/modules、真实主键及文档属性，不经过页面、Gateway 或 Flow 文件 codec，不建立 artifact-index 或源码拆分副本。plan/requirement 的 docContent 保持 Markdown 原字符串；其它 docType 的 docContent 在归档封套中从数据库 JSON 字符串展开为 JSON 值，导入/恢复写回数据库前再序列化字符串。归档JSON正文采用 `JSON.toJSONString(obj, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)` 便于逐行diff；显式null保留，结构中的普通字符串与源码不再解析或重新排版，不保证被展开 JSON 的原外层空白及键顺序。身份及manifest摘要的canonical JSON独立保持紧凑排序。流程 nodeList/transList、表 columns、字典条目和本体依赖按真实子定义附入。目录使用 IDE 原相对名，已有 `.json` 保持，其余追加 `.json`（如 `.page.tsx.json`、`.md.json`）；路径不推断正文类型。采集保留真实审计/发布字段作来源历史证据，目标写入另清除并按目标领域生成。`OptApiDraft/OptApiInfo.lastRunTime/nextRunTime` 是已证实运行回执，明确排除并记录 INFO；FlowInfo 没有这两列，不能按名称推断其他对象也要删字段。应用与服务秘密仍按已确认白名单排除。
 
 SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、接口、流程和 TableStruct 草稿：null 在导出 BODY 内存中补为自身标量主键，非空值保留，不修改源数据库，不改 sourceKey/objectKey/portableKey。导入项目对象在真实目标租户/项目内核 sourceId 唯一匹配和原 ID 全库占用，冻结这些事实并在执行锁内复核；允许新建的 TableStruct 保存来源 sourceId，但该字段不授予全局草稿或正式资源写权限。其他对象不虚构 SOURCE_ID，复合键、角色/scope、文档和节点继续按现有 typed 领域规则处理。内容差异仍须显式确认更新；FULL Git/Restore 保留原键，共享服务/正式表/关系/字典/规则/表达式继续显式授权 REUSE。
 
 | 领域 / 建议 kind | 实体与关键键、字段 | DRAFT / CURRENT 来源 | RELEASE 来源 | 导入与恢复允许写入 |
 | --- | --- | --- | --- | --- |
-| 应用容器 / application | `ApplicationInfo.applicationId/topUnit/appName/appStatus/appType/applicationDesc/appSetUp`，另有 gitConfig、imGroupId、logoFileId、审计字段，E05、E36 | FULL保存非敏感项目说明及appSetUp已确认白名单；PARTIAL应用上下文仅描述，不携带全局设置。应用配置属于第4类，不因运行时使用而全部排除 | 无独立发布态的允许配置冻结为 CURRENT | 追加导入保留目标 ApplicationInfo、全局设置、Git 配置与 IM 关系；恢复仅回写明确允许的配置，不覆盖秘密或运行身份。appSetUp整对象禁止盲写，未知扩展给ERROR，不能静默称为FULL |
+| 应用容器 / application | `ApplicationInfo.applicationId/topUnit/appName/appStatus/appType/applicationDesc/appSetUp`，另有 gitConfig、imGroupId、logoFileId、审计字段，E05、E36 | Git FULL保存项目说明和原始appSetUp JSONObject，未知扩展/旧类型不删改；内容交换仍采用交换合同。PARTIAL应用上下文仅描述，不携带全局设置。应用配置属于第4类，不因运行时使用而全部排除 | 无独立发布态的完整appSetUp冻结为CURRENT，不重复编辑器字段值或类型校验 | 追加导入保留目标 ApplicationInfo、全局设置、Git 配置与 IM 关系；同项目 Git 恢复完整替换历史 appSetUp JSONObject（含 null、旧类型和扩展），不做运行配置白名单或字段值检查；顶层 Git 凭据、IM 运行身份与项目计数器保持目标现状，追加导入仍保留目标配置 |
 | 模块 / module | `ModuleInfo.moduleId/applicationId/preModuleId/pageCode/moduleConfig/sourceId` 及显示/排序字段，E06 | 全部项目模块含通用模块 | 当前模块配置 | 导入绑定目标已有模块，或追加实际所选模块及必要祖先；不按目录创建模块。恢复研发模块配置，通用模块受保护 |
 | 页面 / page | `PageDraft` 与 `PageDefine` 的 pageId/moduleId/applicationId/topUnit/pageDefinition/appPageDefinition/dataStructure/pageTag/deleted/sourceId，E07 | 活动草稿；全部未删除、没有草稿的最新有效正式对象补归档；不以“是否被引用”作为收集门槛 | 正式 PageDefine，不取未发布草稿 | 写 PageDraft 和 workspace 增量；不调用页面发布。同项目恢复草稿，不能覆盖正式 PageDefine |
-| React 页面 / page | 同一页面身份；实际`pageDefinition`或`appPageDefinition`的config.source和可选modules源码，fileType=react-page，E08 | 原生页面行及真实定义字段，source/modules 保留原位置，无额外元数据字段 | 对应正式页面原生行的源码与定义 | 保留 source/modules 原字符串，不对子串做 ID 替换；结构化绑定由 page adapter 处理。合法动态表达式采集 WARN、原文保留；跨项目转换未证明安全则 ERROR |
+| React 页面 / page | 同一页面身份；实际`pageDefinition`或`appPageDefinition`的config.source和可选modules源码，fileType=react-page，E08 | 原生页面行及真实定义字段，source/modules保留原位置，无额外元数据字段 | 对应正式页面原生行的源码与定义 | 保留source/modules原字符串，不对子串做ID替换；结构化绑定由page adapter处理。默认采集只提取静态路径，动态表达式原文保留；跨项目导入仅记录无法自动重写的路径事实 |
 | 接口 / api | `OptApiDraft` / `OptApiInfo` 的 optApiId/moduleId/applicationId/topUnit/dataOptDescJson/schemaProps/extProps/routeUrl/taskType/taskCron/deleted/sourceId，E09 | 当前草稿；无草稿的全部有效正式接口补归档 | 正式 OptApiInfo | 写 OptApiDraft，不立即发布/运行接口；保留设计调度配置，不复制 lastRunTime/nextRunTime 等运行进度 |
 | 流程 / flow | `FlowInfo(flowCode,flowVersion)`、flowState/flowJsonDesc/moduleId/topUnit/applicationId/firstNodeId/expireCallApi；`NodeInfo`、`FlowTransition`，E10、E11 | 版本0草稿；无草稿对象补有效正式版本，另补必要精确版本 | 复用运行领域有效定义校验；正版本且状态B、未删、firstNode有效是已确认底线，E11；不能仅取最大正版本 | 写版本0和开发图；不写流程实例，不把源正式 node/trans 关系直接伪装目标正式关系；发布时由既有领域机制重建。恢复也只改草稿 |
 | 流程模块上下文 / flow-role、flow-organize、flow-stage、flow-variable | `FlowRoleDefine(moduleId,roleCode,formulaCode)`；`FlowOrganizeDefine(moduleId,roleCode)`；`FlowStageDefine(moduleId,stageCode,expireCallApi)`；`FlowVariableDefine(moduleId,varName,defaultValue)`，E12 | 全部项目及通用模块定义 | 当前配置 CURRENT | 仅增量写所选条目；复合键重建、局部代码保留；模块绑定后同局部代码不同定义冲突。追加禁止调用旧 `importFlowContextDefines` 的 delete-all，E04 |
@@ -43,7 +43,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | 表正式定义 / table | `MetaTable.tableId/serviceId/tableName/columns/relations/parents`；`MetaColumn(tableId,columnName)`，E14 | 分层 FORMAL_BASELINE，不制造真实业务库事实 | 已有正式元数据及依赖 | 源正式定义作 provenance，或绑定经校验的目标真实 metadata；默认不能写目标 MetaTable/Column，亦不能随机造“正式 tableId”满足接口引用 |
 | 关系 / relation | `MetaRelation.relationId/parentTableId/childTableId/relationDetail`，E15 | 表草稿/ER明确关系，必要基线分层保存 | 正式 MetaRelation | 项目ER文档内所选关系随正常文档追加；全局formal relation仅绑定REUSE，不写MetaRelation或制造未来正式关系。relationDetail 是字段名对应，不改成字段UUID |
 | 普通文档 / document | `ApplicationDocument.docId/applicationId/moduleId/docType/docName/docContent/deleted`；plan、requirement、tableDesign、ontology及合法扩展，E16 | 完整正文与允许扩展，包含无文件节点对象 | 无独立发布态的正文 CURRENT；ontology正式定义另见下行 | 保留类型；JSON按其声明结构转换，Markdown普通正文保留。普通文档用稳定docId，不按类型/名称吞并 |
-| workspace / document（容器定义） | 同一ApplicationDocument的workspace singleton；docContent原String的outer.fileTree中nodes、id/parentId/type/fileType/docType/remoteId/sortOrder及研发tombstones，E02、E16 | FULL保存真实原生Document正文，包括原控制字段作为历史正文；真实单例缺失仅WARN、不合成PO、仍采无节点对象。PARTIAL不携workspace Document/全文树，只`.locode/workspace-nodes.json`所选节点及必要祖先原生数组 | FULL原生Document仅组织上下文；未发布设计对象及节点在manifest排除，不据原树发布它们。RELEASE PARTIAL同样不带完整Document | 导入提交“目标现状＋节点增量”，保留未选节点/目标回收站/目标映射；恢复研发结构但受共享/运行保护。apply清理并重建目标workspaceSync/receipt/outbox/nodeRevision/contentRevision，不运行或迁入源archiveSources。来源映射只使用新持久表 |
+| workspace / document（容器定义） | 同一ApplicationDocument的workspace singleton；数据库docContent字符串中的outer.fileTree含nodes、id/parentId/type/fileType/docType/remoteId/sortOrder及研发tombstones，归档docContent展开为JSON值，E02、E16 | FULL保存Document封套及结构化docContent，包括原控制字段作为历史正文；真实单例缺失仅WARN、不合成PO、仍采无节点对象。PARTIAL不携workspace Document/全文树，只`.locode/workspace-nodes.json`所选节点及必要祖先原生数组 | FULL原生Document仅组织上下文；未发布设计对象及节点在manifest排除，不据原树发布它们。RELEASE PARTIAL同样不带完整Document | 导入提交“目标现状＋节点增量”，保留未选节点/目标回收站/目标映射；恢复研发结构但受共享/运行保护。apply清理并重建目标workspaceSync/receipt/outbox/nodeRevision/contentRevision，不运行或迁入源archiveSources。来源映射只使用新持久表 |
 | 派生统计singleton / document（排除） | testStats 为唯一其他已确认singleton；确定性docId取 applicationId/docType 的MD5，E16 | 已确认是派生测试运行统计缓存，正文不入包；coverage明确 DERIVED_TEST_STATISTICS_CACHE + INFO，不ERROR。页面/API测试设计与正常测试文档保留 | 同样排除，不能伪称发布内容 | 不导入、不覆盖目标缓存；测试设计不能因名称带test而被泛删 |
 | 本体 / ontology | 草稿为docType=ontology的 ApplicationDocument；正式 `OntologyDefine(ontologyId,version)` 含scope、definitionJson、dependencyHash、sourceDraftId，E18、E20 | 草稿及必要正式基线；文档ID与本体逻辑身份分开记录 | 当前有效不可变正式定义＋必要精确版本；不是草稿文档冒充正式本体 | 写真实关联文档对应的目标scope草稿，清源修订/审核/发布回执，由正常文档guard生成目标修订。RELEASE通过实际sourceDraftId选中关联文档，并核类型/模块/应用范围一致，以formal.definitionJson(B0)作导入候选shadow正文；开发源仍D1。sourceDraftId仅正式合并定义的主文档，RELEASE所选分组文档若没有真实正式关联证据则精准ERROR，须改从CURRENT导入或调整选择，不能混B0/D1或静默丢节点。无真实/未选来源文档同样ERROR，不伪造来源文档身份，不写正式OntologyDefine或未来formal mapping。归档字节不因shadow改动 |
 | 本体依赖索引 / ontology定义的派生证据 | `OntologyDependency` 的 ontologyId/version/fromType/fromId/toType/toId/dependencyKind/requiredVersion/verificationState，E18、E21 | 来自已验证正式定义或从定义解析；说明来源 | 同正式定义冻结的真实依赖，不假定DB保存历史索引 | 不直接写目标正式依赖索引；正常领域发布后重建。E21确认索引仅保留最新版本检索，历史依赖须从不可变definitionJson恢复 |
@@ -64,7 +64,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | 建议adapter / 路径 | 类型与转换规则 | 确认程度 / 证据 |
 | --- | --- | --- |
 | ApplicationReferenceAdapter：`$.applicationId`、`$.topUnit` | 执行上下文固定为真实目标，不相信包归属；应用主体导入不更新 | 已确认字段E05，处理为合同 |
-| ApplicationReferenceAdapter：`$.appSetUp.pageCode`、`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id` | FULL允许配置中的page引用；loginPage/frameworkPage使用`{source:'builtin'或'platform',id}`对象，仅source=platform的id按真实页面资源提取和映射，builtin稳定ID不产生页面依赖。缺失、null或空字符串表示未配置，运行端采用内置默认；非空旧字符串不属于当前合同。PARTIAL描述容器不携带appSetUp；追加导入保留目标运行配置，即使来源为FULL也不覆写目标登录页、框架页或业务入口 | E36的应用入口与settings实际生产/消费；共享提取器只处理明确路径及来源类别 |
+| ApplicationReferenceAdapter：`$.appSetUp.pageCode`、`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id` | 当前配置中的page引用；loginPage/frameworkPage使用`{source:'builtin'或'platform',id}`对象，仅source=platform的静态id提取和映射，builtin稳定ID不产生页面依赖。缺失/null/空字符串表示未配置，运行端采用内置默认；旧字符串原样保存和同项目恢复，默认提取不发字段值诊断。PARTIAL描述容器不携带appSetUp；追加导入保留目标运行配置，即使来源为FULL也不覆写目标登录页、框架页或业务入口 | E36的应用入口与settings实际生产/消费；共享提取器只处理明确路径及来源类别 |
 | ApplicationReferenceAdapter：`$.logoFileId` | EXTERNAL_FILE typed引用；保留来源描述字段，不读取文件记录/附件字节，跨项目绑定须由实际文件权限证明 | E05及S03应用白名单；S07实际proof，不能用包内声明代替目标证据 |
 | ModuleReferenceAdapter：`$.preModuleId`、`$.pageCode` | module、page；moduleConfig只能按已声明形态细分 | 字段已确认E06；moduleConfig内具体typed路径待真实样例 |
 | PageReferenceAdapter：`$.moduleId`、`$.applicationId`、`$.topUnit` | 直接归属映射 | 已确认E07 |
@@ -73,9 +73,9 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | GatewayReferenceAdapter：`$.schemaProps.gatewayEditorDocument.id`、编辑器`$.id`、`$.meta.moduleId` | API自身与模块 | E03:241～243、E27:35～42、126～129 |
 | GatewayReferenceAdapter：`$.dataOptDescJson.nodes[*].callParams.optApiId`，仅调用API节点；编辑器`$.nodes[kind=call-module].config.optApiId` | api；循环调用允许先分配全部ID后转换 | E27:79～93确认config→callParams；E28:call-module第5～6行确认字段，后端type由contract映射，不能只凭字符串label |
 | GatewayReferenceAdapter：query/update等数据库节点`callParams.tableId`；编辑器`nodes[kind=query/update].config.tableId` | **正式metadata表引用**，必须绑定真实目标metadata或明确诊断待发布；不可自动映成不存在的formal ID | E28:query第19～25行、update第25行；其他节点逐contract补齐 |
-| GatewayReferenceAdapter：dictionary节点`callParams.catalog` / `nodes[kind=dictionary].config.catalog` | catalog；constant可绑定转换，template动态值须明确范围/定位诊断 | E28:dictionary第5～10行；E01没有这个字段，不能宣称现实现已覆盖 |
+| GatewayReferenceAdapter：dictionary节点`callParams.catalog` / `nodes[kind=dictionary].config.catalog` | catalog；静态字符串可绑定转换，运行包装保留原文，导入对无法自动重写的引用路径给迁移诊断；不解包constant/function/expression | E28:dictionary第5～10行及共享OptNodeParamUtil运行包装判定 |
 | GatewayReferenceAdapter：create-flow节点`callParams.flowCode` / `nodes[kind=create-flow].config.flowCode` | flow；workTeam/flowOrganize键是模块上下文局部roleCode，值中的用户/机构为运行表达式，不能导入用户行 | E28:create-flow第11～49行；动态值解析规则待后续适配 |
-| GatewayReferenceAdapter：`task-list` / `flow-query` 的 `queryParams.flowCode`，后端对应 `taskList` / `flowQuery` | flow；仅此可选过滤字段形成引用，无 `flowVersion` 定义版本依赖。普通 map 与 list-as-map 的该值可转换静态字符串/typed constant；缺省、null、空过滤保留。动态整 map、动态 flowCode 或非空模板保留正文并给出路径诊断，相关跨项目导入阻断；其余查询值、表达式和图内局部 ID 不推断为引用 | 真实 `TaskListOperation` / `FlowQueryOperation`、`OptNodeParamUtil` 与查询 DTO/DAO 的 FLOW_CODE 过滤合同；共享 `ProjectSnapshotReferences` 同时供快照依赖闭包和导入转换使用。`ProjectWorkflowQueryReferencesTest` 验证提取、转换、动态拒绝及所选 API 的流程闭包；实现测试与实际 B/C 修复验收分开记录 |
+| GatewayReferenceAdapter：`task-list` / `flow-query` 的 `queryParams.flowCode`，后端对应 `taskList` / `flowQuery` | flow；仅此可选过滤字段形成引用，无flowVersion定义版本依赖。普通map与list-as-map可提取实际生效的静态字符串；同key取最后项且template优先。缺省/null/空过滤、运行整map包装和动态flowCode原文保留。默认采集不发参数诊断，导入独立标记不能自动重写的路径；其余查询值、表达式和图内局部ID不推断为引用 | 真实TaskListOperation/FlowQueryOperation、OptNodeParamUtil与查询DTO/DAO的FLOW_CODE过滤合同；共享静态判定不解释表达式合法性，variable-template/json-string-template等真实运行包装不解包，constant/function/expression不作为运行包装 |
 | GatewayReferenceAdapter：check规则列表ruleId、user/unit-filter的formulaCode、job.upstreamDeps | rule/formula/api；按对应contract路径和值类型处理 | 字段存在可定向核对E28目录；每种实际形态列入S07，不能当已完整实测 |
 | FlowReferenceAdapter：`$.moduleId`、`$.expireCallApi`；`$.flowJsonDesc.nodeList[*].expireCallApi`、`subFlowCode` | module/api/flow；明确子流程精确版本依赖须同时保留版本选择证据 | E10；subFlow精确version字段形态未由实体确认，待真实图与引擎规则 |
 | FlowReferenceAdapter：C节点`nodeList[*].optCode`、`nodeList[*].optParam.viewPageId` | page；办理页唯一来源是optCode，不能误造optParam.pageId | **已确认**E29:12～27、57～65；现E01缺optCode/viewPageId |
@@ -91,13 +91,13 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | OntologyReferenceAdapter：`objects[*].key.source`、`objects[*].properties[*].source`、`links[*].source`、`actions[*].implementation` | 按source.kind，显式tableId/relationId/optApiId/flowCode/pageId转换或绑定；只有flow的正整数version用于选择精确流程定义。表/关系原生摘要、API/page原生发布时间或摘要等version是来源绑定receipt，正文及依赖version保留，但不能拿它匹配包definitions.version或据此制造历史定义；目标原生receipt验证未覆盖则导入阻断。column.version是列摘要，只保留列证据，不当table定义版本。checkRuleId单独rule引用 | E21:338～365、392～420保存kind:id@version；S03采集与S04闭合按kind区分，S07须证明真实目标原生版本。更多lifecycles/projections逐项补齐，不宣称已有统一adapter |
 | OntologyReferenceAdapter：`provenance.{category}.{elementId}.requirementRef` | requirement文档ID按真实字段转换，hash是来源版本证据；局部elementId不改 | E21:370～385、636～669；实际requirementRef字段需与schema/fixture核对 |
 | OntologyReferenceAdapter：`x-design-review`、`x-publish-review`、`x-draft-revisions`、version.state | 导入清源审核/发布和源草稿修订证据，按目标领域生成待审核状态；不能仅改一个state就保留批准回执 | E21:231、E31；新审核必须经既有领域流程 |
-| DocumentReferenceAdapter：`$.moduleId`、`$.applicationId`、docContent | docContent原字符串归档；导入才按ontology/tableDesign专门adapter处理；Markdown代码/URL不盲替换 | E08/E16 |
+| DocumentReferenceAdapter：`$.moduleId`、`$.applicationId`、docContent | plan/requirement保留Markdown字符串；其它docContent归档为JSON值，导入按ontology/tableDesign专门adapter处理并序列化写回数据库；Markdown代码/URL不盲替换 | E08/E16 |
 | WorkspaceReferenceAdapter：`.locode/workspace-nodes.json[*].id/parentId/remoteId`、FULL原Document的tombstones | 节点与领域ID分别映射；PARTIAL只保留所需节点和结构祖先，导入不执行来源tombstone删除；FULL历史正文允许原archiveSources存在，apply不执行或迁入该旧映射 | E02/E03；可信作用域归新来源映射合同 |
 | ResourceBindingReferenceAdapter：resourceId＋resourceType、associationType/asDefault | 类型1/2/3/4分别service/catalog/rule/formula，真实目标授权；R/W不提升 | **已确认**E25；E01把resourceId总映射service不能直接复用 |
 | DictionaryReferenceAdapter：catalogCode、dataCode、parentCode | 映射类别，保留条目局部代码和树；一期目标共享资源只读绑定 | E17 |
 | I18nReferenceAdapter：applicationId、msgKey/msgValue | applicationId固定目标；msgKey/msgValue保持，不把消息文案内UUID当引用；必要消息键按声明页面绑定收集 | E24；页面实际消息键路径待实测 |
 
-`extract`必须形成正向依赖闭包：选择类别页面时纳入它使用的API/表/资源，不因申请页面也使用该API就反向纳入申请页面。无法解析的必需动态引用按对象、定义版本、path/pointer及字段位置报告，相关导入阻断；普通正文中出现旧ID是合法负例。没有绑定的必要正式表或外部资源不能仅改ID后显示成功。
+默认`extract`只记录已声明静态引用，供交换包形成正向依赖闭包：选择类别页面时纳入它使用的API/表/资源，不因申请页面也使用该API就反向纳入申请页面。不发dynamic/unknown/required/value语法诊断，不执行或校验表达式。Git保存/恢复/正式版本标记不以引用完整性判断是否合法。跨项目导入独立使用`extractForImport`，仅对无法自动重写的引用路径记录`import.reference.path_unresolved`迁移事实；普通正文中出现旧ID是合法负例。没有绑定的必要正式表或外部资源不能仅改ID后显示成功。
 
 ## 第 5/6 类负面断言
 
@@ -125,7 +125,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | --- | --- |
 | application一个；common和普通业务module各一个 | 不含真实tenant/secret；业务module的preModuleId/pageCode可选明确引用；common目标公式可验证，目录与module ID明显不同 |
 | 普通page一个、react-page一个、仅正式且无草稿page一个 | 普通page的DRAFT/PUBLISHED使用同一objectKey且正文故意不同；React source/modules含普通旧ID文本负例；formal-only页面未被任何配置引用也必须被FULL采集 |
-| api两个 | 正常API引用类别表和外目录公共API；两API相互调用形成最小循环，验证身份可预分配；dictionary节点用真实字段catalog，附constant和单独动态非法变体 |
+| api两个 | 正常API引用类别表和外目录公共API；两API相互调用形成最小循环，验证身份可预分配；dictionary节点用真实字段catalog，附静态字符串和不能自动迁移的运行包装变体 |
 | flow一个 | 同objectKey含版本0草稿与一个有效正式定义；三个结构节点、一个人工步骤；C.optCode、optParam.viewPageId以及节点/流转拓扑明确，普通nodeCode不被重编 |
 | 四种Flow*Define各一个 | 模块局部roleCode/organize角色/stageCode/varName包含重复局部字符串以证明类型隔离；formulaCode与expireCallApi有明确绑定 |
 | document：requirement、tableDesign、testStats负例各一个；workspace结构一份 | requirement含普通旧ID/URL负例；ER文档明确sources；testStats明确排除+INFO，测试设计文档保留；FULL workspace保留空目录、原控制字段、一个tombstone且未带对应活动正文；PARTIAL不带完整树 |
@@ -143,7 +143,7 @@ S03/S07扩充的最少拒绝变体覆盖：重复objectKey、同一对象重复�
 | 待核对项 | 必须取得的证据 | 对当前S01的影响 |
 | --- | --- | --- |
 | page/React内部导航、action、fetch、消息键、sourceKey真实位置 | 现有页面contracts＋现有fixtures＋T01实际保存正文；记录精确JSON路径/discriminator和值类型 | 不能写“全部页面引用已支持”；S03收集、S07适配前补齐 |
-| moduleConfig与appSetUp分类 | appSetUp的14个运行键已由ApplicationConfigurationFields/活动调用者确认，含loginPage、frameworkPage及pageCode，见E36；moduleConfig、mobile/optAgent其他扩展仍需producer/consumer证据 | FULL appSetUp按白名单归档；im关系排除；未知扩展ERROR阻断完整包，PARTIAL仅应用描述；追加导入保留目标配置，不整对象盲恢复 |
+| moduleConfig与appSetUp分类 | appSetUp的14个运行键已由ApplicationConfigurationFields/活动调用者确认，含loginPage、frameworkPage及pageCode，见E36；moduleConfig、mobile/optAgent其他扩展仍需producer/consumer证据 | Git FULL appSetUp完整JSONObject直接序列化，未知扩展、旧类型、空对象和null原样保留；顶层IM运行身份不进入包。内容交换/导入采用独立迁移合同；正式版本标记不重复字段值/类型校验。同项目Git恢复完整替换历史appSetUp，PARTIAL仅应用描述；追加导入保留目标配置 |
 | 草稿表/正式表身份配对及共享影响 | ER sources、TableStruct发布/恢复接口与真实服务metadata映射；共享项目权限 | 同名无证据不配对；formal目标只能真实绑定/待发布诊断 |
 | 流程精确子版本、roleType/局部角色、D(C)调用 | 实际最小流程图、发布输出和运行选择规则 | 不能把所有roleCode作为系统角色，不能仅正版本最大值选发布 |
 | referenceType/referenceData、规则/表达式动态引用 | 真实列定义、规则contract和目标资源兼容证据 | 未能判定必需引用则阻断；不采用全文replaceAll |

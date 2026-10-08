@@ -23,7 +23,7 @@ final class ProjectArchiveSchema {
     private ProjectArchiveSchema() { }
 
     private static JsonSchema load() {
-        try (InputStream input = ProjectArchiveSchema.class.getResourceAsStream("/project-version/project-manifest-v2.schema.json")) {
+        try (InputStream input = ProjectArchiveSchema.class.getResourceAsStream("/project-version/manifest-v2.schema.json")) {
             if (input == null) throw invalid("error.project_archive.schema_resource");
             return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(MAPPER.readTree(input));
         } catch (IOException error) {

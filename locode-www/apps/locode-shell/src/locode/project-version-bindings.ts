@@ -386,14 +386,23 @@ export function createProjectVersionCommandBindings({
     [IDS.download]: async (payload) => {
       const input = record(payload);
       const id = encodeURIComponent(string(input.id));
-      if (!['release', 'export'].includes(string(input.kind)))
+      if (!['release', 'export', 'snapshot'].includes(string(input.kind)))
         throw shellError(() => shellText('messages.invalidDownloadSource'));
       const kind = input.kind === 'release' ? 'releases' : 'exports';
-      const blob = await client.readProjectArchive(`${version}/${kind}/${id}/archive`);
+      const blob = await client.readProjectArchive(
+        input.kind === 'snapshot'
+          ? `${git}/snapshot-plans/${id}/archive`
+          : `${version}/${kind}/${id}/archive`,
+      );
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = input.kind === 'release' ? 'project-release.zip' : 'project-package.zip';
+      anchor.download =
+        input.kind === 'snapshot'
+          ? 'project-development-preview.zip'
+          : input.kind === 'release'
+            ? 'project-release.zip'
+            : 'project-package.zip';
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       return { downloaded: true };

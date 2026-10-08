@@ -16,15 +16,15 @@ class ProjectArchiveModelTest {
     void freezesNestedManifestAndFileBytesAtEveryBoundaryIncludingExplicitNull() {
         JSONObject manifest = JSONObject.of("definitions", JSONArray.of(JSONObject.of("state", "CURRENT", "version", null)));
         byte[] bytes = "original\n".getBytes(StandardCharsets.UTF_8);
-        Map<String, byte[]> files = new LinkedHashMap<>(); files.put("workspace/source.ts", bytes);
+        Map<String, byte[]> files = new LinkedHashMap<>(); files.put("source.ts", bytes);
         ProjectArchivePackage archive = new ProjectArchivePackage(manifest, files);
         manifest.getJSONArray("definitions").getJSONObject(0).put("state", "MUTATED"); bytes[0] = 'X'; files.clear();
         archive.manifest().getJSONArray("definitions").getJSONObject(0).remove("version");
-        archive.files().get("workspace/source.ts")[0] = 'Y';
+        archive.files().get("source.ts")[0] = 'Y';
         Assertions.assertEquals("CURRENT", archive.manifest().getJSONArray("definitions").getJSONObject(0).getString("state"));
         Assertions.assertTrue(archive.manifest().getJSONArray("definitions").getJSONObject(0).containsKey("version"));
         Assertions.assertNull(archive.manifest().getJSONArray("definitions").getJSONObject(0).get("version"));
-        Assertions.assertEquals("original\n", new String(archive.files().get("workspace/source.ts"), StandardCharsets.UTF_8));
+        Assertions.assertEquals("original\n", new String(archive.files().get("source.ts"), StandardCharsets.UTF_8));
         Assertions.assertThrows(UnsupportedOperationException.class, () -> archive.files().put("new", new byte[0]));
     }
 

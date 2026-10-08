@@ -307,10 +307,10 @@ export interface ResourcePublicationHost {
   signal?: AbortSignal | undefined;
 }
 
-/** Workflows share draft synchronization, while keeping their own versioned publication API. */
+/** Resource publication and single-file Git commits share acknowledged draft synchronization. */
 export type ResourceDraftPublicationHost = Omit<ResourcePublicationHost, 'api'>;
 export type ResourceDraftPublicationTarget = Omit<ResourcePublicationTarget, 'fileType'> & {
-  fileType: ResourcePublicationTarget['fileType'] | 'flow';
+  fileType: ResourcePublicationTarget['fileType'] | 'flow' | 'md' | 'db' | 'ontology' | 'document';
 };
 
 function assertActive(host: ResourceDraftPublicationHost) {
@@ -379,11 +379,10 @@ export async function saveAndSyncResourceDraft(
   let saved = false;
   let syncedState: WorkspaceFileSyncState | undefined;
   if (target.fileId) {
-    const related =
-      target.fileType === 'flow'
-        ? target.relatedFileIds
-        : ((await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
-          target.relatedFileIds);
+    const related = isPublishableResourceType(target.fileType)
+      ? ((await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
+        target.relatedFileIds)
+      : target.relatedFileIds;
     const startingRevisions = new Map(related.map((id) => [id, host.getFileRevision?.(id)]));
     const assertUnchanged = () => {
       if (

@@ -103,30 +103,28 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
-    void configurationWhitelistPreservesDesignSettingsButNeverImGitOrUnclassifiedExtensionValues() {
+    void developmentCaptureCopiesEveryApplicationSetupValueWithoutBusinessValidation() {
         ApplicationInfo app = application();
         app.setAppSetUp(JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "logLevel", "3", "i18n", "zh_CN", "pageCode", "entry-page",
                 "im", JSONObject.of("groupId", "runtime-group"), "mobile", JSONObject.of("token", "credential-marker"), "optAgent", JSONObject.of("userCode", "runtime-user")));
-        JSONArray diagnostics = new JSONArray();
-        JSONObject setup = ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics);
-        Assertions.assertEquals(Set.of("loginPage", "logLevel", "i18n", "pageCode"), setup.keySet());
+        JSONObject setup = ProjectSnapshotDatabaseLoader.applicationSetup(app);
+        Assertions.assertEquals(app.getAppSetUp(), setup);
         Assertions.assertEquals("zh_CN", setup.get("i18n"));
-        Assertions.assertFalse(setup.toJSONString().contains("credential-marker"));
-        Assertions.assertFalse(diagnostics.toJSONString().contains("credential-marker"));
-        Assertions.assertTrue(diagnostics.stream().anyMatch(value -> "snapshot.application_config_unclassified".equals(((JSONObject) value).getString("code")) && "ERROR".equals(((JSONObject) value).getString("severity"))));
+        Assertions.assertEquals("credential-marker", setup.getJSONObject("mobile").getString("token"));
+        setup.getJSONObject("optAgent").put("userCode", "changed-copy");
+        Assertions.assertEquals("runtime-user", app.getAppSetUp().getJSONObject("optAgent").getString("userCode"));
     }
 
     @Test
-    void snapshotKeepsConfiguredLocaleAndDiagnosesAnObsoleteBooleanContract() {
+    void snapshotKeepsLocaleAndLegacyBooleanValuesAndDistinguishesNullFromEmptySettings() {
         for (String locale : new String[]{"zh_CN", "zh_TW", "en_US"}) {
             ApplicationInfo app = application(); app.setAppSetUp(JSONObject.of("i18n", locale));
-            JSONArray diagnostics = new JSONArray();
-            Assertions.assertEquals(locale, ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics).get("i18n"));
-            Assertions.assertTrue(diagnostics.isEmpty());
+            Assertions.assertEquals(locale, ProjectSnapshotDatabaseLoader.applicationSetup(app).get("i18n"));
         }
         ApplicationInfo app = application(); app.setAppSetUp(JSONObject.of("i18n", true));
-        JSONArray diagnostics = new JSONArray(); ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics);
-        Assertions.assertTrue(diagnostics.stream().anyMatch(value -> "snapshot.application_config_invalid".equals(((JSONObject) value).getString("code"))));
+        Assertions.assertEquals(true, ProjectSnapshotDatabaseLoader.applicationSetup(app).get("i18n"));
+        app.setAppSetUp(new JSONObject()); Assertions.assertEquals(new JSONObject(), ProjectSnapshotDatabaseLoader.applicationSetup(app));
+        app.setAppSetUp(null); Assertions.assertNull(ProjectSnapshotDatabaseLoader.applicationSetup(app));
     }
 
     @Test

@@ -8,21 +8,41 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 class ProjectSnapshotDynamicReferencesTest {
-    @Test void recognizedDynamicIdentityShapesAreWarningsAndBodiesStayExact() {
-        for (Object value : List.of("=${request.databaseId}", "${request.databaseId}", JSONObject.of("__type__", "variable", "value", "databaseId"), JSONObject.of("__type__", "template", "value", "${databaseId}"))) {
+    @Test void runtimeIdentityParametersAreNotValidatedByArchiveCollectionAndBodiesStayExact() {
+        for (Object value : List.of("=${request.databaseId}", "${request.databaseId}", JSONObject.of("__type__", "variable", "value", "databaseId"),
+                JSONObject.of("__type__", "template", "value", "${databaseId}"), JSONObject.of("__type__", "variable-template", "value", "databaseId"),
+                JSONObject.of("__type__", "json-string-template", "value", "\"${databaseId}\""), JSONObject.of("__type__", "json-string", "value", "\"databaseId\""))) {
             JSONObject body = api(value); String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
             var references = ProjectSnapshotReferences.extract(definition(body), diagnostics);
             Assertions.assertTrue(references.stream().noneMatch(reference -> "service".equals(reference.kind())));
-            Assertions.assertEquals(1, diagnostics.size()); Assertions.assertEquals("WARN", diagnostics.getJSONObject(0).getString("severity"));
-            Assertions.assertEquals(original, body.toJSONString()); Assertions.assertFalse(diagnostics.getJSONObject(0).toJSONString().contains("request.databaseId"), "Diagnostics locate the path without exposing expression bodies");
+            Assertions.assertTrue(diagnostics.isEmpty()); Assertions.assertEquals(original, body.toJSONString());
         }
     }
-    @Test void malformedWrapperUnterminatedExpressionAndMissingRequiredStaticIdentityStayErrors() {
+    @Test void missingValuesUnknownWrappersAndUnterminatedExpressionsRemainEditorResponsibilities() {
         for (Object value : List.of("${broken", "=", JSONObject.of("__type__", "constant"), JSONObject.of("__type__", "variable", "value", 12), JSONObject.of("__type__", "unknown", "value", "db"))) {
             JSONArray diagnostics = new JSONArray(); ProjectSnapshotReferences.extract(definition(api(value)), diagnostics);
-            Assertions.assertTrue(diagnostics.stream().anyMatch(entry -> "ERROR".equals(((JSONObject) entry).getString("severity"))));
+            Assertions.assertTrue(diagnostics.isEmpty());
         }
-        JSONArray missing = new JSONArray(); ProjectSnapshotReferences.extract(definition(api(null)), missing); Assertions.assertEquals("ERROR", missing.getJSONObject(0).getString("severity"));
+        JSONArray missing = new JSONArray(); ProjectSnapshotReferences.extract(definition(api(null)), missing); Assertions.assertTrue(missing.isEmpty());
+        JSONObject unknown = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                JSONObject.of("type", "extension-node", "callParams", JSONObject.of("databaseId", "unclassified")),
+                JSONObject.of("type", "sqlQuery", "callParams", null))));
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(unknown), missing).isEmpty()); Assertions.assertTrue(missing.isEmpty());
+        Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(JSONObject.of("optApiId", "api")), missing).isEmpty());
+        for (Object nodes : List.of("invalid-current-draft", new JSONObject(), 42)) {
+            JSONObject raw = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", nodes));
+            String original = raw.toJSONString();
+            Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(raw), missing).isEmpty());
+            Assertions.assertTrue(missing.isEmpty()); Assertions.assertEquals(original, raw.toJSONString());
+        }
+    }
+    @Test void onlyImportReportsThatRuntimeIdentityCannotBeAutomaticallyRewritten() {
+        JSONObject body = api(JSONObject.of("__type__", "variable-template", "value", "databaseId"));
+        String original = body.toJSONString(); JSONArray diagnostics = new JSONArray();
+        Assertions.assertTrue(ProjectSnapshotReferences.extractForImport(definition(body), diagnostics).isEmpty());
+        Assertions.assertEquals(1, diagnostics.size());
+        Assertions.assertEquals("import.reference.path_unresolved", diagnostics.getJSONObject(0).getString("code"));
+        Assertions.assertEquals(original, body.toJSONString());
     }
     @Test void applicationLogoIsAnExternalAttachmentRatherThanAProjectObjectOrCopiedFile() {
         JSONObject body = JSONObject.of("applicationId", "A", "logoFileId", "logo-file"); JSONArray diagnostics = new JSONArray();

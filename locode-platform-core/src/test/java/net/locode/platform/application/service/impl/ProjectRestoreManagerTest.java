@@ -3,6 +3,10 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.OperationBeginResult;
 import net.locode.platform.application.dto.ProjectArchivePackage;
@@ -16,16 +20,19 @@ import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.*;
 
 /** Real native packages, durable ZIPs, production checkpoint codec and bare Git; Apply atomicity has separate H2 evidence. */
@@ -54,8 +61,8 @@ class ProjectRestoreManagerTest {
         user = new UserInfo(); user.setUserCode("developer");
         ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig config = new ApplicationProperties.AppConfig(); config.setRepoDir(directory.toString()); properties.setApp(config);
         repository = new TestRepository(properties); artifacts = new ProjectVersionArtifactManagerImpl(properties);
-        sourceCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(source), branch(), null, "S".repeat(22), "Historical source").getString("commitId");
-        originalHead = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(protection), branch(), sourceCommit, "P".repeat(22), "Current protected state").getString("commitId");
+        sourceCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(source), branch(), null, "S".repeat(22), "Historical source").getString("commitId");
+        originalHead = repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(protection), branch(), sourceCommit, "P".repeat(22), "Current protected state").getString("commitId");
         snapshots = Mockito.mock(ProjectSnapshotManager.class); apply = Mockito.mock(ProjectRestoreApplyManager.class); operations = Mockito.mock(ApplicationVersionOperationManager.class);
         ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class); Mockito.when(applications.getObjectById(app.getApplicationId())).thenReturn(app);
         Mockito.when(snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> protection);
@@ -105,9 +112,25 @@ class ProjectRestoreManagerTest {
         Mockito.when(operations.markSucceeded(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> {
             Assertions.assertEquals(operation().getPhase(), call.getArgument(2)); operation().getResultJson().putAll((JSONObject) call.getArgument(3)); operation().setOperationPhase("COMPLETED"); operation().setOperationState("SUCCEEDED"); return operation();
         });
-        Mockito.when(operations.markFailed(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenAnswer(call -> { operation().setOperationState("FAILED"); operation().setErrorCode(call.getArgument(3)); return operation(); });
+        Mockito.when(operations.markFailed(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenAnswer(call -> { operation().setOperationState("FAILED"); operation().setErrorCode(call.getArgument(3)); operation().setErrorDetail(call.getArgument(4)); return operation(); });
         Mockito.when(operations.markNeedsReview(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenAnswer(call -> { operation().setOperationState("NEEDS_REVIEW"); operation().setErrorCode(call.getArgument(3)); return operation(); });
         Mockito.when(operations.retry(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> { Assertions.assertEquals(operation().getPhase(), call.getArgument(2)); operation().setOperationState("RUNNING"); return operation(); });
+    }
+
+    @Test
+    void fullDevelopmentBackupWithReadinessErrorsCanBecomeAWholeProjectRestorePlan() throws Exception {
+        JSONObject manifest = protection.manifest();
+        manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
+        ProjectArchivePackage development = ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, protection.files()));
+        String commit = repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(development), branch(), originalHead,
+                "D".repeat(22), "Development backup").getString("commitId");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject plan = manager.plan(app.getApplicationId(), commit, user);
+            Assertions.assertTrue(plan.getBooleanValue("canExecute"));
+            Assertions.assertTrue(plan.getJSONArray("diagnostics").isEmpty());
+            Mockito.verify(apply).prepare(Mockito.eq(app.getApplicationId()), Mockito.any(), Mockito.any(), Mockito.same(user));
+            Mockito.verifyNoInteractions(operations);
+        }
     }
 
     @Test
@@ -175,6 +198,66 @@ class ProjectRestoreManagerTest {
     }
 
     @Test
+    void aKnownOriginalKeyFailureKeepsItsReasonWithoutLoggingNativeIdentityValues() throws Exception {
+        TypedKey privateKey = TypedKey.of("document", JSONObject.of("docId", "private-native-identity"));
+        Mockito.when(apply.apply(Mockito.anyString(), Mockito.any(), Mockito.same(user)))
+                .thenThrow(ProjectRestoreDraftWriter.blocked("TARGET_CONTENT_CHANGED", privateKey));
+        ListAppender<ILoggingEvent> logs = startLogs();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject result = manager.execute(app.getApplicationId(), command(manager.plan(app.getApplicationId(), sourceCommit, user)), user);
+            Assertions.assertEquals("FAILED", result.getString("state")); Assertions.assertEquals("ARTIFACT_READY", result.getString("phase"));
+            Assertions.assertEquals("RESTORE_TARGET_CONTENT_CHANGED", operation().getErrorCode());
+            Assertions.assertEquals(I18nSupport.getMessage("error.project_restore.execution_blocked", "TARGET_CONTENT_CHANGED"), operation().getErrorDetail());
+            Assertions.assertTrue(logText(logs).contains("stage=APPLY_DATABASE"));
+            Assertions.assertTrue(logText(logs).contains("reason=RESTORE_TARGET_CONTENT_CHANGED"));
+            Assertions.assertFalse(logText(logs).contains("private-native-identity"));
+            Assertions.assertFalse(operation().getErrorDetail().contains("private-native-identity"));
+            Assertions.assertFalse(operation().getCheckpointJson().getBooleanValue("dbApplied"));
+        } finally { stopLogs(logs); }
+    }
+
+    @Test
+    void aDatabaseFailureLogsItsCauseLocationsAndCodesWithoutExceptionMessagesOrParameters() throws Exception {
+        SQLException connection = new SQLException("token=private-token docContent=private-native-body", "08S01", 1042);
+        IllegalStateException failure = new IllegalStateException("private-sql-parameters", connection);
+        failure.addSuppressed(new IllegalStateException("private-suppressed-body"));
+        Mockito.when(apply.apply(Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenThrow(failure);
+        ListAppender<ILoggingEvent> logs = startLogs();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            manager.execute(app.getApplicationId(), command(manager.plan(app.getApplicationId(), sourceCommit, user)), user);
+            Assertions.assertEquals("RESTORE_DATABASE_CONNECTION_FAILED", operation().getErrorCode());
+            String text = logText(logs);
+            Assertions.assertTrue(text.contains("stage=APPLY_DATABASE")); Assertions.assertTrue(text.contains("java.sql.SQLException"));
+            Assertions.assertTrue(text.contains("SQLState=08S01 vendorCode=1042"));
+            Assertions.assertTrue(text.contains("ProjectRestoreManagerTest"));
+            for (String secret : List.of("private-token", "private-native-body", "private-sql-parameters", "private-suppressed-body")) {
+                Assertions.assertFalse(text.contains(secret)); Assertions.assertFalse(operation().getErrorDetail().contains(secret));
+            }
+        } finally { stopLogs(logs); }
+    }
+
+    @Test
+    void retryJournalFailureLogsTheStageAndPreservesTheOriginalFailureWithoutApplyingAgain() throws Exception {
+        failApply = true;
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            manager.execute(app.getApplicationId(), command(manager.plan(app.getApplicationId(), sourceCommit, user)), user);
+            IllegalStateException unavailable = new IllegalStateException("private-journal-payload", new SQLException("private-checkpoint", "08S01", 0));
+            Mockito.when(operations.retry(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenThrow(unavailable);
+            Mockito.clearInvocations(apply);
+            ListAppender<ILoggingEvent> logs = startLogs();
+            try {
+                Assertions.assertSame(unavailable, Assertions.assertThrows(IllegalStateException.class,
+                        () -> manager.retry(app.getApplicationId(), operation().getOperationId(), user)));
+                Assertions.assertTrue(logText(logs).contains("stage=RETRY_JOURNAL"));
+                Assertions.assertTrue(logText(logs).contains("SQLState=08S01"));
+                Assertions.assertFalse(logText(logs).contains("private-journal-payload"));
+                Assertions.assertFalse(logText(logs).contains("private-checkpoint"));
+                Mockito.verifyNoInteractions(apply);
+            } finally { stopLogs(logs); }
+        }
+    }
+
+    @Test
     void damagedProtectionArtifactBlocksRetryBeforeOperationIsReactivated() throws Exception {
         failApply = true;
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -202,7 +285,7 @@ class ProjectRestoreManagerTest {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             manager.execute(app.getApplicationId(), command(manager.plan(app.getApplicationId(), sourceCommit, user)), user);
             JSONObject exact = JSON.parseObject(ProjectArchiveSupport.canonicalBytes(operation().getCheckpointJson()));
-            operation().getCheckpointJson().getJSONObject("restoreAppliedArchive").getJSONObject("tree").put("project-manifest.json", "{}");
+            operation().getCheckpointJson().getJSONObject("restoreAppliedArchive").put("zipBase64", Base64.getEncoder().encodeToString(new byte[]{1, 2, 3}));
             Mockito.clearInvocations(snapshots, apply, operations);
             Assertions.assertThrows(Exception.class, () -> manager.retry(app.getApplicationId(), operation().getOperationId(), user));
             operation().setCheckpointJson(exact); Files.delete(artifactPath(exact.getString("restoreArtifactKey")));
@@ -228,7 +311,7 @@ class ProjectRestoreManagerTest {
             JSONObject command = command(manager.plan(app.getApplicationId(), sourceCommit, user));
             app.setGeneration(3L); Assertions.assertThrows(ObjectException.class, () -> manager.execute(app.getApplicationId(), command, user)); app.setGeneration(2L);
             app.setGitConfigRevision(1L); Assertions.assertThrows(ObjectException.class, () -> manager.execute(app.getApplicationId(), command, user)); app.setGitConfigRevision(0L);
-            repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(source), branch(), originalHead, "H".repeat(22), "Concurrent head");
+            repository.createSnapshotCommit(app, ProjectArchiveIO.versionTreeFiles(source), branch(), originalHead, "H".repeat(22), "Concurrent head");
             Assertions.assertThrows(ObjectException.class, () -> manager.execute(app.getApplicationId(), command, user));
             Mockito.verify(apply, Mockito.never()).apply(Mockito.anyString(), Mockito.any(), Mockito.any()); Assertions.assertTrue(journal.isEmpty());
         }
@@ -257,15 +340,18 @@ class ProjectRestoreManagerTest {
     }
 
     private JSONObject command(JSONObject plan) { JSONObject result = new JSONObject(); for (String field : List.of("planId", "fingerprint", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision")) result.put(field, plan.get(field)); result.put("idempotencyKey", "original-restore"); return result; }
+    private static ListAppender<ILoggingEvent> startLogs() { ListAppender<ILoggingEvent> logs = new ListAppender<>(); logs.start(); ((Logger) LoggerFactory.getLogger(ProjectRestoreManagerImpl.class)).addAppender(logs); return logs; }
+    private static void stopLogs(ListAppender<ILoggingEvent> logs) { ((Logger) LoggerFactory.getLogger(ProjectRestoreManagerImpl.class)).detachAppender(logs); logs.stop(); }
+    private static String logText(ListAppender<ILoggingEvent> logs) { StringBuilder text = new StringBuilder(); for (ILoggingEvent event : logs.list) { text.append(event.getFormattedMessage()); if (event.getThrowableProxy() != null) text.append(ThrowableProxyUtil.asString(event.getThrowableProxy())); } return text.toString(); }
     private ApplicationVersionOperation operation() { return journal.values().iterator().next(); }
     private JSONObject view() { ApplicationVersionOperation op = operation(); JSONObject result = JSONObject.of("operationId", op.getOperationId(), "state", op.getOperationState(), "phase", op.getOperationPhase(), "result", op.getResultJson(), "dbApplied", op.getCheckpointJson().getBooleanValue("dbApplied")); if (op.getState() != ApplicationVersionOperation.State.SUCCEEDED && op.getCheckpointJson().getBooleanValue("dbApplied")) result.put("status", "DB_APPLIED_GIT_PENDING"); return result; }
     private String branch() { return app.getGitConfig().getString("developmentBranch"); }
     private Path artifactPath(String key) { return directory.resolve("project-version-artifacts").resolve(key); }
-    private void assertTree(ProjectArchivePackage expected, String commit) throws Exception { Map<String, byte[]> actual = repository.readCommit(app, commit), tree = ProjectArchiveIO.treeFiles(expected); Assertions.assertEquals(tree.keySet(), actual.keySet()); for (String path : tree.keySet()) Assertions.assertArrayEquals(tree.get(path), actual.get(path), path); }
+    private void assertTree(ProjectArchivePackage expected, String commit) throws Exception { Map<String, byte[]> actual = repository.readCommit(app, commit), tree = ProjectArchiveIO.versionTreeFiles(expected); Assertions.assertEquals(tree.keySet(), actual.keySet()); for (String path : tree.keySet()) Assertions.assertArrayEquals(tree.get(path), actual.get(path), path); }
     private static void wire(Object target, String field, Object value) { ReflectionTestUtils.setField(target, field, value); }
     private static ProjectArchivePackage body(ProjectArchivePackage original, String text, String revision) {
         Map<String, byte[]> files = new LinkedHashMap<>(original.files()); String path = files.keySet().stream().filter(value -> value.endsWith(".md.json")).findFirst().orElseThrow(); JSONObject document = JSON.parseObject(files.get(path)); document.put("docContent", text); files.put(path, ProjectArchiveSupport.canonicalBytes(document));
-        JSONObject manifest = original.manifest(); manifest.put("captureRevision", revision); return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+        JSONObject manifest = original.manifest(); manifest.put("captureRevision", revision); return ProjectArchiveIO.prepareVersionArchive(new ProjectArchivePackage(manifest, files));
     }
     private static class TestRepository extends GitRepoManagerImpl {
         boolean failPush; String remote;

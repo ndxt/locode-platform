@@ -51,6 +51,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     private static final long TTL = 30 * 60 * 1000L;
     private static final Set<String> FIELDS = Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision",
             "expectedGeneration", "expectedHead", "configRevision", "note");
+    private static final Set<String> OBJECT_FIELDS = Set.of("kind", "sourceId", "idempotencyKey", "expectedGeneration", "note");
     private final Map<String, SnapshotPlan> plans = new LinkedHashMap<>();
     private record SnapshotPlan(String owner, JSONObject facts, ProjectArchivePackage archive, long expiry, long bytes) { }
 
@@ -80,9 +81,51 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public JSONObject objectCurrent(String appId, String kind, String sourceId, UserInfo user) {
-        SnapshotDefinition definition = ProjectImportSourceIdentity.exportDefinition(databaseLoader.loadObject(app(appId, user), kind, sourceId));
+        SnapshotDefinition nativeDefinition = databaseLoader.loadObject(app(appId, user), kind, sourceId);
+        SnapshotDefinition definition = "document".equals(kind) ? nativeDefinition : ProjectImportSourceIdentity.exportDefinition(nativeDefinition);
         return JSONObject.of("kind", kind, "sourceId", sourceId, "state", definition.state(),
                 "version", definition.version(), "body", definition.body());
+    }
+
+    @Override
+    public JSONObject commitObject(String appId, JSONObject command, UserInfo user) throws Exception {
+        validateObjectCommand(command);
+        JSONObject requestFacts = copy(command); requestFacts.remove("idempotencyKey"); requestFacts.put("note", objectNote(command));
+        String fingerprint = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(requestFacts));
+        ApplicationVersionOperation previous = operationManager.getInternalByIdempotency(appId, command.getString("idempotencyKey"), user);
+        if (previous != null) {
+            if (previous.getType() != ApplicationVersionOperation.Type.SNAPSHOT || !fingerprint.equals(previous.getRequestFingerprint())) throw error("idempotency_conflict");
+            return operationManager.getOperation(appId, previous.getOperationId(), user);
+        }
+        ApplicationInfo app = app(appId, user);
+        return gitRepoManager.withRepositoryLock(app, () -> {
+            ApplicationInfo before = app(appId, user);
+            if (command.containsKey("expectedGeneration") && !before.getGeneration().toString().equals(command.getString("expectedGeneration"))) throw error("stale_plan");
+            JSONObject config = config(before);
+            String branch = config.getString("developmentBranch");
+            String parent = gitRepoManager.getRepositoryStatus(before, branch).getString("head");
+            JSONObject remote = gitRepoManager.getRemoteStatus(before);
+            ProjectArchivePackage captured = capture(appId, user);
+            ApplicationInfo current = app(appId, user);
+            if (!Objects.equals(before.getProjectRevision(), current.getProjectRevision())
+                    || !Objects.equals(before.getGeneration(), current.getGeneration())
+                    || !Objects.equals(before.getGitConfigRevision(), current.getGitConfigRevision())
+                    || !current.getProjectRevision().toString().equals(captured.manifest().getString("captureRevision"))) throw error("stale_plan");
+            ProjectArchivePackage archive = ProjectObjectCommitArchive.merge(parent == null ? null : readArchive(current, parent), captured,
+                    command.getString("kind"), command.getString("sourceId"));
+            JSONObject input = JSONObject.of("projectIdentity", current.getProjectIdentity(), "topUnit", current.getTopUnit(),
+                    "applicationId", appId, "expectedRevision", current.getProjectRevision().toString(), "expectedGeneration", current.getGeneration().toString(),
+                    "configRevision", current.getGitConfigRevision().toString(), "repositoryKey", gitRepoManager.repositoryKey(current),
+                    "branch", branch, "expectedHead", parent, "expectedRemoteHead", remote.get("developmentHead"),
+                    "enabled", config.getBooleanValue("enabled"), "contentDigest", archive.manifest().getString("contentDigest"),
+                    "packageScope", archive.manifest().getString("packageScope"), "snapshotType", "DRAFT", "kind", command.getString("kind"),
+                    "sourceId", command.getString("sourceId"), "note", objectNote(command));
+            assertFrozen(current, input, true);
+            OperationBeginResult begin = operationManager.begin(appId, ApplicationVersionOperation.Type.SNAPSHOT, command.getString("idempotencyKey"),
+                    fingerprint, input.getString("expectedRevision"), input.getString("expectedGeneration"), input, user);
+            if (!begin.created()) return operationManager.getOperation(appId, begin.operation().getOperationId(), user);
+            return run(appId, begin.operation(), archive, user);
+        });
     }
 
     @Override
@@ -118,8 +161,13 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
         JSONObject config = config(app);
         String branch = config.getString("developmentBranch");
         JSONObject local = gitRepoManager.getRepositoryStatus(app, branch), remote;
-        JSONArray diagnostics = archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics");
-        boolean valid = ProjectArchiveIO.preflight(archive).valid();
+        JSONArray diagnostics = new JSONArray();
+        boolean valid = true;
+        try { ProjectArchiveIO.validateVersionArchive(archive); }
+        catch (ObjectException invalidArchive) {
+            valid = false;
+            diagnostics.add(JSONObject.of("code", "ARCHIVE_PRECHECK_FAILED", "severity", "ERROR", "message", invalidArchive.getMessage()));
+        }
         boolean remoteKnown = true;
         try { remote = gitRepoManager.getRemoteStatus(app); }
         catch (Exception unavailable) {
@@ -143,6 +191,16 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
         view.put("counts", JSONObject.of("objects", archive.manifest().getJSONArray("objects").size(), "files", archive.files().size()));
         view.put("diagnostics", diagnostics);
         return view;
+    }
+
+    @Override
+    public byte[] snapshotPlanArchive(String appId, String planId, UserInfo user) throws Exception {
+        ApplicationInfo app = app(appId, user);
+        SnapshotPlan plan = find(planId);
+        if (plan == null || !plan.owner().equals(user.getUserCode()) || !appId.equals(plan.facts().getString("applicationId"))
+                || !app.getTopUnit().equals(plan.facts().getString("topUnit"))
+                || !app.getProjectIdentity().equals(plan.facts().getString("projectIdentity"))) throw error("stale_plan");
+        return ProjectArchiveIO.writeVersionZip(plan.archive());
     }
 
     @Override
@@ -254,12 +312,12 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     }
 
     private ProjectArchivePackage readArchive(ApplicationInfo app, String commitId) throws Exception {
-        ProjectArchivePackage archive = ProjectArchiveIO.readTree(gitRepoManager.readCommit(app, commitId));
+        ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(gitRepoManager.readCommit(app, commitId));
         assertArchive(app, archive); return archive;
     }
 
     private static Map<String, byte[]> tree(ProjectArchivePackage archive) {
-        return ProjectArchiveIO.treeFiles(archive);
+        return ProjectArchiveIO.versionTreeFiles(archive);
     }
 
     private ProjectArchivePackage capture(String appId, UserInfo user) {
@@ -275,7 +333,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
 
     private static void assertArchive(ApplicationInfo app, ProjectArchivePackage archive) {
         JSONObject manifest = archive.manifest();
-        if (!"FULL".equals(manifest.getString("packageScope")) || !app.getProjectIdentity().equals(manifest.getString("sourceProjectIdentity"))
+        if (!Set.of("FULL", "PARTIAL").contains(manifest.getString("packageScope")) || !app.getProjectIdentity().equals(manifest.getString("sourceProjectIdentity"))
                 || !app.getApplicationId().equals(manifest.getString("sourceApplicationId")) || !app.getTopUnit().equals(manifest.getString("sourceTopUnit"))) throw error("archive_invalid");
     }
 
@@ -292,6 +350,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     private static JSONObject config(ApplicationInfo app) { return GitConfigValidator.readStored(app.getGitConfig(), app.getProjectIdentity()); }
     private static JSONObject copy(JSONObject value) { return JSON.parseObject(ProjectArchiveSupport.canonicalBytes(value)); }
     private static String note(JSONObject command) { String note = command.getString("note"); return note == null || note.isBlank() ? "Project snapshot" : note; }
+    private static String objectNote(JSONObject command) { String note = command.getString("note"); return note == null || note.isBlank() ? "Commit " + command.getString("kind") + ": " + command.getString("sourceId") : note; }
     private static String requestFingerprint(JSONObject command) { JSONObject facts = copy(command); facts.remove("idempotencyKey"); facts.put("note", note(command)); return ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(facts)); }
     private static void validateCommand(JSONObject command) {
         if (command == null || !FIELDS.containsAll(command.keySet()) || !command.containsKey("expectedHead")
@@ -304,6 +363,18 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
             GitConfigValidator.parseRevision(revision);
         }
         if (command.get("expectedHead") != null && (!(command.get("expectedHead") instanceof String head) || !head.matches("[0-9a-f]{40}"))) throw error("invalid_command");
+        if (command.get("note") != null && (!(command.get("note") instanceof String text) || text.length() > 2000 || text.indexOf('\u0000') >= 0)) throw error("invalid_command");
+    }
+
+    private static void validateObjectCommand(JSONObject command) {
+        if (command == null || !OBJECT_FIELDS.containsAll(command.keySet())
+                || !(command.get("kind") instanceof String kind) || !Set.of("page", "api", "flow", "document").contains(kind)
+                || !(command.get("sourceId") instanceof String sourceId) || sourceId.isBlank() || sourceId.length() > 160 || GitConfigValidator.containsControl(sourceId)
+                || !(command.get("idempotencyKey") instanceof String key) || !key.matches("[!-~]{1,64}")) throw error("invalid_command");
+        if (command.containsKey("expectedGeneration")) {
+            if (!(command.get("expectedGeneration") instanceof String generation)) throw error("invalid_command");
+            GitConfigValidator.parseRevision(generation);
+        }
         if (command.get("note") != null && (!(command.get("note") instanceof String text) || text.length() > 2000 || text.indexOf('\u0000') >= 0)) throw error("invalid_command");
     }
 

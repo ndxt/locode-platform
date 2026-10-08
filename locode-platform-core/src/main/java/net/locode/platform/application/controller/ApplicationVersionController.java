@@ -100,7 +100,7 @@ public class ApplicationVersionController extends BaseController {
     @GetMapping("/{applicationId}/releases/{versionId}/archive")
     public ResponseEntity<byte[]> releaseArchive(@PathVariable String applicationId, @PathVariable String versionId,
                                                 HttpServletRequest request) throws Exception {
-        return zip(ProjectArchiveIO.writeZip(releaseManager.getReleasedArchive(applicationId, versionId,
+        return zip(ProjectArchiveIO.writeVersionZip(releaseManager.getReleasedArchive(applicationId, versionId,
                 SessionDataUtils.assertGetSessionUser(request))), "project-release.zip");
     }
 

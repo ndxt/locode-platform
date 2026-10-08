@@ -337,11 +337,17 @@ public class GitRepoManagerImpl implements GitRepoManager {
             if (repo != null && head(repo, branch) == null) refresh(app, repo, List.of(branch), false);
             if (repo == null || readHead(repo, branch) == null) return result;
             try (RevWalk walk = new RevWalk(repo)) {
-                walk.markStart(walk.parseCommit(ObjectId.fromString(readHead(repo, branch))));
-                for (RevCommit commit : walk) {
-                    controlledTree(app, rawTree(repo, commit.name()));
-                    result.add(commitResult(commit, branch, false));
+                RevCommit commit = walk.parseCommit(ObjectId.fromString(readHead(repo, branch)));
+                boolean currentHead = true;
+                while (commit != null) {
+                    if (!currentHead && !hasManifest(repo, commit)) break;
+                    Map<String, byte[]> managed = controlledTree(app, rawTree(repo, commit.name()));
+                    JSONObject item = commitResult(commit, branch, false);
+                    item.put("packageScope", JSON.parseObject(managed.get(ProjectArchiveIO.MANIFEST_PATH)).getString("packageScope"));
+                    result.add(item);
                     if (result.size() == count) break;
+                    commit = commit.getParentCount() == 0 ? null : walk.parseCommit(commit.getParent(0));
+                    currentHead = false;
                 }
             }
             return result;
@@ -372,6 +378,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
                 // object across manifests so file moves work and unrelated project edits vanish.
                 while (commit != null) {
                     RevCommit parent = commit.getParentCount() == 0 ? null : walk.parseCommit(commit.getParent(0));
+                    if (parent != null && !hasManifest(repo, parent)) parent = null;
                     ManagedObjectVersion previous = parent == null ? null
                             : objectVersion(controlledTree(app, rawTree(repo, parent.name())), objectKey);
                     if (current != null && !current.equals(previous)) {
@@ -389,6 +396,13 @@ public class GitRepoManagerImpl implements GitRepoManager {
     }
 
     private record ManagedObjectVersion(String path, String state, String version, String sha256) { }
+
+    /** The first non-managed ancestor ends history; a present manifest always requires validation. */
+    private static boolean hasManifest(Repository repo, RevCommit commit) throws IOException {
+        try (TreeWalk file = TreeWalk.forPath(repo, ProjectArchiveIO.MANIFEST_PATH, commit.getTree())) {
+            return file != null;
+        }
+    }
 
     private static ManagedObjectVersion objectVersion(Map<String, byte[]> files, JSONObject objectKey) {
         JSONObject manifest = JSON.parseObject(files.get(ProjectArchiveIO.MANIFEST_PATH));
@@ -544,7 +558,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
             for (String source : sources) {
                 Ref actual = fetched.getAdvertisedRef(source); if (actual == null || actual.getObjectId() == null) throw error("remote_unavailable");
                 String commitId; try (RevWalk walk = new RevWalk(repo)) { commitId = walk.parseCommit(actual.getObjectId()).name(); }
-                ProjectArchivePackage archive = ProjectArchiveIO.readTree(controlledTree(app, rawTree(repo, commitId)));
+                ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(controlledTree(app, rawTree(repo, commitId)));
                 String type = source.equals("refs/heads/" + config.getString("developmentBranch")) ? "DRAFT" : "RELEASE";
                 if (!type.equals(archive.manifest().getString("snapshotType"))) throw error("archive_invalid");
                 verified.put("refs/locode-cache/" + source.substring("refs/".length()), actual.getObjectId());
@@ -580,10 +594,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
             JSONObject manifest = JSON.parseObject(bytes); if (manifest == null || !(manifest.get("files") instanceof JSONArray files)) throw error("archive_invalid");
             Map<String, byte[]> managed = new LinkedHashMap<>(); managed.put(ProjectArchiveIO.MANIFEST_PATH, bytes);
             for (Object value : files) { if (!(value instanceof JSONObject file) || !(file.get("path") instanceof String path) || !raw.containsKey(path) || managed.putIfAbsent(path, raw.get(path)) != null) throw error("archive_invalid"); }
-            ProjectArchivePackage archive = ProjectArchiveIO.readTree(managed); JSONObject identity = archive.manifest();
-            if (!"FULL".equals(identity.getString("packageScope")) || !Objects.equals(app.getApplicationId(), identity.getString("sourceApplicationId"))
+            ProjectArchivePackage archive = ProjectArchiveIO.readVersionTree(managed); JSONObject identity = archive.manifest();
+            if (!Set.of("FULL", "PARTIAL").contains(identity.getString("packageScope")) || !Objects.equals(app.getApplicationId(), identity.getString("sourceApplicationId"))
                     || !Objects.equals(app.getTopUnit(), identity.getString("sourceTopUnit")) || !Objects.equals(app.getProjectIdentity(), identity.getString("sourceProjectIdentity"))) throw error("archive_invalid");
-            ProjectArchiveIO.decodeDefinitions(archive);
+            ProjectArchiveIO.decodeVersionDefinitions(archive);
             return managed;
         } catch (ObjectException known) { throw known; }
         catch (RuntimeException malformed) { throw error("archive_invalid"); }

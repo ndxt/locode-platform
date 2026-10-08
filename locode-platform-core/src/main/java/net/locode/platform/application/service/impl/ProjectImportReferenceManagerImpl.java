@@ -143,7 +143,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 diagnostic(diagnostics, "source_identity_invalid", source, "$.flowVersion", "ERROR"); continue;
             }
             SnapshotDefinition snapshot = new SnapshotDefinition(source.kind(), source.key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
-            List<SnapshotReference> references = ProjectSnapshotReferences.extract(snapshot, extractedDiagnostics);
+            List<SnapshotReference> references = ProjectSnapshotReferences.extractForImport(snapshot, extractedDiagnostics);
             for (Object value : extractedDiagnostics) {
                 JSONObject entry = (JSONObject) value;
                 // A collector warning about unknown paths is a conversion blocker, never silently ignored.
@@ -371,9 +371,9 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 if (!map.containsKey("__type__")) return parent + ".optParams.flowVersion";
                 if ("list-as-map".equals(map.getString("__type__")) && map.get("value") instanceof JSONArray entries) {
                     String found = null;
-                    for (int i = 0; i < entries.size(); i++) if ("flowVersion".equals(entries.getJSONObject(i).getString("key"))) {
-                        if (found != null) throw new IllegalArgumentException("Duplicate declared version option");
+                    for (int i = entries.size() - 1; i >= 0; i--) if (entries.get(i) instanceof JSONObject pair && "flowVersion".equals(pair.getString("key"))) {
                         found = parent + ".optParams.value[" + i + "].value";
+                        break;
                     }
                     if (found != null) return found;
                 }

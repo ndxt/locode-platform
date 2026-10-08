@@ -149,7 +149,7 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 | ARTIFACT_KEY | varchar(255)，可空 | 服务端受控持久目录/文件的相对定位键，不是客户端路径 |
 | PROTECTION_ARTIFACT_KEY | varchar(255)，可空 | RESTORE 的目标研发保护快照 |
 | FROZEN_INPUT_JSON | longtext，可空，Fastjson2 JSON | 固定选择/依赖/目标目录/映射/冲突决定、来源 SHA/versionId、配置修订和 Git 地址/ref/预期远端信息；不存 Token 或任意可执行命令 |
-| CHECKPOINT_JSON | longtext，可空，Fastjson2 JSON | 已完成的commit/tag/远端refs等证据；RESTORE额外保存同事务准确结果的不可变原生UTF-8树和完整treeDigest，公开响应不返回正文/路径 |
+| CHECKPOINT_JSON | longtext，可空，Fastjson2 JSON | 已完成的commit/tag/远端refs等证据；RESTORE额外保存同事务准确结果的不可变原生ZIP（Base64）和完整treeDigest，公开响应不返回正文/路径 |
 | RESULT_JSON | longtext，可空，Fastjson2 JSON | 固定回执，包含 appliedRevision/generation、数量、来源说明和版本 ID |
 | ERROR_CODE、ERROR_DETAIL | varchar(64)、varchar(2000)，可空 | 稳定错误类别与脱敏诊断，长度限额，不记录秘密或全部正文 |
 | CREATE_TIME、LAST_UPDATE_TIME | datetime，NOT NULL | 服务端时间 |
@@ -177,7 +177,7 @@ EXPORT_PLAN 是短期只读冻结包，不进入 operation 表，也不分配持
 5. 事务提交后失效缓存；RESTORE 的 Git 后续记录可以另失败，IMPORT 不自动保存 Git。当前幂等重读先查询原操作，不再次进入领域写事务。
 6. RELEASE 最后在短平台事务内写 RELEASED/releaseTime 与 operation SUCCEEDED；远端已成功而这一步失败时，由原操作的远端证据核对后补记，不重新采样。
 
-RESTORE 的 ARTIFACT_KEY/CONTENT_DIGEST 始终指原 source 包，PROTECTION_ARTIFACT_KEY 指原目标保护包。VERSION事务内全部领域写与markChanged后，使用MANDATORY `captureInVersionTransaction`采集确切原生结果，含manifest的UTF-8完整树、每路径字节摘要构成的treeDigest、restoreContentDigest与captureRevision写入原CHECKPOINT_JSON，与DB_APPLIED和计数同提交；事务内不做ZIP/Git/文件IO。原生树按现有归档条目/单文件/总量限额严格验证，普通journal patch和public result仍限256KiB，后续阶段不能替换此树。
+RESTORE 的 ARTIFACT_KEY/CONTENT_DIGEST 始终指原 source 包，PROTECTION_ARTIFACT_KEY 指原目标保护包。VERSION事务内全部领域写与markChanged后，使用MANDATORY `captureInVersionTransaction`采集确切原生结果，在内存中压缩为含manifest的原生ZIP，以Base64写入 `restoreAppliedArchive.zipBase64`；每路径字节摘要构成的treeDigest、restoreContentDigest与captureRevision一并写入原CHECKPOINT_JSON，与DB_APPLIED和计数同提交。事务内不做Git、网络或文件IO。ZIP回读按现有归档条目/压缩大小/单文件/总量限额严格验证，普通journal patch和public result仍限256KiB，后续阶段不能替换冻结正文。避免将完整树文本多次JSON转义后作为大SQL参数发送。
 
 DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内部restoreArtifactKey并创建expectedHead之后的向前commit；读取ZIP/commit须逐路径原字节匹配冻结树。后来普通CONTENT修改可改变在线revision，但generation/configRevision/repositoryKey/identity和原Git保护条件必须仍成立，续Git不得采入后来内容。Git待补状态由RESTORE+dbApplied+非SUCCEEDED派生DB_APPLIED_GIT_PENDING，不污染不可变回执。原结果损坏、代数/配置/HEAD变化时阻断原重试，不能重新Apply或换原产物。
 
@@ -231,7 +231,7 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 | appSetUp 运行设置 | logLevel、loginPage、frameworkPage、pageCode、powerLimit、heartbeat、i18n、useCss/cssCode、useJs/jsCode、useRoute/routeCode、publicApiDoc，共14个RUNTIME_FIELDS键；loginPage/frameworkPage为source/id引用对象，pageCode为独立业务入口；IM 配置继续在 appSetUp.im |
 | ApplicationInfo 实体字段 | appName、applicationDesc、logoFileId 等保持原归属；可移植业务 DTO 不顺带写 gitConfig、IM群、成员、凭据或目标项目 ID |
 
-登录页与框架页的引用只在source=platform时通过`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id`提取真实页面依赖；source=builtin的稳定ID原样保留，不参与平台资源映射。缺失、null或空字符串表示未配置，运行端使用内置默认。跨项目追加导入保留目标appSetUp及登录页、框架页、业务入口配置；来源FULL包的配置用于来源描述和依赖核对，不借导入覆写目标全局设置。PARTIAL应用描述不携带appSetUp；同项目FULL恢复才按允许字段回写配置。
+登录页与框架页的引用只在source=platform时通过`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id`提取真实页面依赖；source=builtin的稳定ID原样保留，不参与平台资源映射。缺失、null或空字符串表示未配置，运行端使用内置默认。跨项目追加导入保留目标appSetUp及登录页、框架页、业务入口配置；来源FULL包的配置用于来源描述和依赖核对，不借导入覆写目标全局设置。PARTIAL应用描述不携带appSetUp。同项目FULL DRAFT Git保存与恢复直接序列化完整appSetUp JSONObject（含未知扩展、旧类型、空对象或null），恢复完整替换，不用运行配置白名单或字段类型校验；顶层gitConfig、imGroupId和项目计数器仍不由包覆盖。引用提取只记录元数据，不据此判断Git保存/恢复是否合法。
 
 专用 Git GET 只返回公开配置、configRevision、hasCredential 与已验证能力，不返回 tokenCiphertext 或可解析秘密的原始 gitConfig。PUT 使用 credentialAction=KEEP/REPLACE/CLEAR；KEEP 不修改秘密，REPLACE 必须有非空新值，CLEAR 明确移除。输入 token 不进入 URL、shell 参数、截图或持久 operation。encryptionVersion 由服务端设定，不允许调用者提交密文、选择解密格式或引用另一个项目的凭据。
 
@@ -246,10 +246,10 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 ## 8. 同项目恢复的资源与运行保护
 
 - 恢复是完整项目开发态 replace，项目 identity、ID、租户、Git 配置及运行关联不由包覆盖；所有删除项预览。跨项目包或 PARTIAL 包不能进入此路径。
-- 资源定义快照用于核对与重新绑定，不通过项目恢复回写整个租户。原绑定已不存在、类型/能力改变、R/W 授权不足或默认库冲突时阻断；不能用源 W 标识给目标加权。
-- MetaTable/Column/Relation 只作为来源正式基线，目标表设计重算发布状态；不更新真实正式元数据、不执行 DDL、不修改业务行。共享表草稿可能影响其他项目时列出影响，未授权不得覆盖。
+- 资源定义快照是来源说明，不通过同项目Git恢复回写整个租户或重绑定业务引用。恢复不检查历史字段值、引用完整性或资源类型/能力是否仍适合正文；资源关联写入仍核对真实项目/租户与ResourceAdmin权限，表草稿写入核对实际服务权限和共享影响。不能用源W标识给目标加权。
+- 表结构只恢复TableStruct草稿原始内容和状态，不对比MetaTable/Column/Relation、不重算发布状态、不更新正式元数据、不执行DDL、不修改业务行。接口、页面、流程只恢复研发草稿，不发布、不覆盖正式版本。共享表草稿可能影响其他项目时仍核对真实权限与项目范围。
 - 恢复移除角色前检查 UserRole、移除模块/上下文前检查运行实例等引用。不得复用会级联删用户分配的方法：`RolePowerManagerImpl.deleteRole():74–82` 与 `ApplicationManagerImpl.deleteApplication():276–284` 明确会删除 UserRole。必要删除被引用时完整恢复计划阻断，不声称一部分跳过后已完整恢复。
-- 保护快照在数据库写入前可回读；项目内容、权限、workspace、来源映射必要调整、revision/generation 和 DB_APPLIED 回执同事务提交。恢复不得导入旧操作记录、旧版本状态或旧在线 workspace revision/receipt。
+- 固定源版本、当前保护快照和已应用检查点都通过version storage校验并可回读，允许保存未完成的业务正文；来源身份、原生主键、JSON/目录结构、路径、bytes/SHA和摘要仍需有效。项目内容、权限、workspace、revision/generation 和 DB_APPLIED 回执同事务提交。恢复不得导入旧操作记录、旧版本状态或旧在线 workspace revision/receipt。
 - Git 保存/发布记录不是被恢复的项目设计，不回退本合同表中的历史操作和版本；既有来源映射目标被恢复移除后，下次导入命中不存在/回收目标应报告冲突，不能自动复活。
 - 第 5/6 类已有记录和实体文件在版本操作前后保持；版本操作日志、保护产物、operation 回执与测试样例准备的已说明增量单独计量，不把正常审计误判为迁移运行数据。
 

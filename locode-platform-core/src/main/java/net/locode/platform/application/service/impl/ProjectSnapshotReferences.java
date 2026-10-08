@@ -3,9 +3,10 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
-import net.locode.platform.application.utils.TableDesignJsonUtils;
+import net.locode.platform.dde.utils.OptNodeParamUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -26,24 +27,30 @@ final class ProjectSnapshotReferences {
     private ProjectSnapshotReferences() { }
 
     static List<SnapshotReference> extract(SnapshotDefinition definition, JSONArray diagnostics) {
+        return extract(definition, diagnostics, false);
+    }
+
+    static List<SnapshotReference> extractForImport(SnapshotDefinition definition, JSONArray diagnostics) {
+        return extract(definition, diagnostics, true);
+    }
+
+    private static List<SnapshotReference> extract(SnapshotDefinition definition, JSONArray diagnostics, boolean importMapping) {
         List<SnapshotReference> references = new ArrayList<>();
         JSONObject body = definition.body();
-        RefCollector collector = new RefCollector(definition, references, diagnostics);
+        RefCollector collector = new RefCollector(definition, references, diagnostics, importMapping);
         if (!Set.of("application", "service", "catalog", "rule", "formula", "directory", "file-node", "resource-binding").contains(definition.kind())) {
             collector.add("module", body.get("moduleId"), "$.moduleId", null);
         }
         switch (definition.kind()) {
             case "application" -> {
                 collector.add("external-file", body.get("logoFileId"), "$.logoFileId", null);
-                JSONObject setup = body.getJSONObject("appSetUp");
+                JSONObject setup = object(body.get("appSetUp"), "$.appSetUp", collector);
                 if (setup != null) {
                     collector.add("page", setup.get("pageCode"), "$.appSetUp.pageCode", null);
                     for (String field : ApplicationConfigurationFields.PAGE_REF_FIELDS) {
                         Object value = setup.get(field);
                         if (!setup.containsKey(field)) continue;
-                        try { ApplicationConfigurationFields.validatePageRef(value, field); }
-                        catch (RuntimeException error) { collector.error("application_page_ref_invalid", "$.appSetUp." + field); continue; }
-                        JSONObject reference = (JSONObject) value;
+                        if (!(value instanceof JSONObject reference)) { collector.unresolved("$.appSetUp." + field); continue; }
                         if ("platform".equals(reference.getString("source"))) {
                             collector.add("page", reference.get("id"), "$.appSetUp." + field + ".id", null);
                         }
@@ -79,23 +86,24 @@ final class ProjectSnapshotReferences {
                             collector.add("data-scope", scope.trim(), "$.optScopeCodes", null);
                     } else if ("M".equals(type)) {
                         collector.add("module", body.get("optApiId"), "$.optApiId", null);
-                        if (body.get("optScopeCodes") != null) collector.error("module_scope_invalid", "$.optScopeCodes");
-                    } else collector.error("power_type_invalid", "$.powerType");
+                    } else collector.unresolved("$.powerType");
                 }
             }
             case "resource-binding" -> {
                 String kind = Map.of("1", "service", "2", "catalog", "3", "rule", "4", "formula").get(body.getString("resourceType"));
-                if (kind == null) collector.error("resource_type_invalid", "$.resourceType");
+                if (kind == null) collector.unresolved("$.resourceType");
                 else collector.add(kind, body.get("resourceId"), "$.resourceId", null);
             }
             case "table" -> {
                 collector.add("service", body.get("serviceId"), "$.serviceId", null);
                 JSONObject metadata = object(body.get("metadataJson"));
-                JSONArray columns = body.getJSONArray("columns");
+                JSONArray columns = array(body.get("columns"), "$.columns", collector);
                 String columnPrefix = "$.columns";
-                if (columns == null && metadata != null) { columns = metadata.getJSONArray("columns"); columnPrefix = "$.metadataJson.columns"; }
+                if (columns == null && metadata != null) { columns = array(metadata.get("columns"), "$.metadataJson.columns", collector); columnPrefix = "$.metadataJson.columns"; }
                 for (int i = 0; columns != null && i < columns.size(); i++) {
-                    JSONObject column = columns.getJSONObject(i); String path = columnPrefix + "[" + i + "]";
+                    String path = columnPrefix + "[" + i + "]";
+                    JSONObject column = object(columns.get(i), path, collector);
+                    if (column == null) continue;
                     collector.add("rule", column.get("checkRuleId"), path + ".checkRuleId", null);
                     if ("1".equals(column.getString("referenceType"))) collector.add("catalog", column.get("referenceData"), path + ".referenceData", null);
                     else if (Set.of("2", "3", "4").contains(StringUtils.defaultString(column.getString("referenceType")))
@@ -157,30 +165,25 @@ final class ProjectSnapshotReferences {
         JSONObject schema = object(body.get("schemaProps"));
         JSONObject document = schema == null ? null : object(schema.get("gatewayEditorDocument"));
         JSONObject backend = object(body.get("dataOptDescJson"));
-        if (document == null && backend == null) { collector.error("gateway_definition_missing", "$.dataOptDescJson"); return; }
         if (backend != null) gatewayGraph(backend, "$.dataOptDescJson", collector);
         if (document != null) gatewayGraph(document, "$.schemaProps.gatewayEditorDocument", collector);
-        JSONObject ext = object(body.get("extProps")); JSONObject job = ext == null ? null : ext.getJSONObject("job");
+        JSONObject ext = object(body.get("extProps")); JSONObject job = ext == null ? null : object(ext.get("job"));
         if (job != null && job.get("upstreamDeps") instanceof List<?> ids) for (int i = 0; i < ids.size(); i++)
             collector.add("api", ids.get(i), "$.extProps.job.upstreamDeps[" + i + "]", null);
     }
 
     private static void gatewayGraph(JSONObject graph, String prefix, RefCollector collector) {
         boolean editor = "api-gateway".equals(graph.getString("type"));
-        JSONArray nodes = graph.getJSONArray("nodes");
+        JSONArray nodes = graph.get("nodes") instanceof JSONArray array ? array : null;
+        if (nodes == null && graph.get("nodes") != null) collector.unresolved(prefix + ".nodes");
         for (int i = 0; nodes != null && i < nodes.size(); i++) {
-            JSONObject node = nodes.getJSONObject(i);
+            if (!(nodes.get(i) instanceof JSONObject node)) { collector.unresolved(prefix + ".nodes[" + i + "]"); continue; }
             String kind = editor ? node.getString("kind") : backendKind(node.getString("type"));
             JSONObject config = object(node.get(editor ? "config" : "callParams"));
             String path = prefix + ".nodes[" + i + "]." + (editor ? "config" : "callParams");
-            if (kind == null) collector.error("gateway_node_unknown", path);
-            String required = switch (StringUtils.defaultString(kind)) {
-                case "call-module" -> "optApiId"; case "query", "update", "record-match" -> "tableId";
-                case "sql-query", "sql-run", "schema-inspect", "redis-read", "redis-write", "es-query", "es-write" -> "databaseId";
-                case "create-flow" -> "flowCode"; default -> null;
-            };
-            if (config == null) { if (required != null) collector.error("dynamic_reference", path); continue; }
-            if (required != null && (config.get(required) == null || config.get(required) instanceof String text && text.isBlank())) collector.error("dynamic_reference", path + "." + required);
+            if (kind == null || !GATEWAY_CONTRACTS.containsKey(kind)) { collector.unresolved(path); continue; }
+            if (config == null) { collector.unresolved(path); continue; }
+            if (OptNodeParamUtil.isOpaqueParameter(config)) { collector.unresolved(path); continue; }
             switch (StringUtils.defaultString(kind)) {
                 case "call-module", "job-submit", "job-run-query" -> collector.add("api", config.get("optApiId"), path + ".optApiId", null);
                 case "query", "update", "record-match" -> collector.add("table", config.get("tableId"), path + ".tableId", null);
@@ -198,13 +201,14 @@ final class ProjectSnapshotReferences {
                 case "user-filter", "unit-filter" -> collector.add("formula", config.get("formulaCode"), path + ".formulaCode", null);
                 case "check" -> {
                     JSONArray rules = config.get("checkRules") instanceof JSONArray array ? array : null;
-                    if (config.get("checkRules") != null && rules == null) collector.error("dynamic_reference", path + ".checkRules");
-                    for (int r = 0; rules != null && r < rules.size(); r++) collector.add("rule", rules.getJSONObject(r).get("ruleId"), path + ".checkRules[" + r + "].ruleId", null);
+                    if (config.get("checkRules") != null && rules == null) collector.unresolved(path + ".checkRules");
+                    for (int r = 0; rules != null && r < rules.size(); r++) if (rules.get(r) instanceof JSONObject rule)
+                        collector.add("rule", rule.get("ruleId"), path + ".checkRules[" + r + "].ruleId", null);
                     Object tables = config.get("ruleRefTableMate");
                     if (tables instanceof List<?> list) for (int t = 0; t < list.size(); t++)
                         collector.add("table", list.get(t), path + ".ruleRefTableMate[" + t + "]", null);
                     else if (tables instanceof String text) for (String id : text.split(",")) collector.add("table", id.trim(), path + ".ruleRefTableMate", null);
-                    else if (tables != null) collector.error("dynamic_reference", path + ".ruleRefTableMate");
+                    else if (tables != null) collector.unresolved(path + ".ruleRefTableMate");
                 }
                 default -> { }
             }
@@ -213,56 +217,60 @@ final class ProjectSnapshotReferences {
 
     /** These query DTOs filter native FLOW_CODE; other query values are not inferred references. */
     private static void workflowQueryFlow(Object parameters, String path, RefCollector collector) {
-        if (parameters == null) return;
-        if (legalDynamic(parameters)) { collector.dynamic(path); return; }
-        if (!(parameters instanceof JSONObject map)) { collector.error("dynamic_reference", path); return; }
-        if (!map.containsKey("__type__")) {
-            workflowQueryFlowValue(map.get("flowCode"), path + ".flowCode", collector);
-        } else if ("list-as-map".equals(map.getString("__type__")) && map.get("value") instanceof JSONArray entries) {
-            boolean found = false;
-            for (int i = 0; i < entries.size(); i++) {
-                if (!(entries.get(i) instanceof JSONObject pair)) { collector.error("dynamic_reference", path + ".value[" + i + "]"); continue; }
-                if (!"flowCode".equals(pair.getString("key"))) continue;
-                String valuePath = path + ".value[" + i + "]";
-                if (found) collector.error("dynamic_reference", valuePath);
-                found = true;
-                Object template = pair.get("template");
-                if (template != null) {
-                    // OptNodeParamUtil transforms this explicit template; do not guess its runtime flow identity.
-                    if (!(template instanceof String text) || !text.isBlank()) collector.dynamic(valuePath + ".template");
-                } else workflowQueryFlowValue(pair.get("value"), valuePath + ".value", collector);
-            }
-        } else collector.error("dynamic_reference", path);
+        OptionValue flow = option(parameters, "flowCode", path, collector);
+        if (flow != null) collector.add("flow", flow.value(), flow.path(), null);
     }
 
-    private static void workflowQueryFlowValue(Object value, String path, RefCollector collector) {
-        // flowCode is an optional filter, including an explicitly empty typed constant.
-        if (value instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))
-                && wrapped.containsKey("value") && (wrapped.get("value") == null || wrapped.get("value") instanceof String text && text.isBlank())) return;
-        collector.add("flow", value, path, null);
+    private record OptionValue(Object value, String path) { }
+
+    /** Locate the last native map entry exactly as the runtime resolver does; never evaluate a template. */
+    private static OptionValue option(Object parameters, String field, String path, RefCollector collector) {
+        return option(parameters, field, path, collector, true);
+    }
+
+    private static OptionValue option(Object parameters, String field, String path, RefCollector collector, boolean declaredReference) {
+        if (parameters == null) return null;
+        if (!(parameters instanceof JSONObject map)) { if (declaredReference) collector.unresolved(path); return null; }
+        if ("list-as-map".equals(map.getString("__type__"))) {
+            if (!(map.get("value") instanceof JSONArray entries)) { if (declaredReference) collector.unresolved(path); return null; }
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                if (!(entries.get(i) instanceof JSONObject pair) || !field.equals(pair.getString("key"))) continue;
+                String valuePath = path + ".value[" + i + "]";
+                if (pair.get("template") != null) {
+                    if (declaredReference && (!(pair.get("template") instanceof String text) || !text.isBlank())) collector.unresolved(valuePath + ".template");
+                    return null;
+                }
+                return new OptionValue(pair.get("value"), valuePath + ".value");
+            }
+            return null;
+        }
+        if (OptNodeParamUtil.isOpaqueParameter(map)) { if (declaredReference) collector.unresolved(path); return null; }
+        return new OptionValue(map.get(field), path + "." + field);
     }
 
     private static void flow(JSONObject body, RefCollector collector) {
         collector.add("api", body.get("expireCallApi"), "$.expireCallApi", null);
-        JSONObject graph = object(body.get("flowJsonDesc")); JSONArray nodes = graph == null ? null : graph.getJSONArray("nodeList");
+        JSONObject graph = object(body.get("flowJsonDesc"), "$.flowJsonDesc", collector);
+        JSONArray nodes = graph == null ? null : array(graph.get("nodeList"), "$.flowJsonDesc.nodeList", collector);
         flowNodes(nodes, "$.flowJsonDesc.nodeList", collector);
-        flowNodes(body.getJSONArray("nodeList"), "$.nodeList", collector);
+        flowNodes(array(body.get("nodeList"), "$.nodeList", collector), "$.nodeList", collector);
     }
 
     private static void flowNodes(JSONArray nodes, String prefix, RefCollector collector) {
         for (int i = 0; nodes != null && i < nodes.size(); i++) {
-            JSONObject node = nodes.getJSONObject(i); String path = prefix + "[" + i + "]";
+            String path = prefix + "[" + i + "]";
+            JSONObject node = object(nodes.get(i), path, collector);
+            if (node == null) continue;
             collector.add("module", node.get("moduleId"), path + ".moduleId", null);
             collector.add("api", node.get("expireCallApi"), path + ".expireCallApi", null);
             String roleType = StringUtils.defaultString(node.getString("roleType"));
             if ("RO".equals(roleType)) collector.add("role", node.get("roleCode"), path + ".roleCode", null);
             else if ("SF".equals(roleType)) collector.add("formula", node.get("roleCode"), path + ".roleCode", null);
             else if (Set.of("GW", "XZ").contains(roleType) && StringUtils.isNotBlank(node.getString("roleCode"))) collector.unverified(path + ".roleCode");
-            else if ("EN".equals(roleType) && StringUtils.isNotBlank(node.getString("powerExp"))
-                    && !node.getString("powerExp").matches("U\\([PFLC]\\)")) collector.unverified(path + ".powerExp");
+            else if ("EN".equals(roleType) && StringUtils.isNotBlank(node.getString("powerExp"))) collector.unverified(path + ".powerExp");
             if ("C".equals(node.getString("nodeType"))) {
                 collector.add("page", node.get("optCode"), path + ".optCode", null);
-                JSONObject param = object(node.get("optParam"));
+                JSONObject param = object(node.get("optParam"), path + ".optParam", collector);
                 if (param != null) collector.add("page", param.get("viewPageId"), path + ".optParam.viewPageId", null);
             } else if ("D".equals(node.getString("nodeType")) && "C".equals(node.getString("optType"))) {
                 collector.add("api", node.get("optCode"), path + ".optCode", null);
@@ -273,64 +281,25 @@ final class ProjectSnapshotReferences {
     }
 
     private static String flowOptionVersion(Object options, String path, RefCollector collector) {
-        if (options == null) return null;
-        Object version = null;
-        if (options instanceof JSONObject wrapped && "list-as-map".equals(wrapped.getString("__type__"))
-                && wrapped.get("value") instanceof JSONArray entries) {
-            boolean found = false;
-            for (int i = 0; i < entries.size(); i++) if (entries.get(i) instanceof JSONObject pair && "flowVersion".equals(pair.getString("key"))) {
-                if (found) collector.error("dynamic_reference", path + ".value[" + i + "]");
-                found = true;
-                if (pair.get("template") != null) { if (legalDynamic(pair.get("template"))) collector.dynamic(path + ".value[" + i + "].template"); else collector.error("dynamic_reference", path + ".value[" + i + "].template"); }
-                version = pair.get("template") == null ? pair.get("value") : null;
-            }
-        } else if (options instanceof JSONObject map && !map.containsKey("__type__")) version = map.get("flowVersion");
-        else { collector.error("dynamic_reference", path); return null; }
-        if (legalDynamic(version)) { collector.dynamic(path + ".flowVersion"); return null; }
-        if (version instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) {
-            if (!wrapped.containsKey("value") || wrapped.get("value") == null) { collector.error("dynamic_reference", path + ".flowVersion"); return null; }
-            version = wrapped.get("value");
-        }
-        if (version == null || "".equals(version)) return null;
-        if (!(version instanceof String || version instanceof Integer || version instanceof Long)
-                || !version.toString().matches("-?(0|[1-9][0-9]*)")) { collector.error("dynamic_reference", path + ".flowVersion"); return null; }
-        if (version.toString().startsWith("-") || "0".equals(version.toString())) return null; // 执行器<1选择最新正式版本。
-        return version.toString();
+        OptionValue option = option(options, "flowVersion", path, collector);
+        if (option == null || option.value() == null) return null;
+        Object value = option.value();
+        if (!(value instanceof Number) && !OptNodeParamUtil.isStaticReference(value)) { collector.unresolved(option.path()); return null; }
+        Integer version = NumberBaseOpt.castObjectToInteger(value);
+        return version == null || version < 1 ? null : version.toString();
     }
 
     private static void flowModuleOption(Object options, String path, RefCollector collector) {
-        if (options instanceof JSONObject wrapped && "list-as-map".equals(wrapped.getString("__type__"))
-                && wrapped.get("value") instanceof JSONArray entries) {
-            boolean moduleFound = false;
-            for (int i = 0; i < entries.size(); i++) {
-                JSONObject pair = entries.getJSONObject(i);
-                if ("moduleId".equals(pair.getString("key"))) {
-                    if (moduleFound) collector.error("dynamic_reference", path + ".value[" + i + "].value");
-                    moduleFound = true;
-                    if (pair.get("template") != null) { if (legalDynamic(pair.get("template"))) collector.dynamic(path + ".value[" + i + "].template"); else collector.error("dynamic_reference", path + ".value[" + i + "].template"); }
-                    else collector.add("module", pair.get("value"), path + ".value[" + i + "].value", null);
-                }
-                runtimeFlowOption(pair.getString("key"), pair.get("value"), path + ".value[" + i + "].value", collector);
-                runtimeFlowOption(pair.getString("key"), pair.get("template"), path + ".value[" + i + "].template", collector);
-            }
-        } else if (options instanceof JSONObject map && !map.containsKey("__type__")) {
-            collector.add("module", map.get("moduleId"), path + ".moduleId", null);
-            for (String field : List.of("parentNodeInstId", "parentFlowInstId", "flowGroupId")) runtimeFlowOption(field, map.get(field), path + "." + field, collector);
+        OptionValue module = option(options, "moduleId", path, collector);
+        if (module != null) collector.add("module", module.value(), module.path(), null);
+        if (collector.importMapping) for (String field : List.of("parentNodeInstId", "parentFlowInstId", "flowGroupId")) {
+            OptionValue runtimeIdentity = option(options, field, path, collector, false);
+            if (runtimeIdentity != null && OptNodeParamUtil.isStaticReference(runtimeIdentity.value())) collector.unresolved(runtimeIdentity.path());
         }
-    }
-
-    private static void runtimeFlowOption(String field, Object value, String path, RefCollector collector) {
-        if (!Set.of("parentNodeInstId", "parentFlowInstId", "flowGroupId").contains(StringUtils.defaultString(field))) return;
-        if (value instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) value = wrapped.get("value");
-        if (value instanceof String id && !id.isBlank() && !id.startsWith("=") && !id.contains("${") && !id.contains("{{"))
-            collector.error("runtime_identity_literal", path);
     }
 
     private static void literalList(String kind, Object value, String path, RefCollector collector) {
         if (value == null) return;
-        if (value instanceof JSONObject constant && "constant".equals(constant.getString("__type__"))) {
-            literalList(kind, constant.get("value"), path + ".value", collector); return;
-        }
         if (value instanceof List<?> entries) for (int i = 0; i < entries.size(); i++) collector.add(kind, entries.get(i), path + "[" + i + "]", null);
         else collector.add(kind, value, path, null); // 原生执行器将静态标量视为一个ID，不任意按逗号切开。
     }
@@ -359,46 +328,68 @@ final class ProjectSnapshotReferences {
 
     private static void ontology(JSONObject content, String prefix, RefCollector collector) {
         if (content == null) return;
-        JSONArray objects = content.getJSONArray("objects");
+        JSONArray objects = array(content.get("objects"), prefix + ".objects", collector);
         for (int i = 0; objects != null && i < objects.size(); i++) {
-            JSONObject object = objects.getJSONObject(i); String path = prefix + ".objects[" + i + "]";
-            JSONObject key = object.getJSONObject("key"); source(key == null ? null : key.getJSONObject("source"), path + ".key.source", collector);
-            JSONArray properties = object.getJSONArray("properties");
-            for (int j = 0; properties != null && j < properties.size(); j++) source(properties.getJSONObject(j).getJSONObject("source"), path + ".properties[" + j + "].source", collector);
+            String path = prefix + ".objects[" + i + "]";
+            JSONObject object = object(objects.get(i), path, collector);
+            if (object == null) continue;
+            JSONObject key = object(object.get("key"), path + ".key", collector);
+            source(key == null ? null : object(key.get("source"), path + ".key.source", collector), path + ".key.source", collector);
+            JSONArray properties = array(object.get("properties"), path + ".properties", collector);
+            for (int j = 0; properties != null && j < properties.size(); j++) {
+                String propertyPath = path + ".properties[" + j + "]";
+                JSONObject property = object(properties.get(j), propertyPath, collector);
+                if (property != null) source(object(property.get("source"), propertyPath + ".source", collector), propertyPath + ".source", collector);
+            }
         }
         for (String collection : List.of("links", "actions", "projections")) {
-            JSONArray entries = content.getJSONArray(collection);
+            JSONArray entries = array(content.get(collection), prefix + "." + collection, collector);
             for (int i = 0; entries != null && i < entries.size(); i++) {
-                JSONObject entry = entries.getJSONObject(i); String path = prefix + "." + collection + "[" + i + "]";
+                String path = prefix + "." + collection + "[" + i + "]";
+                JSONObject entry = object(entries.get(i), path, collector);
+                if (entry == null) continue;
                 String field = "links".equals(collection) ? "source" : "implementation";
-                source(entry.getJSONObject(field), path + "." + field, collector);
-                if ("actions".equals(collection) && entry.getJSONObject("implementation") != null)
-                    collector.add("api", entry.getJSONObject("implementation").get("startApiId"), path + ".implementation.startApiId", null);
+                JSONObject reference = object(entry.get(field), path + "." + field, collector);
+                source(reference, path + "." + field, collector);
+                if ("actions".equals(collection) && reference != null)
+                    collector.add("api", reference.get("startApiId"), path + ".implementation.startApiId", null);
                 if ("projections".equals(collection)) source(entry, path, collector);
             }
         }
-        JSONArray lifecycles = content.getJSONArray("lifecycles");
-        for (int i = 0; lifecycles != null && i < lifecycles.size(); i++)
-            source(lifecycles.getJSONObject(i).getJSONObject("source"), prefix + ".lifecycles[" + i + "].source", collector);
-        JSONArray functions = content.getJSONArray("functions");
+        JSONArray lifecycles = array(content.get("lifecycles"), prefix + ".lifecycles", collector);
+        for (int i = 0; lifecycles != null && i < lifecycles.size(); i++) {
+            String path = prefix + ".lifecycles[" + i + "]";
+            JSONObject lifecycle = object(lifecycles.get(i), path, collector);
+            if (lifecycle != null) source(object(lifecycle.get("source"), path + ".source", collector), path + ".source", collector);
+        }
+        JSONArray functions = array(content.get("functions"), prefix + ".functions", collector);
         for (int i = 0; functions != null && i < functions.size(); i++) {
-            JSONObject implementation = functions.getJSONObject(i).getJSONObject("implementation");
+            String path = prefix + ".functions[" + i + "]";
+            JSONObject function = object(functions.get(i), path, collector);
+            JSONObject implementation = function == null ? null : object(function.get("implementation"), path + ".implementation", collector);
             if (implementation != null) collector.add("api", implementation.get("optApiId"), prefix + ".functions[" + i + "].implementation.optApiId", null);
         }
-        JSONArray policies = content.getJSONArray("policies");
+        JSONArray policies = array(content.get("policies"), prefix + ".policies", collector);
         for (int i = 0; policies != null && i < policies.size(); i++) {
-            JSONObject policy = policies.getJSONObject(i); String path = prefix + ".policies[" + i + "]";
-            roles(policy.getJSONArray("roles"), path + ".roles", collector);
-            JSONArray propertyRules = policy.getJSONArray("propertyRules");
-            for (int j = 0; propertyRules != null && j < propertyRules.size(); j++)
-                roles(propertyRules.getJSONObject(j).getJSONArray("roles"), path + ".propertyRules[" + j + "].roles", collector);
+            String path = prefix + ".policies[" + i + "]";
+            JSONObject policy = object(policies.get(i), path, collector);
+            if (policy == null) continue;
+            roles(array(policy.get("roles"), path + ".roles", collector), path + ".roles", collector);
+            JSONArray propertyRules = array(policy.get("propertyRules"), path + ".propertyRules", collector);
+            for (int j = 0; propertyRules != null && j < propertyRules.size(); j++) {
+                String rulePath = path + ".propertyRules[" + j + "]";
+                JSONObject rule = object(propertyRules.get(j), rulePath, collector);
+                if (rule != null) roles(array(rule.get("roles"), rulePath + ".roles", collector), rulePath + ".roles", collector);
+            }
         }
-        JSONObject provenance = content.getJSONObject("provenance");
+        JSONObject provenance = object(content.get("provenance"), prefix + ".provenance", collector);
         if (provenance != null) for (String category : List.of("objects", "properties", "links", "actions", "lifecycles")) {
-            JSONObject entries = provenance.getJSONObject(category);
+            JSONObject entries = object(provenance.get(category), prefix + ".provenance." + category, collector);
             if (entries != null) for (String key : entries.keySet()) {
-                JSONObject entry = entries.getJSONObject(key); JSONObject ref = entry == null ? null : entry.getJSONObject("requirementRef");
-                if (ref != null) collector.add("document", ref.get("docId"), fieldPath(prefix + ".provenance." + category, key) + ".requirementRef.docId", null);
+                String path = fieldPath(prefix + ".provenance." + category, key);
+                JSONObject entry = object(entries.get(key), path, collector);
+                JSONObject ref = entry == null ? null : object(entry.get("requirementRef"), path + ".requirementRef", collector);
+                if (ref != null) collector.add("document", ref.get("docId"), path + ".requirementRef.docId", null);
             }
         }
     }
@@ -430,6 +421,16 @@ final class ProjectSnapshotReferences {
         if (value instanceof String text && JSON.isValidObject(text)) return JSON.parseObject(text);
         return null;
     }
+    private static JSONObject object(Object value, String path, RefCollector collector) {
+        JSONObject result = object(value);
+        if (value != null && result == null) collector.unresolved(path);
+        return result;
+    }
+    private static JSONArray array(Object value, String path, RefCollector collector) {
+        if (value instanceof JSONArray array) return array;
+        if (value != null) collector.unresolved(path);
+        return null;
+    }
     private static String backendKind(String backend) {
         for (String kind : GATEWAY_CONTRACTS.keySet()) if (Objects.equals(backend, GATEWAY_CONTRACTS.getJSONObject(kind).getString("backendType"))) return kind;
         return null;
@@ -445,72 +446,53 @@ final class ProjectSnapshotReferences {
         private final SnapshotDefinition definition;
         private final List<SnapshotReference> references;
         private final JSONArray diagnostics;
-        private RefCollector(SnapshotDefinition definition, List<SnapshotReference> references, JSONArray diagnostics) {
-            this.definition = definition; this.references = references; this.diagnostics = diagnostics;
+        private final boolean importMapping;
+        private RefCollector(SnapshotDefinition definition, List<SnapshotReference> references, JSONArray diagnostics, boolean importMapping) {
+            this.definition = definition; this.references = references; this.diagnostics = diagnostics; this.importMapping = importMapping;
         }
         private void add(String kind, Object value, String path, String version) {
             if (value == null || value instanceof String text && text.isBlank()) return;
-            if (legalDynamic(value)) { dynamic(path); return; }
-            if (value instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) {
-                if (!wrapped.containsKey("value") || !(wrapped.get("value") instanceof String text) || text.isBlank()) { error("dynamic_reference", path); return; }
-                value = wrapped.get("value");
-            }
-            if (!(value instanceof String id) || id.startsWith("=") || id.contains("${") || id.contains("{{")) { error("dynamic_reference", path); return; }
+            if (!OptNodeParamUtil.isStaticReference(value)) { unresolved(path); return; }
+            String id = (String) value;
             String type = "external-file".equals(kind) ? "EXTERNAL_FILE" : Set.of("service", "catalog", "rule", "formula").contains(kind) ? "RESOURCE" : "PROJECT";
             SnapshotReference reference = new SnapshotReference(kind, JSONObject.of(PRIMARY_FIELDS.get(kind), id), path, type, true, version);
             // Self calls still need a declared rewrite path, even though closure traversal already has this object.
             if (!references.contains(reference)) references.add(reference);
         }
-        private void error(String code, String path) { diagnostic(code, "ERROR", path); }
-        private void dynamic(String path) { diagnostic("dynamic_reference", "WARN", path); }
-        private void unverified(String path) { diagnostic("reference_paths_unverified", "WARN", path); }
-        private void diagnostic(String code, String severity, String path) {
-            JSONObject value = JSONObject.of("code", "snapshot." + code, "severity", severity,
-                    "message", net.locode.platform.framework.common.I18nSupport.getMessage("snapshot.diagnostic." + code),
+        private void unverified(String path) { unresolved(path); }
+        private void unresolved(String path) {
+            if (!importMapping) return;
+            JSONObject value = JSONObject.of("code", "import.reference.path_unresolved", "severity", "ERROR",
+                    "message", net.locode.platform.framework.common.I18nSupport.getMessage("import.reference.path_unresolved"),
                     "objectKey", definition.objectKey(), "referencePath", path);
             if (!diagnostics.contains(value)) diagnostics.add(value);
         }
     }
-    /** Recognized dynamic value shapes retain their raw body. Cross-project conversion promotes this warning to ERROR. */
-    private static boolean legalDynamic(Object value) {
-        if (value instanceof JSONObject wrapped) return Set.of("variable", "template", "function", "expression").contains(String.valueOf(wrapped.get("__type__")))
-                && wrapped.get("value") instanceof String text && !text.isBlank();
-        if (!(value instanceof String text)) return false;
-        if (text.startsWith("=")) return !text.substring(1).isBlank();
-        if (text.contains("${")) return placeholdersWellFormed(text, "${", "}");
-        if (text.contains("{{")) return placeholdersWellFormed(text, "{{", "}}");
-        return false;
-    }
-    private static boolean placeholdersWellFormed(String text, String opening, String closing) {
-        int from = 0, start;
-        while ((start = text.indexOf(opening, from)) >= 0) {
-            int end = text.indexOf(closing, start + opening.length()); if (end < 0) return false;
-            String expression = text.substring(start + opening.length(), end);
-            if (expression.isBlank() || expression.indexOf('{') >= 0 || expression.indexOf('}') >= 0) return false;
-            from = end + closing.length();
-        }
-        return true;
-    }
     private static void tableDesign(JSONObject design, RefCollector collector) {
         if (design == null) return;
-        JSONArray tables = design.getJSONArray("tables");
+        JSONArray tables = array(design.get("tables"), "$.docContent.tables", collector);
+        boolean unified = "unified".equals(design.getString("format"));
         for (int i = 0; tables != null && i < tables.size(); i++) {
-            JSONObject table = tables.getJSONObject(i); String path = "$.docContent.tables[" + i + "]";
-            if (TableDesignJsonUtils.isUnifiedTableDesign(design)) {
+            String path = "$.docContent.tables[" + i + "]";
+            JSONObject table = object(tables.get(i), path, collector);
+            if (table == null) continue;
+            if (unified) {
+                JSONObject sources = object(table.get("sources"), path + ".sources", collector);
                 for (String source : List.of("draft", "metadata")) {
-                    JSONObject ref = TableDesignJsonUtils.extraUnifiedTableSource(table, source);
+                    JSONObject ref = sources == null ? null : object(sources.get(source), path + ".sources." + source, collector);
                     if (ref != null) collector.add("table", ref.get("id"), path + ".sources." + source + ".id", null);
                 }
             } else {
-                JSONObject info = table.getJSONObject("info");
+                JSONObject info = object(table.get("info"), path + ".info", collector);
                 if (info != null) collector.add("table", info.get("tableId"), path + ".info.tableId", null);
             }
         }
-        JSONObject graph = design.getJSONObject("graph");
-        JSONArray relations = graph == null ? design.getJSONArray("relations") : graph.getJSONArray("relations");
+        JSONObject graph = object(design.get("graph"), "$.docContent.graph", collector);
         String prefix = graph == null ? "$.docContent.relations" : "$.docContent.graph.relations";
+        JSONArray relations = array(graph == null ? design.get("relations") : graph.get("relations"), prefix, collector);
         for (int i = 0; relations != null && i < relations.size(); i++) {
-            JSONObject relation = relations.getJSONObject(i);
+            JSONObject relation = object(relations.get(i), prefix + "[" + i + "]", collector);
+            if (relation == null) continue;
             collector.add("relation", relation.get("metadataRelationId"), prefix + "[" + i + "].metadataRelationId", null);
         }
     }
