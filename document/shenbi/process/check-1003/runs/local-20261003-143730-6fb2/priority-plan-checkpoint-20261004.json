@@ -2,7 +2,7 @@
   "kind": "necessary_and_high_return_acceptance_plan_checkpoint",
   "runId": "local-20261003-143730-6fb2",
   "createdAt": "2026-10-04T11:43:21.163Z",
-  "executionStatus": "p25-user-resumed-current-backend-admission-pending",
+  "executionStatus": "p28-company-runtime-restored-partial-readonly-acceptance-unfinished",
   "plan": {
     "path": "../../acceptance-priority-plan-20261004.md",
     "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -295,11 +295,16 @@
     "unknownPublicationReplay": false
   },
   "nextSegment": {
-    "id": "p24-company-existing-artifacts-acceptance-after-start",
-    "status": "user-paused",
-    "publicationReplay": false,
-    "newFlowInstances": 0,
-    "dependency": "actual company backend startup, normal UserD login/proxy/affected-module readiness; then LIST readonly reconciliation and DETAIL portal permission check"
+    "id": "P28-current-remaining-gates",
+    "status": "uncompleted",
+    "actions": [
+      "Restore the original author editor surface with the already-requested human refresh, then safely inspect the same original SID/settings/idle; do not duplicate the question, replace the SID or invent fresh historical318/18.",
+      "LIST current formal entry and definition remain unavailable while draft exists. Coordinate original unknown publication receipt/state against exact IDs before any separately admitted recovery; no blind replay of the prior POST or rollback inference.",
+      "DETAIL current UserD read is correctly denied at the observed business entry; preserve that permission boundary. Genuine author presentation repair must use registered JSON components and explicit load-error/denied visibility, with current IDs and id params unchanged; Codex must not patch business JSON or grant extra access.",
+      "Current two-target direct ApiDocView consumer and formal FORM reads are closed only at their observed layers. Legacy OpenAPI export, positive target MCP sameness, FORM interactions, REVIEW context/terminal refresh/mapping and original terminal-update business entry remain uncompleted.",
+      "Without related author channel or contract improvement, stop unchanged failed native generation; no original decision replay/resubmission/third workflow instance."
+    ],
+    "requiresNewUnrelatedBusinessDecision": false
   },
   "preparedRefs": {
     "sourceUnion": {
@@ -472,7 +477,7 @@
       "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
     }
   },
-  "updatedAt": "2026-10-07T01:46:08.151Z",
+  "updatedAt": "2026-10-08T01:52:45.488Z",
   "completedSegments": [
     "P01",
     "P02"
@@ -3280,40 +3285,94 @@
     "nextNecessaryAction": "First use readonly currentUser/loginInfo and TestOnt01 project snapshot/originalmodule/API identities to resolve the user-reported file visibility and originalSID storage after companyswitch. Then complete genuineUserD Toftxj8v/TestOnt01 localhost login/proxy8GETreadiness and scoped originaltwoflow/node/ESreceipts reads under actual current permissioncontract. No normalbusiness write, replayeddecision/unknownstage/newnative probe or localSC6FB2pass promotion."
   },
   "currentRuntimeSourceVersion": {
-    "kind": "p25-current-backend-selected-process-observation",
+    "kind": "p28-company-current-backend-runtime-observation",
     "preparedOnly": false,
-    "observedAt": "2026-10-07T01:51:42.1581044Z",
-    "observedBy": "root",
-    "pid": 43960,
-    "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
-    "javaPath": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+    "observedAt": "2026-10-08T01:41:31.6384946Z",
+    "pid": 28840,
     "javaMajor": 17,
-    "java17ExpectedPathMatched": true,
-    "listener8080IdentityMatched": true,
-    "selectedPrimaryJar": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
-    "selectedPrimaryJarArgumentPresent": true,
-    "profileLocalMysql": true,
-    "originalAdditionalConfigPathPresent": true,
-    "additionalConfigArgumentPresent": true,
-    "jdbcArgumentAbsent": true,
-    "loadedSourceHead": null,
-    "currentDatabaseIdentity": "unverified",
-    "workspaceSourceHead": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
-    "workspaceHeadIsRuntimeLoadedEvidence": false,
-    "rootStopInvoked": false,
-    "backendRestarted": false,
-    "rawCommandlinePrintedSaved": false,
-    "privateConfigContentsPrintedSavedHashed": false,
-    "evidence": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-backend-process-root-observation.actual-20261007-01.json",
-      "sha256": "d448280eef4746875ce2db355f85e4462c8b0522ec6a7da92b7819fc859d042b"
-    },
-    "sourceHead": null,
+    "sourceHead": "712c21889addaf17e5b9b15bcfc43db76288a928",
+    "loadedSourceHead": "712c21889addaf17e5b9b15bcfc43db76288a928",
+    "jarSHA256": "e256374280969884093c732209d51c157ef711078720b9137520fd779b31ff10",
+    "embeddedCoreSHA256": "9171b50267f0e167b5174593353796ce2d00aac8f7131527ead0234331c2b2fc",
+    "localMysqlProfile": true,
+    "additionalConfigArgumentAbsent": true,
+    "companySourceConfigSelectedInMemory": true,
+    "originalHomeAndManagedKeyReusedInMemory": true,
+    "sourcePinsNotAllExecuted": true,
+    "affectedClassCount": 7,
+    "affectedClassesComparedEqual": true,
+    "allFourPortsObserved": true,
+    "serviceListeners": [
+      {
+        "port": 8890,
+        "localAddress": "::1",
+        "pid": 29240,
+        "executable": "C:\\Program Files\\nodejs\\node.exe",
+        "createdAt": "2026-10-08T01:20:21.6943730Z",
+        "expectedServiceCommandPresent": true
+      },
+      {
+        "port": 8080,
+        "localAddress": "::",
+        "pid": 28840,
+        "executable": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+        "createdAt": "2026-10-08T01:19:49.0295530Z",
+        "expectedServiceCommandPresent": true
+      },
+      {
+        "port": 5173,
+        "localAddress": "::1",
+        "pid": 36528,
+        "executable": "C:\\Program Files\\nodejs\\node.exe",
+        "createdAt": "2026-10-08T01:20:21.6900040Z",
+        "expectedServiceCommandPresent": true
+      },
+      {
+        "port": 3100,
+        "localAddress": "::",
+        "pid": 29916,
+        "executable": "C:\\Program Files\\nodejs\\node.exe",
+        "createdAt": "2026-10-08T01:20:29.8450660Z",
+        "expectedServiceCommandPresent": false
+      }
+    ],
     "readinessPassed": false,
     "wholeApplicationReadinessPassed": false,
-    "scope": "P25 selected running process observed; company DB, loaded source and current UserD remain unverified; no controlled restart this segment."
+    "readinessObserved": {
+      "passed": 6,
+      "total": 8,
+      "scope": "Backend and portal currentUser/loginInfo plus two metadata reads passed; IDE cross-origin reads unverified."
+    },
+    "currentNativeAuthorIdleVerified": false,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-current-runtime-observation.actual-20261008-01.json",
+      "sha256": "cdb4d92c59efe195433779b154077e48c93dbd0a235af25d09d2eef8e01d0ae7"
+    },
+    "scope": "P28 package/process identity and stated individual company GET observations; not whole application or business acceptance.",
+    "agentHealth": {
+      "ok": true,
+      "pid": 29916,
+      "ancestryMatchesHiddenShell12880": true,
+      "healthWwwRootAndEnvFilePathMatch": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-agent-listener-and-health.actual-20261008-01.json",
+        "sha256": "d5ca9c4abf753a86b4f7d6f7bc74dee65cc059d6d387b4aa52b9d7dcadca7d1f"
+      },
+      "identityEvidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-actual-workspace-links-and-agent-identity.actual-20261008-01.json",
+        "sha256": "31f5d50614c969d4e67963842d69327a90ab348c30e574272140a9c582c98afb"
+      }
+    },
+    "actualWorkspaceLinks": {
+      "count": 37,
+      "allPresent": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-actual-workspace-links-and-agent-identity.actual-20261008-01.json",
+        "sha256": "31f5d50614c969d4e67963842d69327a90ab348c30e574272140a9c582c98afb"
+      }
+    }
   },
-  "currentRuntimeFreshlyCheckedScope": "P25 current source/DB/identity admission not yet independently verified; PID43960 only ROOT report",
+  "currentRuntimeFreshlyCheckedScope": "P28 current backend package/process identity observed, UserD backend/portal+two docs6/8 only; original native author live state and full readiness unverified.",
   "p19CompanyDeploymentReviewObservation": {
     "recordedAt": "2026-10-05T03:53:02.467Z",
     "evidence": {
@@ -4835,6 +4894,45 @@
       "primaryObservedHead": "0e462be77908c25540f6b0c1ef3ff515c348839e",
       "historicalScope": "Last prior observation retained; superseded by P24 historical pause and P25 current ROOT process observation",
       "supersededRecordedAt": "2026-10-07T01:46:08.151Z"
+    },
+    {
+      "beforeSegment": "P28",
+      "recordedAt": "2026-10-08T01:48:03.242Z",
+      "observation": {
+        "kind": "p25-current-backend-selected-process-observation",
+        "preparedOnly": false,
+        "observedAt": "2026-10-07T01:51:42.1581044Z",
+        "observedBy": "root",
+        "pid": 43960,
+        "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
+        "javaPath": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+        "javaMajor": 17,
+        "java17ExpectedPathMatched": true,
+        "listener8080IdentityMatched": true,
+        "selectedPrimaryJar": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
+        "selectedPrimaryJarArgumentPresent": true,
+        "profileLocalMysql": true,
+        "originalAdditionalConfigPathPresent": true,
+        "additionalConfigArgumentPresent": true,
+        "jdbcArgumentAbsent": true,
+        "loadedSourceHead": null,
+        "currentDatabaseIdentity": "unverified",
+        "workspaceSourceHead": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
+        "workspaceHeadIsRuntimeLoadedEvidence": false,
+        "rootStopInvoked": false,
+        "backendRestarted": false,
+        "rawCommandlinePrintedSaved": false,
+        "privateConfigContentsPrintedSavedHashed": false,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-backend-process-root-observation.actual-20261007-01.json",
+          "sha256": "d448280eef4746875ce2db355f85e4462c8b0522ec6a7da92b7819fc859d042b"
+        },
+        "sourceHead": null,
+        "readinessPassed": false,
+        "wholeApplicationReadinessPassed": false,
+        "scope": "P25 selected running process observed; company DB, loaded source and current UserD remain unverified; no controlled restart this segment."
+      },
+      "scope": "Prior frozen observation retained; not October8 current runtime."
     }
   ],
   "p24CompanyRestartCurrentUnfinishedObservation": {
@@ -4901,37 +4999,92 @@
   },
   "currentExecutionPause": null,
   "currentBackendRuntimeObservation": {
-    "kind": "p25-current-backend-selected-process-observation",
+    "kind": "p28-company-current-backend-runtime-observation",
     "preparedOnly": false,
-    "observedAt": "2026-10-07T01:51:42.1581044Z",
-    "observedBy": "root",
-    "pid": 43960,
-    "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
-    "javaPath": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+    "observedAt": "2026-10-08T01:41:31.6384946Z",
+    "pid": 28840,
     "javaMajor": 17,
-    "java17ExpectedPathMatched": true,
-    "listener8080IdentityMatched": true,
-    "selectedPrimaryJar": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
-    "selectedPrimaryJarArgumentPresent": true,
-    "profileLocalMysql": true,
-    "originalAdditionalConfigPathPresent": true,
-    "additionalConfigArgumentPresent": true,
-    "jdbcArgumentAbsent": true,
-    "loadedSourceHead": null,
-    "currentDatabaseIdentity": "unverified",
-    "workspaceSourceHead": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
-    "workspaceHeadIsRuntimeLoadedEvidence": false,
-    "rootStopInvoked": false,
-    "backendRestarted": false,
-    "rawCommandlinePrintedSaved": false,
-    "privateConfigContentsPrintedSavedHashed": false,
-    "evidence": {
-      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-backend-process-root-observation.actual-20261007-01.json",
-      "sha256": "d448280eef4746875ce2db355f85e4462c8b0522ec6a7da92b7819fc859d042b"
-    },
-    "sourceHead": null,
+    "sourceHead": "712c21889addaf17e5b9b15bcfc43db76288a928",
+    "loadedSourceHead": "712c21889addaf17e5b9b15bcfc43db76288a928",
+    "jarSHA256": "e256374280969884093c732209d51c157ef711078720b9137520fd779b31ff10",
+    "embeddedCoreSHA256": "9171b50267f0e167b5174593353796ce2d00aac8f7131527ead0234331c2b2fc",
+    "localMysqlProfile": true,
+    "additionalConfigArgumentAbsent": true,
+    "companySourceConfigSelectedInMemory": true,
+    "originalHomeAndManagedKeyReusedInMemory": true,
+    "sourcePinsNotAllExecuted": true,
+    "affectedClassCount": 7,
+    "affectedClassesComparedEqual": true,
+    "allFourPortsObserved": true,
+    "serviceListeners": [
+      {
+        "port": 8890,
+        "localAddress": "::1",
+        "pid": 29240,
+        "executable": "C:\\Program Files\\nodejs\\node.exe",
+        "createdAt": "2026-10-08T01:20:21.6943730Z",
+        "expectedServiceCommandPresent": true
+      },
+      {
+        "port": 8080,
+        "localAddress": "::",
+        "pid": 28840,
+        "executable": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+        "createdAt": "2026-10-08T01:19:49.0295530Z",
+        "expectedServiceCommandPresent": true
+      },
+      {
+        "port": 5173,
+        "localAddress": "::1",
+        "pid": 36528,
+        "executable": "C:\\Program Files\\nodejs\\node.exe",
+        "createdAt": "2026-10-08T01:20:21.6900040Z",
+        "expectedServiceCommandPresent": true
+      },
+      {
+        "port": 3100,
+        "localAddress": "::",
+        "pid": 29916,
+        "executable": "C:\\Program Files\\nodejs\\node.exe",
+        "createdAt": "2026-10-08T01:20:29.8450660Z",
+        "expectedServiceCommandPresent": false
+      }
+    ],
     "readinessPassed": false,
-    "wholeApplicationReadinessPassed": false
+    "wholeApplicationReadinessPassed": false,
+    "readinessObserved": {
+      "passed": 6,
+      "total": 8,
+      "scope": "Backend and portal currentUser/loginInfo plus two metadata reads passed; IDE cross-origin reads unverified."
+    },
+    "currentNativeAuthorIdleVerified": false,
+    "evidence": {
+      "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-current-runtime-observation.actual-20261008-01.json",
+      "sha256": "cdb4d92c59efe195433779b154077e48c93dbd0a235af25d09d2eef8e01d0ae7"
+    },
+    "scope": "P28 package/process identity and stated individual company GET observations; not whole application or business acceptance.",
+    "agentHealth": {
+      "ok": true,
+      "pid": 29916,
+      "ancestryMatchesHiddenShell12880": true,
+      "healthWwwRootAndEnvFilePathMatch": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-agent-listener-and-health.actual-20261008-01.json",
+        "sha256": "d5ca9c4abf753a86b4f7d6f7bc74dee65cc059d6d387b4aa52b9d7dcadca7d1f"
+      },
+      "identityEvidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-actual-workspace-links-and-agent-identity.actual-20261008-01.json",
+        "sha256": "31f5d50614c969d4e67963842d69327a90ab348c30e574272140a9c582c98afb"
+      }
+    },
+    "actualWorkspaceLinks": {
+      "count": 37,
+      "allPresent": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-actual-workspace-links-and-agent-identity.actual-20261008-01.json",
+        "sha256": "31f5d50614c969d4e67963842d69327a90ab348c30e574272140a9c582c98afb"
+      }
+    }
   },
   "historicalExecutionPause": {
     "observedAt": "2026-10-07T00:32:39.298Z",
@@ -5032,5 +5185,218 @@
     "currentDatabaseIdentity": "unverified",
     "backendRestarted": false,
     "originalPlanComplete": false
-  }
+  },
+  "currentBackendRuntimeObservationHistory": [
+    {
+      "beforeSegment": "P28",
+      "recordedAt": "2026-10-08T01:48:03.242Z",
+      "observation": {
+        "kind": "p25-current-backend-selected-process-observation",
+        "preparedOnly": false,
+        "observedAt": "2026-10-07T01:51:42.1581044Z",
+        "observedBy": "root",
+        "pid": 43960,
+        "processCreatedAt": "2026-10-07T01:12:33.6587180Z",
+        "javaPath": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+        "javaMajor": 17,
+        "java17ExpectedPathMatched": true,
+        "listener8080IdentityMatched": true,
+        "selectedPrimaryJar": "D:/projects/centit/locode-platform/locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
+        "selectedPrimaryJarArgumentPresent": true,
+        "profileLocalMysql": true,
+        "originalAdditionalConfigPathPresent": true,
+        "additionalConfigArgumentPresent": true,
+        "jdbcArgumentAbsent": true,
+        "loadedSourceHead": null,
+        "currentDatabaseIdentity": "unverified",
+        "workspaceSourceHead": "7d75a5a69bc62b2f2e5a0f36a1685a25e0424869",
+        "workspaceHeadIsRuntimeLoadedEvidence": false,
+        "rootStopInvoked": false,
+        "backendRestarted": false,
+        "rawCommandlinePrintedSaved": false,
+        "privateConfigContentsPrintedSavedHashed": false,
+        "evidence": {
+          "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p25-company-runtime-preparation-20261007-01/current-backend-process-root-observation.actual-20261007-01.json",
+          "sha256": "d448280eef4746875ce2db355f85e4462c8b0522ec6a7da92b7819fc859d042b"
+        },
+        "sourceHead": null,
+        "readinessPassed": false,
+        "wholeApplicationReadinessPassed": false
+      },
+      "scope": "Prior frozen observation retained; not October8 current runtime."
+    }
+  ],
+  "p28CompanyCurrentMilestoneObservation": {
+    "kind": "p28-company-current-milestone-observation",
+    "recordedAt": "2026-10-08T01:52:45.488Z",
+    "preparedOnly": false,
+    "status": "company-runtime-restored-specific-readonly-layers-observed-acceptance-unfinished",
+    "sourceHead": "712c21889addaf17e5b9b15bcfc43db76288a928",
+    "report": {
+      "path": "p28-company-current-unfinished-report.json",
+      "sha256": "9cee199356241697f4bc6b325aeca76895f7f9c72f65add52f221f47db474057",
+      "markdown": {
+        "path": "p28-company-current-unfinished-report.md",
+        "sha256": "58b9794878cdc6427fc64174e2b1e6723ccd6949c54ad23095bcb1acb72fceb7"
+      }
+    },
+    "evidenceRefs": {
+      "build": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/normal-gateway-company-runtime-deployment-20261008-01/build-execution.json",
+        "sha256": "b31274f7ed22a7deca1b169844a35dfdccb47e150e199bebf2fdc84b7fd37bae"
+      },
+      "jdbc": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-jdbc-preparation-20261008-01/company-startup-fixed-readonly-preflight.actual-20261008-01.json",
+        "sha256": "8ce69177ef8f3b8c48367842744d265613eee9a6a2f406a0f73c660ddcf7b386"
+      },
+      "runtime": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-current-runtime-observation.actual-20261008-01.json",
+        "sha256": "cdb4d92c59efe195433779b154077e48c93dbd0a235af25d09d2eef8e01d0ae7"
+      },
+      "readiness": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-UserD-eight-get-readiness.actual-20261008-01.json",
+        "sha256": "574147e99aea3275c1881d1ee29503f1170d496dedb121c8eac56295adca43f6"
+      },
+      "publication": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-page-publication-coordination.actual-20261008-01.json",
+        "sha256": "5da2cd1c95598904b1db173e897915b655a1e01ca6bb07d1e99adc6c655c5a39"
+      },
+      "detail": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-DETAIL-portal-and-API-current-readonly.actual-20261008-01.json",
+        "sha256": "7c6f7dac4bfacdc44c6ba07d763c587df376aae434287d3eb716474306f727e0"
+      },
+      "definition": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-detail-rendering-minimum-current-definition-evidence.actual-20261008-01.json",
+        "sha256": "33f74635691c035ebc6de0da57c466b38ce687548bb125ec9fbcbde32f57d24e"
+      },
+      "diagnosis": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-detail-component-contract-independent-review.actual-20261008-01.v02.json",
+        "sha256": "8dfa563b4a31de2be868f25090f46d520d1db7124f118930b1d1297edab8d697"
+      },
+      "agentHealth": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-agent-listener-and-health.actual-20261008-01.json",
+        "sha256": "d5ca9c4abf753a86b4f7d6f7bc74dee65cc059d6d387b4aa52b9d7dcadca7d1f"
+      },
+      "workspaceLinksAndAgentIdentity": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-actual-workspace-links-and-agent-identity.actual-20261008-01.json",
+        "sha256": "31f5d50614c969d4e67963842d69327a90ab348c30e574272140a9c582c98afb"
+      },
+      "twoApiContract": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-current-two-api-canonical-view-consumer-mcp.actual-20261008-01.json",
+        "sha256": "318cad9ab6498cfe957b4f99f45326cef8093ee27041d9b38ef101defdd2de70"
+      },
+      "twoApiSourceContractReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-current-two-api-contract-routes-and-consumer-independent-review.actual-20261008-01.json",
+        "sha256": "a8635b5c344143969771588edd0154f4227e54d326738c99768a9eaf3e18044e"
+      },
+      "form": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-company-FORM-current-formal-readonly.actual-20261008-01.json",
+        "sha256": "182bde7e67e4ca5df342af8d53ee2def07b15d12a1090e6189277ea45e0746f2"
+      }
+    },
+    "buildCommandsPassed": 3,
+    "buildCommandsReexecutedForAttestationRepair": 0,
+    "skipTestsBuildIsTestEvidence": false,
+    "priorBackendAbsent": true,
+    "rootStopInvoked": false,
+    "backendPid": 28840,
+    "companyDatabaseIdentityObserved": true,
+    "fixedReadOnlySELECTAttempts": 3,
+    "globalRunningCountSnapshot": 0,
+    "currentUserD": {
+      "loginName": "UserD",
+      "userCode": "Uuxbgvbt",
+      "normalProductAutoLogin": true,
+      "bypassEnabled": false,
+      "loginInfoTopUnit": "system"
+    },
+    "readiness": {
+      "passed": 6,
+      "total": 8,
+      "allPassed": false,
+      "ideCrossOriginTypeErrorsAreNotProxyFailureEvidence": true
+    },
+    "currentPageState": {
+      "LIST": "formal meta404 / definition604 / draft0; original single publish500 ACKunknown retained, no replay or rollback inference",
+      "DETAIL": "formal digest919f unchanged; true normal route with id; one GET run HTTP200/code403, no business/page pass; author JSON div/error visibility gaps",
+      "FORM": "current formal meta/definition0 digest a984; Container/handleSubmit+handleReset/watchersnull observed; no current interaction rerun",
+      "REVIEW": "handling context/refresh/publication not closed",
+      "mapping": "Historical candidate604, no new adoption proof"
+    },
+    "currentNativeAuthor": "Original SID reused; current UI/IDB unverified, historical318/18/model settings only; requested human refresh/glm53idle response pending",
+    "relatedAuthorChannelImprovementEstablished": false,
+    "newNativeTraces": 0,
+    "newModelRequests": 0,
+    "newCostIncrement": null,
+    "newBusinessWrites": 0,
+    "newFlowStartsOrDecisions": 0,
+    "publicationPostCalls": 0,
+    "actualRunGETs": 1,
+    "localPassesAdded": 0,
+    "companyHistorical19Of20NotPromoted": true,
+    "originalDenominatorsUnchanged": true,
+    "wholeAcceptance": "unverified",
+    "originalPlanComplete": false,
+    "postI154InterventionAggregateReconciliation": "pending; no invented new IDs or totals",
+    "completionEvidencePending": [],
+    "currentTwoApiContract": {
+      "contentRevisions": [
+        "1076",
+        "1077"
+      ],
+      "draftAndPublishedDigestsEqual": true,
+      "canonicalTopExtPropsAuthoritative": true,
+      "directApiDocViewConsumerObserved": true,
+      "legacyOpenApiExportAcceptancePassed": false,
+      "userDMcp": {
+        "total": 0,
+        "returned": 0,
+        "tools": 0,
+        "nextCursor": false,
+        "scopeReadComplete": true,
+        "positiveTargetSameSourceToolProof": false
+      },
+      "formalSwaggerUIThisSegmentVerified": false,
+      "all65AcceptancePassed": false,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-current-two-api-canonical-view-consumer-mcp.actual-20261008-01.json",
+        "sha256": "318cad9ab6498cfe957b4f99f45326cef8093ee27041d9b38ef101defdd2de70"
+      },
+      "sourceOnlyIndependentReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-current-two-api-contract-routes-and-consumer-independent-review.actual-20261008-01.json",
+        "sha256": "a8635b5c344143969771588edd0154f4227e54d326738c99768a9eaf3e18044e"
+      }
+    },
+    "agentHealthAndWorkspaceLinks": {
+      "health": true,
+      "realAgentPid29916AncestorMatchesHidden12880": true,
+      "workspaceLinks": 37,
+      "allPresent": true,
+      "evidence": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p28-actual-workspace-links-and-agent-identity.actual-20261008-01.json",
+        "sha256": "31f5d50614c969d4e67963842d69327a90ab348c30e574272140a9c582c98afb"
+      }
+    },
+    "draftRegistration": false
+  },
+  "p28CompanyCurrentUnfinishedReportObservation": {
+    "report": {
+      "path": "p28-company-current-unfinished-report.json",
+      "sha256": "9cee199356241697f4bc6b325aeca76895f7f9c72f65add52f221f47db474057",
+      "markdown": {
+        "path": "p28-company-current-unfinished-report.md",
+        "sha256": "58b9794878cdc6427fc64174e2b1e6723ccd6949c54ad23095bcb1acb72fceb7"
+      }
+    },
+    "preparedOnly": false,
+    "recordedAt": "2026-10-08T01:52:45.488Z",
+    "status": "company-runtime-restored-specific-readonly-layers-observed-acceptance-unfinished",
+    "currentBackendPid": 28840,
+    "originalPlanComplete": false,
+    "wholeAcceptance": "unverified",
+    "currentCompanyEvidenceDoesNotPromoteLocalPasses": true,
+    "draftRegistration": false
+  },
+  "currentPublishedTargetsScope": "Prior SC6FB2 local observation retained; company P28 runtime and results do not refresh or promote those published target layers.",
+  "currentRecordPublicationScope": "Historical record-publication values retained; P28 six-doc registration has not been committed yet and does not rewrite prior receipts."
 }

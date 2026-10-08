@@ -1,3 +1,15 @@
+# 当前交接 2026-10-08（P28 公司运行恢复，验收未完成）
+
+实际原origin/master同步到712c21889addaf17e5b9b15bcfc43db76288a928，三规定构建/安装各exit0一次；config attestation失败原件保留，v11窄修只补准入不重跑三命令。公司三个固定只读SELECT成功/globalRUNNING0仅快照。原后台和3100不存在，无虚构Stop；隐藏后台一次实际PID28840/JDK17/JARE256/core9171、七class同源。当前8080/5173/3100/8890四端口观察，无5180/VPN。公司DB/main密码算法只内存选择、H2/Redisfalse/rate-limitfalse、原home/key复用，不输出或hash秘密，不推startup零写。
+
+正常UserD/Uux免登、backend+portal身份和两个meta为6/8；IDE跨源两TypeError不推代理坏，全readiness尚未通过。原editor连接错误页工具读/刷新policy拒绝；ROOT已请人工刷新并确认原glm53闲置，等待回复不重复问。原SID318/18与模型仅历史，不冒当前liveidle，企业UserD会话不能替作者。3100粗regexfalse不是服务失败；health true和真实祖先链/原hidden shell12880补证通过，三实际package的37workspace链接全存在。
+
+LIST当前formalmeta404/definition604/draft0；旧singlePUB500ACKunknown保留，不回滚推断、不POST重放。DETAIL当前正式919f与旧发布一致，正常带原业务id发出一次GET run，HTTP200/code403；十labels值空/unknown JSON div、错误后空卡均不计通过。十分钟独审已收束为作者组件与错误可见性缺口，无generic renderer/权限修复、不加HTMLfallback、不扩权、不手补业务JSON。没有相关作者通道改善，不重派失败批次。FORM当前正式meta/definition0、a984摘要可读，未重做交互；两API1076/1077当前draft=published、canonical/ApiDocView/directconsumer同源，UserD完整MCPscope空集仅当前权限可见，旧OpenAPIexport未过/全65未验；REVIEW/mapping/terminalupdate未完成，已决两实例不决定重放/重提/第三实例。
+
+原15/12/41/20/7/4/11/18/预期2固定；local8/41/legal1/20/父0/11storage保持，公司19/20仅历史。Trace64，本轮无新增native派发、模型请求、Trace或成本采集，无业务写入或流程动作；详情业务GET另有一次403。旧成本57–64及usage/节省unknown保留。干预聚合最后acceptedI154=132C22H，后续pending不编ID。见[P28完整未完成报告](p28-company-current-unfinished-report.md)和[机器矩阵](p28-company-current-unfinished-report.json)。下文P25及旧网络/运行/暂停均历史，不替代当前观察。
+
+---
+
 # 当前交接 2026-10-07（P25 公司恢复，MySQL 握手门未通过）
 
 用户已恢复并确认原 AI 闲置、glm-5.3。公司直连与缓存 Centit 连接后各一次新 JDBC 均在握手前 EOF/08S01，固定 SELECT 0；另一次无凭据连接 TCP 可达、0字节后被对端关闭。已请求公司客户端核同一开发库入口 SELECT 1 或更正端口，当前为必要外部条件等待，并非用户暂停。
