@@ -7699,25 +7699,25 @@
     },
     "nextIndependentBatch": "先恢复稳定公司数据库连接，以新鲜只读协议证明实际来源与全局RUNNING；TCP或一次旧SELECT成功不替代当前协议。保留10416及正被JAR使用的手动清洁worktree。 只读协调原LIST page正式行、当前发布摘要/时间与正式entry，先恢复此次unknown状态；不得直接重放LIST或form发布POST，不从code500/SQL只读rollback推业务或流程回滚。 LIST unknown协调完成且连接稳定后，再恢复原DETAIL当前摘要、generation及合法发布准入；仅原作者定义，不手补业务JSON/SQL。 原review/权威mapping采纳及terminal-update真实业务入口仍未闭合，原固定2已决实例与unknown stage不重放，不追加第三实例。 当前UserD两目标MCP403仅正常负向权限层；正向MCP同源须合法原角色合同，不能任意扩权或用其他actor冒充UserD。 本地失败生成无相关通用修复/合同改善不重派；T11rawmoduleNULL/pub139、T14首次发布/真实上下文、T08版本绑定/agree-B/error、ledger/inspect/checkpoint及成本缺口继续保留。",
     "latestProgressReport": {
-      "path": "p28-company-current-unfinished-report.json",
-      "sha256": "9cee199356241697f4bc6b325aeca76895f7f9c72f65add52f221f47db474057",
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
       "markdown": {
-        "path": "p28-company-current-unfinished-report.md",
-        "sha256": "58b9794878cdc6427fc64174e2b1e6723ccd6949c54ad23095bcb1acb72fceb7"
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
       }
     },
     "latestNativePublicationEvidence": {
       "path": "bp-t05-t06-description-drift-native-correction-review.json",
       "sha256": "a17e8a4b0e13235ab0ca20a4aa89668fe23398009e9342f16bf694197804be96"
     },
-    "checkpointReason": "P28 actual company runtime712c/PID28840/JARE256 restored; fixedJDBC3 observed/globalRUNNING0 snapshot; normalUserD sixofeightGET only. LIST formal absent draftpresent/oldPUB500ACKunknown no replay; DETAIL published919f/normalid preserved but actualGET403 and two author presentation gaps, no genericfix/no unchangedfailedmodel. NativeUI freshunavailable; Trace64/cost unchanged/local8of41 legal1of20 parents0, wholeplanunverified.",
+    "checkpointReason": "P29 fourgroups client/read-only layers observed atpretransitiontimes: FORM missingquantity/reset POST0; LIST currentunpublished oldACKunknown; DETAIL normalid403 authorpresentation gap; REVIEW draftmoduleNULL/formal404604/mappingcandidate604; original2version1/C F/nodeC/agree reject true nestedJSON but navigation/businessid/refresh unverified; terminalcreateonly no updateentry. IDE2sameoriginidentity passed separately; original8077 IDB31818 found notcompany0070 live. Externalbackend13252/JARba1c source/configunadmitted; ROOT0stop/build/start. Local8/41 legal1/20 parents0 storage11/company19/20historical/Trace64/newCostnull; originalplanunfinished.",
     "priorityExecutionPlan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
     },
     "priorityCheckpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "7ce08dcf28eb7138a9479540633b1d8723a0bd9ccf00ee293c218a4ad7a2ff94"
+      "sha256": "7e7b719d3de759b0a5e9be2a6211c7c55933196ea419458a6368aab1f7bea514"
     },
     "originalAcceptanceComplete": false,
     "companyRecoveryEvidence": {
@@ -7772,11 +7772,11 @@
       }
     ],
     "latestCurrentContinuationReport": {
-      "path": "p28-company-current-unfinished-report.json",
-      "sha256": "9cee199356241697f4bc6b325aeca76895f7f9c72f65add52f221f47db474057",
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
       "markdown": {
-        "path": "p28-company-current-unfinished-report.md",
-        "sha256": "58b9794878cdc6427fc64174e2b1e6723ccd6949c54ad23095bcb1acb72fceb7"
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
       }
     },
     "latestProgressReportHistoricalBeforeI141": {
@@ -7796,6 +7796,18 @@
           "path": "p21-company-current-unfinished-report.md",
           "sha256": "5a32d0660830cb6faa2d7c269d008e296da26b0516944dc8013a7d46c42d02cc"
         }
+      },
+      {
+        "beforeSegment": "P29",
+        "recordedAt": "2026-10-08T02:49:27.647Z",
+        "value": {
+          "path": "p28-company-current-unfinished-report.json",
+          "sha256": "9cee199356241697f4bc6b325aeca76895f7f9c72f65add52f221f47db474057",
+          "markdown": {
+            "path": "p28-company-current-unfinished-report.md",
+            "sha256": "58b9794878cdc6427fc64174e2b1e6723ccd6949c54ad23095bcb1acb72fceb7"
+          }
+        }
       }
     ],
     "latestCurrentContinuationReportHistory": [
@@ -7810,8 +7822,32 @@
             "sha256": "5a32d0660830cb6faa2d7c269d008e296da26b0516944dc8013a7d46c42d02cc"
           }
         }
+      },
+      {
+        "beforeSegment": "P29",
+        "recordedAt": "2026-10-08T02:49:27.647Z",
+        "value": {
+          "path": "p28-company-current-unfinished-report.json",
+          "sha256": "9cee199356241697f4bc6b325aeca76895f7f9c72f65add52f221f47db474057",
+          "markdown": {
+            "path": "p28-company-current-unfinished-report.md",
+            "sha256": "58b9794878cdc6427fc64174e2b1e6723ccd6949c54ad23095bcb1acb72fceb7"
+          }
+        }
       }
-    ]
+    ],
+    "reason": "P29 fourgroups client/read-only layers observed atpretransitiontimes: FORM missingquantity/reset POST0; LIST currentunpublished oldACKunknown; DETAIL normalid403 authorpresentation gap; REVIEW draftmoduleNULL/formal404604/mappingcandidate604; original2version1/C F/nodeC/agree reject true nestedJSON but navigation/businessid/refresh unverified; terminalcreateonly no updateentry. IDE2sameoriginidentity passed separately; original8077 IDB31818 found notcompany0070 live. Externalbackend13252/JARba1c source/configunadmitted; ROOT0stop/build/start. Local8/41 legal1/20 parents0 storage11/company19/20historical/Trace64/newCostnull; originalplanunfinished.",
+    "latestCompanyRuntimeAdmission": "User confirms another session changed backend and is repairing it; current13252 unadmitted, earlier receipts temporal. ROOT awaitsrepair without service/browser/HTTP actions.",
+    "nextIndependentBatchScope": "Historical prepared batch/admission record, including old10416 runtime bindings; preserved as history, not a current Go or executable P29 batch.",
+    "nextIndependentBatchIsCurrentGo": false,
+    "p29ActiveSnapshotRef": {
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
+      "markdown": {
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
+      }
+    }
   },
   "notes": [
     "R5 completed at a native batch_checkpoint; its auxiliary source completeness and native binding gate passed/current.",
@@ -7833,7 +7869,7 @@
     "T02 same-ID native publication recovered via exact published receipt with zero new DDL; detailed comments/labels/logical enum restored. Original failed receipt, original metadata-loss review and physical probe/counter effects are retained. Full target/R03 remains unverified pending real API/server and downstream adoption evidence.",
     "Source publication is now passed/current for b96a8abc after root third push exited0; the earlier timeout observations remain historical, and this does not promote business or build results."
   ],
-  "updatedAt": "2026-10-08T01:52:45.488Z",
+  "updatedAt": "2026-10-08T02:51:13.927Z",
   "sourceIntegrityObservation": {
     "result": "passed",
     "freshness": "current",
@@ -12285,7 +12321,7 @@
     "kind": "necessary_and_high_return_execution_plan",
     "authorizedAt": "2026-10-04T11:47:58.027Z",
     "interventionId": "I110",
-    "status": "current-bounded-priority-execution-closed-with-unfinished-business-acceptance",
+    "status": "continued-authorized-specific-company-layers-observed-original-acceptance-unfinished",
     "plan": {
       "path": "../../acceptance-priority-plan-20261004.md",
       "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -12296,10 +12332,10 @@
     },
     "checkpoint": {
       "path": "priority-plan-checkpoint-20261004.json",
-      "sha256": "0f78a86276e266ae30141f751b6e2c7fa0efff73be9014f699b331b5d14fad95"
+      "sha256": "7e7b719d3de759b0a5e9be2a6211c7c55933196ea419458a6368aab1f7bea514"
     },
-    "nextSegment": "Keep native owner-query/FOREIGN/B/U unverified; no new fixtures or multirow behavior inferred. Finish supported module-metadata guidance review and actualGo before one originalSID module-only repair; currentP18 prepared only, not dispatched.",
-    "nextIndependentSegment": "local-T11-guidance-improvement-and-original-author-page-repair-conditional",
+    "nextSegment": "User confirms another session changed the backend and is repairing it. Wait for this external repair; ROOT issues no further service/browser/HTTP actions now. After repair, admit true current backend identity/source/config and affected proxies before dependent acceptance; do not inherit old712c or repeat the timed-out identity attempt unchanged.",
+    "nextIndependentSegment": "current-runtime-admission-before-lawful-existing-artifact-acceptance",
     "originalMatrixDenominatorsPreserved": true,
     "dependentAuthoringConditional": true,
     "alreadyMatureArtifactsMayProceedIndependently": true,
@@ -12316,7 +12352,18 @@
     "completedSegments": [
       "P01",
       "P02"
-    ]
+    ],
+    "currentSegment": "P29-four-necessary-company-groups",
+    "newNativeTraceCountScope": "Preserved historical plan counter from prior execution; not P29 newNativeTraces. P29 actual new count0.",
+    "servicesMutatedScope": "Preserved historical plan counter from prior execution; not P29 service mutations. P29 stop/build/start0.",
+    "p29ActiveSnapshotRef": {
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
+      "markdown": {
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
+      }
+    }
   },
   "closureHistory": [
     {
@@ -17367,5 +17414,176 @@
   "currentPublishedTargetsScope": "Prior SC6FB2 local observation retained; company P28 runtime and results do not refresh or promote those published target layers.",
   "currentRuntimeFreshlyChecked": false,
   "currentRuntimeFreshlyCheckedScope": "P28 current backend package/process identity observed, UserD backend/portal+two docs6/8 only; original native author live state and full readiness unverified.",
-  "currentRecordPublicationScope": "Historical record-publication values retained; P28 six-doc registration has not been committed yet and does not rewrite prior receipts."
+  "currentRecordPublicationScope": "P28 report bytes and prior publication receipts preserved; ROOT confirms P28 commit/push7f1edd38. P29 six-doc registration is not yet committed/pushed and does not overwrite prior receipts.",
+  "p29CompanyCurrentMilestoneObservation": {
+    "kind": "p29-company-current-necessary-four-groups-observation",
+    "recordedAt": "2026-10-08T02:49:27.647Z",
+    "preparedOnly": false,
+    "status": "company-specific-client-readonly-layers-observed-external-runtime-transition-unadmitted-acceptance-unfinished",
+    "report": {
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
+      "markdown": {
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
+      }
+    },
+    "evidenceRefs": {
+      "auth": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-auth-and-native-identity.actual-20261008-01.json",
+        "sha256": "36402ded2a83d46cc813df5c6675c815a0ff9cd965406bd3ecdd5ee08d4f65a8"
+      },
+      "form": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-FORM-client-interaction.actual-20261008-01.json",
+        "sha256": "4ccf2e9664276b3f49218db23897756608ab1fcaeeded91cdbd6af57dc62fb98"
+      },
+      "coordination": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-LIST-and-DETAIL-current-coordination.actual-20261008-01.json",
+        "sha256": "41bb85be98fddc417455e925eac17c888ccbf2cb8742d72621e462b5c76c2367"
+      },
+      "review": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-REVIEW-mapping-terminal-and-two-flow-bindings.actual-20261008-01.json",
+        "sha256": "35949aae9c95f299fe65818db53534f1ef90a38d73eda08cf87c6eae8f110bc1"
+      },
+      "listReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-LIST-unknown-publication-existing-readonly-contract-review.actual-20261008-01.json",
+        "sha256": "efad815477efb5027f7288cb577d550bd7d527a8b1bf5e9d3e84a516f1015060"
+      },
+      "navigation": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-node-task-page-navigation-contract-independent-review.actual-20261008-01.json",
+        "sha256": "267e589dab0d7a6e4f1ca17dc50d2528c71cc090894bc4b0b6c357c7c2f55aed"
+      },
+      "transition": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-external-backend-transition-observation.actual-20261008-01.json",
+        "sha256": "eeda41a8cfb107586358d8e730896bf3688f4e171dc34e89c823fec524c7e4f1"
+      },
+      "sourceAndFourProofSupplement": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-source-provenance-and-four-proof-independent-supplement.actual-20261008-01.json",
+        "sha256": "15bd42578df8bae8bd717504da0468c9ceca54ba5575aaaf4e8cd57ea6626b7b"
+      }
+    },
+    "lastAcceptanceHTTPAt": "2026-10-08T02:37:37.988Z",
+    "finalRuntimeObservationAt": "2026-10-08T02:43:07.5311510Z",
+    "externalBackendPid": 13252,
+    "newRuntimeAccepted": false,
+    "old712cCurrentRuntimeClaimed": false,
+    "originalSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "companyLiveSessionId": "session_0070afba-21ff-43af-b2a2-8303bd5c6cff",
+    "originalPersistenceMessages": 318,
+    "originalPersistenceLedgerItems": 18,
+    "originalLiveIdleVerified": false,
+    "twoIDEIdentityDeltaPassedAtOwnTime": true,
+    "freshEightOfEightPassed": false,
+    "localPassesAdded": 0,
+    "companyNativeWholePassesAdded": 0,
+    "originalDenominatorsUnchanged": true,
+    "wholeAcceptance": "unverified",
+    "originalPlanComplete": false,
+    "businessMutationRequestsIssued": 0,
+    "DBZeroWritesClaimed": false,
+    "businessRunGETs": null,
+    "nativeDispatches": 0,
+    "modelRequests": 0,
+    "newNativeTraces": 0,
+    "newCostIncrement": null,
+    "costCollectionCalls": 0,
+    "serviceStopCalls": 0,
+    "buildCommands": 0,
+    "serviceStartCalls": 0,
+    "publicationPOSTs": 0,
+    "flowStartsOrDecisions": 0,
+    "additionalWorkflowInstances": 0,
+    "fourNecessaryGroups": [
+      {
+        "id": "G1-FORM",
+        "passed": [
+          "formal definition read code0",
+          "missing quantity client intercept",
+          "reset clears three values and validation"
+        ],
+        "remaining": [
+          "positive create/store readback",
+          "all required/pattern cases",
+          "zero/negative/decimal server rejection",
+          "workflow submit",
+          "whole FORM acceptance"
+        ],
+        "wholePassed": false
+      },
+      {
+        "id": "G2-LIST-DETAIL",
+        "passed": [
+          "LIST exact current metadata reconciliation",
+          "DETAIL observed id-preserving denied GET403",
+          "API grants string-ID scope checked, none of seven matched"
+        ],
+        "remaining": [
+          "LIST new publication admission separate from old unknown ACK",
+          "DETAIL genuine author component/error presentation",
+          "lawful positive business access"
+        ],
+        "wholePassed": false
+      },
+      {
+        "id": "G3-REVIEW-MAPPING",
+        "passed": [
+          "exact existing review draft and formal status read",
+          "two original instances current version1 and original agree/reject binding read",
+          "nested params/approve/approveSummary retained as real JSON"
+        ],
+        "remaining": [
+          "REVIEW formal publication/module/components",
+          "explicit required business id and actual navigation",
+          "post-decision refresh",
+          "authoritative mapping adoption"
+        ],
+        "wholePassed": false
+      },
+      {
+        "id": "G4-TERMINAL-UPDATE",
+        "passed": [
+          "current save canonical confirmed create-only"
+        ],
+        "remaining": [
+          "genuine fixed-scope terminal update/reopen entry",
+          "lawful current terminal-edit rejection execution"
+        ],
+        "wholePassed": false
+      }
+    ],
+    "registeredForRootReview": true,
+    "gitCommitAndPushByThisWriter": false,
+    "subsequentExternalModificationConfirmedByUser": true,
+    "nextDependentRuntimeStep": "Wait user backend repair, then fresh actual admission; no ROOT service/browser/HTTP actions now.",
+    "companyLiveObservedAt": "2026-10-08T02:28:16.541Z",
+    "companyLivePostTransitionClaimed": false,
+    "capturedBusinessRunGETs": 1,
+    "businessRunGETAccountingScope": "Captured Network cursor12982..13037 only: one DETAIL GET; earlier normal portal auto-login/reload unaccounted, whole-turn GET total unknown."
+  },
+  "p29CompanyCurrentUnfinishedReportObservation": {
+    "report": {
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
+      "markdown": {
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
+      }
+    },
+    "preparedOnly": false,
+    "recordedAt": "2026-10-08T02:49:27.647Z",
+    "status": "company-specific-client-readonly-layers-observed-external-runtime-transition-unadmitted-acceptance-unfinished",
+    "wholeAcceptance": "unverified",
+    "originalPlanComplete": false,
+    "currentCompanyEvidenceDoesNotPromoteLocalPasses": true,
+    "externalRuntimeAccepted": false,
+    "registeredForRootReview": true,
+    "gitPublishedByThisWriter": false
+  },
+  "p29NextNecessaryActions": [
+    "User confirms another session changed the backend and is repairing it. Wait for this external repair; ROOT issues no further service/browser/HTTP actions now. After repair, admit true current backend identity/source/config and affected proxies before dependent acceptance; do not inherit old712c or repeat the timed-out identity attempt unchanged.",
+    "FORM: preserve the passed missing-quantity interception/reset layer. Real positive create/store and server invalid quantity cases require an existing legal business identity/grant and scoped actual receipts, not UserD developer metadata access.",
+    "LIST/DETAIL: LIST current metadata says unpublished while historical PUB ACK remains unknown and no resumable original page-publish task exists. Any later publication needs a separately authorized fresh digest/generation gate, never old POST replay. DETAIL needs genuine author registered components/explicit deny-error presentation while preserving the actual403 and original id.",
+    "REVIEW/mapping: existing draft has formal404/604/moduleNULL and two JSONdivs. Check actual lawful page/context routing with explicit business id separately from nodeInstId/final navigation; mode=view and params[] alone do not determine page or universal root cause. Exact mapping candidate604 is not whole-project absence. Do not decide/resubmit terminal samples or add a third instance.",
+    "Terminal-create-update: fixed-seven save uses updateType=new/uuid/draft and accepts no existing id. Preserve twentieth case unverified until a genuine author business update/reopen contract exists; no managementPUT/SQL/create substitution or unchanged failed author replay."
+  ]
 }

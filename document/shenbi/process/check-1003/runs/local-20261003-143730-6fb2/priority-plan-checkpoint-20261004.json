@@ -2,7 +2,7 @@
   "kind": "necessary_and_high_return_acceptance_plan_checkpoint",
   "runId": "local-20261003-143730-6fb2",
   "createdAt": "2026-10-04T11:43:21.163Z",
-  "executionStatus": "p28-company-runtime-restored-partial-readonly-acceptance-unfinished",
+  "executionStatus": "P29-specific-layers-observed-external-runtime-unadmitted-original-acceptance-unfinished",
   "plan": {
     "path": "../../acceptance-priority-plan-20261004.md",
     "sha256": "807a89532a9c94392e04495fc4db61367a2842caea18bbdc8a91945c38e52eb2"
@@ -295,14 +295,14 @@
     "unknownPublicationReplay": false
   },
   "nextSegment": {
-    "id": "P28-current-remaining-gates",
+    "id": "P29-current-remaining-gates",
     "status": "uncompleted",
     "actions": [
-      "Restore the original author editor surface with the already-requested human refresh, then safely inspect the same original SID/settings/idle; do not duplicate the question, replace the SID or invent fresh historical318/18.",
-      "LIST current formal entry and definition remain unavailable while draft exists. Coordinate original unknown publication receipt/state against exact IDs before any separately admitted recovery; no blind replay of the prior POST or rollback inference.",
-      "DETAIL current UserD read is correctly denied at the observed business entry; preserve that permission boundary. Genuine author presentation repair must use registered JSON components and explicit load-error/denied visibility, with current IDs and id params unchanged; Codex must not patch business JSON or grant extra access.",
-      "Current two-target direct ApiDocView consumer and formal FORM reads are closed only at their observed layers. Legacy OpenAPI export, positive target MCP sameness, FORM interactions, REVIEW context/terminal refresh/mapping and original terminal-update business entry remain uncompleted.",
-      "Without related author channel or contract improvement, stop unchanged failed native generation; no original decision replay/resubmission/third workflow instance."
+      "User confirms another session changed the backend and is repairing it. Wait for this external repair; ROOT issues no further service/browser/HTTP actions now. After repair, admit true current backend identity/source/config and affected proxies before dependent acceptance; do not inherit old712c or repeat the timed-out identity attempt unchanged.",
+      "FORM: preserve the passed missing-quantity interception/reset layer. Real positive create/store and server invalid quantity cases require an existing legal business identity/grant and scoped actual receipts, not UserD developer metadata access.",
+      "LIST/DETAIL: LIST current metadata says unpublished while historical PUB ACK remains unknown and no resumable original page-publish task exists. Any later publication needs a separately authorized fresh digest/generation gate, never old POST replay. DETAIL needs genuine author registered components/explicit deny-error presentation while preserving the actual403 and original id.",
+      "REVIEW/mapping: existing draft has formal404/604/moduleNULL and two JSONdivs. Check actual lawful page/context routing with explicit business id separately from nodeInstId/final navigation; mode=view and params[] alone do not determine page or universal root cause. Exact mapping candidate604 is not whole-project absence. Do not decide/resubmit terminal samples or add a third instance.",
+      "Terminal-create-update: fixed-seven save uses updateType=new/uuid/draft and accepts no existing id. Preserve twentieth case unverified until a genuine author business update/reopen contract exists; no managementPUT/SQL/create substitution or unchanged failed author replay."
     ],
     "requiresNewUnrelatedBusinessDecision": false
   },
@@ -477,7 +477,7 @@
       "provenance": "ROOT observed P01 commit and successful original-origin push; local origin/master matches, no new network verification."
     }
   },
-  "updatedAt": "2026-10-08T01:52:45.488Z",
+  "updatedAt": "2026-10-08T02:51:13.927Z",
   "completedSegments": [
     "P01",
     "P02"
@@ -5398,5 +5398,194 @@
     "draftRegistration": false
   },
   "currentPublishedTargetsScope": "Prior SC6FB2 local observation retained; company P28 runtime and results do not refresh or promote those published target layers.",
-  "currentRecordPublicationScope": "Historical record-publication values retained; P28 six-doc registration has not been committed yet and does not rewrite prior receipts."
+  "currentRecordPublicationScope": "P28 report bytes and prior publication receipts preserved; ROOT confirms P28 commit/push7f1edd38. P29 six-doc registration is not yet committed/pushed and does not overwrite prior receipts.",
+  "p29CompanyCurrentMilestoneObservation": {
+    "kind": "p29-company-current-necessary-four-groups-observation",
+    "recordedAt": "2026-10-08T02:49:27.647Z",
+    "preparedOnly": false,
+    "status": "company-specific-client-readonly-layers-observed-external-runtime-transition-unadmitted-acceptance-unfinished",
+    "report": {
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
+      "markdown": {
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
+      }
+    },
+    "evidenceRefs": {
+      "auth": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-auth-and-native-identity.actual-20261008-01.json",
+        "sha256": "36402ded2a83d46cc813df5c6675c815a0ff9cd965406bd3ecdd5ee08d4f65a8"
+      },
+      "form": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-FORM-client-interaction.actual-20261008-01.json",
+        "sha256": "4ccf2e9664276b3f49218db23897756608ab1fcaeeded91cdbd6af57dc62fb98"
+      },
+      "coordination": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-LIST-and-DETAIL-current-coordination.actual-20261008-01.json",
+        "sha256": "41bb85be98fddc417455e925eac17c888ccbf2cb8742d72621e462b5c76c2367"
+      },
+      "review": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-REVIEW-mapping-terminal-and-two-flow-bindings.actual-20261008-01.json",
+        "sha256": "35949aae9c95f299fe65818db53534f1ef90a38d73eda08cf87c6eae8f110bc1"
+      },
+      "listReview": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-LIST-unknown-publication-existing-readonly-contract-review.actual-20261008-01.json",
+        "sha256": "efad815477efb5027f7288cb577d550bd7d527a8b1bf5e9d3e84a516f1015060"
+      },
+      "navigation": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-company-node-task-page-navigation-contract-independent-review.actual-20261008-01.json",
+        "sha256": "267e589dab0d7a6e4f1ca17dc50d2528c71cc090894bc4b0b6c357c7c2f55aed"
+      },
+      "transition": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-external-backend-transition-observation.actual-20261008-01.json",
+        "sha256": "eeda41a8cfb107586358d8e730896bf3688f4e171dc34e89c823fec524c7e4f1"
+      },
+      "sourceAndFourProofSupplement": {
+        "path": "C:/Users/codef/.locode/agent-acceptance/local-20261003-143730-6fb2/p29-source-provenance-and-four-proof-independent-supplement.actual-20261008-01.json",
+        "sha256": "15bd42578df8bae8bd717504da0468c9ceca54ba5575aaaf4e8cd57ea6626b7b"
+      }
+    },
+    "lastAcceptanceHTTPAt": "2026-10-08T02:37:37.988Z",
+    "finalRuntimeObservationAt": "2026-10-08T02:43:07.5311510Z",
+    "externalBackendPid": 13252,
+    "newRuntimeAccepted": false,
+    "old712cCurrentRuntimeClaimed": false,
+    "originalSessionId": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+    "companyLiveSessionId": "session_0070afba-21ff-43af-b2a2-8303bd5c6cff",
+    "originalPersistenceMessages": 318,
+    "originalPersistenceLedgerItems": 18,
+    "originalLiveIdleVerified": false,
+    "twoIDEIdentityDeltaPassedAtOwnTime": true,
+    "freshEightOfEightPassed": false,
+    "localPassesAdded": 0,
+    "companyNativeWholePassesAdded": 0,
+    "originalDenominatorsUnchanged": true,
+    "wholeAcceptance": "unverified",
+    "originalPlanComplete": false,
+    "businessMutationRequestsIssued": 0,
+    "DBZeroWritesClaimed": false,
+    "businessRunGETs": null,
+    "nativeDispatches": 0,
+    "modelRequests": 0,
+    "newNativeTraces": 0,
+    "newCostIncrement": null,
+    "costCollectionCalls": 0,
+    "serviceStopCalls": 0,
+    "buildCommands": 0,
+    "serviceStartCalls": 0,
+    "publicationPOSTs": 0,
+    "flowStartsOrDecisions": 0,
+    "additionalWorkflowInstances": 0,
+    "fourNecessaryGroups": [
+      {
+        "id": "G1-FORM",
+        "passed": [
+          "formal definition read code0",
+          "missing quantity client intercept",
+          "reset clears three values and validation"
+        ],
+        "remaining": [
+          "positive create/store readback",
+          "all required/pattern cases",
+          "zero/negative/decimal server rejection",
+          "workflow submit",
+          "whole FORM acceptance"
+        ],
+        "wholePassed": false
+      },
+      {
+        "id": "G2-LIST-DETAIL",
+        "passed": [
+          "LIST exact current metadata reconciliation",
+          "DETAIL observed id-preserving denied GET403",
+          "API grants string-ID scope checked, none of seven matched"
+        ],
+        "remaining": [
+          "LIST new publication admission separate from old unknown ACK",
+          "DETAIL genuine author component/error presentation",
+          "lawful positive business access"
+        ],
+        "wholePassed": false
+      },
+      {
+        "id": "G3-REVIEW-MAPPING",
+        "passed": [
+          "exact existing review draft and formal status read",
+          "two original instances current version1 and original agree/reject binding read",
+          "nested params/approve/approveSummary retained as real JSON"
+        ],
+        "remaining": [
+          "REVIEW formal publication/module/components",
+          "explicit required business id and actual navigation",
+          "post-decision refresh",
+          "authoritative mapping adoption"
+        ],
+        "wholePassed": false
+      },
+      {
+        "id": "G4-TERMINAL-UPDATE",
+        "passed": [
+          "current save canonical confirmed create-only"
+        ],
+        "remaining": [
+          "genuine fixed-scope terminal update/reopen entry",
+          "lawful current terminal-edit rejection execution"
+        ],
+        "wholePassed": false
+      }
+    ],
+    "registeredForRootReview": true,
+    "gitCommitAndPushByThisWriter": false,
+    "subsequentExternalModificationConfirmedByUser": true,
+    "nextDependentRuntimeStep": "Wait user backend repair, then fresh actual admission; no ROOT service/browser/HTTP actions now.",
+    "companyLiveObservedAt": "2026-10-08T02:28:16.541Z",
+    "companyLivePostTransitionClaimed": false,
+    "capturedBusinessRunGETs": 1,
+    "businessRunGETAccountingScope": "Captured Network cursor12982..13037 only: one DETAIL GET; earlier normal portal auto-login/reload unaccounted, whole-turn GET total unknown."
+  },
+  "p29CompanyCurrentUnfinishedReportObservation": {
+    "report": {
+      "path": "p29-company-current-unfinished-report.json",
+      "sha256": "b2c90a9579d77ec2a223d89c84d5025f5937bc179f239e74c51abd121381601d",
+      "markdown": {
+        "path": "p29-company-current-unfinished-report.md",
+        "sha256": "8dc3b114457a33bf7eaf00097da58670b04258fe52488ff4291bc7f82367f7e4"
+      }
+    },
+    "preparedOnly": false,
+    "recordedAt": "2026-10-08T02:49:27.647Z",
+    "status": "company-specific-client-readonly-layers-observed-external-runtime-transition-unadmitted-acceptance-unfinished",
+    "wholeAcceptance": "unverified",
+    "originalPlanComplete": false,
+    "currentCompanyEvidenceDoesNotPromoteLocalPasses": true,
+    "externalRuntimeAccepted": false,
+    "registeredForRootReview": true,
+    "gitPublishedByThisWriter": false
+  },
+  "p29NextNecessaryActions": [
+    "User confirms another session changed the backend and is repairing it. Wait for this external repair; ROOT issues no further service/browser/HTTP actions now. After repair, admit true current backend identity/source/config and affected proxies before dependent acceptance; do not inherit old712c or repeat the timed-out identity attempt unchanged.",
+    "FORM: preserve the passed missing-quantity interception/reset layer. Real positive create/store and server invalid quantity cases require an existing legal business identity/grant and scoped actual receipts, not UserD developer metadata access.",
+    "LIST/DETAIL: LIST current metadata says unpublished while historical PUB ACK remains unknown and no resumable original page-publish task exists. Any later publication needs a separately authorized fresh digest/generation gate, never old POST replay. DETAIL needs genuine author registered components/explicit deny-error presentation while preserving the actual403 and original id.",
+    "REVIEW/mapping: existing draft has formal404/604/moduleNULL and two JSONdivs. Check actual lawful page/context routing with explicit business id separately from nodeInstId/final navigation; mode=view and params[] alone do not determine page or universal root cause. Exact mapping candidate604 is not whole-project absence. Do not decide/resubmit terminal samples or add a third instance.",
+    "Terminal-create-update: fixed-seven save uses updateType=new/uuid/draft and accepts no existing id. Preserve twentieth case unverified until a genuine author business update/reopen contract exists; no managementPUT/SQL/create substitution or unchanged failed author replay."
+  ],
+  "nextSegmentHistory": [
+    {
+      "beforeSegment": "P29",
+      "recordedAt": "2026-10-08T02:49:27.647Z",
+      "value": {
+        "id": "P28-current-remaining-gates",
+        "status": "uncompleted",
+        "actions": [
+          "Restore the original author editor surface with the already-requested human refresh, then safely inspect the same original SID/settings/idle; do not duplicate the question, replace the SID or invent fresh historical318/18.",
+          "LIST current formal entry and definition remain unavailable while draft exists. Coordinate original unknown publication receipt/state against exact IDs before any separately admitted recovery; no blind replay of the prior POST or rollback inference.",
+          "DETAIL current UserD read is correctly denied at the observed business entry; preserve that permission boundary. Genuine author presentation repair must use registered JSON components and explicit load-error/denied visibility, with current IDs and id params unchanged; Codex must not patch business JSON or grant extra access.",
+          "Current two-target direct ApiDocView consumer and formal FORM reads are closed only at their observed layers. Legacy OpenAPI export, positive target MCP sameness, FORM interactions, REVIEW context/terminal refresh/mapping and original terminal-update business entry remain uncompleted.",
+          "Without related author channel or contract improvement, stop unchanged failed native generation; no original decision replay/resubmission/third workflow instance."
+        ],
+        "requiresNewUnrelatedBusinessDecision": false
+      }
+    }
+  ]
 }
