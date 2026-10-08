@@ -10,8 +10,8 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `queryType`: enum; default=flow; enum=flow | node; setter=enum - 查询对象：流程实例或流程节点实例（待办）
-- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template|variable - 查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件
+- `queryType`: enum; default=flow; enum=flow | node | definition; setter=enum - 查询对象：流程实例、流程节点实例（待办）或可启动的正式流程定义
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template|variable - 查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，返回 1 条可启动的正式版本摘要
 - `sortField`: enum; default=createTime; enum=createTime | lastUpdateTime | flowInstId | flowCode | flowOptName | applicationId | unitCode | userCode | nodeInstId | nodeCode | nodeName | nodeState | instState; setter=enum - 排序字段
 - `sortOrder`: enum; default=desc; enum=asc | desc; setter=enum - 排序方向
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable - 页码，默认1

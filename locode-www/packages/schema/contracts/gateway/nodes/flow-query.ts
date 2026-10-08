@@ -14,15 +14,19 @@ export const flowQueryProps: ContractProps = [
   propEntry(
     'queryType',
     enumProp(
-      '查询对象：流程实例或流程节点实例（待办）',
-      [enumOption('flow', '流程实例'), enumOption('node', '流程节点（待办）')],
+      '查询对象：流程实例、流程节点实例（待办）或可启动的正式流程定义',
+      [
+        enumOption('flow', '流程实例'),
+        enumOption('node', '流程节点（待办）'),
+        enumOption('definition', '正式流程定义'),
+      ],
       { default: 'flow', setter: 'enum' },
     ),
   ),
   propEntry(
     'queryParams',
     mapTableProp(
-      '查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件',
+      '查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，返回 1 条可启动的正式版本摘要',
       '条件名',
       '条件值',
       {

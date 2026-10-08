@@ -164,7 +164,7 @@ class FlowExecutionServiceImplTest {
         when(flowInfoDao.getLastVersion("f1")).thenReturn(1);
         FlowInfo flowInfo = new FlowInfo();
         flowInfo.setTopUnit("other-tenant"); // 与 context.topUnit 不一致
-        when(flowInfoDao.getFlowDefineWithReferencesById("f1", 1)).thenReturn(flowInfo);
+        when(flowInfoDao.getFlowDefineById("f1", 1)).thenReturn(flowInfo);
 
         ObjectException e = assertThrows(ObjectException.class,
             () -> flowExecutionService.createInstance(options, context));
@@ -184,7 +184,7 @@ class FlowExecutionServiceImplTest {
         }).when(flowExecutionService).createInstanceInside(eq(options), any(VariableTranslate.class));
 
         FlowInstance result = flowExecutionService.createInstance(options,
-            WorkflowExecutionContext.builder().topUnit("t1").build());
+            trustedBusinessContext());
 
         assertSame(second, result);
         assertNotSame(first, result);
@@ -206,7 +206,7 @@ class FlowExecutionServiceImplTest {
         CreateFlowOptions options = taggedBusinessOptions("request-second");
 
         FlowInstance result = flowExecutionService.createInstance(options,
-            WorkflowExecutionContext.builder().topUnit("t1").build());
+            trustedBusinessContext());
 
         assertSame(second, result);
         assertEquals(2, stored.size());
@@ -222,7 +222,7 @@ class FlowExecutionServiceImplTest {
         options.setTopUnit("other-tenant");
 
         FlowInstance result = flowExecutionService.createInstance(options,
-            WorkflowExecutionContext.builder().topUnit("t1").build());
+            trustedBusinessContext());
 
         assertSame(trustedTenant, result);
         assertEquals("t1", options.getTopUnit());
@@ -247,7 +247,7 @@ class FlowExecutionServiceImplTest {
 
         ObjectException rejected = assertThrows(ObjectException.class,
             () -> flowExecutionService.createInstance(options,
-                WorkflowExecutionContext.builder().topUnit("t1").build()));
+                trustedBusinessContext()));
 
         assertSame(occupied, rejected);
         assertEquals("fi-explicit", options.getFlowInstId());
@@ -265,7 +265,7 @@ class FlowExecutionServiceImplTest {
         doReturn(created).when(flowExecutionService).createInstanceInside(eq(options), any(VariableTranslate.class));
 
         FlowInstance result = flowExecutionService.createInstance(options,
-            WorkflowExecutionContext.builder().topUnit("t1").build());
+            trustedBusinessContext());
 
         assertSame(created, result);
         verifyNoInteractions(flowInstanceDao);
@@ -278,7 +278,7 @@ class FlowExecutionServiceImplTest {
         CreateFlowOptions options = taggedBusinessOptions("  ");
 
         FlowInstance result = flowExecutionService.createInstance(options,
-            WorkflowExecutionContext.builder().topUnit("t1").build());
+            trustedBusinessContext());
 
         assertSame(existing, result);
         verify(flowInstanceDao).getObjectByProperties(Map.of(
@@ -790,6 +790,15 @@ class FlowExecutionServiceImplTest {
         });
     }
 
+    private WorkflowExecutionContext trustedBusinessContext() {
+        FlowInfo definition = newFlowInfo();
+        definition.setApplicationId("a1");
+        definition.setFlowState(FlowInfo.FLOW_STATE_NORMAL);
+        definition.setDeleted(false);
+        when(flowInfoDao.getFlowDefineById("f1", 1)).thenReturn(definition);
+        return WorkflowExecutionContext.builder().topUnit("t1").applicationId("a1").build();
+    }
+
     private static CreateFlowOptions taggedBusinessOptions(String businessId) {
         CreateFlowOptions options = new CreateFlowOptions();
         options.setFlowCode("f1");
@@ -801,6 +810,7 @@ class FlowExecutionServiceImplTest {
 
     private static FlowInstance taggedBusinessInstance(String instanceId, String businessId, String tenant) {
         FlowInstance instance = newFlowInstance();
+        instance.setApplicationId("a1");
         instance.setFlowInstId(instanceId);
         instance.setFlowOptId(businessId);
         instance.setFlowOptTag("LEAVE");

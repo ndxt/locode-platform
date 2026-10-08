@@ -662,6 +662,11 @@ body {
 .shenbi-runtime-table-fill.ant-table-wrapper .ant-table-body {
   flex: 1 1 0%;
   min-height: 0;
+  /* Flex already reserves the header and pagination; do not subtract scroll.y again. */
+  max-height: none !important;
+  /* Override Table's inline overflow-y: scroll while keeping header columns aligned. */
+  overflow-y: auto !important;
+  scrollbar-gutter: stable;
 }
 
 .shenbi-runtime-table-fill.ant-table-wrapper .ant-pagination {

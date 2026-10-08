@@ -242,6 +242,15 @@
   border-radius: 8px;
 }
 
+.admin-layout .application-runtime-card > [data-application-outlet] {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .admin-layout.admin-layout-content-fixed .application-runtime-content {
   align-items: center;
 }
