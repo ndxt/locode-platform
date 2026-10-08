@@ -415,6 +415,7 @@ function parseDictionarySyncQuery(value: unknown): Record<string, string> {
 
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
+    DEV?: boolean;
     VITE_LOCODE_IDE_ORIGIN?: string;
     VITE_LOCODE_AGENT_PREFIX?: string;
     VITE_PREVIEW_PUBLIC_BASE?: string;
@@ -461,7 +462,11 @@ function resolveLocodeIdeUrl(): URL {
 
   const currentUrl = new URL(window.location.href);
   const url = new URL(window.location.origin);
-  if (isLocode2IdePath(currentUrl.pathname)) {
+  if ((import.meta as ImportMetaWithOptionalEnv).env?.DEV === true) {
+    // dev server（含通过局域网 IP 访问）下 IDE 就是本应用根路径；
+    // /locode2/ 前缀只属于生产部署形态（构建产物 base）。
+    url.pathname = '/';
+  } else if (isLocode2IdePath(currentUrl.pathname)) {
     url.pathname = DEFAULT_PRODUCTION_LOCODE2_IDE_PATH;
   } else if (currentUrl.hostname === 'localhost' || currentUrl.hostname === '127.0.0.1') {
     url.pathname = '/';
