@@ -555,25 +555,6 @@
     "fileCount": "{{count}} files",
     "dictionary": "Data dictionary"
   },
-  "mobilePairing": {
-    "waitingSession": "Waiting for a session and login",
-    "creating": "Generating QR code",
-    "connected": "Mobile connected",
-    "waitingScan": "Waiting for mobile scan",
-    "disconnected": "Disconnected",
-    "connectionError": "Connection error",
-    "noPairing": "No pairing created",
-    "createFailed": "Failed to create pairing: {{status}}",
-    "socketFailed": "WebSocket connection failed",
-    "title": "Mobile connection",
-    "qrAlt": "Mobile connection QR code",
-    "loginHint": "Scan the code and sign in with your current Locode account.",
-    "expiry": "Expires in:",
-    "expired": "Expired",
-    "refresh": "Refresh",
-    "revoke": "Revoke",
-    "reconnectHint": "Disconnected. Refresh the QR code and scan again."
-  },
   "engine": {
     "claudeDescription": "Fully featured Claude Code agent with MCP and subagent support.",
     "piDescription": "Lightweight agent optimized for small models, with skills and on-demand tools.",

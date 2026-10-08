@@ -1,16 +1,21 @@
-# 手机端远程接入 AI 对话技术架构
+# 手机端远程接入 AI 对话历史架构
 
-## 架构原则
+## 当前状态（2026-10-08）
+
+IDE 的 AI 智能助手已移除手机接入入口及桌面宿主桥接，包括二维码配对、会话快照推送和手机命令接收。`apps/mobile-agent` 手机 App 与 Web API 的 pairing/relay 服务仍保留，但 IDE 不再提供配对流程或桌面 WebSocket host。
+
+下文记录移除前的设计与协议，不能作为当前 IDE 功能或实现说明。
+
+## 历史架构原则
 
 v1 保持桌面 AI 面板持有 agent runtime。后端只负责 pairing、鉴权和 WebSocket relay，不接管模型调用、工具执行、文件系统访问或 permission 决策。手机端是当前桌面会话的远程控制面板，桌面关闭、切换项目或 pairing 失效后手机端断开。
 
 ## 组件职责
 
-> 2026-09-16 复核：本文架构描述与代码一致。实际路径：桌面端面板
-> `vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx`；`headerActionSlot`
-> 在 `vendor/claude-lib/packages/web-ui/src/chat/ChatHeader.tsx` / `ChatPanel.tsx`；pairing 服务
+> 2026-09-16 历史复核：当时桌面端面板为
+> `vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx`，通过聊天工具栏插槽注入配对控件；pairing 服务
 > 在 `vendor/claude-lib/apps/web-api/src/mobilePairing.ts`（POST/GET/DELETE
-> `/api/agent/mobile/pairings`）；手机端 App 为 `apps/mobile-agent`（Expo / React Native）。
+> `/api/agent/mobile/pairings`）；手机端 App 为 `apps/mobile-agent`（Expo / React Native）。桌面入口及宿主桥接现已移除。
 
 桌面端 `LocodeAgentPanel`：
 
@@ -22,7 +27,7 @@ v1 保持桌面 AI 面板持有 agent runtime。后端只负责 pairing、鉴权
 
 通用 Web UI：
 
-- `ChatHeader` 和 `ChatPanel` 增加可选 `headerActionSlot`。
+- 当时 `ChatHeader` 和 `ChatPanel` 提供会话按钮前的可选操作插槽，该插槽现已随手机接入移除。
 - 不感知手机接入协议。
 - 其他 AI 面板不传 slot 时保持原行为。
 

@@ -1556,11 +1556,6 @@
       "reason": "Agent file/MCP 适配器的路径、参数、暂存校验及工具执行错误正文；不改工具输出及文件业务协议。"
     },
     {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/MobileAgentPairingControl.tsx",
-      "text": "${remainingSeconds}s",
-      "reason": "国际时间单位 s，与剩余秒数的显示组合；配对状态/固定标签已实时翻译。"
-    },
-    {
       "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
       "text": "Allow",
       "reason": "Allow/Deny 是 runtime 建议元数据，PermissionPanel 显示自己的 permissions.allow/deny paired resources；其它为 runtime 初始化/工具说明诊断或 AGENTS.md 技术文件名。"

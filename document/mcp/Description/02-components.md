@@ -117,7 +117,7 @@
 | `permissions.ts` | — | 工具名→权限作用域映射（delete/write/tool） |
 | `agentApi.ts` / `plugin.tsx` / `index.ts` | — | 路径解析 / 编辑器插件清单 / barrel 导出 |
 
-另有约 15 个 2026-06 后新增的桥接/宿主文件（`LocodeAgentPanel.tsx`、`MobileAgentPairingControl.tsx`、`runtimeIdentity.ts`、`permissionEvents.ts`、`workspaceAttachmentPruning.ts`、`workspaceRefresh.ts`、`composeBridge.ts`、`dictionaryWriteRefresh.ts`、`locodePageModelBasis.ts`、`locodePageWriterAgent.ts`、`pageWorkflowMigration.ts`、`agentDebugCommands.ts`、`mobileRemoteTypes.ts`、`pendingResourceOpen.ts`、`subagentRunView.ts`），`src/` 现共 28 个文件（`applicationMapPlanBridge.ts` 已随应用地图功能移除）。
+其他 2026-06 后新增的桥接/宿主文件包括 `LocodeAgentPanel.tsx`、`runtimeIdentity.ts`、`permissionEvents.ts`、`workspaceAttachmentPruning.ts`、`workspaceRefresh.ts`、`composeBridge.ts`、`dictionaryWriteRefresh.ts`、`locodePageModelBasis.ts`、`locodePageWriterAgent.ts`、`pageWorkflowMigration.ts`、`agentDebugCommands.ts`、`pendingResourceOpen.ts`、`subagentRunView.ts`。应用地图桥接已随功能移除；手机配对组件和专属协议类型已于 2026-10-08 随 IDE 手机接入入口移除。
 
 ### B.1 locode-bridge 暴露的本地工具（16 个）
 

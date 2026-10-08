@@ -552,25 +552,6 @@
     "fileCount": "{{count}} 个文件",
     "dictionary": "数据字典"
   },
-  "mobilePairing": {
-    "waitingSession": "等待会话和登录信息",
-    "creating": "正在生成二维码",
-    "connected": "手机已连接",
-    "waitingScan": "等待手机扫码",
-    "disconnected": "连接已断开",
-    "connectionError": "连接异常",
-    "noPairing": "未创建配对",
-    "createFailed": "创建配对失败：{{status}}",
-    "socketFailed": "WebSocket 连接失败",
-    "title": "手机接入",
-    "qrAlt": "手机接入二维码",
-    "loginHint": "扫码后使用当前 Locode 账号登录验证。",
-    "expiry": "有效期：",
-    "expired": "已过期",
-    "refresh": "刷新",
-    "revoke": "撤销",
-    "reconnectHint": "连接断开，请刷新二维码后重新扫码。"
-  },
   "engine": {
     "claudeDescription": "完整兼容的 Claude Code Agent，支持 MCP 与子代理。",
     "piDescription": "面向小模型优化的轻量 Agent，支持 Skills 与按需工具。",
