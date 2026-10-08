@@ -8,10 +8,12 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "browser": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./geometry": {
       "types": "./dist/geometry.d.ts",
+      "browser": "./src/geometry.ts",
       "default": "./dist/geometry.js"
     }
   },
