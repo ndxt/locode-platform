@@ -152,7 +152,7 @@ Agent、Skill 与 MCP 的完整文档分层和更新流程见 `../document/shenb
 
 ## 重启 Locode 后台与 MySQL
 
-当 `locode-backgound-apis` 无响应时，可以用仓库内的 PowerShell 脚本按依赖顺序重启后台和 MySQL：
+当 `locode-backgound-apis` 无响应时，优先检查 MySQL 连接、锁等待和后台连接池。现场反馈中数据库相关异常较常见，只重启后台可能不能恢复；确认需要联合重启或运维明确要求时，使用下面的一键流程。重启后恢复不等于已经证明 MySQL 是根因，还要排查网络、Redis、资源不足及应用异常。完整步骤、故障取证和失败恢复见 [后台与 MySQL 重启操作说明](scripts/restart-locode-platform-services.md)。
 
 1. 后台 `platform-prev/locode-backgound-apis` 缩容到 `0`。
 2. 数据库 `platform5-2/mysql8` 缩容到 `0`。
@@ -176,6 +176,8 @@ pnpm ops:restart:locode -CheckOnly
 ```
 
 脚本只默认允许预设的 KubeSphere 入口和 `default` 集群，并会校验 Deployment 身份、HPA、MySQL 的 `/var/lib/mysql` 数据 PVC（必须为 `Bound`）、Service selector、NodePort 和当前副本数；MySQL 启动后还会读取 MySQL 协议握手，不需要读取或保存数据库密码。失败时会刷新登录会话并优先恢复 MySQL，只有数据库健康后才恢复后台。启动脚本前已经长期处于 `Terminating` 的历史 Pod 会告警但不会被强制删除；本次缩容产生的 Pod 必须真正退出后才会继续。
+
+当前控制台使用单集群 API，脚本默认 `-ApiPrefix /apis`，核心资源使用 `/api/v1`。只有实际采用多集群代理的控制台才传 `-ApiPrefix /apis/clusters/default`；前缀中的集群必须与 `-Cluster` 一致。
 
 退出码：`0` 表示检查或重启成功；`1` 表示检查/重启失败（如果已经修改过副本，则自动恢复完整）；`2` 表示自动恢复不完整，需要立即按“先 MySQL、后后台”的顺序人工检查。
 

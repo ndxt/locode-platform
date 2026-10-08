@@ -44,6 +44,12 @@ existing Docker credentials. Maven builds follow the project's test settings.
 
 ## KubeSphere deployment (explicit opt-in)
 
+For an existing backend that is unresponsive and needs a coordinated MySQL restart,
+use the [backend and MySQL restart runbook](../../locode-www/scripts/restart-locode-platform-services.md).
+It stops the backend first, restarts MySQL using its existing PVC, waits for the
+database protocol handshake, then starts the backend. Deployment of the same image
+with the commands below does not by itself restart the running Pod.
+
 Copy `.env.local.example` from the module directory to `.env.local` and fill in
 the login credentials. `.env.local` is Git-ignored. Do not put credentials into
 scripts or commit them. Existing local configuration already targets:

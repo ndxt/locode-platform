@@ -4,6 +4,8 @@
 param(
   [string]$BaseUrl = "http://192.168.134.250:30880",
   [string]$Cluster = "default",
+  [ValidatePattern('^/apis(?:/clusters/[^/]+)?$')]
+  [string]$ApiPrefix = "/apis",
   [string]$Username = "admin",
   [System.Management.Automation.PSCredential]$Credential = $null,
   [ValidateRange(30, 1800)]
@@ -230,6 +232,8 @@ function Invoke-KsJson {
     throw "KubeSphere 会话尚未建立。"
   }
 
+  $Path = Resolve-KsApiPath -Path $Path
+
   $parameters = @{
     Uri = "$script:BaseUri$Path"
     Method = $Method
@@ -243,7 +247,23 @@ function Invoke-KsJson {
   }
 
   try {
-    $response = Invoke-WebRequest @parameters
+    # Retry transient reads only; a failed PATCH may already have taken effect.
+    $attemptLimit = if ($Method -eq 'GET') { 3 } else { 1 }
+    $requestDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    for ($attempt = 1; $attempt -le $attemptLimit; $attempt++) {
+      $parameters.TimeoutSec = [Math]::Max(1, [Math]::Ceiling(($requestDeadline - [DateTime]::UtcNow).TotalSeconds))
+      try {
+        $response = Invoke-WebRequest @parameters
+        break
+      } catch {
+        $retryResponse = Get-OptionalProperty -InputObject $_.Exception -Name 'Response'
+        $retryStatus = Get-OptionalProperty -InputObject $retryResponse -Name 'StatusCode' -DefaultValue 0
+        if ($attempt -ge $attemptLimit -or [int]$retryStatus -notin @(408, 429, 500, 502, 503, 504) -or
+          ($requestDeadline - [DateTime]::UtcNow).TotalSeconds -le 1) { throw }
+        Write-Log "GET $Path 返回 HTTP $([int]$retryStatus)，重试状态查询（$attempt/$attemptLimit）；不重复写入。" "WARN"
+        Start-Sleep -Seconds 1
+      }
+    }
   } catch {
     $caught = $_
     $statusCode = ""
@@ -277,6 +297,23 @@ function Invoke-KsJson {
   } catch {
     throw "$Method $Path 返回了无法解析的数据。"
   }
+}
+
+function Resolve-KsApiPath {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  if ($ApiPrefix -ne '/apis' -and $ApiPrefix -cne "/apis/clusters/$Cluster") {
+    throw "ApiPrefix 与目标 Cluster 不一致，已停止。"
+  }
+  $groupPrefix = "/apis/clusters/$Cluster"
+  $corePrefix = "/api/clusters/$Cluster"
+  if ($Path.StartsWith("$groupPrefix/", [StringComparison]::Ordinal)) {
+    return $ApiPrefix + $Path.Substring($groupPrefix.Length)
+  }
+  if ($Path.StartsWith("$corePrefix/", [StringComparison]::Ordinal)) {
+    return ($ApiPrefix -replace '^/apis', '/api') + $Path.Substring($corePrefix.Length)
+  }
+  throw "非预期的 Kubernetes 请求路径：$Path"
 }
 
 function Get-DeploymentPath {
@@ -761,7 +798,9 @@ function Test-MySqlHandshake {
     throw "MySQL Service 尚未通过预检，不能执行协议握手。"
   }
 
-  $stateRequestTimeout = [Math]::Max(1, [Math]::Min(30, [Math]::Ceiling($TimeoutMilliseconds / 1000)))
+  # Control-plane reads may take longer than the database socket probe.
+  # Do not mistake a slow KubeSphere response for a failed MySQL handshake.
+  $stateRequestTimeout = 30
   $state = Get-TargetState -Target $mysql -TimeoutSeconds $stateRequestTimeout
   if ($state.ReadyPods.Count -ne 1) {
     return $false
