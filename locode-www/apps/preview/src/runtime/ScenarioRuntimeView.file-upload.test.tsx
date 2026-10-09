@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PageSchema } from '@shenbi/schema';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { ScenarioRuntimeView } from './ScenarioRuntimeView';
 
 vi.mock('@shenbi/editor-ui', () => ({
@@ -14,7 +14,7 @@ vi.mock('@shenbi/editor-ui', () => ({
     }),
 }));
 
-function makeFileUploadSchema(): PageSchema {
+function makeFileUploadSchema(): PageSchema & { body: SchemaNode } {
   return {
     id: 'file-upload-preview',
     body: {
