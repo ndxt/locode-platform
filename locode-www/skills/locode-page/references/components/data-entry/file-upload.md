@@ -22,7 +22,9 @@ Before generating with this contract, read [Usage rules](skill://locode-page/ref
 - `topUnit`: string; expression - 租户/顶级机构编码；作为上传接口的租户上下文传给后台
 - `uploadMode`: enum; expression; default=whole; enum=whole | resumable - 上传模式：whole 普通上传，resumable 断点续传并支持秒传
 - `chunkSize`: number; expression; default=10485760 - 断点续传分片大小，单位字节
-- `deleteOnRemove`: boolean; expression; default=false - 移除列表项时是否调用后台删除文件接口；默认只解除表单关联
+- `deleteOnRemove`: boolean; expression; default=false - 移除列表项时是否调用后台删除文件接口；默认只解除表单关联，controlled 模式始终不删除存储文件
+- `fileAccessMode`: enum; expression; default=native; enum=native | controlled - 文件访问模式；controlled 由页面提供文件名并处理预览、下载，不请求原生文件信息或生成原生链接
+- `fileInfos`: array; expression - 受控回显文件清单 [{fileId,fileName}]，仅显示 value 包含的 ID，不接受文件地址或授予文件权限
 - `listType`: enum; expression; default=text; enum=text | picture | picture-card - AntD Upload 列表样式
 - `buttonText`: any; expression; default=上传 - 上传按钮文字
 - `showUploadList`: any; expression; default=true - 是否展示上传列表或列表配置
@@ -34,6 +36,7 @@ Before generating with this contract, read [Usage rules](skill://locode-page/ref
 
 - `onChange`: 文件 ID 值变化时触发 Params: value:string | string[].
 - `onPreview`: 点击文件链接或预览图标时触发 Params: file:UploadFile.
+- `onDownload`: 点击下载时触发；controlled 模式只触发此事件，由页面调用有权限校验的业务下载接口 Params: file:UploadFile.
 - `onRemove`: 点击移除文件时触发 Params: file:UploadFile.
 
 ## Children

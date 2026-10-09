@@ -13,10 +13,29 @@ third-party upload endpoint, directory upload, or raw AntD upload behavior.
 
 - Single file Form value: `fileId` string.
 - Multiple file Form value: `fileId[]`.
-- Existing `fileId` / `fileId[]` values are echoed by calling `/file/info/file/{fileId}` and using
+- In default `fileAccessMode: "native"`, existing `fileId` / `fileId[]` values are echoed by calling `/file/info/file/{fileId}` and using
   `/file/download/preview/{fileId}` for thumbnails/previews.
 - In `Form.Item`, set `props.name`; do not set `valuePropName`, `getValueFromEvent`, or child
   `props.value` for ordinary form collection.
+
+## Case- or Task-Controlled Attachments
+
+For attachments whose read permissions depend on the current case or task, set
+`fileAccessMode: "controlled"`. Supply `fileInfos: [{fileId,fileName}]` from an authorized business
+response; entries only label IDs already in the form value and never grant access. Do not pass URLs,
+download credentials, or raw upload file objects in this list.
+
+- Controlled mode never calls the native file-info API or generates native preview/download links.
+- `onPreview` and `onDownload` only dispatch the page event with `file.uid` (the ID) and `file.name`.
+  Route them through a business API that verifies the current case/task and file association.
+  Until an attachment is saved and associated, do not offer its controlled business download.
+- Without a handler, clicking preview/download performs no automatic request or navigation.
+- Successful upload names are cached for value echo within the mounted component and library context.
+  For later reopening, return names from the authorized business API; otherwise the ID is displayed.
+- Upload transport and server-side permission checks remain unchanged. Values remain `fileId` or
+  `fileId[]`. Removing an item only changes the form association, including when `deleteOnRemove`
+  was supplied. It never deletes storage objects in controlled mode.
+- This UI contract does not replace backend authorization or justify broad library read grants.
 
 ## Examples
 

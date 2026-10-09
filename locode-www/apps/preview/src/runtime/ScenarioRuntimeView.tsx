@@ -158,6 +158,8 @@ interface FileUploadPreviewProps extends Omit<UploadProps, 'value' | 'onChange' 
   defaultValue?: string | string[] | undefined;
   onChange?: ((value: string | string[]) => void) | undefined;
   buttonText?: ReactNode;
+  fileAccessMode?: 'native' | 'controlled' | undefined;
+  fileInfos?: { fileId: string; fileName?: string }[] | undefined;
 }
 
 function toValueList(value: string | string[] | undefined): string[] {
@@ -171,10 +173,10 @@ function toValueList(value: string | string[] | undefined): string[] {
   return normalized ? [normalized] : [];
 }
 
-function createPreviewUploadFile(fileId: string): UploadFile {
+function createPreviewUploadFile(fileId: string, fileName?: string): UploadFile {
   return {
     uid: fileId,
-    name: fileId,
+    name: fileName || fileId,
     status: 'done',
   };
 }
@@ -188,19 +190,31 @@ function FileUploadPreview({
   maxCount,
   disabled = false,
   children,
+  fileAccessMode = 'native',
+  fileInfos,
   ...uploadProps
 }: FileUploadPreviewProps) {
   usePreviewLocale();
   const currentValue = value ?? defaultValue;
   const resolvedMaxCount = maxCount ?? (multiple ? undefined : 1);
   const valueKey = useMemo(() => toValueList(currentValue).join('\u0001'), [currentValue]);
+  const displayKey = JSON.stringify(
+    fileAccessMode === 'controlled' && Array.isArray(fileInfos)
+      ? fileInfos
+          .filter((info) => info && typeof info.fileId === 'string')
+          .map((info) => [info.fileId, typeof info.fileName === 'string' ? info.fileName : ''])
+      : [],
+  );
+  const displayNames = useMemo(() => new Map<string, string>(JSON.parse(displayKey)), [displayKey]);
   const [fileList, setFileList] = useState<UploadFile[]>(() =>
-    toValueList(currentValue).map(createPreviewUploadFile),
+    toValueList(currentValue).map((id) => createPreviewUploadFile(id, displayNames.get(id))),
   );
 
   useEffect(() => {
-    setFileList(toValueList(currentValue).map(createPreviewUploadFile));
-  }, [valueKey, currentValue]);
+    setFileList(
+      toValueList(currentValue).map((id) => createPreviewUploadFile(id, displayNames.get(id))),
+    );
+  }, [valueKey, currentValue, displayNames]);
 
   const emitValue = useCallback(
     (nextList: UploadFile[]) => {

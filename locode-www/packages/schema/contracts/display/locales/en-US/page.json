@@ -978,7 +978,9 @@
     "props/topUnit/description": "Tenant or top-level organization code, passed to the backend as upload tenant context",
     "props/uploadMode/description": "Upload mode: whole for normal upload; resumable for resumable uploads with instant upload support",
     "props/chunkSize/description": "Resumable upload chunk size in bytes",
-    "props/deleteOnRemove/description": "Whether removing an item calls the backend file deletion API; by default, only the form association is removed",
+    "props/deleteOnRemove/description": "Whether removing an item calls the backend file deletion API; disabled in controlled mode, which only removes the form association",
+    "props/fileAccessMode/description": "File access mode; controlled displays page-supplied names and delegates preview/download to page events without native metadata requests or URLs",
+    "props/fileInfos/description": "Controlled display entries [{fileId,fileName}], filtered by value IDs; file URLs and access permissions are not accepted",
     "props/listType/description": "AntD Upload list style",
     "props/buttonText/description": "Upload button text",
     "props/showUploadList/description": "Whether to display the upload list, or upload list configuration",
@@ -992,6 +994,7 @@
     "setterGroups/advanced/label": "Advanced",
     "children/description": "Custom upload button",
     "events/onChange/description": "Triggered when the file ID value changes",
+    "events/onDownload/description": "Triggered on download; controlled mode only invokes this event so the page can call a business download API with permission checks",
     "events/onPreview/description": "Triggered when a file link or preview icon is clicked",
     "events/onRemove/description": "Triggered when a file is removed"
   },

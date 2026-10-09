@@ -14,6 +14,11 @@ import {
 } from './file-upload-api';
 import { FileUploadRuntimeContext } from './file-upload-context';
 
+export interface FileUploadDisplayInfo {
+  fileId: string;
+  fileName?: string | undefined;
+}
+
 export interface FileUploadProps extends Omit<
   UploadProps,
   'value' | 'onChange' | 'fileList' | 'customRequest'
@@ -30,6 +35,8 @@ export interface FileUploadProps extends Omit<
   buttonText?: ReactNode;
   chunkSize?: number | undefined;
   deleteOnRemove?: boolean | undefined;
+  fileAccessMode?: 'native' | 'controlled' | undefined;
+  fileInfos?: FileUploadDisplayInfo[] | undefined;
 }
 
 function toValueList(value: string | string[] | undefined): string[] {
@@ -61,6 +68,11 @@ function createDoneUploadFile(
     thumbUrl: buildFilePreviewUrl(fileId, apiPrefix),
     response: fileInfo,
   } as UploadFile;
+}
+
+function createControlledUploadFile(fileId: string, fileName?: string): UploadFile {
+  const name = fileName || fileId;
+  return { uid: fileId, name, status: 'done', response: { fileId, fileName: name } };
 }
 
 function isFileLike(value: unknown): value is File {
@@ -102,6 +114,8 @@ export function FileUpload({
   disabled = false,
   chunkSize,
   deleteOnRemove = false,
+  fileAccessMode = 'native',
+  fileInfos,
   children,
   onPreview,
   onDownload,
@@ -115,6 +129,21 @@ export function FileUpload({
   const resolvedTopUnit = topUnit ?? runtimeContext.topUnit;
   const resolvedLibraryId = libraryId ?? resolvedApplicationId;
   const resolvedMaxCount = maxCount ?? (multiple ? undefined : 1);
+  const controlledAccess = fileAccessMode === 'controlled';
+  // File labels are display data only. Never copy URLs or access credentials from callers.
+  const fileInfoKey = JSON.stringify(
+    (Array.isArray(fileInfos) ? fileInfos : [])
+      .filter((info) => info && typeof info.fileId === 'string')
+      .map((info) => [info.fileId, typeof info.fileName === 'string' ? info.fileName : '']),
+  );
+  const displayNames = useMemo(
+    () => new Map<string, string>(JSON.parse(fileInfoKey) as [string, string][]),
+    [fileInfoKey],
+  );
+  const uploadedNames = useMemo(
+    () => new Map<string, string>(),
+    [resolvedApiPrefix, resolvedApplicationId, resolvedLibraryId, resolvedTopUnit],
+  );
   const currentValue = value ?? defaultValue;
   const valueKey = useMemo(() => toValueList(currentValue).join('\u0001'), [currentValue]);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
@@ -139,29 +168,41 @@ export function FileUpload({
       setFileList([]);
       return;
     }
+    if (controlledAccess) {
+      setFileList(
+        ids.map((fileId) =>
+          createControlledUploadFile(fileId, displayNames.get(fileId) || uploadedNames.get(fileId)),
+        ),
+      );
+      return;
+    }
     let cancelled = false;
     Promise.all(
       ids.map(async (fileId) => {
         try {
-          const fileInfo = await fetchFileInfo(fileId, { apiPrefix: resolvedApiPrefix });
-          return createDoneUploadFile(fileInfo, fileId, resolvedApiPrefix);
+          return await fetchFileInfo(fileId, { apiPrefix: resolvedApiPrefix });
         } catch {
-          return createDoneUploadFile({ fileId, fileName: fileId }, fileId, resolvedApiPrefix);
+          return { fileId, fileName: fileId };
         }
       }),
-    ).then((nextList) => {
+    ).then((fileInfos) => {
       if (!cancelled) {
-        setFileList(nextList);
+        setFileList(
+          fileInfos.map((info, index) =>
+            createDoneUploadFile(info, ids[index]!, resolvedApiPrefix),
+          ),
+        );
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [resolvedApiPrefix, valueKey]);
+  }, [controlledAccess, displayNames, resolvedApiPrefix, uploadedNames, valueKey]);
 
   const handlePreview = useCallback<NonNullable<UploadProps['onPreview']>>(
     async (file) => {
       await onPreview?.(file);
+      if (controlledAccess) return;
       const fileId = String(file.uid);
       if (listType === 'text') {
         const url = String(file.thumbUrl || buildFilePreviewUrl(fileId, resolvedApiPrefix));
@@ -177,17 +218,18 @@ export function FileUpload({
         url,
       });
     },
-    [listType, onPreview, resolvedApiPrefix],
+    [controlledAccess, listType, onPreview, resolvedApiPrefix],
   );
 
   const handleDownload = useCallback<NonNullable<UploadProps['onDownload']>>(
     (file) => {
       onDownload?.(file);
+      if (controlledAccess) return;
       const fileId = String(file.uid);
       const url = String(file.url || buildFileDownloadUrl(fileId, resolvedApiPrefix));
       window.open(url, '_blank', 'noopener,noreferrer');
     },
-    [onDownload, resolvedApiPrefix],
+    [controlledAccess, onDownload, resolvedApiPrefix],
   );
 
   const handleRemove = useCallback<NonNullable<UploadProps['onRemove']>>(
@@ -196,7 +238,7 @@ export function FileUpload({
       if (customResult === false) {
         return false;
       }
-      if (deleteOnRemove) {
+      if (deleteOnRemove && !controlledAccess) {
         try {
           await deleteFileInfo(String(file.uid), { apiPrefix: resolvedApiPrefix });
         } catch (error) {
@@ -211,7 +253,7 @@ export function FileUpload({
       emitValue(nextList);
       return true;
     },
-    [deleteOnRemove, emitValue, fileList, onRemove, resolvedApiPrefix],
+    [controlledAccess, deleteOnRemove, emitValue, fileList, onRemove, resolvedApiPrefix],
   );
 
   const handleCustomRequest = useCallback<NonNullable<UploadProps['customRequest']>>(
@@ -233,11 +275,12 @@ export function FileUpload({
           chunkSize,
           onProgress,
         });
-        const nextFile = createDoneUploadFile(
-          fileInfo,
-          fileInfo.fileId ?? actualFile.name,
-          resolvedApiPrefix,
-        );
+        const fileId = fileInfo.fileId ?? actualFile.name;
+        const fileName = getFileName(fileInfo, actualFile.name);
+        uploadedNames.set(fileId, fileName);
+        const nextFile = controlledAccess
+          ? createControlledUploadFile(fileId, fileName)
+          : createDoneUploadFile(fileInfo, fileId, resolvedApiPrefix);
         setFileList((previous) => {
           const baseList =
             resolvedMaxCount === 1 ? [] : previous.filter((item) => item.uid !== nextFile.uid);
@@ -255,6 +298,7 @@ export function FileUpload({
     },
     [
       chunkSize,
+      controlledAccess,
       emitValue,
       folderPath,
       resolvedApiPrefix,
@@ -263,6 +307,7 @@ export function FileUpload({
       resolvedMaxCount,
       resolvedTopUnit,
       uploadMode,
+      uploadedNames,
     ],
   );
 
@@ -292,7 +337,10 @@ export function FileUpload({
   const uploadControlProps: UploadProps = {
     ...uploadProps,
     disabled,
-    fileList,
+    // Strip native URLs even in the render immediately after changing access mode.
+    fileList: controlledAccess
+      ? fileList.map((file) => createControlledUploadFile(String(file.uid), file.name))
+      : fileList,
     listType,
     multiple,
     showUploadList: resolvedShowUploadList,
@@ -310,15 +358,17 @@ export function FileUpload({
       <Upload {...uploadControlProps}>
         {canAddFile ? (children ?? defaultUploadButton) : null}
       </Upload>
-      <Modal
-        footer={null}
-        open={preview.open}
-        title={preview.title}
-        width="auto"
-        onCancel={() => setPreview((current) => ({ ...current, open: false }))}
-      >
-        <Image preview={false} src={preview.url} style={{ maxHeight: '80vh' }} />
-      </Modal>
+      {!controlledAccess && (
+        <Modal
+          footer={null}
+          open={preview.open}
+          title={preview.title}
+          width="auto"
+          onCancel={() => setPreview((current) => ({ ...current, open: false }))}
+        >
+          <Image preview={false} src={preview.url} style={{ maxHeight: '80vh' }} />
+        </Modal>
+      )}
     </>
   );
 }

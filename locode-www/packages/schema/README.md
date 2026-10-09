@@ -50,6 +50,13 @@ Gateway `flow-query` 的 `queryType: definition` 返回可启动的正式流程�
 `Model.loadingVariant` 支持 `spinner`（默认）和 `skeleton`，控制子页面定义加载期间的占位。
 `Modal.centered` 支持垂直居中展示弹窗，默认关闭。
 
+`FileUpload.fileAccessMode` 默认为 `native`，保留文件信息自动回显和原生下载行为。
+业务附件需要办件或任务权限时使用 `controlled`：`fileInfos` 仅提供 `{fileId,fileName}`
+展示信息，组件不查询原生文件信息、不生成预览或下载 URL；点击仅触发 `onPreview` / `onDownload`。
+页面通过校验权限的业务接口读取已保存附件。上传成功的文件名在当前组件及库上下文内缓存，
+表单值仍是 `fileId` / `fileId[]`；移除只解除表单关联，即使设置 `deleteOnRemove` 也不删除存储文件。
+此显示模式不是后台授权机制，上传和业务读取权限仍须由服务端检查。
+
 页面入口元数据复用 `PageSchema.description/aliases/params/paramsSchema`。参数类型沿用
 `ContextValueSchema`（`kind/description/required` 等），不新增页面 `extProps` 或重复输入契约。
 `paramsSchema` 是参数名到类型的映射。`pageParameterJsonSchema` 仅转换具体类型，支持闭合对象、数组和 nullable；未解析 typeRef、开放对象及联合类型保留诊断，不猜类型。导航中的非字符串值使用 JSON 编码，宿主通过 `decodePageParameterValues` 按声明解码；普通字符串不改写，nullable 字符串也使用 JSON 编码以区分文本 `"null"` 与空值。宿主解码不替代 API 参数校验和权限检查。
