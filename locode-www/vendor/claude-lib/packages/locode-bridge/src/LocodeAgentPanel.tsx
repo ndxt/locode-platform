@@ -37,7 +37,6 @@ import {
   getLatestContextUsage,
   insertAtMention,
   modelContextForSelection,
-  normalizeModelOptions,
   normalizeSelection,
   parseWebCommand,
   providerModels,
@@ -109,6 +108,7 @@ import {
   type RuntimePermissionEvent,
 } from './permissionEvents.js';
 import { resolveAgentApiPath } from './agentApi.js';
+import { EMPTY_AGENT_MODEL_OPTIONS, useAgentModelOptions } from './useAgentModelOptions.js';
 import {
   analyzeLegacyPageMigration,
   buildPageMigrationPrompt,
@@ -155,7 +155,6 @@ import {
   publishConfirmedDictionaryWriteRefresh,
 } from './dictionaryWriteRefresh.js';
 
-const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
@@ -358,8 +357,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   );
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS);
-  const [modelOptionsLoaded, setModelOptionsLoaded] = useState(false);
+  const {
+    options: modelOptions,
+    status: modelOptionsStatus,
+    ready: modelOptionsLoaded,
+    retry: retryModelOptions,
+  } = useAgentModelOptions(resolveAgentApiPath('/api/agent/model/options'));
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [runtimePreferencesReady, setRuntimePreferencesReady] = useState(false);
   const [storedPreferences, setStoredPreferences] = useState<AgentRuntimePreferences>();
@@ -368,11 +371,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [modelSelectionByEngine, setModelSelectionByEngine] = useState<
     Record<AgentEngineId, ModelSelection>
   >(() => {
-    const selection = normalizeSelection({}, DEFAULT_MODEL_OPTIONS);
+    const selection = normalizeSelection({}, EMPTY_AGENT_MODEL_OPTIONS);
     return { claude: selection, pi: selection };
   });
   const [modelSelection, setModelSelection] = useState<ModelSelection>(() =>
-    normalizeSelection({}, DEFAULT_MODEL_OPTIONS),
+    normalizeSelection({}, EMPTY_AGENT_MODEL_OPTIONS),
   );
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0);
   const [chatMode, setChatMode] = useState<ChatModeOption>(DEFAULT_CHAT_MODE);
@@ -611,34 +614,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     () => (commandMatch ? buildCommandSuggestions(commandMatch.query, running) : []),
     [commandMatch, running],
   );
-
-  useEffect(() => {
-    let disposed = false;
-    void loadModelOptions(resolveAgentApiPath('/api/agent/model/options'))
-      .then((options) => {
-        if (disposed) return;
-        debugAgentPreferences('model options loaded', {
-          projectId,
-          defaultSelection: normalizeSelection({}, options),
-          providerCount: options.providers.length,
-        });
-        setModelOptions(options);
-        setModelOptionsLoaded(true);
-      })
-      .catch((error) => {
-        if (disposed) return;
-        warnAgentPreferences('model options load failed', { projectId, error });
-        setModelOptionsLoaded(true);
-        appendLocalSystemMessageToState(
-          setTimelineItems,
-          'Model options unavailable',
-          errorToMessage(error),
-        );
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -3098,6 +3073,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           runElapsedOffsetMs,
           hostStatus,
           modelOptions,
+          modelOptionsStatus,
           modelSelection,
           modelSelectorFocusToken,
           chatMode,
@@ -3144,6 +3120,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           sessions,
           canManageSessions: Boolean(host && !running && !hasActiveSubagentRuns(subagentRuns)),
         }}
+        onRetryModelOptions={retryModelOptions}
         headerTrailingActionSlot={options.headerTrailingActionSlot}
       />
     </div>
@@ -3160,12 +3137,6 @@ function AgentPanelPlaceholder({ title, detail }: { title: string; detail: strin
       </div>
     </div>
   );
-}
-
-async function loadModelOptions(endpoint: string): Promise<ModelOptions> {
-  const response = await fetch(endpoint);
-  if (!response.ok) throw new Error(`Failed to load model options: ${response.status}`);
-  return normalizeModelOptions(await response.json());
 }
 
 function normalizeStoredRoleModels(

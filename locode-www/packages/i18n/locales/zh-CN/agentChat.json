@@ -416,7 +416,10 @@
   },
   "model": {
     "label": "模型",
-    "current": "当前"
+    "current": "当前",
+    "loading": "正在加载模型配置…",
+    "loadFailed": "模型配置加载失败",
+    "retry": "重试加载模型配置"
   },
   "status": {
     "running": "运行中",

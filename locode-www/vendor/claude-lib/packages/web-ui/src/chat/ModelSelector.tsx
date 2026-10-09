@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, LetterText, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, LetterText, RotateCw, Sparkles } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import {
   modelContextForSelection,
@@ -14,12 +14,16 @@ export function ModelSelector({
   focusToken,
   disabled,
   onApply,
+  status = 'ready',
+  onRetry,
 }: {
   options: ModelOptions;
   selection: ModelSelection;
   focusToken: number;
   disabled: boolean;
   onApply(selection: ModelSelection): void;
+  status?: 'loading' | 'ready' | 'error';
+  onRetry?(): void;
 }) {
   const { t } = useTranslation('agentChat');
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -27,7 +31,13 @@ export function ModelSelector({
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const value = modelSelectionKey(selection);
-  const label = `${selection.provider}/${selection.model}`;
+  const label =
+    status === 'loading'
+      ? t('model.loading')
+      : status === 'error'
+        ? t('model.loadFailed')
+        : `${selection.provider}/${selection.model}`;
+  const unavailable = disabled || status !== 'ready';
   const selectedMetadata = modelContextForSelection(options, selection);
   const hasCurrentOption = options.providers.some(
     (provider) =>
@@ -35,8 +45,8 @@ export function ModelSelector({
   );
 
   useEffect(() => {
-    if (focusToken > 0 && !disabled) triggerRef.current?.focus();
-  }, [disabled, focusToken]);
+    if (focusToken > 0 && !unavailable) triggerRef.current?.focus();
+  }, [unavailable, focusToken]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,13 +70,13 @@ export function ModelSelector({
   }, [open]);
 
   useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
+    if (unavailable) setOpen(false);
+  }, [unavailable]);
 
   function openWithKeyboard(event: KeyboardEvent<HTMLButtonElement>) {
     if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
-    if (!disabled) setOpen(true);
+    if (!unavailable) setOpen(true);
   }
 
   function applySelection(nextSelection: ModelSelection) {
@@ -81,7 +91,7 @@ export function ModelSelector({
         ref={triggerRef}
         type="button"
         className="model-selector-trigger"
-        disabled={disabled}
+        disabled={unavailable}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -93,6 +103,17 @@ export function ModelSelector({
         <span>{label}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
+      {status === 'error' && onRetry && (
+        <button
+          type="button"
+          className="icon-button subtle-button model-selector-retry"
+          onClick={onRetry}
+          title={t('model.retry')}
+        >
+          <RotateCw size={15} aria-hidden="true" />
+          <span>{t('model.retry')}</span>
+        </button>
+      )}
       {open && (
         <div
           className="model-selector-menu"

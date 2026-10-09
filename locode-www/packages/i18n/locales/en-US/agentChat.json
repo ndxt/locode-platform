@@ -419,7 +419,10 @@
   },
   "model": {
     "label": "Model",
-    "current": "Current"
+    "current": "Current",
+    "loading": "Loading model configuration…",
+    "loadFailed": "Model configuration unavailable",
+    "retry": "Retry model configuration"
   },
   "status": {
     "running": "running",

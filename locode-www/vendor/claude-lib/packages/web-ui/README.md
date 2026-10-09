@@ -22,6 +22,11 @@ to true and do not alter measurement, compaction, `/context`, or host error mess
 `ChatPanel.headerTrailingActionSlot` places host actions immediately before the Debug button.
 The slot accepts host-owned React content without adding host-specific configuration to Web UI.
 
+`ChatSnapshot.modelOptionsStatus` reports the host's catalog loading state. During `loading` or
+`error`, the model selector displays that state and disables selection. `ChatPanel.onRetryModelOptions`
+adds a retry action for the failed state; the host owns fetching and runtime initialization.
+Hosts without an asynchronous catalog can omit the status and use the normal ready selector.
+
 Compaction cards use `metadata.outcome`, falling back to legacy `metadata.compacted`.
 Records without an explicit outcome remain neutral and do not imply successful compaction.
 

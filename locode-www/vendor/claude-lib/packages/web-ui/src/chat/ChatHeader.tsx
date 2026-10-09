@@ -30,6 +30,7 @@ export function ChatHeader({
   showEventCount = true,
   running,
   modelOptions,
+  modelOptionsStatus,
   modelSelection,
   modelSelectorFocusToken,
   subagentsEnabled,
@@ -42,6 +43,7 @@ export function ChatHeader({
   sessions,
   canManageSessions,
   onModelSelectionChange,
+  onRetryModelOptions,
   onEngineChange,
   onSubagentsEnabledChange,
   onThinkingEnabledChange,
@@ -62,6 +64,7 @@ export function ChatHeader({
   showEventCount?: boolean;
   running: boolean;
   modelOptions: ModelOptions;
+  modelOptionsStatus?: 'loading' | 'ready' | 'error';
   modelSelection: ModelSelection;
   modelSelectorFocusToken: number;
   subagentsEnabled: boolean;
@@ -74,6 +77,7 @@ export function ChatHeader({
   sessions: ChatSessionSummary[];
   canManageSessions: boolean;
   onModelSelectionChange(selection: ModelSelection): void;
+  onRetryModelOptions?(): void;
   onEngineChange(engineId: AgentEngineId): void;
   onSubagentsEnabledChange(enabled: boolean): void;
   onThinkingEnabledChange(enabled: boolean): void;
@@ -165,9 +169,11 @@ export function ChatHeader({
         <ModelSelector
           disabled={controlsDisabled}
           options={modelOptions}
+          status={modelOptionsStatus}
           selection={modelSelection}
           focusToken={modelSelectorFocusToken}
           onApply={onModelSelectionChange}
+          onRetry={onRetryModelOptions}
         />
         <RuntimeControls
           hostStatus={hostStatus}

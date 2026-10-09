@@ -14,6 +14,19 @@ pnpm --filter @local/claude-code-agent-web-api dev
 
 Configure model variables in the shared file. API keys remain on the Node server and are never added to browser environment definitions. Builds do not copy environment files into `dist`.
 
+The IDE AI assistant and the `AgentBubble` model property both obtain their catalogue from
+`/api/agent/model/options`. The assistant displays `provider/model`; the component property stores
+the same choice as `provider::model`. Saved component selections and user preferences do not define
+another provider catalogue. Restart this service after editing provider or model variables,
+then reload the frontend to refresh its catalogue.
+
+Starting the IDE or applications portal alone does not start the Agent API. Check
+`/api/agent/health` for the loaded `envFile` path, then verify the model endpoint through the IDE's
+same-origin proxy. Use the package `dev` command above for the Agent alone, or run
+`pnpm preview:web -t localhost` from `locode-www` to start Preview, applications and Agent together.
+If catalogue loading fails, the IDE displays an error with retry and preserves stored preferences;
+it does not replace the configured providers with a hardcoded OpenAI catalogue.
+
 The runtime business API base defaults to `http://<LOCODE_DEV_HOST>:<APPLICATIONS_PORT>/apis/locode`, with `localhost` and `8890` as defaults. `LOCODE_API_BASE_URL` explicitly overrides this address. Mobile pairing retains its explicit `MOBILE_AGENT_LOCODE_API_BASE_URL` override.
 
 Supported model variables:

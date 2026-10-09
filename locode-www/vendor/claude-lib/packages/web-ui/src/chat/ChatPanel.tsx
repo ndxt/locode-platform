@@ -32,12 +32,14 @@ export function ChatPanel({
   snapshot,
   bus,
   headerTrailingActionSlot,
+  onRetryModelOptions,
   showContextSummary = true,
   showEventCount = true,
 }: {
   snapshot: ChatSnapshot;
   bus: WebUiEventBus;
   headerTrailingActionSlot?: ReactNode;
+  onRetryModelOptions?(): void;
   showContextSummary?: boolean;
   showEventCount?: boolean;
 }) {
@@ -49,6 +51,7 @@ export function ChatPanel({
     <ChatPanelView
       {...snapshot}
       headerTrailingActionSlot={headerTrailingActionSlot}
+      onRetryModelOptions={onRetryModelOptions}
       showContextSummary={showContextSummary}
       showEventCount={showEventCount}
       onChatModeChange={(mode) => bus.publish({ type: 'chat.mode.select', mode })}
@@ -125,6 +128,7 @@ export function ChatPanelView({
   runElapsedOffsetMs,
   hostStatus,
   modelOptions,
+  modelOptionsStatus,
   modelSelection,
   modelSelectorFocusToken,
   chatMode,
@@ -154,6 +158,7 @@ export function ChatPanelView({
   onChatModeChange,
   onEngineChange,
   onModelSelectionChange,
+  onRetryModelOptions,
   onSubagentsEnabledChange,
   onSubagentRoleModelChange,
   onOpenSubagent,
@@ -193,6 +198,7 @@ export function ChatPanelView({
   onChatModeChange(mode: ChatModeOption): void;
   onEngineChange(engineId: ChatSnapshot['engineId']): void;
   onModelSelectionChange(selection: ModelSelection): void;
+  onRetryModelOptions?(): void;
   onSubagentsEnabledChange(enabled: boolean): void;
   onSubagentRoleModelChange(
     role: import('./chatPanelTypes.js').AgentSubagentRole,
@@ -270,6 +276,7 @@ export function ChatPanelView({
         showEventCount={showEventCount}
         running={running || subagentBusy}
         modelOptions={modelOptions}
+        modelOptionsStatus={modelOptionsStatus}
         modelSelection={modelSelection}
         modelSelectorFocusToken={modelSelectorFocusToken}
         subagentsEnabled={subagentsEnabled}
@@ -282,6 +289,7 @@ export function ChatPanelView({
         sessions={sessions}
         canManageSessions={canManageSessions}
         onModelSelectionChange={onModelSelectionChange}
+        onRetryModelOptions={onRetryModelOptions}
         onEngineChange={onEngineChange}
         onSubagentsEnabledChange={onSubagentsEnabledChange}
         onThinkingEnabledChange={onThinkingEnabledChange}
