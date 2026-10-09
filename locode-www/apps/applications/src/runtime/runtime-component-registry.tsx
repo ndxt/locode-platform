@@ -39,6 +39,7 @@ import { FileUploadRuntimeContext } from './file-upload-context';
 import { AgentBubble } from './agent/AgentBubble';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import { LocodeFlowInstanceApi } from '../../../locode-shell/src/locode/flow-instance-resources';
+import { backendFormatToFlowDocument } from '../../../../packages/editor-plugins/workflow/src/flow-backend-format';
 import {
   DictionaryPicker,
   WorkflowInstanceGraph,
@@ -606,7 +607,22 @@ function RuntimeWorkflowInstanceGraph({
           ...(Array.isArray(result.nodeViews) ? result.nodeViews : []),
           ...((result.viewFlowInst as { nodes?: unknown[] } | undefined)?.nodes ?? []),
         ];
-        setLoadedData({ ...result, nodes: runtimeNodes });
+        const sourceFlow = result.flow;
+        const backendFlow =
+          sourceFlow && typeof sourceFlow === 'object' && !Array.isArray(sourceFlow)
+            ? (sourceFlow as Record<string, unknown>)
+            : undefined;
+        // The native instance endpoint returns its bound formal version as nodeList/transList.
+        // Already-normalized documents remain unchanged; never replace it with the latest draft.
+        const flow =
+          backendFlow && !Array.isArray(backendFlow.nodes) && Array.isArray(backendFlow.nodeList)
+            ? backendFormatToFlowDocument(
+                sourceFlow,
+                result.flowCode ?? flowCode ?? '',
+                typeof result.flowInst?.flowOptName === 'string' ? result.flowInst.flowOptName : '',
+              )
+            : sourceFlow;
+        setLoadedData({ ...result, flow, nodes: runtimeNodes });
       })
       .catch((error) => {
         if (!cancelled) {

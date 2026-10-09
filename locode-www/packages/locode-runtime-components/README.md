@@ -104,3 +104,17 @@ The optional `conversationNotice` slot displays host recovery feedback even when
 sidebar is hidden. `inputDisabled` blocks composing and attachment uploads while keeping
 conversation navigation available. A narrow drawer closes after the host changes the
 active conversation, so failed selections leave the navigation accessible.
+
+## Workflow instance graph counts
+
+`WorkflowInstanceGraph` counts distinct `nodeInstId` values per definition node.
+Native `viewFlowInst.nodes` summaries can supply a non-negative integer `instcount`;
+the count is the maximum of that summary and the distinct IDs, never their sum.
+ID-less status snapshots still determine node status, but do not create executions.
+This preserves unstarted branches and repeated executions without counting the
+same instance once for each API snapshot.
+
+Executed edges require the instance's native `viewFlowInst.steps` entry with an
+exact transition `id` and `inststate: '1'`. Missing or unrecognized step evidence
+does not highlight a path. Completed destination nodes alone do not prove that
+every incoming transition was taken.

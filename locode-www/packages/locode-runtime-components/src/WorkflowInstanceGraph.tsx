@@ -318,6 +318,22 @@ function runtimeOperatorNames(record: Record<string, unknown>): string[] {
   return [...names];
 }
 
+function runtimeInstanceCount(records: Record<string, unknown>[]) {
+  const instanceIds = new Set<string>();
+  let reportedCount = 0;
+  for (const record of records) {
+    const instanceId = readString(record, ['nodeInstId', 'NODE_INST_ID', 'node_inst_id']);
+    if (instanceId) instanceIds.add(instanceId);
+    // Native viewFlowInst entries summarize executions without carrying an instance ID.
+    // Other ID-less rows are status snapshots, not additional executions.
+    const count = record.instcount;
+    if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0) {
+      reportedCount = Math.max(reportedCount, count);
+    }
+  }
+  return Math.max(instanceIds.size, reportedCount);
+}
+
 function chooseRuntimeRecord(records: Record<string, unknown>[]) {
   return records.reduce<Record<string, unknown> | undefined>((selected, record) => {
     if (!selected) return record;
@@ -412,27 +428,35 @@ export function normalizeWorkflowInstanceGraphData(data: unknown): NormalizedWor
         position.y,
       state,
       ...(rawState ? { rawState } : {}),
-      instanceCount: runtimeRecords.length,
+      instanceCount: runtimeInstanceCount(runtimeRecords),
       operatorNames: [...operatorNames],
     };
     return [normalizedNode];
   });
 
   const stateByNodeId = new Map(nodes.map((node) => [node.id, node.state]));
+  const viewFlowInst = isRecord(envelope.viewFlowInst) ? envelope.viewFlowInst : undefined;
+  const steps = Array.isArray(viewFlowInst?.steps) ? viewFlowInst.steps.filter(isRecord) : [];
+  const executedEdgeIds = new Set(
+    steps
+      .filter((step) => readString(step, ['inststate']) === '1')
+      .map((step) => readString(step, ['id']))
+      .filter((id): id is string => Boolean(id)),
+  );
   const rawEdges = Array.isArray(flow.edges) ? flow.edges.filter(isRecord) : [];
   const edges = rawEdges.flatMap<NormalizedWorkflowInstanceEdge>((rawEdge, index) => {
     const properties = isRecord(rawEdge.properties) ? rawEdge.properties : undefined;
     const source = readString(rawEdge, ['startNodeId', 'sourceNodeId', 'source', 'from']);
     const target = readString(rawEdge, ['endNodeId', 'targetNodeId', 'target', 'to']);
     if (!source || !target || !stateByNodeId.has(source) || !stateByNodeId.has(target)) return [];
-    const targetState = stateByNodeId.get(target);
+    const edgeId = readString(rawEdge, ['id', 'transId']);
     const label = readString(properties, ['transName', 'label', 'name']);
     const normalizedEdge: NormalizedWorkflowInstanceEdge = {
-      id: readString(rawEdge, ['id', 'transId']) ?? `edge-${index + 1}`,
+      id: edgeId ?? `edge-${index + 1}`,
       source,
       target,
       ...(label ? { label } : {}),
-      executed: targetState !== 'ready' && targetState !== 'unknown',
+      executed: Boolean(edgeId && executedEdgeIds.has(edgeId)),
     };
     return [normalizedEdge];
   });

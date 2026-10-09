@@ -45,6 +45,7 @@ describe('normalizeWorkflowInstanceGraphData', () => {
   it('normalizes workflow definition, runtime status, operators and executed edges', () => {
     const result = normalizeWorkflowInstanceGraphData({
       flow,
+      viewFlowInst: { steps: [{ id: 'edge-start-approve', inststate: '1' }] },
       nodes: [
         {
           nodeId: 'approve',
@@ -82,14 +83,109 @@ describe('normalizeWorkflowInstanceGraphData', () => {
     const result = normalizeWorkflowInstanceGraphData({
       flow,
       nodes: [
-        { nodeId: 'approve', nodeState: 'C', userName: '张三' },
-        { nodeId: 'approve', nodeState: 'B', userName: '赵六' },
-        { nodeId: 'approve', nodeState: 'N', userName: '李四' },
+        { nodeId: 'approve', nodeInstId: 'instance-1', nodeState: 'C', userName: '张三' },
+        { nodeId: 'approve', nodeInstId: 'instance-2', nodeState: 'B', userName: '赵六' },
+        { nodeId: 'approve', nodeInstId: 'instance-3', nodeState: 'N', userName: '李四' },
       ],
     });
 
     expect(result.nodes[1]).toMatchObject({ state: 'waiting', rawState: 'N', instanceCount: 3 });
     expect(result.nodes[1]?.operatorNames).toEqual(['张三', '赵六', '李四']);
+  });
+
+  it('counts an instance once across detail, status and aggregate snapshots', () => {
+    const result = normalizeWorkflowInstanceGraphData({
+      flow,
+      nodes: [
+        { nodeId: 'approve', nodeInstId: 'one', nodeState: 'C' },
+        { nodeId: 'approve', nodeInstId: 'one', nodeState: 'C' },
+        { nodeId: 'approve', nodeState: 'C' },
+        { id: 'approve', inststate: 'complete', instcount: 1 },
+      ],
+    });
+    expect(result.nodes[1]).toMatchObject({ instanceCount: 1, state: 'complete' });
+  });
+
+  it('does not count ID-less placeholders but preserves their inferred state', () => {
+    const result = normalizeWorkflowInstanceGraphData({
+      flow,
+      nodes: [
+        { nodeId: 'approve', nodeState: '0' },
+        { id: 'approve', inststate: 'ready', instcount: 0 },
+        { id: 'start', inststate: 'complete', instcount: 1 },
+        { id: 'end', inststate: 'complete', instcount: 1 },
+      ],
+    });
+    expect(result.nodes[1]).toMatchObject({ instanceCount: 0, state: 'ready' });
+    expect(result.nodes[0]).toMatchObject({ instanceCount: 1, state: 'complete' });
+    expect(result.nodes[2]).toMatchObject({ instanceCount: 1, state: 'complete' });
+  });
+
+  it('keeps distinct executions and uses aggregate counts without adding snapshots', () => {
+    const result = normalizeWorkflowInstanceGraphData({
+      flow,
+      nodes: [
+        { nodeId: 'approve', nodeInstId: 'first', nodeState: 'C' },
+        { nodeId: 'approve', nodeInstId: 'second', nodeState: 'N' },
+        { nodeId: 'approve', nodeInstId: 'second', nodeState: 'N' },
+        { id: 'approve', inststate: 'waiting', instcount: 2 },
+        { id: 'approve', inststate: 'waiting', instcount: 2 },
+      ],
+    });
+    expect(result.nodes[1]).toMatchObject({ instanceCount: 2, state: 'waiting' });
+  });
+
+  it('rejects malformed aggregate counts and blank IDs without discarding statuses', () => {
+    const result = normalizeWorkflowInstanceGraphData({
+      flow,
+      nodes: [-1, 2.5, '4', Number.NaN, Number.POSITIVE_INFINITY].map((instcount) => ({
+        nodeId: 'approve',
+        nodeInstId: ' ',
+        nodeState: 'C',
+        instcount,
+      })),
+    });
+    expect(result.nodes[1]).toMatchObject({ instanceCount: 0, state: 'complete' });
+  });
+
+  it('does not infer executed edges from a completed destination without step evidence', () => {
+    const result = normalizeWorkflowInstanceGraphData({
+      flow,
+      nodes: [{ nodeId: 'end', nodeInstId: 'end-instance', nodeState: 'C' }],
+    });
+    expect(result.nodes[2]?.state).toBe('complete');
+    expect(result.edges.every((edge) => !edge.executed)).toBe(true);
+  });
+
+  it('matches execution evidence by exact transition ID, not target or array order', () => {
+    const result = normalizeWorkflowInstanceGraphData({
+      flow,
+      viewFlowInst: {
+        steps: [
+          { id: 'unrelated', inststate: '1' },
+          { id: 'edge-approve-end', inststate: '-1' },
+          { id: 'edge-start-approve', inststate: '1' },
+        ],
+      },
+      nodes: [{ nodeId: 'end', nodeState: 'C' }],
+    });
+    expect(result.edges.map((edge) => edge.executed)).toEqual([true, false]);
+  });
+
+  it('does not highlight malformed, unknown or absent step execution states', () => {
+    for (const steps of [
+      undefined,
+      null,
+      {},
+      [],
+      [null],
+      [{ id: 'edge-start-approve', inststate: 'C' }],
+      [{ id: 'edge-start-approve', inststate: 'unknown' }],
+      [{ nodeId: 'edge-start-approve', inststate: '1' }],
+    ]) {
+      const result = normalizeWorkflowInstanceGraphData({ flow, viewFlowInst: { steps } });
+      expect(result.edges.every((edge) => !edge.executed)).toBe(true);
+    }
   });
 
   it('returns a stable empty state for missing or malformed data', () => {
