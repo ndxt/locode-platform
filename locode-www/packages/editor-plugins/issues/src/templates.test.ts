@@ -38,7 +38,7 @@ describe('Issue templates', () => {
     expect(markdown).toContain('## 补充材料（选填）');
   });
 
-  it('reports all missing required fields', () => {
+  it('reports all missing recommended fields', () => {
     expect(
       getMissingTemplateFields(
         'feature',

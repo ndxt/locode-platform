@@ -13,6 +13,12 @@ import java.util.List;
 @Repository("developTaskLogDao")
 public class DevelopTaskLogDao extends BaseDaoImpl<DevelopTaskLog, String> {
 
+    public void deleteIssueLogs(String taskId, String topUnit, String applicationId) {
+        DatabaseOptUtils.doExecuteSql(this,
+            "delete from f_develop_task_log where TASK_ID = ? and TOP_UNIT = ? and APPLICATION_ID = ?",
+            new Object[]{taskId, topUnit, applicationId});
+    }
+
     public void saveIssueComment(DevelopTaskLog comment) {
         super.saveNewObject(comment);
     }

@@ -12,6 +12,15 @@ import { ISSUES_LIST_VIEW_ID } from './constants';
 import { IssueStore } from './store';
 import { IssuesListView, IssuesSidebar } from './views';
 
+Object.defineProperty(globalThis, 'ResizeObserver', {
+  configurable: true,
+  value: class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+});
+
 afterEach(async () => {
   cleanup();
   await changeLanguage('zh-CN');
@@ -32,6 +41,42 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 describe('Issues sidebar', () => {
+  it('keeps ordinary project members in both assignee and reporter list filters', async () => {
+    const members = [
+      { userCode: 'dev', userName: '开发成员', roleCode: 'developer' },
+      { userCode: 'reader', userName: '普通成员', roleCode: 'member' },
+    ];
+    const request = vi.fn(async (path: string) => {
+      if (path.includes('/sys/group/')) return members;
+      if (path.endsWith('/counts')) return { openCount: 0, closedCount: 0, totalCount: 0 };
+      if (path.endsWith('/capabilities')) return { userCode: 'dev', canCreate: true };
+      return [];
+    });
+    const store = new IssueStore();
+    const view = render(
+      <IssuesListView
+        context={{
+          backend: { applicationId: 'app-a', userCode: 'dev', request: request as never },
+        }}
+        tab={{ fileId: 'all-members', fileName: '任务列表', viewId: ISSUES_LIST_VIEW_ID }}
+        store={store}
+      />,
+    );
+    await waitFor(() => expect(store.getSnapshot().members).toEqual(members));
+    const controls = view.getAllByRole('combobox');
+    for (const index of [2, 3]) {
+      fireEvent.mouseDown(controls[index]!);
+      await waitFor(() => {
+        const dropdown = document.querySelector(
+          '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
+        );
+        expect(dropdown?.textContent).toContain('普通成员');
+        expect(dropdown?.textContent).toContain('开发成员');
+      });
+      fireEvent.keyDown(controls[index]!, { key: 'Escape', keyCode: 27 });
+    }
+  });
+
   it('relabels list controls without resetting unsent filters, loaded rows or backend data', async () => {
     const request = vi.fn(async (path: string) => {
       if (path.endsWith('/counts')) return { openCount: 1, closedCount: 0, totalCount: 1 };

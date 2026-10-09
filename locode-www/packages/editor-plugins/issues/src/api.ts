@@ -54,6 +54,41 @@ function appQuery(context: PluginContext): Record<string, unknown> {
   };
 }
 
+export interface FeedbackAttachmentFolder {
+  applicationId: string;
+  topUnit: string;
+  libraryId: string;
+  folderPath: string;
+}
+
+export async function prepareFeedbackAttachmentFolder(
+  context: PluginContext,
+): Promise<FeedbackAttachmentFolder> {
+  const scope = appQuery(context);
+  const destination = await request<FeedbackAttachmentFolder>(
+    context,
+    '/pm/issues/attachment-folder',
+    {
+      method: 'POST',
+      query: scope,
+    },
+  );
+  if (
+    !destination ||
+    destination.applicationId !== scope.applicationId ||
+    typeof destination.topUnit !== 'string' ||
+    !destination.topUnit.trim() ||
+    (scope.topUnit && destination.topUnit !== scope.topUnit) ||
+    typeof destination.libraryId !== 'string' ||
+    !destination.libraryId.trim() ||
+    destination.libraryId !== scope.applicationId ||
+    destination.folderPath !== 'attachments/feedback'
+  ) {
+    throw new Error(issueText('feedback.attachmentScopeChanged'));
+  }
+  return destination;
+}
+
 export function normalizeIssuePage(value: unknown): IssuePage {
   const root = unwrap(value);
   if (Array.isArray(root)) return { rows: root as IssueRecord[], total: root.length };
@@ -79,6 +114,69 @@ export async function listIssues(
   });
   return normalizeIssuePage(value);
 }
+
+export async function listFeedbackIssues(
+  context: PluginContext,
+  includeClosed: boolean,
+  pageNo: number,
+  pageSize: number,
+): Promise<IssuePage> {
+  const value = await request<unknown>(context, '/pm/issues/feedback', {
+    query: { ...appQuery(context), includeClosed, pageNo, pageSize },
+  });
+  return normalizeIssuePage(value);
+}
+
+export const getFeedbackIssue = (context: PluginContext, taskId: string) =>
+  request<IssueRecord>(context, `/pm/issues/feedback/${encodeURIComponent(taskId)}`, {
+    query: appQuery(context),
+  });
+
+export const deleteFeedbackIssue = (context: PluginContext, taskId: string) =>
+  request<void>(context, `/pm/issues/feedback/${encodeURIComponent(taskId)}`, {
+    method: 'DELETE',
+    query: appQuery(context),
+  });
+
+export const updateFeedbackIssue = (context: PluginContext, taskId: string, draft: IssueDraft) =>
+  request<IssueRecord>(context, `/pm/issues/feedback/${encodeURIComponent(taskId)}`, {
+    method: 'PUT',
+    query: appQuery(context),
+    body: {
+      taskTitle: draft.taskTitle,
+      taskContent: draft.taskContent,
+      taskPriority: draft.taskPriority,
+      deadlineTime: draft.deadlineTime,
+    },
+  });
+
+export async function listFeedbackComments(
+  context: PluginContext,
+  taskId: string,
+): Promise<IssueComment[]> {
+  const path = `/pm/issues/feedback/${encodeURIComponent(taskId)}/comments`;
+  const comments: IssueComment[] = [];
+  let total: number;
+  let pageNo = 1;
+  do {
+    const value = await request<unknown>(context, path, {
+      query: { ...appQuery(context), pageNo, pageSize: 200 },
+    });
+    const page = normalizeIssuePage(value);
+    comments.push(...(page.rows as unknown as IssueComment[]));
+    total = page.total;
+    if (page.rows.length === 0) break;
+    pageNo += 1;
+  } while (comments.length < total);
+  return comments;
+}
+
+export const addFeedbackComment = (context: PluginContext, taskId: string, content: string) =>
+  request<IssueComment>(context, `/pm/issues/feedback/${encodeURIComponent(taskId)}/comments`, {
+    method: 'POST',
+    query: appQuery(context),
+    body: { content },
+  });
 
 export const getIssue = (context: PluginContext, taskId: string) =>
   request<IssueRecord>(context, `/pm/issues/${encodeURIComponent(taskId)}`);

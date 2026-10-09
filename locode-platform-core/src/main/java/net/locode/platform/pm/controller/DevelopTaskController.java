@@ -23,6 +23,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.pm.dto.IssueAssigneeRequest;
 import net.locode.platform.pm.dto.IssueCommentRequest;
+import net.locode.platform.pm.dto.IssueFeedbackUpdateRequest;
 import net.locode.platform.pm.dto.IssueLabelsRequest;
 import net.locode.platform.pm.dto.IssueStateRequest;
 import net.locode.platform.pm.po.DevelopTaskInfo;
@@ -80,7 +81,7 @@ public class DevelopTaskController extends BaseController {
         return result;
     }
 
-    @Operation(summary = "创建 Issue", description = "应用所属租户用户可创建标准模板 Issue；仅项目开发者、项目经理和租户管理员可使用空白模板或在创建时设置负责人、自由标签")
+    @Operation(summary = "创建 Issue", description = "应用所属租户用户可创建标准模板 Issue；项目成员可设置本项目负责人；仅项目开发者、项目经理和租户管理员可使用空白模板或设置自由标签")
     @PostMapping
     @WrapUpResponseBody
     public DevelopTaskInfo createIssue(@RequestBody DevelopTaskInfo issue, HttpServletRequest request) {
@@ -101,16 +102,16 @@ public class DevelopTaskController extends BaseController {
                 I18nSupport.getMessage("error.403.issue_blank_create_forbidden"));
         }
         if (!canManage) {
-            if (StringUtils.isNotBlank(issue.getTaskOfficer())) {
+            if (StringUtils.isNotBlank(issue.getTaskOfficer()) &&
+                    workGroupManager.getMember(application.getApplicationId(), currentUser.getUserCode()) == null) {
                 throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
                     I18nSupport.getMessage("error.403.issue_assignee_set_forbidden"));
             }
             assertOnlySystemLabel(issue.getIssueLabels(), templateId);
             // 标准模板的系统标签由服务端统一添加，普通成员不能借此设置自由标签。
             issue.setIssueLabels(null);
-        } else {
-            assertAssigneeIsProjectMember(application, issue.getTaskOfficer());
         }
+        assertAssigneeIsProjectMember(application, issue.getTaskOfficer());
         DevelopTaskInfo savedIssue = developTaskManager.createIssue(issue, currentUser);
         recordOperation(savedIssue, currentUser, request, "create", "创建 Issue");
         return savedIssue;
@@ -157,6 +158,97 @@ public class DevelopTaskController extends BaseController {
         return PageQueryResult.createResultMapDict(application.getTopUnit(), issues, pageDesc);
     }
 
+    @Operation(summary = "查询本人反馈", description = "应用所属租户用户查询自己创建的问题，默认只查询未关闭问题，按创建时间倒序")
+    @GetMapping("/feedback")
+    @WrapUpResponseBody
+    public PageQueryResult<DevelopTaskInfo> listFeedback(
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit,
+            @RequestParam(defaultValue = "false") boolean includeClosed,
+            PageDesc pageDesc, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        return PageQueryResult.createResultMapDict(application.getTopUnit(),
+            developTaskManager.listFeedback(application.getTopUnit(), application.getApplicationId(),
+                currentUser.getUserCode(), includeClosed, pageDesc), pageDesc);
+    }
+
+    @Operation(summary = "查看本人反馈详情", description = "只能查看当前应用中自己创建的问题")
+    @GetMapping("/feedback/{taskId}")
+    @WrapUpResponseBody
+    public DevelopTaskInfo getFeedback(@PathVariable String taskId,
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        return developTaskManager.getFeedback(taskId, application.getTopUnit(),
+            application.getApplicationId(), currentUser.getUserCode());
+    }
+
+    @Operation(summary = "修改本人未分配反馈", description = "只能修改当前应用中自己创建、未关闭且尚未分配负责人的问题；仅修改标题、正文、优先级和截止时间")
+    @PutMapping("/feedback/{taskId}")
+    @WrapUpResponseBody
+    public DevelopTaskInfo updateFeedback(@PathVariable String taskId,
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit,
+            @RequestBody IssueFeedbackUpdateRequest updateRequest, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        DevelopTaskInfo updatedIssue = developTaskManager.updateFeedback(taskId, application.getTopUnit(),
+            application.getApplicationId(), updateRequest, currentUser);
+        recordOperation(updatedIssue, currentUser, request, "update", "修改本人反馈");
+        return updatedIssue;
+    }
+
+    @Operation(summary = "查询本人反馈评论", description = "本人创建的问题无论是否分配或关闭，均可查看评论；按评论时间正序")
+    @GetMapping("/feedback/{taskId}/comments")
+    @WrapUpResponseBody
+    public PageQueryResult<DevelopTaskLog> listFeedbackComments(@PathVariable String taskId,
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit, PageDesc pageDesc, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        return PageQueryResult.createResultMapDict(application.getTopUnit(),
+            developTaskManager.listFeedbackComments(taskId, application.getTopUnit(),
+                application.getApplicationId(), currentUser.getUserCode(), pageDesc), pageDesc);
+    }
+
+    @Operation(summary = "新增本人反馈评论", description = "本人创建的问题无论是否分配或关闭，均可添加 Markdown 评论；作者取当前登录用户")
+    @PostMapping("/feedback/{taskId}/comments")
+    @WrapUpResponseBody
+    public DevelopTaskLog addFeedbackComment(@PathVariable String taskId,
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit,
+            @RequestBody IssueCommentRequest commentRequest, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        DevelopTaskInfo issue = developTaskManager.getFeedback(taskId, application.getTopUnit(),
+            application.getApplicationId(), currentUser.getUserCode());
+        DevelopTaskLog comment = developTaskManager.addFeedbackComment(taskId, application.getTopUnit(),
+            application.getApplicationId(), commentRequest == null ? null : commentRequest.getContent(), currentUser);
+        recordOperation(issue, currentUser, request, "comment", "新增本人反馈评论");
+        return comment;
+    }
+
+    @Operation(summary = "删除本人未分配反馈", description = "只能删除当前应用中自己创建、未关闭且尚未分配负责人的问题")
+    @DeleteMapping("/feedback/{taskId}")
+    @WrapUpResponseBody
+    public void deleteFeedback(@PathVariable String taskId,
+            @RequestParam String applicationId,
+            @RequestParam(required = false) String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = resolveApplication(applicationId, topUnit);
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        DevelopTaskInfo deletedIssue = developTaskManager.deleteFeedback(taskId, application.getTopUnit(),
+            application.getApplicationId(), currentUser.getUserCode());
+        recordOperation(deletedIssue, currentUser, request, "delete", "删除本人反馈");
+    }
+
     @Operation(summary = "获取 Open/Closed 数量")
     @GetMapping("/counts")
     @WrapUpResponseBody
@@ -188,7 +280,7 @@ public class DevelopTaskController extends BaseController {
         result.put("canCreate", true);
         result.put("canComment", true);
         result.put("canEditAny", canManage);
-        result.put("canAssign", canManage);
+        result.put("canAssign", true);
         result.put("canManageLabels", canManage);
         result.put("canChangeState", canManage);
         result.put("canCreateBlank", canManage);
@@ -259,14 +351,13 @@ public class DevelopTaskController extends BaseController {
         return updatedIssue;
     }
 
-    @Operation(summary = "设置或清空唯一负责人")
+    @Operation(summary = "设置或清空唯一负责人", description = "项目成员可将负责人设置为本项目任意成员，支持清空负责人")
     @PutMapping("/{taskId}/assignee")
     @WrapUpResponseBody
     public DevelopTaskInfo assignIssue(@PathVariable String taskId, @RequestBody IssueAssigneeRequest assigneeRequest,
                                        HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         DevelopTaskInfo existing = getIssueAndAssertMember(taskId, currentUser);
-        assertIssueManager(existing, currentUser);
         String assignee = assigneeRequest == null ? null : assigneeRequest.getUserCode();
         assertAssigneeIsProjectMember(resolveApplication(existing.getApplicationId(), existing.getTopUnit()), assignee);
         DevelopTaskInfo updatedIssue = developTaskManager.assignIssue(taskId, assignee, currentUser);

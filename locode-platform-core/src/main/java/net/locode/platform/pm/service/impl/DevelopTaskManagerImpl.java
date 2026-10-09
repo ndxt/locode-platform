@@ -16,6 +16,7 @@ import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.pm.dao.DevelopTaskInfoDao;
 import net.locode.platform.pm.dao.DevelopTaskLogDao;
+import net.locode.platform.pm.dto.IssueFeedbackUpdateRequest;
 import net.locode.platform.pm.po.DevelopTaskInfo;
 import net.locode.platform.pm.po.DevelopTaskLog;
 import net.locode.platform.pm.service.DevelopTaskManager;
@@ -27,7 +28,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -44,10 +44,6 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
     private static final int BUG_TEMPLATE_VERSION = 2;
     private static final Pattern TEMPLATE_MARKER_PATTERN = Pattern.compile(
         "(?m)^\\s*<!--\\s*locode-issue-template:[^>]+-->\\s*");
-    private static final Pattern TEMPLATE_COMMENT_PATTERN = Pattern.compile(
-        "<!--[\\s\\S]*?-->");
-    private static final Pattern EMPTY_TEMPLATE_LIST_ITEM_PATTERN = Pattern.compile(
-        "(?m)^\\s*(?:\\d+[.)、]|[-*+]\\s*(?:\\[[ xX]?\\])?)\\s*(?:\\.{3}|…)?\\s*$");
 
     @Autowired
     private DevelopTaskInfoDao developTaskInfoDao;
@@ -216,6 +212,116 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
                 Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(DevelopTaskInfo::getTaskId, Comparator.reverseOrder()));
         return paginate(issues, pageDesc);
+    }
+
+    @Override
+    public List<DevelopTaskInfo> listFeedback(String topUnit, String applicationId, String userCode,
+                                             boolean includeClosed, PageDesc pageDesc) {
+        Map<String, Object> filter = issueFilter(topUnit, applicationId,
+            includeClosed ? null : DevelopTaskInfo.ISSUE_STATE_OPEN);
+        filter.put("taskReporter", userCode);
+        List<DevelopTaskInfo> issues = loadIssues(filter);
+        issues.sort(Comparator
+            .comparing(DevelopTaskInfo::getCreateTime, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(DevelopTaskInfo::getTaskId, Comparator.reverseOrder()));
+        return paginate(issues, pageDesc);
+    }
+
+    @Override
+    public DevelopTaskInfo getFeedback(String taskId, String topUnit, String applicationId, String userCode) {
+        DevelopTaskInfo issue = requireIssue(taskId);
+        if (!Strings.CS.equals(issue.getTopUnit(), topUnit)
+                || !Strings.CS.equals(issue.getApplicationId(), applicationId)
+                || !Strings.CS.equals(issue.getTaskReporter(), userCode)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.403.issue_feedback_own_only"));
+        }
+        return issue;
+    }
+
+    @Override
+    public DevelopTaskInfo deleteFeedback(String taskId, String topUnit, String applicationId, String userCode) {
+        DevelopTaskInfo issue = getFeedback(taskId, topUnit, applicationId, userCode);
+        if (!DevelopTaskInfo.ISSUE_STATE_OPEN.equals(issue.getTaskState())
+                || StringUtils.isNotBlank(issue.getTaskOfficer())
+                || developTaskInfoDao.deleteOwnUnassignedFeedback(taskId, topUnit, applicationId, userCode) != 1) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.403.issue_feedback_delete_unassigned_only"));
+        }
+        developTaskLogDao.deleteIssueLogs(taskId, topUnit, applicationId);
+        return issue;
+    }
+
+    @Override
+    public DevelopTaskInfo updateFeedback(String taskId, String topUnit, String applicationId,
+                                          IssueFeedbackUpdateRequest request, UserInfo currentUser) {
+        DevelopTaskInfo issue = getFeedbackForUpdate(taskId, topUnit, applicationId, currentUser.getUserCode());
+        if (!DevelopTaskInfo.ISSUE_STATE_OPEN.equals(issue.getTaskState())
+                || StringUtils.isNotBlank(issue.getTaskOfficer())) {
+            throw feedbackEditError();
+        }
+        if (request == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.issue_content_required"));
+        }
+        validateTitle(request.getTaskTitle());
+        String priority = normalizePriority(request.getTaskPriority());
+        String content = preserveFeedbackTemplateMarker(issue.getTaskContent(), request.getTaskContent());
+        issue.setTaskTitle(request.getTaskTitle());
+        issue.setTaskContent(content);
+        issue.setTaskPriority(priority);
+        issue.setDeadlineTime(request.getDeadlineTime());
+        touch(issue, currentUser, DatetimeOpt.currentUtilDate());
+        if (developTaskInfoDao.updateOwnUnassignedFeedback(issue, currentUser.getUserCode()) != 1) {
+            throw feedbackEditError();
+        }
+        updateMetadata(issue);
+        return issue;
+    }
+
+    @Override
+    public List<DevelopTaskLog> listFeedbackComments(String taskId, String topUnit, String applicationId,
+                                                    String userCode, PageDesc pageDesc) {
+        getFeedback(taskId, topUnit, applicationId, userCode);
+        return listIssueComments(taskId, pageDesc);
+    }
+
+    @Override
+    public DevelopTaskLog addFeedbackComment(String taskId, String topUnit, String applicationId,
+                                             String content, UserInfo currentUser) {
+        getFeedbackForUpdate(taskId, topUnit, applicationId, currentUser.getUserCode());
+        return addIssueComment(taskId, content, currentUser);
+    }
+
+    private DevelopTaskInfo getFeedbackForUpdate(String taskId, String topUnit,
+                                                 String applicationId, String userCode) {
+        // 先按本人和应用范围锁定主行，再读取元数据，保留刚完成的关闭、标签和审计更新。
+        DevelopTaskInfo issue = developTaskInfoDao.getOwnFeedbackForUpdate(taskId, topUnit, applicationId, userCode);
+        if (issue == null) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.403.issue_feedback_own_only"));
+        }
+        List<DevelopTaskLog> metadata = developTaskLogDao.listIssueMetadata(taskId);
+        if (metadata == null || metadata.isEmpty()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.issue_not_found"));
+        }
+        hydrateIssue(issue, requireSingleMetadata(taskId, metadata));
+        issue.setCommentCount(developTaskLogDao.countIssueComments(taskId));
+        return issue;
+    }
+
+    private ObjectException feedbackEditError() {
+        return new ObjectException(ResponseData.ERROR_FORBIDDEN,
+            I18nSupport.getMessage("error.403.issue_feedback_edit_unassigned_only"));
+    }
+
+    private String preserveFeedbackTemplateMarker(String originalContent, String requestedContent) {
+        var originalMarker = TEMPLATE_MARKER_PATTERN.matcher(StringUtils.defaultString(originalContent));
+        String marker = originalMarker.find() ? originalMarker.group().trim() : null;
+        String content = TEMPLATE_MARKER_PATTERN.matcher(StringUtils.defaultString(requestedContent))
+            .replaceAll("").trim();
+        return marker == null ? content : marker + "\n\n" + content;
     }
 
     @Override
@@ -703,43 +809,25 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
         String taskClass;
         String systemLabel;
         int templateVersion = ISSUE_TEMPLATE_VERSION;
-        String[][] requiredSections;
         switch (templateId) {
             case DevelopTaskInfo.ISSUE_TEMPLATE_BUG -> {
                 taskClass = DevelopTaskInfo.ISSUE_CLASS_BUG;
                 systemLabel = "bug";
                 templateVersion = BUG_TEMPLATE_VERSION;
-                requiredSections = new String[][]{
-                    {"问题描述"}, {"复现步骤"}, {"预期结果", "期望结果"}, {"实际结果"}
-                };
             }
             case DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE -> {
                 taskClass = DevelopTaskInfo.ISSUE_CLASS_FEATURE;
                 systemLabel = "feature";
-                requiredSections = new String[][]{
-                    {"背景与问题"}, {"目标与价值"}, {"需求说明"}, {"验收标准"}
-                };
             }
             case DevelopTaskInfo.ISSUE_TEMPLATE_TASK -> {
                 taskClass = DevelopTaskInfo.ISSUE_CLASS_TASK;
                 systemLabel = "task";
-                requiredSections = new String[][]{
-                    {"任务目标"}, {"工作内容"}, {"交付物"}, {"验收标准"}
-                };
             }
             default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.issue_template_unknown"));
         }
 
         String content = StringUtils.defaultString(issue.getTaskContent());
-        for (String[] sectionNames : requiredSections) {
-            String sectionContent = findTemplateSection(content, sectionNames);
-            if (!hasMeaningfulTemplateContent(sectionContent)) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.611.issue_template_section_required", sectionNames[0]));
-            }
-        }
-
         String contentWithoutMarker = TEMPLATE_MARKER_PATTERN.matcher(content).replaceAll("").trim();
         issue.setTaskContent("<!-- locode-issue-template:" + templateId + "@" + templateVersion
             + " -->\n\n" + contentWithoutMarker);
@@ -750,25 +838,6 @@ public class DevelopTaskManagerImpl implements DevelopTaskManager {
             labels.addAll(Arrays.asList(issue.getIssueLabels().split(",")));
         }
         issue.setIssueLabels(normalizeLabels(labels));
-    }
-
-    private String findTemplateSection(String content, String[] sectionNames) {
-        String sectionPattern = Arrays.stream(sectionNames)
-            .map(Pattern::quote)
-            .collect(Collectors.joining("|"));
-        Matcher matcher = Pattern.compile(
-            "(?ms)^##\\s*(?:" + sectionPattern + ")\\s*\\R(.*?)(?=^##\\s+|\\z)")
-            .matcher(content);
-        return matcher.find() ? matcher.group(1) : null;
-    }
-
-    private boolean hasMeaningfulTemplateContent(String content) {
-        if (StringUtils.isBlank(content)) {
-            return false;
-        }
-        String normalized = TEMPLATE_COMMENT_PATTERN.matcher(content).replaceAll("");
-        normalized = EMPTY_TEMPLATE_LIST_ITEM_PATTERN.matcher(normalized).replaceAll("");
-        return StringUtils.isNotBlank(normalized);
     }
 
     private String normalizePriority(String priority) {
