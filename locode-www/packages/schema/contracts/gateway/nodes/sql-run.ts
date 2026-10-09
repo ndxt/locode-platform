@@ -32,6 +32,14 @@ export const sqlRunProps: ContractProps = [
       dependsOn: { field: 'isBatch', op: 'falsy' },
     }),
   ),
+  propEntry('runParamTypes', {
+    type: 'object',
+    default: {},
+    description:
+      '静态 SQL 命名参数类型，仅支持 CLOB 类型，例如 {formJson: "CLOB"}；值须为字符串或 null，空字符串按 NULL 绑定。类型不能来自变量或表达式；参数须在实际 SQL 中出现。重复参数分别绑定，未声明参数保持默认行为。',
+    allowExpression: false,
+    setter: { type: 'code', language: 'json' },
+  }),
   propEntry(
     'runParams',
     mapTableProp(
