@@ -280,9 +280,15 @@ function normalizeAntdCompatProps(componentType: string, props: Record<string, a
     componentType === 'Form.Item' &&
     props.required === true &&
     hasFormItemName(props.name) &&
-    props.rules === undefined
+    (props.rules === undefined ||
+      (Array.isArray(props.rules) &&
+        !props.rules.some(
+          (rule) =>
+            typeof rule === 'function' ||
+            (rule !== null && typeof rule === 'object' && 'required' in rule),
+        )))
   ) {
-    props.rules = [{ required: true }];
+    props.rules = [{ required: true }, ...(props.rules ?? [])];
   }
   if (componentType === 'Table' && shouldUseFullHeightTable(props)) {
     const style = toStyleRecord(props.style);

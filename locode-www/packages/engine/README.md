@@ -21,6 +21,11 @@
 
 Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 SchemaNode（例如 Tooltip 包裹文字）。渲染时通过 resolver 转为 ReactNode，不修改原始列数据；普通文本及 React 元素保持原样。
 
+命名 `Form.Item` 的 `required: true` 同时提供基础必填校验。已有数组 `rules`（包括空数组）
+仅含 pattern 等其他校验时，渲染层合并必填规则并保留原规则，不修改源定义。
+规则显式声明 `required`（包括 `false`）或包含规则函数时，保留其控制语义；
+`required: false` 和未命名项不自动添加校验。判断使用已求值的动态 props。
+
 嵌套 `Model` 可设置 `loadingVariant: "skeleton"`，在子页面定义及 Suspense 加载期间展示骨架。
 优先使用宿主 resolver 的 `Skeleton`，未注册时使用静态骨架；省略此属性保留原加载提示。
 此属性只控制模块加载阶段，子页面的数据加载状态仍由自身 Schema 管理。

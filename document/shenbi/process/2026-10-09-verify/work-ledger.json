@@ -111,7 +111,7 @@
         "07-runtime-admission.actual.json",
         "10-current-continuation.actual.json"
       ],
-      "runtimeBlocker": null
+      "runtimeBlocker": "shared_8080_stopped_by_other_active_local_mysql_task_environment_priority_decision_pending"
     },
     {
       "id": "V02",
@@ -163,7 +163,7 @@
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
-      "status": "necessary_author_gaps_retained_current_edit_unconfirmed_common_form_contract_fix_in_progress",
+      "status": "necessary_author_gaps_retained_current_edit_unconfirmed_common_form_contract_fixed_live_check_waiting_for_runtime_owner",
       "dependsOnForFailedGenerationDispatch": [
         "related_channel_improvement_loaded",
         "hard_stop_gate"
@@ -238,7 +238,7 @@
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
   "lastObservedHead": "065d481ad",
-  "updatedAt": "2026-10-09T08:20:12.218Z",
+  "updatedAt": "2026-10-09T08:28:01.6963865Z",
   "runtimeSources": {
     "backendSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
     "agentServerSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",

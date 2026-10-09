@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "incremental_continuation_not_full_task_pass",
-  "observedThrough": "2026-10-09T08:20:12.218Z",
+  "observedThrough": "2026-10-09T08:28:01.6963865Z",
   "frozenCompleteMatrix": "08-current-unfinished-report.actual.json",
   "executionRecord": "09-continuation-record.md",
   "fixedScopeChanged": false,
@@ -118,7 +118,7 @@
     "draftDigest": "a984158fc41d50753f965f287acb00337d26c4f333b44f509467e0515848570a",
     "publishedDigest": "a984158fc41d50753f965f287acb00337d26c4f333b44f509467e0515848570a",
     "positiveBusinessSave": "unverified_permission_gap",
-    "requiredWithPattern": "public_renderer_contract_gap_reproduced_fix_in_progress",
+    "requiredWithPattern": "public_renderer_contract_fixed_isolated_tests_passed_live_check_waiting_for_backend_owner",
     "decimalCoercion": "author_page_gap_unresolved",
     "privateReadbackSha256": "0ae070ebf235aa82d040be6180f599fed25d5c020531a027893666a7b8a9985d"
   },
@@ -135,6 +135,38 @@
     "plannedIdsAreAdoptionEvidence": false,
     "projectWideMappingAbsenceInferred": false,
     "privateProjectionSha256": "ec4a35cb425259a2337b4df20e0231231ccc6daaa61a21442bfcf9d7bea20357"
+  },
+  "formRequiredContractRepair": {
+    "productionFile": "locode-www/packages/engine/src/renderer/node-renderer.tsx",
+    "productionSha256": "c4bfd57cf34b62ab1a1e6b48aabbe521618661401568c9327a3362058987cc7c",
+    "businessDocumentChanged": false,
+    "quantityPrecisionChanged": false,
+    "explicitRequiredAndRuleFactorySemanticsPreserved": true,
+    "dynamicPropsObserved": true,
+    "sourceRulesMutated": false,
+    "realAntdSubmitFixture": {"firstPassed": 4, "firstFailed": 2, "finalPassed": 6, "total": 6},
+    "rendererRegression": {"passed": 70, "total": 70, "newCases": 6},
+    "engineTypeCheckExit": 0,
+    "applicationsTypeCheckExit": 0,
+    "firstFixtureTypeErrors": 3,
+    "fixtureTypeErrorsResolved": true,
+    "formatPassed": true,
+    "independentReadOnlyReviewPassed": true,
+    "actualCompanyPageSubmitBlockingObserved": false
+  },
+  "currentRuntimeInterruption": {
+    "observedAt": "2026-10-09T08:28:01.6963865Z",
+    "backend8080Listening": false,
+    "otherThreeServicePidsRetained": true,
+    "temporaryFormalPageCurrentUserAndMenusHttpStatus": 500,
+    "responseBodyEmpty": true,
+    "otherActiveThreadTitle": "验收项目版本与发布",
+    "otherThreadStoppedPriorPid18912": true,
+    "otherThreadPlannedDatabaseScope": "local_locotest_testapp",
+    "companyDatabaseScopeMayBeSubstituted": false,
+    "competingRestartPerformed": false,
+    "environmentPriorityDecisionRequested": true,
+    "decisionReceived": false
   },
   "incrementalCost": {
     "newTraceCount": 1,

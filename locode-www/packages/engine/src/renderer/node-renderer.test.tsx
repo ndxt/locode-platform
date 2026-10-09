@@ -517,6 +517,82 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('form-item').getAttribute('data-rules')).toBe(JSON.stringify(rules));
   });
 
+  it('Form.Item: 合并 pattern 必填校验而不修改原规则', () => {
+    const rule = Object.freeze({ pattern: '^[a-z]+$', message: '请输入字母' });
+    const rules = Object.freeze([rule]);
+    const received: any[] = [];
+    const FormItemComp = (props: any) => {
+      received.push(props.rules);
+      return null;
+    };
+    const staticProps = Object.freeze({ name: 'name', required: true, rules });
+    const node: CompiledNode = {
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps,
+      dynamicProps: {},
+      allDeps: [],
+    };
+    renderWithContext(node);
+    expect(received.at(-1)).toEqual([{ required: true }, rule]);
+    expect(received.at(-1)[1]).toBe(rule);
+    expect(staticProps.rules).toBe(rules);
+    expect(rules).toEqual([rule]);
+  });
+
+  it.each([
+    ['显式 required: false', { name: 'name', required: true, rules: [{ required: false }] }],
+    ['规则函数', { name: 'name', required: true, rules: [() => ({ required: false })] }],
+    ['required: false', { name: 'name', required: false, rules: [] }],
+    ['未命名项', { required: true, rules: [] }],
+  ])('Form.Item: 保留%s的规则', (_, staticProps) => {
+    const received: any[] = [];
+    const node: CompiledNode = {
+      Component: (props: any) => {
+        received.push(props.rules);
+        return null;
+      },
+      componentType: 'Form.Item',
+      staticProps,
+      dynamicProps: {},
+      allDeps: [],
+    };
+    renderWithContext(node);
+    expect(received.at(-1)).toBe(staticProps.rules);
+  });
+
+  it('Form.Item: 依据已求值的动态 required 和 rules 合并必填校验', () => {
+    const rules = [{ pattern: '^[a-z]+$' }];
+    const runtime = createMockRuntime({ required: false, rules });
+    const received: any[] = [];
+    const resolver = createMockResolver();
+    const node: CompiledNode = {
+      Component: (props: any) => {
+        received.push(props.rules);
+        return null;
+      },
+      componentType: 'Form.Item',
+      staticProps: { name: 'name', required: false },
+      dynamicProps: {
+        required: expr('state.required', (ctx) => ctx.state.required),
+        rules: expr('state.rules', (ctx) => ctx.state.rules),
+      },
+      allDeps: ['state.required', 'state.rules'],
+    };
+    const field = () =>
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'runtime' as const } },
+        createElement(NodeRenderer, { node }),
+      );
+    const view = render(field());
+    expect(received.at(-1)).toBe(rules);
+    runtime.state.required = true;
+    view.rerender(field());
+    expect(received.at(-1)).toEqual([{ required: true }, ...rules]);
+    expect(rules).toEqual([{ pattern: '^[a-z]+$' }]);
+  });
+
   it('loop: 3 个数据项 → 3 个节点', () => {
     const node: CompiledNode = {
       Component: 'div',
