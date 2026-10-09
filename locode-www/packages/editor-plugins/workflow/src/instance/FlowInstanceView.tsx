@@ -171,7 +171,7 @@ export function FlowInstanceView({
     '--canvas-minimap-node-bg': token.colorPrimaryBg,
     '--canvas-minimap-node-border': token.colorPrimaryBorder,
     '--canvas-minimap-mask-bg': token.colorFill,
-    '--canvas-minimap-viewport-bg': token.colorPrimaryBg,
+    '--canvas-minimap-viewport-bg': `color-mix(in srgb, ${token.colorPrimary} 8%, transparent)`,
     '--canvas-minimap-viewport-border': token.colorPrimary,
   };
   const snapshot = useMemo(() => {
