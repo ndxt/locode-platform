@@ -95,3 +95,21 @@
 - `required-live-negative-validation.actual-20261009-02.jpg`：SHA256 `2abe5860b7c5cb45cb9249a36c184804062474056ef724f8ed797b09ae89da6f`，截图为纯空白错误态，随后表单已重置。
 
 本恢复段新增作者派发0、Trace0、公司原生业务通过0，仅接受三项公司客户端负例层；不提高公司历史19/20、本地8/41或父项。数量1.5舍入、合法正向权限及五域作者缺口继续未完成。原 Edit/run 的 bounded 诊断仍unknown，公共renderer现场通过不解锁相同失败生成重派。本段收束见[11当前完整未完成报告](11-current-unfinished-report.md)。
+
+## 独立原 CREATE 合同抽验及首 max 真实停止
+
+用户继续授权后，先合并原origin/master的606 SQL CLOB改动并推送d62。前次8e94推送失败已由此次合并推送解决；没有重启，8080仍是c765、3100仍是4bb，未把d62工作区源码当加载或作者改善证据。原AI面板一度loading，随后同SID自行恢复，无reload/goto、换模型或新会话。09:45:15.449Z直接观察原host ready、sending/activeSend=false、pending0、writer0，glm-5.3/medium/thinking开/子代理关不变。09:44只读精确旧run和最后许可后的增量事件，仅原permission一条、无工具结果/终态；旧FORM继续unknown，不由新host闲置关闭。
+
+原R04只允许UserA Urlk7ejo创建，UserD仅作为作者；其业务403不是必须扩权的缺口。复用actor-client，将唯一HTTP基址127改为localhost；09:47:54Z独立A/B登录及currentUser均200/code0且实际UserCode匹配，业务请求0、原UserD浏览器未替换，凭据和令牌只在内存。此前“UserD合法正向保存”的剩余层纠正为原授权业务创建者，不修改原角色合同。
+
+按照V04-3，只对原CREATE `6367092985e478d8bb1ac7`、`/ve-req/create`补本人draft CAS及终态拒写合同，不新增第八API或改变分母；此目标不依赖旧FORM结果，也未将旧故障宣称已修复。09:49入场仍published1036、draft=published摘要`50da33caea85ead29c2a516aaf4addf5abcc6122e3ec6e53078d9f222297de76`。一次性15完成请求/10分钟/首max/3无变化策略实际armed并consumed后，09:57:01.290Z通过普通UI发送。本批Trace `trace_7ecd068c-0092-4f76-8736-d939c541ed01`、run `run_dec8cb59-55f0-4b04-ac46-40462601e21a`，仍原SID0070。
+
+3请求完成、5读取完成；第三请求output8192并报max_tokens。10:01:12.625Z实际产生output_token_limit_stop，10:01:12.626Z run.failed/error，原生duration251334ms；没有进入Edit/Write/保存/发布工具，许可事件0。未点击重试、未再发同一JSON，也未自动续目标。这接受的是首max停止门的真实反例层，不是作者生成或业务验收通过；三次无变化阈值仍未实际触发。
+
+10:02:06Z独立GET回读原draft及发布状态200/code0，全部draft字段递归排序键后语义一致，revision1036和原摘要保持。第一次直接JSON序列比较因三个嵌套对象键顺序不同显示不等；语义比较确认没有业务正文变化，不据此误报写入。10:03:11Z同SID sending/activeSend=false、pending0、writer0，旧FORM unknown继续保留。没有创建业务数据、修改终态、重办流程或第三实例；公司仍历史19/20，本地8/41/父项0不升。
+
+仅对本批新Trace复用summarizeMetadataEvents：input146415、output10480、cache-read266176，各3/3覆盖；cache-creation缺失3/3。三个指标不合成总usage；金额、完整任务usage与总节省不推算。浏览器环境直接导入CLI collector因process不可用失败，改由原Node CLI对相同脱敏增量事件调用同一collector成功，未新建采集框架或重读旧Trace。native实际run时长单列，collector的wallTimeMs=null不伪补。
+
+私有实际目录`v04-create-contract-20261009-01/`：入场/派发proof SHA256 `7b50cfc618866c201563fca39c16912b1b40e8fada819049a1ca87183e51b6ae`；终态proof `0066f8f8a8c7be800a3235f7eab4bf04aaf07b4bc264e6458c600e62baff85be`；语义回读 `1d8bd1df91ca46076a8361f69c09bc4eb607e1a4fa3eb34489f111f23e8d393c`；增量成本 `8f2842fc14df5d54c66a903c03cccb06cb78e991674e704fd8592aeffbcd5b70`；停止截图`native-output-token-stop.actual.jpg`，SHA256 `c96c8e5596593bb530a83c3ab734b08ada296dad602c785bb0f82ee028f51a6e`。
+
+本段按首max且无作者写入进展门收束依赖生成，交付更新后的完整未完成报告。原CREATE合同、合法draft正控和两原终态拒写仍未完成；发布后的最小验收顺序保留为未执行：原UserA本人draft同ID CAS正控→approved/rejected两原行拒写→全部11字段/总行数/原流程集合不变。原整体计划未完成，不用停止门通过或草案分析填业务通过。

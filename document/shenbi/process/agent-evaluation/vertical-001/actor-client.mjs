@@ -18,7 +18,7 @@ export async function connectActor(role) {
   );
   const account = text.match(new RegExp(`^\\| ${role} \\| (User${role}) \\| ([^|]+) \\|`, 'm'));
   assert.ok(account, 'Documented evaluation account is missing');
-  const baseUrl = 'http://127.0.0.1:8080';
+  const baseUrl = 'http://localhost:8080';
   const response = await fetch(`${baseUrl}/apis/sys/auth/testLogin`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: baseUrl },
