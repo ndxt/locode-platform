@@ -23,6 +23,7 @@
 - [05 执行差量](05-execution-record.md)及[06 公司当前层回执](06-company-current-layers.actual.json)：计划批准后的真实进展；本文前述“本轮只读”描述的是计划编制阶段。
 - [07 实际运行准入](07-runtime-admission.actual.json)：公司四服务、JAR/core/8class、8GET、原宿主设置与加载边界。
 - [08 当前完整未完成报告](08-current-unfinished-report.md)及[完整机器矩阵](08-current-unfinished-report.actual.json)：原固定分母、当前已交付层、阻碍与高价值剩余动作。
+- [09 后续验收差量](09-continuation-record.md)：08封存后新增的 FORM 必填和小数反例，以及后续实际动作；不回写历史通过数。
 
 计划编制时最明确的集成线索是P13工具历史投影修复。批准后已最窄集成并部署相关bundle；单次硬预算与IDE生命周期修复也已交付。新原生请求中的投影执行仍未观察，成功Skill/Read的三次无变化停止门仍未闭合，不以提交存在宣称作者故障根因已解决。
 
