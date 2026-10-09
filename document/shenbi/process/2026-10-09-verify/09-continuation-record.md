@@ -113,3 +113,5 @@
 私有实际目录`v04-create-contract-20261009-01/`：入场/派发proof SHA256 `7b50cfc618866c201563fca39c16912b1b40e8fada819049a1ca87183e51b6ae`；终态proof `0066f8f8a8c7be800a3235f7eab4bf04aaf07b4bc264e6458c600e62baff85be`；语义回读 `1d8bd1df91ca46076a8361f69c09bc4eb607e1a4fa3eb34489f111f23e8d393c`；增量成本 `8f2842fc14df5d54c66a903c03cccb06cb78e991674e704fd8592aeffbcd5b70`；停止截图`native-output-token-stop.actual.jpg`，SHA256 `c96c8e5596593bb530a83c3ab734b08ada296dad602c785bb0f82ee028f51a6e`。
 
 本段按首max且无作者写入进展门收束依赖生成，交付更新后的完整未完成报告。原CREATE合同、合法draft正控和两原终态拒写仍未完成；发布后的最小验收顺序保留为未执行：原UserA本人draft同ID CAS正控→approved/rejected两原行拒写→全部11字段/总行数/原流程集合不变。原整体计划未完成，不用停止门通过或草案分析填业务通过。
+
+本段验收提交`e80885e2e`首次推送因origin新953 workflow路由/连线修复被拒绝；限定合并后`41d06693dc9933bbc35696cbb58b06f607439a41`推送成功。共享application.yaml未纳入，后台未重启。10:10:40Z原UserD/TestOnt01标签与SID0070可见，sending/activeSend=false、pending0、writer0。真实交付回执保存为`delivery-after-origin-merge.actual.json`；这些工作区合并不更改c765/4bb运行来源或本批验收结果。

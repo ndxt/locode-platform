@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
   "kind": "incremental_continuation_not_full_task_pass",
-  "observedThrough": "2026-10-09T10:03:11.079Z",
+  "observedThrough": "2026-10-09T10:10:40.519Z",
   "frozenCompleteMatrix": "08-current-unfinished-report.actual.json",
   "executionRecord": "09-continuation-record.md",
   "fixedScopeChanged": false,
+  "deliveryAfterOriginMerge": {"acceptanceCommit": "e80885e2e", "firstPushRejectedBecauseOriginAdvanced": true, "mergedOriginCommit": "953126767", "pushedHead": "41d06693dc9933bbc35696cbb58b06f607439a41", "pushSucceeded": true, "backendRestarted": false, "sharedYamlStaged": false, "originalAuthorObservedAt": "2026-10-09T10:10:40.519Z", "sameOriginalSession": true, "sending": false, "pendingPermissions": 0, "writerLeases": 0},
   "localAcceptancePassesAdded": 0,
   "companyNativeBusinessPassesAdded": 0,
   "deployment": {

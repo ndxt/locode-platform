@@ -256,8 +256,9 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "d62d249cabf483712c742350a69d8fbc4e8fa364",
-  "updatedAt": "2026-10-09T10:03:11.079Z",
+  "lastObservedHead": "41d06693dc9933bbc35696cbb58b06f607439a41",
+  "updatedAt": "2026-10-09T10:10:40.519Z",
+  "delivery": {"acceptanceCommit": "e80885e2e", "firstPushRejectedBecauseOriginAdvanced": true, "mergedOriginCommit": "953126767", "mergePushSucceeded": true, "backendRestarted": false, "sharedYamlStaged": false},
   "currentIndependentCreateProbe": {
     "traceId": "trace_7ecd068c-0092-4f76-8736-d939c541ed01",
     "runId": "run_dec8cb59-55f0-4b04-ac46-40462601e21a",
