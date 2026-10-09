@@ -7,6 +7,8 @@ import {
 import {
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
+  type AgentStreamEvent,
+  type AgentTraceEvent,
   type ModelAdapter,
 } from '../packages/core/src/core.js';
 import { browserAutoPermission, createMemoryWorkspaceAdapter } from './browserHarness.js';
@@ -51,6 +53,109 @@ function fixture() {
 }
 
 describe('Locode UI lifecycle ownership', () => {
+  it('cancels a pending native Edit permission and retains real terminals before host DB close', async () => {
+    const enteredPermission = deferred();
+    const events: AgentStreamEvent[] = [];
+    const traces: AgentTraceEvent[] = [];
+    const order: string[] = [];
+    let requests = 0;
+    const model: ModelAdapter = {
+      async *stream() {
+        const step = ++requests;
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `native-${step}`,
+          name: step === 1 ? 'Read' : 'Edit',
+          inputDelta: JSON.stringify(
+            step === 1
+              ? { file_path: 'saved.txt' }
+              : { file_path: 'saved.txt', old_string: 'before', new_string: 'after' },
+          ),
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+      },
+    };
+    const workspace = createMemoryWorkspaceAdapter({ 'saved.txt': 'before' });
+    const storage = createMemoryStorageAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        storage,
+        permissions: { decide: async () => ({ behavior: 'ask', message: 'Confirm edit' }) },
+        trace: {
+          emit(event) {
+            traces.push(event);
+            order.push(event.name);
+          },
+        },
+      },
+    });
+    const session = await runtime.createSession({
+      cwd: workspace.cwd(),
+      sessionId: 'pending-edit-disposal',
+    });
+    const host = {
+      projectId: 'project-a',
+      workspace,
+      runtime,
+      session,
+      async dispose() {
+        await runtime.dispose();
+        order.push('trace-close');
+        order.push('db-close');
+      },
+    };
+    const lifecycle = new LocodeRuntimeLifecycle();
+    const finish = lifecycle.beginConsumer(host)!;
+    const consuming = (async () => {
+      try {
+        for await (const event of session.send({
+          text: 'Read and edit this isolated file',
+          executionPolicy: {
+            maxCompletedModelRequests: 15,
+            maxRunMs: 10_000,
+            maxConsecutiveUnchangedToolResults: 3,
+            stopOnOutputTokenLimit: true,
+          },
+          trace: createAgentTraceContext({ sessionId: session.id }),
+        })) {
+          events.push(event);
+          if (event.type === 'permission_request' && event.toolName === 'Edit')
+            enteredPermission.resolve();
+        }
+      } finally {
+        order.push('ui-finally');
+        finish();
+      }
+    })();
+    try {
+      await enteredPermission.promise;
+      expect((await workspace.readTextWithMetadata('saved.txt')).content).toBe('before');
+      await lifecycle.disposeHost(host, () => order.push('panel-unmount'));
+      await consuming;
+      expect(requests).toBe(2);
+      expect((await workspace.readTextWithMetadata('saved.txt')).content).toBe('before');
+      expect(events.filter((event) => event.type === 'permission_request')).toHaveLength(1);
+      expect(events.filter((event) => event.type === 'permission_resolved')).toHaveLength(0);
+      expect(
+        events.find((event) => event.type === 'tool_result' && event.toolUseId === 'native-2'),
+      ).toMatchObject({ isError: true });
+      expect(
+        traces.filter(
+          (event) => event.name === 'tool.execution.failed' && event.data?.toolName === 'Edit',
+        ),
+      ).toHaveLength(1);
+      expect(traces.filter((event) => event.name === 'agent.run.failed')).toHaveLength(1);
+      expect(order.indexOf('agent.run.failed')).toBeLessThan(order.indexOf('trace-close'));
+      expect(order.indexOf('ui-finally')).toBeLessThan(order.indexOf('db-close'));
+    } finally {
+      session.interrupt('Fixture cleanup');
+      await runtime.dispose();
+    }
+  });
+
   it('starts cancellation, waits real model cleanup and complete consumer finally before DB close', async () => {
     const entered = deferred();
     const providerCleanup = deferred();

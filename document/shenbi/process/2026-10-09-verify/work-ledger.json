@@ -100,7 +100,7 @@
       "id": "V01",
       "title": "已交付改动集成与运行入场",
       "priority": "P0",
-      "status": "bounded_runtime_admission_verified_provider_live_execution_unobserved",
+      "status": "merged_company_runtime_admitted_actual_glm53_requests_observed_protocol_shape_unobserved",
       "dependsOn": [],
       "sourceCandidates": [
         "e0729a967d6d6025486637e77164706315fdbd22",
@@ -108,7 +108,8 @@
       ],
       "evidence": [
         "05-execution-record.md",
-        "07-runtime-admission.actual.json"
+        "07-runtime-admission.actual.json",
+        "10-current-continuation.actual.json"
       ],
       "runtimeBlocker": null
     },
@@ -116,7 +117,7 @@
       "id": "V02",
       "title": "公共生成阻碍与硬停止",
       "priority": "P0",
-      "status": "hard_budget_source_and_mounted_branches_verified_three_noop_gate_unclosed",
+      "status": "unchanged_gate_source_and_branches_verified_live_form_edit_unconfirmed_host_replacement_unknown",
       "dependsOnForLiveProbe": [
         "V01",
         "related_channel_improvement_loaded"
@@ -130,9 +131,13 @@
       "evidence": [
         "05-execution-record.md",
         "07-runtime-admission.actual.json",
-        "08-current-unfinished-report.actual.json"
+        "08-current-unfinished-report.actual.json",
+        "10-current-continuation.actual.json"
       ],
-      "realProbeStarted": false,
+      "realProbeStarted": true,
+      "realProbeTrace": "trace_1294fe14-65c6-4c9f-81d9-55aec0364dac",
+      "realProbeTerminalObserved": false,
+      "threeNoopSourceAndIsolatedTestsVerified": true,
       "hardBudgetSourceVerified": true,
       "threeNoopStopVerified": false,
       "hardBudgetRuntimeBranchesVerified": true
@@ -141,7 +146,7 @@
       "id": "V03",
       "title": "已有成果独立发布与验收",
       "priority": "P0_P1",
-      "status": "bounded_current_formal_permission_and_two_flow_readonly_layers_delivered_business_incomplete",
+      "status": "formal_and_flow_layers_retained_form_required_decimal_counterexamples_and_current_ontology_bindings_observed",
       "dependsOnForLiveChecks": [
         "V01_runtime_admission"
       ],
@@ -149,35 +154,52 @@
       "evidence": [
         "05-execution-record.md",
         "06-company-current-layers.actual.json",
-        "08-current-unfinished-report.actual.json"
+        "08-current-unfinished-report.actual.json",
+        "09-continuation-record.md",
+        "10-current-continuation.actual.json"
       ]
     },
     {
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
-      "status": "necessary_author_gaps_retained_dispatch_blocked_by_three_noop_gate",
+      "status": "necessary_author_gaps_retained_current_edit_unconfirmed_common_form_contract_fix_in_progress",
       "dependsOnForFailedGenerationDispatch": [
         "related_channel_improvement_loaded",
         "hard_stop_gate"
       ],
       "businessDefinitionsOwner": "real_ShenBi_author",
       "evidence": [
-        "08-current-unfinished-report.actual.json"
+        "08-current-unfinished-report.actual.json",
+        "10-current-continuation.actual.json"
       ]
     },
     {
       "id": "V05",
       "title": "增量成本与完整收束",
       "priority": "P1",
-      "status": "current_complete_unfinished_report_delivered_no_new_trace",
-      "newTracesThisReplan": 0,
+      "status": "one_company_trace_increment_collected_no_new_native_business_pass_run_terminal_unknown",
+      "newTracesThisReplan": 1,
       "newAcceptancePassesThisReplan": 0,
-      "costIncrementThisReplan": null,
+      "costIncrementThisReplan": {
+        "identityScope": "company_TestOnt01",
+        "modelRequestsStarted": 4,
+        "modelRequestsCompleted": 4,
+        "modelRequestsFailed": 0,
+        "modelRequestsOpen": 0,
+        "inputTokens": 247999,
+        "outputTokens": 4965,
+        "cacheReadInputTokens": 249600,
+        "cacheCreationInputTokens": null,
+        "totalUsage": null,
+        "monetaryCost": null,
+        "wholeTaskSavings": null
+      },
       "newPairedEvaluation": "conditional_on_new_ranked_candidate_and_quality_gate",
       "evidence": [
         "08-current-unfinished-report.md",
-        "08-current-unfinished-report.actual.json"
+        "08-current-unfinished-report.actual.json",
+        "10-current-continuation.actual.json"
       ],
       "newCurrentFormalPageLayers": 4
     }
@@ -215,13 +237,16 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "f307cfa5f009482d157bdcb4081909dda78184d2",
-  "updatedAt": "2026-10-09T06:47:44.309Z",
+  "lastObservedHead": "065d481ad",
+  "updatedAt": "2026-10-09T08:20:12.218Z",
   "runtimeSources": {
-    "backendSourceBuildHead": "f307cfa5f009482d157bdcb4081909dda78184d2",
-    "agentServerSourceBuildHead": "f307cfa5f009482d157bdcb4081909dda78184d2",
+    "backendSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
+    "agentServerSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
     "ideStaticClientBuildId": "2a58f5d44d0e-2026-10-09T05:27:17.517Z",
     "actualMountedBudgetBranchesVerified": true,
-    "actualNativeProviderRequestObserved": false
+    "actualNativeProviderRequestObserved": true,
+    "actualNativeApiFormatObserved": false,
+    "actualUnchangedStopBranchesObserved": true,
+    "actualUnchangedThresholdTriggerObserved": false
   }
 }
