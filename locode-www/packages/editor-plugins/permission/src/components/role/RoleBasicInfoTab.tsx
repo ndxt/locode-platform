@@ -16,7 +16,6 @@ interface RoleBasicInfoTabProps {
   onMemberGrantsChange: (memberGrants: PermissionRoleUserGrant[]) => void | Promise<void>;
 }
 
-const USER_PAGE_SIZE = 10;
 const DEFAULT_EFFECTIVE_AT = '2026-04-27';
 
 interface MemberRow {
@@ -61,7 +60,6 @@ function formatGrantDate(value: string, emptyText: string) {
 export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTabProps>(
   function RoleBasicInfoTab({ memberGrants, users, memberEditing, onMemberGrantsChange }, ref) {
     const locale = usePermissionLocale();
-    const [currentPage, setCurrentPage] = useState(1);
     const [pendingMember, setPendingMember] = useState<PendingMemberDraft | null>(null);
     const memberGrantMap = useMemo(
       () => new Map(memberGrants.map((grant) => [grant.userId, grant])),
@@ -93,14 +91,11 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
           : memberRows,
       [memberRows, pendingMember],
     );
-    const totalPages = Math.max(1, Math.ceil(memberTableRows.length / USER_PAGE_SIZE));
-    const safePage = Math.min(currentPage, totalPages);
     const pendingUser = pendingMember
       ? users.find((user) => user.id === pendingMember.userId)
       : undefined;
     useEffect(() => {
       setPendingMember(null);
-      setCurrentPage(1);
     }, [memberGrants]);
 
     const updateMemberGrants = useCallback(
@@ -117,7 +112,6 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
         expireAt: '',
         description: '',
       });
-      setCurrentPage(1);
     }, []);
 
     useImperativeHandle(ref, () => ({ startAddMember }), [startAddMember]);
@@ -323,15 +317,7 @@ export const RoleBasicInfoTab = forwardRef<RoleBasicInfoTabRef, RoleBasicInfoTab
         dataSource={memberTableRows}
         scroll={{ y: '100%' }}
         locale={{ emptyText: permissionText('noAssociatedMembers') }}
-        pagination={{
-          current: safePage,
-          pageSize: USER_PAGE_SIZE,
-          total: memberTableRows.length,
-          showSizeChanger: false,
-          size: 'small',
-          showTotal: (total) => permissionText('memberTotal', { count: total }),
-          onChange: (page) => setCurrentPage(page),
-        }}
+        pagination={false}
       />
     );
   },

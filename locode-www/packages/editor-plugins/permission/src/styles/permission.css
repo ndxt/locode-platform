@@ -967,7 +967,10 @@
 }
 
 .permission-role-list .ant-table-tbody>tr>td {
+  padding: 4px 8px !important;
   color: var(--text-secondary);
+  line-height: 16px;
+  vertical-align: middle;
 }
 
 .permission-role-list .ant-table-tbody>tr.permission-role-list__table-row--selected>td {
@@ -996,6 +999,27 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+}
+
+.permission-role-list__code-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+}
+
+.permission-role-list__code-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permission-role-list__copy.ant-btn {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
 }
 
 .permission-role-tabs__actions {

@@ -1,4 +1,7 @@
 {
+  "copyRoleCode": "复制角色编码",
+  "roleCodeCopied": "角色编码已复制",
+  "roleCodeCopyFailed": "复制失败，请手动复制角色编码",
   "backendRequestsAreUnavailableInThisEnvironment": "当前环境不支持后台接口请求。",
   "currentUser": "本人",
   "fieldEqualsTheCurrentUserCode": "字段值等于当前用户代码",
