@@ -3,6 +3,7 @@ package net.locode.platform.resource.service.impl;
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
@@ -13,6 +14,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -61,9 +63,22 @@ class MetaDataManagerH2MetadataTest {
     }
 
     @Test
-    void appendsH2BaseTablesWithoutDuplicatingFutureJdbcMetadataResults() throws Exception {
+    void readsH2BaseTablesWithoutDuplicatesAndFiltersRequestedColumns() throws Exception {
+        DataService resource = new DataService();
+        resource.setServiceId("h2_metadata_tables:H2");
+        resource.setServiceUrl("jdbc:h2:mem:locode_h2_metadata;DB_CLOSE_DELAY=-1");
+        resource.setUsername("sa");
+        resource.setPassword("");
+        MetaDataCache cache = mock(MetaDataCache.class);
+        when(cache.getDataService(resource.getServiceId())).thenReturn(resource);
+        MetaTableDao tablesDao = mock(MetaTableDao.class);
+        when(tablesDao.listObjectsByProperties(Map.of("serviceId", resource.getServiceId())))
+                .thenReturn(List.of());
+        MetaDataManagerImpl manager = new MetaDataManagerImpl();
+        ReflectionTestUtils.setField(manager, "metaDataCache", cache);
+        ReflectionTestUtils.setField(manager, "metaTableDao", tablesDao);
         try (Connection connection = DriverManager.getConnection(
-                "jdbc:h2:mem:locode_h2_metadata;DB_CLOSE_DELAY=-1", "sa", "");
+                resource.getServiceUrl(), "sa", "");
              Statement statement = connection.createStatement()) {
             statement.execute("create table TODO_MEETING "
                     + "(MEETING_ID bigint primary key, MEETING_NAME varchar(20) not null)");
@@ -74,10 +89,6 @@ class MetaDataManagerH2MetadataTest {
             List<SimpleTableInfo> tables = jdbcMetadata.listTables(
                     true, new String[]{"TODO_MEETING"});
 
-            ReflectionTestUtils.invokeMethod(
-                    new MetaDataManagerImpl(), "appendBaseTables",
-                    jdbcMetadata, connection, tables, true, new String[]{"TODO_MEETING"});
-
             assertEquals(1, tables.size());
             SimpleTableInfo table = tables.get(0);
             assertEquals("TODO_MEETING", table.getTableName());
@@ -86,6 +97,20 @@ class MetaDataManagerH2MetadataTest {
             assertEquals(2, table.getColumns().size());
             assertNotNull(table.findFieldByColumn("MEETING_ID"));
             assertNotNull(table.findFieldByColumn("MEETING_NAME"));
+            List<SimpleTableInfo> allTables = manager.listRealTablesWithoutColumn(resource.getServiceId());
+            assertEquals(List.of("OUT_OF_SCOPE", "TODO_MEETING"), allTables.stream()
+                    .map(SimpleTableInfo::getTableName).sorted().toList());
+            SimpleTableInfo selected = manager.getRealTableWithColumns(resource.getServiceId(), "TODO_MEETING");
+            assertNotNull(selected);
+            assertEquals("TODO_MEETING", selected.getTableName());
+            assertEquals("T", selected.getTableType());
+            assertEquals(2, selected.getColumns().size());
+            assertNotNull(selected.findFieldByColumn("MEETING_ID"));
+            assertNotNull(selected.findFieldByColumn("MEETING_NAME"));
+            org.junit.jupiter.api.Assertions.assertNull(
+                    manager.getRealTableWithColumns(resource.getServiceId(), "NOT_PRESENT"));
+        } finally {
+            AbstractDBConnectPools.delDataSource(resource);
         }
     }
 }
