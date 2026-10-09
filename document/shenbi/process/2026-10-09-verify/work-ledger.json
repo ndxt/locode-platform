@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-10-09T11:27:08+08:00",
+  "purpose": "replan_from_existing_evidence",
+  "executionStarted": false,
+  "auditHead": "69750a6bd04276a2e348155bea985e493e37a095",
+  "runtimeHead": null,
+  "authoritativeScope": {
+    "document": "../2026-09-28-agent-capability-efficiency-review.md",
+    "section": "10.8",
+    "historicalWorkPackageCount": 12,
+    "currentWorkItemCount": 4
+  },
+  "carriedEvidence": [
+    {
+      "scopeItem": 1,
+      "status": "historical_bounded_fix_and_probe_passed",
+      "remaining": "current_success_no_progress_and_budget_counterexamples"
+    },
+    {
+      "scopeItem": 2,
+      "status": "selected_context_candidates_closed",
+      "remaining": "new_ranked_candidate_only_if_supported_by_actual_requests"
+    },
+    {
+      "scopeItem": 3,
+      "status": "isolated_mechanisms_passed_real_five_domain_incomplete",
+      "isolatedRecovery": { "passed": 28, "total": 28 },
+      "h2Semantics": { "passed": 3, "total": 3 },
+      "mcpCrossLayer": { "passed": 12, "total": 12 }
+    },
+    {
+      "scopeItem": 4,
+      "status": "six_request_paired_read_fixture_completed",
+      "originalQuality": { "passed": 2, "total": 3 },
+      "projectedQuality": { "passed": 3, "total": 3 },
+      "fullTaskSavings": null
+    }
+  ],
+  "acceptanceScopes": {
+    "check1003Local": {
+      "runId": "local-20261003-143730-6fb2",
+      "tenant": "Tydmpovh",
+      "application": "SC6FB2",
+      "module": "TUU-VzJYL-_uUWQzXXau7A",
+      "resource": "KIjh8CsqOwq93LPR6eux4w",
+      "businessSchema": "shenbi_check_1003_6fb2",
+      "session": "session_807780bc-3751-4960-8a42-c8124ebbd9c6",
+      "denominators": {
+        "targets": 15,
+        "requirements": 12,
+        "subchecks": 41,
+        "nativeCases": 20,
+        "apis": 7,
+        "pages": 4,
+        "fields": 11,
+        "ledgerItems": 18,
+        "expectedFlowInstances": 2
+      },
+      "historicalRegisteredResults": {
+        "subchecksPassed": 8,
+        "nativeLegalDraftPassed": 1,
+        "parentRequirementsPassed": 0,
+        "fieldStoragePassed": 11,
+        "fullTaskComplete": false
+      }
+    },
+    "company": {
+      "loginName": "UserD",
+      "tenant": "Toftxj8v",
+      "application": "TestOnt01",
+      "project": "1DBvOfOKQgy8pnMmUL93cg",
+      "module": "9608a7606877b2452a1cdc",
+      "userCodeMustMatchThisDatabase": true,
+      "historicalNativeCases": { "passed": 19, "total": 20 },
+      "currentRuntimeRevalidated": false,
+      "mayFillLocalResults": false
+    }
+  },
+  "workItems": [
+    {
+      "id": "V01",
+      "title": "已交付改动集成与运行入场",
+      "priority": "P0",
+      "status": "planned",
+      "dependsOn": [],
+      "sourceCandidates": ["e0729a967d6d6025486637e77164706315fdbd22", "9095d1cbb46048967eb430ccde09b3ff38d0bbc9"],
+      "evidence": []
+    },
+    {
+      "id": "V02",
+      "title": "公共生成阻碍与硬停止",
+      "priority": "P0",
+      "status": "planned",
+      "dependsOnForLiveProbe": ["V01", "related_channel_improvement_loaded"],
+      "diagnosticLimitMinutes": 20,
+      "liveProbeTargetLimit": 1,
+      "ordinaryCompletedLimit": 15,
+      "liveProbeLimitMinutes": 10,
+      "unchangedSkillReadLimit": 3,
+      "stopAtFirstMaxTokensWithoutAuthorProgress": true,
+      "evidence": []
+    },
+    {
+      "id": "V03",
+      "title": "已有成果独立发布与验收",
+      "priority": "P0_P1",
+      "status": "planned",
+      "dependsOnForLiveChecks": ["V01_runtime_admission"],
+      "waitForAllAuthorFailures": false,
+      "evidence": []
+    },
+    {
+      "id": "V04",
+      "title": "五域闭环必要作者缺口",
+      "priority": "P1",
+      "status": "planned",
+      "dependsOnForFailedGenerationDispatch": ["related_channel_improvement_loaded", "hard_stop_gate"],
+      "businessDefinitionsOwner": "real_ShenBi_author",
+      "evidence": []
+    },
+    {
+      "id": "V05",
+      "title": "增量成本与完整收束",
+      "priority": "P1",
+      "status": "planned",
+      "newTracesThisReplan": 0,
+      "newAcceptancePassesThisReplan": 0,
+      "costIncrementThisReplan": null,
+      "newPairedEvaluation": "conditional_on_new_ranked_candidate_and_quality_gate",
+      "evidence": []
+    }
+  ],
+  "deferred": [
+    "additional_model_routing",
+    "native_multi_agent_parallelism",
+    "full_independent_worker",
+    "additional_cache_architecture",
+    "full_driver_engine_device_matrices",
+    "second_whole_skill_restructure",
+    "general_ontology_rule_compiler"
+  ],
+  "futureExecutionRules": {
+    "httpHost": "localhost",
+    "supportedPorts": [8080, 5173, 3100, 8890],
+    "startCentitVpnAtCompany": false,
+    "maxConcurrentBusinessWriters": 1,
+    "manualBusinessJsonSqlMayReplaceAuthor": false,
+    "replayUnknownWrite": false,
+    "repeatCompletedFlowDecision": false,
+    "createThirdFlowInstance": false,
+    "failedBatchRetryRequiresRelatedImprovement": true,
+    "reuseExistingCollectorsAndFixtures": true,
+    "historicalMissingUsageMayBeEstimated": false
+  },
+  "auditDocuments": [
+    "02-capability-delivery-audit.md",
+    "03-acceptance-status.md",
+    "04-monitoring-and-efficiency.md"
+  ]
+}
