@@ -8,6 +8,7 @@ export interface ArmLocodeExecutionPolicyCommand {
   maxCompletedModelRequests: number;
   maxRunMs: number;
   stopOnOutputTokenLimit: true;
+  maxConsecutiveUnchangedToolResults?: number;
 }
 
 export type LocodeAgentDebugCommand =
@@ -24,7 +25,10 @@ type ExecutionPolicyState = {
   sessionId?: string;
   policy?: Pick<
     AgentExecutionPolicy,
-    'maxCompletedModelRequests' | 'maxRunMs' | 'stopOnOutputTokenLimit'
+    | 'maxCompletedModelRequests'
+    | 'maxRunMs'
+    | 'stopOnOutputTokenLimit'
+    | 'maxConsecutiveUnchangedToolResults'
   >;
   armedAt?: number;
   consumedAt?: number;
@@ -53,7 +57,10 @@ export function armLocodeAgentExecutionPolicy(
     Number.isSafeInteger(command.maxRunMs) &&
     command.maxRunMs > 0 &&
     command.maxRunMs <= 2_147_483_647 &&
-    command.stopOnOutputTokenLimit === true;
+    command.stopOnOutputTokenLimit === true &&
+    (command.maxConsecutiveUnchangedToolResults === undefined ||
+      (Number.isSafeInteger(command.maxConsecutiveUnchangedToolResults) &&
+        command.maxConsecutiveUnchangedToolResults > 0));
   const reason = running
     ? 'session_running'
     : !currentSessionId || currentSessionId !== command.sessionId
@@ -72,6 +79,9 @@ export function armLocodeAgentExecutionPolicy(
           maxCompletedModelRequests: command.maxCompletedModelRequests,
           maxRunMs: command.maxRunMs,
           stopOnOutputTokenLimit: true,
+          ...(command.maxConsecutiveUnchangedToolResults !== undefined
+            ? { maxConsecutiveUnchangedToolResults: command.maxConsecutiveUnchangedToolResults }
+            : {}),
         },
         armedAt: Date.now(),
       };
@@ -115,7 +125,9 @@ export function isLocodeAgentDebugCommand(value: unknown): value is LocodeAgentD
       typeof command.sessionId === 'string' &&
       typeof command.maxCompletedModelRequests === 'number' &&
       typeof command.maxRunMs === 'number' &&
-      command.stopOnOutputTokenLimit === true
+      command.stopOnOutputTokenLimit === true &&
+      (command.maxConsecutiveUnchangedToolResults === undefined ||
+        typeof command.maxConsecutiveUnchangedToolResults === 'number')
     );
   }
   return (

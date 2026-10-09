@@ -570,9 +570,14 @@ export class PiAgentSession implements AgentSession {
     });
     try {
       const unsupportedBudgetFields = executionPolicy
-        ? (['maxCompletedModelRequests', 'maxRunMs', 'stopOnOutputTokenLimit'] as const).filter(
-            (field) => executionPolicy[field] !== undefined,
-          )
+        ? (
+            [
+              'maxCompletedModelRequests',
+              'maxRunMs',
+              'stopOnOutputTokenLimit',
+              'maxConsecutiveUnchangedToolResults',
+            ] as const
+          ).filter((field) => executionPolicy[field] !== undefined)
         : [];
       if (unsupportedBudgetFields.length > 0) {
         throw Object.assign(

@@ -24,6 +24,11 @@ import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createToolSearchTool } from '../../tools/toolSearch.js';
 import { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
+import {
+  UnchangedToolResultGuard,
+  toolObservationKey,
+  type ToolResultObservation,
+} from '../../runtime/unchangedToolResults.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
 import { projectResourceMessages } from '../../runtime/resourceProjection.js';
@@ -123,11 +128,13 @@ type DirectedToolInputRecovery = {
 
 type SendBudget = {
   maxCompletedModelRequests?: number;
+  maxConsecutiveUnchangedToolResults?: number;
+  unchangedTools?: UnchangedToolResultGuard;
   deadline?: number;
   completed: number;
   usage: Record<string, number>;
   error?: Error;
-  dimension?: 'completed_model_requests' | 'deadline';
+  dimension?: 'completed_model_requests' | 'deadline' | 'unchanged_tool_results';
 };
 
 export interface QueryEngineOptions {
@@ -297,6 +304,7 @@ export class QueryEngine {
             maxCompletedModelRequests: budget?.maxCompletedModelRequests,
             maxRunMs: policy?.maxRunMs,
             stopOnOutputTokenLimit: policy?.stopOnOutputTokenLimit,
+            maxConsecutiveUnchangedToolResults: budget?.maxConsecutiveUnchangedToolResults,
             deadline: budget?.deadline,
           },
         });
@@ -332,6 +340,8 @@ export class QueryEngine {
           dimension: budget.dimension,
           completedModelRequests: budget.completed,
           maxCompletedModelRequests: budget.maxCompletedModelRequests,
+          consecutiveUnchangedToolResults: budget.unchangedTools?.count,
+          maxConsecutiveUnchangedToolResults: budget.maxConsecutiveUnchangedToolResults,
           deadline: budget.deadline,
         },
       });
@@ -1236,6 +1246,16 @@ export class QueryEngine {
       throw budget.error;
     }
     if (
+      budget.maxConsecutiveUnchangedToolResults !== undefined &&
+      (budget.unchangedTools?.count ?? 0) >= budget.maxConsecutiveUnchangedToolResults
+    ) {
+      budget.dimension = 'unchanged_tool_results';
+      budget.error = new Error(
+        `Execution stopped after ${budget.unchangedTools!.count} provably unchanged tool results. Task remains unfinished.`,
+      );
+      throw budget.error;
+    }
+    if (
       budget.maxCompletedModelRequests !== undefined &&
       budget.completed >= budget.maxCompletedModelRequests
     ) {
@@ -1936,9 +1956,136 @@ export class QueryEngine {
         await this.recordToolResults(skipped, pendingNewMessages);
         continue;
       }
-      const executed = yield* this.executeToolCallBatch(batch, pendingNewMessages);
+      const guard = this.sendBudget?.unchangedTools;
+      const before = guard && (await this.observeToolContext(batch, pendingNewMessages));
+      let disrupted = false;
+      let executed: ExecutedToolCall[];
+      if (!guard) executed = yield* this.executeToolCallBatch(batch, pendingNewMessages);
+      else {
+        const iterator = this.executeToolCallBatch(batch, pendingNewMessages);
+        let finished = false;
+        try {
+          while (true) {
+            const next = await iterator.next();
+            if (next.done) {
+              executed = next.value;
+              finished = true;
+              break;
+            }
+            if (
+              next.value.type === 'permission_request' ||
+              next.value.type === 'permission_resolved' ||
+              next.value.type.startsWith('subagent_')
+            )
+              disrupted = true;
+            yield next.value;
+          }
+        } finally {
+          if (!finished) await iterator.return([]);
+        }
+      }
       await this.recordToolResults(executed, pendingNewMessages);
+      if (guard) {
+        if (executed.length === 1) {
+          const entry = executed[0]!;
+          guard.observe({
+            ...entry,
+            before,
+            after: await this.observeToolContext(batch, pendingNewMessages),
+            disrupted,
+          });
+        } else guard.reset();
+      }
     }
+  }
+
+  private async observeToolContext(
+    calls: readonly RuntimeToolCall[],
+    pendingNewMessages: readonly RuntimeMessage[],
+  ): Promise<ToolResultObservation | undefined> {
+    if (this.agentId || calls.length !== 1) return undefined;
+    const call = calls[0]!;
+    if (call.name !== 'Skill' && call.name !== 'Read') return undefined;
+    const tool = this.visibleTools().find((candidate) => candidate.name === call.name);
+    if (
+      !tool ||
+      tool.taskEffect ||
+      tool.effects?.workspace === 'write' ||
+      tool.effects?.external === 'write'
+    )
+      return undefined;
+    const subagents = this.container.subagentCoordinator.list();
+    if (subagents.some((run) => !isTerminalSubagentState(run.state))) return undefined;
+    let filePath: string | undefined;
+    if (call.name === 'Read') {
+      // Availability providers can swallow refresh failures; no equality proof in that case.
+      if (
+        this.container.adapters.skills ||
+        this.container.adapters.mcp?.listSkills ||
+        this.container.adapters.mcp?.loadSkill ||
+        !tool.effects ||
+        (tool.effects.workspace !== 'read' && tool.effects.external !== 'read')
+      )
+        return undefined;
+      const path = (call.input as { file_path?: unknown })?.file_path;
+      if (typeof path !== 'string') return undefined;
+      try {
+        filePath = await this.container.adapters.workspace.resolvePath(
+          path,
+          this.container.currentDirectory,
+        );
+      } catch {
+        return undefined;
+      }
+    }
+    const appState = this.container.appState.get();
+    const context = toolObservationKey({
+      sessionId: this.container.sessionId,
+      currentDirectory: this.container.currentDirectory,
+      model: this.container.model,
+      metadataModel: this.container.metadata?.model,
+      metadataEffort: this.container.metadata?.effort,
+      appState,
+      skills: this.container.skills,
+      subagents: subagents.map((run) => [run.runId, run.state]),
+      transientAllowedTools: this.transientAllowedTools,
+      activatedToolNames: [...this.activatedToolNames],
+      recovery: this.toolInputRecovery,
+      userMessages: [...this.messages, ...pendingNewMessages]
+        .filter((message) => message.role === 'user')
+        .map((message) => ({
+          id: message.id,
+          content: message.content,
+          contentBlocks: message.contentBlocks,
+          metadata: message.metadata,
+        })),
+      toolSchemas: this.tools.map((item) => ({
+        name: item.name,
+        description: item.description,
+        inputSchema: item.inputSchema,
+        deferLoading: item.deferLoading,
+        taskEffect: item.taskEffect,
+        workspaceEffect: item.effects?.workspace,
+        externalEffect: item.effects?.external,
+      })),
+      visibleNames: this.visibleTools().map((item) => item.name),
+    });
+    if (context === undefined) return undefined;
+    return {
+      context,
+      tools: this.tools.slice(),
+      toolCallbacks: this.tools.flatMap((item) => [
+        item.execute,
+        item.taskTargets,
+        item.taskVerification,
+        item.effects?.observationOnly,
+        item.effects?.workspaceWriteTargets,
+      ]),
+      filePath,
+      read: filePath
+        ? ({ ...this.container.fileState.get(filePath) } as ToolResultObservation['read'])
+        : undefined,
+    };
   }
 
   private async *executeToolCallBatch(
@@ -2792,16 +2939,23 @@ function createSendBudget(
 ): SendBudget | undefined {
   const maxCompletedModelRequests = policy?.maxCompletedModelRequests;
   const maxRunMs = policy?.maxRunMs;
+  const maxConsecutiveUnchangedToolResults = policy?.maxConsecutiveUnchangedToolResults;
   if (
     policy?.stopOnOutputTokenLimit !== undefined &&
     typeof policy.stopOnOutputTokenLimit !== 'boolean'
   ) {
     throw new InvalidExecutionPolicyError('stopOnOutputTokenLimit must be a boolean.');
   }
-  if (maxCompletedModelRequests === undefined && maxRunMs === undefined) return undefined;
+  if (
+    maxCompletedModelRequests === undefined &&
+    maxRunMs === undefined &&
+    maxConsecutiveUnchangedToolResults === undefined
+  )
+    return undefined;
   for (const [name, value] of [
     ['maxCompletedModelRequests', maxCompletedModelRequests],
     ['maxRunMs', maxRunMs],
+    ['maxConsecutiveUnchangedToolResults', maxConsecutiveUnchangedToolResults],
   ] as const) {
     if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
       throw new InvalidExecutionPolicyError(`${name} must be a positive safe integer.`);
@@ -2812,6 +2966,9 @@ function createSendBudget(
   }
   return {
     maxCompletedModelRequests,
+    maxConsecutiveUnchangedToolResults,
+    unchangedTools:
+      maxConsecutiveUnchangedToolResults === undefined ? undefined : new UnchangedToolResultGuard(),
     deadline: maxRunMs === undefined ? undefined : startedAt + maxRunMs,
     completed: 0,
     usage: {},

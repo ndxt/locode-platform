@@ -23,6 +23,8 @@ export interface AgentExecutionPolicy {
   maxRunMs?: number;
   /** Retain the first output-limit response and stop instead of requesting recovery. */
   stopOnOutputTokenLimit?: boolean;
+  /** Stop after this many provably unchanged repeated Skill/typed Read results. */
+  maxConsecutiveUnchangedToolResults?: number;
 }
 
 export type RuntimeContentBlock =

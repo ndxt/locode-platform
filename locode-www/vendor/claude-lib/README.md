@@ -541,6 +541,22 @@ Claude 主会话可在单次 `session.send({ text, executionPolicy })` 中显式
 不自动发起恢复请求；普通发送保留原输出上限恢复行为。
 Pi 当前明确拒绝启用这些字段，返回 `unsupported_execution_policy`，不会静默忽略预算。
 
+可选 `maxConsecutiveUnchangedToolResults` 接受正安全整数，默认关闭。它在真实工具回执、
+上下文补丁和 transcript 持久化后，阻止下一次模型请求；终态仍是未完成的
+`budget_exceeded`，维度为 `unchanged_tool_results`。每次发送独立建立基线，首次实际
+观察不计数，因为 Skill provider 可能同时建立宿主 readiness。阈值 3 至少需要一次基线
+加三次可证明的重复结果，不代表前三次成功必然停止。后续仅对精确同参数、
+成功且 `alreadyInContext=true` 的非 fork Skill，在保留指令、工具对象池、模型、effort、
+许可/计划状态及 Skills 均未变且没有新增消息时计数。有效补丁、工具池重建、其他工具、
+权限、子代理、失败或未知状态都会清零，不把 Skill 全体声明为只读。
+Read 仅支持实际已声明只读、无 Skill availability provider、具明确版本/时间且完整未截断的
+同范围读取；缓存内容、版本、时间和上下文必须均相同。缺版本、部分读取、Skill 刷新可能
+降级以及未声明 effects 的工具均不计数。该门不覆盖所有读取，不跳过真实读取、写入或
+同一已接受模型响应中的后续工具；整组真实结果完成后判定是否停止下一模型请求，
+后续真实变化会清零。超过 262144 字符、非 JSON 或循环状态均视为未知并清零；
+不据此声称覆盖整个历史会话的所有三次无变化情形。判定快照仅在本次发送内存中存在，
+不写入 transcript、trace 或持久 metadata，也不替代宿主对连续无进展的观察与停止。
+
 执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic -- --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
 
 如果助手表示将检查文件，但没有出现 `[tool]` 行，说明供应商没有返回 OpenAI `tool_calls`。请在 `.env.local` 中设置 `MODEL_DEBUG=1` 并重新运行示例；调试输出会为每个流式片段打印 `toolCallCount` 和 `finishReason`。真正的 Agent 循环需要支持 Chat Completions 函数调用的模型/供应商组合。
