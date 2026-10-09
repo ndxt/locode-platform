@@ -35,6 +35,10 @@ export interface ApplicationPageHost {
   outlet?: ReactNode;
   menuItems?: MenuProps['items'];
   currentPageId?: string | undefined;
+  /** Visible menu owning the current navigation; never an authorization source. */
+  menuPageId?: string | undefined;
+  menuOpenKeys?: string[] | undefined;
+  onMenuOpenChange?: ((keys: string[]) => void) | undefined;
   menuLoading?: boolean | undefined;
   onNavigate?: ((pageId: string) => void) | undefined;
   userMenu?: ReactNode;
@@ -94,7 +98,9 @@ export function ApplicationMenu({
         style={style}
         mode={mode}
         items={host.menuItems ?? []}
-        selectedKeys={host.currentPageId ? [`page-${host.currentPageId}`] : []}
+        selectedKeys={host.menuPageId ? [`page-${host.menuPageId}`] : []}
+        {...(host.menuOpenKeys ? { openKeys: host.menuOpenKeys } : {})}
+        {...(host.onMenuOpenChange ? { onOpenChange: host.onMenuOpenChange } : {})}
         onClick={({ key }) => {
           if (key.startsWith('page-')) host.onNavigate?.(key.slice(5));
         }}
