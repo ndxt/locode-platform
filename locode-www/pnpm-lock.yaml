@@ -459,6 +459,9 @@ importers:
       '@shenbi/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@shenbi/im':
+        specifier: workspace:*
+        version: link:../../packages/im
       '@shenbi/locode-mcp-activity':
         specifier: workspace:*
         version: link:../../packages/locode-mcp-activity

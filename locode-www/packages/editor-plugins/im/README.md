@@ -10,7 +10,11 @@ the current project members and the user's joined groups. Project-member additio
 group administration forms and their permission checks remain IDE adapters around this workspace.
 The `members` rail label is supplied by this host; the runtime labels the same section as contacts.
 
-`Panel`, API, STOMP and connection exports refer to the shared IM package. The surrounding
+Hosts import `Panel`, API, STOMP, connection and shared types directly from `@shenbi/im`.
+This plugin exports only its IDE integration: `createImPlugin`, `MembersModal`, their props,
+and `MEMBER_COMMAND_IDS`. It contains no forwarding modules for the shared capability.
+Its project-member form/dialog types and floating-window/directory styles stay in this package;
+the shared IM package contains no IDE window types or styles. The surrounding
 editor keeps its connection provider mounted when the communication window closes, and the
 panel only marks an active conversation read while visible. The host owns authenticated requests,
 current identity and the floating window; the shared package owns message/read state,

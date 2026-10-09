@@ -72,11 +72,6 @@ export interface Member {
   authDesc?: string | undefined;
 }
 
-export interface MemberUserOption {
-  label: string;
-  value: string;
-}
-
 export type BackendRequest = <T>(
   path: string,
   options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
@@ -182,8 +177,6 @@ export interface ImFilePayload {
   mime?: string | undefined;
 }
 
-export type GroupKindCode = 'W' | 'U' | 'G';
-
 export type DirectoryView =
   | 'recent-chats'
   | 'members'
@@ -195,27 +188,9 @@ export interface AddMemberFormValues {
   userCodes?: string[] | undefined;
 }
 
-export interface CreateGroupFormValues {
-  groupName?: string | undefined;
-  groupNotice?: string | undefined;
-  userCodes?: string[] | undefined;
-}
-
 export interface PropagationEvent {
   preventDefault?: () => void;
   stopPropagation?: () => void;
-}
-
-export interface FloatingDialogProps {
-  open: boolean;
-  title: React.ReactNode;
-  width: number;
-  height: number;
-  top?: number;
-  zIndex?: number;
-  className?: string | undefined;
-  children: React.ReactNode;
-  onClose: () => void;
 }
 
 export interface ChatWorkspaceProps {

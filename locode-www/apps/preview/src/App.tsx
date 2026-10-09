@@ -132,13 +132,8 @@ import { usePreviewProjectState } from './hooks/usePreviewProjectState';
 import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
-import {
-  ConnectionProvider,
-  MembersModal,
-  MEMBER_COMMAND_IDS,
-  type ChatTarget,
-  type BackendRequest,
-} from '@shenbi/editor-plugin-im';
+import { MembersModal, MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
+import { ConnectionProvider, type ChatTarget, type BackendRequest } from '@shenbi/im';
 import { useImNotifications } from './im/notifications';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from './features/project-files/project-files-host';
 import {

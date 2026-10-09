@@ -29,22 +29,24 @@ import {
 } from 'lucide-react';
 import Draggable from 'react-draggable';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
-import { useOptionalConnection } from '../core/connection-provider';
-import { createApi } from '../core/api';
+import { useOptionalConnection } from '@shenbi/im/connection';
+import { createApi } from '@shenbi/im/api';
 import { ChatDirectory, ChatWorkspace } from '@shenbi/im/workspace';
 import type {
   AddMemberFormValues,
   ChatTarget,
   Conversation,
-  CreateGroupFormValues,
   DirectoryView,
-  FloatingDialogProps,
   Group,
-  GroupKindCode,
   Member,
+  PropagationEvent,
+} from '@shenbi/im';
+import type {
+  CreateGroupFormValues,
+  FloatingDialogProps,
+  GroupKindCode,
   MembersModalProps,
   MemberUserOption,
-  PropagationEvent,
 } from '../types';
 import { MEMBER_COMMAND_IDS } from '../host';
 import '../style.css';
@@ -542,7 +544,6 @@ export function MembersModal({
   const submitLockRef = React.useRef(false);
   const membersRef = React.useRef<Member[]>([]);
   const groupsRef = React.useRef<Group[]>([]);
-  const memberSearchTextRef = React.useRef('');
   const groupSearchTextRef = React.useRef('');
   const [addMemberForm] = Form.useForm<AddMemberFormValues>();
   useLocaleFormErrors(addMemberForm);
@@ -590,10 +591,6 @@ export function MembersModal({
   React.useEffect(() => {
     groupsRef.current = groups;
   }, [groups]);
-
-  React.useEffect(() => {
-    memberSearchTextRef.current = memberSearchText;
-  }, [memberSearchText]);
 
   React.useEffect(() => {
     groupSearchTextRef.current = groupSearchText;

@@ -1,7 +1,13 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { NotificationInstance } from 'antd/es/notification/interface';
 import { MessageCircleMore } from 'lucide-react';
-import { createApi, getMessageKey, type ChatTarget, type Message as ImMessage } from '@shenbi/editor-plugin-im';
+import {
+  createApi,
+  getMessageKey,
+  type BackendRequest,
+  type ChatTarget,
+  type Message as ImMessage,
+} from '@shenbi/im';
 import { getProjectDisplayName, type ActiveProjectConfig } from '../constants';
 
 function getImNotificationDescription(message: ImMessage): string {
@@ -18,10 +24,7 @@ function getImNotificationDescription(message: ImMessage): string {
 }
 
 export interface UseImNotificationsOptions {
-  backendRequest?: (<T>(
-    path: string,
-    options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
-  ) => Promise<T>) | undefined;
+  backendRequest?: BackendRequest | undefined;
   notificationApi: NotificationInstance;
   activeProjectConfig?: ActiveProjectConfig | null | undefined;
   runtimeProjectId?: string | undefined;
@@ -37,7 +40,10 @@ export function useImNotifications({
   title,
   onOpenChat,
 }: UseImNotificationsOptions) {
-  const imApi = useMemo(() => (backendRequest ? createApi(backendRequest) : undefined), [backendRequest]);
+  const imApi = useMemo(
+    () => (backendRequest ? createApi(backendRequest) : undefined),
+    [backendRequest],
+  );
   const groupTitleCacheRef = useRef(new Map<string, string>());
   const recentImNotificationKeysRef = useRef(new Map<string, number>());
   const activeImNotificationKeysRef = useRef(new Set<string>());
@@ -68,7 +74,8 @@ export function useImNotifications({
         return;
       }
 
-      const activeProjectTitle = title ?? getProjectDisplayName(activeProjectConfig) ?? runtimeProjectId;
+      const activeProjectTitle =
+        title ?? getProjectDisplayName(activeProjectConfig) ?? runtimeProjectId;
       let groupTitle = activeProjectTitle || '项目群聊';
       if (isGroupMessage && groupId) {
         const cachedTitle = groupTitleCacheRef.current.get(groupId);
@@ -92,17 +99,17 @@ export function useImNotifications({
       const target: ChatTarget | undefined = isGroupMessage
         ? groupId
           ? {
-            type: 'group',
-            id: groupId,
-            title: groupTitle,
-          }
+              type: 'group',
+              id: groupId,
+              title: groupTitle,
+            }
           : undefined
         : sender
           ? {
-            type: 'private',
-            id: sender,
-            title: notificationTitle,
-          }
+              type: 'private',
+              id: sender,
+              title: notificationTitle,
+            }
           : undefined;
 
       const key = `im-message-${messageKey}`;

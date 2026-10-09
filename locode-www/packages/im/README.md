@@ -4,6 +4,9 @@ Shared human messaging capability for the editor and application runtime. This p
 the IM API adapter, STOMP connection, message/read state, chat workspace, directory,
 conversation panel, attachment UI and runtime chat window. It has no editor plugin dependency.
 Hosts supply authenticated requests, the WebSocket endpoint and current user/tenant identity.
+Shared capability imports come directly from `@shenbi/im`; the editor plugin exposes only
+its IDE contribution and project-member adapter. IDE window and directory-management styles
+and form/dialog types belong to that plugin rather than this shared runtime package.
 
 `@shenbi/im/workspace` exports `ChatWorkspace` and `ChatDirectory`. Both hosts use the same
 five-section rail (history, contacts or project members, group chats, work groups and
