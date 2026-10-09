@@ -20,6 +20,7 @@ const tools = {
   context: 'context_get',
   read: 'file_read',
   search: 'file_search',
+  tree: 'file_tree_list',
   skillList: 'skill_list',
   skillRead: 'skill_read',
   layout: 'flow_layout',
@@ -27,6 +28,8 @@ const tools = {
   diff: 'artifact_diff',
   stage: 'artifact_stage',
   commit: 'artifact_commit',
+  publish: 'artifact_publish',
+  resolveUncertain: 'artifact_resolve_uncertain',
   run: 'gateway_run',
   menuStage: 'menu_stage',
   menuCommit: 'menu_commit',
@@ -400,6 +403,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     backend.requests.some((request) => request.path.includes('/publish')),
     false,
   );
+  const contractChecks = await checkVersionFourContracts(rpc, backend);
   assert.equal(
     backend.requests.some((request) =>
       /_files|_flow|replaceManifest/.test(`${request.path} ${JSON.stringify(request.body)}`),
@@ -419,9 +423,149 @@ test('installed release candidates preserve the Workspace V2 contract over real 
       canonicalSkillDigests: canonicalSkills.manifest.skills.length,
       nativeSkillDigests: installation.installed.length,
       layoutChecks,
+      contractChecks,
     }),
   );
 });
+
+async function checkVersionFourContracts(rpc, backend) {
+  const first = await callTool(rpc, tools.tree, { applicationId, limit: 1 });
+  assert.equal('flatNodes' in first, false);
+  assert.equal(first.nodes.length, 1);
+  assert.ok(first.nodePage.matched > 1);
+  const nodes = [...first.nodes];
+  let offset = first.nodePage.nextOffset;
+  while (offset !== null) {
+    const page = await callTool(rpc, tools.tree, {
+      applicationId,
+      limit: 1,
+      offset,
+      expectedRevision: first.workspaceSync.revision,
+    });
+    nodes.push(...page.nodes);
+    offset = page.nodePage.nextOffset;
+  }
+  assert.equal(nodes.length, first.nodePage.matched);
+  assert.equal(new Set(nodes.map((node) => node.id)).size, nodes.length);
+  assert.ok(nodes.every((node) => !('children' in node)));
+
+  const original = await callTool(rpc, tools.read, {
+    applicationId,
+    fileId: 'candidate-api',
+    fileType: 'api',
+  });
+  const proposal = structuredClone(original.content);
+  proposal.name = 'Reviewed candidate';
+  proposal.metadata = { largeText: 'replacement'.repeat(20_000), enabled: false, count: 0 };
+  const input = {
+    applicationId,
+    artifacts: [{ fileId: 'candidate-api', fileType: 'api', content: proposal }],
+    limit: 1,
+  };
+  const diffResponse = await callTool(rpc, tools.diff, input);
+  assert.equal(diffResponse.applicationId, applicationId);
+  const diffResult = diffResponse.result;
+  const [diff] = diffResult;
+  assert.equal(diff.changed, true);
+  assert.ok(diff.changePage.total > 1);
+  const expectedSnapshots = diffResult.map(({ snapshot }) => ({
+    baseDigest: snapshot.baseDigest,
+    proposedDigest: snapshot.proposedDigest,
+  }));
+  const changes = [...diff.changes];
+  offset = diff.changePage.nextOffset;
+  while (offset !== null) {
+    const response = await callTool(rpc, tools.diff, { ...input, offset, expectedSnapshots });
+    const [page] = response.result;
+    assert.deepEqual(page.snapshot, diff.snapshot);
+    changes.push(...page.changes);
+    offset = page.changePage.nextOffset;
+  }
+  assert.equal(changes.length, diff.changePage.total);
+  assert.equal(new Set(changes.map((change) => change.path)).size, changes.length);
+  assert.ok(changes.every((change) => !('before' in change) && !('after' in change)));
+  assert.ok(changes.some((change) => change.afterValue?.kind === 'boolean'));
+  assert.ok(Buffer.byteLength(JSON.stringify(changes)) < 8_000);
+
+  const publicationInput = { applicationId, fileId: 'candidate-api', fileType: 'api' };
+  const writesBeforePreview = backend.requests.filter(isMutation).length;
+  const preview = await callTool(rpc, tools.publish, publicationInput);
+  assert.equal(preview.ok, true, JSON.stringify(preview));
+  assert.equal(preview.writeAttempted, false);
+  assert.equal(preview.requiresConfirmation, true);
+  assert.equal(backend.requests.filter(isMutation).length, writesBeforePreview);
+  const staleResponse = await rpc.request('tools/call', {
+    name: tools.publish,
+    arguments: {
+      ...publicationInput,
+      confirmPublish: true,
+      expectedDraftDigest: 'stale-digest',
+    },
+  });
+  assert.equal(staleResponse.isError, true);
+  const stale = staleResponse.structuredContent.result;
+  assert.equal(stale.ok, false);
+  assert.equal(stale.writeAttempted, false);
+  assert.equal(backend.requests.filter(isMutation).length, writesBeforePreview);
+  const published = await callTool(rpc, tools.publish, {
+    ...publicationInput,
+    confirmPublish: true,
+    expectedDraftDigest: preview.status.draftDigest,
+  });
+  assert.equal(published.ok, true, JSON.stringify(published));
+  assert.equal(published.readback, 'observed');
+  assert.equal(published.status.publishedDigest, preview.status.draftDigest);
+  assert.equal(backend.requests.filter(isMutation).length, writesBeforePreview + 1);
+  const write = backend.requests.findLast((request) => request.path.includes('/publish/'));
+  assert.equal(write.headers['x-project-generation'], '7');
+  assert.deepEqual(write.body, { expectedDraftDigest: preview.status.draftDigest });
+
+  const uncertain = await callTool(rpc, tools.stage, {
+    applicationId,
+    artifacts: [{ fileType: 'api', content: apiDocument('candidate-uncertain', 'uncertain') }],
+  });
+  assert.equal(uncertain.ok, true, JSON.stringify(uncertain));
+  backend.behavior.loseNextCommit = true;
+  backend.behavior.hideReceipts = true;
+  const before = backend.commits.length;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const failure = await rpc.request('tools/call', {
+      name: tools.commit,
+      arguments: { applicationId, stageId: uncertain.stageId },
+    });
+    assert.equal(failure.isError, true);
+    assert.match(JSON.stringify(failure), /read-before-retry/);
+    assert.equal(backend.commits.length, before + 1, 'Unknown commits must never replay POST');
+  }
+  const writesBeforeResolution = backend.requests.filter(isMutation).length;
+  const resolution = await callTool(rpc, tools.resolveUncertain, {
+    applicationId,
+    stageId: uncertain.stageId,
+  });
+  assert.equal(resolution.status, 'unknown');
+  assert.equal(resolution.writeAttempted, false);
+  assert.equal(backend.requests.filter(isMutation).length, writesBeforeResolution);
+  backend.behavior.hideReceipts = false;
+  const recovered = await callTool(rpc, tools.commit, {
+    applicationId,
+    stageId: uncertain.stageId,
+  });
+  assert.equal(recovered.status, 'completed');
+  assert.equal(backend.commits.length, before + 1);
+  assert.equal(backend.requests.filter(isMutation).length, writesBeforeResolution);
+  const readback = await callTool(rpc, tools.read, {
+    applicationId,
+    fileId: 'candidate-uncertain',
+    fileType: 'api',
+  });
+  assert.equal(readback.content.metadata.largeText, 'uncertain');
+  return {
+    treeNodes: nodes.length,
+    diffChanges: changes.length,
+    explicitPublishes: 1,
+    uncertainPosts: 1,
+  };
+}
 
 function canonicalSkillText(bundle, name, path) {
   const file = bundle.filesBySkill.get(name)?.find((entry) => entry.relativePath === path);
@@ -503,7 +647,7 @@ async function checkPureLayout(rpc, backend) {
     result.quality.issues.filter((issue) => issue.severity === 'error'),
     [],
   );
-  assert.deepEqual(result.document.attrs, source.attrs);
+  assert.deepEqual(result.document.attrs, { ...source.attrs, layoutDirection: 'vertical' });
   assert.deepEqual(result.document.variables, source.variables);
   assert.deepEqual(result.document.viewport, source.viewport);
   assert.deepEqual(
@@ -622,8 +766,21 @@ function createBackend() {
   const unexpected = [];
   const commits = [];
   const drafts = new Map();
-  const modules = new Map();
-  const application = { applicationId, topUnit, appName: 'Candidate test' };
+  const receipts = new Map();
+  const publication = new Map();
+  const behavior = { loseNextCommit: false, hideReceipts: false };
+  const modules = new Map([
+    [
+      `${applicationId}_common`,
+      {
+        applicationId,
+        moduleId: `${applicationId}_common`,
+        moduleName: '通用模块',
+        moduleType: 'C',
+      },
+    ],
+  ]);
+  const application = { applicationId, topUnit, appName: 'Candidate test', generation: '7' };
   let revision = 0;
   const fileTree = { version: 1, applicationId, updatedAt: '', nodes: [], tombstones: [] };
   const server = createServer(async (request, response) => {
@@ -641,19 +798,76 @@ function createBackend() {
     if (path === `/app/info/${applicationId}`) return send(application);
     if (path === `/app/module/list/${applicationId}`) return send([...modules.values()]);
     if (path === `/app/workspace/${applicationId}/snapshot`) {
-      return send({ mode: 'v2', revision: String(revision), fileTree });
+      return send({ mode: 'v2', revision: String(revision), generation: '7', fileTree });
     }
     if (path === `/app/workspace/${applicationId}/commit` && method === 'POST') {
+      assert.equal(body.expectedGeneration, '7');
+      assert.equal(body.baseRevision, String(revision));
       commits.push(body);
       for (const operation of body.operations) {
-        if (operation.node)
+        if (operation.node) {
+          const id =
+            operation.node.type === 'file' ? `node-${operation.node.remoteId}` : operation.node.id;
           fileTree.nodes = [
-            ...fileTree.nodes.filter((node) => node.remoteId !== operation.node.remoteId),
-            { ...operation.node, id: `node-${operation.node.remoteId}` },
+            ...fileTree.nodes.filter((node) => node.id !== id),
+            { ...operation.node, id },
           ];
+        }
         if (operation.draft) drafts.set(operation.remoteId, operation.draft);
       }
-      return send({ status: 'committed', revision: String(++revision), fileTree });
+      const receipt = {
+        status: 'committed',
+        applicationId,
+        operationId: body.operationId,
+        transactionId: body.transactionId,
+        generation: '7',
+        revision: String(++revision),
+        fileTree,
+        artifacts: body.operations
+          .filter((operation) => operation.draft)
+          .map((operation) => ({
+            nodeId: `node-${operation.remoteId}`,
+            remoteId: operation.remoteId,
+            fileType: operation.fileType,
+            moduleId: operation.draft.moduleId,
+          })),
+      };
+      receipts.set(body.operationId, structuredClone(receipt));
+      if (behavior.loseNextCommit) {
+        behavior.loseNextCommit = false;
+        response.destroy();
+        return;
+      }
+      return send(receipt);
+    }
+    if (path.startsWith(`/app/workspace/${applicationId}/operations/`)) {
+      const operationId = path.split('/').at(-1);
+      const result = behavior.hideReceipts ? undefined : receipts.get(operationId);
+      return send({
+        applicationId,
+        operationId,
+        status: result ? 'committed' : 'unknown',
+        generation: '7',
+        currentRevision: String(revision),
+        ...(result ? { result } : { reason: 'OUTCOME_UNKNOWN' }),
+      });
+    }
+    if (path === '/dde/info/publication-status')
+      return send(
+        [...drafts.keys()].map((id) => ({
+          optApiId: id,
+          status: publication.has(id) ? 'published' : 'unpublished',
+          hasPublishedVersion: publication.has(id),
+          draftDigest: `candidate-digest-${id}`,
+          publishedDigest: publication.get(id) ?? null,
+          contentRevision: String(revision),
+        })),
+      );
+    if (path.startsWith('/dde/info/publish/') && method === 'POST') {
+      const id = path.split('/').at(-1);
+      assert.equal(body.expectedDraftDigest, `candidate-digest-${id}`);
+      publication.set(id, body.expectedDraftDigest);
+      return send({ optApiId: id });
     }
     if (path === '/dde/info/draft/query') return send([...drafts.values()]);
     if (
@@ -670,6 +884,8 @@ function createBackend() {
     }
     if (path.startsWith('/dde/runDraft/')) return send({ endpoint: 'draft' });
     if (path.startsWith('/dde/run/')) return send({ endpoint: 'published' });
+    if (path.startsWith('/dde/info/') && drafts.has(path.split('/').at(-1)))
+      return send(drafts.get(path.split('/').at(-1)));
     if (path === '/app/module' && method === 'POST') {
       modules.set(body.moduleId, body);
       return send(body);
@@ -682,7 +898,7 @@ function createBackend() {
     response.statusCode = 500;
     response.end(JSON.stringify({ code: 500, message: `Unexpected request ${method} ${path}` }));
   });
-  return { server, requests, unexpected, commits };
+  return { server, requests, unexpected, commits, behavior };
 }
 
 async function callTool(rpc, name, args) {
