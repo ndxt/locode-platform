@@ -364,13 +364,75 @@ public class QuerySqlOperation implements BizOperation {
             return LeftRightPair.of(pageDesc, jsonArray);
         } else {
             int fetchLimit = effectiveFetchLimit(dataOptContext, 0, readOptions.limit());
-            String query = fetchLimit > 0
+            // Oracle forbids FOR UPDATE inside the ROWNUM wrapper. Keep the lock query
+            // intact and enforce the same budget (+1 sentinel) on the JDBC statement.
+            boolean jdbcRowLimit = isOracleLockQuery(qap.getQuery(), databaseInfo.getDBType());
+            String query = fetchLimit > 0 && !jdbcRowLimit
                 ? QueryUtils.buildLimitQuerySQL(qap.getQuery(), 0, fetchLimit, false, databaseInfo.getDBType())
                 : qap.getQuery();
             JSONArray jsonArray = findObjectsByNamedSqlAsJSON(
-                conn, query, paramsMap, dataOptContext, readOptions);
+                conn, query, paramsMap, dataOptContext, readOptions, jdbcRowLimit ? fetchLimit : 0);
             return LeftRightPair.of(PageDesc.createNotPaging(), jsonArray);
         }
+    }
+
+    /** Detect executable keywords without changing SQL, literals, comments or lock modifiers. */
+    static boolean isOracleLockQuery(String sql, DBType databaseType) {
+        if (databaseType != DBType.Oracle || sql == null) return false;
+        boolean previousFor = false;
+        for (int i = 0; i < sql.length();) {
+            char ch = sql.charAt(i);
+            if (Character.isWhitespace(ch)) { i++; continue; }
+            if (ch == '-' && i + 1 < sql.length() && sql.charAt(i + 1) == '-') {
+                i += 2;
+                while (i < sql.length() && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') i++;
+                continue;
+            }
+            if (ch == '/' && i + 1 < sql.length() && sql.charAt(i + 1) == '*') {
+                int end = sql.indexOf("*/", i + 2);
+                i = end < 0 ? sql.length() : end + 2;
+                continue;
+            }
+            // Oracle q'[...]', q'{...}', q'(...)', q'<...>' and custom delimiters.
+            int quotePrefix = (ch == 'n' || ch == 'N') && i + 1 < sql.length() ? i + 1 : i;
+            char prefix = sql.charAt(quotePrefix);
+            if ((prefix == 'q' || prefix == 'Q') && quotePrefix + 2 < sql.length()
+                && sql.charAt(quotePrefix + 1) == '\'') {
+                char opening = sql.charAt(quotePrefix + 2);
+                char closing = switch (opening) { case '[' -> ']'; case '{' -> '}'; case '(' -> ')'; case '<' -> '>'; default -> opening; };
+                int end = sql.indexOf(String.valueOf(closing) + "'", quotePrefix + 3);
+                i = end < 0 ? sql.length() : end + 2;
+                previousFor = false;
+                continue;
+            }
+            if (ch == '\'' || ch == '"') {
+                char quote = ch;
+                i++;
+                while (i < sql.length()) {
+                    if (sql.charAt(i++) == quote) {
+                        if (i < sql.length() && sql.charAt(i) == quote) { i++; }
+                        else { break; }
+                    }
+                }
+                previousFor = false;
+                continue;
+            }
+            if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '$' || ch == '#') {
+                int start = i++;
+                while (i < sql.length()) {
+                    char part = sql.charAt(i);
+                    if (!Character.isLetterOrDigit(part) && part != '_' && part != '$' && part != '#') break;
+                    i++;
+                }
+                String token = sql.substring(start, i);
+                if (previousFor && "update".equalsIgnoreCase(token)) return true;
+                previousFor = "for".equalsIgnoreCase(token);
+            } else {
+                previousFor = false;
+                i++;
+            }
+        }
+        return false;
     }
 
     private static int effectiveFetchLimit(DataOptContext context, int requested, int configuredLimit) {
@@ -390,10 +452,20 @@ public class QuerySqlOperation implements BizOperation {
                                                           Map<String, Object> values,
                                                           DataOptContext context,
                                                           SqlReadOptions readOptions) throws Exception {
+        return findObjectsByNamedSqlAsJSON(conn, sql, values, context, readOptions, 0);
+    }
+
+    private static JSONArray findObjectsByNamedSqlAsJSON(Connection conn, String sql,
+                                                          Map<String, Object> values,
+                                                          DataOptContext context,
+                                                          SqlReadOptions readOptions, int maxRows) throws Exception {
         QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(
             new QueryAndNamedParams(sql, values));
         try (PreparedStatement stmt = conn.prepareStatement(qap.getQuery())) {
             configureStatement(stmt, context, readOptions);
+            if (maxRows > 0) {
+                stmt.setMaxRows(maxRows);
+            }
             DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
             try (ResultSet rs = stmt.executeQuery()) {
                 return DatabaseAccess.fetchResultSetToJSONArray(rs, null);
