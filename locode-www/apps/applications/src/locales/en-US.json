@@ -215,7 +215,7 @@
   "uploadSuccessful": "Upload successful",
   "uploadFailed": "Upload failed",
   "loadingData": "Loading data...",
-  "theWorkflowInstanceGraphFailedToLoad": "The workflow instance graph failed to load",
+  "theFlowInstanceViewFailedToLoad": "The workflow instance graph failed to load",
   "loadingWorkflowGraph": "Loading workflow graph…",
   "noWorkflowGraphData": "No workflow graph data",
   "thePageDoesNotBelongToThe": "The page does not belong to the current application",

@@ -12,6 +12,10 @@ export default defineConfig({
       '@shenbi/editor-core': path.resolve(__dirname, '../../editor-core/src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
       '@shenbi/editor-plugin-setter': path.resolve(__dirname, '../setter/src/index.ts'),
+      '@shenbi/editor-ui/canvas-controls': path.resolve(
+        __dirname,
+        '../../editor-ui/src/canvas-controls.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../editor-ui/src/index.ts'),
       '@shenbi/i18n/core': path.resolve(__dirname, '../../i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../i18n/src/index.ts'),

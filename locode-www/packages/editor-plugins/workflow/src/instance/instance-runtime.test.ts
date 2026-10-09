@@ -71,13 +71,15 @@ function createRuntimeResult(state: '0' | '1'): FlowInstanceGraphResult {
 }
 
 describe('instance graph design layout', () => {
-  it.each(['document', 'published flow'] as const)(
+  it.each(['document', 'canonical flow', 'published flow'] as const)(
     'retains the designed edge route, label and handles when loading a %s',
     (source) => {
       const document = createDocument();
       const result = createRuntimeResult('1');
       if (source === 'published flow') {
         result.flow = flowDocumentToBackendFormat(document);
+      } else if (source === 'canonical flow') {
+        result.flow = document;
       }
       const documentBefore = structuredClone(document);
       const resultBefore = structuredClone(result);

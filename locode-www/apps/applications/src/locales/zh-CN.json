@@ -215,7 +215,7 @@
   "uploadSuccessful": "上传成功",
   "uploadFailed": "上传失败",
   "loadingData": "数据加载中...",
-  "theWorkflowInstanceGraphFailedToLoad": "流程实例图加载失败",
+  "theFlowInstanceViewFailedToLoad": "流程实例图加载失败",
   "loadingWorkflowGraph": "流程图加载中…",
   "noWorkflowGraphData": "暂无流程图数据",
   "thePageDoesNotBelongToThe": "页面不属于当前应用",

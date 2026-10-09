@@ -1801,10 +1801,10 @@
     "events/onClose/description": "Callback when the Tour closes",
     "events/onFinish/description": "Callback when the Tour finishes"
   },
-  "page/WorkflowInstanceGraph": {
-    "description": "Load an actual instance graph by flowInstId, or render a read-only workflow instance graph from { flow, nodes } data.",
+  "page/FlowInstanceView": {
+    "description": "Load an actual instance snapshot by flowInstId and display its workflow and node records with the workflow designer’s read-only instance view.",
     "usageScenario": "Display workflow instance nodes, edges, and execution status in a read-only dialog or drawer within a business page",
-    "props/data/description": "Workflow graph data: { flow, nodes }, a Gateway data wrapper, or the corresponding JSON string.",
+    "props/data/description": "The snapshot object returned by the instance API, containing flowInstId, flow, nodes, nodeRecords, nodeViews, and viewFlowInst.",
     "props/flowInstId/description": "Workflow instance ID; used to load the graph through the Locode instance graph API when data is absent.",
     "props/flowCode/description": "Optional workflow code; providing it with flowInstId improves instance definition identification.",
     "props/height/description": "Component height, rendered at a minimum of 240px.",

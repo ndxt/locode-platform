@@ -160,7 +160,7 @@ import {
   timelineItemContract,
   tooltipContract,
   tourContract,
-  workflowInstanceGraphContract,
+  flowInstanceViewContract,
 } from './page/data-display';
 
 // ================== Feedback ==================
@@ -312,7 +312,7 @@ export const builtinContracts: ComponentContract[] = [
   timelineItemContract,
   tooltipContract,
   tourContract,
-  workflowInstanceGraphContract,
+  flowInstanceViewContract,
 
   // Feedback
   modalContract,

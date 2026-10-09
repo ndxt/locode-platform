@@ -27,6 +27,7 @@ Generated from `packages/schema/contracts/page`. Total components: 113.
 - `Descriptions` -> `data-display/descriptions.md` - 展示详情键值对信息（如事项基本信息、订单详情）
 - `Descriptions.Item` -> `data-display/descriptions-item.md` - antd.Descriptions.Item
 - `Empty` -> `data-display/empty.md` - antd.Empty
+- `FlowInstanceView` -> `data-display/flow-instance-view.md` - 在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态
 - `Image` -> `data-display/image.md` - antd.Image
 - `Image.PreviewGroup` -> `data-display/image-preview-group.md` - antd.Image.PreviewGroup
 - `Popover` -> `data-display/popover.md` - antd.Popover
@@ -44,7 +45,6 @@ Generated from `packages/schema/contracts/page`. Total components: 113.
 - `Tree` -> `data-display/tree.md` - antd.Tree
 - `Tree.DirectoryTree` -> `data-display/tree-directory-tree.md` - antd.Tree.DirectoryTree
 - `Tree.TreeNode` -> `data-display/tree-tree-node.md` - antd.Tree.TreeNode
-- `WorkflowInstanceGraph` -> `data-display/workflow-instance-graph.md` - 在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态
 
 ## data-entry
 

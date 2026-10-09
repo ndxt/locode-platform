@@ -51,7 +51,7 @@ import {
   type AgentChatAttachment,
   DictionaryPicker,
   SystemPickerRuntimeProvider,
-  WorkflowInstanceGraph,
+  FlowInstanceView,
   UnitPicker,
   UnitUserPicker,
   UserPicker,
@@ -66,7 +66,7 @@ pageResolver.register('DictionaryPicker', DictionaryPicker);
 pageResolver.register('UserPicker', UserPicker);
 pageResolver.register('UnitPicker', UnitPicker);
 pageResolver.register('UnitUserPicker', UnitUserPicker);
-pageResolver.register('WorkflowInstanceGraph', WorkflowInstanceGraph);
+pageResolver.register('FlowInstanceView', FlowInstanceView);
 pageResolver.register('ApplicationOutlet', ApplicationOutlet);
 pageResolver.register('ApplicationMenu', ApplicationMenu);
 pageResolver.register('ApplicationUserMenu', ApplicationUserMenu);

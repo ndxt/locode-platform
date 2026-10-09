@@ -105,16 +105,16 @@ sidebar is hidden. `inputDisabled` blocks composing and attachment uploads while
 conversation navigation available. A narrow drawer closes after the host changes the
 active conversation, so failed selections leave the navigation accessible.
 
-## Workflow instance graph counts
+## Flow instance view
 
-`WorkflowInstanceGraph` counts distinct `nodeInstId` values per definition node.
-Native `viewFlowInst.nodes` summaries can supply a non-negative integer `instcount`;
-the count is the maximum of that summary and the distinct IDs, never their sum.
-ID-less status snapshots still determine node status, but do not create executions.
-This preserves unstarted branches and repeated executions without counting the
-same instance once for each API snapshot.
+`FlowInstanceView` lazily loads the workflow designer's public `instance-view`
+entry. Nodes, edge paths, runtime states, progress details, zoom and minimap share
+its read-only `InstanceCanvas`; there is no second runtime renderer. Input may be
+an authorized native snapshot, a gateway data envelope, or serialized JSON. The
+transport adapter preserves the instance's bound formal definition, layout and
+runtime records. It does not fetch or mutate business data or editor state.
 
-Executed edges require the instance's native `viewFlowInst.steps` entry with an
-exact transition `id` and `inststate: '1'`. Missing or unrecognized step evidence
-does not highlight a path. Completed destination nodes alone do not prove that
-every incoming transition was taken.
+The applications host loads snapshots by `flowInstId`/`flowCode` through the
+existing authorized instance API. Requests are cancelled on input changes and a
+previous instance is never displayed under a new instance identity. PageSchema
+and React consumers use `FlowInstanceView` directly.

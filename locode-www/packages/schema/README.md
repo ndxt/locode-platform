@@ -50,6 +50,9 @@ Gateway `flow-query` 的 `queryType: definition` 返回可启动的正式流程�
 `Model.loadingVariant` 支持 `spinner`（默认）和 `skeleton`，控制子页面定义加载期间的占位。
 `Modal.centered` 支持垂直居中展示弹窗，默认关闭。
 
+`FlowInstanceView` 是业务页面中的只读流程实例视图，复用工作流设计器的节点、连线和办理记录展示。
+业务宿主可按 `flowInstId` 加载实例，或通过 `data` 提供已经授权的实例快照；组件展示不授予办理权限。
+
 `FileUpload.fileAccessMode` 默认为 `native`，保留文件信息自动回显和原生下载行为。
 业务附件需要办件或任务权限时使用 `controlled`：`fileInfos` 仅提供 `{fileId,fileName}`
 展示信息，组件不查询原生文件信息、不生成预览或下载 URL；点击仅触发 `onPreview` / `onDownload`。

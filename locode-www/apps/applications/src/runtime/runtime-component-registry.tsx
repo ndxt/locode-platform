@@ -1,3 +1,4 @@
+import { RuntimeFlowInstanceView } from './RuntimeFlowInstanceView';
 import {
   ApplicationOutlet,
   ApplicationMenu,
@@ -6,18 +7,7 @@ import {
   ApplicationLoginForm,
 } from '@shenbi/locode-runtime-components';
 import { applicationsText } from '../i18n';
-import { useCurrentLocale } from '@shenbi/i18n';
-import {
-  forwardRef,
-  lazy,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ComponentProps,
-  type ComponentType,
-  type LazyExoticComponent,
-} from 'react';
+import { forwardRef, lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import dayjs, { type Dayjs } from 'dayjs';
 import AntdApp from 'antd/es/app';
 import ConfigProvider from 'antd/es/config-provider';
@@ -35,14 +25,9 @@ import {
 import { Container, createResolver, PageEmbed } from '@shenbi/engine';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 import { FileUpload } from './FileUpload';
-import { FileUploadRuntimeContext } from './file-upload-context';
 import { AgentBubble } from './agent/AgentBubble';
-import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
-import { LocodeFlowInstanceApi } from '../../../locode-shell/src/locode/flow-instance-resources';
-import { backendFormatToFlowDocument } from '../../../../packages/editor-plugins/workflow/src/flow-backend-format';
 import {
   DictionaryPicker,
-  WorkflowInstanceGraph,
   UnitPicker,
   UnitUserPicker,
   UserPicker,
@@ -571,92 +556,6 @@ const SafeRangePicker = forwardRef(function SafeRangePicker(props: any, ref: any
 Object.assign(SafeForm, Form);
 Object.assign(SafeMobileForm, MobileForm);
 
-function RuntimeWorkflowInstanceGraph({
-  data,
-  flowInstId,
-  flowCode,
-  ...props
-}: ComponentProps<typeof WorkflowInstanceGraph> & {
-  flowInstId?: string;
-  flowCode?: string;
-}) {
-  useCurrentLocale();
-  const runtimeContext = useContext(FileUploadRuntimeContext);
-  const [loadedData, setLoadedData] = useState<unknown>();
-  const [loadError, setLoadError] = useState<string>();
-  const api = useMemo(
-    () => new LocodeFlowInstanceApi(new LocodeApiClient(runtimeContext.apiPrefix)),
-    [runtimeContext.apiPrefix],
-  );
-
-  useEffect(() => {
-    if (data != null || !flowInstId?.trim()) {
-      setLoadedData(undefined);
-      setLoadError(undefined);
-      return;
-    }
-    let cancelled = false;
-    setLoadedData(undefined);
-    setLoadError(undefined);
-    void api
-      .getInstanceGraph({ flowInstId: flowInstId.trim(), flowCode: flowCode?.trim() })
-      .then((result) => {
-        if (cancelled) return;
-        const runtimeNodes = [
-          ...(Array.isArray(result.nodeRecords) ? result.nodeRecords : []),
-          ...(Array.isArray(result.nodeViews) ? result.nodeViews : []),
-          ...((result.viewFlowInst as { nodes?: unknown[] } | undefined)?.nodes ?? []),
-        ];
-        const sourceFlow = result.flow;
-        const backendFlow =
-          sourceFlow && typeof sourceFlow === 'object' && !Array.isArray(sourceFlow)
-            ? (sourceFlow as Record<string, unknown>)
-            : undefined;
-        // The native instance endpoint returns its bound formal version as nodeList/transList.
-        // Already-normalized documents remain unchanged; never replace it with the latest draft.
-        const flow =
-          backendFlow && !Array.isArray(backendFlow.nodes) && Array.isArray(backendFlow.nodeList)
-            ? backendFormatToFlowDocument(
-                sourceFlow,
-                result.flowCode ?? flowCode ?? '',
-                typeof result.flowInst?.flowOptName === 'string' ? result.flowInst.flowOptName : '',
-              )
-            : sourceFlow;
-        setLoadedData({ ...result, flow, nodes: runtimeNodes });
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : applicationsText('theWorkflowInstanceGraphFailedToLoad'),
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, data, flowCode, flowInstId]);
-
-  return (
-    <WorkflowInstanceGraph
-      {...props}
-      data={
-        data ??
-        loadedData ??
-        (loadError ? { flow: { nodes: [], edges: [] }, error: loadError } : undefined)
-      }
-      emptyText={
-        loadError ||
-        props.emptyText ||
-        (flowInstId
-          ? applicationsText('loadingWorkflowGraph')
-          : applicationsText('noWorkflowGraphData'))
-      }
-    />
-  );
-}
-
 const staticRuntimeComponents: RuntimeComponentMap = {
   App: AntdApp,
   ConfigProvider,
@@ -677,7 +576,7 @@ const staticRuntimeComponents: RuntimeComponentMap = {
   ApplicationUserMenu,
   ApplicationImEntry,
   ApplicationLoginForm,
-  WorkflowInstanceGraph: RuntimeWorkflowInstanceGraph,
+  FlowInstanceView: RuntimeFlowInstanceView,
   Select: SafeSelect as ComponentType<any>,
   Table: SafeTable as ComponentType<any>,
   DatePicker: SafeDatePicker as ComponentType<any>,

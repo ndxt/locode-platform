@@ -4,14 +4,15 @@ import {
   type ComponentContract,
 } from '../../../types/contract';
 
-export const workflowInstanceGraphContract: ComponentContract = {
-  componentType: 'WorkflowInstanceGraph',
-  runtimeType: 'locode.WorkflowInstanceGraph',
+export const flowInstanceViewContract: ComponentContract = {
+  componentType: 'FlowInstanceView',
+  runtimeType: 'locode.FlowInstanceView',
   category: 'data-display',
   icon: 'Workflow',
   usageScenario: '在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  description: '按 flowInstId 自加载真实实例图，或读取 { flow, nodes } 数据并渲染只读流程实例图。',
+  description:
+    '按 flowInstId 加载真实实例快照，使用流程设计器的只读实例视图展示流程和节点办理记录。',
   setterGroups: [
     {
       key: 'data',
@@ -29,7 +30,8 @@ export const workflowInstanceGraphContract: ComponentContract = {
       allowExpression: true,
       setter: 'json',
       setterGroup: 'data',
-      description: '流程图数据，支持 { flow, nodes }、Gateway data 包装或对应 JSON 字符串。',
+      description:
+        '实例接口返回的快照对象，包含 flowInstId、flow、nodes、nodeRecords、nodeViews 和 viewFlowInst。',
     },
     flowInstId: {
       type: 'string',

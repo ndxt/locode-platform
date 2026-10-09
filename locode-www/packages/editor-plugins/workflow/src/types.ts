@@ -1535,6 +1535,10 @@ export interface InstanceCanvasProps {
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
   readOnly?: boolean | undefined;
+  /** Embedded viewers keep shortcuts local; the workbench retains its existing window scope. */
+  keyboardScope?: 'window' | 'canvas' | undefined;
+  fitView?: boolean | undefined;
+  showMinimap?: boolean | undefined;
   focusNodeRequest?: { nodeId: string; token: number } | undefined;
   selectedElement:
     | { kind: 'node'; id: string }
