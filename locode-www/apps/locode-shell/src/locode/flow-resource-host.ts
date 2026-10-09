@@ -9,6 +9,7 @@ import type {
 } from '@shenbi/editor-plugin-workflow';
 import type { ContractCommandEnumResult } from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
+import { listLocodeModules } from './application';
 import {
   LocodeFlowModuleApi,
   type FlowOrganizeCreateInput,
@@ -296,11 +297,25 @@ export async function listLocodeFlowSystemRoles(
   }
 }
 
-export async function listLocodeInternalFlowModuleOptions(
+export async function listLocodeGatewayFlowOptions(
   context: LocodeFlowCommandContext,
   api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
 ): Promise<ContractCommandEnumResult> {
-  const moduleId = resolveFlowModuleId(context);
+  const applicationId = requireApplicationId(context);
+  let moduleId = context.moduleId?.trim();
+  if (!moduleId) {
+    const modules = await listLocodeModules(client, { applicationId });
+    const commonModules = modules.filter(
+      (module) => module.applicationId === applicationId && module.moduleType === 'C',
+    );
+    if (commonModules.length !== 1) {
+      throw shellError(() =>
+        shellText('messages.unableToIdentifyAUniqueGeneralModuleInThisApplication'),
+      );
+    }
+    moduleId = commonModules[0]!.moduleId;
+  }
   const flows = await api.listModuleFlows(moduleId);
   return {
     options: flows.map((flow) => ({

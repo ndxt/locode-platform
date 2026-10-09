@@ -155,7 +155,7 @@ import {
   listLocodeFlowUserLogs,
   listLocodeFlowVariables,
   listLocodeFlowWarnings,
-  listLocodeInternalFlowModuleOptions,
+  listLocodeGatewayFlowOptions,
   updateLocodeFlowOrganize,
   updateLocodeFlowRole,
   updateLocodeFlowStage,
@@ -3062,13 +3062,14 @@ export function createLocodeAdminCommandBindings({
               ...locodeFlowCommandContext,
               moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
             }),
-          'locode.flow.listInternalFlowOptions': (payload: unknown) =>
-            listLocodeInternalFlowModuleOptions(
+          'locode.flow.listGatewayFlowOptions': (payload: unknown) =>
+            listLocodeGatewayFlowOptions(
               {
                 ...locodeFlowCommandContext,
                 moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
               },
               locodeFlowApi,
+              locodeDatabaseApiClient,
             ),
           [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: (payload: unknown) =>
             listLocodeFlowInsideUnitExpressions(

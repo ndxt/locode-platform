@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   listLocodeFlowRolesByType,
-  listLocodeInternalFlowModuleOptions,
+  listLocodeGatewayFlowOptions,
+  listLocodeFlowVariables,
 } from './flow-resource-host';
 import type { LocodeFlowModuleApi } from './flow-module-resources';
+import type { LocodeApiClient } from './client';
+import { clearLocodeModuleListCache } from './application';
+
+afterEach(() => clearLocodeModuleListCache());
 
 describe('flow-resource-host', () => {
   it('dedupes and caches role options by application and role type', async () => {
@@ -33,9 +38,11 @@ describe('flow-resource-host', () => {
       ]),
     } as unknown as LocodeFlowModuleApi;
 
-    const result = await listLocodeInternalFlowModuleOptions(
+    const client = { request: vi.fn() } as unknown as LocodeApiClient;
+    const result = await listLocodeGatewayFlowOptions(
       { applicationId: 'app-flow', moduleId: 'business-module' },
       api,
+      client,
     );
 
     expect(result).toEqual({
@@ -45,5 +52,65 @@ describe('flow-resource-host', () => {
       ],
     });
     expect(api.listModuleFlows).toHaveBeenCalledWith('business-module');
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('resolves an API without a module to the persisted common module of its application', async () => {
+    const api = { listModuleFlows: vi.fn(async () => []) } as unknown as LocodeFlowModuleApi;
+    const client = {
+      request: vi.fn(async () => [
+        {
+          moduleId: 'foreign-common',
+          applicationId: 'other',
+          moduleType: 'C',
+          moduleName: '外部通用',
+        },
+        {
+          moduleId: 'persisted-common-id',
+          applicationId: 'app-flow',
+          moduleType: 'C',
+          moduleName: '通用',
+        },
+        {
+          moduleId: 'business-module',
+          applicationId: 'app-flow',
+          moduleType: 'N',
+          moduleName: '业务',
+        },
+      ]),
+    } as unknown as LocodeApiClient;
+    await listLocodeGatewayFlowOptions({ applicationId: 'app-flow' }, api, client);
+    expect(client.request).toHaveBeenCalledWith('/app/module/list/app-flow');
+    expect(api.listModuleFlows).toHaveBeenCalledWith('persisted-common-id');
+  });
+
+  it.each([
+    { modules: [] },
+    {
+      modules: [
+        { moduleId: 'common-a', applicationId: 'app-flow', moduleType: 'C', moduleName: '通用 A' },
+        { moduleId: 'common-b', applicationId: 'app-flow', moduleType: 'C', moduleName: '通用 B' },
+      ],
+    },
+  ])('rejects missing or ambiguous common module identity: %j', async ({ modules }) => {
+    const api = { listModuleFlows: vi.fn() } as unknown as LocodeFlowModuleApi;
+    const client = { request: vi.fn(async () => modules) } as unknown as LocodeApiClient;
+    await expect(
+      listLocodeGatewayFlowOptions({ applicationId: 'app-flow' }, api, client),
+    ).rejects.toThrow();
+    expect(api.listModuleFlows).not.toHaveBeenCalled();
+  });
+
+  it('requires application context and retains explicit module guards for workflow resources', async () => {
+    const api = {
+      listModuleFlows: vi.fn(),
+      listVariables: vi.fn(),
+    } as unknown as LocodeFlowModuleApi;
+    const client = { request: vi.fn() } as unknown as LocodeApiClient;
+    await expect(listLocodeGatewayFlowOptions({}, api, client)).rejects.toThrow();
+    await expect(listLocodeFlowVariables({ applicationId: 'app-flow' }, api)).rejects.toThrow();
+    expect(client.request).not.toHaveBeenCalled();
+    expect(api.listModuleFlows).not.toHaveBeenCalled();
+    expect(api.listVariables).not.toHaveBeenCalled();
   });
 });

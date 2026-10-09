@@ -111,6 +111,7 @@ export interface ContractPropSetterConfig {
   readOnly?: boolean;
   language?: string;
   languageFrom?: ContractPropSetterLanguageFrom;
+  /** Options command for commandEnum, or the constant mode of typedValue. */
   commandId?: string;
   commandPayload?: Record<string, unknown>;
   valueKinds?: ContractTypedValueKind[];

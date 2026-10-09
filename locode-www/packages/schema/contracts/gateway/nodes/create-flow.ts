@@ -11,11 +11,11 @@ import {
 export const createFlowProps: ContractProps = [
   propEntry(
     'flowCode',
-    textProp('要创建的流程，必填，从内部流程模块（勿删）中选择', {
+    textProp('要创建的流程，必填，可选择当前接口所属模块及通用模块的流程，或使用模板、变量', {
       required: true,
       setter: {
-        type: 'commandEnum',
-        commandId: 'locode.flow.listInternalFlowOptions',
+        ...typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
+        commandId: 'locode.flow.listGatewayFlowOptions',
       },
     }),
   ),

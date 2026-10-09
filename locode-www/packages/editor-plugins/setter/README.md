@@ -11,6 +11,8 @@
 
 宿主可通过 `SetterDiagnosticPresentationContext` 或 `SetterPanel.showStaticDiagnostics` 控制派生的静态字段诊断展示（如选项为空或旧值不在选项中）。该内部 UI 能力不修改字段值或校验结果；命令加载失败、属性解析失败仍显示，不增加插件协议。
 
+`typedValue` setter 可通过 `commandId` / `commandPayload` 为常量模式提供命令型下拉，复用 `commandEnum` 的加载、缓存和错误展示。模板、变量等动态模式不调用选项命令，继续保留原始 typed value。
+
 Calendar 的 Props tab 额外提供“日期格模板”区域：可原子应用考勤月历预设、跳转到模板
 根节点或清空模板。预设会同时补齐 Calendar props、children、事件和页面 state，避免出现
 只更新视图节点但表达式上下文缺字段的半成品。

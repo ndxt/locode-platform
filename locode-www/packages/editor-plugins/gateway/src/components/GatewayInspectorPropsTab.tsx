@@ -28,6 +28,7 @@ function GatewayInspectorPropsContent({ context }: { context: InspectorTabRender
     return (
       <GatewayConfigPanel
         fileId={gatewayInspector.fileId}
+        moduleId={gatewayInspector.documentMeta?.moduleId}
         selectedNode={gatewayInspector.selectedNode}
         onUpdateConfig={gatewayInspector.onUpdateNodeConfig}
         variant="inspector"

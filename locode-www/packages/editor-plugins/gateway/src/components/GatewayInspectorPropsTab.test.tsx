@@ -32,6 +32,30 @@ describe('GatewayInspectorPropsTab', () => {
     } as GatewayNode;
   }
 
+  it('将当前接口模块传入创建流程节点的选项命令', async () => {
+    const execute = vi.fn(async () => ({ options: [{ value: 'flow-1', label: '审批流程' }] }));
+    setGatewayInspectorState({
+      fileId: 'api-inspector-flow',
+      documentMeta: { moduleId: 'business-approval' },
+      selectedNode: createGatewayNode('create-flow', { flowCode: 'flow-1' }),
+      onUpdateNodeConfig: vi.fn(),
+    });
+    render(
+      <>
+        {createGatewayInspectorPropsTab().render({
+          selection: {},
+          editing: {},
+          environment: { pluginContext: { commands: { execute } } as any },
+        })}
+      </>,
+    );
+    await screen.findByRole('option', { name: '审批流程' });
+    expect(execute).toHaveBeenCalledWith('locode.flow.listGatewayFlowOptions', {
+      fileId: 'api-inspector-flow',
+      moduleId: 'business-approval',
+    });
+  });
+
   it('未选中 Gateway 节点时在属性栏渲染接口配置', () => {
     setGatewayInspectorState({
       fileId: 'api-1',

@@ -63,9 +63,12 @@ public class FlowDefineImpl implements FlowDefine {
         }
         Set<String> moduleIds = new HashSet<>();
         moduleIds.add(moduleId);
-        ModuleInfo tyModuleInfo = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
-        if(tyModuleInfo != null){
-            moduleIds.add(tyModuleInfo.getModuleId());
+        // An explicitly selected common module already defines the complete option scope.
+        if (!"C".equals(moduleInfo.getModuleType())) {
+            ModuleInfo commonModule = moduleInfoDao.getCommonModule(moduleInfo.getApplicationId());
+            if (commonModule != null) {
+                moduleIds.add(commonModule.getModuleId());
+            }
         }
         return flowInfoDao.listFlowMapByModules(moduleIds);
     }
