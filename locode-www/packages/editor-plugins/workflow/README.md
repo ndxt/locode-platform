@@ -46,6 +46,8 @@ Changing snapshots disposes the previous view and its pending routing computatio
 - Normal cards are 136×58; start, end and routing nodes are 32×32 circles. Shared geometry supplies size and perimeter anchors. Compact text sits beside vertical flows and below horizontal flows.
 - Canonical `document.layout` and `edge.layout` are presentation metadata. Backend conversion stores them as root and per-transition `editorLayout`. Edge-owned ports are authoritative; hydration reconstructs handles from the current edge ID after publishing remaps IDs.
 - Point arrays contain both endpoint anchors. Definition and instance views use the same persisted polyline and label point. Legacy files can derive display paths without entering history or becoming dirty.
+- Both views round polyline bends with a shared 12px corner radius, reduced for short segments. Rounding changes only the rendered path; saved points, label positions and segment editing remain unchanged.
+- Initial instance loading and runtime-only refresh preserve edge layout, waypoints, label positions and handles while overlaying execution state. Status highlighting must not replace the design-time route.
 - Selected edge segments can be translated on an 8px grid. Pointer cancellation/Escape discard the preview; a completed gesture creates one history action. Port movement and node movement update anchors and reroute after a snapshot check. Layout preserves manual routes by default; recalculation requires its explicit checkbox. Manual port sides and offsets remain protected. Ordinary save never resets them.
 - Existing saved viewports are restored. Initial unsaved views keep at least 70% zoom; the explicit fit action and image export include labels and outer return channels.
 

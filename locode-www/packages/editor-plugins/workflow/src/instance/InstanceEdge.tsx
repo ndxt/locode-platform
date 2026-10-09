@@ -1,5 +1,9 @@
 import { useCurrentLocale } from '@shenbi/i18n';
-import { buildPolylinePath, getPolylineLabelPosition } from '../flow-edge-path';
+import {
+  buildRoundedPolylinePath,
+  getPolylineLabelPosition,
+  FLOW_EDGE_CORNER_RADIUS,
+} from '../flow-edge-path';
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
 import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
 import type { InstanceEdgeProps } from '../types';
@@ -25,11 +29,11 @@ export function InstanceEdge({
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 12,
+    borderRadius: FLOW_EDGE_CORNER_RADIUS,
   });
 
   const points = data?.layout?.points ?? data?.waypoints;
-  const edgePath = points?.length ? buildPolylinePath(points) : smoothPath;
+  const edgePath = points?.length ? buildRoundedPolylinePath(points) : smoothPath;
   const labelPoint = data?.layout?.labelPoint ?? data?.labelPoint;
   const [labelX, labelY] = labelPoint
     ? [labelPoint.x, labelPoint.y]

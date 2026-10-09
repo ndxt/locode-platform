@@ -542,6 +542,7 @@ export function applyInstanceRuntimeToGraph(
   const nextEdges = edges.map((edge) => ({
     ...edge,
     data: {
+      ...edge.data,
       properties: edge.data?.properties ?? {},
       instance: edgeStateMap.get(edge.id) ?? edge.data?.instance ?? { state: 'ready' },
     },
@@ -611,6 +612,7 @@ export function buildInstanceGraphView(
   const edges = graph.edges.map((edge) => ({
     ...edge,
     data: {
+      ...edge.data,
       properties: edge.data?.properties ?? {},
       instance: edgeStateMap.get(edge.id) ?? { state: 'ready' },
     },

@@ -1,6 +1,11 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
-import { dedupeEdgePoints, buildPolylinePath, getPolylineLabelPosition } from '../flow-edge-path';
+import {
+  dedupeEdgePoints,
+  buildRoundedPolylinePath,
+  getPolylineLabelPosition,
+  FLOW_EDGE_CORNER_RADIUS,
+} from '../flow-edge-path';
 import { moveFlowEdgeSegment } from '../flow-edge-layout';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -64,9 +69,9 @@ export function FlowEdge({
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 12,
+    borderRadius: FLOW_EDGE_CORNER_RADIUS,
   });
-  const edgePath = routePoints ? buildPolylinePath(routePoints) : smoothEdgePath;
+  const edgePath = routePoints ? buildRoundedPolylinePath(routePoints) : smoothEdgePath;
   const [labelX, labelY] =
     !preview && data?.labelPoint
       ? [data.labelPoint.x, data.labelPoint.y]
