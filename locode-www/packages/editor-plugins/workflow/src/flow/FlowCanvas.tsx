@@ -458,6 +458,7 @@ function FlowCanvasInner({
   focusNodeRequest,
   selectedElement,
   initialViewport,
+  fitOnInit = false,
   activeCanvasTool: externalActiveTool,
   onActiveCanvasToolChange,
   onCanvasRuntimeReady,
@@ -483,6 +484,8 @@ function FlowCanvasInner({
   snapshotRef.current = documentSnapshot;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge> | null>(null);
+  const [instanceReady, setInstanceReady] = useState(false);
+  const initiallyFittedRef = useRef(false);
   const nodesRef = useRef(nodes);
   const onGraphChangeRef = useRef(onGraphChange);
   onGraphChangeRef.current = onGraphChange;
@@ -519,6 +522,7 @@ function FlowCanvasInner({
   const [portPreview, setPortPreview] = useState<FlowNodePortChangePayload | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
+  const minZoom = fitOnInit ? 0.01 : 0.2;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const stageDirection = getFlowStageLayoutDirection(stageLayoutDirection);
@@ -2050,14 +2054,28 @@ function FlowCanvasInner({
           getFlowVisualBounds(nodesRef.current, edgesRef.current, stageDirection),
           frame.clientWidth,
           frame.clientHeight,
-          0.2,
+          minZoom,
           FIT_VIEW_MAX_ZOOM,
           0.2,
         ),
         { duration: 180 },
       );
     setShowZoomMenu(false);
-  }, [stageDirection]);
+  }, [minZoom, stageDirection]);
+
+  useEffect(() => {
+    if (
+      !fitOnInit ||
+      !instanceReady ||
+      initiallyFittedRef.current ||
+      nodes.length === 0 ||
+      viewportSize.width <= 1 ||
+      viewportSize.height <= 1
+    )
+      return;
+    initiallyFittedRef.current = true;
+    handleFit();
+  }, [fitOnInit, handleFit, instanceReady, nodes.length, viewportSize.height, viewportSize.width]);
 
   const focusNodesByIds = useCallback((nodeIds: readonly string[]) => {
     const focusNodeIds = nodeIds.filter((nodeId) =>
@@ -2600,6 +2618,11 @@ function FlowCanvasInner({
           onDrop={handleDrop}
           onInit={(instance) => {
             instanceRef.current = instance;
+            setInstanceReady(true);
+            if (fitOnInit) {
+              // The preview fits once its visible container has a measurable size.
+              return;
+            }
             if (initialViewport) {
               const nextViewport = {
                 ...initialViewport,
@@ -2715,7 +2738,7 @@ function FlowCanvasInner({
           fitView={false}
           snapToGrid
           snapGrid={[16, 16]}
-          minZoom={0.2}
+          minZoom={minZoom}
           maxZoom={2}
           proOptions={{ hideAttribution: true }}
         ></ReactFlow>

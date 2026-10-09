@@ -936,6 +936,7 @@ export interface FlowCanvasProps {
   focusNodeRequest?: { nodeId: string; token: number } | undefined;
   selectedElement: FlowSelection;
   initialViewport?: FlowViewport | undefined;
+  fitOnInit?: boolean | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
