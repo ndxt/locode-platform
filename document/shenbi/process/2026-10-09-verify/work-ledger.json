@@ -91,7 +91,7 @@
         "passed": 19,
         "total": 20
       },
-      "currentRuntimeRevalidated": false,
+      "currentRuntimeRevalidated": true,
       "mayFillLocalResults": false
     }
   },
@@ -100,22 +100,23 @@
       "id": "V01",
       "title": "已交付改动集成与运行入场",
       "priority": "P0",
-      "status": "source_integrated_runtime_admission_incomplete",
+      "status": "bounded_runtime_admission_verified_provider_live_execution_unobserved",
       "dependsOn": [],
       "sourceCandidates": [
         "e0729a967d6d6025486637e77164706315fdbd22",
         "9095d1cbb46048967eb430ccde09b3ff38d0bbc9"
       ],
       "evidence": [
-        "05-execution-record.md"
+        "05-execution-record.md",
+        "07-runtime-admission.actual.json"
       ],
-      "runtimeBlocker": "final_runtime_load_and_affected_artifact_attestation_pending"
+      "runtimeBlocker": null
     },
     {
       "id": "V02",
       "title": "公共生成阻碍与硬停止",
       "priority": "P0",
-      "status": "hard_budget_and_first_output_limit_source_fix_verified_three_noop_gate_unclosed",
+      "status": "hard_budget_source_and_mounted_branches_verified_three_noop_gate_unclosed",
       "dependsOnForLiveProbe": [
         "V01",
         "related_channel_improvement_loaded"
@@ -127,50 +128,58 @@
       "unchangedSkillReadLimit": 3,
       "stopAtFirstMaxTokensWithoutAuthorProgress": true,
       "evidence": [
-        "05-execution-record.md"
+        "05-execution-record.md",
+        "07-runtime-admission.actual.json",
+        "08-current-unfinished-report.actual.json"
       ],
       "realProbeStarted": false,
       "hardBudgetSourceVerified": true,
-      "threeNoopStopVerified": false
+      "threeNoopStopVerified": false,
+      "hardBudgetRuntimeBranchesVerified": true
     },
     {
       "id": "V03",
       "title": "已有成果独立发布与验收",
       "priority": "P0_P1",
-      "status": "current_formal_publication_verified_business_layers_incomplete",
+      "status": "bounded_current_formal_permission_and_two_flow_readonly_layers_delivered_business_incomplete",
       "dependsOnForLiveChecks": [
         "V01_runtime_admission"
       ],
       "waitForAllAuthorFailures": false,
       "evidence": [
         "05-execution-record.md",
-        "06-company-current-layers.actual.json"
+        "06-company-current-layers.actual.json",
+        "08-current-unfinished-report.actual.json"
       ]
     },
     {
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
-      "status": "planned",
+      "status": "necessary_author_gaps_retained_dispatch_blocked_by_three_noop_gate",
       "dependsOnForFailedGenerationDispatch": [
         "related_channel_improvement_loaded",
         "hard_stop_gate"
       ],
       "businessDefinitionsOwner": "real_ShenBi_author",
-      "evidence": []
+      "evidence": [
+        "08-current-unfinished-report.actual.json"
+      ]
     },
     {
       "id": "V05",
       "title": "增量成本与完整收束",
       "priority": "P1",
-      "status": "incremental_recording_no_new_trace",
+      "status": "current_complete_unfinished_report_delivered_no_new_trace",
       "newTracesThisReplan": 0,
       "newAcceptancePassesThisReplan": 0,
       "costIncrementThisReplan": null,
       "newPairedEvaluation": "conditional_on_new_ranked_candidate_and_quality_gate",
       "evidence": [
-        "05-execution-record.md"
-      ]
+        "08-current-unfinished-report.md",
+        "08-current-unfinished-report.actual.json"
+      ],
+      "newCurrentFormalPageLayers": 4
     }
   ],
   "deferred": [
@@ -206,6 +215,13 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "fd3d5e0a750c296fe5c1417fcd03104bdc818df7",
-  "updatedAt": "2026-10-09T14:18:04.4923502+08:00"
+  "lastObservedHead": "f307cfa5f009482d157bdcb4081909dda78184d2",
+  "updatedAt": "2026-10-09T06:47:44.309Z",
+  "runtimeSources": {
+    "backendSourceBuildHead": "f307cfa5f009482d157bdcb4081909dda78184d2",
+    "agentServerSourceBuildHead": "f307cfa5f009482d157bdcb4081909dda78184d2",
+    "ideStaticClientBuildId": "2a58f5d44d0e-2026-10-09T05:27:17.517Z",
+    "actualMountedBudgetBranchesVerified": true,
+    "actualNativeProviderRequestObserved": false
+  }
 }

@@ -3884,6 +3884,7 @@ function TypedValueField({
   propMeta,
   value,
   schema,
+  pluginContext,
   variableOptions,
   canReset,
   onReset,
@@ -3894,6 +3895,7 @@ function TypedValueField({
   propMeta: ContractProp;
   value: unknown;
   schema?: PageSchema | undefined;
+  pluginContext: PluginContext | undefined;
   variableOptions: VariableOption[] | undefined;
   canReset: boolean | undefined;
   onReset: (() => void) | undefined;
@@ -3987,7 +3989,22 @@ function TypedValueField({
         </div>
       ) : null}
 
-      {currentKind === 'constant' ? (
+      {currentKind === 'constant' && setter?.commandId ? (
+        <PropertyField
+          label={label}
+          propKey={propKey}
+          hideLabel
+          value={value}
+          controlType="select"
+          setterConfig={{ ...setter, type: 'commandEnum' }}
+          {...(pluginContext ? { pluginContext } : {})}
+          required={Boolean(required)}
+          readOnly={readOnly}
+          onCommit={(next) => onCommit(next)}
+        />
+      ) : null}
+
+      {currentKind === 'constant' && !setter?.commandId ? (
         <input
           type={propMeta.type === 'number' ? 'number' : 'text'}
           aria-label={propKey}
@@ -4851,6 +4868,7 @@ function ContractStructuredField({
         propMeta={propMeta}
         value={value}
         schema={schema}
+        pluginContext={pluginContext}
         variableOptions={variableOptions}
         canReset={canReset}
         onReset={onReset}
@@ -9629,6 +9647,7 @@ function CodeDialogField({
 
 interface PropertyFieldProps {
   label: string;
+  hideLabel?: boolean;
   propKey?: string; // 原始英文属性名，用于 hover tooltip
   value: unknown;
   schema?: PageSchema | undefined;
@@ -9653,6 +9672,7 @@ interface PropertyFieldProps {
 
 function PropertyField({
   label,
+  hideLabel = false,
   propKey,
   value,
   schema,
@@ -9918,7 +9938,11 @@ function PropertyField({
     : 'border-border-ide focus:border-primary/50 focus:ring-primary/20';
   return (
     <div className="flex flex-col">
-      <label htmlFor={inputId} title={propKey ?? label} className={labelClassName}>
+      <label
+        htmlFor={inputId}
+        title={propKey ?? label}
+        className={hideLabel ? 'sr-only' : labelClassName}
+      >
         <span className="truncate flex items-center gap-1">
           {displayLabel}
           {required ? <span className="text-red-500"> *</span> : null}

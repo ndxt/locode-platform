@@ -8,8 +8,30 @@ import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 import { clearLocodeAuthCache, setAccessToken } from './client';
+import type { LocodeApiClient } from './client';
+import type { LocodeFlowModuleApi } from './flow-module-resources';
 
 describe('createLocodeAdminCommandBindings', () => {
+  it('loads Gateway flow options for the API module passed by the inspector', async () => {
+    const listModuleFlows = vi.fn(async () => [{ flowCode: 'flow-1', flowName: '审批流程' }]);
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request: vi.fn() } as unknown as LocodeApiClient,
+      locodeDatabaseApi: undefined,
+      locodeFlowApi: { listModuleFlows } as unknown as LocodeFlowModuleApi,
+      locodeFlowInstanceApi: undefined,
+      locodeDatabaseHost: undefined,
+      locodeDatabaseCommandContext: undefined,
+      locodeFlowCommandContext: { applicationId: 'app-flow', moduleId: 'unrelated-host-module' },
+    });
+    expect(
+      await bindings['locode.flow.listGatewayFlowOptions']!({
+        fileId: 'api-1',
+        moduleId: 'api-business-module',
+      }),
+    ).toEqual({ options: [{ value: 'flow-1', label: '审批流程' }] });
+    expect(listModuleFlows).toHaveBeenCalledWith('api-business-module');
+  });
+
   afterEach(() => {
     clearLocodeAuthCache();
     vi.unstubAllGlobals();

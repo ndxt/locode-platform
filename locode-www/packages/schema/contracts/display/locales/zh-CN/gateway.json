@@ -1927,7 +1927,7 @@
   },
   "gateway/Gateway.CreateFlow": {
     "description": "创建新流程实例",
-    "props/flowCode/description": "要创建的流程，必填，从内部流程模块（勿删）中选择",
+    "props/flowCode/description": "要创建的流程，必填，可选择当前接口所属模块及通用模块的流程，或使用模板、变量",
     "props/flowOptName/description": "业务名称，用于显示在待办列表中，非必填",
     "props/flowOptName/setter/placeholder": "支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名",
     "props/flowOptId/description": "业务主键，必填",

@@ -28,6 +28,7 @@ import { applyGatewayNodeConfigDefaults } from '../gateway-document';
 
 export interface GatewayConfigPanelProps {
   fileId?: string | undefined;
+  moduleId?: string | undefined;
   selectedNode: GatewayNode | null;
   onUpdateConfig: (
     nodeId: string,
@@ -228,6 +229,7 @@ const kindIcons: Partial<Record<GatewayNodeKind, LucideIcon>> = {
 
 export function GatewayConfigPanel({
   fileId,
+  moduleId,
   selectedNode,
   onUpdateConfig,
   onClose,
@@ -244,7 +246,28 @@ export function GatewayConfigPanel({
   const kind = selectedNode?.data?.kind as GatewayNodeKind | undefined;
   const nodeId = selectedNode?.id;
   const config = (selectedNode?.data?.config ?? {}) as Record<string, unknown>;
-  const contract = kind ? NODE_CONTRACTS[kind] : undefined;
+  const contract = useMemo(() => {
+    const source = kind ? NODE_CONTRACTS[kind] : undefined;
+    if (!source?.props || kind !== 'create-flow') return source;
+    return {
+      ...source,
+      props: source.props.map((entry) => {
+        const setter = entry.prop.setter;
+        if (typeof setter !== 'object' || setter.commandId !== 'locode.flow.listGatewayFlowOptions')
+          return entry;
+        return {
+          ...entry,
+          prop: {
+            ...entry.prop,
+            setter: {
+              ...setter,
+              commandPayload: { fileId, moduleId: moduleId?.trim() ?? '' },
+            },
+          },
+        };
+      }),
+    };
+  }, [fileId, kind, moduleId]);
   const presentation = contract
     ? resolveContractPresentation(contract, locale, 'gateway')
     : undefined;

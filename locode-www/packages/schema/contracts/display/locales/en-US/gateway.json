@@ -1927,7 +1927,7 @@
   },
   "gateway/Gateway.CreateFlow": {
     "description": "Create a new workflow instance",
-    "props/flowCode/description": "Required workflow to create; select from the internal workflow module (do not delete)",
+    "props/flowCode/description": "Required workflow to create; select from the API's module and the common module, or use a template or variable",
     "props/flowOptName/description": "Optional business name displayed in pending tasks",
     "props/flowOptName/setter/placeholder": "Supports templates ${variableName} or ${datasetName.fieldName} and expressions =variableName+datasetName.fieldName",
     "props/flowOptId/description": "Business primary key; required",
