@@ -12,13 +12,54 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
-The 3.0.0 MCP/Skills pair adds shared workflow layout candidates, protection for manual/fixed
-positions, bounded selection layout and consistent workflow validation. It also reports database
-draft readback failures without disguising an already completed write as a successful readback.
+The 4.0.0 MCP/Skills pair adds bounded file-tree and diff results, guarded database draft saves,
+explicit saved-artifact publication and native resolution of uncertain creates. Workflow layout
+protection remains available, and authored workflow intent survives draft/runtime conversions.
 Publishing these npm packages does not deploy the backend or browser editor; verify those
 components separately against the target environment.
 
-## Breaking changes: migrate from 2.0.1
+## Breaking changes: migrate from 3.0.0
+
+**4.0.0 changes file-tree/diff responses, database draft-save inputs and uncertain-commit recovery.
+External MCP and embedded Agent tools use the same contracts. Deploy the matching native backend
+before upgrading clients; it must expose project generations, operation receipts and publication
+status/digest checks.**
+
+- `file_tree_list` returns a flat `nodes` page and `nodePage`, without `flatNodes` or nested
+  `children`. Follow `nodePage.nextOffset` with the same filters and the first page's
+  `workspaceSync.revision` as `expectedRevision`; restart from offset 0 when it changes.
+  `pathPrefix` includes the exact path and descendants, not sibling prefixes. A partial page
+  cannot establish that a file is absent.
+- `artifact_diff.changes` replaces full `before` / `after` values with typed `beforeValue` /
+  `afterValue` summaries. Follow `changePage.nextOffset` and supply every returned `snapshot`
+  in `expectedSnapshots`, preserving artifact order. If either content changes, restart the
+  comparison. An unreadable baseline returns `changed: null`, `operation: "unknown"` and
+  `baseReadback: "unavailable"`; it never proves a new artifact. Use `file_read` for full content.
+- `mcp__locode_db__save_draft_table_columns` now requires `expectedFingerprint` from the latest
+  draft context's `draftFingerprint`. Read before editing; stale fingerprints reject the save.
+  Column definitions require a supported `fieldType` and `columnName`; physical codes are
+  uppercase, `identity` expresses auto-increment, and `list` is not a database column type.
+- `WORKSPACE_COMMIT_UNCERTAIN.recovery` is now `read-before-retry`. Retain the original stage,
+  operation and frozen request. Reinvoking `artifact_commit` reads the original receipt without
+  another commit POST. Missing or mismatched evidence stays unknown. Do not create another
+  request or change the original identity to bypass uncertainty.
+- `artifact_resolve_uncertain` defaults to reading that original outcome. For a supported
+  single new, unpublished API, `confirmResolve: true` can ask the native resolver to prove
+  absence and permanently fence the original operation. It does not commit or publish. Only
+  exact, independently read `not-committed` proof closes the old stage; a later new intent needs
+  fresh read/diff/review and staging. A lost resolver response permits receipt reads only.
+- Write baselines include the native project generation. Import/reset or a changed generation
+  invalidates the session; open a new project session and review again. Old stages lacking a
+  frozen generation must be reviewed and staged under the new contract.
+
+`artifact_publish` supports saved API, PageSchema, mobile and workflow drafts. Its default preview
+returns the exact draft digest and a `nextAction` for a valid, reviewed confirmation. Under an
+authorized release scope, submit that input unchanged. A changed digest, failed validation or
+uncertain response never authorizes replay. Publication is separate from draft commit and does
+not prove actor, field or business runtime acceptance. React source and ontology publication are
+not covered by this tool.
+
+## Earlier migration: 2.0.1 to 3.0.0
 
 **3.0.0 changes the public `context_get` and `gateway_run` response contracts. Update response
 consumers before upgrading. External MCP and embedded Agent tools follow the same contracts.**
@@ -48,7 +89,7 @@ consumers before upgrading. External MCP and embedded Agent tools follow the sam
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@3.0.0 serve
+npx --yes @locode2/mcp@4.0.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -83,7 +124,7 @@ between Redis and H2.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@3.0.0 doctor
+npx --yes @locode2/mcp@4.0.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -131,7 +172,7 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@3.0.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@4.0.0 doctor --offline
 ```
 
 ## Portable skills
@@ -151,7 +192,7 @@ does not authorize a save or batch rewrite. Root/per-transition `editorLayout` p
 and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
 New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
 warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
-after upgrading. Verify MCP initialize version 3.0.0, skill_list bundleVersion 3.0.0, current
+after upgrading. Verify MCP initialize version 4.0.0, skill_list bundleVersion 4.0.0, current
 Skill digests, tool options and result shape; a green connection indicator alone does not prove
 that the active process loaded the new package. Re-read locode and locode-flow in the new session.
 
@@ -163,14 +204,14 @@ Set new workflows' actual business owner in `attrs.moduleId` and preserve it on 
 `moduleId`, directory or stage argument is not a substitute. Validation, staging and unfinished
 commits check the submitted topology, while completed commits keep their idempotent receipts.
 
-The 10 Locode Skills are published independently as `@locode2/skills@3.0.0`.
+The 10 Locode Skills are published independently as `@locode2/skills@4.0.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@3.0.0 install --client codex
-npx --yes @locode2/skills@3.0.0 doctor --client codex
+npx --yes @locode2/skills@4.0.0 install --client codex
+npx --yes @locode2/skills@4.0.0 doctor --client codex
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -185,7 +226,7 @@ available and delegate to `@locode2/skills`.
 
 `tools/list` exposes short wire names such as `context_get`,
 `artifact_stage`, and `artifact_commit`. Legacy `mcp__locode_*` calls remain
-accepted in 3.0, except for the removed application-map tools. Application-map
+accepted in 4.0, except for the removed application-map tools. Application-map
 tools, the associated Skill, and map fields in generation requests are no longer supported.
 
 The metadata/dictionary tools intentionally retain their exact public names in `tools/list`:
@@ -229,9 +270,10 @@ included in these diagnostics.
 When validating/staging, known historical same-application `_files` / `_flow` aliases are
 normalized to the current remote business module, otherwise a verified application `_common`
 module. The stage reports the repair; arbitrary or foreign ownership is never silently replaced.
-New flows still require a business module. Previously frozen atomic requests are sent unchanged
-for backend repair and idempotent replay; commit receipts report the resolved module when supplied
-by the backend. This does not publish a runtime version.
+New flows still require a business module. Previously frozen atomic requests retain their original
+identity and generation; uncertain outcomes are resolved by receipt reads, never a replay POST.
+Commit receipts report the resolved module when supplied by the backend. This does not publish a
+runtime version.
 
 Database draft writes have a separate failure boundary: if saving succeeds but the independent
 readback is missing, malformed, stale or refers to another draft, the tool raises a partial-write

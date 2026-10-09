@@ -839,8 +839,15 @@ test('embedded flow staging reports the canonical owner before attempting draft 
 
 test('flow owner preflight still stages only the fresh synchronized content and authoritative versions', async () => {
   const calls: string[] = [];
-  const before = { id: 'flow', type: 'workflow-flow', attrs: { moduleId: 'business' }, nodes: [] };
-  const after = { ...before, name: 'Saved flow' };
+  const before = {
+    id: 'flow',
+    name: 'Local flow',
+    type: 'workflow-flow',
+    attrs: { moduleId: 'business' },
+    nodes: [],
+    edges: [],
+  };
+  const after = { ...before, id: 'remote-flow', name: 'Saved flow' };
   const tools = createLocodeArtifactRuntimeTools(
     {
       stageArtifacts: async (artifacts: unknown[]) => {
@@ -852,7 +859,11 @@ test('flow owner preflight still stages only the fresh synchronized content and 
             fileId: 'remote-flow',
             name: 'Saved flow',
             moduleId: 'business',
-            content: { ...after, id: 'remote-flow' },
+            content: {
+              ...after,
+              id: 'remote-flow',
+              attrs: { moduleId: 'business', flowCode: 'remote-flow', flowName: 'Saved flow' },
+            },
             expectedNodeRevision: '9',
             expectedContentRevision: '8',
           },
@@ -919,7 +930,14 @@ test('a valid local flow owner does not bypass a synchronization conflict', asyn
         calls.push('owner-read');
         return {
           exists: true,
-          content: JSON.stringify({ id: 'flow', attrs: { moduleId: 'business' } }),
+          content: JSON.stringify({
+            id: 'flow',
+            name: 'Local flow',
+            type: 'workflow-flow',
+            attrs: { moduleId: 'business' },
+            nodes: [],
+            edges: [],
+          }),
         };
       },
     } as never,

@@ -1,8 +1,8 @@
-# Locode MCP 3.0.0 / Skills 3.0.0 发布检查清单
+# Locode MCP 4.0.0 / Skills 4.0.0 发布检查清单
 
-发布状态由 `release.json` 记录。本次须单独记录 3.0.0 的最终安装包摘要和验证结果；
-`VALIDATION-2.0.1.md` 等历史记录不能替代本次验收。
-仅在两个 3.0.0 包通过官方 registry 下载后的隔离验收后，才将状态切换为 `published`。
+发布状态由 `release.json` 记录。本次须单独记录 4.0.0 的最终安装包摘要和验证结果；
+`VALIDATION-3.0.0.md` 等历史记录不能替代本次验收。
+仅在两个 4.0.0 包通过官方 registry 下载后的隔离验收后，才将状态切换为 `published`。
 npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立部署与验收。
 部署前端连接向导前还应确认目标后端支持所需契约。
 
@@ -11,9 +11,9 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 
 ## 候选准备
 
-- MCP package/plugin 与 Skills 版本统一为 3.0.0，精确依赖 `workspace:3.0.0`。
+- MCP package/plugin 与 Skills 版本统一为 4.0.0，精确依赖 `workspace:4.0.0`。
   同步 pnpm lockfile 的依赖声明、当前版本测试和安装示例；历史版本记录保持原样。
-  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `3.0.0`，不得含 `workspace:`。
+  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `4.0.0`，不得含 `workspace:`。
 - `release.json` 默认 `candidate`，绑定这一对精确版本。前端不请求 registry；候选或
   版本不匹配时拒绝所有配置生成，禁用令牌创建并复制、Session 和高级手工配置复制，
   保留历史令牌查看与撤销。不推荐旧 npm 包连接新后端。
@@ -22,7 +22,10 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 - README 与新 release notes 统一：有效 Workspace V2 是前提；Commit 原子保存草稿和
   目录节点，不自动 publish；菜单不创建隐藏权限 API，不级联回收业务页面/API；
   `gateway_run mode: "draft"` 与 published 独立，草稿实测不代替运行权限验收。
-- 明确 3.0.0 的破坏性响应契约：`context_get` 不再返回 `artifacts`，消费端改用
+- 明确 4.0.0 的破坏性契约：文件树移除 `flatNodes/children`，差异移除原始 `before/after`，
+  按 revision/digest 绑定续页；数据库字段保存必须携带 `expectedFingerprint`。
+  未知提交按 `read-before-retry` 只查原回执，不能照旧重新发送 commit POST。
+- 保留从更早版本迁移的说明：`context_get` 不再返回 `artifacts`，消费端改用
   `artifactCounts`、分页 `file_search` 和按稳定 `fileId` 的 `file_read`；需求全文显式传
   `includeDescriptions: true`，可按 `moduleId` 限定。`gateway_run.data` 保留原始后端
   payload，信封正文位于 `data.data`，分别判断执行状态、HTTP 与业务状态。外置和内置一致。
@@ -30,6 +33,10 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
   transaction ID 和冻结请求，按 `read-before-retry` 先读原生回执和原文件；未知/不匹配时禁止再发POST，不能换 ID 重建。
   仅确认 CAS 过期时按 `read-diff-restage` 保留双版本、读取、比较并重新暂存。
   原子 Workspace 契约之前的旧 Stage 需复核后按新契约重新暂存。
+- `artifact_resolve_uncertain` 默认只读；显式 resolver 仅对支持的新建未发布 API 操作证明未提交
+  并封住原操作，不保存或发布。证明必须精确匹配且独立回读；响应丢失不重放 resolver POST。
+- 项目 generation 与共享资源 write-state 为写入基线；先部署原生后端，验收代次变化拒绝旧会话。
+  `artifact_publish` 使用已保存原生 ID、预览摘要和精确确认输入；发布读回失败不能重放。
 - 已确认同应用的停用内部模块才允许自动修复；外应用/任意无效模块不得自动替换，
   新建 Flow 仍须显式业务模块。已冻结请求不可在客户端改写，应等待配套后端处理。
 - Flow 归属写入实际的 `attrs.moduleId`，编辑时保留；目录、根 `moduleId` 和 stage 参数不能代填。
@@ -43,8 +50,12 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 - 验证 `context_get` 没有 `artifacts`，模块分页和全量计数正确，默认省略描述、显式请求返回
   需求全文；`file_search` 按 `hasMore` / `nextOffset` 完整枚举，`file_read` 保留稳定身份。
   验证 `gateway_run` 原始信封/无信封/数组/空响应及 HTTP/业务/传输失败，不重复执行。
-- 覆盖结果未确认的原请求重试、确认过期后的重新暂存、文件/错误码/revision 透传、
+- 覆盖结果未确认的原回执读取、确认过期后的重新暂存、文件/错误码/revision 透传、
   历史同应用模块修复、外应用模块拒绝和新流程模块要求；候选安装冒烟不能替代这些回归测试。
+- 覆盖 uncertain create 已提交/未提交/未知、请求证明不符、旧 Stage 封禁及丢失 resolver 响应，
+  断言不重放 commit/resolver POST。跨应用、代次变化及后台未部署契约须失败关闭。
+- 覆盖文件树多页/路径边界/版本变化、diff 摘要/快照变化/不可读基线、DB 指纹过期，以及
+  发布预览/确认/过期摘要/独立读回失败，外置与内置结果一致。
 - 覆盖外置/内置 `flow_layout` 的默认保护、全图/选区、固定节点与容器、手工路径保留/显式重置、
   仅连线布局及 candidate/unchanged/blocked 结果；确认业务字段、范围外元素与视口不变。
   校验普通节点单出线、合法路由多出口、无/重复 ELSE、持久化审批结果与后台归属。
@@ -61,7 +72,7 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
   只打包允许发布文件；保留两个最终 tarball
   的 SHA-512、integrity、版本、精确依赖及候选提交号；有未提交改动时同时记录工作区状态。
 - 既有 built stdio 测试支持 `LOCODE_MCP_TEST_CLI=<绝对 cli.cjs 路径>`，使用 Workspace V2
-  fake backend，禁止依赖旧的空 snapshot fixture。
+  fake backend，必须含真实 generation/操作身份与回执协议，禁止依赖旧的空 snapshot fixture。
 
 ## 仓库之外的 tarball 验收
 
@@ -69,18 +80,20 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 --no-fund <skills.tgz> <mcp.tgz>`）。不得 link 工作区，不使用 NODE_PATH，不改 tarball
 package.json 来绕过依赖。使用安装后的真实 CLI：
 
-- `--version` 与 stdio initialize 返回 3.0.0；dummy auth `doctor --offline` 退出 0。
+- `--version` 与 stdio initialize 返回 4.0.0；dummy auth `doctor --offline` 退出 0。
 - 实际调用紧凑 `context_get`、分页 `file_search`、稳定 ID `file_read` 以及带描述的上下文，
   确认不存在依赖 `context.artifacts` 的旧消费路径；`gateway_run` 断言保留原始响应信封。
 - skill_list/read 和资源读取能取得全部 10 个技能，包含 ontology、无 application-map；原生安装回归使用
   隔离 home，不写真实用户目录。检查 gateway_run schema 包含 draft/published。
-- `skill_list.bundleVersion` 为 3.0.0，所有目录摘要与候选真源一致；实际调用 `flow_layout` 验证
+- `skill_list.bundleVersion` 为 4.0.0，所有目录摘要与候选真源一致；实际调用 `flow_layout` 验证
   operation/scope/manualRoutes、保护诊断与完整候选文档。新图无节点穿透，旧图默认保护；
   工具不发起项目读写，不能只依赖 tools/list 或连接绿灯判定新版本生效。
 - 同一大于 64 KiB 的 API 分别走 inline 和 localFiles 的 Validate、Diff、Stage、Commit；
   两路内容哈希一致，Stage 后修改本地文件不改变提交快照。
 - fake backend 验证一次原子 Workspace commit、无 publish、无 `_files`/`_flow` 创建，
   提交后能重新发现并读取文件；已完成请求重试不产生第二次业务写入。
+- 额外显式发布场景验证预览零写入、确认摘要匹配、独立回读；与草稿提交的零自动发布断言分开。
+  按新分页契约枚举文件树和差异；未知 commit/resolver 场景准确统计 POST，禁止绕过验证。
 - draft 命中 `/dde/runDraft/{id}`，默认 published 命中 `/dde/run/{id}`；菜单变更不生成
   隐藏 API，删除菜单不主动回收业务页面/API。
 - localFiles 错误保持脱敏诊断，stage/应用身份隔离和 PAT/Session 认证模式保持原约定。
@@ -100,6 +113,6 @@ package.json 来绕过依赖。使用安装后的真实 CLI：
    initialize、bundleVersion、摘要与新工具合同。旧会话缓存不自动代表新安装内容。
 5. 最后按用户选择提升两个 `latest`，回读标签；记录可安装 tarball 完整性与验收结果。
 
-升级前标签基线（2026-09-30 官方 registry）：MCP latest/next=2.0.1；Skills
-latest/next=2.0.1。回退标签只改变安装推荐，不能恢复新后端与旧 MCP 的业务契约兼容；
+升级前标签基线（2026-10-09 官方 registry）：MCP latest/next=3.0.0；Skills
+latest/next=3.0.0。回退标签只改变安装推荐，不能恢复新后端与旧 MCP 的业务契约兼容；
 若发布需撤回，先重新关闭前端配置门禁，再决定客户端和服务端的配套回退策略。

@@ -977,6 +977,11 @@ function runtimeArtifactFromFile(
         ? content.attrs.moduleId
         : undefined
       : content.moduleId;
+  if (fileType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
+    throw new Error(
+      `FLOW_MODULE_REQUIRED ${path}: Set attrs.moduleId to the actual workflow business module before saving.`,
+    );
+  }
   const authored = fileType === 'flow' ? assertWorkflowFlowSaveIntent(content) : content;
 
   return {

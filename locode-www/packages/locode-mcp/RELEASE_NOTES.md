@@ -1,3 +1,28 @@
+# @locode2/mcp 4.0.0
+
+本版精确依赖 `@locode2/skills@4.0.0`。文件树、差异比较、数据库草稿输入和未知提交恢复有破坏性变更；外置 MCP 与内置 Agent 同步升级。
+
+## 从 3.0.0 迁移
+
+- `file_tree_list` 返回平铺 `nodes` 和 `nodePage`，移除 `flatNodes`/嵌套 `children`。续页沿用 `pathPrefix` 和首次 `workspaceSync.revision` 作为 `expectedRevision`；目录版本变化后从头枚举，不能拿单页证明不存在。
+- `artifact_diff` 将完整 `before`/`after` 改为类型化 `beforeValue`/`afterValue` 摘要，使用 `changePage.nextOffset` 与按工件原顺序提交的 `expectedSnapshots` 续页；任一内容变化须重比。基线不可读时 `changed: null`、`operation: unknown`，不推断 create；完整正文用 `file_read`。
+- `mcp__locode_db__save_draft_table_columns` 必填 `expectedFingerprint`，取自编辑前独立读取的 `draftFingerprint`；过期指纹拒绝覆盖。列须提供合法 `fieldType` 和 `columnName`，物理代码大写，自增使用 `identity`，不接受 `list` 列类型。
+- 未知提交恢复改为 `read-before-retry`。再次调用 `artifact_commit` 只查原操作回执，不重复发送 commit POST；保持原 Stage/操作 ID/冻结请求，未知或身份不符继续阻断。
+- 新增 `artifact_resolve_uncertain`：默认只读；显式 `confirmResolve` 可为受支持的单个新建、未发布 API 请求证明未提交并永久封住原操作。精确证明独立回读后关闭旧 Stage，新意图须重新读取、比较、审阅、暂存。该工具不保存或发布工件；resolver 响应丢失后只允许读回执。
+- 原生项目 generation 成为写入基线；导入/重置导致代次变化后重新建会话并审阅，不能靠写请求刷新基线。没有冻结 generation 的旧 Stage 需按新契约重新审阅暂存。配套后端先部署并验收，再升级客户端。
+
+## 新能力与修复
+
+- `artifact_publish` 对已保存 API/PageSchema/mobile/flow 做只读预览、结构校验和摘要绑定发布；确认使用预览返回的精确 nextAction，后台原子检查摘要，再独立回读发布状态。已发布版本无需再发写入，未知发布结果不重放；React 源码和 ontology 不包含在此工具范围。
+- 工作流保存/发布保留作者的业务意图、路由属性和业务名称，区分工作区文件名；运行实例读取绑定应用，实例详情失败不能当成成功证据。
+- API 合同元数据通过版本化 Workspace 事务保存，返回 Stage 身份；明确拒绝与未知写入分别处理。完善示例值与响应 schema 审计，SQL 参数/表达式与 DB 原生目标身份规则。
+- DB 共享资源写入绑定原生 write-state 和项目代次；跨层比较保留元数据、草稿和物理层证据，部分失败不掩盖已完成写入。
+- PAT 持久化跟随 Session Redis/H2 存储选择，生命周期仍独立；该能力属于配套后端，npm 升级不会迁移凭据或部署后端。
+
+安装后重连 MCP、刷新内置 Agent 并重新读取使用到的 Skills，核对 initialize/bundleVersion 为 4.0.0 及目录摘要。保存、发布、运行验收分别报告，连接绿灯和静态检查不能替代真实验收。
+
+---
+
 # @locode2/mcp 3.0.0
 
 本版精确依赖 `@locode2/skills@3.0.0`，两者配套发布，仍提供 10 个技能。

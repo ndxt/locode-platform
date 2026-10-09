@@ -82,7 +82,7 @@ for (const fileType of ['page', 'mobile', 'react-page'] as const) {
       fileId: content.id,
       moduleId: 'reviewed-module',
       name: content.name,
-      path: `Reviewed/Original.${fileType === 'react-page' ? 'page.tsx' : 'page.json'}`,
+      path: `Reviewed/Original.${fileType === 'react-page' ? 'page.tsx' : fileType === 'mobile' ? 'mobile.json' : 'page.json'}`,
       content,
       ...(fileType === 'react-page'
         ? {

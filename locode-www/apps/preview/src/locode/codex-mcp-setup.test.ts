@@ -23,8 +23,8 @@ import {
 
 const release = vi.hoisted(() => ({
   status: 'published',
-  mcpVersion: '3.0.0',
-  skillsVersion: '3.0.0',
+  mcpVersion: '4.0.0',
+  skillsVersion: '4.0.0',
 }));
 vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
 
@@ -45,14 +45,14 @@ const completeInput = {
 describe('codex-mcp-setup', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
-    Object.assign(release, { status: 'published', mcpVersion: '3.0.0', skillsVersion: '3.0.0' });
+    Object.assign(release, { status: 'published', mcpVersion: '4.0.0', skillsVersion: '4.0.0' });
   });
 
   it('refuses every configuration generator while the exact package pair is unpublished', () => {
     for (const state of [
-      { status: 'candidate', mcpVersion: '3.0.0', skillsVersion: '3.0.0' },
-      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '3.0.0' },
-      { status: 'published', mcpVersion: '3.0.0', skillsVersion: '1.3.0' },
+      { status: 'candidate', mcpVersion: '4.0.0', skillsVersion: '4.0.0' },
+      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '4.0.0' },
+      { status: 'published', mcpVersion: '4.0.0', skillsVersion: '1.3.0' },
     ]) {
       Object.assign(release, state);
       expect(getLocodeMcpReleaseIssue()).toContain('尚未完成发布验证');
@@ -75,10 +75,10 @@ describe('codex-mcp-setup', () => {
   });
 
   it('derives the public package specs from package metadata', () => {
-    expect(LOCODE_SKILLS_VERSION).toBe('3.0.0');
-    expect(LOCODE_MCP_VERSION).toBe('3.0.0');
-    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@3.0.0');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@3.0.0');
+    expect(LOCODE_SKILLS_VERSION).toBe('4.0.0');
+    expect(LOCODE_MCP_VERSION).toBe('4.0.0');
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@4.0.0');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@4.0.0');
   });
 
   it('builds complete Codex MCP TOML', () => {

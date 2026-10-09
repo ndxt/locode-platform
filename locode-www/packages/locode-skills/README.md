@@ -2,16 +2,33 @@
 
 Locode 的 10 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
-安装并校验 3.0.0：
+安装并校验 4.0.0：
 
 ```powershell
-npx --yes @locode2/skills@3.0.0 install --client codex
-npx --yes @locode2/skills@3.0.0 doctor --client codex
+npx --yes @locode2/skills@4.0.0 install --client codex
+npx --yes @locode2/skills@4.0.0 doctor --client codex
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器按实际目标目录、技能名称及当前摘要记录所有权，只更新未被修改的受管副本。其他目录的重复副本、未知或用户修改过的目录会报告冲突，不再自动迁移；缺少 SKILL.md 的同名目录也受保护。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
+
+**4.0.0 与配套 MCP 一起升级：文件树、差异、数据库草稿保存和未知提交恢复存在契约变更。**
+
+- `file_tree_list` 使用平铺 `nodes` 与 `nodePage`，不再返回 `flatNodes`/嵌套 `children`。
+  按 `nextOffset` 与首次读取的 `expectedRevision` 完整翻页，版本变化重新枚举。
+- `artifact_diff` 使用类型化 `beforeValue`/`afterValue` 摘要，续页携带全部 `snapshot`
+  组成的 `expectedSnapshots`；`changed: null` 表示基线不可读，不能据此新建工件。
+- 保存数据库草稿字段须先读取 `draftFingerprint`，将其作为必填 `expectedFingerprint`；
+  使用合法逻辑类型与大写物理代码，过期指纹不能覆盖保存。
+- 未确认提交保留原 Stage/身份/冻结请求，按 `read-before-retry` 查询原生回执，不重放 POST。
+  `artifact_resolve_uncertain` 默认只读；显式确认仅能为支持的新建未发布 API 请求证明未提交并
+  封住旧操作。精确证明独立回读后才关闭旧 Stage；新意图仍须重新读取、比较、审阅和暂存。
+- `artifact_publish` 将已保存 API/PageSchema/mobile/flow 的预览摘要与显式发布确认绑定；
+  草稿提交不发布，发布不代替业务验收，未知发布结果不重放。项目代次变化须重新建立会话并审阅。
+
+本版同时保留手工布局与工作流业务意图，完善 DB 原生目标身份、SQL 参数和运行验收规则。
+升级配套原生后端后再切换 MCP，重新加载所有使用到的 Skill；页面 ActionChain 不套用独立流程规则。
 
 **3.0.0 迁移要求：配套 MCP 的上下文和 Gateway 执行返回契约已变化，外置 MCP 与内置 Agent 一致。**
 `context_get` 只返回紧凑应用/模块索引、模块分页及全量 `artifactCounts`，不再提供
@@ -33,11 +50,11 @@ Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/ski
 独立工作流布局与拓扑规则影响。
 
 升级后重启 MCP、刷新内置 Agent 并重新读取 Skill。核对 MCP initialize 版本与
-`skill_list.bundleVersion` 均为 3.0.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
+`skill_list.bundleVersion` 均为 4.0.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
 不能证明新版本已加载。
 
-2.0.1 与 `@locode2/mcp@2.0.1` 配套，补充草稿提交失败的恢复规则：结果未确认时保留原
-Stage、操作 ID 和冻结请求精确重试；确认版本过期后才读取、比较并重新暂存。历史模块修复
+历史 2.0.1 与 `@locode2/mcp@2.0.1` 配套，曾采用原 Stage、操作 ID 和冻结请求精确重试；
+4.0.0 已改为上述先读回执且不重放写入的规则。确认版本过期后才读取、比较并重新暂存。历史模块修复
 仅限已确认属于当前应用的停用内部模块，保留工件 ID；新建流程仍须指定业务模块。
 冲突恢复保留本地和远端内容，并在完成后重新读取权威草稿、检查工作区 revision。
 

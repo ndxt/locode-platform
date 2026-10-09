@@ -22,9 +22,11 @@ const toolNames = {
 test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and Stage', async (t) => {
   const stateDir = await mkdtemp(join(tmpdir(), 'locode-mcp-built-stdio-'));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const requests = [];
   const backend = createServer((request, response) => {
     response.setHeader('Content-Type', 'application/json');
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    requests.push({ method: request.method, path: url.pathname });
     let data = {};
     if (url.pathname.endsWith('/sys/auth/userTenants')) {
       data = [{ topUnit: 'tenant-built', tenantName: 'Built test tenant' }];
@@ -35,6 +37,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
             applicationId: 'app-built-stdio',
             appName: 'Built stdio test',
             topUnit: 'tenant-built',
+            generation: '7',
           },
         ],
         pageDesc: { totalRows: 1 },
@@ -44,12 +47,14 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
         applicationId: 'app-built-stdio',
         appName: 'Built stdio test',
         topUnit: 'tenant-built',
+        generation: '7',
       };
     } else if (url.pathname.endsWith('/app/module/list/app-built-stdio')) {
       data = [];
     } else if (url.pathname.endsWith('/app/workspace/app-built-stdio/snapshot')) {
       data = {
         mode: 'v2',
+        generation: '7',
         revision: '1',
         fileTree: {
           version: 1,
@@ -59,6 +64,12 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
           tombstones: [],
         },
       };
+    } else if (url.pathname.endsWith('/draft/query')) {
+      data = [];
+    } else if (url.pathname.includes('/draft/')) {
+      response.statusCode = 404;
+      response.end(JSON.stringify({ code: 404, message: 'No saved fixture draft' }));
+      return;
     }
     response.end(JSON.stringify({ code: 0, data }));
   });
@@ -79,6 +90,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
       LOCODE_MCP_STATE_DIR: stateDir,
       LOCODE_MCP_STATUS_URL: '',
       LOCODE_MCP_STATUS_SCOPE: '',
+      LOCODE_MCP_SERVER_VERSION: '',
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -92,7 +104,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '3.0.0');
+  assert.equal(initialized.serverInfo?.version, '4.0.0');
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});
@@ -100,10 +112,36 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
   assert.equal(listedToolNames.includes('flow_layout'), true);
+  assert.equal(listedToolNames.includes('artifact_publish'), true);
+  assert.equal(listedToolNames.includes('artifact_resolve_uncertain'), true);
+  const treeSchema = listedTools.tools.find((tool) => tool.name === 'file_tree_list').inputSchema;
+  assert.ok(treeSchema.properties.expectedRevision);
+  const diffSchema = listedTools.tools.find((tool) => tool.name === 'artifact_diff').inputSchema;
+  assert.ok(diffSchema.properties.expectedSnapshots);
+  const columnsTool = listedTools.tools.find((tool) =>
+    tool.name.endsWith('save_draft_table_columns'),
+  );
+  assert.ok(columnsTool.inputSchema.required.includes('expectedFingerprint'));
   for (const skill of ['locode', 'locode-api', 'locode-flow']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });
     assert.equal(result.isError, undefined, JSON.stringify(result));
   }
+  const context = await callTool(rpc, 'context_get', { applicationId: 'app-built-stdio' });
+  assert.equal(context.isError, undefined, JSON.stringify(context));
+  assert.equal('artifacts' in context.structuredContent.result, false);
+  const tree = await callTool(rpc, 'file_tree_list', { applicationId: 'app-built-stdio' });
+  const treeResult = tree.structuredContent.result;
+  assert.equal(treeResult.nodePage.total, 0);
+  assert.equal(treeResult.nodePage.nextOffset, null);
+  assert.equal(treeResult.workspaceSync.revision, '1');
+  assert.equal('flatNodes' in treeResult, false);
+  const beforeInvalidSave = requests.length;
+  const missingFingerprint = await callTool(rpc, columnsTool.name, {
+    applicationId: 'app-built-stdio',
+    columns: [{ columnName: 'ID', fieldType: 'string' }],
+  });
+  assert.equal(missingFingerprint.isError, true);
+  assert.equal(requests.length, beforeInvalidSave, 'Missing fingerprint must fail before IO');
 
   const sourceFlow = {
     id: 'layout-built',
@@ -139,7 +177,10 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     [],
   );
   assert.equal(layoutResult.document.variables[0].token, 'caller-owned-data');
-  assert.deepEqual(layoutResult.document.attrs, sourceFlow.attrs);
+  assert.deepEqual(layoutResult.document.attrs, {
+    ...sourceFlow.attrs,
+    layoutDirection: 'vertical',
+  });
   const legacyFlow = structuredClone(layoutResult.document);
   for (const node of legacyFlow.nodes) delete node.layout;
   const protectedPreview = await callTool(rpc, 'flow_layout', { document: legacyFlow });
@@ -247,6 +288,15 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
         JSON.stringify(result),
       );
     }
+    if (name === toolNames.diff) {
+      assert.equal(result.structuredContent.result.applicationId, 'app-built-stdio');
+      const comparison = result.structuredContent.result.result[0];
+      assert.equal(comparison.changed, null);
+      assert.equal(comparison.baseReadback, 'unavailable');
+      assert.equal(comparison.operation, 'unknown');
+      assert.equal(comparison.snapshot.baseDigest, null);
+      assert.match(comparison.snapshot.proposedDigest, /^[a-f0-9]{64}$/);
+    }
   }
   const brokenFlow = {
     applicationId: 'app-built-stdio',
@@ -279,6 +329,10 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     assert.ok(validation.issues.some((issue) => issue.code === 'FLOW_OUTGOING_LIMIT'));
     assert.equal(validation.stageId, undefined);
   }
+  assert.equal(
+    requests.some((request) => request.method !== 'GET'),
+    false,
+  );
 });
 
 async function callTool(rpc, name, args) {
