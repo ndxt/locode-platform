@@ -78,6 +78,9 @@ contains more than one container.
 # Deploy an already-published version without Git, Maven, Docker build, or push.
 ./scripts/publish-image.ps1 -DeployOnly -Version 34
 
+# Add a missing HTTP readiness probe together with the image change, in one rollout.
+./scripts/publish-image.ps1 -DeployOnly -Version 34 -EnsureReadinessProbe
+
 # Read the target and current image without changing anything.
 ./scripts/deploy-kubesphere.ps1 -CheckOnly
 
@@ -102,3 +105,11 @@ deployments, concurrent changes, rollout failures, and timeouts return errors.
 The default wait limit is 300 seconds; the standalone deployment script accepts
 `-TimeoutSeconds` to override it. A failed rollout is reported without automatic
 rollback or additional cluster changes.
+
+`-EnsureReadinessProbe` explicitly adds a missing HTTP readiness check on
+`/apis/sys/auth/heartbeat:8080` in the same guarded image patch. It starts after
+5 seconds, repeats every 5 seconds and times out after 3 seconds. Existing
+readiness probes and all liveness settings are preserved. This prevents a newly
+started Pod from receiving traffic before the application responds. Confirm that
+the rolling-update strategy retains the old available replica and allows a surge
+Pod; readiness does not replace post-deployment business and authentication checks.

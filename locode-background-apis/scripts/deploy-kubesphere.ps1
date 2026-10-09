@@ -3,6 +3,7 @@ param(
   [string]$Image,
   [string]$EnvFile,
   [switch]$CheckOnly,
+  [switch]$EnsureReadinessProbe,
   [ValidateRange(1, 3600)][int]$TimeoutSeconds = 300,
   [ValidateRange(1, 30)][int]$PollSeconds = 5
 )
@@ -43,6 +44,25 @@ function Test-KubeSphereRollout {
   $failure = @($Deployment.status.conditions | Where-Object { $_.type -eq 'Progressing' -and $_.status -eq 'False' })
   if ($failure.Count) { throw "Rollout failed: $($failure[0].reason) $($failure[0].message)" }
   return $false
+}
+
+function New-KubeSphereDeploymentPatch {
+  param($Deployment, $Container, [string]$Image, [switch]$EnsureReadinessProbe)
+  $addProbe = $EnsureReadinessProbe -and -not $Container.readinessProbe
+  if ($Container.image -eq $Image -and -not $addProbe) { return $null }
+  $containerPatch = @{ name = $Container.name; image = $Image }
+  if ($addProbe) {
+    $containerPatch.readinessProbe = @{
+      httpGet = @{ path = '/apis/sys/auth/heartbeat'; port = 8080; scheme = 'HTTP' }
+      initialDelaySeconds = 5; periodSeconds = 5; timeoutSeconds = 3
+      failureThreshold = 3; successThreshold = 1
+    }
+  }
+  # One guarded strategic merge preserves environment, volumes, resources, sidecars and existing probes.
+  return @{
+    metadata = @{ resourceVersion = $Deployment.metadata.resourceVersion }
+    spec = @{ template = @{ spec = @{ containers = @($containerPatch) } } }
+  }
 }
 
 if (-not $EnvFile) { $EnvFile = Join-Path $PSScriptRoot '../.env.local' }
@@ -92,14 +112,11 @@ if ($targets.Count -ne 1) { throw 'Set KUBESPHERE_CONTAINER to exactly one conta
 if ($deployment.spec.paused) { throw 'Deployment is paused; resume it before publishing.' }
 if ($deployment.spec.replicas -lt 1) { throw 'Deployment is scaled to zero; cannot verify a running rollout.' }
 $target = $targets[0]
-if ($target.image -ne $Image) {
-  # A strategic merge changes only the named container image. resourceVersion prevents stale writes.
-  $patch = @{
-    metadata = @{ resourceVersion = $deployment.metadata.resourceVersion }
-    spec = @{ template = @{ spec = @{ containers = @(@{ name = $target.name; image = $Image }) } } }
-  } | ConvertTo-Json -Depth 10
+$patch = New-KubeSphereDeploymentPatch -Deployment $deployment -Container $target -Image $Image -EnsureReadinessProbe:$EnsureReadinessProbe
+if ($patch) {
   Write-Host "Updating $($target.name): $($target.image) -> $Image"
-  $deployment = Invoke-RestMethod -Uri $url -Method Patch -WebSession $session -ContentType 'application/strategic-merge-patch+json' -Body $patch -TimeoutSec 30
+  if ($patch.spec.template.spec.containers[0].readinessProbe) { Write-Host 'Adding HTTP readiness gate in the same rollout.' }
+  $deployment = Invoke-RestMethod -Uri $url -Method Patch -WebSession $session -ContentType 'application/strategic-merge-patch+json' -Body ($patch | ConvertTo-Json -Depth 10) -TimeoutSec 30
 }
 $generation = [long]$deployment.metadata.generation
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)

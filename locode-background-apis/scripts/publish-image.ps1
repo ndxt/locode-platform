@@ -20,6 +20,7 @@ param(
   [switch]$Deploy,
   [switch]$SkipDeploy,
   [switch]$DeployOnly,
+  [switch]$EnsureReadinessProbe,
   [switch]$NoPush,
   [switch]$NoVerify
 )
@@ -367,7 +368,7 @@ if ($DeployOnly) {
   if (-not (Wait-HarborTag -ApiBase $HarborApiBase -ProjectName $Project -RepositoryName $Repository -Tag $Version)) {
     throw "Harbor tag '$Version' was not found; deployment cancelled."
   }
-  & $deployScript -Image $image -EnvFile $deployEnvFile
+  & $deployScript -Image $image -EnvFile $deployEnvFile -EnsureReadinessProbe:$EnsureReadinessProbe
   Write-Host "Done: deployed $image"
   return
 }
@@ -426,7 +427,7 @@ if (-not $NoPush) {
     }
     Write-Host "Verified Harbor tag: $Version"
   }
-  if ($shouldDeploy) { & $deployScript -Image $image -EnvFile $deployEnvFile }
+  if ($shouldDeploy) { & $deployScript -Image $image -EnvFile $deployEnvFile -EnsureReadinessProbe:$EnsureReadinessProbe }
 }
 
 Write-Host "Done: $pushImage"
