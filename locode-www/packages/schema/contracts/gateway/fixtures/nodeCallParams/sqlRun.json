@@ -5,11 +5,12 @@
     "runSql": "查询SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
     "isBatch": "true|false, 是否是批量数据",
     "isAppendRequestParams": "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效",
+    "runParamTypes": { "formJson": "CLOB" },
     "runParams": {
       "__type__": "list-as-map",
       "value": [
         {
-          "key": "SQL参数名",
+          "key": "formJson",
           "template": "字符串模版，或者表达式（=开头），优先级高于下面的value",
           "value": "数值常量"
         }

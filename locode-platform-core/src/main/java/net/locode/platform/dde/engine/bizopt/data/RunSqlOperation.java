@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.Map;
+import java.util.Set;
 
 @Service("runSqlOperation")
 public class RunSqlOperation implements BizOperation {
@@ -51,6 +52,7 @@ public class RunSqlOperation implements BizOperation {
      * runSql : "SQL 语句，字符串, 当 isBatch = false 这个可以是 参数驱动sql",
      * isBatch: "true|false, 是否是批量数据",
      * isAppendRequestParams: "true|false, 是否添加请求参数 isBatch = false，只有不是批量时有效",
+     * runParamTypes: optional static named-parameter map; only CLOB is supported.
      * runParams:{ // 可以是数组 isBatch = true ，也可以是对象 isBatch = false
      *}，
      * @param bizModel 业务模型数据
@@ -70,6 +72,8 @@ public class RunSqlOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId or runSql"}, dataOptContext.getLocale()));
         }
+        Set<String> clobParameters = SqlRunParameterBinding.readClobParameters(
+                bizOptNode.getCallParams(), messageSource, dataOptContext.getLocale());
         DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         if (databaseInfo == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -119,8 +123,10 @@ public class RunSqlOperation implements BizOperation {
                             : ParamsDrivenSQL.translateQuery(runSql, rowParamsMap);
                     // 注入参数不可被调用方参数覆盖，同名不同值直接拒绝
                     Map<String, Object> rowMerged = DataScopePowerUtil.mergeTranslatedParams(rowQap, rowParamsMap);
-                    QueryAndParams rowParams = QueryAndParams.createFromQueryAndNamedParams(
-                            new QueryAndNamedParams(rowQap.getQuery(), rowMerged));
+                    SqlRunParameterBinding binding = SqlRunParameterBinding.prepare(
+                            new QueryAndNamedParams(rowQap.getQuery(), rowMerged), clobParameters,
+                            messageSource, dataOptContext.getLocale());
+                    QueryAndParams rowParams = binding.query();
                     if (statement == null || !rowParams.getQuery().equals(preparedSql)) {
                         if (statement != null) {
                             statement.close();
@@ -129,12 +135,13 @@ public class RunSqlOperation implements BizOperation {
                         DdeJdbcTimeouts.apply(statement, dataOptContext);
                         preparedSql = rowParams.getQuery();
                     }
-                    DatabaseAccess.setQueryStmtParameters(statement, rowParams.getParams());
-                    executedSql.add(rowParams.getQuery());
-                    boundParams.add(rowParams.getParams());
-                    dataOptContext.checkOutputForPublication(
-                            JSONObject.of("affectedRows", count, "sql", executedSql, "parameters", boundParams), 1);
-                    count += statement.executeUpdate();
+                    try (var readers = binding.bind(statement)) {
+                        executedSql.add(rowParams.getQuery());
+                        boundParams.add(rowParams.getParams());
+                        dataOptContext.checkOutputForPublication(
+                                JSONObject.of("affectedRows", count, "sql", executedSql, "parameters", boundParams), 1);
+                        count += statement.executeUpdate();
+                    }
                 }
             } finally {
                 if (statement != null) {
@@ -165,15 +172,18 @@ public class RunSqlOperation implements BizOperation {
             Map<String, Object> executeParams = DataScopePowerUtil.mergeTranslatedParams(qap, queryParams);
             QueryAndNamedParams executeQap = new QueryAndNamedParams(qap.getQuery(), executeParams);
             Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
-            QueryAndParams q = QueryAndParams.createFromQueryAndNamedParams(executeQap);
+            SqlRunParameterBinding binding = SqlRunParameterBinding.prepare(
+                    executeQap, clobParameters, messageSource, dataOptContext.getLocale());
+            QueryAndParams q = binding.query();
             JSONObject result = JSONObject.of("affectedRows", 0, "sql", q.getQuery(), "parameters", q.getParams());
             dataOptContext.checkOutputForPublication(result, 1);
             int count;
             try (java.sql.PreparedStatement statement = conn.prepareStatement(q.getQuery())) {
                 DdeJdbcTimeouts.apply(statement, dataOptContext);
-                DatabaseAccess.setQueryStmtParameters(statement, q.getParams());
-                dataOptContext.checkExecutionAllowed();
-                count = statement.executeUpdate();
+                try (var readers = binding.bind(statement)) {
+                    dataOptContext.checkExecutionAllowed();
+                    count = statement.executeUpdate();
+                }
             }
             result.put("affectedRows", count);
             dataOptContext.checkOutputForPublication(result, 1);

@@ -41,7 +41,7 @@
   },
   "sqlRun": {
     "returnData": false,
-    "describe": "功能说明 执行sql组件一次只能执行参数驱动sql语句，语句可以是 update、insert、delete 或者存储过程（函数）调用"
+    "describe": "功能说明 执行sql组件一次只能执行参数驱动sql语句，语句可以是 update、insert、delete 或者存储过程（函数）调用 可选静态 runParamTypes 按 SQL 参数名声明 CLOB（如 {\"formJson\":\"CLOB\"}），只接收字符串/null，空串为 NULL；不接受变量类型或任意 Java 对象，重复绑定独立字符流，未声明参数保持默认。"
   },
   "sqlAnalyze": {
     "returnData": true,
