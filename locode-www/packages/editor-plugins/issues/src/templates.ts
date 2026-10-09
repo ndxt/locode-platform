@@ -16,7 +16,7 @@ export interface IssueTemplateField {
   description: string;
   placeholder: string;
   guidance: string;
-  required: boolean;
+  recommended: boolean;
   initialValue?: string;
 }
 
@@ -38,7 +38,7 @@ const SUPPLEMENTAL_FIELD: IssueTemplateField = {
   description: '补充截图、日志以及相关页面或接口。',
   placeholder: '可选',
   guidance: '可直接粘贴截图、日志，并使用 @页面 / @接口',
-  required: false,
+  recommended: false,
 };
 
 export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefinition> = {
@@ -58,7 +58,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '清楚说明发生了什么，以及问题影响。',
         placeholder: '请描述问题现象、影响范围和发生频率',
         guidance: '简要说明问题发生的位置、表现、影响范围和发生频率',
-        required: true,
+        recommended: true,
       },
       {
         id: 'steps',
@@ -66,7 +66,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '提供其他人可以重复执行的步骤。',
         placeholder: '1. 打开…\n2. 点击…\n3. 观察到…',
         guidance: '请按顺序写出能够稳定重现问题的操作',
-        required: true,
+        recommended: true,
         initialValue: '1.\n2.\n3.',
       },
       {
@@ -76,7 +76,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '说明正常情况下应该出现的结果。',
         placeholder: '应该…',
         guidance: '说明正常情况下应该出现什么结果',
-        required: true,
+        recommended: true,
       },
       {
         id: 'actual',
@@ -84,7 +84,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '说明当前实际出现的结果。',
         placeholder: '实际却…',
         guidance: '说明当前实际出现的结果，可在这里直接粘贴截图',
-        required: true,
+        recommended: true,
       },
       {
         id: 'environment',
@@ -93,7 +93,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '浏览器、设备、版本、账号或部署环境等。',
         placeholder: '例如：Chrome 126 / Windows 11 / 测试环境',
         guidance: '浏览器、设备、应用版本、账号或数据条件',
-        required: false,
+        recommended: false,
       },
     ],
   },
@@ -113,7 +113,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '说明需求产生的背景和当前痛点。',
         placeholder: '当前用户在…场景下遇到…',
         guidance: '说明需求产生的背景、使用场景和当前痛点',
-        required: true,
+        recommended: true,
       },
       {
         id: 'value',
@@ -121,7 +121,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '说明期望达成的目标和业务价值。',
         placeholder: '希望通过该能力实现…',
         guidance: '说明期望达成的目标、用户价值或业务价值',
-        required: true,
+        recommended: true,
       },
       {
         id: 'requirement',
@@ -129,7 +129,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '描述主要流程、规则和边界。',
         placeholder: '请按场景或流程描述具体需求',
         guidance: '按场景或流程描述主要功能、规则和边界',
-        required: true,
+        recommended: true,
       },
       {
         id: 'acceptance',
@@ -137,7 +137,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '列出可验证、可判定完成的标准。',
         placeholder: '- [ ] 当…时，系统应…',
         guidance: '列出可以验证和判定需求完成的标准',
-        required: true,
+        recommended: true,
         initialValue: '- [ ]',
       },
       {
@@ -147,7 +147,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '明确本次需求不处理的内容。',
         placeholder: '可选',
         guidance: '明确本次需求不会处理的内容',
-        required: false,
+        recommended: false,
       },
       {
         id: 'dependencies',
@@ -156,7 +156,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '列出依赖的页面、接口、数据或外部协作。',
         placeholder: '可选',
         guidance: '列出依赖的页面、接口、数据或外部协作',
-        required: false,
+        recommended: false,
       },
     ],
   },
@@ -176,7 +176,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '说明任务要解决的问题和最终目标。',
         placeholder: '本任务需要完成…',
         guidance: '说明任务要解决的问题和最终目标',
-        required: true,
+        recommended: true,
       },
       {
         id: 'work',
@@ -184,7 +184,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '列出主要实施内容和技术要点。',
         placeholder: '1. …\n2. …',
         guidance: '列出主要实施内容、技术要点和必要步骤',
-        required: true,
+        recommended: true,
         initialValue: '1.\n2.',
       },
       {
@@ -193,7 +193,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '列出代码、文档、配置或验证结果等交付物。',
         placeholder: '- 代码变更\n- 测试结果',
         guidance: '列出代码、文档、配置或验证结果等交付物',
-        required: true,
+        recommended: true,
       },
       {
         id: 'acceptance',
@@ -201,7 +201,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '定义任务完成的可验证标准。',
         placeholder: '- [ ] …',
         guidance: '列出可以验证和判定任务完成的标准',
-        required: true,
+        recommended: true,
         initialValue: '- [ ]',
       },
       {
@@ -211,7 +211,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '列出前置任务、资源或协作依赖。',
         placeholder: '可选',
         guidance: '列出前置任务、资源或协作依赖',
-        required: false,
+        recommended: false,
       },
       {
         id: 'risks',
@@ -220,7 +220,7 @@ export const ISSUE_TEMPLATES: Record<StandardIssueTemplateId, IssueTemplateDefin
         description: '说明可能影响进度或质量的风险。',
         placeholder: '可选',
         guidance: '说明可能影响进度或质量的风险',
-        required: false,
+        recommended: false,
       },
     ],
   },
@@ -274,7 +274,7 @@ export function getMissingTemplateFields(
   markdown: string,
 ): IssueTemplateField[] {
   return ISSUE_TEMPLATES[templateId].fields.filter((field) => {
-    if (!field.required) return false;
+    if (!field.recommended) return false;
     const section = extractSection(markdown, [field.label, ...(field.aliases ?? [])]);
     return !section || !normalizeTemplateSectionContent(section);
   });

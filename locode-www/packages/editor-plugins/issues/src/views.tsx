@@ -40,7 +40,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { getVditorPreviewUrl, VditorContent, VditorPreview } from '@shenbi/vditor-tools';
 import { IssueEditor as SharedIssueEditor } from './IssueEditor';
-import { addComment, updateState } from './api';
+import { addComment, updateAssignee, updateState } from './api';
 import {
   ISSUES_COMPOSE_VIEW_ID,
   ISSUES_DETAIL_VIEW_ID,
@@ -122,16 +122,6 @@ export function IssuesSidebar({
 
   const pluginContext = context.environment.pluginContext;
   const snapshot = useIssueStore(store);
-  const lastResourceRef = useRef<{ id?: string; name?: string; type?: string } | undefined>(
-    undefined,
-  );
-  if (context.file && !context.file.isWorkbench) {
-    lastResourceRef.current = {
-      ...(context.file.id ? { id: context.file.id } : {}),
-      ...(context.file.name ? { name: context.file.name } : {}),
-      ...(context.file.type ? { type: context.file.type } : {}),
-    };
-  }
 
   const showList = useCallback(
     (query?: string) => {
@@ -155,7 +145,6 @@ export function IssuesSidebar({
 
   if (!pluginContext)
     return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('sidebar.notReady')} />;
-  const currentResource = lastResourceRef.current;
 
   return (
     <div className="issues-sidebar">
@@ -202,21 +191,7 @@ export function IssuesSidebar({
           <PanelLeftOpen size={14} />
           {t('common.unassigned')}
         </button>
-        <button
-          type="button"
-          disabled={!currentResource?.id}
-          onClick={() => currentResource?.id && showList(`is:open ${currentResource.id}`)}
-        >
-          <Search size={14} />
-          {t('sidebar.related')}
-        </button>
       </div>
-      {currentResource?.name ? (
-        <div className="issues-sidebar__resource">
-          <small>{t('sidebar.currentResource')}</small>
-          <span>{currentResource.name}</span>
-        </div>
-      ) : null}
       {snapshot.error ? <Alert type="warning" showIcon message={snapshot.error} /> : null}
     </div>
   );
@@ -489,8 +464,23 @@ export function IssueDetailView({
   const [editing, setEditing] = useState(false);
   const [comment, setComment] = useState('');
   const [posting, setPosting] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const assigningRef = useRef(false);
+  const assignmentScopeRef = useRef({
+    active: true,
+    applicationId: context.backend?.applicationId,
+    taskId,
+  });
 
   useEffect(() => {
+    const assignmentScope = {
+      active: true,
+      applicationId: context.backend?.applicationId,
+      taskId,
+    };
+    assignmentScopeRef.current = assignmentScope;
+    assigningRef.current = false;
+    setAssigning(false);
     void store.loadBootstrap(context);
     void Promise.all([
       store.loadDetail(context, taskId),
@@ -500,6 +490,9 @@ export function IssueDetailView({
         error instanceof Error ? error.message : String(error),
       );
     });
+    return () => {
+      assignmentScope.active = false;
+    };
   }, [context, store, taskId]);
 
   const handleResourceLink = (href: string, event: MouseEvent) => {
@@ -541,6 +534,40 @@ export function IssueDetailView({
       getPluginFeedbackAccess(context).notifications?.error?.(
         error instanceof Error ? error.message : String(error),
       );
+    }
+  };
+  const changeAssignee = async (userCode?: string) => {
+    if (
+      !snapshot.capabilities?.canAssign ||
+      assigningRef.current ||
+      (userCode || undefined) === (issue.taskOfficer || undefined)
+    )
+      return;
+    assigningRef.current = true;
+    setAssigning(true);
+    const assignmentScope = assignmentScopeRef.current;
+    const isCurrentAssignment = () =>
+      assignmentScope.active &&
+      assignmentScopeRef.current === assignmentScope &&
+      store.getSnapshot().applicationId === assignmentScope.applicationId;
+    try {
+      await updateAssignee(context, taskId, userCode);
+      if (!isCurrentAssignment()) return;
+      await Promise.all([
+        store.loadDetail(context, taskId, true),
+        store.loadBootstrap(context),
+        store.loadList(context),
+      ]);
+    } catch (error) {
+      if (!isCurrentAssignment()) return;
+      getPluginFeedbackAccess(context).notifications?.error?.(
+        error instanceof Error ? error.message : String(error),
+      );
+    } finally {
+      if (isCurrentAssignment()) {
+        assigningRef.current = false;
+        setAssigning(false);
+      }
     }
   };
   const postComment = async () => {
@@ -676,10 +703,46 @@ export function IssueDetailView({
         <aside className="issues-detail__aside">
           <MetaItem label={t('common.type')} value={getTypeText()[issue.taskClass]} />
           <MetaItem label={t('common.priority')} value={getPriorityText()[issue.taskPriority]} />
-          <MetaItem
-            label={t('common.assignee')}
-            value={issue.taskOfficerName ?? issue.taskOfficer ?? t('common.unassigned')}
-          />
+          {snapshot.capabilities?.canAssign ? (
+            <div className="issues-meta-item">
+              <label>{t('common.assignee')}</label>
+              <div>
+                <Select
+                  style={{ width: '100%' }}
+                  aria-label={t('common.assignee')}
+                  allowClear
+                  showSearch
+                  labelInValue
+                  optionFilterProp="label"
+                  placeholder={t('common.unassigned')}
+                  disabled={assigning}
+                  loading={assigning}
+                  value={
+                    issue.taskOfficer
+                      ? {
+                          value: issue.taskOfficer,
+                          label:
+                            issue.taskOfficerName ??
+                            snapshot.members.find((member) => member.userCode === issue.taskOfficer)
+                              ?.userName ??
+                            issue.taskOfficer,
+                        }
+                      : undefined
+                  }
+                  options={snapshot.members.map((member) => ({
+                    value: member.userCode,
+                    label: member.userName ?? member.userCode,
+                  }))}
+                  onChange={(value) => void changeAssignee(value?.value)}
+                />
+              </div>
+            </div>
+          ) : (
+            <MetaItem
+              label={t('common.assignee')}
+              value={issue.taskOfficerName ?? issue.taskOfficer ?? t('common.unassigned')}
+            />
+          )}
           <MetaItem
             label={t('common.deadline')}
             value={issue.deadlineTime ? formatDate(issue.deadlineTime) : t('common.notSet')}

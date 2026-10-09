@@ -71,6 +71,7 @@ export class IssueStore {
   private snapshot: IssueStoreSnapshot = initialSnapshot();
   private readonly listeners = new Set<() => void>();
   private generation = 0;
+  private listRequest = 0;
 
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
@@ -119,6 +120,7 @@ export class IssueStore {
 
   async loadList(context: PluginContext, extraFilter: IssueListFilter = {}) {
     const generation = this.ensureApplication(context);
+    const listRequest = ++this.listRequest;
     const { query, page, pageSize, capabilities } = this.snapshot;
     this.patch({ loadingList: true, error: undefined });
     try {
@@ -128,10 +130,10 @@ export class IssueStore {
         ...extraFilter,
       };
       const result = await listIssues(context, filter, page, pageSize);
-      if (generation !== this.generation) return;
+      if (generation !== this.generation || listRequest !== this.listRequest) return;
       this.patch({ rows: result.rows, total: result.total, loadingList: false });
     } catch (error) {
-      if (generation === this.generation) {
+      if (generation === this.generation && listRequest === this.listRequest) {
         this.patch({ loadingList: false, error: errorMessage(error) });
       }
     }

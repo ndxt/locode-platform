@@ -72,7 +72,7 @@ class DevelopTaskControllerTest {
         issue.setIssueLabels("bug,need-review");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
         when(workGroupManager.getMember("app-a", "developer01")).thenReturn(member("developer01", "developer"));
-        when(workGroupManager.getMember("app-a", "developer02")).thenReturn(member("developer02", "projectMember"));
+        when(workGroupManager.getMember("app-a", "developer02")).thenReturn(member("developer02", "developer"));
         when(workGroupManager.getMember("tenant-a", "developer01")).thenReturn(null);
         when(developTaskManager.createIssue(same(issue), any(UserInfo.class))).thenAnswer(invocation -> issue);
 
@@ -94,11 +94,11 @@ class DevelopTaskControllerTest {
     }
 
     @Test
-    void ordinaryMemberCannotCreateIssueWithAssigneeOrLabels() {
+    void ordinaryMemberCannotCreateIssueWithFreeLabels() {
         ApplicationInfo application = application();
         DevelopTaskInfo issue = issue();
         issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
-        issue.setTaskOfficer("developer02");
+        issue.setIssueLabels("bug,custom");
         when(applicationManager.getApplicationInfoById("app-a")).thenReturn(application);
         when(workGroupManager.getMember("app-a", "member01")).thenReturn(member("member01", "projectMember"));
         when(workGroupManager.getMember("tenant-a", "member01")).thenReturn(null);
@@ -415,7 +415,7 @@ class DevelopTaskControllerTest {
             assertTrue(capabilities.getBooleanValue("canCreate"));
             assertTrue(capabilities.getBooleanValue("canComment"));
             assertFalse(capabilities.getBooleanValue("canEditAny"));
-            assertFalse(capabilities.getBooleanValue("canAssign"));
+            assertTrue(capabilities.getBooleanValue("canAssign"));
             assertFalse(capabilities.getBooleanValue("canManageLabels"));
             assertFalse(capabilities.getBooleanValue("canChangeState"));
             assertFalse(capabilities.getBooleanValue("canCreateBlank"));

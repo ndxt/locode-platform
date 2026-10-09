@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
+import net.locode.platform.pm.dto.IssueFeedbackUpdateRequest;
 import net.locode.platform.pm.po.DevelopTaskInfo;
 import net.locode.platform.pm.po.DevelopTaskLog;
 import net.locode.platform.system.po.UserInfo;
@@ -33,6 +34,22 @@ public interface DevelopTaskManager {
     DevelopTaskInfo getIssue(String taskId);
 
     List<DevelopTaskInfo> listIssues(Map<String, Object> filter, PageDesc pageDesc);
+
+    List<DevelopTaskInfo> listFeedback(String topUnit, String applicationId, String userCode,
+                                       boolean includeClosed, PageDesc pageDesc);
+
+    DevelopTaskInfo getFeedback(String taskId, String topUnit, String applicationId, String userCode);
+
+    DevelopTaskInfo deleteFeedback(String taskId, String topUnit, String applicationId, String userCode);
+
+    DevelopTaskInfo updateFeedback(String taskId, String topUnit, String applicationId,
+                                   IssueFeedbackUpdateRequest request, UserInfo currentUser);
+
+    List<DevelopTaskLog> listFeedbackComments(String taskId, String topUnit, String applicationId,
+                                             String userCode, PageDesc pageDesc);
+
+    DevelopTaskLog addFeedbackComment(String taskId, String topUnit, String applicationId,
+                                      String content, UserInfo currentUser);
 
     DevelopTaskInfo updateIssue(String taskId, DevelopTaskInfo request, UserInfo currentUser);
 

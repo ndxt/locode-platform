@@ -75,25 +75,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.issues-sidebar__resource {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: auto;
-  padding: 10px;
-  border: 1px solid var(--ide-border, #e5eaf2);
-  border-radius: 8px;
-  background: var(--ide-panel, #fff);
-  overflow: hidden;
-}
-.issues-sidebar__resource small {
-  color: #8a94a6;
-}
-.issues-sidebar__resource span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .issues-page {
   box-sizing: border-box;
   height: 100%;
