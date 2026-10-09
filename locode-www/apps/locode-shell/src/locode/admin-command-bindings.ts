@@ -445,7 +445,7 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
 function readPublicEnv(key: LocodePublicEnvKey): string | undefined {
   const processEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env;
-  return (import.meta as ImportMetaWithOptionalEnv).env?.[key] ?? processEnv?.[key];
+  return (import.meta.env as ImportMetaWithOptionalEnv['env'])?.[key] ?? processEnv?.[key];
 }
 
 function resolveLocodeIdeUrl(): URL {
@@ -464,7 +464,7 @@ function resolveLocodeIdeUrl(): URL {
 
   const currentUrl = new URL(window.location.href);
   const url = new URL(window.location.origin);
-  if ((import.meta as ImportMetaWithOptionalEnv).env?.DEV === true) {
+  if ((import.meta.env as ImportMetaWithOptionalEnv['env'])?.DEV === true) {
     // dev server（含通过局域网 IP 访问）下 IDE 就是本应用根路径；
     // /locode2/ 前缀只属于生产部署形态（构建产物 base）。
     url.pathname = '/';

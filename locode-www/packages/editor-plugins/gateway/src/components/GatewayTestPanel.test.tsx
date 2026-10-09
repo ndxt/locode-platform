@@ -76,17 +76,17 @@ describe('GatewayTestPanel', () => {
       />,
     );
 
-    fireEvent.blur(await screen.findByLabelText('Body JSON Key'), {
+    fireEvent.blur(await screen.findByLabelText('请求体 JSON 键'), {
       target: { value: 'name' },
     });
-    fireEvent.change(screen.getByLabelText('Body JSON Value'), {
+    fireEvent.change(screen.getByLabelText('请求体 JSON 值'), {
       target: { value: 'demo' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Query Params' }));
-    fireEvent.blur(await screen.findByLabelText('Query Params Key'), {
+    fireEvent.click(screen.getByRole('button', { name: '查询参数' }));
+    fireEvent.blur(await screen.findByLabelText('查询参数 键'), {
       target: { value: 'pageNo' },
     });
-    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+    fireEvent.change(screen.getByLabelText('查询参数 值'), {
       target: { value: '1' },
     });
     fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));
@@ -134,11 +134,11 @@ describe('GatewayTestPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'FormData' }));
-    fireEvent.blur(await screen.findByLabelText('FormData Key'), {
+    fireEvent.click(screen.getByRole('button', { name: '表单数据' }));
+    fireEvent.blur(await screen.findByLabelText('表单数据 键'), {
       target: { value: 'name' },
     });
-    fireEvent.change(screen.getByLabelText('FormData Value'), {
+    fireEvent.change(screen.getByLabelText('表单数据 值'), {
       target: { value: 'demo' },
     });
     fireEvent.click(screen.getByRole('button', { name: /开始运行/ }));

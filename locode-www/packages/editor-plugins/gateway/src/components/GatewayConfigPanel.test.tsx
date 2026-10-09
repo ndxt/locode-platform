@@ -126,12 +126,8 @@ describe('GatewayConfigPanel', () => {
       />,
     );
 
-    expect((screen.getByLabelText('leftData-typed-kind') as HTMLSelectElement).value).toBe(
-      'variable',
-    );
-    expect((screen.getByLabelText('rightData-typed-kind') as HTMLSelectElement).value).toBe(
-      'variable',
-    );
+    expect((screen.getByLabelText('leftData 值类型') as HTMLSelectElement).value).toBe('variable');
+    expect((screen.getByLabelText('rightData 值类型') as HTMLSelectElement).value).toBe('variable');
     expect(screen.getByRole('button', { name: '添加匹配字段' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '添加阻断字段' })).toBeTruthy();
 
@@ -224,7 +220,7 @@ describe('GatewayConfigPanel', () => {
     expect((screen.getByRole('textbox', { name: 'dialect' }) as HTMLInputElement).value).toBe(
       'postgresql',
     );
-    expect(screen.getByRole('button', { name: 'sampleParams-add' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '新增 sampleParams' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'expandOnly' }).getAttribute('aria-checked')).toBe(
       'false',
     );
@@ -308,7 +304,7 @@ describe('GatewayConfigPanel', () => {
       />,
     );
 
-    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('returnData 值类型')).toHaveValue('constant');
     expect(screen.getByLabelText('returnData')).toHaveValue('result.ok');
   });
 
@@ -359,12 +355,12 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('returnData 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('returnData 值类型')).toHaveValue('variable');
     });
 
     onUpdateConfig.mockClear();
@@ -480,7 +476,7 @@ describe('GatewayConfigPanel', () => {
     const tableId = screen.getByLabelText('tableId');
     const queryType = screen.getByLabelText('queryType');
     const withChildrenDeep = screen.getByLabelText('withChildrenDeep');
-    const queryParamsAdd = screen.getByRole('button', { name: 'queryParams-add' });
+    const queryParamsAdd = screen.getByRole('button', { name: '新增 queryParams' });
     const isAppendRequestParams = screen.getByLabelText('isAppendRequestParams');
     const desensitize = screen.getByLabelText('desensitize');
     const name = screen.getByLabelText('name');
@@ -538,7 +534,7 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'queryParams-add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增 queryParams' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-key' }), {
       target: { value: 'orderId' },
     });
@@ -719,8 +715,8 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.getByLabelText('sort-typed-kind')).toHaveValue('constant');
-    expect(screen.getByLabelText('order-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('sort 值类型')).toHaveValue('constant');
+    expect(screen.getByLabelText('order 值类型')).toHaveValue('constant');
 
     const sortInput = screen.getByLabelText('sort') as HTMLInputElement;
     expect(sortInput.type).toBe('text');
@@ -740,12 +736,12 @@ describe('GatewayConfigPanel', () => {
       undefined,
     );
 
-    fireEvent.change(screen.getByLabelText('order-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('order 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('order-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('order 值类型')).toHaveValue('variable');
     });
 
     fireEvent.focus(screen.getByLabelText('order'));
@@ -821,8 +817,8 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('constant');
-    expect(screen.getByLabelText('pageSize-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('pageNo 值类型')).toHaveValue('constant');
+    expect(screen.getByLabelText('pageSize 值类型')).toHaveValue('constant');
 
     const pageNoInput = screen.getByLabelText('pageNo') as HTMLInputElement;
     expect(pageNoInput.type).toBe('number');
@@ -842,12 +838,12 @@ describe('GatewayConfigPanel', () => {
       undefined,
     );
 
-    fireEvent.change(screen.getByLabelText('pageSize-typed-kind'), {
+    fireEvent.change(screen.getByLabelText('pageSize 值类型'), {
       target: { value: 'variable' },
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('pageSize-typed-kind')).toHaveValue('variable');
+      expect(screen.getByLabelText('pageSize 值类型')).toHaveValue('variable');
     });
 
     fireEvent.focus(screen.getByLabelText('pageSize'));
@@ -1396,28 +1392,28 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.getByText('No mappings')).toBeInTheDocument();
+    expect(screen.getByText('暂无映射')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'runParams-add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增 runParams' }));
     const userCodeKey = screen.getByRole('textbox', { name: 'runParams-0-key' });
     fireEvent.change(userCodeKey, {
       target: { value: 'userCode' },
     });
     fireEvent.mouseEnter(userCodeKey.closest('.group')!);
-    fireEvent.change(screen.getByRole('combobox', { name: 'runParams-0-value-kind' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'runParams 第 1 项 值类型' }), {
       target: { value: 'constant' },
     });
     fireEvent.change(screen.getByRole('textbox', { name: 'runParams-0-value' }), {
       target: { value: '=__request_body.userCode' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'runParams-add' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增 runParams' }));
     const statusKey = screen.getByRole('textbox', { name: 'runParams-1-key' });
     fireEvent.change(statusKey, {
       target: { value: 'status' },
     });
     fireEvent.mouseEnter(statusKey.closest('.group')!);
-    fireEvent.change(screen.getByRole('combobox', { name: 'runParams-1-value-kind' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'runParams 第 2 项 值类型' }), {
       target: { value: 'constant' },
     });
     fireEvent.change(screen.getByRole('textbox', { name: 'runParams-1-value' }), {

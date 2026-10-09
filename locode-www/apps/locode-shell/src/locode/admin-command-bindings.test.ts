@@ -636,6 +636,9 @@ describe('createLocodeAdminCommandBindings', () => {
   });
 
   it('opens the Docker /locode2 IDE entry with the application id', async () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_LOCODE_IDE_ORIGIN', '');
+    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '');
     vi.stubGlobal('window', {
       location: {
         href: 'http://127.0.0.1:28080/locode2/?topUnit=Txuy9xgj',
@@ -665,6 +668,9 @@ describe('createLocodeAdminCommandBindings', () => {
   });
 
   it('opens the production IDE entry with only the application id online', async () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_LOCODE_IDE_ORIGIN', '');
+    vi.stubEnv('VITE_PREVIEW_PUBLIC_BASE', '');
     vi.stubGlobal('window', {
       location: {
         href: 'https://cloud.centit.com/locode/admin',
