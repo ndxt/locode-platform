@@ -146,7 +146,9 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"GET", "/apis/app/workspace/app-1/snapshot"},
                 {"GET", "/apis/app/workspace/app-1/changes"},
                 {"POST", "/apis/app/workspace/app-1/contents:batch"},
-                {"POST", "/apis/app/workspace/app-1/commit"}
+                {"POST", "/apis/app/workspace/app-1/commit"},
+                {"GET", "/apis/app/workspace/app-1/operations/locode-stage_a-1"},
+                {"POST", "/apis/app/workspace/app-1/operations/locode-stage_a-1/resolve-uncertain"}
         };
 
         for (String[] item : requests) {
@@ -171,7 +173,18 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"DELETE", "/apis/app/workspace/app-1/changes"},
                 {"GET", "/apis/app/workspace/app-1/unknown"},
                 {"GET", "/apis/app/workspace/app-1/snapshot/extra"},
-                {"GET", "/apis/app/workspace//snapshot"}
+                {"GET", "/apis/app/workspace//snapshot"},
+                {"POST", "/apis/app/workspace/app-1/operations/op-1"},
+                {"DELETE", "/apis/app/workspace/app-1/operations/op-1"},
+                {"GET", "/apis/app/workspace/app-1/operations/op-1/resolve-uncertain"},
+                {"PUT", "/apis/app/workspace/app-1/operations/op-1/resolve-uncertain"},
+                {"POST", "/apis/app/workspace/app-1/operations/op-1/resolve-uncertain/extra"},
+                {"POST", "/apis/app/workspace/app-1/operations//resolve-uncertain"},
+                {"POST", "/apis/app/workspace/app-1/operations/../resolve-uncertain"},
+                {"POST", "/apis/app/workspace/app-1/operations/%2e%2e/resolve-uncertain"},
+                {"POST", "/apis/app/workspace/app-1/operations/op%2f1/resolve-uncertain"},
+                {"POST", "/apis/app/workspace/app-1/operations/op;extra/resolve-uncertain"},
+                {"POST", "/apis/app/workspace//operations/op-1/resolve-uncertain"}
         };
 
         for (String[] item : requests) {

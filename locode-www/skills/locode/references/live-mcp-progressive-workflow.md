@@ -201,6 +201,17 @@ explicitly requested database operation through `locode-db` and its own preview/
   prove absence and remains unresolved. Its original generation must match alongside application,
   operation and transaction identities, even after a newer session observes a project replacement.
   Never replay a confirmed write or allocate replacement IDs.
+- For one new, unpublished API whose original stage remains uncertain, use
+  `artifact_resolve_uncertain` with that exact stageId. Its default only reads the original
+  operation outcome. If resolution is authorized, `confirmResolve:true` asks the native resolver
+  to prove absence under the original generation and permanently fence the old operation; it
+  never replays commit or writes the draft. Only exact durable `not-committed` proof and matching
+  independent readback close the stage as `closed-not-committed`. Missing objects or receipts
+  alone are not proof. Unknown, denied, unsupported or mismatched outcomes retain the freeze.
+  After an uncertain resolver response, later calls only read the original outcome, not another
+  POST. Never edit stage files, change their prepared request/generation, fabricate receipts or
+  create a replacement stage to bypass uncertainty. After proven closure, read current state,
+  diff and review the retained content before staging a new intent with the same resource ID.
 - For `PROJECT_GENERATION_CHANGED`, preserve the original request, content and identities. Review
   in a new project session before preparing new writes; fetching a newer generation only to resend
   older content bypasses the protection and is prohibited.

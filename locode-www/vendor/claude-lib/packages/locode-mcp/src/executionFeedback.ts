@@ -1,5 +1,6 @@
 import {
   LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
@@ -9,7 +10,11 @@ import { isRecord } from './utils.js';
 export function isLocodeExecutionFailure(toolName: string, result: unknown): boolean {
   if (!isRecord(result)) return false;
   const name = resolveLegacyLocodeToolName(toolName);
-  if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) return result.ok !== true;
+  if (
+    name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME ||
+    name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME
+  )
+    return result.ok !== true;
   if (name !== LOCODE_GATEWAY_RUN_TOOL_NAME) return false;
   return (
     typeof result.error === 'string' ||

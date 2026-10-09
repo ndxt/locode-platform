@@ -111,6 +111,48 @@ export interface LocodeCommitResult {
   warnings?: string[];
 }
 
+export interface LocodeWorkspaceNotCommittedProof {
+  status: 'not-committed';
+  applicationId: string;
+  operationId: string;
+  transactionId: string;
+  clientId: string;
+  baseRevision: string;
+  generation: string;
+  requestDigest: string;
+  fingerprint: string;
+  fenced: true;
+  proofRevision: string;
+  resolvedAt: string;
+  resolvedBy: string;
+  nodeId: string;
+  remoteId: string;
+  fileType: 'api';
+}
+
+export interface LocodeArtifactResolutionResult {
+  ok: boolean;
+  fileId: string;
+  baseRevision: string;
+  generation: string;
+  stageId: string;
+  applicationId: string;
+  operationId: string;
+  status: 'committed' | 'not-committed' | 'unknown';
+  requestDigest: string;
+  writeAttempted: boolean;
+  requiresConfirmation: boolean;
+  reason?: string;
+  proof?: LocodeWorkspaceNotCommittedProof;
+  commit?: LocodeCommitResult;
+  stageState: 'uncertain' | 'completed' | 'closed-not-committed';
+  nextAction:
+    | 'none'
+    | 'confirm-resolution'
+    | 'read-original-receipt'
+    | 'read-diff-stage-new-intent';
+}
+
 export type LocodeMenuOperationAction = 'create' | 'update' | 'delete' | 'move' | 'sort';
 
 export interface LocodeMenuOperation {

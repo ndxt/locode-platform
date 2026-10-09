@@ -16,6 +16,7 @@ import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
   LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
@@ -125,7 +126,10 @@ export async function executeLocodeArtifactToolWithActivity(
   input: unknown,
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<LocodeToolExecutionResult> {
-  if (resolveLegacyLocodeToolName(name) === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
+  if (
+    resolveLegacyLocodeToolName(name) === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
+    resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME
+  ) {
     validateLocodeToolInput(name, input);
   }
   const activityContext = createMcpWriteActivityContext(service, name, input);
@@ -136,7 +140,8 @@ export async function executeLocodeArtifactToolWithActivity(
       activityContext &&
       (resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_UPDATE_TOOL_NAME ||
-        resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) &&
+        resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME) &&
       isRecord(result) &&
       result.ok === false
     ) {
@@ -940,6 +945,15 @@ async function executeLocodeArtifactToolInternal(
       return { ...skillGate, artifacts: [] };
     }
     return await service.stageArtifacts(artifacts);
+  }
+  if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    if (typeof parsed.stageId !== 'string' || !parsed.stageId.trim())
+      throw new Error('stageId is required.');
+    return await service.resolveUncertainStage(
+      parsed.stageId.trim(),
+      parsed.confirmResolve === true,
+    );
   }
   if (name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

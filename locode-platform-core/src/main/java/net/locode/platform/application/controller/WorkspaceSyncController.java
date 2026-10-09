@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -88,12 +89,30 @@ public class WorkspaceSyncController extends BaseController {
 
     @Operation(summary = "读取工作区提交回执", description = "回执不存在只代表结果未知，不能据此丢弃发送记录")
     @GetMapping("/{applicationId}/operations/{operationId}")
+    @CertificateFilter
     @WrapUpResponseBody
     public JSONObject getOperationReceipt(@PathVariable String applicationId, @PathVariable String operationId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         return workspaceSyncManager.getOperationReceipt(applicationId, operationId);
+    }
+
+    @Operation(summary = "核验并封闭未知的新增API提交", description = "持有原写入锁核验完整保留历史，仅有缺失不能判定未提交；不重放原写入")
+    @PostMapping("/{applicationId}/operations/{operationId}/resolve-uncertain")
+    @CertificateFilter
+    @WrapUpResponseBody
+    public JSONObject resolveUncertainOperation(@PathVariable String applicationId, @PathVariable String operationId,
+            @RequestBody JSONObject input, HttpServletRequest request, HttpServletResponse response) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        try {
+            return workspaceSyncManager.resolveUncertainOperation(applicationId, operationId,
+                input != null && input.get("originalRequestJson") instanceof String
+                    ? input.getString("originalRequestJson") : null, currentUser);
+        } catch (ObjectException error) {
+            return writeConflictIfPresent(error, response);
+        }
     }
 
     @Operation(summary = "检查后台文件目录登记", description = "scope=consistency 双向核对真实记录与目录及回收状态；省略 scope 保留补登记模式，不返回正文")

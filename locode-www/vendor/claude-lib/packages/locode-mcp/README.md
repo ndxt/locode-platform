@@ -21,6 +21,22 @@ PageDraft payload, alongside API and flow ownership. The module travels in the p
 workspace prepared request; commit does not recalculate it from a path or later caller edits.
 An uncertain commit retains that same request and reads its original operation receipt.
 
+`artifact_resolve_uncertain` is a separate recovery operation for an already-dispatched,
+uncertain stage containing one new, unpublished API. Its default reads the original native
+operation outcome only. `confirmResolve:true` can ask the native transaction resolver to prove
+non-commit and fence that operation permanently; it sends the exact retained request JSON and
+original generation, never a refreshed generation or a commit replay. The resolver does not
+write the API draft. A not-committed result closes the stage only after exact application,
+operation, transaction, client, base/generation, UTF-8 request digest, fingerprint, target and
+durable fence proof checks. A resolver POST is followed by independent matching GET readback.
+Unknown or mismatched results remain frozen; a lost resolver response permits later GETs only.
+`closed-not-committed` stages cannot be committed. New intent needs fresh read/diff/review and
+a new stage, preserving the resource identity. A committed original receipt completes the
+local stage without replay. Recovery does not publish or execute any business API.
+Normal stage expiry never deletes pending workspace-write evidence or a fenced closure;
+file-backed cleanup shares the dispatch lease before checking expiry. Observed committed
+recovery refreshes the embedded host workspace; negative or unknown results do not.
+
 `context_get` returns a compact application/module index, complete artifact counts and default
 module IDs. It does not return all draft bodies or raw backend records. Module pages and
 `file_search` use offset/limit (default 50, maximum 100), stable ID order, total/hasMore/nextOffset;

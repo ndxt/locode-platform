@@ -35,6 +35,10 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             "/app/ontology/draft/(?:validate|drift)/[^/]+/[^/]+");
     private static final Pattern TEST_STATS_PATH = Pattern.compile(
             "/app/document/test-stats/[^/]+/[^/]+");
+    private static final Pattern WORKSPACE_OPERATION_PATH = Pattern.compile(
+            "/app/workspace/[A-Za-z0-9_-]+/operations/[A-Za-z0-9_-]+");
+    private static final Pattern WORKSPACE_RESOLUTION_PATH = Pattern.compile(
+            "/app/workspace/[A-Za-z0-9_-]+/operations/[A-Za-z0-9_-]+/resolve-uncertain");
 
     private final McpAccessTokenManager mcpAccessTokenManager;
 
@@ -161,6 +165,14 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean isAllowedWorkspacePath(String path, String method) {
+        // These routes still require application developer access in the controller,
+        // and resolution additionally takes the original generation's write gate.
+        if (WORKSPACE_OPERATION_PATH.matcher(path).matches()) {
+            return "GET".equals(method);
+        }
+        if (WORKSPACE_RESOLUTION_PATH.matcher(path).matches()) {
+            return "POST".equals(method);
+        }
         String prefix = "/app/workspace/";
         if (!path.startsWith(prefix)) {
             return false;

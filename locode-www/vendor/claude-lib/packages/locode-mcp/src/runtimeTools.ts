@@ -14,6 +14,7 @@ import { isLocodeExecutionFailure } from './executionFeedback.js';
 import {
   LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
   LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -330,6 +331,9 @@ export function createLocodeArtifactRuntimeTools(
         }
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+          (definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME &&
+            isRecord(input) &&
+            input.confirmResolve === true) ||
           definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
           definition.name === LOCODE_MENU_COMMIT_TOOL_NAME ||
           (definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME &&
@@ -356,33 +360,35 @@ export function createLocodeArtifactRuntimeTools(
             message:
               definition.name === LOCODE_MODULE_CREATE_TOOL_NAME
                 ? '创建当前应用的业务模块（不创建菜单或权限）？'
-                : definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
-                  ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
-                  : definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME
-                    ? '确认发布已预览的当前接口、页面或工作流版本？不执行业务操作或数据库 DDL。'
-                    : definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME
-                      ? '提交已暂存的文件复制、移动、改名或目录变更？'
-                      : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME
-                        ? '提交已暂存的菜单变更？'
-                        : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
-                          ? '执行 Locode Gateway API 进行运行时验证？'
-                          : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
-                            ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
-                            : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
-                              ? '写入 Locode API 测试用例到接口草稿？'
-                              : definition.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME
-                                ? '根据正式基线撤销草稿变更？不会执行 DDL。'
-                                : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
-                                  ? '更新选中表的元数据字段配置？'
-                                  : isConfirmedDatabaseWrite(definition.name, input)
-                                    ? definition.name === 'mcp__locode_db__publish_table'
-                                      ? '确认按已审阅指纹发布数据库结构？此操作可能执行 DDL。'
-                                      : '确认写入所选数据库的草稿或元数据？'
-                                    : isDictionaryWriteTool(definition.name)
-                                      ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
-                                        ? '创建数据字典并关联当前应用？'
-                                        : '合并更新当前租户的数据字典？'
-                                      : '写入 Locode 页面测试用例到页面草稿？',
+                : definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME
+                  ? '确认由原生服务核验原操作并封存未提交证据？此操作不会重放草稿提交。'
+                  : definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
+                    ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
+                    : definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME
+                      ? '确认发布已预览的当前接口、页面或工作流版本？不执行业务操作或数据库 DDL。'
+                      : definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME
+                        ? '提交已暂存的文件复制、移动、改名或目录变更？'
+                        : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME
+                          ? '提交已暂存的菜单变更？'
+                          : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+                            ? '执行 Locode Gateway API 进行运行时验证？'
+                            : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+                              ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
+                              : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
+                                ? '写入 Locode API 测试用例到接口草稿？'
+                                : definition.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME
+                                  ? '根据正式基线撤销草稿变更？不会执行 DDL。'
+                                  : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
+                                    ? '更新选中表的元数据字段配置？'
+                                    : isConfirmedDatabaseWrite(definition.name, input)
+                                      ? definition.name === 'mcp__locode_db__publish_table'
+                                        ? '确认按已审阅指纹发布数据库结构？此操作可能执行 DDL。'
+                                        : '确认写入所选数据库的草稿或元数据？'
+                                      : isDictionaryWriteTool(definition.name)
+                                        ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
+                                          ? '创建数据字典并关联当前应用？'
+                                          : '合并更新当前租户的数据字典？'
+                                        : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -428,6 +434,12 @@ export function createLocodeArtifactRuntimeTools(
             result.ok === true &&
             result.writeAttempted === true &&
             result.readback === 'observed';
+          const committedRecoveryObserved =
+            definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME &&
+            isRecord(result) &&
+            result.ok === true &&
+            result.status === 'committed' &&
+            result.stageState === 'completed';
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
             definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
@@ -435,6 +447,7 @@ export function createLocodeArtifactRuntimeTools(
             confirmedDictionaryWriteSucceeded ||
             confirmedModuleWriteSucceeded ||
             confirmedPublicationSucceeded ||
+            committedRecoveryObserved ||
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
@@ -672,6 +685,17 @@ function runtimeInputSchema(
 
 function locodeToolEffects(name: string): NonNullable<RuntimeTool['effects']> {
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) return { workspace: 'none', external: 'none' };
+  if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME)
+    return {
+      workspace: 'none',
+      external: 'write',
+      observationOnly: (input) =>
+        isRecord(input) &&
+        typeof input.stageId === 'string' &&
+        !!input.stageId.trim() &&
+        (input.confirmResolve === undefined || input.confirmResolve === false),
+    };
+
   if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)
     return {
       workspace: 'none',

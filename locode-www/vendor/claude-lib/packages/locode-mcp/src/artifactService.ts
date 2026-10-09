@@ -1,6 +1,7 @@
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { ProjectGenerationSession, validateProjectGeneration } from './projectGeneration.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
+import { frozenRecoveryIdentity, readRecoveryOutcome } from './workspaceUncertainRecovery.js';
 import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { artifactSummary, contextPage } from './contextProjection.js';
@@ -75,6 +76,7 @@ import {
   createStageAuthContextHash,
   createStageRecord,
   MemoryStageRepository,
+  type LocodeStageRecord,
   type StageRepository,
 } from './stageRepository.js';
 import {
@@ -99,6 +101,7 @@ import type {
   LocodeArtifactType,
   LocodeArtifactValidationIssue,
   LocodeArtifactValidationResult,
+  LocodeArtifactResolutionResult,
   LocodeApiTestAssertion,
   LocodeApiTestCaseContent,
   LocodeApiTestCaseDraft,
@@ -193,6 +196,7 @@ import type {
 } from './types.js';
 import {
   basename,
+  canonicalJson,
   createId,
   extractList,
   firstNumber,
@@ -1404,6 +1408,11 @@ export class LocodeArtifactService {
         if (stage.authContextHash !== this.stageAuthContextHash) {
           throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         }
+        if (stage.state === 'closed-not-committed') {
+          throw new Error(
+            'WORKSPACE_STAGE_CLOSED_NOT_COMMITTED: read, diff and review a new stage for any new intent. The original request cannot be committed.',
+          );
+        }
         if (!Array.isArray(stage.payload) || stage.payload.length === 0) {
           throw new LocodeArtifactsRequiredError(
             `artifact stage ${stageId} is empty and cannot be committed.`,
@@ -1503,53 +1512,7 @@ export class LocodeArtifactService {
             if (failure.diagnostic.outcome === 'rejected') stage.workspaceCommitPending = undefined;
             throw failure;
           }
-          const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
-            fileId: artifact.fileId,
-            ...(artifact.path ? { path: artifact.path } : {}),
-            fileType: artifact.input.fileType,
-            name: artifact.name,
-            moduleId:
-              firstString(
-                (Array.isArray(response.artifacts) ? response.artifacts : [])
-                  .filter(isRecord)
-                  .find(
-                    (result) =>
-                      result.remoteId === artifact.fileId &&
-                      result.fileType === artifact.input.fileType,
-                  ),
-                ['moduleId'],
-              ) ??
-              (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined),
-            operation: artifact.operation,
-            result: response,
-            published: false,
-            publishResult: null,
-          }));
-          for (let index = 0; index < stage.steps.length; index += 1) {
-            stage.steps[index]!.state = 'completed';
-            stage.steps[index]!.result = committed[index];
-            stage.steps[index]!.completedAt = new Date().toISOString();
-          }
-          await this.stageRepository.update(stage);
-          const workspaceCheckpoint = {
-            revision: String(response.revision),
-            updatedAt: new Date().toISOString(),
-          };
-          await this.writeMcpWorkspaceChange(workspaceCheckpoint);
-          const result: LocodeCommitResult = {
-            stageId,
-            committed,
-            status: 'completed',
-            replayed: false,
-            expiresAt: stage.expiresAt,
-            ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
-          };
-          stage.state = 'completed';
-          stage.workspaceCommitPending = undefined;
-          stage.result = result;
-          stage.updatedAt = new Date().toISOString();
-          await this.stageRepository.update(stage);
-          return result;
+          return await this.completeArtifactStage(stage, response);
         } catch (error) {
           stage.state = 'failed';
           stage.error = error instanceof Error ? error.message : String(error);
@@ -1559,6 +1522,219 @@ export class LocodeArtifactService {
         }
       })
       .finally(() => this.invalidateApplicationContext());
+  }
+
+  async resolveUncertainStage(
+    stageId: string,
+    confirmResolve = false,
+  ): Promise<LocodeArtifactResolutionResult> {
+    if (typeof confirmResolve !== 'boolean') throw new Error('confirmResolve must be a boolean.');
+    return this.stageRepository
+      .withLease<LocodeArtifactResolutionResult>(stageId, async () => {
+        const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
+        if (
+          !stage ||
+          stage.kind !== 'artifact' ||
+          stage.applicationId !== this.applicationId ||
+          stage.authContextHash !== this.stageAuthContextHash
+        )
+          throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+        const identity = frozenRecoveryIdentity(stage);
+        const base = {
+          stageId,
+          applicationId: this.applicationId,
+          operationId: identity.operationId,
+          requestDigest: identity.requestDigest,
+          fileId: identity.remoteId,
+          baseRevision: identity.baseRevision,
+          generation: identity.generation,
+        };
+        if (stage.state === 'closed-not-committed') {
+          const retained = stage.workspaceNotCommittedProof;
+          const checked = readRecoveryOutcome(
+            {
+              applicationId: this.applicationId,
+              operationId: identity.operationId,
+              status: 'not-committed',
+              currentRevision: retained?.proofRevision,
+              result: retained,
+            },
+            identity,
+          );
+          if (checked.status !== 'not-committed')
+            throw new Error('Closed stage proof is unavailable.');
+          return {
+            ...base,
+            ok: true,
+            status: 'not-committed',
+            stageState: 'closed-not-committed',
+            proof: checked.proof,
+            writeAttempted: false,
+            requiresConfirmation: false,
+            nextAction: 'read-diff-stage-new-intent',
+          };
+        }
+        if (stage.state === 'completed' && stage.result)
+          return {
+            ...base,
+            ok: true,
+            status: 'committed',
+            stageState: 'completed',
+            commit: { ...stage.result, replayed: true },
+            writeAttempted: false,
+            requiresConfirmation: false,
+            nextAction: 'none',
+          };
+        if (stage.workspaceCommitPending !== true)
+          throw new Error(
+            'WORKSPACE_RESOLUTION_NOT_UNCERTAIN: only an already-dispatched uncertain stage can be resolved.',
+          );
+        const path = `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(identity.operationId)}`;
+        let writeAttempted = false;
+        try {
+          let outcome = readRecoveryOutcome(await this.client.request<unknown>(path), identity, {
+            priorProof: stage.workspaceNotCommittedProof,
+          });
+          if (outcome.status === 'unknown' && confirmResolve && !stage.workspaceResolutionPending) {
+            // Persist before resolver IO; a lost response must never dispatch the resolver again.
+            stage.workspaceResolutionPending = true;
+            stage.updatedAt = new Date().toISOString();
+            await this.stageRepository.update(stage);
+            writeAttempted = true;
+            const resolved = readRecoveryOutcome(
+              await this.client.request<unknown>(`${path}/resolve-uncertain`, {
+                method: 'POST',
+                body: { originalRequestJson: identity.originalRequestJson },
+                expectedGeneration: identity.generation,
+              }),
+              identity,
+              { requireRequestProof: true, priorProof: stage.workspaceNotCommittedProof },
+            );
+            if (resolved.status === 'not-committed') {
+              stage.workspaceNotCommittedProof = resolved.proof;
+              await this.stageRepository.update(stage);
+            }
+            if (resolved.status !== 'unknown') {
+              outcome = readRecoveryOutcome(await this.client.request<unknown>(path), identity, {
+                priorProof: stage.workspaceNotCommittedProof,
+              });
+              if (
+                outcome.status !== resolved.status ||
+                (outcome.status === 'committed' &&
+                  resolved.status === 'committed' &&
+                  canonicalJson(outcome.receipt) !== canonicalJson(resolved.receipt))
+              )
+                throw new Error('WORKSPACE_RESOLUTION_MISMATCH: independent readback differs.');
+            } else outcome = resolved;
+          }
+          if (outcome.status === 'unknown') {
+            const requiresConfirmation = !confirmResolve && !stage.workspaceResolutionPending;
+            return {
+              ...base,
+              ok: requiresConfirmation,
+              status: 'unknown',
+              stageState: 'uncertain',
+              reason: outcome.reason,
+              writeAttempted,
+              requiresConfirmation,
+              nextAction: requiresConfirmation ? 'confirm-resolution' : 'read-original-receipt',
+            };
+          }
+          if (outcome.status === 'not-committed') {
+            stage.workspaceNotCommittedProof = outcome.proof;
+            stage.state = 'closed-not-committed';
+            // Preserve the original pending marker/request/generation as an immutable audit boundary.
+            stage.updatedAt = new Date().toISOString();
+            await this.stageRepository.update(stage);
+            return {
+              ...base,
+              ok: true,
+              status: 'not-committed',
+              stageState: 'closed-not-committed',
+              proof: outcome.proof,
+              writeAttempted,
+              requiresConfirmation: false,
+              nextAction: 'read-diff-stage-new-intent',
+            };
+          }
+          const commit = await this.completeArtifactStage(stage, outcome.receipt);
+          return {
+            ...base,
+            ok: true,
+            status: 'committed',
+            stageState: 'completed',
+            commit,
+            writeAttempted,
+            requiresConfirmation: false,
+            nextAction: 'none',
+          };
+        } catch {
+          // Transport/protocol/authentication failures are not evidence that the original write failed.
+          return {
+            ...base,
+            ok: false,
+            status: 'unknown',
+            stageState: 'uncertain',
+            writeAttempted,
+            requiresConfirmation: false,
+            reason: 'OUTCOME_UNVERIFIED',
+            nextAction: 'read-original-receipt',
+          };
+        }
+      })
+      .finally(() => this.invalidateApplicationContext());
+  }
+
+  private async completeArtifactStage(
+    stage: LocodeStageRecord<StagedArtifact[], LocodeCommitResult>,
+    response: Record<string, unknown>,
+  ): Promise<LocodeCommitResult> {
+    const stageId = stage.id;
+    const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
+      fileId: artifact.fileId,
+      ...(artifact.path ? { path: artifact.path } : {}),
+      fileType: artifact.input.fileType,
+      name: artifact.name,
+      moduleId:
+        firstString(
+          (Array.isArray(response.artifacts) ? response.artifacts : [])
+            .filter(isRecord)
+            .find(
+              (result) =>
+                result.remoteId === artifact.fileId && result.fileType === artifact.input.fileType,
+            ),
+          ['moduleId'],
+        ) ?? (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined),
+      operation: artifact.operation,
+      result: response,
+      published: false,
+      publishResult: null,
+    }));
+    for (let index = 0; index < stage.steps.length; index += 1) {
+      stage.steps[index]!.state = 'completed';
+      stage.steps[index]!.result = committed[index];
+      stage.steps[index]!.completedAt = new Date().toISOString();
+    }
+    await this.stageRepository.update(stage);
+    const workspaceCheckpoint = {
+      revision: String(response.revision),
+      updatedAt: new Date().toISOString(),
+    };
+    await this.writeMcpWorkspaceChange(workspaceCheckpoint);
+    const result: LocodeCommitResult = {
+      stageId,
+      committed,
+      status: 'completed',
+      replayed: false,
+      expiresAt: stage.expiresAt,
+      ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
+    };
+    stage.state = 'completed';
+    stage.workspaceCommitPending = undefined;
+    stage.result = result;
+    stage.updatedAt = new Date().toISOString();
+    await this.stageRepository.update(stage);
+    return result;
   }
 
   async listMenus(): Promise<LocodeMenuTreeResult> {

@@ -1,7 +1,14 @@
 import { sha256Hex } from './sha256.js';
+import type { LocodeWorkspaceNotCommittedProof } from './types.js';
 
 export type LocodeStageKind = 'artifact' | 'menu' | 'file-operation';
-export type LocodeStageState = 'pending' | 'running' | 'failed' | 'completed' | 'cancelled';
+export type LocodeStageState =
+  | 'pending'
+  | 'running'
+  | 'failed'
+  | 'completed'
+  | 'cancelled'
+  | 'closed-not-committed';
 
 export interface LocodeStageStep {
   id: string;
@@ -19,10 +26,14 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   state: LocodeStageState;
   steps: LocodeStageStep[];
   result?: TResult;
-  /** Persist the exact atomic request before sending, so uncertain responses can be retried safely. */
+  /** Persist the exact atomic request before sending; uncertain outcomes are read back, never replayed. */
   preparedRequest?: Record<string, unknown>;
   /** Persisted before dispatch; a later invocation must read the native receipt, never replay. */
   workspaceCommitPending?: true;
+  /** Persist before resolver IO; retries may only read the original operation outcome. */
+  workspaceResolutionPending?: true;
+  /** Retained proof also binds later GET readback to the exact originally observed fence. */
+  workspaceNotCommittedProof?: LocodeWorkspaceNotCommittedProof;
   error?: string;
   createdAt: string;
   updatedAt: string;
@@ -65,7 +76,9 @@ export class MemoryStageRepository implements StageRepository {
 
   async cleanup(now = Date.now()): Promise<void> {
     for (const [stageId, record] of this.records) {
-      if (Date.parse(record.expiresAt) <= now) this.records.delete(stageId);
+      // Uncertain writes and fenced closures retain their original request/proof beyond normal TTL.
+      if (record.workspaceCommitPending !== true && Date.parse(record.expiresAt) <= now)
+        this.records.delete(stageId);
     }
   }
 
