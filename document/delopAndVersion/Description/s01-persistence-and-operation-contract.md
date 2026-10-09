@@ -233,7 +233,7 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 
 登录页与框架页的引用只在source=platform时通过`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id`提取真实页面依赖；source=builtin的稳定ID原样保留，不参与平台资源映射。缺失、null或空字符串表示未配置，运行端使用内置默认。跨项目追加导入保留目标appSetUp及登录页、框架页、业务入口配置；来源FULL包的配置用于来源描述和依赖核对，不借导入覆写目标全局设置。PARTIAL应用描述不携带appSetUp。同项目FULL DRAFT Git保存与恢复直接序列化完整appSetUp JSONObject（含未知扩展、旧类型、空对象或null），恢复完整替换，不用运行配置白名单或字段类型校验；顶层gitConfig、imGroupId和项目计数器仍不由包覆盖。引用提取只记录元数据，不据此判断Git保存/恢复是否合法。
 
-专用 Git GET 只返回公开配置、configRevision、hasCredential 与已验证能力，不返回 tokenCiphertext 或可解析秘密的原始 gitConfig。PUT 使用 credentialAction=KEEP/REPLACE/CLEAR；KEEP 不修改秘密，REPLACE 必须有非空新值，CLEAR 明确移除。输入 token 不进入 URL、shell 参数、截图或持久 operation。encryptionVersion 由服务端设定，不允许调用者提交密文、选择解密格式或引用另一个项目的凭据。
+专用 Git GET 只返回公开配置、configRevision、hasCredential 与已验证能力，不返回 tokenCiphertext 或可解析秘密的原始 gitConfig。PUT 使用 credentialAction=KEEP/REPLACE/CLEAR；KEEP 不修改秘密，REPLACE 必须有非空新值，CLEAR 明确移除。非空密文的旧 encryptionVersion 不解密、不迁移；KEEP 不论 enabled 真/假均提示凭据不可解密或校验失败，远端访问也拒绝，要求用户 REPLACE 重新配置或在 enabled=false 时 CLEAR 清除。CLEAR 不解密；enabled=true 且无凭据仍提示启用 Git 时必须保存 Token，清除凭据时须同时停用 Git。hasCredential 仅表示有非空密文，旧版本也可为 true，不代表凭据可用。输入 token 不进入 URL、shell 参数、截图或持久 operation。encryptionVersion 由服务端设定为 `CENTIT_AES_CBC_V1`，不允许调用者提交密文、选择解密格式或引用另一个项目的凭据。
 
 现有 git_config 为 varchar(2000)。S02 在配置 JSON 迁移前把它宽化为 TEXT，既有列字符集保持；专用 DTO 对字段长度和完整 JSON UTF-8 字节大小设置不超过 TEXT 容量的限额，超限拒绝，不能截断 Token 密文或丢未知扩展。此变化属于已知结构迁移清单，不在 S01 执行。
 
@@ -241,7 +241,7 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 
 普通运行配置更新增加 PROJECT_REVISION，不改 GIT_CONFIG_REVISION；Git 配置更新反之。一次性运行字段迁移增加项目 revision，并使旧浏览器/队列失效，配置合同变化增加 configRevision；不把迁移脚本重复执行变成持续代数递增。
 
-`DataService.getClearPassword():143–144`、`SystemBeanConfig.java:55–56` 证明已有 SecurityOptUtils 解密调用；并不证明 Git Token 已加密。S02 必须核实实际依赖加密格式与部署密钥、实现显式加密写入及失败关闭；不能把库默认密钥或单纯前缀包装当成已经部署的凭据保护。使用现有安全库/运行配置实现专用存储，不建设新秘密平台；实际密钥或 token 不进入本合同。
+Git Token 复用框架安全库：`SecurityOptUtils.encodeSecurityString(token, "aescbc")` 写入，`SecurityOptUtils.decodeSecurityString(ciphertext)` 读取。`GitConfigCrypto` 仅接受 `aescbc:` 前缀、规范 Base64 和16字节块长度的密文，解密后再验证 Token 长度与控制字符；拒绝明文及其他加密前缀。框架使用内置 key/IV，无 Git 专用密钥配置、AES-GCM 分支或旧密文兼容路径；不承诺认证标签或项目身份 AAD 绑定，项目权限与归属检查继续由既有授权合同承担。实际 Token 和密文不进入本合同。
 
 ## 8. 同项目恢复的资源与运行保护
 
@@ -270,4 +270,4 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 
 本轮核验是源码/SQL 静态读取，没有测试通过或实库执行证据。后续必须验证：自定义长应用 ID 及派生通用模块不截断；UUID22 大小写区分；同租户/不同租户操作键隔离；同键异内容拒绝；HTTP BIGINT 十进制字符串无精度损失；workspace/project 修订独立；配置 owner 迁移不丢运行字段；DB_APPLIED 与数据写入原子；进程中断只待核对；同来源不同目标主键独立且映射唯一；复合键及 160 字符 nodeId 的原元组/摘要不丢失；同 digest 不同完整元组阻断；只读导出没有持久 operation 且 30 分钟失效；旧记录不会冒充 RELEASED。
 
-以下是实施前必须取得的环境事实，不新增业务选项：实际数据库 DDL/版本/排序规则及短列宽化清单；真实历史记录约束冲突与孤立数据处置报告；实际可用的加密依赖/部署密钥；单主 API 实例及持久暂存目录保障。旧来源证明和旧包兼容不再是一期任务或门槛。无法取得所需环境事实时保留现有数据，报告精确阻断，不执行猜测迁移。
+以下是实施前必须取得的环境事实，不新增业务选项：实际数据库 DDL/版本/排序规则及短列宽化清单；真实历史记录约束冲突与孤立数据处置报告；实际可用的框架 aescbc 加解密依赖；单主 API 实例及持久暂存目录保障。旧来源证明和旧包兼容不再是一期任务或门槛。无法取得所需环境事实时保留现有数据，报告精确阻断，不执行猜测迁移。

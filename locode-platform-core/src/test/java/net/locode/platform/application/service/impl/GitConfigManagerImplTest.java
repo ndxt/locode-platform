@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
-import java.util.Base64;
 
 class GitConfigManagerImplTest {
     private GitConfigManagerImpl manager;
@@ -33,7 +32,7 @@ class GitConfigManagerImplTest {
     @BeforeEach
     void setup() {
         dao = Mockito.mock(ApplicationInfoDao.class); repos = Mockito.mock(GitRepoManager.class);
-        crypto = new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32]));
+        crypto = new GitConfigCrypto();
         manager = new GitConfigManagerImpl();
         ReflectionTestUtils.setField(manager, "applicationInfoDao", dao);
         ReflectionTestUtils.setField(manager, "gitRepoManager", repos);
@@ -64,7 +63,7 @@ class GitConfigManagerImplTest {
         GitConfigView result = manager.updateGitConfig(app.getApplicationId(), request, user);
         Assertions.assertEquals("1", result.getConfigRevision()); Assertions.assertTrue(result.isHasCredential());
         Assertions.assertEquals(12L, app.getProjectRevision()); Assertions.assertEquals(4L, app.getGeneration());
-        Assertions.assertEquals("test-only-token", crypto.decrypt(app.getGitConfig().getString("tokenCiphertext"), app.getProjectIdentity()));
+        Assertions.assertEquals("test-only-token", crypto.decrypt(app.getGitConfig().getString("tokenCiphertext")));
         Assertions.assertFalse(JSON.toJSONString(result).contains("tokenCiphertext"));
         Assertions.assertFalse(JSON.toJSONString(result).contains("projectIdentity"));
         Assertions.assertFalse(JSON.toJSONString(manager.getGitConfig(app.getApplicationId(), user)).contains("test-only-token"));
@@ -72,10 +71,9 @@ class GitConfigManagerImplTest {
     }
 
     @Test
-    void missingEncryptionKeyRejectsNewCredentialWithoutWriting() {
-        ReflectionTestUtils.setField(manager, "crypto", new GitConfigCrypto(""));
+    void invalidTokenRejectsNewCredentialWithoutWriting() {
         GitConfigUpdateRequest request = request("REPLACE", true);
-        request.setToken("test-only-token");
+        request.setToken("invalid\r\n-token");
         Assertions.assertThrows(ObjectException.class, () -> manager.updateGitConfig(app.getApplicationId(), request, user));
         Assertions.assertNull(app.getGitConfig());
         Assertions.assertEquals(0L, app.getGitConfigRevision());
@@ -93,6 +91,45 @@ class GitConfigManagerImplTest {
         Assertions.assertThrows(ObjectException.class, () -> manager.updateGitConfig(app.getApplicationId(), request("CLEAR", true), user));
         GitConfigView cleared = manager.updateGitConfig(app.getApplicationId(), request("CLEAR", false), user);
         Assertions.assertFalse(cleared.isHasCredential()); Assertions.assertFalse(app.getGitConfig().containsKey("tokenCiphertext"));
+        Assertions.assertFalse(app.getGitConfig().containsKey("encryptionVersion"));
+    }
+
+    @Test
+    void obsoleteCredentialCannotBeKeptButCanBeExplicitlyReplaced() {
+        JSONObject original = GitConfigValidator.defaults(app.getProjectIdentity());
+        original.put("encryptionVersion", "AES_GCM_V1"); original.put("tokenCiphertext", "obsolete-ciphertext");
+        app.setGitConfig(original);
+        GitConfigView publicView = manager.getGitConfig(app.getApplicationId(), user);
+        Assertions.assertTrue(publicView.isHasCredential());
+        Assertions.assertFalse(JSON.toJSONString(publicView).contains("obsolete-ciphertext"));
+        for (boolean enabled : new boolean[]{true, false})
+            Assertions.assertThrows(ObjectException.class,
+                    () -> manager.updateGitConfig(app.getApplicationId(), request("KEEP", enabled), user));
+        Assertions.assertEquals(original, app.getGitConfig()); Assertions.assertEquals(0L, app.getGitConfigRevision());
+        Mockito.verify(dao, Mockito.never()).updateGitConfiguration(Mockito.anyString(), Mockito.anyLong(), Mockito.any(), Mockito.anyString());
+        GitConfigUpdateRequest replaced = request("REPLACE", true); replaced.setToken("new-test-token");
+        GitConfigView result = manager.updateGitConfig(app.getApplicationId(), replaced, user);
+        Assertions.assertEquals("1", result.getConfigRevision());
+        Assertions.assertEquals(GitConfigCrypto.ENCRYPTION_VERSION, app.getGitConfig().getString("encryptionVersion"));
+        Assertions.assertEquals("new-test-token", crypto.decrypt(app.getGitConfig().getString("tokenCiphertext")));
+        Assertions.assertFalse(JSON.toJSONString(result).contains("new-test-token"));
+        Assertions.assertFalse(JSON.toJSONString(result).contains("tokenCiphertext"));
+        Mockito.verifyNoInteractions(repos);
+    }
+
+    @Test
+    void obsoleteCredentialCanBeClearedWithoutDecryption() {
+        JSONObject original = GitConfigValidator.defaults(app.getProjectIdentity());
+        original.put("encryptionVersion", "AES_GCM_V1"); original.put("tokenCiphertext", "obsolete-ciphertext");
+        app.setGitConfig(original);
+        GitConfigCrypto unusedCrypto = Mockito.mock(GitConfigCrypto.class);
+        ReflectionTestUtils.setField(manager, "crypto", unusedCrypto);
+        GitConfigView result = manager.updateGitConfig(app.getApplicationId(), request("CLEAR", false), user);
+        Assertions.assertFalse(result.isHasCredential());
+        Assertions.assertFalse(app.getGitConfig().containsKey("tokenCiphertext"));
+        Assertions.assertFalse(app.getGitConfig().containsKey("encryptionVersion"));
+        Assertions.assertEquals(12L, app.getProjectRevision()); Assertions.assertEquals(4L, app.getGeneration());
+        Mockito.verifyNoInteractions(unusedCrypto, repos);
     }
 
     @Test

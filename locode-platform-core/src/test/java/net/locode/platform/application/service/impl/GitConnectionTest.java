@@ -14,19 +14,18 @@ import org.eclipse.jgit.transport.CredentialsProvider;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 
 class GitConnectionTest {
     private final String identity = "0123456789abcdefghijAB";
-    private final GitConfigCrypto crypto = new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32]));
+    private final GitConfigCrypto crypto = new GitConfigCrypto();
 
     private JSONObject config() {
         JSONObject config = GitConfigValidator.defaults(identity);
         config.put("enabled", true); config.put("repositoryUrl", "https://git.example.test/group/repo.git");
         config.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
-        config.put("tokenCiphertext", crypto.encrypt("test-only-token", identity));
+        config.put("tokenCiphertext", crypto.encrypt("test-only-token"));
         return config;
     }
 
@@ -63,5 +62,29 @@ class GitConnectionTest {
         Assertions.assertEquals("FAILED", result.getReadStatus()); Assertions.assertEquals("NOT_VERIFIED", result.getWriteStatus());
         Assertions.assertFalse(JSON.toJSONString(result).contains("untrusted response"));
         Assertions.assertFalse(JSON.toJSONString(result).contains("test-only-token"));
+    }
+
+    @Test
+    void obsoleteVersionAndMalformedCredentialFailBeforeAnyRemoteRead() {
+        int[] reads = {0};
+        GitRepoManagerImpl manager = new GitRepoManagerImpl(new ApplicationProperties()) {
+            @Override protected Collection<Ref> readRemoteRefs(String url, CredentialsProvider credentials) {
+                reads[0]++;
+                return List.of();
+            }
+        };
+        ReflectionTestUtils.setField(manager, "gitConfigCrypto", crypto);
+        JSONObject obsolete = config(); obsolete.put("encryptionVersion", "AES_GCM_V1");
+        JSONObject plaintext = config(); plaintext.put("tokenCiphertext", "test-only-token");
+        JSONObject malformed = config(); malformed.put("tokenCiphertext", "aescbc:null");
+        for (JSONObject invalid : List.of(obsolete, plaintext, malformed)) {
+            GitConnectionTestResult result = manager.testConnection(invalid, identity, "0");
+            Assertions.assertEquals("FAILED", result.getReadStatus());
+            Assertions.assertEquals("CREDENTIAL_UNAVAILABLE", result.getDiagnosticCode());
+            Assertions.assertEquals("NOT_VERIFIED", result.getWriteStatus());
+            Assertions.assertFalse(JSON.toJSONString(result).contains("test-only-token"));
+            Assertions.assertFalse(JSON.toJSONString(result).contains("tokenCiphertext"));
+        }
+        Assertions.assertEquals(0, reads[0]);
     }
 }

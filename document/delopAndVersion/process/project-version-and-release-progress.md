@@ -1,5 +1,15 @@
 # 项目版本与发布实施进度
 
+## 2026-10-09 Git Token 加密合同调整（最新）
+
+本次用户仅授权将 Git Token 改为框架 `SecurityOptUtils.encodeSecurityString(token, "aescbc")` / `decodeSecurityString(ciphertext)`，版本标识 `CENTIT_AES_CBC_V1`。不配置 Git 专用 key，不保留 AES-GCM 分支、不迁移旧密文；旧非空凭据的 KEEP 与远端访问均拒绝，hasCredential=true 不代表可用；用户须 REPLACE 重新配置或同时禁用 Git 并 CLEAR。项目权限与归属检查保持；AES-CBC 不称为认证标签或项目身份绑定。
+
+实现已完成。显式 Java 17 六类定向测试 46/46 通过，零失败、错误或跳过，非全仓测试；私有测试证明位于 `C:/Users/codef/.locode/version-work/2026-10-09-git-credential-aescbc/`。core install、API package 和 `pnpm install --frozen-lockfile` 均成功；skipTests 构建不计测试证据。
+
+本机 local-mysql 新包已完整 Spring Started；既有测试账号正常登录，GET currentUser、Git 公开配置和 app detail 的直连与 5173 代理均通过脱敏只读核验，包内 core 与安装产物、target hash 一致。Git storage 前后摘要相等，六份 `AES_GCM_V1` 原数据未改。私有部署证明位于 `C:/Users/codef/.locode/version-work/2026-10-02-local-mysql/git-framework-crypto-20261009/`。
+
+没有 Git 配置写入、项目版本功能的远端 Git 请求或业务写入；旧 Token 等用户 REPLACE 重配，尚未进行新 Token 的真实连接验收或浏览器 UI 验收，不恢复 S15。新会话接续先核实际 HEAD 与远端 master，不重放已完成请求。当前规范见[配置操作合同](../Description/s02-configuration-migration-runbook.md)及[持久化合同](../Description/s01-persistence-and-operation-contract.md)；下方旧记录及私有旧 key 证据保持原样，两份 task-histories 不读取、不修改或提交。
+
 ## 2026-10-03 一期必须范围收尾（最新）
 
 用户已主动授权续接，本次限定的一期必须代表路径现已完成并严格验核：Restore 明确 null/LOB；草稿 V1 与正式 V2；独立 ZIP CREATE/REUSE/逐项 typed UPDATE；dirty 拒绝、clean 工作区刷新；原 receipt 读取与 Done；A/B 四次只读 API 允许/拒绝。Java 17 定向 56、前端定向 61 按独立窗口通过，打包跳过测试不计测试证据。**S15 保持 PARTIAL，不称一期交付；二期组合与矩阵不自动续做。**

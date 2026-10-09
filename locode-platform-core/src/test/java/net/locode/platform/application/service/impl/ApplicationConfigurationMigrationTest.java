@@ -13,8 +13,6 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.Base64;
-
 class ApplicationConfigurationMigrationTest {
     @Test
     void runtimeFieldsMoveWithLegacyPriorityWhileExtensionsSurviveAndRerunIsNoOp() {
@@ -89,7 +87,7 @@ class ApplicationConfigurationMigrationTest {
     void nativeCredentialSurvivesRuntimeMigrationAndNeverAppearsInReports() {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application();
         GitConfigCrypto crypto = crypto();
-        String ciphertext = crypto.encrypt("synthetic-test-token", application.getProjectIdentity());
+        String ciphertext = crypto.encrypt("synthetic-test-token");
         JSONObject gitConfig = GitConfigValidator.defaults(application.getProjectIdentity());
         gitConfig.put("enabled", true);
         gitConfig.put("repositoryUrl", "https://git.example.invalid/team/repo.git");
@@ -113,7 +111,7 @@ class ApplicationConfigurationMigrationTest {
             Assertions.assertEquals(true, application.getAppSetUp().get("useCss"));
             Assertions.assertEquals("develop", application.getGitConfig().getString("developmentBranch"));
             Assertions.assertEquals("release", application.getGitConfig().getString("releaseBranch"));
-            Assertions.assertEquals("synthetic-test-token", crypto.decrypt(ciphertext, application.getProjectIdentity()));
+            Assertions.assertEquals("synthetic-test-token", crypto.decrypt(ciphertext));
             JSONObject rerun = manager.preflight("app", null, ApplicationConfigurationSafetyTest.user());
             Assertions.assertFalse(rerun.getBooleanValue("hasChanges"));
             manager.apply("app", request(rerun, null), ApplicationConfigurationSafetyTest.user());
@@ -123,7 +121,7 @@ class ApplicationConfigurationMigrationTest {
     }
 
     @Test
-    void invalidNativeUrlOrMissingEncryptedIdentityLeavesOriginalConfigurationUntouched() {
+    void invalidNativeUrlOrMissingProjectIdentityLeavesOriginalConfigurationUntouched() {
         ApplicationInfo application = ApplicationConfigurationSafetyTest.application();
         JSONObject original = GitConfigValidator.defaults(application.getProjectIdentity());
         original.put("enabled", true);
@@ -175,5 +173,5 @@ class ApplicationConfigurationMigrationTest {
         ReflectionTestUtils.setField(manager, "applicationInfoDao", dao);
         return manager;
     }
-    private static GitConfigCrypto crypto() { return new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32])); }
+    private static GitConfigCrypto crypto() { return new GitConfigCrypto(); }
 }

@@ -69,7 +69,7 @@ public class GitConfigManagerImpl implements GitConfigManager {
                 result.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
             }
         } else if ("REPLACE".equals(action)) {
-            result.put("tokenCiphertext", crypto.encrypt(request.getToken(), app.getProjectIdentity()));
+            result.put("tokenCiphertext", crypto.encrypt(request.getToken()));
             result.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
         } else if ("CLEAR".equals(action)) {
             if (StringUtils.isNotEmpty(request.getToken())) throw GitConfigValidator.error("invalid_credential_action");

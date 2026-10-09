@@ -43,9 +43,9 @@ class GitColdRepositoryTest {
         try (Git ignored = Git.init().setBare(true).setDirectory(remote.toFile()).call()) { }
         app = new ApplicationInfo(); app.setApplicationId("SourceA"); app.setTopUnit("TenantA"); app.setProjectIdentity("ABCDEFGHIJKLMNOPQRSTUV");
         JSONObject config = GitConfigValidator.defaults(app.getProjectIdentity());
-        GitConfigCrypto crypto = new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32]));
+        GitConfigCrypto crypto = new GitConfigCrypto();
         config.put("enabled", true); config.put("repositoryUrl", "https://git.example.test/group/project.git");
-        config.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION); config.put("tokenCiphertext", crypto.encrypt("test-only-token", app.getProjectIdentity()));
+        config.put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION); config.put("tokenCiphertext", crypto.encrypt("test-only-token"));
         app.setGitConfig(config);
         ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig storage = new ApplicationProperties.AppConfig();
         storage.setRepoDir(temporary.resolve("cache").toString()); properties.setApp(storage);

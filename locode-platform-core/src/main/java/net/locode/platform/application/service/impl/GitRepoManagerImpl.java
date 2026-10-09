@@ -68,7 +68,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
             return result;
         }
         try {
-            Collection<Ref> refs = readRemoteRefs(stored.getString("repositoryUrl"), credentials(stored, identity));
+            Collection<Ref> refs = readRemoteRefs(stored.getString("repositoryUrl"), credentials(stored));
             result.setReadStatus("VERIFIED"); result.setEmptyRepository(refs.isEmpty());
             result.setBranchCount((int) refs.stream().filter(ref -> ref.getName().startsWith("refs/heads/")).count());
             result.setDevelopmentBranchExists(find(refs, "refs/heads/" + stored.getString("developmentBranch")) != null);
@@ -97,10 +97,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
         }
     }
 
-    private CredentialsProvider credentials(JSONObject config, String identity) {
+    private CredentialsProvider credentials(JSONObject config) {
         if (gitConfigCrypto == null || !GitConfigCrypto.ENCRYPTION_VERSION.equals(config.getString("encryptionVersion")))
             throw GitConfigValidator.error("credential_unavailable");
-        return new UsernamePasswordCredentialsProvider("oauth2", gitConfigCrypto.decrypt(config.getString("tokenCiphertext"), identity));
+        return new UsernamePasswordCredentialsProvider("oauth2", gitConfigCrypto.decrypt(config.getString("tokenCiphertext")));
     }
 
     @Override
@@ -156,7 +156,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         if (!configuration.getBooleanValue("enabled")) return JSONObject.of("enabled", false,
                 "developmentHead", null, "releaseHead", null);
         try {
-            Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration, app.getProjectIdentity()));
+            Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration));
             return JSONObject.of("enabled", true,
                     "developmentHead", find(refs, "refs/heads/" + configuration.getString("developmentBranch")),
                     "releaseHead", find(refs, "refs/heads/" + configuration.getString("releaseBranch")));
@@ -170,7 +170,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         JSONObject configuration = config(app);
         if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
         try {
-            Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration, app.getProjectIdentity()));
+            Collection<Ref> refs = readRemoteRefs(configuration.getString("repositoryUrl"), credentials(configuration));
             String refName = "refs/tags/" + name, tagId = find(refs, refName), commit = find(refs, refName + "^{}");
             for (Ref ref : refs) if (refName.equals(ref.getName()) && ref.getPeeledObjectId() != null) commit = ref.getPeeledObjectId().name();
             return JSONObject.of("tagName", name, "tagObjectId", tagId, "commitId", commit);
@@ -225,7 +225,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateTag(name); validateSha(tagId, false); validateSha(commitId, false);
         JSONObject configuration = config(app);
         if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
-        CredentialsProvider credential = credentials(configuration, app.getProjectIdentity());
+        CredentialsProvider credential = credentials(configuration);
         return withRepositoryLock(app, () -> {
             JSONObject local = readTag(app, name);
             if (local == null || !tagId.equals(local.getString("tagObjectId")) || !commitId.equals(local.getString("commitId"))) throw error("tag_conflict");
@@ -488,7 +488,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateBranch(branch); validateSha(commitId, false); validateSha(expectedRemoteHead, true);
         JSONObject configuration = config(app);
         if (!configuration.getBooleanValue("enabled")) throw GitConfigValidator.error("url_required");
-        CredentialsProvider credential = credentials(configuration, app.getProjectIdentity());
+        CredentialsProvider credential = credentials(configuration);
         return locked(app, false, repo -> {
             if (repo == null || !commitId.equals(head(repo, branch))) throw error("head_changed");
             String refName = "refs/heads/" + branch;
@@ -544,7 +544,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         JSONObject config = config(app); if (!config.getBooleanValue("enabled")) return;
         for (String branch : branches) if (!Set.of(config.getString("developmentBranch"), config.getString("releaseBranch")).contains(branch)) throw error("branch_invalid");
         try {
-            CredentialsProvider credential = credentials(config, app.getProjectIdentity());
+            CredentialsProvider credential = credentials(config);
             Collection<Ref> advertised = readRemoteRefs(config.getString("repositoryUrl"), credential);
             List<String> sources = new ArrayList<>();
             for (String branch : branches) {

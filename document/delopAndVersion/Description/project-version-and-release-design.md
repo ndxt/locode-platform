@@ -236,7 +236,7 @@ JSON 对象键、对象集合、文件列表按契约排序；有业务意义的
 
 ### 配置合同
 
-继续使用 `ApplicationInfo.gitConfig` 存 Git 配置，冻结字段如下。已有代码存在解码入口，但尚不能证明 Token 写入和部署密钥已满足安全保管要求；S02 须实现并验证加密写入。密文直接归本项目 gitConfig，服务端设定 encryptionVersion；不增加凭据引用表。专用 DTO 只返回凭据状态，普通项目读 API 不输出原始秘密字段。
+继续使用 `ApplicationInfo.gitConfig` 存 Git 配置，冻结字段如下。Git Token 统一由 Centit 框架 `SecurityOptUtils.encodeSecurityString(token, "aescbc")` 加密、`SecurityOptUtils.decodeSecurityString(ciphertext)` 解密，服务端设定 `encryptionVersion=CENTIT_AES_CBC_V1`。密文直接归本项目 gitConfig，不增加凭据引用表或 Git 专用加密密钥配置。专用 DTO 只返回凭据状态，普通项目读 API 不输出原始秘密字段。
 
 ```json
 {
@@ -244,7 +244,7 @@ JSON 对象键、对象集合、文件列表按契约排序；有业务意义的
   "enabled": true,
   "repositoryUrl": "<Git 仓库的 HTTP(S) clone URL>",
   "authType": "TOKEN",
-  "encryptionVersion": "AES_GCM_V1",
+  "encryptionVersion": "CENTIT_AES_CBC_V1",
   "tokenCiphertext": "<仅后端保存的密文，不进入响应或归档>",
   "developmentBranch": "development",
   "releaseBranch": "release",
@@ -256,11 +256,11 @@ JSON 对象键、对象集合、文件列表按契约排序；有业务意义的
 
 用户已明确不需要 SSH。本方案只实现 HTTP/HTTPS Token，不提供传输方式选择器、SSH URL、密钥配置或主机校验，也不将 SSH 排入二期。`repositoryUrl` 仅接受 HTTP/HTTPS clone URL；分支、tag 前缀必须校验，不接受工作区本地路径，也不由浏览器指定服务端 checkout 目录。
 
-每个 Git 配置只服务当前项目，默认开发分支为 `development`、发布分支为 `release`、Tag 前缀为 `v`，不拼接项目代码。专用 Git 配置响应不展示项目身份；数据库内部项目身份仍用于权限、凭据加密和归档归属校验。修改默认值不会覆盖用户已保存的自定义分支与 Tag 前缀。
+每个 Git 配置只服务当前项目，默认开发分支为 `development`、发布分支为 `release`、Tag 前缀为 `v`，不拼接项目代码。专用 Git 配置响应不展示项目身份；数据库内部项目身份仍用于权限和归档归属校验，不作为 Token 加密的 AAD。修改默认值不会覆盖用户已保存的自定义分支与 Tag 前缀。
 
 测试仓库页面为 `http://gitlab.centit.com/gitlab/ctm/projects/testlocorepo`。用户指定测试项目 `TestDB`，入口为 `http://localhost:5173/?id=TestDB`。S02 已用授权 Token 只读核实 GitLab 项目 703 的 HTTP clone URL 为 `http://gitlab.centit.com/gitlab/ctm/projects/testlocorepo.git`，默认分支 `main`；读取验证不证明受保护分支/tag 可写。后续通过受保护的后端配置流程设置 Token，不在文档保存明文或密文。页面地址不能直接当 clone URL，原提供的 SSH 地址不用于实现或测试。用户允许仓库不可达时跳过远端验证，只有实际访问 Git 的必要时刻才检查或重连 VPN。
 
-设置保存采用专用 DTO 和配置 revision，读返回 `hasCredential`、认证类型、非敏感地址及验证状态；凭据写入、保留、替换、删除是明确操作，空字符串不代表覆盖原秘密。普通项目信息输出不含原始 gitConfig 凭据。运行设置的一次性迁移见实施计划，禁止 Git 表单全量覆盖整个项目 JSON。
+设置保存采用专用 DTO 和配置 revision，读返回 `hasCredential`、认证类型、非敏感地址及验证状态；凭据写入、保留、替换、删除是明确操作，空字符串不代表覆盖原秘密。非空密文的旧 encryptionVersion 不解密、不自动迁移；即使禁用 Git，`KEEP` 仍拒绝为凭据不可用，远端访问也拒绝。用户须用 `REPLACE` 重新提供 Token，或同时设 `enabled=false` 并用 `CLEAR` 清除。`hasCredential` 仅表示有非空密文，不证明旧凭据可用。框架使用内置 key/IV；本合同不承诺 AES-GCM 认证标签或项目身份绑定。普通项目信息输出不含原始 gitConfig 凭据。运行设置的一次性迁移见实施计划，禁止 Git 表单全量覆盖整个项目 JSON。
 
 ### 仓库与并发
 

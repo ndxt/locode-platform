@@ -28,7 +28,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -200,9 +199,9 @@ class ProjectGitManagerTest {
     @Test
     void remoteFailurePreservesCommitAndRetryUsesOriginalArtifactAndOperation() throws Exception {
         app.getGitConfig().put("enabled", true); app.getGitConfig().put("repositoryUrl", "http://git.example.invalid/test.git");
-        GitConfigCrypto crypto = new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32]));
+        GitConfigCrypto crypto = new GitConfigCrypto();
         app.getGitConfig().put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
-        app.getGitConfig().put("tokenCiphertext", crypto.encrypt("test-only-token", app.getProjectIdentity()));
+        app.getGitConfig().put("tokenCiphertext", crypto.encrypt("test-only-token"));
         ReflectionTestUtils.setField(repository, "gitConfigCrypto", crypto);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.snapshotPlan(app.getApplicationId(), user);
@@ -299,9 +298,9 @@ class ProjectGitManagerTest {
     @Test
     void objectCommitRemoteFailureCanRetryItsFrozenBytesAfterCurrentDocumentChanges() throws Exception {
         app.getGitConfig().put("enabled", true); app.getGitConfig().put("repositoryUrl", "http://git.example.invalid/test.git");
-        GitConfigCrypto crypto = new GitConfigCrypto(Base64.getEncoder().encodeToString(new byte[32]));
+        GitConfigCrypto crypto = new GitConfigCrypto();
         app.getGitConfig().put("encryptionVersion", GitConfigCrypto.ENCRYPTION_VERSION);
-        app.getGitConfig().put("tokenCiphertext", crypto.encrypt("test-only-token", app.getProjectIdentity()));
+        app.getGitConfig().put("tokenCiphertext", crypto.encrypt("test-only-token"));
         ReflectionTestUtils.setField(repository, "gitConfigCrypto", crypto);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject failed = manager.commitObject(app.getApplicationId(), objectCommand("document", "doc-plan", "object-push-key"), user);
