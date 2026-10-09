@@ -351,8 +351,13 @@ export function buildAnthropicRequestBody(
   const webSearchTools = anthropicWebSearchTools(options.webSearch);
   const tools = [...webSearchTools, ...request.tools.map(toAnthropicTool)];
   const maxTokens = options.maxTokens ?? DEFAULT_ANTHROPIC_MAX_TOKENS;
-  const thinking = anthropicThinkingConfig(request, model, maxTokens);
-  const effort = anthropicEffortConfig(request, model);
+  const glmCodingControls = supportsGlmCodingAnthropicControls(options, model);
+  const thinking = glmCodingControls
+    ? glmCodingThinkingConfig(request)
+    : anthropicThinkingConfig(request, model, maxTokens);
+  const effort = glmCodingControls
+    ? glmCodingEffortConfig(request)
+    : anthropicEffortConfig(request, model);
   return {
     model,
     stream: true,
@@ -487,6 +492,39 @@ function toAnthropicToolChoice(value: unknown): unknown {
   if (value === 'required') return { type: 'any' };
   if (value === 'auto' || value === undefined || value === null) return { type: 'auto' };
   return value;
+}
+
+function supportsGlmCodingAnthropicControls(
+  options: AnthropicCompatibleModelAdapterOptions,
+  model: string,
+): boolean {
+  const provider = options.provider?.toLowerCase();
+  return (provider === 'zhipu' || provider === 'zai') && normalizeModelName(model) === 'glm-5-3';
+}
+
+function glmCodingThinkingConfig(request: ModelRequest): Record<string, unknown> | undefined {
+  const thinking = request.thinking;
+  if (!thinking) return undefined;
+  if (thinking.enabled === false || thinking.type === 'disabled' || thinking.mode === 'none') {
+    return { type: 'disabled' };
+  }
+  if (
+    thinking.enabled === true ||
+    thinking.type !== undefined ||
+    thinking.effort !== undefined ||
+    thinking.budgetTokens !== undefined
+  ) {
+    return { type: 'enabled' };
+  }
+  return undefined;
+}
+
+function glmCodingEffortConfig(request: ModelRequest): string | undefined {
+  const thinking = request.thinking;
+  if (thinking?.enabled === false || thinking?.type === 'disabled' || thinking?.mode === 'none') {
+    return undefined;
+  }
+  return thinking?.effort;
 }
 
 function anthropicThinkingConfig(
