@@ -6,6 +6,7 @@ import {
   consumeLocodeAgentExecutionPolicy,
   getLocodeAgentExecutionPolicyState,
   isLocodeAgentDebugCommand,
+  type ArmLocodeExecutionPolicyCommand,
 } from '../src/agentDebugCommands.js';
 
 const command = {
@@ -63,10 +64,69 @@ test('safe evidence projection cannot mutate the armed policy', () => {
 });
 
 test('host replacement clears an unconsumed budget instead of carrying it into a later host', () => {
-  armLocodeAgentExecutionPolicy(command, 'original-session', false, 'claude');
+  armLocodeAgentExecutionPolicy(
+    { ...command, maxConsecutiveUnchangedToolResults: 3 },
+    'original-session',
+    false,
+    'claude',
+  );
   clearLocodeAgentExecutionPolicy('other-session');
   assert.equal(getLocodeAgentExecutionPolicyState().status, 'armed');
   clearLocodeAgentExecutionPolicy('original-session');
   assert.equal(getLocodeAgentExecutionPolicyState().status, 'cleared');
   assert.equal(consumeLocodeAgentExecutionPolicy('original-session'), undefined);
+});
+
+test('optional unchanged-result limit is copied, session-bound and consumed exactly once', () => {
+  const bounded = { ...command, maxConsecutiveUnchangedToolResults: 3 };
+  assert.equal(isLocodeAgentDebugCommand(bounded), true);
+  assert.equal(armLocodeAgentExecutionPolicy(bounded, 'original-session', false, 'claude'), true);
+  const view = getLocodeAgentExecutionPolicyState();
+  assert.equal(view.policy?.maxConsecutiveUnchangedToolResults, 3);
+  view.policy!.maxConsecutiveUnchangedToolResults = 99;
+  assert.equal(consumeLocodeAgentExecutionPolicy('other-session'), undefined);
+  assert.deepEqual(consumeLocodeAgentExecutionPolicy('original-session'), {
+    maxCompletedModelRequests: 15,
+    maxRunMs: 600_000,
+    stopOnOutputTokenLimit: true,
+    maxConsecutiveUnchangedToolResults: 3,
+  });
+  assert.equal(consumeLocodeAgentExecutionPolicy('original-session'), undefined);
+});
+
+test('invalid unchanged-result limits reject and undefined preserves the ordinary arm contract', () => {
+  for (const value of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, null, '3']) {
+    assert.equal(
+      armLocodeAgentExecutionPolicy(
+        {
+          ...command,
+          maxConsecutiveUnchangedToolResults: value,
+        } as unknown as ArmLocodeExecutionPolicyCommand,
+        'original-session',
+        false,
+        'claude',
+      ),
+      false,
+    );
+    assert.equal(getLocodeAgentExecutionPolicyState().reason, 'invalid_execution_policy');
+    assert.equal(consumeLocodeAgentExecutionPolicy('original-session'), undefined);
+  }
+  assert.equal(
+    isLocodeAgentDebugCommand({ ...command, maxConsecutiveUnchangedToolResults: '3' }),
+    false,
+  );
+  assert.equal(
+    armLocodeAgentExecutionPolicy(
+      { ...command, maxConsecutiveUnchangedToolResults: undefined },
+      'original-session',
+      false,
+      'claude',
+    ),
+    true,
+  );
+  assert.deepEqual(consumeLocodeAgentExecutionPolicy('original-session'), {
+    maxCompletedModelRequests: 15,
+    maxRunMs: 600_000,
+    stopOnOutputTokenLimit: true,
+  });
 });

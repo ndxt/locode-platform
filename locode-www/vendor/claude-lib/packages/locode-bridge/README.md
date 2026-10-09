@@ -42,12 +42,14 @@ Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保�
 ## 上下文预算
 
 定向抽验可通过现有 `agentDebugCommands` 派发
-`{ type: 'arm-execution-policy', sessionId, maxCompletedModelRequests: 15, maxRunMs: 600000, stopOnOutputTokenLimit: true }`。
+`{ type: 'arm-execution-policy', sessionId, maxCompletedModelRequests: 15, maxRunMs: 600000, stopOnOutputTokenLimit: true, maxConsecutiveUnchangedToolResults: 3 }`。
 只接受当前空闲 Claude 主会话，下一次正常 UI 发送单次消费；不会修改持久偏好或普通发送默认。
 `getLocodeAgentExecutionPolicyState()` 提供仅内存的 armed/consumed 证据，含绑定会话、数值限额和时间。
 错误会话、运行中、Pi 或非法限额会拒绝。策略随真实 UserInput 传入运行时，
 Trace 的 `agent.execution_policy.applied` 记录实际准入；文本提示中的预算不能替代该策略。
-数量与截止预算不保证连续三次成功 Skill no-op 已停止，此停止门仍未实现。
+可选 `maxConsecutiveUnchangedToolResults` 只接受正安全整数，未设置时关闭。
+它随本次策略传入 core，由可靠的无变化工具回执判断；数量与截止预算本身不代替此门。
+准入或源码测试不代表当前宿主已加载实现或真实抽验通过。
 
 Grep/Glob 的路径范围按文件或目录边界过滤，精确文件结果使用文件名；目录外匹配不得
 回退为工作区根路径。远端分页与本地检索使用同一范围规则，匹配条数只统计范围内结果，

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AgentExecutionPolicy } from '@local/claude-code-agent-runtime/browser';
+import {
+  createMemoryStorageAdapter,
+  type AgentExecutionPolicy,
+} from '@local/claude-code-agent-runtime/browser';
+import {
+  persistBatch,
+  restoreBatch,
+  type BatchProgress,
+} from '../../../vendor/claude-lib/packages/core/src/runtime/batchProgress.ts';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -14,6 +22,8 @@ for (const [name, executionPolicy] of Object.entries({
   completedRequests: { maxCompletedModelRequests: 15 },
   deadline: { maxRunMs: 600_000 },
   outputLimit: { stopOnOutputTokenLimit: true },
+  unchangedToolResults: { maxConsecutiveUnchangedToolResults: 3 },
+  invalidUnchangedToolResults: { maxConsecutiveUnchangedToolResults: 0 },
   both: { maxCompletedModelRequests: 15, maxRunMs: 600_000 },
   zero: { maxRunMs: 0 },
   null: { maxCompletedModelRequests: null },
@@ -86,7 +96,11 @@ test('Pi preserves ordinary sends when optional budget values are undefined', as
     const events = await collectBrowserEvents(
       session.send({
         text: 'ordinary send',
-        executionPolicy: { maxCompletedModelRequests: undefined, maxRunMs: undefined },
+        executionPolicy: {
+          maxCompletedModelRequests: undefined,
+          maxRunMs: undefined,
+          maxConsecutiveUnchangedToolResults: undefined,
+        },
       }),
     );
     assert.equal(providerCalls, 1);
@@ -97,6 +111,45 @@ test('Pi preserves ordinary sends when optional budget values are undefined', as
     const result = events.find((event) => event.type === 'result');
     assert.equal(result?.isError, false);
     assert.equal(result?.text, 'ordinary send completed');
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('Pi rejects an unchanged-result policy without altering a resumed checkpoint', async () => {
+  let providerCalls = 0;
+  const workspace = createMemoryWorkspaceAdapter();
+  const storage = createMemoryStorageAdapter();
+  const sessionId = 'pi-unsupported-unchanged-result';
+  const batch: BatchProgress = {
+    id: 'original-batch',
+    objective: 'Keep unfinished work',
+    scopes: [{ id: 'original-batch', objective: 'Keep unfinished work', targets: ['saved.json'] }],
+    items: [{ path: 'saved.json', status: 'in_progress', checks: [] }],
+    checkpoint: { reason: 'Original bounded stop', requestedAt: 123 },
+  };
+  await persistBatch(storage, sessionId, batch);
+  const model = new ScriptedBrowserModel(async () => {
+    providerCalls++;
+    return browserStreamEvents([{ type: 'message_stop', stopReason: 'stop' }]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: { model, storage, workspace, permissions: browserAutoPermission() },
+  });
+  try {
+    const session = await runtime.createSession({ sessionId, cwd: workspace.cwd(), resume: true });
+    const events = await collectBrowserEvents(
+      session.send({
+        text: 'unsupported unchanged-result policy',
+        executionPolicy: { maxConsecutiveUnchangedToolResults: 3 },
+      }),
+    );
+    assert.equal(providerCalls, 0);
+    assert.equal((await session.getMessages()).length, 0);
+    const result = events.find((event) => event.type === 'result');
+    assert.equal(result?.isError, true);
+    assert.equal(result?.stopReason, 'unsupported_execution_policy');
+    assert.deepEqual(await restoreBatch(storage, sessionId), batch);
   } finally {
     await runtime.dispose();
   }

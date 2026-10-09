@@ -12,6 +12,12 @@ for one user turn, with at most eight matches. Context compaction starts at 70%
 of the configured input window, and Fork Skills run in isolated internal Pi
 sessions linked to their parent.
 
+Pi does not support the per-send policies `maxCompletedModelRequests`, `maxRunMs`,
+`stopOnOutputTokenLimit`, or `maxConsecutiveUnchangedToolResults`. A defined value
+is rejected with `unsupported_execution_policy` before any model request, Skill
+preload, user-message append, or checkpoint reset. Undefined optional values keep
+ordinary sends unchanged; an unsupported policy is never silently ignored.
+
 `ToolSearch` is provided by the shared browser-safe core. Pi owns its tool selection
 and activation lifetime; the core factory only ranks the supplied candidates and
 reports selected names. Exact `names`, or exact registered identifiers in a query,
