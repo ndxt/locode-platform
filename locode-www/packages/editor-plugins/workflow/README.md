@@ -69,7 +69,7 @@ only the progress records scroll.
 - Both views round polyline bends with a shared 12px corner radius, reduced for short segments. Rounding changes only the rendered path; saved points, label positions and segment editing remain unchanged.
 - Initial instance loading and runtime-only refresh preserve edge layout, waypoints, label positions and handles while overlaying execution state. Status highlighting must not replace the design-time route.
 - Selected edge segments can be translated on an 8px grid. Pointer cancellation/Escape discard the preview; a completed gesture creates one history action. Port movement and node movement update anchors and reroute after a snapshot check. Layout preserves manual routes by default; recalculation requires its explicit checkbox. Manual port sides and offsets remain protected. Ordinary save never resets them.
-- Existing saved viewports are restored. Initial unsaved views keep at least 70% zoom; the explicit fit action and image export include labels and outer return channels.
+- Definition editors fit the complete graph once when opened, after graph data and visible canvas dimensions are ready, including labels and outer return channels. Saved viewport metadata remains unchanged; subsequent edits and resizes preserve the user's pan and zoom.
 
 ## Protected layout and preview
 
