@@ -1,14 +1,14 @@
-import { StrictMode, useEffect } from 'react';
-import { createRoot } from 'react-dom/client';
-import { ConfigProvider } from 'antd';
 import 'antd/dist/reset.css';
 import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
-import { useAntdLocale, useCurrentLocale } from '@shenbi/i18n';
 import { applyLocodeFavicon } from '@shenbi/editor-ui';
 import { bootstrapWorkspaceLocale } from '../../preview/src/bootstrap-locale';
-import { useWorkbenchAntdTheme } from '../../preview/src/useWorkbenchAntdTheme';
-import { App } from './App';
+import { Root } from './Root';
 import { resolveLocodeShellWorkspaceId } from './locode/context';
+import {
+  invalidateShellRootBootstrap,
+  bootstrapShellRoot,
+  type ShellRootBootstrapState,
+} from './root-bootstrap';
 applyLocodeFavicon();
 
 const container = document.getElementById('root');
@@ -17,32 +17,19 @@ if (!container) {
   throw new Error('Root element not found');
 }
 
-function Root() {
-  const antdLocale = useAntdLocale();
-  const locale = useCurrentLocale();
-  const antdTheme = useWorkbenchAntdTheme();
+const bootstrapState: ShellRootBootstrapState = import.meta.hot?.data.shellRoot ?? {
+  generation: 0,
+};
 
-  useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
-
-  return (
-    <StrictMode>
-      <ConfigProvider locale={antdLocale} theme={antdTheme}>
-        <App />
-      </ConfigProvider>
-    </StrictMode>
-  );
+if (import.meta.hot) {
+  import.meta.hot.data.shellRoot = bootstrapState;
+  import.meta.hot.dispose(() => invalidateShellRootBootstrap(bootstrapState));
+  import.meta.hot.accept();
 }
 
-async function start() {
-  try {
-    await bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search));
-  } catch {
-    // bootstrapWorkspaceLocale restores the default Chinese UI on read failure.
-  }
-
-  createRoot(container as HTMLElement).render(<Root />);
-}
-
-void start();
+void bootstrapShellRoot(
+  bootstrapState,
+  container,
+  () => bootstrapWorkspaceLocale(resolveLocodeShellWorkspaceId(window.location.search)),
+  <Root />,
+);

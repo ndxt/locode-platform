@@ -17,7 +17,13 @@
 
 2026-10-09T05:35:27Z 与 05:41:19Z 原面板观测：既有公司 session `session_0070afba-21ff-43af-b2a2-8303bd5c6cff`，claude / zhipu / glm-5.3 / medium，thinking 开、子代理关，running=false、待许可 0、活动子代理 0。写者字段未暴露，保留 unknown；没有据此停止后台。
 
-五文件热更新后出现新的通用加载故障：13:43:35–13:43:36 报重复 createRoot 及 removeChild NotFoundError，原 IDE 根节点空白。CDP 未观察到新的 Page.frameNavigated，未调用原标签 reload/goto。当前源码集成已验证，**运行加载仍未闭合**；不得据此派发失败业务批次。正在定向检查 shell 入口的 HMR 生命周期。
+五文件热更新后出现新的通用加载故障：13:43:35–13:43:36 报重复 createRoot 及 removeChild NotFoundError，原 IDE 根节点空白。CDP 未观察到新的 Page.frameNavigated，未调用原标签 reload/goto。当前源码集成已验证，**运行加载仍未闭合**；不得据此派发失败业务批次。
+
+定向修复 shell 入口：公开 React root 保留于 Vite hot.data；dispose 只使旧异步启动失效，已持有 root 时不再次 prepare/render/unmount；Root 组件独立保留 React Refresh 边界。5/5 jsdom 生命周期回归（包括真实未保存 state、旧启动 resolve/reject、dispose 和 locale fallback）、shell 类型检查及格式检查通过；独立源码复核无阻断风险。语言副作用仍由原 locale bootstrap 自己控制，本补丁不伪称能回滚语言请求。
+
+旧入口没有公开 root 引用，首次迁移不能安全恢复已经空白的树。已请用户在原标签手动刷新一次；不创建新会话、不读写 React 内部字段。补丁与实际 HMR 加载/状态保留是不同层，后者尚未验收。
+
+五文件集成及本次差量已提交为 `07a573b82`；原 origin/master 推送一次被 non-fast-forward 拒绝。随后只 fetch 核对远端新增 `d194bd8ae`（三个 CSS 文件），未 force push、未切分支，等待源码收尾后正常同步。
 
 ## V02：成功 Skill 无进展与文本预算不能硬停止
 
@@ -36,3 +42,9 @@ LIST 的当前正式摘要为 `3518bca4181e6a1915a2ff30131b828412ca56589d3a36f76
 在新增临时门户标签以现有 UserD 登录态打开正式 LIST，显示两个“未知组件: div”。点击一次“查询”发出原只读列表请求 `/apis/locode/dde/run/6ee970ec815ef310114b71?pageNo=1&pageSize=10&sort=createdAt&order=desc`，HTTP200 / code403，明确要求 role `1nu6k7tu`；页面显示拒绝原因。这是当前权限拒绝证据，不能把空表计为成功，也不扩权。原 IDE 标签保留。
 
 当前 LIST 两个 div、DETAIL 一个 div、REVIEW 两个 div 仍在正式定义。未人工改业务 JSON、未调用保存/提交/流程决定、未增加第三实例。发布层闭合不提升父项或原生用例分母。
+
+06:02Z 当前七个原 API 在 UserD 58 项授权中均没有匹配。REVIEW 草稿的外层 moduleId 仍为 null；页面 schema 描述与参数合同明确是 UserB 的 pending 审批详情/动作入口，id 与 nodeInstId 必填。同意/驳回均显式 POST 且需确认；初始 watcher 只调用审批详情，允许独立只读页面核验。
+
+临时门户标签手动传入既有同意终态业务 ID `b8428e854d174094b16757de3d0f2029` 与原节点 `3116d3abbe94450a9f074a49a6b1c8da` 后，实际只读审批详情 GET 带上正确业务 id，HTTP200/code403，要求 role `43txdi43`。页面显示两个 div 未注册与空详情卡，未点击任何同意/驳回按钮。这个手动传参测试不证明待办自动导航或 nodeInstId 已正确注入，不复办原流程。
+
+06:04Z 原保存 API 当前 canonical 草稿回读：route `/ve-req/create`；仅 itemName/quantity/purpose 三项请求字段，新建固定 draft，图节点 callParams.updateType=`new`。终态修改合法入口仍缺，未用 create/管理 PUT/SQL 填 `terminal-create-update`，公司原生结果保持历史19/20。

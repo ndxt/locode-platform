@@ -21,6 +21,8 @@ Java API 的 8080 是默认值，实际端口由根 `LOCODE_API_PORT` 设置，�
 
 `src/locode/useLocodePreviewHost.tsx` 将后台同步 VFS 注入共享编辑器。`synced-vfs.ts` 负责本地缓存、远端正文基线与草稿同步；编辑器标签的未保存内容仍由 editor-core 文档会话管理。
 
+Shell 入口在 Vite `hot.data` 中保留公开 React root，热更新只废弃旧的异步 locale 启动，不卸载或重新渲染已有应用树；组件更新由独立根组件的 React Refresh 边界处理。组件类型、Hook 签名或树结构改变仍可能重置相应状态。已加载旧入口且没有公开 root 引用的标签不能原地接管；首次升级需一次正常页面加载，不清理 token、IndexedDB 或另建 Agent 会话。
+
 项目由管理人员在管理平台创建，开发 IDE 负责打开和切换已有项目。项目菜单的“打开其他应用”直接展示当前用户有开发权限的应用列表，包括其他租户的应用。在线 Locode 项目使用服务端原生项目版本与发布工作台配置 Git 仓库并执行版本操作；项目下拉框不提供新建项目或克隆仓库入口。旧 GitLab OAuth 工程选择、分支读取、同步导航和本地 VFS 写删链路已移除。
 
 应用“访问与运行”设置通过普通 ApplicationInfo 更新保存 `appSetUp.loginPage`、`frameworkPage` 的 `source/id` 引用对象和独立业务入口 `pageCode`。宿主保持原对象、未知扩展、项目修订与冻结代数，不将内置 ID 改成文件 ID，也不通过 Git 配置保存运行项。
