@@ -1,5 +1,254 @@
 # CHANGELOG
 
+## cloud-v0.1.64 - 2026-10-09
+
+- Version: 0.1.64
+- Previous tag: cloud-v0.1.63
+- Source commit: 33d5bb0bbc35a53bd22989301ebda32378f72a5f
+
+### Notes
+
+- 更新工作流发布校验、版本管理、附件权限与 Agent；配套 MCP/Skills 4.0.0，保留 Redis 会话。
+
+### Changes
+
+- 33d5bb0bb chore(locode-mcp): 确认4.0.0正式发布并开放配置
+- 15c364ca1 test(editor): 修正发布环境与国际化回归夹具
+- d5ce66c57 test(backend): 补齐启动迁移夹具并验证中断操作恢复
+- 93d6c51d8 docs(locode-mcp): 冻结最新源码4.0.0候选验收
+- e65f2cf5e chore: 合并最新流程选项与运行端修复
+- c89032721 fix(gateway): load flow options from API module and preserve dynamic values
+- 348fe82f1 fix(runtime): use a 3px overflow scrollbar for the sidebar
+- 03d27e2b5 fix(ops): 发布时可选添加就绪探针保护滚动更新
+- 2bd76bc32 docs(locode-mcp): 记录4.0.0候选隔离验收与发布前提
+- db681bc21 test(locode-mcp): 验证 4.0 分页发布与未知提交恢复
+- b1f01b0a7 test(metadata): 通过公开接口验证 H2 表元数据
+- 5a13228eb docs(shenbi): seal company runtime admission and unfinished verification
+- 3b1416147 feat(locode-mcp)!: 准备原生发布与恢复契约4.0.0
+- 805b8591a fix(auth): 恢复 Redis 会话与令牌默认配置
+- 97b42acff test(preview): 修正附件上传夹具的节点类型
+- 7b6bb510e chore: 合并最新主分支并保留运维验证改进
+- f307cfa5f fix(shenbi): 支持单次请求预算与首输出超限停止
+- fd3d5e0a7 Merge remote-tracking branch 'origin/master'
+- 671620f77 fix(shell): 热更新复用根节点并取消过期启动
+- 07a573b82 fix(shenbi): 集成工具历史投影和页面归属指导
+- d194bd8ae fix(runtime): align fixed columns and restore scrollbar visibility
+- 768b28eb7 fix(session): H2 会话新增属性并发写入改为 MERGE 幂等 upsert
+- 2a58f5d44 refactor(config): 清理统一配置后的旧别名与读取残留
+- dd8eda534 refactor(im): 清理共享聊天重构后的废弃转发与插件残留
+- f87cb6217 fix(runtime): preserve menu context and keep page scrollbars visible
+- 2406ec52b fix(permission): improve role management scrolling and code copying
+- c3ac32ae3 docs(shenbi): replan efficiency verification from delivery and monitoring evidence
+- 69750a6bd fix(agent): 修复模型目录加载失败并保留用户偏好
+- 19ab73178 refactor(im): 复用聊天工作区并恢复默认连接
+- e3e13d1d5 Merge current master feedback updates
+- bb3a2219f feat(pm): 完善个人问题反馈与任务协作
+- 37d7fe212 Merge latest master into approval platform fixes
+- 298ceac02 fix(mcp): resolve uncertain workspace creates without replaying writes
+- 425371cb7 feat(file-upload): support business-controlled attachment access
+- ee5f0948f fix(files): enforce isolated attachment ownership and permissions
+- b14ffc227 fix(gateway): match authorized roles without ordering assumptions
+- 2523d7c6f fix(database): 修复初始化时序、H2 比较与 DDL 预览
+- 490c31833 feat(version): 完善模板导入和数据库映射
+- 0cc1ac1f9 refactor: simplify Git archive validation
+- 322e2cc0f Merge remote-tracking branch 'origin/master'
+- d0b77b021 feat(version): 完善 Git 保存、发布和草稿恢复
+- b71e15f78 refactor(agent): 移除 AI 助手手机接入入口及专用实现
+- 73911720a fix(runtime): remove bottom gap in full-height tables
+- aae0dcce7 fix(workflow-layout): expose source entries for browser consumers
+- 78e10dc3c fix(applications): constrain runtime outlet height and table scrolling
+- 1181a4671 feat(workflow): add release history and preserve version audit
+- a022dcd7b fix(workflow): validate published definitions before starting flows
+- 3c0054a51 fix(resource): handle optional JDBC generation metadata
+- 92625008f docs(shenbi): record bounded company acceptance and remaining gaps
+- 7f1edd380 docs(shenbi): record company runtime and bounded acceptance evidence
+- 7f9b0850b fix(ops): 完善后台与 MySQL 联合重启及回归验证
+- 712c21889 fix(shell): polyfill crypto.randomUUID for non-secure contexts
+- 7421f7028 test(config): cover combined cache and rate limiter switches
+- 0682859b5 Merge application runtime and frontend cleanup updates into master
+- 977549e7e feat(application): configure runtime pages and section settings
+- d828624be fix(auth): use BCrypt for local MySQL login
+- 7f6064bec fix(editor): align responsive layouts and console visibility
+- b03f47f54 feat(pm): separate test center and add runtime feedback
+- 4f7b7b9a7 refactor(git): remove legacy GitLab configuration migration
+- bb39583df refactor(config): centralize frontend and agent environment
+- 60fab75fa fix(admin): align tab icons and dock personal settings
+- 2d321c7f0 refactor(frontend): remove remaining test-only dead implementations
+- 3a7681529 refactor(editor-api): use TypeScript as the runtime source
+- d7cbb159d refactor(schema): remove generated JavaScript source copies
+- f96d3608d refactor(frontend): prune unused dependency declarations
+- 2753e8dc3 refactor(frontend): remove unconsumed APIs and disconnected panels
+- abf65a385 refactor(frontend): retire test-only legacy implementations
+- d6da8ff93 refactor(frontend): remove unused symbols and private branches
+- 436060196 refactor(frontend): remove orphaned implementations and metadata
+- 86678e0ca Merge remote-tracking branch 'origin/master'
+- 04b218244 fix(rate-limit): gate rate limit filter on cache redis availability
+- 5e472a630 fix(config): disable framework request rate limit
+- 08be80569 docs(shenbi): record P25 company handshake blocker and retained runtime
+- 7d75a5a69 docs(shenbi): preserve P24 paused restart evidence and P25 resume boundary
+- a43b0e04c feat(runtime-monitor): filter API logs by execution duration
+- 83bc63e3c fix(runtime-monitor): unify API execution logs across console and monitoring
+- 352456164 fix(test-center): repair workbench baseline regressions
+- 239f6acbd feat(i18n): complete platform frontend bilingual UI
+- baffbdb61 refactor(ide): simplify application picker and contextual console
+- 5b793f2f4 feat(editor): unify runtime monitoring and application logs
+- 3a09af20a refactor(swagger): render dynamic API contracts directly
+- 08837e030 fix(documents): restore hierarchical help document maintenance
+- 942141153 feat(editor): add indexed workspace full-text search
+- a8b424655 refactor(editor): remove unused navigation implementations
+- baa5edfab refactor(editor): detach migrated features from legacy navigation
+- 44077d96d docs agent遗留问题，待现有的重构结束后再执行
+- d83e47a11 fix(auth): align PAT storage with session persistence
+- 3e88fc3df fix(editor): bundle shared logo and update browser page titles
+- 8e101654d docs(shenbi): record controlled company runtime and paused validation
+- 80568e680 refactor(editor): relocate MCP and local database toolbar actions
+- 302c7b98c fix(files): normalize uploads and restore text previews
+- 26abdb2cb refactor(editor): align console tabs and project file resources
+- 0e462be77 refactor(editor): unify single-file transfers in version management
+- 0e35d82d3 docs(shenbi): record current company MCP and Swagger validation
+- 922f567cc refactor(editor): remove legacy VFS project package import and export
+- 70dcefaa9 docs(shenbi): seal current company readback and unfinished acceptance
+- 00393bf84 docs(shenbi): record company backend deployment with H2 sessions
+- 323316c3b docs(shenbi): close bounded T11 probe and prepare company session settings
+- 237f77a6f docs(shenbi): record T11 guidance trial and owner query acceptance
+- 843373252 docs 任务文档编辑
+- 9f5acc341 docs(shenbi): record bounded T14 run and UserA draft acceptance
+- b9220aee8 fix(config): support disabling Redis cache without auth fallback
+- e6adfac3c fix(editor): 修复项目版本上下文透传并提供安全重载入口
+- 5d46bee82 docs(shenbi): seal current unfinished acceptance report through I132
+- ba968991f docs(shenbi): preserve first API error stop and isolated source delivery
+- ea3af6eb6 docs(shenbi): record manual publication and current contract evidence
+- 951f9295a docs(shenbi): record original company read-only recovery and unknown
+- c0cfa9715 docs(shenbi): seal single T14 author draft and unresolved admission
+- 36677b8ee docs(shenbi): record loaded transport experiment and publication stop
+- ead4a3bc6 docs(shenbi): record publication skill gate and trace59 cost
+- 515413b35 docs(shenbi): verify published detail API negative runtime guards
+- 0ef2db971 docs(shenbi): deliver complete current unfinished acceptance report
+- e422ec56f docs(shenbi): retain native publication drift stop and delta cost
+- 6f7bee09a docs(shenbi): close bounded authoring diagnosis with blockers retained
+- 192f2c1d0 docs(shenbi): seal current published API contract evidence
+- 656b4baf9 docs(shenbi): seal actual Gateway deployment and bounded readiness
+- 346a7106c docs(shenbi): prioritize necessary high-value acceptance work
+- 2ebdd5edb fix(dde): include application ID in generated Gateway URLs
+- 4575da1b6 docs(shenbi): seal description correction and cost trace 57
+- 0853aad45 docs(acceptance): diagnose canonical metadata and invalid shadow gate
+- 1ca073dd0 docs(acceptance): seal media publication and author scope failure
+- bd0a09187 docs(shenbi): seal two published API native fake observations
+- 7bc527331 docs(shenbi): seal T06 minimum fixture API grants
+- c4e850d11 docs(shenbi): record published API contract and fixture gaps
+- acf246212 docs: verify native T05 T06 publication and cost55
+- 46e32967c docs: seal complete Agent acceptance progress checkpoint
+- 0f61993a9 test(shenbi): record real draft client validation results
+- f0c203ed8 test(shenbi): seal native ontology source inventory
+- f195c7ad1 test(shenbi): seal second C01 API draft inspection
+- 39e5848c1 test(shenbi): record T15 no-author terminal and cost54
+- d618289f9 test(shenbi): record T14 early stop and native cost53
+- 64484c68b test(shenbi): seal first three C01 readonly API layers
+- 87eb96050 docs(shenbi): 记录 T13 空转早停与未生成状态
+- da72d75fc docs(shenbi): 记录 T12 调整失败与停止超额
+- 913bc4dde docs(shenbi): 记录 T12 未写出页面及真实读取进展
+- 51974234c docs(shenbi): 记录 T11 修正保存与原生收口缺口
+- 1f6e81fde docs(shenbi): 保留 T11 首稿和编辑加载验收缺口
+- b775fba8e docs(shenbi): 记录 T09 一次策略调整失败并转独立页面
+- 1df23ca49 docs(shenbi): 保留 T09 输出截断失败和原始目标身份
+- c5aab3a29 docs(shenbi): 记录 T08 定向修正收口和剩余验收缺口
+- 242ef212d docs(shenbi): 记录 T08 草稿和预算超限并保留 T09 原 ID
+- 4cdc93f43 docs(shenbi): 收束 T06 T07 原生保存并登记成本43
+- 09cfa9efa docs(shenbi): 记录 T10 原生收束及成本42并继续双接口验收
+- 716b6a72d docs(shenbi): 记录流程文件名修复部署与 T10 路径恢复验收
+- 08b3dffef fix(workflow): 分离流程业务名称和工作区文件名
+- eebd7549f docs(acceptance): record T10 same-ID save and workspace path failure
+- d17c48ccc docs(acceptance): register deployed workflow repair and continuation policy
+- 0f02b8752 fix(workflow): preserve authored intent across persistence
+- ed248fa5b fix(agent): retain session ownership through host cleanup
+- a6d7166e8 fix(agent): await lifecycle cleanup and clarify task page selection
+- e7816de62 fix(ide): unify file sidebar and toolbar interactions
+- db38841ef fix(dde): 修正 SQL 参数示例并完善验收日期校验
+- 9096d6b40 fix(dde): 保留桩数据空值并修正文件移动版本守卫
+- 90b09c17b fix(dde): preserve explicit nulls in API examples and JSON columns
+- b96a8abc0 fix(shenbi): verify native database identities and compact interrupted traces
+- e49eb5597 fix(shenbi): preserve ontology intent and allocate native database targets
+- 0cf1d2fe9 test(shenbi): archive isolated local acceptance plan and checkpoint evidence
+- 8f70db89e fix(identity): bound module IDs and manual input; clarify saved Markdown contract
+- 9eeeb0e85 fix(admin): hide metadata for non-database resources and resource pickers
+- c8338234e fix(database): close MySQL design and file recovery acceptance
+- 5f329880c refactor(page): store page definitions as JSON objects
+- 76f605506 docs(version): record user deferral of document push
+- bfa45e63d docs(version): close limited phase-one acceptance paths
+- 3689ea4f7 fix(admin): correct application resource state initialization
+- c51bd422e fix(version): restore explicit native null and lazy fields
+- c58ce6f39 ui(im): move member chat above settings
+- 8afeb5040 docs: pause version release development and prioritize remaining acceptance
+- 3da8b71d7 style(editor): highlight unpinned preview tabs
+- a30e527b7 fix: refresh released versions after successful operations
+- 5084ca6e6 docs: record native file version UI acceptance and download results
+- 1d1e05ea7 fix(editor): fill available file version preview height
+- 017d687cc feat(version): add native file history and shared read-only previews
+- ebc090752 docs: record successful GitLab push after connectivity recovery
+- ca8781f0a docs: preserve local UI checkpoint pending GitLab connectivity
+- 560e69aca fix: constrain native Git diff panes and record browser acceptance
+- 2c6041d1f docs: record complete B C source identity and database protection proof
+- 9124e43b2 docs: record OA release, restore and B C acceptance
+- 6ff759ff5 fix: convert workflow query references and compare current import drafts
+- 899b2e041 docs: record restore completion and real B C append acceptance
+- af679b374 fix(version): allow restore artifact checkpoint continuation
+- 0ff8a4440 fix: align native restore comparison and preserve API runtime receipts
+- 9748444f1 docs: record real OA baseline and D1 B0 remote acceptance
+- 216bd86a1 docs: record workflow guard deployment and exact OA date correction
+- ea94a8ab9 fix: scope workflow duplicate lookup to the business object
+- f92a2954a docs: record OA alias repair and original successful request receipt
+- 3bfc3341c docs: record local OA runtime repair and scope preflight evidence
+- f9f873603 Validate saved publication against existing artifact references
+- a6079ae7a Implement native SOURCE_ID import identity and resume local T01
+- 08e030bf7 fix(version): preserve generation proof and checkpoint live OA setup
+- 76fdd8cba feat(version): complete cold Git cache and import workbench flows
+- 6c36664e4 feat(version): persist restore results and resume forward Git phases
+- 12746d1af feat(version): implement native release import and project write gates
+- b7ac9f7ca feat(version): checkpoint archive and import foundations
+- 254eb807a fix(metadata): validate field types and converge native H2 schema changes
+- 25abe572c fix(metadata): finish database design closeout and orphan actions
+- d22828d0c fix(metadata): align shared drafts, skills and group selection
+- d3b9141a2 feat(editor): remember project navigation and default to files
+- ac0f8b6d3 fix(editor): truncate title bar application and tenant names
+- 189fcde24 fix(metadata): align legend and constrain new table database field
+- 462895fdd fix(metadata): improve group actions, database picker and toolbar layout
+- 642607050 fix(metadata): unify design toolbar and publication, repair logical groups
+- 706ca7a1e refactor(metadata): 删除失效链路并统一数据库设计逻辑
+- d35b3a853 feat(metadata): 完成数据库表结构设计重构及页面验收
+- 3bfa53916 chore(config): 补齐本地H2配置并保存待恢复检查点
+- 18a35bff8 Use local H2 sessions when Redis sessions are disabled
+- a0042446c 描述 数据表结构更改说明
+- afdc49d8a fix(metadata): 非ASCII默认值比对归一与发布链路前端修复
+- 1061269c3 docs(agent): 保存下一小批与外部依赖恢复点
+- e4f460a8a fix(agent): 保留阶段历史并记录示例契约真实验收
+- fc74d464f fix(shenbi): 校验示例契约并修复原生接口路由查询
+- 63bdc5350 docs(shenbi): record native metadata recovery and retained contract gaps
+- dc737f33d fix(agent): 规范元数据复用工作区提交并保留拒绝与回执
+- b8f2da45a fix workflow node receipts and verify original partial commit recovery
+- 6561cffce fix(shenbi): 拦截函数值包装并记录跨域部分提交
+- 3f49892cc fix(shenbi): 拦截原生数组表达式截断并记录 glm 对照
+- c00f406d2 fix(shenbi): 补齐原生流程发布和空值回读合同
+- 064211f9a fix(agent): 未知工作区提交持久化并先回读原始回执
+- 3f2bfae1a test(agent): 确认真实浏览器检查点停止并区分任务与接续输入证据
+- 44fad1baf fix(agent): 前置发布技能检查并记录浏览器旧合同反例
+- 5036a6fe6 test(agent): 验收数据库运行语义并记录真实模型反例
+- d60f75e9f fix(agent): 保留限流截止时间并验收六类恢复组合
+- c9801a49d perf(agent): 按真实排名复用重复文件读取正文
+- 83e6b8fc6 fix(agent): 按明确检查点停止批次并保留完整任务分母
+- f5aff28ea Merge remote-tracking branch 'origin/master'
+- b5348b5f7 fix(agent): 约束重复发布预览并保留确认与回读证据
+- 938e2729a 描述 数据表结构更改说明
+- cbacd7015 fix(metadata): 表发布状态收敛修复与发布拦截死锁解除
+- edf0306b0 docs(agent): 收束当前优化范围到明确收益与必要验收
+- ef9a04822 perf(agent): 分页草稿差异并缩减上下文回显
+- 1d3df08db docs(agent): 记录真实发布与有界续跑验收
+- 32434666e feat(agent): 补齐草稿发布与版本回读闭环
+- e06c51787 perf(agent): 文件树分页去重并保留完整身份分母
+- 76c442ef2 feat(agent): 归因具体工具上下文并保留完整结果分母
+- f364a74c1 fix(agent): 补齐合法枚举反馈并明确接口请求体契约
+- b63da9825 fix(shenbi): 预检接口说明并复审剩余优化投入
+- b779b9004 docs(shenbi): 保存审批暂存阻碍与最小授权提案
+
 ## cloud-v0.1.63 - 2026-09-30
 
 - Version: 0.1.63
@@ -61,7 +310,7 @@
 - 7e8db0755 perf(agent): 精简数据库上下文并保留完整分页证据
 - 82bdd6f7d fix(agent): 限定工作区检索范围并记录本体生成证据
 - 14ef4608c fix(agent): 统一工作区本体文件后缀并记录实测恢复
-- 7f33cafad 更改H2内置数据库前缀为_H2
+- 7f33cafad 更改H2内置数据库前缀为\_H2
 - d36fe5301 fix(database): 贯通索引发布与独立回读验证
 - 0df2ac114 fix(agent): 去掉文件读取中的重复文档正文
 - bee4be256 docs(agent): 记录读取恢复实测与需求覆盖缺口
@@ -153,7 +402,6 @@
 - e49e1725f merge: integrate upstream sync coordination and protect stale acknowledgements
 - f3f5fc37e fix(sync): reconcile agent drafts and canonical directory identities
 - 0fe8c5c8a fix(deploy): 固定 Harbor 上传端点并隔离推送认证
-
 
 ## cloud-v0.1.62 - 2026-09-24
 
