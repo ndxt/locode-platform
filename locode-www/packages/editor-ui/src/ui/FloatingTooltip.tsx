@@ -78,7 +78,7 @@ export function FloatingTooltip({
         ? createPortal(
             <div
               id={tooltipId}
-              className="pointer-events-none fixed z-[1200] rounded border border-border-ide bg-bg-panel px-2 py-1 text-[13px] text-text-primary whitespace-nowrap shadow-md"
+              className="canvas-floating-tooltip pointer-events-none fixed z-[1200] rounded border border-border-ide bg-bg-panel px-2 py-1 text-[13px] text-text-primary whitespace-nowrap shadow-md"
               role="tooltip"
               style={{
                 left: tooltipPosition.left,
