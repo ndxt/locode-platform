@@ -6,7 +6,7 @@ import { readLocodeDevEnv } from '../../../../scripts/locode-dev-config.mjs';
 
 const devEnv = readLocodeDevEnv();
 const viteConfig = {
-  envFile: false as const,
+  envDir: false as const,
   envPrefix: [],
   plugins: [documentsAccessibilityPlugin()],
   ssr: { noExternal: ['@shenbi/i18n'] },

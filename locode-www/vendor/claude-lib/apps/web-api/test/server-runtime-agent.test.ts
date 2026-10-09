@@ -445,9 +445,7 @@ test('server lists Locode Gateway APIs from application file module', async () =
 test('server resolves the runtime Locode API base using the configured precedence', async () => {
   const envKeys = [
     'LOCODE_API_BASE_URL',
-    'AGENT_LOCODE_API_BASE_URL',
     'APPLICATIONS_PORT',
-    'VITE_APPLICATIONS_PORT',
     'LOCODE_DEV_HOST',
   ] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
@@ -460,13 +458,8 @@ test('server resolves the runtime Locode API base using the configured precedenc
         expectedBaseUrl: 'http://localhost:8890/apis/locode',
       },
       {
-        name: 'Vite applications port',
-        env: { VITE_APPLICATIONS_PORT: '8891' },
-        expectedBaseUrl: 'http://localhost:8891/apis/locode',
-      },
-      {
         name: 'applications port',
-        env: { APPLICATIONS_PORT: '8892', VITE_APPLICATIONS_PORT: '8891' },
+        env: { APPLICATIONS_PORT: '8892' },
         expectedBaseUrl: 'http://localhost:8892/apis/locode',
       },
       {
@@ -480,18 +473,9 @@ test('server resolves the runtime Locode API base using the configured precedenc
         expectedBaseUrl: 'http://dev.example.test:8890/apis/locode',
       },
       {
-        name: 'agent Locode API base',
-        env: {
-          AGENT_LOCODE_API_BASE_URL: 'https://agent.example/api',
-          APPLICATIONS_PORT: '8892',
-        },
-        expectedBaseUrl: 'https://agent.example/api',
-      },
-      {
         name: 'primary Locode API base',
         env: {
           LOCODE_API_BASE_URL: 'https://primary.example/api',
-          AGENT_LOCODE_API_BASE_URL: 'https://agent.example/api',
           LOCODE_DEV_HOST: '192.168.1.27',
         },
         expectedBaseUrl: 'https://primary.example/api',

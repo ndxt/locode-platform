@@ -6,7 +6,7 @@
 
 The server uses the shared `locode-www/.env.local` for frontend and LLM Agent startup configuration. Existing process environment variables win over values in this file. App, vendor, build-output, and parent-directory environment files are not discovered or merged.
 
-The shared configuration reader sets `WEB_API_ENV_FILE` to the absolute path of this root file. A direct package launch uses the same reader; historical file pointers and `ENV_FILE` do not select another environment file:
+A direct package launch uses the same shared reader. The health endpoint reports the actual root file path when it exists; no environment-file pointer is passed between services:
 
 ```powershell
 pnpm --filter @local/claude-code-agent-web-api dev

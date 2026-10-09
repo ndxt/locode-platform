@@ -8,10 +8,7 @@ const APPLICATIONS_RUNTIME_PROBE_HOSTS = ['127.0.0.1', '[::1]'];
 const DEFAULT_APPLICATIONS_RUNTIME_PROBE_TIMEOUT_MS = 1_000;
 
 export function resolveApplicationsPort(env = process.env) {
-  return resolvePort(
-    env.APPLICATIONS_PORT ?? env.VITE_APPLICATIONS_PORT,
-    DEFAULT_APPLICATIONS_PORT,
-  );
+  return resolvePort(env.APPLICATIONS_PORT, DEFAULT_APPLICATIONS_PORT);
 }
 
 // Only an already-running dev server can be compared here. A new runtime may

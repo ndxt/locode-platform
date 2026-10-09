@@ -62,16 +62,9 @@ function closeHttpServer(server) {
   });
 }
 
-test('resolveApplicationsPort keeps the configured port precedence', () => {
+test('resolveApplicationsPort uses the canonical configured port', () => {
   assert.equal(resolveApplicationsPort({}), DEFAULT_APPLICATIONS_PORT);
-  assert.equal(resolveApplicationsPort({ VITE_APPLICATIONS_PORT: '8891' }), 8891);
-  assert.equal(
-    resolveApplicationsPort({
-      APPLICATIONS_PORT: '8892',
-      VITE_APPLICATIONS_PORT: '8891',
-    }),
-    8892,
-  );
+  assert.equal(resolveApplicationsPort({ APPLICATIONS_PORT: '8892' }), 8892);
   assert.equal(resolveApplicationsPort({ APPLICATIONS_PORT: 'invalid' }), 8890);
 });
 

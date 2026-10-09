@@ -2,17 +2,19 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readLocodeDevEnv } from '../../../scripts/locode-dev-config.mjs';
+import { readLocodeDevEnv, resolveLocodeDevEnvFile } from '../../../scripts/locode-dev-config.mjs';
 import { loadExampleProviderConfig } from '../apps/cwd/src/providerConfig.js';
 
-vi.mock('../../../scripts/locode-dev-config.mjs', () => ({ readLocodeDevEnv: vi.fn() }));
+vi.mock('../../../scripts/locode-dev-config.mjs', () => ({
+  readLocodeDevEnv: vi.fn(),
+  resolveLocodeDevEnvFile: vi.fn(),
+}));
 
 const configKeys = [
   'AI_PROVIDER',
   'AI_PROVIDERS',
   'FIXTURE_BLOCK_MODEL',
   'AGENT_RUNTIME_CWD',
-  'WEB_API_ENV_FILE',
 ] as const;
 let originalEnv: Map<string, string | undefined>;
 let originalArgv: string[];
@@ -28,8 +30,8 @@ beforeEach(async () => {
     AI_PROVIDERS: 'fixture',
     FIXTURE_BLOCK_MODEL: 'root-model',
     AGENT_RUNTIME_CWD: root,
-    WEB_API_ENV_FILE: join(root, '.env.local'),
   });
+  vi.mocked(resolveLocodeDevEnvFile).mockReturnValue(join(root, '.env.local'));
   process.argv = ['node', 'basic-chat.ts', '--no-log', '--no-save-selection'];
 });
 
@@ -48,6 +50,7 @@ describe('cwd shared startup configuration', () => {
   it('consumes the shared environment before deriving runtime paths and model defaults', async () => {
     const config = await loadExampleProviderConfig();
     expect(readLocodeDevEnv).toHaveBeenCalledOnce();
+    expect(resolveLocodeDevEnvFile).toHaveBeenCalledOnce();
     expect(config.runtimeCwd).toBe(root);
     expect(config.envFile).toBe(join(root, '.env.local'));
     expect(config.provider).toBe('fixture');

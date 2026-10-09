@@ -21,7 +21,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import { delimiter, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readLocodeDevEnv } from '../../../../../scripts/locode-dev-config.mjs';
+import {
+  readLocodeDevEnv,
+  resolveLocodeDevEnvFile,
+} from '../../../../../scripts/locode-dev-config.mjs';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -140,9 +143,8 @@ const startupEnv = readLocodeDevEnv(locodeWwwRoot);
 for (const [key, value] of Object.entries(startupEnv)) {
   if (value !== undefined) process.env[key] = value;
 }
-const loadedEnvFile = existsSync(startupEnv.WEB_API_ENV_FILE)
-  ? startupEnv.WEB_API_ENV_FILE
-  : undefined;
+const rootEnvFile = resolveLocodeDevEnvFile(locodeWwwRoot);
+const loadedEnvFile = existsSync(rootEnvFile) ? rootEnvFile : undefined;
 const agentSkillDirs = resolveAgentSkillDirs();
 const agentInstructionFiles = resolveAgentInstructionFiles();
 const agentSkillWorkspace = createNodeWorkspaceAdapter(resolveSkillWorkspaceRoot(agentSkillDirs));
@@ -1131,8 +1133,7 @@ function resolveRuntimeAgentStateFile(): string {
 }
 
 function resolveLocodeApiBaseUrlFromEnv(): string {
-  const configuredApplicationsPort =
-    optionalEnv('APPLICATIONS_PORT') ?? optionalEnv('VITE_APPLICATIONS_PORT');
+  const configuredApplicationsPort = optionalEnv('APPLICATIONS_PORT');
   const parsedApplicationsPort = Number(configuredApplicationsPort);
   const applicationsPort =
     Number.isInteger(parsedApplicationsPort) &&
@@ -1143,7 +1144,6 @@ function resolveLocodeApiBaseUrlFromEnv(): string {
 
   return (
     optionalEnv('LOCODE_API_BASE_URL') ??
-    optionalEnv('AGENT_LOCODE_API_BASE_URL') ??
     `http://${optionalEnv('LOCODE_DEV_HOST') ?? 'localhost'}:${applicationsPort}/apis/locode`
   );
 }
