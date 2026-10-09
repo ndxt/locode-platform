@@ -31,7 +31,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/公共/循环.api.json",
+              "path": "公共/循环.api.json",
               "role": "BODY"
             }
           ]
@@ -75,7 +75,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/公共/查询.api.json",
+              "path": "公共/查询.api.json",
               "role": "BODY"
             }
           ]
@@ -187,7 +187,7 @@
           "version": null,
           "locations": [
             {
-              "path": "workspace/资料/计划.md.json",
+              "path": "资料/计划.md.json",
               "role": "BODY"
             }
           ]
@@ -253,7 +253,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/申请审批/一步.flow.json",
+              "path": "申请审批/一步.flow.json",
               "role": "BODY"
             }
           ]
@@ -517,7 +517,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/请假类别/类别.page.json",
+              "path": "请假类别/类别.page.json",
               "role": "BODY"
             }
           ]
@@ -549,7 +549,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/React/sample.page.tsx.json",
+              "path": "React/sample.page.tsx.json",
               "role": "BODY"
             }
           ]
@@ -1246,42 +1246,42 @@
     },
     {
       "path": ".locode/workspace.json",
-      "bytes": 2043,
+      "bytes": 2920,
       "mediaType": "JSON",
-      "sha256": "627bdd3e560affb40e3ee51e7874164c868a98048b0d3fde739e1a2dd7255f83"
+      "sha256": "2155248625178fbcb307d8d3da5fffb71d2738c38f5eec49642b32e6e1c6ccaf"
     },
     {
-      "path": "workspace/React/sample.page.tsx.json",
+      "path": "React/sample.page.tsx.json",
       "bytes": 565,
       "mediaType": "JSON",
       "sha256": "f607f475f463ae3b40f45f522b7dc0df0db7f4b210085d6f083c4c73812a16df"
     },
     {
-      "path": "workspace/公共/循环.api.json",
+      "path": "公共/循环.api.json",
       "bytes": 178,
       "mediaType": "JSON",
       "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe"
     },
     {
-      "path": "workspace/公共/查询.api.json",
+      "path": "公共/查询.api.json",
       "bytes": 256,
       "mediaType": "JSON",
       "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630"
     },
     {
-      "path": "workspace/申请审批/一步.flow.json",
+      "path": "申请审批/一步.flow.json",
       "bytes": 314,
       "mediaType": "JSON",
       "sha256": "514a255025c106232a953cb9ee6293d391980c84abfa0fe4e060908fe6c4deb7"
     },
     {
-      "path": "workspace/请假类别/类别.page.json",
+      "path": "请假类别/类别.page.json",
       "bytes": 438,
       "mediaType": "JSON",
       "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1"
     },
     {
-      "path": "workspace/资料/计划.md.json",
+      "path": "资料/计划.md.json",
       "bytes": 181,
       "mediaType": "JSON",
       "sha256": "e4ab0436e22c500b5dce56eaf31c22fbe7254677ad68a4ee75e96e6092111bf9"
@@ -1415,5 +1415,5 @@
       }
     ]
   },
-  "contentDigest": "7e470bd31a7fcd58480a0afcf4501e0125ba5d26000eee7b245fb5bccb95cff4"
+  "contentDigest": "1ef7c4794d072952a3cb0dce296352250709146249563776f2ae9e0814de0d7b"
 }

@@ -131,7 +131,7 @@ SSH 明确排除，不是二期待办。二期不提前建框架；真正进入�
 
 **交接：** DTO 和迁移位置、对象引用矩阵、活动调用清单、每类 fixture 的用途。下一会话不要另设计第二套 ID 和 API 合同。
 
-**S01 交付位置：** [归档/API 合同](../Description/s01-archive-and-api-contract.md)、[领域与引用矩阵](../Description/s01-domain-and-reference-matrix.md)、[持久化与操作合同](../Description/s01-persistence-and-operation-contract.md)、[调用与写入门禁](../Description/s01-active-callers-and-write-gates.md)、[schema](../Description/contracts/project-manifest-v2.schema.json)、[fixtures](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 和 [校验脚本](scripts/validate-s01-contracts.mjs)。具体结果以进度记录为准。
+**S01 交付位置：** [归档/API 合同](../Description/s01-archive-and-api-contract.md)、[领域与引用矩阵](../Description/s01-domain-and-reference-matrix.md)、[持久化与操作合同](../Description/s01-persistence-and-operation-contract.md)、[调用与写入门禁](../Description/s01-active-callers-and-write-gates.md)、[schema](../Description/contracts/manifest-v2.schema.json)、[fixtures](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 和 [校验脚本](scripts/validate-s01-contracts.mjs)。具体结果以进度记录为准。
 
 ## S02 Git 配置与 TestDB 设置
 
@@ -191,12 +191,12 @@ SSH 明确排除，不是二期待办。二期不提前建框架；真正进入�
 
 **实施内容：**
 
-1. 实现 `workspace/ + IDE原路径` 和 `.locode/` 布局，不按类型重排业务文件；manifest、文件清单、portableKey 和现有工件索引共用事实源。模块/角色/scope等用聚合JSON复用现有导出，不逐对象拆文件。
+1. 实现 `IDE原路径 + 必要的原生JSON后缀` 和 `.locode/` 布局，不增加固定 `workspace/` 根目录，不按类型重排业务文件；manifest、文件清单、portableKey 和现有工件索引共用事实源。模块/角色/scope等用聚合JSON复用现有导出，不逐对象拆文件。
 2. workspace 保留有效业务扩展，排除在线 revision/receipt/outbox；根配置、资源与表侧文件全部纳入校验，不只校验工件文件。
 3. React .page.tsx 和 modules、空 Markdown、未知但合法领域扩展可逆处理；保留当前 codec 的有效行为。
 4. 固定序列化和排序规则、摘要非循环定义、重复内容比较规则；索引不重复存独立权威事实。
 5. 同一读取器服务 Git 和 ZIP，不支持版本、类型或额外文件明确拒绝；删除旧 `files/` 包通道与对应保留路径、测试预期。
-6. 生成不写项目 DB 的 SnapshotPlan/ArchivePreflightReport，附摘要、覆盖、缺失和精确诊断位置；共用格式标明 FULL/PARTIAL，selection 与实际对象/节点/依赖一致。部分包裁剪 workspace/index/配置侧文件并重算摘要，不能沿用原全包校验值。
+6. 生成不写项目 DB 的快照范围和摘要，记录覆盖、缺失和诊断位置。统一归档格式只校验存储完整性，不以业务诊断或依赖未闭合阻断 Git 保存与文件交换；模板导入在自身计划中证明目标绑定、权限和引用转换。格式标明 FULL/PARTIAL，selection 与实际对象和节点一致。部分包裁剪 workspace/index/配置侧文件并重算摘要，不能沿用原全包校验值。
 
 **验证：** 一个 IDE 业务目录混放页面/API/流程/需求时，路径逐项一致；完整/部分包往返、必要祖先和跨目录依赖、无节点补充、空目录、rename、React模块、singleton、路径碰撞/穿越/链接及侧文件篡改拒绝。读取失败零 DB 写入；FULL/PARTIAL 不能混淆，所选内容变化引起包摘要变化。
 
@@ -210,7 +210,7 @@ SSH 明确排除，不是二期待办。二期不提前建框架；真正进入�
 
 1. clone/fetch/本地缓存初始化、空远端、已存在 Locode 分支、非 Locode 内容拒绝接管，保证分支配置明确。
 2. 明确单 API 实例执行，按物理仓库进程内串行锁、expected HEAD、隔离 staging，只更新 manifest 管理树；不建设跨进程锁或租约。
-3. 项目保存/状态/同步、普通分页历史、固定 SHA、基础文件 diff；只提交 FULL 项目快照，拒绝交换选择影响 Git 内容范围。读取不 checkout，不建设高级领域 diff 或历史缓存层。
+3. 项目保存/状态/同步、普通分页历史、固定SHA、基础文件diff；全项目保存形成FULL项目快照，拒绝交换选择影响Git内容范围，单文档创建版本形成PARTIAL。DRAFT、RELEASE与ZIP文件交换使用统一归档格式校验，完整保存appSetUp JSONObject和原生正文，不以业务字段值和引用完整性阻断Git保存/同项目原样恢复/正式版本标记；RELEASE不允许DRAFT正文。FULL仅声明范围，文件交换不检查业务就绪状态；模板导入统一处理目标绑定、权限和引用转换。读取不checkout，不建设高级领域diff或历史缓存层。
 4. 全部 push ref 状态判错，验证实际远端；移除 hard reset/force push 和未调用旧方法，更新活跃 `gitSync` 调用。
 5. 替换单对象另一套包布局；需要保留对象历史时，从项目提交中的 stable objectKey 过滤，不保留旧恢复 API 别名。
 6. 同步请求执行，先保存 operationId、客户端幂等键、冻结包位置/摘要、阶段/结果，再做副作用，为 S09 复用。增加按当前项目和原幂等键查询，覆盖响应超时未收到 ID；超时/重启后查原操作、显式核对重试，不自动续跑，不重新采样内容。未决操作的冻结包不按普通临时文件清理。
@@ -260,14 +260,14 @@ SSH 明确排除，不是二期待办。二期不提前建框架；真正进入�
 
 1. 固定 SHA，按项目源身份校验，只接受 FULL 快照构建全项目开发态 replace 计划；新增修改移除和共享影响全部列出，不开发 Git 局部 scope 选择。交换包的部分选择不能调用该路径。
 2. 同项目保留合法原 ID，硬删除 ID 冲突报错，跨项目包拒绝使用该路径；源在线 revision 不倒退写回。
-3. 生成保护快照，执行前验证预检 fingerprint、revision、generation、依赖与权限；项目开发内容和配置同事务恢复。
+3. 源版本、当前保护快照和已应用检查点使用 version storage 合同冻结。执行前验证 fingerprint、固定 SHA、租户/应用/项目身份、原生归属、JSON/路径/摘要、HEAD/revision/generation/configRevision 与权限；不检查接口字段值、业务引用完整性或配置类型。完整 appSetUp（含扩展、旧类型、空对象和null）及项目开发正文同事务恢复，JSON docContent经明确codec写回数据库字符串。
 4. 表基线只是来源，重算设计状态，不执行DDL、不伪造正式表事实。共享表越权或待删除角色仍被UserRole引用时阻断整次恢复，不悄悄部分恢复。
 5. 不调用会级联删除 UserRole、项目成员、IM或实例的通用删除方法。权限和本体缓存提交后失效。
 6. 所有活动设计写入口识别 generation，Outbox任务创建时持久化generation，缺失/过期请求拒绝，不能给旧任务贴新generation重放；恢复写入、revision/generation和回执同事务提交。后续 Git记录失败保留 `DB_APPLIED_GIT_PENDING`，可以重试确切恢复结果。
 
-**验证：** 新增修改删除往返、ID保留、事务中途异常完整回滚、共享/运行引用保护、过期计划与旧 generation 请求拒绝、运行表行数及关键值不变、物理库无 DDL；恢复后生成新提交，历史完整。
+**验证：** 新增修改删除往返、ID保留、原始appSetUp与缺依赖接口恢复、JSON docContent字符串往返、错误来源/正文归属拒绝、事务中途异常完整回滚、共享/运行引用保护、过期计划与旧 generation 请求拒绝、运行表行数及关键值不变、物理库无 DDL；恢复后生成新提交，历史完整。
 
-**交接：** restore plan 与保护快照、generation 接入清单、真实检查结果。复用 S06/S07 的共同身份和引用规划核心，不复制另一套恢复算法。
+**交接：** restore plan 与保护快照、generation 接入清单、真实检查结果。复用 S06/S07 的共同原生身份、归属和并发锁核心，同项目原键恢复不执行导入引用重写或业务可用性证明。
 
 ## S09 正式快照与发布 tag
 
@@ -276,13 +276,13 @@ SSH 明确排除，不是二期待办。二期不提前建框架；真正进入�
 **实施内容：**
 
 1. 冻结全量正式页面/API/实际生效流程、MetaTable/Column/Relation 和正式本体依赖，要求 FULL；当前文档与配置明确状态为 current。部分交换包不直接成为发布快照。
-2. 对草稿与正式不一致、正式对象已删除/禁用、精确版本依赖、未发布依赖做专门预检；不调用当前“发布所选”。
+2. 正式来源与草稿分开采集，RELEASE不允许DRAFT正文；发布版本标记使用version storage，不重复检查编辑器负责的参数值、配置类型、引用完整性或旧业务诊断。预览核对身份/格式/路径/摘要、当前revision/generation/HEAD和标签事实；不调用当前“发布所选”。
 3. 标签唯一约束、项目命名空间注释 tag、commit/tree/digest/版本记录绑定；tag 不覆写、不删除重建。
 4. 实现版本 PREPARING/SYNC_PENDING/RELEASED/FAILED，操作 state/phase 独立记录本地 commit/tag 和失败步骤；只有远端 tag/commit 证实后 RELEASED，不增加版本 LOCAL_READY 状态。
 5. 处理提交成功、tag失败、推分支成功推tag失败、远端成功DB失败、重复点击/崩溃后的核对重试；冻结产物不得重采样。
 6. 移除旧草稿“应用发布版本”混合入口、批量 mergeStatus=N 就全部设Y、直接导入运行环境和破坏性发布版本删除合同。
 
-**验证：** 草稿故意与正式不同，发布树只包含规定正式内容；未发布依赖阻断；真实 GitLab tag 可解析到记录的 commit；同名不同内容拒绝；状态不能伪报成功；各失败步骤重试不产生内容不同的新版本。
+**验证：** 草稿故意与正式不同，发布树只包含规定正式内容，含DRAFT归档拒绝；原始appSetUp、缺业务依赖及旧ERROR元数据可创建正式版本标签和下载原生ZIP；错误身份/路径/摘要拒绝；真实GitLab tag可解析到记录的commit；同名不同内容拒绝；状态不能伪报成功；各失败步骤重试不产生内容不同的新版本。
 
 **交接：** 一个 TestDB 真实发布版本、tag/commit/digest、故障注入结果、未覆盖的远端保护行为。
 

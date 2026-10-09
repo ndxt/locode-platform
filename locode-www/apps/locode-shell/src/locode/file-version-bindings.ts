@@ -30,6 +30,8 @@ import {
 import type { LocodeApiClient } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
+import { createFileVersionCommitBinding } from './file-version-commit-bindings';
+import type { ResourceDraftPublicationHost } from './resource-publication';
 
 type NativeRecord = Record<string, unknown>;
 export type FileVersionKind = 'page' | 'api' | 'flow' | 'document';
@@ -47,6 +49,7 @@ export interface FileVersionCommandHost {
   client: LocodeApiClient;
   applicationId: string;
   topUnit?: string | undefined;
+  publication?: ResourceDraftPublicationHost | undefined;
   getActiveDocument: () => ActiveFileVersionDocument | undefined;
   getActiveFile: () => Omit<ActiveFileVersionDocument, 'document'> | undefined;
   resolveFileIdentity: (
@@ -156,9 +159,9 @@ function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileC
       throw shellError(() => shellText('messages.markdownContentMustBeText'));
     return value.docContent;
   }
-  const parsed =
-    typeof value.docContent === 'string' ? JSON.parse(value.docContent) : value.docContent;
-  if (fileType === 'document' && Array.isArray(parsed)) return parsed as unknown as FileContent;
+  // Git archives already embed the JSON value. A JSON string stays a string.
+  const parsed = value.docContent;
+  if (fileType === 'document') return structuredClone(parsed) as FileContent;
   const body = record(parsed);
   if (fileType === 'ontology') return ontologyDocument(body);
   if (fileType === 'db') {
@@ -171,6 +174,16 @@ function nativeDocument(value: NativeRecord, expectedFileType?: FileType): FileC
     return normalizeDatabaseDocument(body) as unknown as NativeRecord;
   }
   return body;
+}
+
+/** Only the current database BODY uses a JSON text column; never apply this to Git files. */
+function databaseFileVersionNative(kind: FileVersionKind, value: unknown): NativeRecord {
+  const native = record(value);
+  if (kind !== 'document' || documentFileType(native.docType) === 'md') return native;
+  if (native.docContent === null) return native;
+  if (typeof native.docContent !== 'string')
+    throw shellError(() => shellText('messages.theCurrentDocumentContentMustBeStoredAsJsonText'));
+  return { ...native, docContent: JSON.parse(native.docContent) };
 }
 function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -212,8 +225,6 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
   const edges = document.edges as unknown[];
   if (!Array.isArray(nodes) || !Array.isArray(edges))
     throw shellError(() => shellText('messages.theJsonIsMissingNodesOrEdges'));
-  if (kind === 'flow' && !nodes.length)
-    throw shellError(() => shellText('messages.theWorkflowJsonMustContainNodes'));
   if (kind === 'flow') {
     for (const key of ['variables', 'stages', 'roles', 'organizes']) {
       if (document[key] === undefined) continue;
@@ -261,13 +272,8 @@ function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeReco
     const edge = record(value);
     const source = edge[kind === 'api' ? 'source' : 'startNodeId'];
     const target = edge[kind === 'api' ? 'target' : 'endNodeId'];
-    if (
-      typeof source !== 'string' ||
-      typeof target !== 'string' ||
-      !ids.has(source) ||
-      !ids.has(target)
-    ) {
-      throw shellError(() => shellText('messages.aJsonEdgeReferencesAMissingNode'));
+    if (typeof source !== 'string' || typeof target !== 'string') {
+      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
     }
   }
   return document;
@@ -346,9 +352,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
   if (!Array.isArray(data.nodeList) || !Array.isArray(data.transList)) {
     throw shellError(() => shellText('messages.theWorkflowJsonHasNoNodelistOrTranslist'));
   }
-  if (!data.nodeList.length)
-    throw shellError(() => shellText('messages.theWorkflowJsonMustContainNodes'));
-  const ids = graphIds(data.nodeList, 'nodeId');
+  graphIds(data.nodeList, 'nodeId');
   graphIds(data.transList, 'transId');
   for (const value of data.nodeList) {
     const node = record(value);
@@ -361,13 +365,8 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
   }
   for (const value of data.transList) {
     const edge = record(value);
-    if (
-      typeof edge.startNodeId !== 'string' ||
-      typeof edge.endNodeId !== 'string' ||
-      !ids.has(edge.startNodeId) ||
-      !ids.has(edge.endNodeId)
-    ) {
-      throw shellError(() => shellText('messages.aWorkflowJsonEdgeReferencesAMissingNode'));
+    if (typeof edge.startNodeId !== 'string' || typeof edge.endNodeId !== 'string') {
+      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
     }
   }
   return validateGraph(
@@ -662,6 +661,7 @@ function parseImport(
 export function createFileVersionCommandBindings(
   host: FileVersionCommandHost,
 ): Record<string, (payload?: unknown) => Promise<unknown>> {
+  const commit = createFileVersionCommitBinding(host, kindForFileType);
   const active = (fileId: unknown): ActiveFileVersionDocument => {
     const doc = host.getActiveDocument();
     if (typeof fileId !== 'string' || !fileId || doc?.fileId !== fileId)
@@ -702,7 +702,7 @@ export function createFileVersionCommandBindings(
       );
       if (response.kind !== kind || response.sourceId !== sourceId)
         throw shellError(() => shellText('messages.theNativeFileIdentityDoesNotMatch'));
-      native = record(response.body);
+      native = databaseFileVersionNative(kind, response.body);
       if (native.applicationId !== host.applicationId)
         throw shellError(() =>
           shellText('messages.theNativeFileIdentityDoesNotBelongToThisProject'),
@@ -752,6 +752,11 @@ export function createFileVersionCommandBindings(
     return { current, kind, sourceId, native, document, content };
   };
   return {
+    [IDS.commit]: (payload) => commit.execute(record(payload).fileId),
+    [IDS.dismissCommit]: (payload) => {
+      const input = record(payload);
+      return commit.dismiss(input.fileId, input.confirmed);
+    },
     [IDS.current]: async (payload) => {
       const loaded = await load(record(payload).fileId);
       return {
@@ -781,6 +786,8 @@ export function createFileVersionCommandBindings(
           branch: null,
           head: null,
           commits: [],
+          pendingCommit: commit.hasPending(initial.fileId),
+          canDismissFailedCommit: commit.canDismissFailure(initial.fileId),
         };
       const result = record(
         await host.client.request(
@@ -795,7 +802,12 @@ export function createFileVersionCommandBindings(
         throw shellError(() => shellText('messages.theCurrentFileChangedSelectTheVersionAgain'));
       if (result.kind !== kind || result.sourceId !== sourceId || !Array.isArray(result.commits))
         throw shellError(() => shellText('messages.theFileHistoryIdentityDoesNotMatch'));
-      return { ...result, fileId: current.fileId };
+      return {
+        ...result,
+        fileId: current.fileId,
+        pendingCommit: commit.hasPending(current.fileId),
+        canDismissFailedCommit: commit.canDismissFailure(current.fileId),
+      };
     },
     [IDS.preview]: async (payload) => {
       const input = record(payload);

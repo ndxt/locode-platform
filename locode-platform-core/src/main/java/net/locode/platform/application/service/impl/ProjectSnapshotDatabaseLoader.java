@@ -15,8 +15,6 @@ import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.GitConfigValidator;
-import net.locode.platform.application.utils.ApplicationConfigurationFields;
-import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.dde.dao.*;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiPublicationDigest;
@@ -33,7 +31,6 @@ import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.service.FlowPublicationDigest;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -116,7 +113,6 @@ public class ProjectSnapshotDatabaseLoader {
             FlowInfo full = flows.getFlowDefineWithReferencesById(sourceId, selected.getFlowVersion());
             if (full == null || !Objects.equals(selected.getFlowVersion(), full.getFlowVersion())) throw objectError("object_unavailable");
             if (full.getFlowVersion() > 0) {
-                if (!FlowPublicationDigest.hasRunnableDefinition(full)) throw objectError("object_unavailable");
                 state = "PUBLISHED"; version = full.getFlowVersion().toString();
             }
             body = flowBody(full);
@@ -151,8 +147,7 @@ public class ProjectSnapshotDatabaseLoader {
         JSONObject applicationBody = JSONObject.of("applicationId", id, "topUnit", application.getTopUnit(),
                 "appName", application.getAppName(), "appType", application.getAppType(), "applicationDesc", application.getApplicationDesc(), "logoFileId", application.getLogoFileId());
         add(definitions, "application", "CURRENT", null, null, "PROJECT", applicationBody, "applicationId");
-        JSONObject setup = versionableApplicationSetup(application, diagnostics);
-        if (!setup.isEmpty()) applicationBody.put("appSetUp", setup);
+        applicationBody.put("appSetUp", applicationSetup(application));
         List<ModuleInfo> projectModules = safe(modules.listObjectsByProperties(Map.of("applicationId", id)));
         addRows(definitions, "module", projectModules, "moduleId");
         List<String> moduleIds = projectModules.stream().map(ModuleInfo::getModuleId).toList();
@@ -194,9 +189,6 @@ public class ProjectSnapshotDatabaseLoader {
             if (version < 0) { diagnostic(diagnostics, "flow_version_invalid", "ERROR", value.getFlowCode()); continue; }
             FlowInfo full = flows.getFlowDefineWithReferencesById(value.getFlowCode(), version);
             if (full == null) { diagnostic(diagnostics, "flow_definition_missing", "ERROR", value.getFlowCode()); continue; }
-            if (version > 0 && !FlowPublicationDigest.hasRunnableDefinition(full)) {
-                unavailable(diagnostics, "flow_not_runnable", "WARN", "flow", "flowCode", value.getFlowCode()); continue;
-            }
             JSONObject body = flowBody(full);
             add(definitions, "flow", version == 0 ? "DRAFT" : "PUBLISHED", Integer.toString(version), "flow", "PROJECT", body, "flowCode");
         }
@@ -227,17 +219,6 @@ public class ProjectSnapshotDatabaseLoader {
             } else {
                 String fileType = documentFileType(value.getDocType(), value.getDocContent());
                 add(definitions, "document", "CURRENT", null, fileType, "PROJECT", body, "docId");
-                if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(value.getDocType())) {
-                    JSONObject design = parse(value.getDocContent(), diagnostics, value.getDocId());
-                    if (design != null) {
-                        if (TableDesignJsonUtils.isUnifiedTableDesign(design))
-                            addIds(draftTableIds, TableDesignJsonUtils.extraReferenceTables(design, "TV", "draft"));
-                        else diagnostic(diagnostics, "legacy_table_source_unverified", "WARN", value.getDocId());
-                        addIds(metadataTableIds, TableDesignJsonUtils.extraReferenceTables(design, "TV", "metadata"));
-                        for (MetaRelation relation : safe(TableDesignJsonUtils.extraReferenceRelations(design)))
-                            if (StringUtils.isNotBlank(relation.getRelationId())) metadataRelationIds.add(relation.getRelationId());
-                    }
-                }
             }
         }
         if (definitions.stream().noneMatch(value -> "document".equals(value.kind())
@@ -245,13 +226,14 @@ public class ProjectSnapshotDatabaseLoader {
             diagnostic(diagnostics, "workspace_missing", "WARN", id);
         }
 
-        List<RoleInfo> projectRoles = safe(roles.listAllRoleByApplication(id));
+        List<RoleInfo> projectRoles = safe(roles.listObjectsBySql("select * from F_ROLE_INFO where APPLICATION_ID=? and (TOP_UNIT=? or TOP_UNIT is null)",
+                new Object[]{id, application.getTopUnit()}));
         addRows(definitions, "role", projectRoles, "roleCode");
-        String powerSql = "select rp.* from F_ROLE_POWER rp where (rp.POWER_TYPE='A' and (exists "
+        String powerSql = "select rp.* from F_ROLE_POWER rp where exists (select 1 from F_ROLE_INFO r where r.ROLE_CODE=rp.ROLE_CODE and r.APPLICATION_ID=? and (r.TOP_UNIT=? or r.TOP_UNIT is null)) or (rp.POWER_TYPE='A' and (exists "
                 + "(select 1 from F_OPT_API_DRAFT d where d.OPT_API_ID=rp.OPT_API_ID and d.APPLICATION_ID=?) or exists "
                 + "(select 1 from F_OPT_API_INFO p where p.OPT_API_ID=rp.OPT_API_ID and p.APPLICATION_ID=?))) or "
                 + "(rp.POWER_TYPE='M' and exists (select 1 from F_MODULE_INFO m where m.MODULE_ID=rp.OPT_API_ID and m.APPLICATION_ID=?))";
-        for (Object value : safe(powers.listObjectsBySql(powerSql, new Object[]{id, id, id}))) {
+        for (Object value : safe(powers.listObjectsBySql(powerSql, new Object[]{id, application.getTopUnit(), id, id, id}))) {
             JSONObject body = entity(value);
             add(definitions, "role", "CURRENT", null, null, "PROJECT", body, "roleCode", "optApiId");
             String roleCode = body.getString("roleCode");
@@ -311,9 +293,11 @@ public class ProjectSnapshotDatabaseLoader {
         }
         // 表无applicationId；只从本项目ER/接口/本体已声明引用收集，不能遍历共享服务全部表。
         for (SnapshotDefinition definition : discoveryDefinitions(definitions, snapshotType)) {
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition, new JSONArray())) {
-                if ("table".equals(reference.kind()) && !reference.path().contains(".sources.draft"))
-                    metadataTableIds.add(reference.sourceKey().getString("tableId"));
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition)) {
+                if ("table".equals(reference.kind())) {
+                    Set<String> selected = reference.path().contains(".sources.draft") ? draftTableIds : metadataTableIds;
+                    selected.add(reference.sourceKey().getString("tableId"));
+                }
                 if ("relation".equals(reference.kind())) metadataRelationIds.add(reference.sourceKey().getString("relationId"));
             }
         }
@@ -352,7 +336,7 @@ public class ProjectSnapshotDatabaseLoader {
         Set<String> knownResources = new HashSet<>();
         for (SnapshotDefinition definition : definitions) knownResources.add(definition.token());
         for (SnapshotDefinition definition : discoveryDefinitions(definitions, snapshotType)) {
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition, new JSONArray())) {
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition)) {
                 if (!Set.of("catalog", "rule", "formula").contains(reference.kind()) || !knownResources.add(reference.token())) continue;
                 String resourceId = reference.sourceKey().values().iterator().next().toString();
                 if ("catalog".equals(reference.kind())) {
@@ -375,7 +359,7 @@ public class ProjectSnapshotDatabaseLoader {
         for (SnapshotDefinition definition : definitions) if ("role".equals(definition.kind()) && definition.sourceKey().size() == 1)
             knownRoleIds.add(definition.sourceKey().getString("roleCode"));
         for (SnapshotDefinition definition : discoveryDefinitions(definitions, snapshotType)) {
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition, new JSONArray())) {
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition)) {
                 if (!"role".equals(reference.kind())) continue;
                 String roleId = reference.sourceKey().getString("roleCode");
                 if (!knownRoleIds.add(roleId)) continue;
@@ -397,7 +381,7 @@ public class ProjectSnapshotDatabaseLoader {
         List<SnapshotDefinition> result = new ArrayList<>();
         for (List<SnapshotDefinition> definitions : candidates.values()) result.addAll(ProjectSnapshotManagerImpl.defaultDefinitions(definitions, type));
         // 当前定义明示旧精确版本时仍读取其资源/表依赖；未被引用的历史定义不能扩大项目范围。
-        for (int index = 0; index < result.size(); index++) for (SnapshotReference reference : ProjectSnapshotReferences.extract(result.get(index), new JSONArray())) {
+        for (int index = 0; index < result.size(); index++) for (SnapshotReference reference : ProjectSnapshotReferences.extract(result.get(index))) {
             if (!"flow".equals(reference.kind()) || reference.version() == null) continue;
             for (SnapshotDefinition candidate : candidates.getOrDefault(reference.token(), List.of()))
                 if (reference.version().equals(candidate.version()) && !Boolean.TRUE.equals(candidate.body().get("deleted")) && !result.contains(candidate)) result.add(candidate);
@@ -415,24 +399,9 @@ public class ProjectSnapshotDatabaseLoader {
             else add(target, kind, "CURRENT", null, null, "TENANT", body, key);
         }
     }
-    static JSONObject versionableApplicationSetup(ApplicationInfo application, JSONArray diagnostics) {
-        JSONObject result = new JSONObject();
+    static JSONObject applicationSetup(ApplicationInfo application) {
         JSONObject original = application.getAppSetUp();
-        if (original == null) return result;
-        for (String field : original.keySet()) {
-            if (ApplicationConfigurationFields.RUNTIME_FIELDS.contains(field)) {
-                result.put(field, original.get(field));
-            } else if ("im".equals(field)) {
-                diagnostic(diagnostics, "application_im_excluded", "INFO", application.getApplicationId());
-            } else {
-                // 只报告字段名，不复制未知配置值；不能把未分类FULL误称完整。
-                diagnostic(diagnostics, "application_config_unclassified", "ERROR", application.getApplicationId());
-                diagnostics.getJSONObject(diagnostics.size() - 1).put("referencePath", "$.appSetUp." + field);
-            }
-        }
-        try { ApplicationConfigurationFields.validateRuntimePatch(result); }
-        catch (ObjectException error) { diagnostic(diagnostics, "application_config_invalid", "ERROR", application.getApplicationId()); }
-        return result;
+        return original == null ? null : entity(original);
     }
     private static List<?> byModules(BaseDaoImpl<?, ?> dao, List<String> ids) {
         if (ids.isEmpty()) return List.of();
@@ -484,9 +453,6 @@ public class ProjectSnapshotDatabaseLoader {
         rows.sort(Comparator.<Object, Integer>comparing(value -> ((JSONObject) value).getInteger(order), Comparator.nullsLast(Integer::compareTo))
                 .thenComparing(value -> ((JSONObject) value).getString(key), Comparator.nullsLast(String::compareTo)));
         return rows;
-    }
-    private static void addIds(Set<String> target, List<String> values) {
-        if (values != null) for (String value : values) if (StringUtils.isNotBlank(value)) target.add(value);
     }
     private static String documentFileType(String type, String content) {
         if (ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(type) || ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(type)) return "md";

@@ -47,7 +47,6 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
                 return key;
             }
             byte[] bytes = ProjectArchiveIO.writeZip(archive);
-            if (bytes.length > ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes()) throw error("invalid");
             rejectLinks(target);
             Files.createDirectories(target.getParent());
             Path temporary = Files.createTempFile(target.getParent(), ".freeze-", ".tmp");

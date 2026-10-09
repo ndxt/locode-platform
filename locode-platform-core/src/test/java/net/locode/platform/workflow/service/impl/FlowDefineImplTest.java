@@ -15,6 +15,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Date;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -87,6 +89,11 @@ class FlowDefineImplTest {
     void matchingRunnablePublicationDoesNotCreateAnotherVersion() {
         FlowInfo draft = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
         FlowInfo published = fullDraft("reviewed", "审批", "初稿", FlowInfo.FLOW_CLASS_REGULAR);
+        draft.setLastUpdator("current-draft-updater");
+        draft.setLastUpdateTime(new Date(2_000L));
+        Date publishedUpdateTime = new Date(1_000L);
+        published.setLastUpdator("original-version-updater");
+        published.setLastUpdateTime(publishedUpdateTime);
         published.setFlowVersion(1);
         published.setFlowState(FlowInfo.FLOW_STATE_NORMAL);
         published.setFirstNodeId("n-opt");
@@ -98,6 +105,8 @@ class FlowDefineImplTest {
         when(flowInfoDao.getFlowDefineWithReferencesById("reviewed", 1)).thenReturn(published);
         String digest = net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft);
         assertEquals(1, flowDefine.publishFlowDef("reviewed", digest));
+        assertEquals("original-version-updater", published.getLastUpdator());
+        assertEquals(publishedUpdateTime, published.getLastUpdateTime());
         verify(flowInfoDao, never()).saveNewObject(any());
         verify(flowInfoDao, never()).updateObject(any());
     }
@@ -125,6 +134,11 @@ class FlowDefineImplTest {
     void publishFlowDefCopiesAllDraftFieldsToNewVersionAndMarksDraftPublished() {
         FlowInfo draft = fullDraft("flow1", "请假流程", "员工请假审批",
             FlowInfo.FLOW_CLASS_APPROVE);
+        Date draftUpdateTime = new Date(1_780_000_000_000L);
+        draft.setLastUpdator("server-updater");
+        draft.setLastUpdateTime(draftUpdateTime);
+        draft.getFlowJsonDesc().put("lastUpdator", "forged-graph-updater");
+        draft.getFlowJsonDesc().put("lastUpdateTime", new Date(1_000L));
 
         when(flowInfoDao.getFlowDefineWithReferencesById("flow1", 0)).thenReturn(draft);
         when(flowInfoDao.getLastVersion("flow1")).thenReturn(3);
@@ -148,6 +162,8 @@ class FlowDefineImplTest {
         assertEquals("warning-cfg", saved.getWarningParam());
         assertEquals("tenant-a", saved.getTopUnit());
         assertEquals("app-leave", saved.getApplicationId());
+        assertEquals("server-updater", saved.getLastUpdator());
+        assertEquals(draftUpdateTime, saved.getLastUpdateTime());
 
         // 版本号递增、状态、发布时间、flowCode 不变
         assertEquals(4, saved.getFlowVersion());

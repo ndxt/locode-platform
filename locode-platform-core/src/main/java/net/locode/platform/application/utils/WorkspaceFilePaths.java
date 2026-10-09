@@ -10,7 +10,7 @@ import java.util.*;
 /** workspace 与离线交换共用的跨平台相对路径规则。 */
 public final class WorkspaceFilePaths {
     private static final Set<String> RESERVED_ROOTS = Set.of(
-        ".git", "application.json", "workspace.json", "modules.json", "artifact-index.json",
+        ".git", ".locode", "manifest.json", "application.json", "workspace.json", "modules.json", "artifact-index.json",
         "services.json", "checkrules.json", "roleformulas.json",
         "flowcontexts.json", "teststats.json", "dictionaries", "tablestructs", "files", "回收站");
 

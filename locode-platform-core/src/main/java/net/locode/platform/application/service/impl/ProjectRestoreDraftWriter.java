@@ -19,7 +19,6 @@ import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Change;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Decision;
 import net.locode.platform.application.service.ProjectWriteGateManager;
-import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.dde.dao.*;
 import net.locode.platform.dde.po.*;
@@ -54,6 +53,8 @@ public class ProjectRestoreDraftWriter {
     @Autowired private OptApiDraftDao apis;
     @Autowired private OptApiInfoDao publishedApis;
     @Autowired private FlowInfoDao flows;
+    @Autowired private NodeInfoDao nodes;
+    @Autowired private FlowTransitionDao transitions;
     @Autowired private ApplicationDocumentDao documents;
     @Autowired private OntologyDefineDao ontologies;
     @Autowired private RoleInfoDao roles;
@@ -66,12 +67,8 @@ public class ProjectRestoreDraftWriter {
     @Autowired private FlowVariableDefineDao flowVariables;
     @Autowired private I18nMessageDao messages;
     @Autowired private TableStructDao tables;
-    @Autowired private MetaTableDao formalTables;
     @Autowired private ApplicationResourcesManager resourcePermissions;
     @Autowired private ProjectWriteGateManager gate;
-    @Autowired private ApplicationRuntimePageValidator runtimePageValidator;
-
-    static final Set<String> SETUP_FIELDS = ApplicationConfigurationFields.RUNTIME_FIELDS;
 
     /** Full native columns for Restore protection comparison, including nested JSON nulls. */
     Map<TypedKey, JSONObject> loadBusinessBodies(Collection<TypedKey> keys, boolean currentRead) {
@@ -80,7 +77,7 @@ public class ProjectRestoreDraftWriter {
         Map<TypedKey, JSONObject> result = new LinkedHashMap<>();
         for (List<TypedKey> group : grouped.values()) {
             Domain domain = domain(group.get(0));
-            ProjectImportNativeKeys.load(domain.dao(), group, domain.fields(), currentRead).rows().forEach((key, rows) -> {
+            ProjectImportNativeKeys.load(domain.dao(), group, domain.fields(), currentRead, ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT).rows().forEach((key, rows) -> {
                 List<JSONObject> current = "flow".equals(key.kind()) ? rows.stream().filter(row -> "0".equals(row.getString("flowVersion"))).toList() : rows;
                 if (current.size() != 1) throw blocked("PROTECTION_CONTENT_CHANGED", key);
                 JSONObject body = current.get(0);
@@ -102,7 +99,7 @@ public class ProjectRestoreDraftWriter {
         for (String kind : List.of("module", "page", "api", "flow", "document", "role", "data-scope", "flow-role", "flow-organize", "flow-stage", "flow-variable", "i18n", "resource-binding", "table")) {
             for (boolean power : List.of(false, true)) {
                 List<TypedKey> selected = keys.stream().filter(value -> kind.equals(value.kind()) && ("role".equals(kind) && value.key().containsKey("optApiId")) == power).toList();
-                if (!selected.isEmpty()) { Domain domain = domain(selected.get(0)); ProjectImportNativeKeys.load(domain.dao(), selected, domain.fields(), true); }
+                if (!selected.isEmpty()) { Domain domain = domain(selected.get(0)); ProjectImportNativeKeys.load(domain.dao(), selected, domain.fields(), true, ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT); }
             }
         }
     }
@@ -110,27 +107,6 @@ public class ProjectRestoreDraftWriter {
     public void assertSafeChanges(ApplicationInfo application, List<Change> changes, Map<TypedKey, ProjectImportDefinition> desired, UserInfo user, boolean lock) {
         if (lock) gate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
         Set<TypedKey> removed = new HashSet<>(); changes.stream().filter(value -> value.decision() == Decision.REMOVE).forEach(value -> removed.add(value.objectKey()));
-        JSONObject effectiveSetup = application.getAppSetUp();
-        for (Change change : changes) if ("application".equals(change.objectKey().kind()) && change.decision() != Decision.REUSE) {
-            ProjectImportDefinition source = desired.get(change.objectKey());
-            if (source != null) effectiveSetup = source.body().getJSONObject("appSetUp");
-        }
-        ApplicationConfigurationFields.validateRuntimePatch(effectiveSetup);
-        for (Map.Entry<String, String> binding : ApplicationConfigurationFields.platformPageBindings(effectiveSetup).entrySet()) {
-            TypedKey key = TypedKey.of("page", JSONObject.of("pageId", binding.getValue()));
-            if (removed.contains(key)) throw blocked("APPLICATION_PAGE_BINDING_REMOVED", key);
-            ProjectImportDefinition planned = desired.get(key);
-            if (planned != null) {
-                JSONObject plannedBody = planned.body();
-                if (!application.getApplicationId().equals(plannedBody.getString("applicationId")) || Boolean.TRUE.equals(plannedBody.get("deleted"))
-                        || "T".equals(plannedBody.get("deleted"))) throw blocked("APPLICATION_PAGE_BINDING_INVALID", key);
-            } else {
-                PageDraft existing = pages.getObjectById(binding.getValue());
-                net.locode.platform.page.po.PageDefine formal = existing == null ? publishedPages.getObjectById(binding.getValue()) : null;
-                if (existing != null ? !application.getApplicationId().equals(existing.getApplicationId()) || Boolean.TRUE.equals(existing.isDeleted())
-                        : formal == null || !application.getApplicationId().equals(formal.getApplicationId()) || Boolean.TRUE.equals(formal.isDeleted())) throw blocked("APPLICATION_PAGE_BINDING_INVALID", key);
-            }
-        }
         for (Change change : changes) {
             if (change.decision() == Decision.REUSE) continue;
             TypedKey key = change.objectKey(); String suffix = lock ? " for update" : "";
@@ -154,26 +130,17 @@ public class ProjectRestoreDraftWriter {
                 TableStruct existing = lock ? tables.lockById(key.key().getString("tableId")) : tables.getObjectById(key.key().getString("tableId"));
                 ProjectImportDefinition source = desired.get(key); String service = source == null ? existing == null ? null : existing.getServiceId() : source.body().getString("serviceId");
                 if (service == null) throw blocked("TABLE_SERVICE_UNPROVEN", key);
-                resourcePermissions.assertDataServicePower(service, user.getUserCode());
-                // 表草稿没有applicationId。其他项目同服务时不能证明本次全量替换不会影响共享staging。
-                for (ApplicationResources binding : safe(resources.listObjectsBySql("select * from F_APPLICATION_RESOURCES where RESOURCE_ID=? order by APPLICATION_ID" + suffix, new Object[]{service})))
-                    if (!application.getApplicationId().equals(binding.getApplicationId())) throw blocked("TABLE_EXCLUSIVE_SCOPE_UNPROVEN", key);
-                if (existing != null && source != null && !Objects.equals(existing.getServiceId(), service)) throw blocked("TABLE_SERVICE_CHANGE", key);
-                if (source != null && existing != null && !Objects.equals(existing.getTableName(), source.body().getString("tableName"))
-                        && formalTables.getMetaTableByName(existing.getServiceId(), existing.getTableName()) != null) throw blocked("TABLE_FORMAL_RENAME", key);
-                if (source != null) {
-                    TableStruct named = tables.getTableByName(service, source.body().getString("tableName"));
-                    if (named != null && !key.key().getString("tableId").equals(named.getTableId())) throw blocked("TABLE_NAME_OCCUPIED", key);
+                Set<String> services = new LinkedHashSet<>(); services.add(service);
+                if (existing != null && existing.getServiceId() != null) services.add(existing.getServiceId());
+                for (String serviceId : services) {
+                    resourcePermissions.assertDataServicePower(serviceId, user.getUserCode());
+                    // 草稿无applicationId，移出和移入服务都必须证明属于本项目的独占范围。
+                    for (ApplicationResources binding : safe(resources.listObjectsBySql("select * from F_APPLICATION_RESOURCES where RESOURCE_ID=? order by APPLICATION_ID" + suffix, new Object[]{serviceId})))
+                        if (!application.getApplicationId().equals(binding.getApplicationId())) throw blocked("TABLE_EXCLUSIVE_SCOPE_UNPROVEN", key);
                 }
             }
             if ("resource-binding".equals(key.kind()) && change.decision() != Decision.REMOVE) SecurityMetadata.assertResourceAdmin(application.getTopUnit(), user.getUserCode());
         }
-    }
-
-    /** 应用行可能先写入；在同一事务所有页面写入完成之后再检查实际绑定。 */
-    public void validateRuntimePages(ApplicationInfo application) {
-        ApplicationInfo actual = applications.getApplicationForUpdate(application.getApplicationId());
-        runtimePageValidator.validate(application.getApplicationId(), actual.getAppSetUp());
     }
 
     public void write(ApplicationInfo application, ProjectImportDefinition source, UserInfo user) {
@@ -184,28 +151,58 @@ public class ProjectRestoreDraftWriter {
         if ("document".equals(key.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(body.getString("docType"))) throw blocked("WORKSPACE_REQUIRES_CONTROL_REBUILD", key);
         if ("table".equals(key.kind())) {
             if (!"DRAFT".equals(source.state())) throw blocked("FORMAL_TABLE_WRITE", key);
-            // 当前metadata仅决定N/W；不连接物理库、不标S、不执行DDL或回写正式metadata。
-            body.put("publishStatus", formalTables.getMetaTableByName(body.getString("serviceId"), body.getString("tableName")) == null ? "N" : "W");
         }
         if ("flow".equals(key.kind())) {
             if (!"DRAFT".equals(source.state())) throw blocked("FORMAL_FLOW_WRITE", key);
-            body.put("flowVersion", 0); body.put("flowState", FlowInfo.FLOW_STATE_DRAFT);
+            assertFlowChildren(key, body);
+            body.put("flowVersion", 0); // Original-key Restore only writes the native draft tuple.
         }
         if ("api".equals(key.kind())) { body.remove("lastRunTime"); body.remove("nextRunTime"); }
         if ("resource-binding".equals(key.kind())) {
-            if (!Set.of("1", "2", "3", "4").contains(String.valueOf(body.get("resourceType"))) || !Set.of("R", "W").contains(String.valueOf(body.get("associationType")))
-                    || !application.getApplicationId().equals(body.getString("applicationId")) || !application.getTopUnit().equals(body.getString("topUnit"))) throw blocked("RESOURCE_BINDING_INVALID", key);
+            if (!application.getApplicationId().equals(body.getString("applicationId")) || !application.getTopUnit().equals(body.getString("topUnit"))) throw blocked("RESOURCE_BINDING_INVALID", key);
             body.put("allotUser", user.getUserCode()); body.put("allotTime", new Date());
         }
         body.put("lastUpdator", user.getUserCode()); body.put("lastUpdateTime", new Date());
         Domain domain = domain(key); upsert(domain, body, nativeId(key));
+        if ("flow".equals(key.kind())) writeFlowChildren(key, body);
     }
 
     public void remove(ApplicationInfo application, TypedKey key) {
         gate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
         if (Set.of("directory", "file-node").contains(key.kind())) return;
         if ("application".equals(key.kind())) throw blocked("APPLICATION_REMOVAL", key);
+        if ("flow".equals(key.kind())) deleteFlowChildren(key.key().getString("flowCode"), true, true);
         domain(key).dao().deleteObjectById(nativeId(key)); // 只本领域研发行，不调用级联服务。
+    }
+
+    private static void assertFlowChildren(TypedKey key, JSONObject body) {
+        for (String field : List.of("nodeList", "transList")) {
+            JSONArray children = body.getJSONArray(field); if (children == null) continue;
+            String id = "nodeList".equals(field) ? "nodeId" : "transId";
+            for (Object item : children) if (!(item instanceof JSONObject child) || child.getString(id) == null || child.getString(id).isBlank()
+                    || !key.key().getString("flowCode").equals(child.getString("flowCode")) || !"0".equals(child.getString("flowVersion")))
+                throw blocked("SAME_PROJECT_BODY_REQUIRED", key);
+        }
+    }
+
+    private void writeFlowChildren(TypedKey key, JSONObject body) {
+        deleteFlowChildren(key.key().getString("flowCode"), body.containsKey("nodeList"), body.containsKey("transList"));
+        insertFlowChildren(nodes, NodeInfo.class, body.getJSONArray("nodeList"));
+        insertFlowChildren(transitions, FlowTransition.class, body.getJSONArray("transList"));
+    }
+
+    private void deleteFlowChildren(String code, boolean deleteNodes, boolean deleteTransitions) {
+        if (deleteTransitions) transitions.getJdbcTemplate().update("delete from F_FLOW_TRANSITION where FLOW_CODE=? and FLOW_VERSION=0", code);
+        if (deleteNodes) nodes.getJdbcTemplate().update("delete from F_FLOW_NODE_INFO where FLOW_CODE=? and FLOW_VERSION=0", code);
+    }
+
+    private static void insertFlowChildren(BaseDaoImpl<?, ?> dao, Class<?> type, JSONArray children) {
+        if (children == null || children.isEmpty()) return;
+        TableMapInfo metadata = JpaMetadata.fetchTableMapInfo(type);
+        for (Object item : children) {
+            JSONObject body = (JSONObject) item;
+            persistNative(dao, metadata, metadata.getAllFieldsName().stream().filter(body::containsKey).toList(), body, body.toJavaObject(type), true);
+        }
     }
 
     public void writeWorkspace(ApplicationInfo application, ProjectImportDefinition source, String content, UserInfo user) {
@@ -218,19 +215,17 @@ public class ProjectRestoreDraftWriter {
     static JSONObject applicationBody(ApplicationInfo application) {
         JSONObject result = JSONObject.of("applicationId", application.getApplicationId(), "topUnit", application.getTopUnit(), "appName", application.getAppName(),
                 "appType", application.getAppType(), "applicationDesc", application.getApplicationDesc(), "logoFileId", application.getLogoFileId());
-        JSONObject setup = new JSONObject(); if (application.getAppSetUp() != null) for (String field : SETUP_FIELDS) if (application.getAppSetUp().containsKey(field)) setup.put(field, application.getAppSetUp().get(field));
-        if (!setup.isEmpty()) result.put("appSetUp", setup); return result;
+        result.put("appSetUp", application.getAppSetUp() == null ? null
+                : JSON.parseObject(JSON.toJSONString(application.getAppSetUp(), JSONWriter.Feature.WriteMapNullValue)));
+        return result;
     }
     private void writeApplication(ApplicationInfo application, JSONObject body, UserInfo user) {
         ApplicationInfo target = applications.getApplicationForUpdate(application.getApplicationId());
         JSONObject setup = body.getJSONObject("appSetUp");
-        if (setup != null && !SETUP_FIELDS.containsAll(setup.keySet())) throw blocked("APPLICATION_SETTING_UNCLASSIFIED", TypedKey.of("application", JSONObject.of("applicationId", application.getApplicationId())));
-        ApplicationConfigurationFields.validateRuntimePatch(setup);
-        JSONObject merged = target.getAppSetUp() == null ? new JSONObject()
-                : JSON.parseObject(JSON.toJSONString(target.getAppSetUp(), JSONWriter.Feature.WriteMapNullValue));
-        SETUP_FIELDS.forEach(merged::remove); if (setup != null) merged.putAll(setup);
         target.setAppName(body.getString("appName")); target.setAppType(body.getString("appType")); target.setApplicationDesc(body.getString("applicationDesc")); target.setLogoFileId(body.getString("logoFileId"));
-        target.setAppSetUp(merged); target.setLastUpdator(user.getUserCode()); target.setLastUpdateTime(new Date());
+        if (body.containsKey("appSetUp")) target.setAppSetUp(setup == null ? null
+                : JSON.parseObject(JSON.toJSONString(setup, JSONWriter.Feature.WriteMapNullValue)));
+        target.setLastUpdator(user.getUserCode()); target.setLastUpdateTime(new Date());
         persistNative(applications, JpaMetadata.fetchTableMapInfo(ApplicationInfo.class),
                 List.of("appName", "appType", "applicationDesc", "logoFileId", "appSetUp", "lastUpdator", "lastUpdateTime"),
                 ProjectImportNativeKeys.entity(target), target, false);

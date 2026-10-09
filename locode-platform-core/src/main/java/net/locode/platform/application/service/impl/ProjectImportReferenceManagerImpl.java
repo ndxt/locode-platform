@@ -10,14 +10,12 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
-import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.application.service.ProjectImportReferenceManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
-import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.WorkspaceReferences;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -46,26 +44,6 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             "lastUpdateTime", "publishedBy", "publishTime", "publishedTime", "flowPublishTime", "dependencyHash", "publishedDigest",
             "lastRunTime", "nextRunTime", "generation", "projectIdentity", "projectRevision", "gitConfigRevision", "gitConfig",
             "imGroupId", "logoFileId", "appSetUp", "publishState", "publishStatus", "flowState", "allotTime", "allotUser");
-
-    @Override
-    public Preflight prepareArchiveReferences(String applicationId, String expectedProjectIdentity, ProjectArchivePackage archive,
-                                              List<TypedKey> selectedObjectKeys, ProjectImportBindingIndex index,
-                                              ProjectImportBindingVerifier verifier, UserInfo user) {
-        ApplicationInfo application = authorizedApplication(applicationId, expectedProjectIdentity, user);
-        if (selectedObjectKeys == null || selectedObjectKeys.size() > 10000
-                || new HashSet<>(selectedObjectKeys).size() != selectedObjectKeys.size()) throw invalid("binding_invalid");
-        Set<TypedKey> selection = new HashSet<>(selectedObjectKeys); Set<TypedKey> found = new HashSet<>();
-        List<ProjectImportDefinition> definitions = new ArrayList<>();
-        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
-            String kind = definition.objectKey().getString("kind"); TypedKey source = TypedKey.of(kind, definition.sourceKey());
-            if (selection.contains(source)) {
-                found.add(source); definitions.add(ProjectImportDefinition.of(kind, definition.sourceKey(), definition.state(), definition.version(),
-                        definition.scope(), definition.fileType(), definition.body()));
-            }
-        }
-        if (!found.equals(selection)) throw invalid("definition_invalid");
-        return convert(application, definitions, index, verifier, user);
-    }
 
     @Override
     public Preflight prepareReferences(String applicationId, String expectedProjectIdentity, List<ProjectImportDefinition> definitions,
@@ -143,7 +121,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 diagnostic(diagnostics, "source_identity_invalid", source, "$.flowVersion", "ERROR"); continue;
             }
             SnapshotDefinition snapshot = new SnapshotDefinition(source.kind(), source.key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
-            List<SnapshotReference> references = ProjectSnapshotReferences.extract(snapshot, extractedDiagnostics);
+            List<String> applicationRootPaths = ProjectSnapshotReferences.applicationRootPaths(source.kind(), body);
+            List<SnapshotReference> references = ProjectSnapshotReferences.extractForImport(snapshot, extractedDiagnostics);
             for (Object value : extractedDiagnostics) {
                 JSONObject entry = (JSONObject) value;
                 // A collector warning about unknown paths is a conversion blocker, never silently ignored.
@@ -168,8 +147,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 if ("W".equals(access) && !"W".equals(proofs.get(key).allowedAccess())) {
                     diagnostic(diagnostics, "binding_unverified", source, reference.path(), "ERROR"); failed = true; continue;
                 }
-                if (("table".equals(reference.kind()) && !reference.path().contains(".sources.draft."))
-                        || ("relation".equals(reference.kind()) && reference.path().endsWith(".metadataRelationId"))) {
+                if (ProjectSnapshotReferences.requiresFormalMetadataReference(snapshot, reference)) {
                     if (!"EXISTING".equals(target.mode())) {
                         diagnostic(diagnostics, "formal_table_binding_required", source, reference.path(), "ERROR"); failed = true; continue;
                     }
@@ -187,6 +165,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 }
             }
             try {
+                for (String path : applicationRootPaths) ProjectImportDeclaredPath.replace(body, path,
+                        definition.body().getString("applicationId"), application.getApplicationId());
                 if (Set.of("directory", "file-node").contains(source.kind())) workspaceNode(body, source, index, verified);
                 else identity(body, source, own.target(), application, references);
                 if ("module".equals(source.kind()) && "C".equals(body.getString("moduleType"))
@@ -371,9 +351,9 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 if (!map.containsKey("__type__")) return parent + ".optParams.flowVersion";
                 if ("list-as-map".equals(map.getString("__type__")) && map.get("value") instanceof JSONArray entries) {
                     String found = null;
-                    for (int i = 0; i < entries.size(); i++) if ("flowVersion".equals(entries.getJSONObject(i).getString("key"))) {
-                        if (found != null) throw new IllegalArgumentException("Duplicate declared version option");
+                    for (int i = entries.size() - 1; i >= 0; i--) if (entries.get(i) instanceof JSONObject pair && "flowVersion".equals(pair.getString("key"))) {
                         found = parent + ".optParams.value[" + i + "].value";
+                        break;
                     }
                     if (found != null) return found;
                 }

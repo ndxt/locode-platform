@@ -33,6 +33,7 @@ export {
   mapBackendDatabaseTypeToDatabaseType,
   normalizeBackendDatabaseType,
   normalizeDatabaseResourceSummary,
+  resolveDatabaseResourceBackendType,
 } from './resource-adapters';
 export * from './types';
 

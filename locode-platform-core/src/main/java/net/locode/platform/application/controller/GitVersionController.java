@@ -11,12 +11,20 @@ import net.locode.platform.application.dto.GitConnectionTestResult;
 import net.locode.platform.application.service.GitConfigManager;
 import net.locode.platform.application.service.ProjectGitManager;
 import net.locode.platform.application.utils.GitConfigValidator;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.nio.charset.StandardCharsets;
 
 @Tag(name = "项目Git版本管理", description = "HTTP Token配置、全量研发快照与固定提交读取")
 @Controller
@@ -61,6 +69,14 @@ public class GitVersionController extends BaseController {
                 SessionDataUtils.assertGetSessionUser(request));
     }
 
+    @Operation(summary = "提交当前文档版本", description = "kind为page/api/flow/document；只提交当前已保存原生正文和必要目录元数据，保留Git中其他正文；配置远程时自动推送，返回可核对及重试的持久操作回执")
+    @PostMapping("/{applicationId}/object-commits")
+    @WrapUpResponseBody
+    public JSONObject commitObject(@PathVariable String applicationId, @RequestBody JSONObject command,
+                                   HttpServletRequest request) throws Exception {
+        return projectGitManager.commitObject(applicationId, command, SessionDataUtils.assertGetSessionUser(request));
+    }
+
     @Operation(summary = "读取固定完整提交的归档清单")
     @GetMapping("/{applicationId}/commits/{commitId}")
     @WrapUpResponseBody
@@ -92,6 +108,18 @@ public class GitVersionController extends BaseController {
                                    HttpServletRequest request) throws Exception {
         if (unexpectedBody != null) throw GitConfigValidator.error("invalid_request");
         return projectGitManager.snapshotPlan(applicationId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "下载冻结的当前开发版本包", description = "仅计划创建者可下载有效期内的原始全量开发内容；不创建版本或改变Git")
+    @GetMapping("/{applicationId}/snapshot-plans/{planId}/archive")
+    public ResponseEntity<byte[]> snapshotPlanArchive(@PathVariable String applicationId, @PathVariable String planId,
+                                                     HttpServletRequest request) throws Exception {
+        byte[] bytes = projectGitManager.snapshotPlanArchive(applicationId, planId, SessionDataUtils.assertGetSessionUser(request));
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("development-" + applicationId + ".zip", StandardCharsets.UTF_8).build().toString())
+                .header("X-Archive-SHA256", ProjectArchiveSupport.sha256(bytes))
+                .cacheControl(CacheControl.noStore()).contentLength(bytes.length).body(bytes);
     }
 
     @Operation(summary = "保存原计划的全量研发快照", description = "固定内容、父提交与幂等键，返回持久操作回执")

@@ -48,6 +48,16 @@ export function versionRows(value: unknown): VersionRecord[] {
 export function versionString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
+/** Read a definition's BODY path from the current manifest locations contract. */
+export function versionDefinitionPath(object: VersionRecord | undefined): string {
+  const definitions = versionRows(object?.definitions ?? []);
+  const primary =
+    definitions.find((definition) =>
+      ['CURRENT', 'DRAFT'].includes(versionString(definition.state)),
+    ) ?? definitions[0];
+  const body = versionRows(primary?.locations ?? []).find((location) => location.role === 'BODY');
+  return versionString(body?.path);
+}
 /** Resolve native diagnostic keys back to the uploaded package's portable confirmation keys. */
 export function versionImportUpdateKeys(
   source: VersionRecord,

@@ -164,6 +164,13 @@ function host(
         document: options.markdown?.current ?? page,
       };
     if (id === IDS.replace) return { applied: true, fileId: 'file' };
+    if (id === IDS.commit)
+      return {
+        fileId: 'file',
+        state: 'SUCCEEDED',
+        commitId: latest,
+        syncStatus: 'REMOTE_VERIFIED',
+      };
     throw new Error(`${id}: ${JSON.stringify(payload)}`);
   });
   const context: BottomPanelTabRenderContext = {
@@ -223,6 +230,73 @@ afterEach(async () => {
 });
 
 describe('single object version panel', () => {
+  it.each([null, false, 37, '{"literal":"JSON-looking string"}'])(
+    'shows archived JSON scalar %j without treating strings as encoded JSON objects',
+    (value) => {
+      render(<FileVersionPreview document={value} fileType="document" />);
+      expect(screen.getByLabelText('设计文档只读预览')).toHaveTextContent(JSON.stringify(value));
+    },
+  );
+
+  it('commits the current file through the host and refreshes its history after the push', async () => {
+    const { context, execute } = host({ empty: true });
+    render(<FileVersionPanel context={context} />);
+    const commit = await screen.findByRole('button', { name: '创建版本' });
+    await waitFor(() => expect(commit).toBeEnabled());
+    fireEvent.click(commit);
+    expect(await screen.findByText('已创建当前文档版本 aaaaaaaa 并推送到远程')).toBeInTheDocument();
+    expect(execute).toHaveBeenCalledWith(IDS.commit, { fileId: 'file' });
+    expect(execute.mock.calls.filter(([command]) => command === IDS.history)).toHaveLength(2);
+    expect(execute.mock.calls.some(([command]) => command === IDS.current)).toBe(false);
+  });
+
+  it('keeps an incomplete operation available for checking and retrying the original commit', async () => {
+    const { context, execute } = host({ empty: true });
+    const original = execute.getMockImplementation()!;
+    execute.mockImplementation(async (id, payload) => {
+      if (id === IDS.commit)
+        return { state: 'FAILED', commitId: latest, error: { detail: '远程推送失败' } };
+      return original(id, payload);
+    });
+    render(<FileVersionPanel context={context} />);
+    const commit = await screen.findByRole('button', { name: '创建版本' });
+    await waitFor(() => expect(commit).toBeEnabled());
+    fireEvent.click(commit);
+    expect(await screen.findByText('远程推送失败')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '核对并重试创建版本' })).toBeEnabled();
+    expect(screen.getByText(/原创建版本操作尚未完成/)).toBeInTheDocument();
+  });
+
+  it('allows ending only a failed commit that the host can verify has no local version', async () => {
+    const { context, execute } = host({ empty: true });
+    const original = execute.getMockImplementation()!;
+    let tracking = true;
+    execute.mockImplementation(async (id, payload) => {
+      if (id === IDS.history)
+        return {
+          branch: 'development',
+          commits: [],
+          pendingCommit: tracking,
+          canDismissFailedCommit: tracking,
+        };
+      if (id === IDS.dismissCommit) {
+        tracking = false;
+        return { dismissed: true };
+      }
+      return original(id, payload);
+    });
+    render(<FileVersionPanel context={context} />);
+    const dismiss = await screen.findByRole('button', { name: '结束失败跟踪' });
+    await waitFor(() => expect(dismiss).toBeEnabled());
+    fireEvent.click(dismiss);
+    expect(
+      await screen.findByText('已结束未提交的失败操作跟踪，可以重新创建当前文档版本。'),
+    ).toBeInTheDocument();
+    expect(execute).toHaveBeenCalledWith(IDS.dismissCommit, { fileId: 'file', confirmed: true });
+    expect(screen.queryByRole('button', { name: '结束失败跟踪' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '创建版本' })).toBeEnabled();
+  });
+
   it('refreshes fixed labels and an open replacement review without loading or applying again', async () => {
     await changeLanguage('zh-CN');
     const plugin = createProjectVersionPlugin();

@@ -182,7 +182,7 @@ class ProjectImportConvertedContentPlanTest {
                 "flowState", "A", "flowJsonDesc", JSONObject.of("nodeList", new JSONArray(), "transList", new JSONArray()).toJSONString())));
         rows.add(row("table", JSONObject.of("tableId", "source-table", "columns", new JSONArray())));
         rows.add(row("relation", JSONObject.of("relationId", "source-relation", "parentTableId", "source-table", "childTableId", "source-table")));
-        rows.add(row("document", JSONObject.of("docId", "source-document", "applicationId", "A", "docType", "developPlan", "docContent", "# source-flow stays ordinary text")));
+        rows.add(row("document", JSONObject.of("docId", "source-document", "applicationId", "A", "docType", "plan", "docContent", "# source-flow stays ordinary text")));
         ProjectArchivePackage archive = snapshots.assemble(new LoadedProject(sourceApp, JSONObject.of("nodes", new JSONArray()), rows, new JSONArray()),
                 new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
         List<TypedKey> selected = archive.manifest().getJSONArray("objects").stream().map(value -> {

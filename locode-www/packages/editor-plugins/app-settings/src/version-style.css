@@ -141,3 +141,7 @@
   border: 1px solid var(--editor-border, #e5e7eb);
   border-radius: 6px;
 }
+.flow-release-panel .ant-table-thead > tr > th,
+.flow-release-panel .flow-release-author {
+  white-space: nowrap;
+}

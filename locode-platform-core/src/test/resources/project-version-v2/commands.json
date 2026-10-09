@@ -120,6 +120,16 @@
         "expectedHead": null,
         "configRevision": "2"
       }
+    },
+    {
+      "requestSchema": "objectCommit",
+      "endpoint": "POST /app/git/{applicationId}/object-commits",
+      "body": {
+        "kind": "document",
+        "sourceId": "doc-plan",
+        "idempotencyKey": "original-document-commit",
+        "expectedGeneration": "3"
+      }
     }
   ]
 }

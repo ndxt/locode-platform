@@ -87,6 +87,17 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public ProjectImportBindingVerifier lockForImport(ApplicationInfo application, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+        return lockTargets(application, definitions, bindings, ProjectImportNativeKeys.ReadMode.DEFAULT);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForRestore(ApplicationInfo application, List<Binding> bindings) {
+        lockTargets(application, List.of(), bindings, ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT);
+    }
+
+    private ProjectImportBindingVerifier lockTargets(ApplicationInfo application, List<ProjectImportDefinition> definitions,
+                                                     List<Binding> bindings, ProjectImportNativeKeys.ReadMode mode) {
         if (application == null || definitions == null || bindings == null || definitions.size() > 10000 || bindings.size() > 10000) throw invalid();
         writeGate.requireScope(application.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
         ApplicationInfo actual = applications.getApplicationForUpdate(application.getApplicationId());
@@ -113,7 +124,8 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
             if ("catalog".equals(kind)) dictionaryRows(ids, true);
         }
         if (targets.stream().anyMatch(key -> "external-file".equals(key.kind()))) externalFiles.lockTargets(targets.stream().filter(key -> "external-file".equals(key.kind())).toList());
-        nativeTargets.lockGlobalTargets(targets);
+        if (mode == ProjectImportNativeKeys.ReadMode.RESTORE_DRAFT) nativeTargets.lockRestoreTargets(targets);
+        else nativeTargets.lockGlobalTargets(targets);
         return (app, user, source, selected) -> {
             writeGate.requireScope(actual.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
             if (org.springframework.transaction.support.TransactionSynchronizationManager.getResource(applications.getDataSource()) != transactionResource
@@ -134,6 +146,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         Map<TypedKey, List<ProjectImportDefinition>> sourceDefinitions = new HashMap<>();
         for (ProjectImportDefinition definition : definitions) sourceDefinitions.computeIfAbsent(definition.sourceKey(), ignored -> new ArrayList<>()).add(definition);
         Map<TypedKey, Set<String>> requiredServiceTypes = requiredServiceTypes(definitions);
+        Set<TypedKey> formalMetadataReferences = formalMetadataReferences(definitions);
         Map<String, List<Binding>> kinds = new LinkedHashMap<>();
         for (Binding binding : bindings) if (FIELDS.containsKey(binding.target().kind()))
             kinds.computeIfAbsent(binding.target().kind(), ignored -> new ArrayList<>()).add(binding);
@@ -157,7 +170,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
             if (target == null) continue;
             if (!"NEW".equals(binding.mode()) && target.existing() && target.definitions().isEmpty()) continue; // Actual collation matched another exact native key.
             List<ProjectImportDefinition> source = sourceDefinitions.getOrDefault(binding.source(), List.of());
-            boolean compatible = !source.isEmpty() && projectCompatible(application, binding, source, target);
+            boolean compatible = !source.isEmpty() && projectCompatible(application, binding, source, target, formalMetadataReferences.contains(binding.source()));
             Map<String, String> versions = new LinkedHashMap<>(); binding.exactVersions().forEach((from, to) -> { if (target.nativeReceipts().contains(to)) versions.put(from, to); });
             versions.putAll(erReceipts.getOrDefault(binding.source(), Map.of()));
             result.put(binding.source(), new BindingProof(target.key(), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),
@@ -195,7 +208,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         return Map.copyOf(result);
     }
 
-    private static boolean projectCompatible(ApplicationInfo application, Binding binding, List<ProjectImportDefinition> sources, ProjectImportNativeTargetLoader.NativeTarget target) {
+    private static boolean projectCompatible(ApplicationInfo application, Binding binding, List<ProjectImportDefinition> sources, ProjectImportNativeTargetLoader.NativeTarget target, boolean requiresFormalMetadata) {
         JSONObject source = ProjectImportNativeTargetLoader.currentDefinitions(sources).get(0).body();
         if ("module".equals(binding.source().kind())) {
             String type = source.getString("moduleType");
@@ -215,9 +228,11 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         }
         if ("relation".equals(binding.source().kind()) && "NEW".equals(binding.mode())) return false;
         if ("table".equals(binding.source().kind())) {
-            if ("NEW".equals(binding.mode())) return sources.stream().anyMatch(value -> "DRAFT".equals(value.state()));
+            boolean hasDraft = sources.stream().anyMatch(value -> "DRAFT".equals(value.state()));
+            if ("NEW".equals(binding.mode())) return hasDraft && !requiresFormalMetadata;
+            if (hasDraft && !requiresFormalMetadata) return true;
             List<ProjectImportDefinition> formal = target.definitions().stream().filter(value -> "FORMAL_BASELINE".equals(value.state())).toList();
-            if (sources.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state())) && formal.isEmpty()) return false;
+            if ((requiresFormalMetadata || sources.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state()))) && formal.isEmpty()) return false;
             for (ProjectImportDefinition baseline : sources) if ("FORMAL_BASELINE".equals(baseline.state())) {
                 if (formal.size() != 1 || !java.util.Objects.equals(baseline.body().get("tableName"), formal.get(0).body().get("tableName"))
                         || !java.util.Objects.equals(baseline.body().get("tableType"), formal.get(0).body().get("tableType"))
@@ -225,6 +240,17 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
             }
         }
         return true;
+    }
+
+    private static Set<TypedKey> formalMetadataReferences(List<ProjectImportDefinition> definitions) {
+        Set<TypedKey> result = new LinkedHashSet<>();
+        for (ProjectImportDefinition definition : definitions) {
+            if (!"document".equals(definition.sourceKey().kind()) || !"tableDesign".equals(definition.body().getString("docType"))) continue;
+            SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition))
+                if (ProjectSnapshotReferences.requiresFormalMetadataReference(nativeDefinition, reference)) result.add(TypedKey.of(reference.kind(), reference.sourceKey()));
+        }
+        return result;
     }
 
     private static List<JSONObject> columnContracts(JSONObject table) {
@@ -241,7 +267,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         Map<TypedKey, Set<String>> result = new HashMap<>();
         for (ProjectImportDefinition definition : definitions) {
             SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
-            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition, new JSONArray())) {
+            for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition)) {
                 String type = ProjectSnapshotReferences.requiredServiceType(nativeDefinition, reference);
                 if (type != null) result.computeIfAbsent(TypedKey.of(reference.kind(), reference.sourceKey()), ignored -> new LinkedHashSet<>()).add(type);
             }

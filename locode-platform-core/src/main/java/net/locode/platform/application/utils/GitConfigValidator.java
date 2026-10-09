@@ -20,9 +20,8 @@ public final class GitConfigValidator {
 
     public static JSONObject defaults(String projectIdentity) {
         if (projectIdentity == null || !projectIdentity.matches("[A-Za-z0-9_-]{22}")) throw error("identity_required");
-        String prefix = "locode/" + projectIdentity;
         return JSONObject.of("configVersion", CONFIG_VERSION, "enabled", false, "repositoryUrl", "", "authType", "TOKEN",
-                "developmentBranch", prefix + "/development", "releaseBranch", prefix + "/release", "tagPrefix", prefix + "/v",
+                "developmentBranch", "development", "releaseBranch", "release", "tagPrefix", "v",
                 "authorName", "Locode", "authorEmail", "locode@localhost");
     }
 

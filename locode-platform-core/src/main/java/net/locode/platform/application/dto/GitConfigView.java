@@ -10,7 +10,6 @@ public class GitConfigView implements Serializable {
     private static final long serialVersionUID = 1L;
     private int configVersion;
     private String configRevision;
-    private String projectIdentity;
     private boolean enabled;
     private String repositoryUrl;
     private String authType;

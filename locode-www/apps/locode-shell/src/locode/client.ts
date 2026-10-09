@@ -583,7 +583,7 @@ export class LocodeApiClient {
       throw shellError(() =>
         shellText('messages.establishTheSharedProjectBaselineWhenLoadingTheResourceForEditing'),
       );
-    if (options.captureDatabaseGeneration) freezeDatabaseProjectEpoch(this);
+    if (options.captureDatabaseGeneration) await freezeDatabaseProjectEpoch(this);
     if (
       options.captureDatabaseGeneration &&
       !['resource-list', 'table-owner'].includes(options.captureDatabaseGeneration)

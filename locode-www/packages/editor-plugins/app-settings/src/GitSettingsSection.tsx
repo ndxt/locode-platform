@@ -22,7 +22,6 @@ type GitSettingsValues = {
 type GitConfiguration = Omit<GitSettingsValues, 'credentialAction' | 'token'> & {
   configRevision: string;
   hasCredential: boolean;
-  projectIdentity: string;
 };
 type ConnectionDiagnostics = {
   configRevision: string;
@@ -38,9 +37,9 @@ type ConnectionDiagnostics = {
 const EMPTY_VALUES: GitSettingsValues = {
   enabled: false,
   repositoryUrl: '',
-  developmentBranch: '',
-  releaseBranch: '',
-  tagPrefix: '',
+  developmentBranch: 'development',
+  releaseBranch: 'release',
+  tagPrefix: 'v',
   authorName: '',
   authorEmail: '',
   credentialAction: 'KEEP',
@@ -79,7 +78,6 @@ function readConfiguration(value: unknown): GitConfiguration {
   // Only public fields enter UI state. Credentials are never read into the form.
   return {
     configRevision: readRevision(record),
-    projectIdentity: readString(record, 'projectIdentity'),
     enabled: record.enabled,
     hasCredential: record.hasCredential,
     repositoryUrl: readString(record, 'repositoryUrl'),
@@ -304,10 +302,6 @@ export function GitSettingsSection({
               : i18n.t('git.tokenMissing', { ns: 'pluginAppSettings' })}
           </Tag>
           <span>HTTP/HTTPS · Token</span>
-          <span>
-            {i18n.t('git.projectIdentityPrefix', { ns: 'pluginAppSettings' })}
-            {configuration.projectIdentity}
-          </span>
         </Space>
       ) : null}
       <Form

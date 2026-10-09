@@ -633,6 +633,18 @@ export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput
   tableName?: string;
 }
 
+export interface DatabaseTableDdlReadInput extends DatabaseTablePublishInput {
+  tableName: string;
+}
+
+/** Read-only SQL for the saved design; publication still requires its own confirmed preview. */
+export interface DatabaseTableDdlReadResult {
+  createSql?: string;
+  publishSql?: string[];
+  createError?: string;
+  publishError?: string;
+}
+
 export interface DatabaseDraftTableCreateInput
   extends DatabaseSchemaBundleReadInput, TableBusinessProperties {
   tableName: string;

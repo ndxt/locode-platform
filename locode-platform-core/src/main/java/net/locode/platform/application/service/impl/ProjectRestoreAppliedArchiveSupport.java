@@ -8,17 +8,14 @@ import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.common.I18nSupport;
 
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** Internal durable native tree. No ZIP, Git, filesystem or current-project read belongs here. */
+/** Internal compressed native evidence. No Git, filesystem or current-project read belongs here. */
 final class ProjectRestoreAppliedArchiveSupport {
     static final String ARCHIVE_FIELD = "restoreAppliedArchive";
 
@@ -26,12 +23,13 @@ final class ProjectRestoreAppliedArchiveSupport {
 
     static JSONObject checkpoint(ProjectArchivePackage archive) {
         Map<String, byte[]> files = ProjectArchiveIO.treeFiles(archive);
-        JSONObject tree = new JSONObject();
-        new TreeMap<>(files).forEach((path, bytes) -> tree.put(path, text(bytes)));
         JSONObject manifest = archive.manifest();
         assertFullDraft(manifest);
-        return JSONObject.of(ARCHIVE_FIELD, JSONObject.of("tree", tree, "treeDigest", treeDigest(files)),
-                "restoreContentDigest", manifest.getString("contentDigest"), "restoreCaptureRevision", manifest.getString("captureRevision"));
+        try {
+            String zip = Base64.getEncoder().encodeToString(ProjectArchiveIO.writeZip(archive));
+            return JSONObject.of(ARCHIVE_FIELD, JSONObject.of("zipBase64", zip, "treeDigest", treeDigest(files)),
+                    "restoreContentDigest", manifest.getString("contentDigest"), "restoreCaptureRevision", manifest.getString("captureRevision"));
+        } catch (IOException failure) { throw invalid(); }
     }
 
     static ProjectArchivePackage read(ApplicationVersionOperation operation) {
@@ -41,13 +39,13 @@ final class ProjectRestoreAppliedArchiveSupport {
             JSONObject checkpoint = operation.getCheckpointJson(), receipt = operation.getResultJson();
             if (checkpoint == null || receipt == null || !Boolean.TRUE.equals(checkpoint.get("dbApplied"))
                     || !(checkpoint.get(ARCHIVE_FIELD) instanceof JSONObject frozen)
-                    || !frozen.keySet().equals(Set.of("tree", "treeDigest")) || !(frozen.get("tree") instanceof JSONObject texts)) throw invalid();
-            Map<String, byte[]> tree = files(texts);
+                    || !frozen.keySet().equals(Set.of("zipBase64", "treeDigest")) || !(frozen.get("zipBase64") instanceof String zip)
+                    || zip.isEmpty() || zip.length() > 4L * ((ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes() + 2) / 3)) throw invalid();
+            byte[] encoded = Base64.getDecoder().decode(zip);
+            if (!Base64.getEncoder().encodeToString(encoded).equals(zip)) throw invalid();
+            ProjectArchivePackage archive = ProjectArchiveIO.readZip(encoded);
+            Map<String, byte[]> tree = ProjectArchiveIO.treeFiles(archive);
             if (!Objects.equals(treeDigest(tree), string(frozen, "treeDigest"))) throw invalid();
-            ProjectArchivePackage archive = ProjectArchiveIO.readTree(tree);
-            Map<String, byte[]> materialized = ProjectArchiveIO.treeFiles(archive);
-            if (!tree.keySet().equals(materialized.keySet()) || tree.entrySet().stream().anyMatch(entry ->
-                    !java.util.Arrays.equals(entry.getValue(), materialized.get(entry.getKey())))) throw invalid();
             JSONObject manifest = archive.manifest(); assertFullDraft(manifest);
             if (!Objects.equals(operation.getApplicationId(), manifest.get("sourceApplicationId"))
                     || !Objects.equals(operation.getTopUnit(), manifest.get("sourceTopUnit"))
@@ -65,20 +63,7 @@ final class ProjectRestoreAppliedArchiveSupport {
             if (receipt.containsKey("projectRevision") && !Objects.equals(receipt.get("projectRevision"), receipt.get("appliedRevision"))
                     || receipt.containsKey("generation") && !Objects.equals(receipt.get("generation"), receipt.get("appliedGeneration"))) throw invalid();
             return archive;
-        } catch (RuntimeException error) { throw invalid(); }
-    }
-
-    private static Map<String, byte[]> files(JSONObject texts) {
-        if (texts.isEmpty() || texts.size() > ProjectArchiveIO.DEFAULT_LIMITS.maxEntries()) throw invalid();
-        Map<String, byte[]> files = new TreeMap<>(); long total = 0;
-        for (Map.Entry<String, Object> entry : texts.entrySet()) {
-            if (!(entry.getValue() instanceof String text) || text.length() > ProjectArchiveIO.DEFAULT_LIMITS.maxFileBytes()) throw invalid();
-            byte[] bytes = bytes(text);
-            total = Math.addExact(total, bytes.length);
-            if (bytes.length > ProjectArchiveIO.DEFAULT_LIMITS.maxFileBytes() || total > ProjectArchiveIO.DEFAULT_LIMITS.maxTotalBytes()) throw invalid();
-            files.put(entry.getKey(), bytes);
-        }
-        return files;
+        } catch (RuntimeException | IOException error) { throw invalid(); }
     }
 
     private static String treeDigest(Map<String, byte[]> files) {
@@ -89,18 +74,6 @@ final class ProjectRestoreAppliedArchiveSupport {
 
     private static void assertFullDraft(JSONObject manifest) {
         if (!"FULL".equals(manifest.get("packageScope")) || !"DRAFT".equals(manifest.get("snapshotType"))) throw invalid();
-    }
-
-    private static String text(byte[] bytes) {
-        try { return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString(); }
-        catch (CharacterCodingException error) { throw invalid(); }
-    }
-
-    private static byte[] bytes(String text) {
-        try {
-            ByteBuffer encoded = StandardCharsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).encode(CharBuffer.wrap(text));
-            byte[] result = new byte[encoded.remaining()]; encoded.get(result); return result;
-        } catch (CharacterCodingException error) { throw invalid(); }
     }
 
     private static String string(JSONObject object, String field) { if (!(object.get(field) instanceof String text)) throw invalid(); return text; }

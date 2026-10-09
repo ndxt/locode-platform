@@ -24,8 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 class GitObjectHistoryTest {
-    private static final String PAGE_PATH = "workspace/请假类别/类别.page.json";
-    private static final String DOCUMENT_PATH = "workspace/资料/计划.md.json";
+    private static final String PAGE_PATH = "请假类别/类别.page.json";
+    private static final String DOCUMENT_PATH = "资料/计划.md.json";
     @TempDir Path temporary;
     private GitRepoManagerImpl manager;
     private ApplicationInfo app;
@@ -54,7 +54,7 @@ class GitObjectHistoryTest {
         change(DOCUMENT_PATH, "docContent", "unrelated one"); commit("document one");
         change(PAGE_PATH, "pageName", "new name"); String changed = commit("page change");
         change(DOCUMENT_PATH, "docContent", "unrelated two"); commit("document two");
-        String movedPath = "workspace/请假类别/新名称.page.json";
+        String movedPath = "请假类别/新名称.page.json";
         move(PAGE_PATH, movedPath); String moved = commit("page move");
         change(DOCUMENT_PATH, "docContent", "unrelated three"); String tip = commit("document three");
         Path repo = Path.of(manager.buildLocalRepoPath(app));
@@ -93,7 +93,7 @@ class GitObjectHistoryTest {
         String first = commit("initial");
         change(PAGE_PATH, "pageName", "unrelated page change"); commit("page change");
         change(DOCUMENT_PATH, "docContent", "# 更新后的计划\n\n正文包含 doc-plan。\n"); String changed = commit("document content");
-        String movedPath = "workspace/资料/新计划.md.json";
+        String movedPath = "资料/新计划.md.json";
         move(DOCUMENT_PATH, movedPath); String moved = commit("document move");
         change(PAGE_PATH, "pageName", "another unrelated page change"); String tip = commit("page change again");
         JSONObject history = manager.getObjectHistory(app, branch, "document", "doc-plan", 30);
@@ -114,10 +114,10 @@ class GitObjectHistoryTest {
     void internalAndDeletedDocumentsDoNotProvideSingleFileVersions() throws Exception {
         commit("initial");
         for (String type : new String[]{"workspace", "testStats"}) {
-            change(DOCUMENT_PATH, "docType", type); commit("internal document " + type);
+            changeDocumentType(type, JSONObject.of("fileTree", JSONObject.of("nodes", new JSONArray()))); commit("internal document " + type);
             Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "document", "doc-plan", 30));
         }
-        change(DOCUMENT_PATH, "docType", "plan");
+        changeDocumentType("plan", "# Plan\n");
         Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
         JSONObject body = JSON.parseObject(files.get(DOCUMENT_PATH)); body.put("deleted", true);
         files.put(DOCUMENT_PATH, body.toJSONString(JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8));
@@ -158,7 +158,7 @@ class GitObjectHistoryTest {
     @Test
     void choosesNewestPublishedWorkflowAndRejectsNonNumericPublicationVersion() throws Exception {
         JSONObject manifest = archive.manifest(); Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
-        String draftPath = "workspace/申请审批/一步.flow.json", secondPath = ".locode/design/published/flow/flow-main-2.json";
+        String draftPath = "申请审批/一步.flow.json", secondPath = ".locode/design/published/flow/flow-main-2.json";
         files.remove(draftPath);
         manifest.getJSONArray("files").removeIf(value -> draftPath.equals(((JSONObject) value).getString("path")));
         JSONObject second = JSON.parseObject(files.get(".locode/design/published/flow/flow-main-1.json"));
@@ -202,6 +202,44 @@ class GitObjectHistoryTest {
         for (int limit : new int[]{0, 101})
             Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "page", "page-main", limit));
         Assertions.assertFalse(Files.exists(Path.of(manager.buildLocalRepoPath(app))));
+    }
+
+    @Test
+    void objectHistoryShowsTheFirstManagedVersionAboveAnUnmanagedAncestor() throws Exception {
+        String earlier = commit("earlier managed history");
+        Path repository = Path.of(manager.buildLocalRepoPath(app));
+        String boundary = GitVersionPackageTest.seedRepositoryCommit(repository, branch, earlier,
+                Map.of("README.md", "ordinary repository".getBytes(StandardCharsets.UTF_8)));
+        head = GitVersionPackageTest.seedRepositoryCommit(repository, branch, boundary, ProjectArchiveIO.treeFiles(archive));
+        String first = head;
+        change(PAGE_PATH, "pageName", "changed after boundary"); String latest = commit("page change");
+        JSONArray history = manager.getObjectHistory(app, branch, "page", "page-main", 100).getJSONArray("commits");
+        Assertions.assertEquals(2, history.size());
+        Assertions.assertEquals(latest, history.getJSONObject(0).getString("commitId"));
+        Assertions.assertEquals(first, history.getJSONObject(1).getString("commitId"));
+        Assertions.assertEquals(PAGE_PATH, history.getJSONObject(1).getString("path"));
+        Assertions.assertEquals(latest, manager.getRepositoryStatus(app, branch).getString("head"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, boundary));
+    }
+
+    @Test
+    void objectHistoryRejectsMissingManifestAtHeadAndCorruptManifestAtAnAncestor() throws Exception {
+        Path repository = Path.of(manager.buildLocalRepoPath(app));
+        String unmanaged = GitVersionPackageTest.seedRepositoryCommit(repository, branch, null,
+                Map.of("README.md", "ordinary repository".getBytes(StandardCharsets.UTF_8)));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "page", "page-main", 100));
+        Map<String, byte[]> corruptFiles = new LinkedHashMap<>(ProjectArchiveIO.treeFiles(archive));
+        corruptFiles.put(ProjectArchiveIO.MANIFEST_PATH, "{}".getBytes(StandardCharsets.UTF_8));
+        String corrupt = GitVersionPackageTest.seedRepositoryCommit(repository, branch, unmanaged, corruptFiles);
+        GitVersionPackageTest.seedRepositoryCommit(repository, branch, corrupt, ProjectArchiveIO.treeFiles(archive));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "page", "page-main", 100));
+    }
+
+    private void changeDocumentType(String type, Object content) {
+        Map<String, byte[]> files = new LinkedHashMap<>(archive.files());
+        JSONObject body = JSON.parseObject(files.get(DOCUMENT_PATH)); body.put("docType", type); body.put("docContent", content);
+        files.put(DOCUMENT_PATH, body.toJSONString(JSONWriter.Feature.PrettyFormat).getBytes(StandardCharsets.UTF_8));
+        archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(archive.manifest(), files));
     }
 
     private void change(String path, String field, String value) {

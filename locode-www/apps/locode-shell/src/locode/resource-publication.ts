@@ -307,13 +307,19 @@ export interface ResourcePublicationHost {
   signal?: AbortSignal | undefined;
 }
 
-function assertActive(host: ResourcePublicationHost) {
+/** Resource publication and single-file Git commits share acknowledged draft synchronization. */
+export type ResourceDraftPublicationHost = Omit<ResourcePublicationHost, 'api'>;
+export type ResourceDraftPublicationTarget = Omit<ResourcePublicationTarget, 'fileType'> & {
+  fileType: ResourcePublicationTarget['fileType'] | 'flow' | 'md' | 'db' | 'ontology' | 'document';
+};
+
+function assertActive(host: ResourceDraftPublicationHost) {
   host.signal?.throwIfAborted();
 }
 
 async function resourceSyncFailure(
-  host: ResourcePublicationHost,
-  target: ResourcePublicationTarget,
+  host: ResourceDraftPublicationHost,
+  target: ResourceDraftPublicationTarget,
   fallback: () => string,
   summary?: WorkspaceSyncSummary,
 ): Promise<ResourcePublicationSyncError> {
@@ -364,8 +370,8 @@ async function resourceSyncFailure(
 
 /** Saving to IndexedDB alone is insufficient: the target must be acknowledged by the backend. */
 export async function saveAndSyncResourceDraft(
-  host: ResourcePublicationHost,
-  target: ResourcePublicationTarget,
+  host: ResourceDraftPublicationHost,
+  target: ResourceDraftPublicationTarget,
   report: (phase: PublicationPhase) => void = () => {},
 ) {
   assertActive(host);
@@ -373,9 +379,10 @@ export async function saveAndSyncResourceDraft(
   let saved = false;
   let syncedState: WorkspaceFileSyncState | undefined;
   if (target.fileId) {
-    const related =
-      (await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
-      target.relatedFileIds;
+    const related = isPublishableResourceType(target.fileType)
+      ? ((await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
+        target.relatedFileIds)
+      : target.relatedFileIds;
     const startingRevisions = new Map(related.map((id) => [id, host.getFileRevision?.(id)]));
     const assertUnchanged = () => {
       if (

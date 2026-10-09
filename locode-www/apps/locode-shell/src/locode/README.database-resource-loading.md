@@ -21,7 +21,7 @@
 
 ## 1. 当前固定边界
 
-数据库资源列表、上下文和草稿初始读取显式设置 `captureDatabaseGeneration`。原生 `LocodeApiClient` 通过 `/res/service/{serviceId}/write-state` 冻结实际关联项目的 `expectedGenerations`，并核对活动项目与其编辑器原代数相同。普通重复读取不更新已建立的 map；写入口缺基线即拒绝，不在发送时读取新代数。
+数据库资源列表、上下文和草稿初始读取显式设置 `captureDatabaseGeneration`。首个读取先等待当前 VFS 的工作区同步初始化，再冻结活动编辑器原代数；并发首读共享同一次等待，项目切换或工作区替换使迟到结果失效。原生 `LocodeApiClient` 随后通过 `/res/service/{serviceId}/write-state` 冻结实际关联项目的 `expectedGenerations`，并核对活动项目与其编辑器原代数相同。普通重复读取不更新已建立的 map；写入口缺基线即拒绝，不在发送时读取新代数。
 
 表/元数据写入统一携带 `X-Project-Generations`。原生表归属与关系两端来自先前读取；改属包含原服务及新服务，关系更新包含原两端及新两端，跨服务批次合并每个服务的原 map。原生身份未知或同一项目有不同代数时拒绝。成功的项目工作区替换完成缓存 CAS 和旧资源标签关闭后，宿主轮换原生客户端及工作区上下文。已开始任务保留旧客户端的原 map，后续重新打开资源通过新客户端建立新代数。
 

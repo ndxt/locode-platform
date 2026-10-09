@@ -96,7 +96,7 @@ public class GitConfigManagerImpl implements GitConfigManager {
     private GitConfigView view(ApplicationInfo app, JSONObject config) {
         GitConfigView result = new GitConfigView();
         result.setConfigVersion(GitConfigValidator.CONFIG_VERSION);
-        result.setConfigRevision(String.valueOf(app.getGitConfigRevision())); result.setProjectIdentity(app.getProjectIdentity());
+        result.setConfigRevision(String.valueOf(app.getGitConfigRevision()));
         result.setEnabled(config.getBooleanValue("enabled")); result.setRepositoryUrl(config.getString("repositoryUrl"));
         result.setAuthType("TOKEN"); result.setDevelopmentBranch(config.getString("developmentBranch"));
         result.setReleaseBranch(config.getString("releaseBranch")); result.setTagPrefix(config.getString("tagPrefix"));

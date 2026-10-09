@@ -75,7 +75,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/公共/循环.api.json",
+              "path": "公共/循环.api.json",
               "role": "BODY"
             }
           ]
@@ -97,7 +97,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/公共/查询.api.json",
+              "path": "公共/查询.api.json",
               "role": "BODY"
             }
           ]
@@ -208,7 +208,7 @@
           "version": "0",
           "locations": [
             {
-              "path": "workspace/请假类别/类别.page.json",
+              "path": "请假类别/类别.page.json",
               "role": "BODY"
             }
           ]
@@ -555,19 +555,19 @@
       "sha256": "c0a5deb2652536584feb648396b3593bdd85c2e077786b12db1ae3fa080f118b"
     },
     {
-      "path": "workspace/公共/循环.api.json",
+      "path": "公共/循环.api.json",
       "bytes": 178,
       "mediaType": "JSON",
       "sha256": "802a7f8ee6fc69f51892e45ff5ac24770db82536920d2dd9ba7f5702ebd6efbe"
     },
     {
-      "path": "workspace/公共/查询.api.json",
+      "path": "公共/查询.api.json",
       "bytes": 256,
       "mediaType": "JSON",
       "sha256": "ce920e76ba8b8042be5f3170723b7ffab4cb95ef73f861d4335fd06232d9f630"
     },
     {
-      "path": "workspace/请假类别/类别.page.json",
+      "path": "请假类别/类别.page.json",
       "bytes": 438,
       "mediaType": "JSON",
       "sha256": "4225a1b1746009a21ba222bc5d5bf5dc8d3871f90570a11a392069d1a93af0b1"
@@ -696,5 +696,5 @@
       }
     ]
   },
-  "contentDigest": "d3b235f7a579f2fcf45a6726257ced1ab27d9eb1afde55accceefb918adecec6"
+  "contentDigest": "646444752b75ad87ab39c27c1f066d9fb385abc9640e8450e6f704013b2eb3d1"
 }

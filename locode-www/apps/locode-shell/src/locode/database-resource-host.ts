@@ -39,6 +39,8 @@ import {
   type DatabaseTableDataSourceInput,
   type DatabaseTablePublishInput,
   type DatabaseTablePublishPreview,
+  type DatabaseTableDdlReadInput,
+  type DatabaseTableDdlReadResult,
   type DatabaseTableRevertInput,
   type DatabaseTableBatchInput,
   type DatabaseMetadataSyncInput,
@@ -50,6 +52,7 @@ import {
   type DatabaseResourceDraftOpenResult,
   type DatabaseERDocument,
   mapBackendDatabaseTypeToDatabaseType,
+  resolveDatabaseResourceBackendType,
   syncDocumentWithSchemaBundle,
   type DatabaseResourceCreateInput,
   type DatabaseResourceDetail,
@@ -2397,10 +2400,15 @@ async function openWorkspaceTableDesign(
   localRevision?: number,
 ): Promise<DatabaseResourceDraftOpenResult> {
   const available = await api.listResources({ applicationId: requireApplicationId(context) });
-  const resources = tableDesign.resources.map((ref) => ({
-    ...ref,
-    available: available.some((resource) => resource.serviceId === ref.resourceId),
-  }));
+  const resources = tableDesign.resources.map((ref) => {
+    const resource = available.find((item) => item.serviceId === ref.resourceId);
+    const databaseType = resource && resolveDatabaseResourceBackendType(resource);
+    return {
+      ...ref,
+      ...(databaseType ? { databaseType } : {}),
+      available: Boolean(resource),
+    };
+  });
   let document = {
     ...normalizeDatabaseDocument({ ...tableDesign.raw, graph: tableDesign.graph }),
     docId,
@@ -2445,6 +2453,7 @@ async function openWorkspaceTableDesign(
                 resources.push({
                   resourceId: owner.serviceId,
                   resourceName: owner.serviceName,
+                  ...(owner.dbtype ? { databaseType: owner.dbtype } : {}),
                   available: true,
                 });
             }
@@ -2471,10 +2480,21 @@ async function openWorkspaceTableDesign(
     if (!stored) continue;
     const version = getSchemaVersion(context, resource.serviceId);
     let part = readCachedSchemaBundle(context, resource) ?? stored;
+    const dialect = resolveDatabaseResourceBackendType(resource, part.physical.databaseType);
+    const databaseType = dialect ? mapBackendDatabaseTypeToDatabaseType(dialect) : undefined;
     part = {
       ...part,
+      metadata: {
+        ...part.metadata,
+        ...(databaseType ? { databaseType } : {}),
+      },
+      physical: {
+        ...part.physical,
+        ...(databaseType ? { databaseType } : {}),
+      },
       draft: {
         ...part.draft,
+        ...(databaseType ? { databaseType } : {}),
         tables: part.draft.tables.filter((table) => {
           const current = relocatedDrafts.get(table.id);
           return (
@@ -4424,6 +4444,81 @@ export async function revertLocodeDatabaseTable(
   } catch (error) {
     throw Object.assign(new Error(String(error)), { committed: true });
   }
+}
+
+export async function readLocodeDatabaseTableDdl(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableDdlReadInput,
+): Promise<DatabaseTableDdlReadResult> {
+  assertDatabaseContextActive(context);
+  const tableName = input.tableName.trim();
+  const tableId = input.tableId?.trim();
+  if (!tableName) throw shellError(() => shellText('messages.missingTableName'));
+  if (!tableId) throw shellError(() => shellText('messages.theTableDraftDoesNotExist'));
+
+  const resolvedResource = await resolveResourceForDraft(context, api, input);
+  assertDatabaseContextActive(context);
+  if (!resolvedResource?.serviceId)
+    throw shellError(() => shellText('messages.missingDatabaseResourceId'));
+  // File bindings are lookup hints; read the resource currently bound to this
+  // application before choosing a dialect or querying a saved draft.
+  const resources = await api.listResources({ applicationId: requireApplicationId(context) });
+  assertDatabaseContextActive(context);
+  const resource = resources.find((item) => item.serviceId === resolvedResource.serviceId);
+  if (!resource)
+    throw shellError(() => shellText('messages.theDatabaseIsNotBoundToThisApplication'));
+  const schemaVersion = getSchemaVersion(context, resource.serviceId);
+  const draftBinding = api.readDraftTableById
+    ? await api.readDraftTableById({ tableId })
+    : {
+        resourceId: resource.serviceId,
+        draft: (await api.readSingleTableSchema(resource, { tableName })).draft,
+      };
+  assertSchemaVersion(context, resource.serviceId, schemaVersion);
+  if (!draftBinding?.draft) throw shellError(() => shellText('messages.theTableDraftDoesNotExist'));
+  const draft = draftBinding.draft;
+  if (
+    draftBinding.resourceId !== resource.serviceId ||
+    (draft.resourceId && draft.resourceId !== resource.serviceId) ||
+    draft.id !== tableId ||
+    normalizeDatabaseIdentifier(draft.tableName) !== normalizeDatabaseIdentifier(tableName)
+  )
+    throw shellError(() => shellText('messages.theTableIdentityChangedCheckItAgain'));
+
+  const [create, publish] = await Promise.allSettled([
+    (async () => {
+      if (!api.readCreateTableSql)
+        throw shellError(() =>
+          shellText('messages.readingCreateTableDdlIsNotSupportedInThisEnvironment'),
+        );
+      return api.readCreateTableSql(resource, { tableId, tableName: draft.tableName });
+    })(),
+    (async () => {
+      if (!api.previewPublishTableSql)
+        throw shellError(() =>
+          shellText('messages.theResourceApiDoesNotSupportPreviewingPublicationSql'),
+        );
+      const preview = await api.previewPublishTableSql({
+        tableId,
+        databaseId: resource.serviceId,
+      });
+      if (!Array.isArray(preview.sql) || preview.sql.some((sql) => typeof sql !== 'string'))
+        throw shellError(() =>
+          shellText('messages.theServerDidNotReturnACompletePublicationPreview'),
+        );
+      return preview.sql;
+    })(),
+  ]);
+  assertSchemaVersion(context, resource.serviceId, schemaVersion);
+  return {
+    ...(create.status === 'fulfilled'
+      ? { createSql: create.value }
+      : { createError: getScanErrorMessage(create.reason) }),
+    ...(publish.status === 'fulfilled'
+      ? { publishSql: publish.value }
+      : { publishError: getScanErrorMessage(publish.reason) }),
+  };
 }
 
 export async function previewLocodeDatabaseDraftTablePublishSql(

@@ -23,6 +23,10 @@ public interface ProjectImportBindingVerifier {
         throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_reference.binding_invalid"));
     }
 
+    default void lockForRestore(ApplicationInfo application, List<Binding> bindings) {
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_reference.binding_invalid"));
+    }
+
     record BindingProof(TypedKey target, String topUnit, String applicationId, String projectIdentity,
                         boolean authorized, boolean keyCapacityVerified, boolean compatible, boolean existing, boolean deleted, String contentDigest,
                         String allowedAccess, Map<String, String> exactVersions) {

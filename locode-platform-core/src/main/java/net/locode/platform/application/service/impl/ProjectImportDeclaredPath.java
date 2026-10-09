@@ -30,7 +30,6 @@ final class ProjectImportDeclaredPath {
 
     static void replaceVersion(JSONObject body, String path, String original, String target) {
         Object current = value(body, path);
-        if (current instanceof JSONObject wrapped && "constant".equals(wrapped.getString("__type__"))) current = wrapped.get("value");
         Object replacement = current instanceof Integer ? Integer.valueOf(target) : current instanceof Long ? Long.valueOf(target) : target;
         replaceValue(body, path, original, replacement, true);
     }
@@ -51,10 +50,7 @@ final class ProjectImportDeclaredPath {
         }
         Object leaf = segments.get(segments.size() - 1);
         Object current = get(parent, leaf);
-        if (current instanceof JSONObject constant && "constant".equals(constant.getString("__type__"))) {
-            if (!matches(constant.get("value"), original, numericVersion)) throw new IllegalArgumentException("Reference value differs");
-            constant.put("value", target);
-        } else if (matches(current, original, numericVersion)) put(parent, leaf, target);
+        if (matches(current, original, numericVersion)) put(parent, leaf, target);
         else throw new IllegalArgumentException("Reference value differs");
         for (int i = boundaries.size() - 1; i >= 0; i--) {
             JsonBoundary boundary = boundaries.get(i); put(boundary.parent(), boundary.field(), JSON.toJSONString(boundary.decoded(), JSONWriter.Feature.WriteMapNullValue));

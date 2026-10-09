@@ -19,9 +19,8 @@ Hosts can pass `showContextSummary={false}` and `showEventCount={false}` to `Cha
 to hide the pinned summary and ready-state event count. These presentation options default
 to true and do not alter measurement, compaction, `/context`, or host error messages.
 
-`ChatPanel.headerActionSlot` places host actions before the session buttons.
-`headerTrailingActionSlot` places host actions immediately before the Debug button.
-Both slots accept host-owned React content without adding host-specific configuration to Web UI.
+`ChatPanel.headerTrailingActionSlot` places host actions immediately before the Debug button.
+The slot accepts host-owned React content without adding host-specific configuration to Web UI.
 
 Compaction cards use `metadata.outcome`, falling back to legacy `metadata.compacted`.
 Records without an explicit outcome remain neutral and do not imply successful compaction.

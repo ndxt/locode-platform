@@ -8,15 +8,17 @@
 
 ## 文件定位与原生正文
 
-- 包根为 `project-manifest.json`、`workspace/` 和 `.locode/`。manifest 固定 `formatVersion: 2`，记录来源项目身份、范围、选择、typed 对象、定义状态、引用、受控文件及完整性。
-- `workspace/` 保持 IDE 的真实目录层次与文件显示名称；页面、接口、流程、文档可混放在同一业务目录。路径依据节点 parentId/name/fileType 计算，不能信任输入路径缓存。
+- 包根为 `manifest.json`、IDE 对应的业务文件及目录、`.locode/` 系统文件，不额外添加固定 `workspace/` 目录。manifest 固定 `formatVersion: 2`，记录来源项目身份、范围、选择、typed 对象、定义状态、引用、受控文件及完整性；不读取旧清单文件名作为回退。
+- 业务文件保持 IDE 的真实目录层次与文件显示名称；页面、接口、流程、文档可混放在同一业务目录。路径依据节点 parentId/name/fileType 计算，不能信任输入路径缓存。manifest 的 files 与对象 locations 使用相同项目根相对路径，`.locode` 和 `manifest.json` 是保留根名称，大小写变体同样禁止。
 - 每份定义只有一个原生 `BODY` location；聚合 JSON 可以通过 pointer 定位原生条目。正文保留原生主键、属性、null、业务数组顺序与内嵌字符串，不增加 metadata/源码分解封套。
 - 所有归档正文是 JSON 文本。原显示名为 Markdown 或 React 源文件时，文档属性及源码字符串仍在原生 JSON 中；必要时追加 `.json`，例如 `说明.md.json`、`sample.page.tsx.json`，不产生 `.modules/` 归档目录。
 - 数据库对象没有文件树节点时，正文放 `.locode/` 的固定补充位置并报告；不丢弃对象，也不在在线 workspace 自动创建“未分类”目录。正式定义与必要的精确历史流程定义另有稳定系统位置。
-- FULL 包的 `.locode/workspace.json` 是原生 `ApplicationDocument`，docContent 保持原属性形态和字符串内容。`.locode/workspace-nodes.json` 是范围节点索引，不是另一种 workspace 正文。PARTIAL 只带必要节点、祖先和依赖，不带完整 workspace 容器。
+- FULL 包的 `.locode/workspace.json` 是 `ApplicationDocument` 封套，归档 docContent 是结构化 JSON 值，直接从 `docContent.fileTree` 定位目录。plan/requirement 的 docContent 保持 Markdown 原字符串，其它文档类型的数据库 JSON 字符串均展开后统一排版；数据库 `DOC_CONTENT` 仍是字符串，恢复/导入再序列化写回。`.locode/workspace-nodes.json` 是范围节点索引，不是另一种 workspace 正文。PARTIAL 只带必要节点、祖先和依赖，不带完整 workspace 容器。
 - 来源应用描述、模块、角色、A/M 权限、scope、流程上下文、i18n、非秘密资源描述、表草稿与正式 metadata 按同一清单登记。Git Token、数据库连接秘密及运行/业务数据不入包。testStats 是派生统计，明确排除；测试设计正文保留。
 
-原生对象转归档文本的统一出口使用 `JSON.toJSONString(obj, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat)`，UTF-8 多行缩进；manifest 同样输出可逐行比较的 JSON。字段内已保存的 Markdown、源码或 JSON 字符串不被额外解析、排版或换行归一化。Git 与 ZIP 对形成的 BODY byte[] 原样传递，不反复序列化。portableKey、contentDigest 和计划 fingerprint 继续使用紧凑 canonical JSON，不作为文件正文。
+原生对象转归档文本的统一出口使用 `JSON.toJSONString(obj, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat)`，UTF-8 多行缩进；manifest 同样输出可逐行比较的 JSON。非 plan/requirement 的 docContent 在采集时展开为 JSON 值，不保留该外层字符串的原缩进、空白和属性顺序；结构中 Markdown、源码、普通字符串及 CRLF 保持原文，不解析任意未声明字符串字段。Git 与 ZIP 对形成的 BODY byte[] 原样传递，不反复序列化。portableKey、contentDigest 和计划 fingerprint 继续使用紧凑 canonical JSON，不作为文件正文。
+
+在线目录以 `F_APPLICATION_DOCUMENT` 中当前项目 `DOC_TYPE=workspace` 单例的 `DOC_CONTENT.fileTree.nodes` 为事实来源；规范路径由节点父子关系与名称计算。`manifest.json` 是同次采集生成的不可变索引，保存于 Git 提交根文件和版本 ZIP。冻结 ZIP 存在 `${app.repoDir}/project-version-artifacts/operations/<operationId>/<kind>.zip`，数据库版本/操作记录保存 commit、tag、摘要和工件键，没有独立可编辑的 manifest 表。RESTORE 已应用检查点会在操作 `CHECKPOINT_JSON.restoreAppliedArchive.tree` 保存包含 manifest 的完整树文本，供断点恢复和 Git 补提交使用。它不是在线目录的第二份事实来源。
 
 项目包导入、导出统一由“版本与发布”工作台处理，使用数据库原生项目包；IDE 工具栏不提供前端 VFS 编辑文件 ZIP 打包入口。CURRENT 开发包采集后端已保存内容，导出前须保存编辑内容并完成工作区同步；浏览器本地待同步或冲突内容不属于后端快照。
 
@@ -28,7 +30,9 @@
 
 清单精确覆盖全部受控文件。读取拒绝未知清单版本/kind、缺文件、多余文件、bytes/SHA256 不符、越界/绝对路径、盘符、符号链接、重复 ZIP entry、文件与目录冲突、Windows 大小写折叠碰撞，并验证对象身份、定义位置与必要引用闭合。SHA256 证明完整性，不能替代来源信任或写入授权。
 
-Git 保存、同项目恢复与应用发布始终 FULL。CURRENT 开发交换可直接冻结已保存数据库内容，无需 Git；RELEASE 的部分导出只能裁剪已记录固定 commit 的原文，不从当前 DB 补正文。PARTIAL 明确所选对象、自动依赖和结构祖先，重算自身清单与摘要；未选兄弟正文、来源回收信息或目标删除指令不进入范围。发布仅采集已发布页面/API、可运行正式流程及真实 metadata，不在打 tag 时发布草稿。
+全项目 Git 保存、同项目恢复与应用发布要求 FULL。控制台当前文档“创建版本”只更新已保存对象正文和必要目录元数据，保留其他已提交正文原字节；首次也可提交，配置远程时自动推送。版本页签以“刷新历史”为主按钮，“创建版本”为普通操作按钮。新单文档提交使用 PARTIAL，不能作为全量恢复或正式发布来源；没有变化时复用原提交及其范围。CURRENT 开发交换可直接冻结已保存数据库内容，无需 Git；RELEASE 的部分导出只能裁剪已记录固定 commit 的原文，不从当前 DB 补正文。交换 PARTIAL 明确所选对象、自动依赖和结构祖先，重算自身清单与摘要；未选兄弟正文、来源回收信息或目标删除指令不进入范围。发布仅采集已发布页面/API、可运行正式流程及真实 metadata，不在打 tag 时发布草稿。
+
+FULL/PARTIAL表示保存范围，不保证业务已可执行。Git版本使用独立存储校验，完整保存appSetUp JSONObject（含扩展、旧类型、空对象和null）和正文；引用提取只记录静态清单元数据，不据业务字段值和引用完整性判断Git保存/恢复/正式版本标记是否合法，Git计划不展示接口开发诊断。路径、来源租户/应用/项目身份、正文原键、JSON/docContent形状、文件字节摘要与清单完整性始终严格校验，不能保存损坏包。同项目FULL DRAFT恢复完整替换appSetUp，按codec将JSON docContent还原为数据库字符串，不改业务引用值；源/保护/已应用检查点使用同一版本存储合同。权限、原键归属、HEAD/revision/generation/configRevision并发事实、共享表与运行引用保护继续有效，顶层Git凭据、IM运行身份和项目计数器不随包重放。发布标签取已发布正式定义，RELEASE不允许DRAFT正文；CURRENT/RELEASE内容交换与导入继续保留依赖闭包、迁移和目标授权预检。
 
 ## 跨项目导入的独立职责
 

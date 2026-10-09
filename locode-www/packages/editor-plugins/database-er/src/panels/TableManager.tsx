@@ -60,11 +60,13 @@ import type {
   TableNode,
   TablePropertyValues,
   DatabaseResourceSummary,
+  DatabaseTableDdlReadResult,
 } from '../types';
 import { TablePropertiesPanel } from './TablePropertiesPanel';
 import { toTablePropertyValues } from '../table-properties';
 import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
 import { TableDataPanel, type TableDataPanelProps } from '../components/TableDataPanel';
+import { TableDdlPanel } from '../components/TableDdlPanel';
 import 'react-data-grid/lib/styles.css';
 import '../styles/er.css';
 
@@ -135,6 +137,8 @@ export interface TableManagerProps {
   canPublishTable?: boolean | undefined;
   isPublishingTable?: boolean | undefined;
   publishDisabledReason?: string | undefined;
+  onReadTableDdl?: (() => Promise<DatabaseTableDdlReadResult>) | undefined;
+  ddlRevision?: string | undefined;
   onRefreshTableData?: (() => void) | undefined;
   onTableDataPageChange?: ((pageNo: number, pageSize: number) => void) | undefined;
   onTableDataTabActiveChange?: ((active: boolean) => void) | undefined;
@@ -731,6 +735,8 @@ export function TableManager({
   canPublishTable = false,
   isPublishingTable = false,
   publishDisabledReason,
+  onReadTableDdl,
+  ddlRevision,
   onTableDataTabActiveChange,
   onSyncMetadata,
   metadataColumns,
@@ -797,6 +803,7 @@ export function TableManager({
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
   const useRemoteTableData = tableDataMode === 'remote';
   const canShowRemoteDataTab = useRemoteTableData || !singlePaneMode;
+  const canShowDdlTab = Boolean(onReadTableDdl) || !singlePaneMode;
   const [dataEditState, setDataEditState] = useState<TableManagerEditState>({
     dirty: false,
     saving: false,
@@ -1940,23 +1947,14 @@ export function TableManager({
   );
 
   const ddlPanel = (
-    <div
-      className="er-table-drawer__panel er-table-drawer__panel--ddl"
-      style={{
-        height: '100%',
-        paddingBottom: '12px',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
+    <TableDdlPanel
+      readDdl={onReadTableDdl}
+      revision={ddlRevision}
+      hasUnsavedChanges={hasStructureChanges || propertyEditState.dirty}
+      saving={isSavingColumns || propertyEditState.saving}
     >
-      <Alert
-        type="info"
-        message={erText('ui.saveTheDraftOpenThePublishingPreviewToInspectTheSQLThen')}
-      />
-      {structureSaveError && <Alert type="error" message={structureSaveError} />}
       <Button
         icon={<FileCode2 size={14} />}
-        style={{ alignSelf: 'flex-start', marginTop: 12 }}
         disabled={!canPublishStructure}
         loading={isPublishingTable}
         title={publishButtonTitle}
@@ -1964,8 +1962,7 @@ export function TableManager({
       >
         {erText('ui.viewPublishingPreview')}
       </Button>
-      {!canPublishStructure && <p>{publishButtonTitle}</p>}
-    </div>
+    </TableDdlPanel>
   );
 
   const activePanel =
@@ -2061,7 +2058,7 @@ export function TableManager({
                 },
               ]
             : []),
-          ...(!singlePaneMode
+          ...(canShowDdlTab
             ? [
                 {
                   id: 'ddl',
@@ -2150,7 +2147,7 @@ export function TableManager({
           </div>
         ) : null}
         {activeTab !== 'properties' && (activeTab !== 'data' || !useRemoteTableData)
-          ? singlePaneMode && !useRemoteTableData
+          ? singlePaneMode && !useRemoteTableData && activeTab !== 'ddl'
             ? structurePanel
             : activePanel
           : null}

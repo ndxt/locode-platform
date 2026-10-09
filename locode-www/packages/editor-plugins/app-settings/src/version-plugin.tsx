@@ -4,6 +4,8 @@ import { GitBranch } from 'lucide-react';
 import { VersionWorkbenchView } from './VersionWorkbenchView';
 import { FileVersionPanel } from './FileVersionPanel';
 import { FILE_VERSION_PANEL_ID } from './file-version-commands';
+import { FlowReleasePanel } from './FlowReleasePanel';
+import { FLOW_RELEASE_PANEL_ID } from './flow-release-commands';
 export const PROJECT_VERSION_VIEW_ID = 'project-version';
 export function createProjectVersionPlugin() {
   return defineEditorPlugin({
@@ -22,6 +24,20 @@ export function createProjectVersionPlugin() {
           order: 100,
           render: (context) => (
             <FileVersionPanel
+              key={`${context.environment?.pluginContext?.backend?.applicationId}:${context.file?.id}`}
+              context={context}
+            />
+          ),
+        },
+        {
+          id: FLOW_RELEASE_PANEL_ID,
+          get label() {
+            return i18n.t('flowRelease.tab', { ns: 'pluginAppSettings' });
+          },
+          fileTypes: ['flow'],
+          order: 10,
+          render: (context) => (
+            <FlowReleasePanel
               key={`${context.environment?.pluginContext?.backend?.applicationId}:${context.file?.id}`}
               context={context}
             />

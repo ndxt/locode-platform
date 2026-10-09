@@ -205,6 +205,7 @@ import {
   createFileVersionCommandBindings,
   isFileVersionScopeActive,
 } from '../../locode-shell/src/locode/file-version-bindings';
+import { createFlowReleaseCommandBindings } from '../../locode-shell/src/locode/flow-release-bindings';
 import { bindDatabaseProjectGeneration } from '../../locode-shell/src/locode/database-project-generations';
 import {
   buildApplicationDocumentsEntryUrl,
@@ -479,7 +480,8 @@ async function readBrowserFileBytes(file: File): Promise<Uint8Array> {
       }
       reject(createDisplayError(() => previewText('fileReaderBuffer')));
     };
-    reader.onerror = () => reject(reader.error ?? createDisplayError(() => previewText('fileReadFailed')));
+    reader.onerror = () =>
+      reject(reader.error ?? createDisplayError(() => previewText('fileReadFailed')));
     reader.readAsArrayBuffer(file);
   });
 }
@@ -1181,7 +1183,9 @@ function PreviewShellAppContent({
       execute: (commandId: string, payload?: unknown): Promise<unknown> => {
         const executor = appCommandExecutorRef.current;
         if (!executor) {
-          return Promise.reject(createDisplayError(() => previewText('commandMissing', { id: commandId })));
+          return Promise.reject(
+            createDisplayError(() => previewText('commandMissing', { id: commandId })),
+          );
         }
         return executor(commandId, payload);
       },
@@ -2038,9 +2042,9 @@ function PreviewShellAppContent({
     const client = new LocodeApiClient();
     if (runtimeProjectId)
       bindDatabaseProjectGeneration(client, runtimeProjectId, () => {
-        if (!vfs.captureProjectGeneration)
+        if (!vfs.captureReadyProjectGeneration)
           throw createDisplayError(() => previewText('theProjectVersionContextHasNotLoaded'));
-        return vfs.captureProjectGeneration(runtimeProjectId);
+        return vfs.captureReadyProjectGeneration(runtimeProjectId);
       });
     return client;
   }, [stableLocodeDatabaseHost, runtimeProjectId, vfs, databaseClientEpoch]);
@@ -2326,10 +2330,29 @@ function PreviewShellAppContent({
               : undefined),
       };
     };
-    return createFileVersionCommandBindings({
+    const fileVersionPublication = {
+      vfs,
+      projectId: runtimeProjectId,
+      getDirtyFileIds: () =>
+        new Set([
+          ...tabManager
+            .getTabs()
+            .filter((tab) => tab.kind === 'file' && tab.isDirty)
+            .map((tab) => tab.fileId),
+          // Save live edits even before the renderer's dirty event reaches the host.
+          ...(getActiveFile() ? [getActiveFile()!.fileId] : []),
+        ]),
+      getFileRevision: (fileId: string) =>
+        getActiveFile()?.fileId === fileId
+          ? JSON.stringify(getActiveDocument()?.document)
+          : JSON.stringify(fileEditor.sessions?.getSession(fileId)?.workingContent),
+      saveFile: savePublicationFile,
+    };
+    const fileVersionHost: Parameters<typeof createFileVersionCommandBindings>[0] = {
       client: locodeDatabaseApiClient,
       applicationId: locodeHostApplicationId,
       topUnit: locodeHostTopUnit,
+      publication: fileVersionPublication,
       getActiveDocument,
       getActiveFile,
       resolveFileIdentity: async (fileId) => {
@@ -2370,16 +2393,27 @@ function PreviewShellAppContent({
           });
         }
       },
-    });
+    };
+    return {
+      ...createFileVersionCommandBindings(fileVersionHost),
+      ...createFlowReleaseCommandBindings({
+        ...fileVersionHost,
+        listUsers: () =>
+          locodeFlowInstanceApi?.listUsers(locodeHostTopUnit ?? '') ?? Promise.resolve([]),
+        publication: fileVersionPublication,
+      }),
+    };
   }, [
     appMode,
     fileEditor.commands,
     fileEditor.state,
     fileVersionScope,
     locodeDatabaseApiClient,
+    locodeFlowInstanceApi,
     locodeHostApplicationId,
     locodeHostTopUnit,
     runtimeProjectId,
+    savePublicationFile,
     tabManager,
     vfs,
   ]);

@@ -38,7 +38,11 @@ import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.workflow.dao.FlowInfoDao;
+import net.locode.platform.workflow.dao.NodeInfoDao;
+import net.locode.platform.workflow.dao.FlowTransitionDao;
 import net.locode.platform.workflow.po.FlowInfo;
+import net.locode.platform.workflow.po.NodeInfo;
+import net.locode.platform.workflow.po.FlowTransition;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -59,6 +63,449 @@ import java.util.*;
 /** Real platform DAOs, native target/binding proof and one platform transaction; journal failure is an explicit seam. */
 class ProjectRestoreApplyManagerH2Test {
     private static final String IDENTITY = "I".repeat(22), OPERATION = "O".repeat(22);
+
+    @Test
+    void flowRestoreReplacesOnlyTheDraftGraphAndIgnoresFormalGraphChangesInItsCas() {
+        Environment env = new Environment();
+        FlowInfo draft = new FlowInfo(); draft.setFlowCode("original-flow"); draft.setFlowVersion(0);
+        draft.setApplicationId("B"); draft.setTopUnit("tenant"); draft.setModuleId("original-update");
+        draft.setFlowName("Historical flow"); draft.setFlowState("D"); draft.setFirstNodeId("original-node");
+        draft.setFlowJsonDesc(JSONObject.of("historical", true, "nullable", null)); env.flows.saveNewObject(draft);
+        env.jdbc.update("update F_FLOW_DEFINE set FLOW_JSON_DESC=? where FLOW_CODE='original-flow' and FLOW_VERSION=0", JSON.toJSONString(draft.getFlowJsonDesc(), JSONWriter.Feature.WriteMapNullValue));
+        NodeInfo node = new NodeInfo(); node.setNodeId("original-node"); node.setFlowCode(draft.getFlowCode()); node.setFlowVersion(0);
+        node.setNodeName("Historical node"); node.setNodeDesc(null);
+        node.setOptParam(JSONObject.of("nullable", null, "nested", JSONObject.of("leaf", null), "rawExpression", "unresolved-business-value")); env.nodes.saveNewObject(node);
+        env.jdbc.update("update F_FLOW_NODE_INFO set OPT_PARAM=? where NODE_ID='original-node'", JSON.toJSONString(node.getOptParam(), JSONWriter.Feature.WriteMapNullValue));
+        FlowTransition transition = new FlowTransition(); transition.setTransId("original-transition"); transition.setFlowCode(draft.getFlowCode()); transition.setFlowVersion(0);
+        transition.setStartNodeId(node.getNodeId()); transition.setEndNodeId(node.getNodeId()); transition.setTransName("Historical transition"); transition.setTransCondition(null); env.transitions.saveNewObject(transition);
+        JSONObject sourceNode = ProjectImportNativeKeys.entity(env.nodes.getObjectById(node.getNodeId()));
+        JSONObject sourceTransition = ProjectImportNativeKeys.entity(env.transitions.getObjectById(transition.getTransId()));
+        FlowInfo published = JSON.parseObject(JSON.toJSONString(draft)).toJavaObject(FlowInfo.class); published.setFlowVersion(7); published.setFlowName("Published flow"); env.flows.saveNewObject(published);
+        NodeInfo formalNode = new NodeInfo(); formalNode.setNodeId("formal-node"); formalNode.setFlowCode(draft.getFlowCode()); formalNode.setFlowVersion(7); formalNode.setNodeName("Published node"); env.nodes.saveNewObject(formalNode);
+        FlowTransition formalTransition = new FlowTransition(); formalTransition.setTransId("formal-transition"); formalTransition.setFlowCode(draft.getFlowCode()); formalTransition.setFlowVersion(7); formalTransition.setStartNodeId(formalNode.getNodeId()); formalTransition.setEndNodeId(formalNode.getNodeId()); env.transitions.saveNewObject(formalTransition);
+        ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
+        JSONObject workspaceBody = JSON.parseObject(workspace.getDocContent());
+        workspaceBody.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "flow-file", "parentId", "current-directory", "type", "file", "fileType", "flow", "name", "Historical flow", "remoteId", draft.getFlowCode()));
+        workspace.setDocContent(workspaceBody.toJSONString()); env.documents.mergeObject(workspace);
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_FLOW_DEFINE set FLOW_STATE='A',FLOW_JSON_DESC=? where FLOW_CODE='original-flow' and FLOW_VERSION=0", "{\"current\":true}");
+            env.jdbc.update("update F_FLOW_NODE_INFO set NODE_NAME='Current node',OPT_PARAM=? where NODE_ID='original-node'", "{\"current\":true}");
+            env.jdbc.update("update F_FLOW_TRANSITION set TRANS_NAME='Current transition' where TRANS_ID='original-transition'");
+            NodeInfo stale = new NodeInfo(); stale.setNodeId("stale-node"); stale.setFlowCode(draft.getFlowCode()); stale.setFlowVersion(0); env.nodes.saveNewObject(stale);
+            FlowTransition staleTransition = new FlowTransition(); staleTransition.setTransId("stale-transition"); staleTransition.setFlowCode(draft.getFlowCode()); staleTransition.setFlowVersion(0); env.transitions.saveNewObject(staleTransition);
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            TypedKey key = key("flow", "flowCode", draft.getFlowCode());
+            String digest = env.targets.loadRestoreNativeTargets(env.application(), List.of(key), List.of(), false).get(key).contentDigest();
+            env.jdbc.update("update F_FLOW_DEFINE set FLOW_NAME='Published later' where FLOW_CODE='original-flow' and FLOW_VERSION=7");
+            env.jdbc.update("update F_FLOW_NODE_INFO set NODE_NAME='Published later' where NODE_ID='formal-node'");
+            Assertions.assertEquals(digest, env.targets.loadRestoreNativeTargets(env.application(), List.of(key), List.of(), false).get(key).contentDigest());
+            JSONObject formalFlowBefore = ProjectImportNativeKeys.entity(env.flows.getFlowDefineById(draft.getFlowCode(), 7));
+            JSONObject formalNodeBefore = ProjectImportNativeKeys.entity(env.nodes.getObjectById(formalNode.getNodeId()));
+            JSONObject formalTransitionBefore = ProjectImportNativeKeys.entity(env.transitions.getObjectById(formalTransition.getTransId()));
+            env.apply(plan);
+            Assertions.assertEquals("D", env.flows.getFlowDefineById(draft.getFlowCode(), 0).getFlowState());
+            Assertions.assertEquals(draft.getFlowJsonDesc(), env.flows.getFlowDefineById(draft.getFlowCode(), 0).getFlowJsonDesc());
+            Assertions.assertEquals(sourceNode, ProjectImportNativeKeys.entity(env.nodes.getObjectById(node.getNodeId())));
+            Assertions.assertEquals(sourceTransition, ProjectImportNativeKeys.entity(env.transitions.getObjectById(transition.getTransId())));
+            Assertions.assertNull(env.nodes.getObjectById(stale.getNodeId())); Assertions.assertNull(env.transitions.getObjectById(staleTransition.getTransId()));
+            Assertions.assertEquals(formalFlowBefore, ProjectImportNativeKeys.entity(env.flows.getFlowDefineById(draft.getFlowCode(), 7)));
+            Assertions.assertEquals(formalNodeBefore, ProjectImportNativeKeys.entity(env.nodes.getObjectById(formalNode.getNodeId())));
+            Assertions.assertEquals(formalTransitionBefore, ProjectImportNativeKeys.entity(env.transitions.getObjectById(formalTransition.getTransId())));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void tableRestoreReadsAndLocksOnlyTheDraftWithoutConsultingFormalMetadataDaos() {
+        Environment env = new Environment(); env.addTable(false);
+        ApplicationDocument design = new ApplicationDocument(); design.setDocId("original-table-design"); design.setApplicationId("B");
+        design.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN); design.setDocName("Owned table design");
+        design.setDocContent(JSONObject.of("format", "unified", "tables", JSONArray.of(JSONObject.of("id", "local-table", "resourceId", "database",
+                "sources", JSONObject.of("draft", JSONObject.of("id", "original-table"))))).toJSONString()); env.documents.saveNewObject(design);
+        env.jdbc.update("update F_TABLE_STRUCT set TABLE_NAME='HISTORICAL_TABLE',PUBLISH_STATUS='S' where TABLE_ID='original-table'");
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            var sourceTable = ProjectArchiveIO.decodeDefinitions(source).stream().filter(row -> "table".equals(row.objectKey().getString("kind")) && "DRAFT".equals(row.state())).findFirst().orElseThrow();
+            Assertions.assertEquals("HISTORICAL_TABLE", sourceTable.body().getString("tableName")); Assertions.assertEquals("S", sourceTable.body().getString("publishStatus"));
+            env.jdbc.update("update F_TABLE_STRUCT set TABLE_NAME='CURRENT_TABLE',PUBLISH_STATUS='W' where TABLE_ID='original-table'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            MetaTableDao formalTables = Mockito.mock(MetaTableDao.class); MetaColumnDao columns = Mockito.mock(MetaColumnDao.class); MetaRelationDao relations = Mockito.mock(MetaRelationDao.class);
+            wire(env.targets, "tables", formalTables); wire(env.targets, "columns", columns); wire(env.targets, "relations", relations);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user)); env.apply(plan);
+            TableStruct restored = env.tables.getObjectById("original-table");
+            Assertions.assertEquals("HISTORICAL_TABLE", restored.getTableName()); Assertions.assertEquals("S", restored.getPublishStatus());
+            Mockito.verifyNoInteractions(formalTables, columns, relations); env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void sameProjectGitRestoreKeepsRawSetupDanglingReferencesAndJsonDocumentStrings() {
+        Environment env = new Environment(); env.addApiDraft();
+        JSONObject setup = JSONObject.of("loginPage", "legacy-login", "frameworkPage", JSONObject.of("source", "platform", "id", "missing-page"),
+                "i18n", true, "customExtension", JSONObject.of("nullable", null, "values", JSONArray.of(null, "原文\r\n")),
+                "im", JSONObject.of("groupId", "runtime-group"));
+        env.jdbc.update("update F_APPLICATION_INFO set APP_SET_UP=? where APPLICATION_ID='B'", JSON.toJSONString(setup, JSONWriter.Feature.WriteMapNullValue));
+        OptApiDraft api = env.apiDrafts.getObjectById("original-api");
+        JSONObject gateway = JSONObject.of("type", "api-gateway", "nodes", JSONArray.of(JSONObject.of("kind", "call-module",
+                "config", JSONObject.of("optApiId", "missing-api"))), "links", new JSONArray());
+        api.setDataOptDescJson(gateway); env.apiDrafts.updateObject(api);
+        JSONObject content = JSONObject.of("nullable", null, "values", JSONArray.of(JSONObject.of("value", null), null), "source", "原文\r\n");
+        ApplicationDocument document = new ApplicationDocument(); document.setDocId("original-json-document"); document.setApplicationId("B");
+        document.setModuleId("original-update"); document.setDocType("customForm"); document.setDocName("Original JSON");
+        document.setDocContent(JSON.toJSONString(content, JSONWriter.Feature.WriteMapNullValue)); env.documents.saveNewObject(document);
+        ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
+        JSONObject workspaceBody = JSON.parseObject(workspace.getDocContent());
+        workspaceBody.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "json-document-node", "parentId", "current-directory",
+                "type", "file", "fileType", "document", "name", "Original JSON", "remoteId", document.getDocId()));
+        workspace.setDocContent(workspaceBody.toJSONString()); env.documents.mergeObject(workspace);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertTrue(source.manifest().getJSONArray("dependencies").stream().anyMatch(value ->
+                    "missing-api".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("portableKey"))));
+            Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.validate(source));
+            env.jdbc.update("update F_APPLICATION_INFO set APP_SET_UP=? where APPLICATION_ID='B'",
+                    JSON.toJSONString(JSONObject.of("currentOnly", true, "im", JSONObject.of("groupId", "runtime-group"))));
+            api.setDataOptDescJson(JSONObject.of("nodes", new JSONArray(), "links", new JSONArray(), "current", true)); env.apiDrafts.updateObject(api);
+            document.setDocContent("{\"current\":true}"); env.documents.mergeObject(document);
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.apply(plan);
+            Assertions.assertEquals(setup, env.application().getAppSetUp());
+            Assertions.assertEquals(gateway, env.apiDrafts.getObjectById("original-api").getDataOptDescJson());
+            Assertions.assertEquals(content, JSON.parseObject(env.documents.getObjectById(document.getDocId()).getDocContent()));
+            var frozen = ProjectRestoreAppliedArchiveSupport.read(env.operation());
+            Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(frozen).isEmpty());
+            Assertions.assertEquals(setup, JSON.parseObject(frozen.files().get(".locode/application.json")).getJSONObject("appSetUp"));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void ownedManifestCannotRestoreAProjectBodyIntoAnotherApplication() {
+        Environment env = new Environment(); List<SnapshotDefinition> rows = env.currentDefinitions();
+        List<SnapshotDefinition> forged = new ArrayList<>();
+        for (SnapshotDefinition row : rows) {
+            JSONObject body = row.body();
+            if ("module".equals(row.kind()) && "original-update".equals(row.sourceKey().getString("moduleId"))) body.put("applicationId", "other-application");
+            forged.add(new SnapshotDefinition(row.kind(), row.sourceKey(), row.state(), row.version(), row.fileType(), row.scope(), body));
+        }
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ObjectException rejected = Assertions.assertThrows(ObjectException.class, () -> env.restore.prepare("B", env.capture(1, forged), env.capture(7, rows), env.user));
+            Assertions.assertEquals("SAME_PROJECT_BODY_REQUIRED", blockedCode(rejected));
+            env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void sameProjectOwnedPageAndApiRestoreTheirMissingModuleReferencesWithoutChangingImportOwnership() {
+        Environment env = new Environment(); env.addApiDraft(); env.addPageDraft();
+        JSONObject apiBody = JSONObject.of("historical", true, "source", "原文\r\n");
+        JSONObject pageBody = JSONObject.of("historical", true, "nullable", null);
+        env.jdbc.update("update F_OPT_API_DRAFT set MODULE_ID='missing-historical-module',DATA_OPT_DESC_JSON=? where OPT_API_ID='original-api'", apiBody.toJSONString());
+        env.jdbc.update("update F_PAGE_DRAFT set MODULE_ID='missing-historical-module',PAGE_DEFINITION=? where PAGE_ID='original-page'",
+                JSON.toJSONString(pageBody, JSONWriter.Feature.WriteMapNullValue));
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_OPT_API_DRAFT set MODULE_ID='missing-current-module',DATA_OPT_DESC_JSON=? where OPT_API_ID='original-api'", "{\"current\":true}");
+            env.jdbc.update("update F_PAGE_DRAFT set MODULE_ID='missing-current-module',PAGE_DEFINITION=? where PAGE_ID='original-page'", "{\"current\":true}");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            List<TypedKey> keys = List.of(key("api", "optApiId", "original-api"), key("page", "pageId", "original-page"));
+            Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> strict = env.targets.loadNativeTargets(env.application(), keys);
+            for (TypedKey key : keys) Assertions.assertFalse(strict.get(key).authorized());
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.apply(plan);
+            Assertions.assertEquals("missing-historical-module", env.apiDrafts.getObjectById("original-api").getModuleId());
+            Assertions.assertEquals("missing-historical-module", env.pageDrafts.getObjectById("original-page").getModuleId());
+            Assertions.assertEquals(apiBody, env.apiDrafts.getObjectById("original-api").getDataOptDescJson());
+            Assertions.assertEquals(pageBody, env.pageDrafts.getObjectById("original-page").getPageDefinition());
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreMissingModuleModeStillRejectsActualForeignApplicationAndTenantRows() {
+        for (String foreignColumn : List.of("APPLICATION_ID", "TOP_UNIT")) {
+            Environment env = new Environment(); env.addApiDraft();
+            env.jdbc.update("update F_OPT_API_DRAFT set MODULE_ID='missing-module' where OPT_API_ID='original-api'");
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                ProjectArchivePackage source = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                        ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+                env.jdbc.update("update F_OPT_API_DRAFT set " + foreignColumn + "='foreign' where OPT_API_ID='original-api'");
+                ObjectException rejected = Assertions.assertThrows(ObjectException.class, () -> env.restore.prepare("B", source, source, env.user));
+                Assertions.assertEquals("ORIGINAL_KEY_OCCUPIED", blockedCode(rejected));
+                Assertions.assertEquals("foreign", env.jdbc.queryForObject("select " + foreignColumn + " from F_OPT_API_DRAFT where OPT_API_ID='original-api'", String.class));
+                env.assertCounters(7, 2); env.assertSentinels();
+            }
+        }
+    }
+
+    @Test
+    void restoreRolePowerUsesActualProjectRoleOwnershipButCannotOverrideAForeignActualApi() {
+        Environment env = new Environment(); env.addApiDraft();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('project-role','Project role','S','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE) values('project-role','original-api','A')");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "project-role", "optApiId", "original-api"));
+        JSONObject sourceBody = ProjectImportNativeKeys.entity(env.apiDrafts.getObjectById("original-api"));
+        sourceBody.put("moduleId", "missing-historical-module");
+        ProjectImportDefinition sourceApi = ProjectImportDefinition.of("api", JSONObject.of("optApiId", "original-api"),
+                "DRAFT", "0", "PROJECT", "api", sourceBody);
+        env.apiDrafts.deleteObjectById("original-api");
+        Assertions.assertFalse(env.targets.loadNativeTargets(env.application(), List.of(power)).get(power).authorized());
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(sourceApi), false).get(power).authorized());
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(), false).get(power).authorized());
+        sourceBody.put("applicationId", "C");
+        env.apiDrafts.saveNewObject(sourceBody.toJavaObject(OptApiDraft.class));
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(sourceApi), false).get(power).authorized());
+        Assertions.assertEquals(1, env.count("F_ROLE_POWER", "ROLE_CODE='project-role'"));
+        env.assertCounters(7, 2); env.assertSentinels();
+    }
+
+    @Test
+    void restorePreservesProjectRoleAndPowerValuesWithoutEnumOrTargetReadinessRules() {
+        Environment env = new Environment();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('raw-role','Historical role','Z','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE,OPT_SCOPE_CODES) values('raw-role','missing-target','Q','raw scopes')");
+        TypedKey role = key("role", "roleCode", "raw-role");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "raw-role", "optApiId", "missing-target"));
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(source).stream().anyMatch(row -> power.key().equals(row.sourceKey())));
+            env.jdbc.update("update F_ROLE_INFO set ROLE_NAME='Current role',ROLE_TYPE='S' where ROLE_CODE='raw-role'");
+            env.jdbc.update("update F_ROLE_POWER set POWER_TYPE='A',OPT_SCOPE_CODES='current scopes' where ROLE_CODE='raw-role'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertFalse(env.targets.loadNativeTargets(env.application(), List.of(power)).get(power).authorized());
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            Assertions.assertEquals(Decision.UPDATE, decision(plan, role)); Assertions.assertEquals(Decision.UPDATE, decision(plan, power));
+            env.apply(plan);
+            Assertions.assertEquals("Z", env.roles.getObjectById("raw-role").getRoleType());
+            Assertions.assertEquals("Historical role", env.roles.getObjectById("raw-role").getRoleName());
+            Assertions.assertEquals("Q", env.powers.getObjectById(power.key()).getPowerType());
+            Assertions.assertEquals("raw scopes", env.powers.getObjectById(power.key()).getOptScopeCodes());
+            var frozen = ProjectArchiveIO.decodeDefinitions(ProjectRestoreAppliedArchiveSupport.read(env.operation()));
+            Assertions.assertEquals("Q", frozen.stream().filter(row -> power.key().equals(row.sourceKey())).findFirst().orElseThrow().body().getString("powerType"));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreCanCreateFrozenProjectRoleAndPowerTogetherWithoutAuthorizingForeignOrSharedRoleKeys() {
+        Environment env = new Environment();
+        TypedKey role = key("role", "roleCode", "raw-role");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "raw-role", "optApiId", "missing-target"));
+        List<ProjectImportDefinition> source = List.of(
+                ProjectImportDefinition.of("role", role.key(), "CURRENT", null, "PROJECT", null,
+                        JSONObject.of("roleCode", "raw-role", "applicationId", "B", "topUnit", "tenant", "roleName", "Raw role", "roleType", "Z")),
+                ProjectImportDefinition.of("role", power.key(), "CURRENT", null, "PROJECT", null,
+                        JSONObject.of("roleCode", "raw-role", "optApiId", "missing-target", "powerType", "Q")));
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        for (String foreignColumn : List.of("APPLICATION_ID", "TOP_UNIT")) {
+            env.jdbc.update("delete from F_ROLE_INFO where ROLE_CODE='raw-role'");
+            env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('raw-role','Foreign role','Z','tenant','B')");
+            env.jdbc.update("update F_ROLE_INFO set " + foreignColumn + "='foreign' where ROLE_CODE='raw-role'");
+            Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        }
+        env.jdbc.update("update F_ROLE_INFO set APPLICATION_ID=null,TOP_UNIT='tenant',ROLE_TYPE='D' where ROLE_CODE='raw-role'");
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        env.jdbc.update("delete from F_ROLE_INFO where ROLE_CODE='raw-role'");
+        env.jdbc.execute("alter table F_ROLE_INFO alter column ROLE_CODE varchar_ignorecase(64)");
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('RAW-ROLE','Foreign collation key','Z','tenant','foreign')");
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(role, power), source, false).get(power).authorized());
+        env.jdbc.update("delete from F_ROLE_INFO where ROLE_CODE='RAW-ROLE'");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            List<SnapshotDefinition> current = env.currentDefinitions(), desired = new ArrayList<>(current);
+            for (ProjectImportDefinition row : source) desired.add(snapshot("role", row.sourceKey().key(), row.state(), row.body()));
+            FrozenPlan plan = env.register(env.restore.prepare("B", env.capture(1, desired), env.capture(7, current), env.user));
+            env.apply(plan);
+            Assertions.assertEquals("Z", env.roles.getObjectById("raw-role").getRoleType());
+            Assertions.assertEquals("Q", env.powers.getObjectById(power.key()).getPowerType());
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreChecksIncomingPermissionTargetOwnershipWhenPowerTypeChanges() {
+        Environment env = new Environment(); env.addApiDraft();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('project-role','Project role','S','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE) values('project-role','original-api','A')");
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('original-api','foreign','Foreign module','O')");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "project-role", "optApiId", "original-api"));
+        ProjectImportDefinition source = ProjectImportDefinition.of("role", power.key(), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("roleCode", "project-role", "optApiId", "original-api", "powerType", "M"));
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(), false).get(power).authorized());
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(source), false).get(power).authorized());
+        Assertions.assertEquals("A", env.powers.getObjectById(power.key()).getPowerType()); env.assertSentinels();
+    }
+
+    @Test
+    void sharedRolePermissionsRequireAnOwnedWritableTargetAndCannotUseAnUnwrittenPublishedSource() {
+        Environment env = new Environment(); env.addApiDraft();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT) values('shared-role','Tenant role','D','tenant')");
+        TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", "shared-role", "optApiId", "original-api"));
+        ProjectImportDefinition permission = ProjectImportDefinition.of("role", power.key(), "CURRENT", null, "PROJECT", null,
+                JSONObject.of("roleCode", "shared-role", "optApiId", "original-api", "powerType", "A"));
+        JSONObject apiBody = ProjectImportNativeKeys.entity(env.apiDrafts.getObjectById("original-api"));
+        ProjectImportDefinition draft = ProjectImportDefinition.of("api", JSONObject.of("optApiId", "original-api"), "DRAFT", "0", "PROJECT", "api", apiBody);
+        ProjectImportDefinition formal = ProjectImportDefinition.of("api", JSONObject.of("optApiId", "original-api"), "PUBLISHED", "formal", "PROJECT", "api", apiBody);
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission), false).get(power).authorized());
+        env.jdbc.update("update F_ROLE_INFO set APPLICATION_ID='' where ROLE_CODE='shared-role'");
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission), false).get(power).authorized());
+        env.apiDrafts.deleteObjectById("original-api");
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission), false).get(power).authorized());
+        Assertions.assertFalse(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission, formal), false).get(power).authorized());
+        Assertions.assertTrue(env.targets.loadRestoreNativeTargets(env.application(), List.of(power), List.of(permission, draft), false).get(power).authorized());
+        env.assertCounters(7, 2); env.assertSentinels();
+    }
+
+    @Test
+    void restoreRechecksActualRoleOwnershipUnderTheApplyLocks() {
+        Environment env = new Environment();
+        env.jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_NAME,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('raw-role','Historical role','Z','tenant','B')");
+        env.jdbc.update("insert into F_ROLE_POWER(ROLE_CODE,OPT_API_ID,POWER_TYPE) values('raw-role','missing-target','Q')");
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_ROLE_INFO set ROLE_NAME='Current role' where ROLE_CODE='raw-role'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.jdbc.update("update F_ROLE_INFO set APPLICATION_ID='foreign' where ROLE_CODE='raw-role'");
+            Assertions.assertThrows(ObjectException.class, () -> env.apply(plan));
+            Assertions.assertEquals("foreign", env.roles.getObjectById("raw-role").getApplicationId());
+            Assertions.assertEquals("Current role", env.roles.getObjectById("raw-role").getRoleName());
+            env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreKeepsRawWorkspaceReferencesAndUnindexedDraftsWithoutCommonModuleReadiness() {
+        Environment env = new Environment(); env.addPageDraft();
+        env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('second-common','B','Another common','C')");
+        ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
+        JSONObject content = JSON.parseObject(workspace.getDocContent());
+        JSONArray rawNodes = JSONArray.of(
+                JSONObject.of("id", "formal-node", "type", "file", "name", "Formal.page.json", "remoteId", "formal-sentinel", "fileType", "page"),
+                JSONObject.of("id", "missing-node", "type", "file", "name", "Missing.api.json", "remoteId", "missing-api", "fileType", "api"));
+        content.getJSONObject("fileTree").put("nodes", rawNodes); workspace.setDocContent(content.toJSONString()); env.documents.mergeObject(workspace);
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_PAGE_DRAFT set PAGE_NAME='Current page' where PAGE_ID='original-page'");
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            Assertions.assertThrows(ObjectException.class, () -> env.targets.loadNativeTargets(env.application(), List.of(key("module", "moduleId", "second-common"))));
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.apply(plan);
+            Assertions.assertEquals(2, env.workspace().getJSONObject("fileTree").getJSONArray("nodes").size());
+            Assertions.assertEquals("formal-sentinel", env.workspace().getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0).getString("remoteId"));
+            Assertions.assertEquals("missing-api", env.workspace().getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(1).getString("remoteId"));
+            Assertions.assertEquals(1, env.count("F_PAGE_DRAFT", "PAGE_ID='original-page'"));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void ownedDocumentRestoresRawMarkdownAndMissingModuleWhileImportOwnershipStaysStrict() {
+        Environment env = new Environment();
+        String raw = "# 原样文档\r\n\r\n引用尚未完成的模块，不转换正文。\r\n";
+        ApplicationDocument document = new ApplicationDocument(); document.setDocId("original-dangling-document");
+        document.setApplicationId("B"); document.setModuleId("missing-historical-module"); document.setDocType("plan");
+        document.setDocName("Historical plan"); document.setDocContent(raw); env.documents.saveNewObject(document);
+        ApplicationDocument workspace = env.documents.getObjectById(ApplicationDocument.buildSingletonDocId("B", "workspace"));
+        JSONObject content = JSON.parseObject(workspace.getDocContent());
+        content.getJSONObject("fileTree").getJSONArray("nodes").add(JSONObject.of("id", "dangling-document-node", "parentId", "current-directory",
+                "type", "file", "fileType", "document", "name", "Historical plan.md", "remoteId", document.getDocId()));
+        workspace.setDocContent(content.toJSONString()); env.documents.mergeObject(workspace);
+        ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+            env.jdbc.update("update F_APPLICATION_DOCUMENT set MODULE_ID='missing-current-module',DOC_CONTENT=? where DOC_ID=?", "Current document", document.getDocId());
+            ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+            TypedKey key = key("document", "docId", document.getDocId());
+            Assertions.assertFalse(env.targets.loadNativeTargets(env.application(), List.of(key)).get(key).authorized());
+            FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+            env.apply(plan);
+            ApplicationDocument restored = env.documents.getObjectById(document.getDocId());
+            Assertions.assertEquals(raw, restored.getDocContent());
+            Assertions.assertEquals("missing-historical-module", restored.getModuleId());
+            Assertions.assertEquals("B", restored.getApplicationId());
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void restoreDocumentOwnershipStillRejectsAnActualForeignApplicationRow() {
+        Environment env = new Environment();
+        ApplicationDocument document = new ApplicationDocument(); document.setDocId("foreign-collision-document");
+        document.setApplicationId("B"); document.setModuleId("missing-module"); document.setDocType("plan");
+        document.setDocName("Owned source document"); document.setDocContent("# 原文\r\n"); env.documents.saveNewObject(document);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            env.jdbc.update("update F_APPLICATION_DOCUMENT set APPLICATION_ID='foreign' where DOC_ID=?", document.getDocId());
+            ObjectException rejected = Assertions.assertThrows(ObjectException.class, () -> env.restore.prepare("B", source, source, env.user));
+            Assertions.assertEquals("ORIGINAL_KEY_OCCUPIED", blockedCode(rejected));
+            Assertions.assertEquals("foreign", env.documents.getObjectById(document.getDocId()).getApplicationId());
+            Assertions.assertEquals("# 原文\r\n", env.documents.getObjectById(document.getDocId()).getDocContent());
+            env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void ownedPageDraftRestoresWithNullTenantPublishedBaselineAndKeepsTheFormalRowUnchanged() {
+        for (String draftTenant : Arrays.asList("tenant", null)) {
+            Environment env = new Environment(); env.addPageDraft();
+            env.jdbc.update("update F_PAGE_DRAFT set MODULE_ID=null,TOP_UNIT=? where PAGE_ID='original-page'", draftTenant);
+            PageDefine published = new PageDefine(); published.setPageId("original-page"); published.setApplicationId("B");
+            published.setPageName("Actual published baseline"); published.setTopUnit(null); published.setModuleId(null);
+            published.setPageDefinition(JSONObject.of("formal", true, "nullable", null)); env.pages.saveNewObject(published);
+            JSONObject formalBefore = ProjectImportNativeKeys.entity(env.pages.getObjectById("original-page"));
+            ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+                TypedKey key = key("page", "pageId", "original-page");
+                var strict = env.targets.loadNativeTargets(env.application(), List.of(key)).get(key);
+                Assertions.assertEquals(2, strict.definitions().size()); Assertions.assertFalse(strict.authorized());
+                env.jdbc.update("update F_PAGE_DRAFT set PAGE_DEFINITION=? where PAGE_ID='original-page'", "{\"current\":true}");
+                ProjectArchivePackage protection = env.snapshotCollector().capture("B", request, env.user);
+                FrozenPlan plan = env.register(env.restore.prepare("B", source, protection, env.user));
+                env.apply(plan);
+                PageDraft restored = env.pageDrafts.getObjectById("original-page");
+                Assertions.assertEquals(env.originalPageDefinition(), restored.getPageDefinition());
+                Assertions.assertEquals("B", restored.getApplicationId()); Assertions.assertEquals(draftTenant, restored.getTopUnit());
+                Assertions.assertNull(restored.getModuleId());
+                Assertions.assertEquals(formalBefore, ProjectImportNativeKeys.entity(env.pages.getObjectById("original-page")));
+                env.assertCounters(8, 3); env.assertSentinels();
+            }
+        }
+    }
+
+    @Test
+    void restoreStillRejectsExplicitForeignTenantInAnActualPublishedBaselineWithOwnedDraft() {
+        Environment env = new Environment(); env.addPageDraft();
+        env.jdbc.update("update F_PAGE_DRAFT set MODULE_ID=null where PAGE_ID='original-page'");
+        PageDefine published = new PageDefine(); published.setPageId("original-page"); published.setApplicationId("B");
+        published.setPageName("Actual published baseline"); published.setPageDefinition(JSONObject.of("formal", true));
+        env.pages.saveNewObject(published);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage source = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            env.jdbc.update("update F_PAGE_DEFINE set TOP_UNIT='foreign' where PAGE_ID='original-page'");
+            ObjectException rejected = Assertions.assertThrows(ObjectException.class, () -> env.restore.prepare("B", source, source, env.user));
+            Assertions.assertEquals("ORIGINAL_KEY_OCCUPIED", blockedCode(rejected));
+            Assertions.assertEquals("foreign", env.pages.getObjectById("original-page").getTopUnit());
+            Assertions.assertEquals(env.originalPageDefinition(), env.pageDrafts.getObjectById("original-page").getPageDefinition());
+            env.assertCounters(7, 2); env.assertSentinels();
+        }
+    }
     private static final TypedKey UPDATED = key("module", "moduleId", "original-update");
     private static final TypedKey REMOVED = key("module", "moduleId", "original-remove");
     private static final TypedKey CREATED = key("module", "moduleId", "original-create");
@@ -631,6 +1078,8 @@ class ProjectRestoreApplyManagerH2Test {
         final OptApiDraftDao apiDrafts = dao(new OptApiDraftDao(), OptApiDraft.class);
         final OptApiInfoDao apis = dao(new OptApiInfoDao(), OptApiInfo.class);
         final FlowInfoDao flows = dao(new FlowInfoDao(), FlowInfo.class);
+        final NodeInfoDao nodes = dao(new NodeInfoDao(), NodeInfo.class);
+        final FlowTransitionDao transitions = dao(new FlowTransitionDao(), FlowTransition.class);
         final OntologyDefineDao ontologies = dao(new OntologyDefineDao(), OntologyDefine.class);
         final DataServiceDao services = dao(new DataServiceDao(), DataService.class);
         final TableStructDao tables = dao(new TableStructDao(), TableStruct.class);
@@ -662,12 +1111,14 @@ class ProjectRestoreApplyManagerH2Test {
             for (Object owner : List.of(writer, targets)) {
                 wire(owner, "applications", applications); wire(owner, "modules", modules); wire(owner, "documents", documents); wire(owner, "roles", roles); wire(owner, "powers", powers); wire(owner, "resources", resources); wire(owner, "flows", flows); wire(owner, "ontologies", ontologies);
             }
-            ApplicationRuntimePageValidator runtimePages = new ApplicationRuntimePageValidator(); wire(runtimePages, "pageDraftDao", pageDrafts); wire(runtimePages, "pageDefineDao", pages); wire(writer, "runtimePageValidator", runtimePages);
-            wire(writer, "pages", pageDrafts); wire(writer, "publishedPages", pages); wire(writer, "apis", apiDrafts); wire(writer, "publishedApis", apis); wire(writer, "userRoles", userRoles); wire(writer, "tables", tables); wire(writer, "formalTables", formalTables); wire(writer, "resourcePermissions", permissions); wire(writer, "gate", gate);
+
+            wire(writer, "pages", pageDrafts); wire(writer, "publishedPages", pages); wire(writer, "apis", apiDrafts); wire(writer, "publishedApis", apis); wire(writer, "userRoles", userRoles); wire(writer, "tables", tables); wire(writer, "resourcePermissions", permissions); wire(writer, "gate", gate);
+            wire(writer, "nodes", nodes); wire(writer, "transitions", transitions);
             wire(targets, "pageDrafts", pageDrafts); wire(targets, "pages", pages); wire(targets, "apiDrafts", apiDrafts); wire(targets, "apis", apis); wire(targets, "tableDrafts", tables); wire(targets, "tables", formalTables); wire(targets, "columns", columns); wire(targets, "relations", relations);
+            wire(targets, "nodes", nodes); wire(targets, "transitions", transitions);
             ProjectImportNativeReceiptVerifier receipts = new ProjectImportNativeReceiptVerifier(); wire(receipts, "documents", documents);
             wire(verifier, "applications", applications); wire(verifier, "writeGate", gate); wire(verifier, "resources", resources); wire(verifier, "services", services); wire(verifier, "nativeTargets", targets); wire(verifier, "nativeReceipts", receipts);
-            wire(restore, "applications", applications); wire(restore, "gate", gate); wire(restore, "targets", targets); wire(restore, "writer", writer); wire(restore, "verifier", verifier); wire(restore, "operations", journal); wire(restore, "services", services);
+            wire(restore, "applications", applications); wire(restore, "gate", gate); wire(restore, "targets", targets); wire(restore, "writer", writer); wire(restore, "verifier", verifier); wire(restore, "operations", journal);
             wire(restore, "snapshots", snapshotCollector());
         }
 

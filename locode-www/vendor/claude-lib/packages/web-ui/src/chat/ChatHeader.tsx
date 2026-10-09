@@ -52,7 +52,6 @@ export function ChatHeader({
   onRenameSession,
   onDeleteSession,
   onShowDebug,
-  headerActionSlot,
   headerTrailingActionSlot,
 }: {
   engineId: AgentEngineId;
@@ -85,7 +84,6 @@ export function ChatHeader({
   onRenameSession(sessionId: string, title: string): void;
   onDeleteSession(sessionId: string): void;
   onShowDebug(): void;
-  headerActionSlot?: ReactNode;
   headerTrailingActionSlot?: ReactNode;
 }) {
   const { t } = useTranslation('agentChat');
@@ -122,7 +120,6 @@ export function ChatHeader({
           onRenameSession={onRenameSession}
         />
         <div className="chat-header-actions">
-          {headerActionSlot}
           <button
             className="icon-button subtle-button"
             disabled={!canManageSessions}

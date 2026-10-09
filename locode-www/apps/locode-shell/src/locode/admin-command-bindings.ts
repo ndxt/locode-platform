@@ -45,6 +45,7 @@ import type {
   DatabaseTableDataDeleteInput,
   DatabaseTableDataSourceInput,
   DatabaseTablePublishInput,
+  DatabaseTableDdlReadInput,
 } from '@shenbi/editor-plugin-database-er';
 import {
   LOCODE_ADMIN_DICTIONARY_COMMAND_IDS,
@@ -107,6 +108,7 @@ import {
   revertLocodeDatabaseTable,
   publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
+  readLocodeDatabaseTableDdl,
   createLocodeDatabaseTableData,
   updateLocodeDatabaseTableData,
   deleteLocodeDatabaseTableData,
@@ -2990,6 +2992,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               payload as DatabaseTableRevertInput,
+            ),
+          'locode.database.readTableDdl': (payload: unknown) =>
+            readLocodeDatabaseTableDdl(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTableDdlReadInput,
             ),
           'locode.database.previewPublishTableSql': (payload: unknown) =>
             previewLocodeDatabaseDraftTablePublishSql(
