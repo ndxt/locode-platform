@@ -1,5 +1,7 @@
 import type { FlowEdgeWaypoint } from './types';
 
+export const FLOW_EDGE_CORNER_RADIUS = 12;
+
 export function dedupeEdgePoints(points: FlowEdgeWaypoint[]): FlowEdgeWaypoint[] {
   return points.filter((point, index) => {
     const previous = points[index - 1];
@@ -7,15 +9,42 @@ export function dedupeEdgePoints(points: FlowEdgeWaypoint[]): FlowEdgeWaypoint[]
   });
 }
 
-export function buildPolylinePath(points: FlowEdgeWaypoint[]): string {
-  const [firstPoint, ...restPoints] = dedupeEdgePoints(points);
+export function buildRoundedPolylinePath(points: FlowEdgeWaypoint[]): string {
+  const pathPoints = dedupeEdgePoints(points);
+  const firstPoint = pathPoints[0];
   if (!firstPoint) {
     return '';
   }
-  return [
-    `M ${firstPoint.x},${firstPoint.y}`,
-    ...restPoints.map((point) => `L ${point.x},${point.y}`),
-  ].join(' ');
+  const commands = [`M ${firstPoint.x},${firstPoint.y}`];
+  for (let index = 1; index < pathPoints.length; index += 1) {
+    const previous = pathPoints[index - 1]!;
+    const point = pathPoints[index]!;
+    const next = pathPoints[index + 1];
+    if (!next) {
+      commands.push(`L ${point.x},${point.y}`);
+      continue;
+    }
+    const incoming = { x: point.x - previous.x, y: point.y - previous.y };
+    const outgoing = { x: next.x - point.x, y: next.y - point.y };
+    if (incoming.x * outgoing.y === incoming.y * outgoing.x) {
+      commands.push(`L ${point.x},${point.y}`);
+      continue;
+    }
+    const incomingLength = Math.hypot(incoming.x, incoming.y);
+    const outgoingLength = Math.hypot(outgoing.x, outgoing.y);
+    // Keep neighbouring bends from overlapping without changing the saved route points.
+    const radius = Math.min(FLOW_EDGE_CORNER_RADIUS, incomingLength / 2, outgoingLength / 2);
+    const entry = {
+      x: point.x - (incoming.x / incomingLength) * radius,
+      y: point.y - (incoming.y / incomingLength) * radius,
+    };
+    const exit = {
+      x: point.x + (outgoing.x / outgoingLength) * radius,
+      y: point.y + (outgoing.y / outgoingLength) * radius,
+    };
+    commands.push(`L ${entry.x},${entry.y}`, `Q ${point.x},${point.y} ${exit.x},${exit.y}`);
+  }
+  return commands.join(' ');
 }
 
 export function getPolylineLabelPosition(points: FlowEdgeWaypoint[]): [number, number] {
