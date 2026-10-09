@@ -251,10 +251,10 @@
   overflow: hidden;
 }
 
-/* Keep the page scrollbar visible while retaining the standard application frame. */
+/* Show the page scrollbar only when content overflows the standard application frame. */
 .runtime-page-shell:has(.application-page-scroll) {
   overflow-x: hidden;
-  overflow-y: scroll;
+  overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-color: #94a3b8 #f1f5f9;
 }

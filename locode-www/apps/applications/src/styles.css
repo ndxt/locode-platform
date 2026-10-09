@@ -491,6 +491,9 @@ body {
 }
 
 .runtime-page-shell {
+  /* Runtime pages do not initialize the editor's scrollbar theme tokens. */
+  --color-scrollbar-thumb: #94a3b8;
+  --color-scrollbar-hover: #64748b;
   flex: 1 1 auto;
   height: 100%;
   min-height: 0;
@@ -667,6 +670,11 @@ body {
   /* Override Table's inline overflow-y: scroll while keeping header columns aligned. */
   overflow-y: auto !important;
   scrollbar-gutter: stable;
+}
+
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table-body:has(.ant-table-cell-fix-end) {
+  /* Fixed-end header offsets include a scrollbar even when the rows do not overflow. */
+  overflow-y: scroll !important;
 }
 
 .shenbi-runtime-table-fill.ant-table-wrapper .ant-pagination {

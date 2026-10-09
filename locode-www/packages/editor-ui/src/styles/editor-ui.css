@@ -89,6 +89,11 @@
   scrollbar-gutter: stable;
 }
 
+.shenbi-runtime-table-fill.ant-table-wrapper .ant-table-body:has(.ant-table-cell-fix-end) {
+  /* Fixed-end header offsets include a scrollbar even when the rows do not overflow. */
+  overflow-y: scroll !important;
+}
+
 .shenbi-runtime-table-fill.ant-table-wrapper .ant-pagination {
   flex: 0 0 auto;
   margin: 12px 0 0;
