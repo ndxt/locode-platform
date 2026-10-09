@@ -181,6 +181,8 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 
 远端目录检查可提供项目 `generation/projectRevision`；`fs.recoverRemoteFiles` 原样转发检查时冻结的 `expectedGeneration`，不推测服务器当前值。Outbox 元数据保留请求创建时的代数；没有证据的持久队列由宿主阻断，核心不会迁移填值。
 
+`captureReadyProjectGeneration` 等待当前编辑实例首次工作区同步初始化，再通过同步的 `captureProjectGeneration` 捕获已建立的原代数。资源首次读取使用异步入口，避免本地缓存文件先打开、远端代数尚未建立的启动竞争；写入仍使用同步入口，不在发送时刷新或升级代数。等待期间切换项目会使旧适配器的捕获失效。
+
 `applyRemoteMetadataSnapshot` 的 `projectVersion` 与目录 revision 同事务保存。显式 `replaceGeneration` 仅用于没有待同步/队列/冲突内容的冷启动完整快照；事务核对原代数并清除所有正文缓存，允许新代数下目录 revision 降低。普通快照继续保护本地工作并遵守目录 revision 单调规则。
 
 ## 本地错误的双语显示

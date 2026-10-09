@@ -1,5 +1,8 @@
 {
   "messages": {
+    "theDatabaseDialectCouldNotBeDetermined": "无法确定数据库方言，请刷新资源配置",
+    "theCreateTableDdlResponseIsInvalid": "后台未返回有效的完整建表 DDL",
+    "readingCreateTableDdlIsNotSupportedInThisEnvironment": "当前宿主不支持读取完整建表 DDL",
     "invalidFlowReleaseResponse": "流程发布或历史版本响应无效，请刷新后重试",
     "flowPublicationInProgress": "流程正在发布，请等待完成",
     "theCurrentProjectHasChanged": "当前项目已切换，请重新操作",

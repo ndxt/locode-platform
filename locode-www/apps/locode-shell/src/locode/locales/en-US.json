@@ -1,5 +1,8 @@
 {
   "messages": {
+    "theDatabaseDialectCouldNotBeDetermined": "Unable to determine the database dialect. Refresh the resource configuration.",
+    "theCreateTableDdlResponseIsInvalid": "The backend did not return valid complete CREATE DDL.",
+    "readingCreateTableDdlIsNotSupportedInThisEnvironment": "Reading complete CREATE DDL is not supported in this environment.",
     "invalidFlowReleaseResponse": "Invalid workflow publication or version response. Refresh and retry",
     "flowPublicationInProgress": "Workflow publication is in progress. Wait for completion",
     "theCurrentProjectHasChanged": "The current project changed. Start the operation again",

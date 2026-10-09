@@ -7805,6 +7805,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return outbox.getGeneration();
   }
 
+  async captureReadyProjectGeneration(projectId: string): Promise<string> {
+    if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    await this.initialize(projectId);
+    if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    await this.ensureWorkspaceSyncReady(projectId);
+    if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
+    if (bootstrapError && !this.workspaceProjectGenerationByProject.has(projectId))
+      throw new Error(bootstrapError);
+    return this.captureProjectGeneration(projectId);
+  }
+
   captureProjectGeneration(projectId: string): string {
     assertWorkspaceWritable(this.maintenanceScope(projectId), '*');
     const outbox = this.workspaceSyncOutboxByProject.get(projectId);

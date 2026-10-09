@@ -49,6 +49,28 @@ export function normalizeBackendDatabaseType(value: unknown): BackendDatabaseTyp
   }
 }
 
+/** JDBC response dialects take precedence over the bound resource configuration. */
+export function resolveDatabaseResourceBackendType(
+  resource: { dbtype?: unknown; serviceUrl?: unknown },
+  physicalDatabaseType?: unknown,
+): BackendDatabaseType | undefined {
+  const knownType = (value: unknown) => {
+    const type = normalizeBackendDatabaseType(value);
+    return type === 'unknown' ? undefined : type;
+  };
+  const explicit = knownType(physicalDatabaseType) ?? knownType(resource.dbtype);
+  if (explicit) return explicit;
+  if (typeof resource.serviceUrl !== 'string') return undefined;
+  const driver = resource.serviceUrl
+    .trim()
+    .match(/^jdbc:([^:]+):/i)?.[1]
+    ?.toLowerCase();
+  if (driver === 'mariadb') return 'mysql';
+  if (driver === 'kingbase8') return 'kingbase';
+  if (/^jdbc:jtds:sqlserver:/i.test(resource.serviceUrl.trim())) return 'sqlserver';
+  return knownType(driver);
+}
+
 export function mapBackendDatabaseTypeToDatabaseType(value: unknown): DatabaseType {
   switch (normalizeBackendDatabaseType(value)) {
     case 'h2':
@@ -78,8 +100,8 @@ export function normalizeDatabaseResourceSummary(value: unknown): DatabaseResour
     return null;
   }
 
-  const dbtype = normalizeBackendDatabaseType(value.dbtype);
   const serviceUrl = pickString(value, ['serviceUrl']);
+  const dbtype = resolveDatabaseResourceBackendType({ dbtype: value.dbtype, serviceUrl });
   const serviceDesc = pickString(value, ['serviceDesc']);
   const asDefault = pickString(value, ['asDefault']);
 

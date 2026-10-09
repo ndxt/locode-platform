@@ -51,6 +51,15 @@ const draftMetadataDiffDebugCache = new Map<string, string>();
 const physicalMetadataDiffDebugCache = new Map<string, string>();
 const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [];
 
+function resolveComparisonDatabaseType(
+  ...candidates: Array<DatabaseType | undefined>
+): DatabaseType | undefined {
+  return (
+    candidates.find((type) => type !== undefined && type !== 'generic') ??
+    candidates.find((type) => type !== undefined)
+  );
+}
+
 function clonePersistedColumn(column: ColumnDef): ColumnDef {
   return {
     name: column.name,
@@ -240,6 +249,10 @@ function resolveComparisonTypeParts(
   const logical = DATABASE_FIELD_TYPES.find((value) => value === column.type.trim());
   if (!logical || !databaseType || databaseType === 'generic') {
     const parts = resolveDisplayTypeParts(column);
+    // H2 exposes its DATETIME SQL synonym as TIMESTAMP through JDBC metadata.
+    if (databaseType === 'h2' && parts.base === 'DATETIME') {
+      return { ...parts, base: 'TIMESTAMP' };
+    }
     if (databaseType === 'sqlserver' && parts.base === 'VARBINARY' && parts.args[0] === 'MAX') {
       return { ...parts, args: ['2147483647'] };
     }
@@ -875,6 +888,7 @@ function logPhysicalMetadataDifferences(
         enabled?: boolean | undefined;
         source?: string | undefined;
         scannedAt?: string | undefined;
+        databaseType?: DatabaseType | undefined;
       }
     | undefined,
 ) {
@@ -894,7 +908,11 @@ function logPhysicalMetadataDifferences(
         status: column.status,
         differenceKeys:
           column.metadataColumn && column.physicalColumn
-            ? getPhysicalMetadataColumnDifferenceKeys(column.metadataColumn, column.physicalColumn)
+            ? getPhysicalMetadataColumnDifferenceKeys(
+                column.metadataColumn,
+                column.physicalColumn,
+                options.databaseType,
+              )
             : [],
         physical: buildColumnDebugPayload(column.physicalColumn),
         metadata: buildColumnDebugPayload(column.metadataColumn),
@@ -902,6 +920,7 @@ function logPhysicalMetadataDifferences(
     const payload = {
       documentId: document.id,
       databaseId,
+      databaseType: options.databaseType,
       debugSource: options.source ?? 'unknown',
       scannedAt: options.scannedAt,
       tableName: table.tableName,
@@ -984,20 +1003,14 @@ function logDraftMetadataDifferences(
       .map((column) => ({
         columnName: column.columnName,
         status: column.status,
-        differenceKeys:
-          column.localColumn && column.remoteColumn
-            ? getDraftMetadataColumnDifferenceKeys(
-                column.localColumn,
-                column.remoteColumn,
-                draftSnapshot.databaseType,
-              )
-            : [],
+        differenceKeys: column.changedFields ?? [],
         draft: buildColumnDebugPayload(column.localColumn),
         metadata: buildColumnDebugPayload(column.remoteColumn),
       }));
     const payload = {
       documentId: document.id,
       databaseId: draftSnapshot.id,
+      databaseType: draftSnapshot.databaseType,
       debugSource: options.source ?? 'unknown',
       scannedAt: options.scannedAt,
       tableName: table.tableName,
@@ -1586,7 +1599,7 @@ function buildDraftMetadataCompareTables(
       metadataByName.get(tableName),
       localNodeByName.get(tableName)?.id,
       deleteIntentActions,
-      metadataSnapshot.databaseType ?? draftSnapshot.databaseType,
+      resolveComparisonDatabaseType(metadataSnapshot.databaseType, draftSnapshot.databaseType),
       physicalDrift.tables.find(
         (entry) => normalizeDatabaseIdentifier(entry.tableName) === tableName,
       )?.physicalTable,
@@ -1604,6 +1617,10 @@ export function computePhysicalDrift(
     databaseType?: DatabaseType;
   },
 ): PhysicalDriftResult {
+  const databaseType = resolveComparisonDatabaseType(
+    physicalSnapshot.databaseType,
+    metadataSnapshot.databaseType,
+  );
   const metadataByName = new Map(
     metadataSnapshot.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
@@ -1654,7 +1671,7 @@ export function computePhysicalDrift(
             status: areMetadataAndPhysicalColumnsEquivalent(
               metadataColumn,
               physicalColumn,
-              physicalSnapshot.databaseType ?? metadataSnapshot.databaseType,
+              databaseType,
             )
               ? 'matched'
               : 'different',
@@ -1845,20 +1862,29 @@ export function compareDatabaseSchemas(
     for (const resource of document.resources!) {
       const resourceId = resource.resourceId;
       const owned = (table: { resourceId?: string }) => table.resourceId === resourceId;
+      const databaseType = resolveComparisonDatabaseType(
+        mapBackendDatabaseTypeToDatabaseType(resource.databaseType),
+        metadataSnapshot.databaseType,
+        options?.draftSnapshot?.databaseType,
+      );
       const metadata = {
         ...metadataSnapshot,
         id: resourceId,
-        databaseType: mapBackendDatabaseTypeToDatabaseType(resource.databaseType),
+        ...(databaseType ? { databaseType } : {}),
         tables: metadataSnapshot.tables.filter(owned),
       };
-      const result = compareDatabaseSchemas(resourceDocument(document, resource), metadata, {
+      const partition = {
+        ...resourceDocument(document, resource),
+        ...(databaseType ? { databaseType } : {}),
+      };
+      const result = compareDatabaseSchemas(partition, metadata, {
         ...options,
         ...(options?.draftSnapshot
           ? {
               draftSnapshot: {
                 ...options.draftSnapshot,
                 id: resourceId,
-                databaseType: mapBackendDatabaseTypeToDatabaseType(resource.databaseType),
+                ...(databaseType ? { databaseType } : {}),
                 tables: options.draftSnapshot.tables.filter(owned),
               },
             }
@@ -1900,10 +1926,26 @@ export function compareDatabaseSchemas(
     options?.deleteIntentActions ??
     (isCurrentMockRemoteSnapshot(document, metadataSnapshot) ? MOCK_DELETE_INTENT_ACTIONS : [])
   ).map((action) => ({ ...action }));
-  const draftSnapshot = options?.draftSnapshot
-    ? cloneDraftDatabaseSnapshot(options.draftSnapshot)
-    : createDraftSnapshotFromDocument(document);
-  const nextMetadataSnapshot = cloneMetadataDatabaseSnapshot(metadataSnapshot);
+  const resourceDatabaseType =
+    document.resources?.length === 1
+      ? mapBackendDatabaseTypeToDatabaseType(document.resources[0]!.databaseType)
+      : undefined;
+  const databaseType = resolveComparisonDatabaseType(
+    resourceDatabaseType,
+    metadataSnapshot.databaseType,
+    options?.draftSnapshot?.databaseType,
+    document.databaseType,
+  );
+  const draftSnapshot = {
+    ...(options?.draftSnapshot
+      ? cloneDraftDatabaseSnapshot(options.draftSnapshot)
+      : createDraftSnapshotFromDocument(document)),
+    ...(databaseType ? { databaseType } : {}),
+  };
+  const nextMetadataSnapshot = {
+    ...cloneMetadataDatabaseSnapshot(metadataSnapshot),
+    ...(databaseType ? { databaseType } : {}),
+  };
   const physicalDrift =
     options?.physicalDrift ??
     computePhysicalDrift(nextMetadataSnapshot, createPhysicalSnapshotFromDraft(draftSnapshot));
@@ -1927,6 +1969,7 @@ export function compareDatabaseSchemas(
     enabled: options?.debugDifferences,
     source: options?.debugSource,
     scannedAt: options?.scannedAt,
+    databaseType,
   });
   const resourceId =
     document.resources?.length === 1 ? document.resources[0]!.resourceId : undefined;

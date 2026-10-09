@@ -2042,9 +2042,9 @@ function PreviewShellAppContent({
     const client = new LocodeApiClient();
     if (runtimeProjectId)
       bindDatabaseProjectGeneration(client, runtimeProjectId, () => {
-        if (!vfs.captureProjectGeneration)
+        if (!vfs.captureReadyProjectGeneration)
           throw createDisplayError(() => previewText('theProjectVersionContextHasNotLoaded'));
-        return vfs.captureProjectGeneration(runtimeProjectId);
+        return vfs.captureReadyProjectGeneration(runtimeProjectId);
       });
     return client;
   }, [stableLocodeDatabaseHost, runtimeProjectId, vfs, databaseClientEpoch]);

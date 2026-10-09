@@ -188,6 +188,8 @@ export interface WorkspaceTrackedMutationOptions {
 export interface VirtualFileSystemAdapter {
   /** Synchronous capture of this editor's initialized project epoch; it never refreshes the server value. */
   captureProjectGeneration?(projectId: string): string;
+  /** Wait for this editor's initial workspace baseline, then capture its established epoch. */
+  captureReadyProjectGeneration?(projectId: string): Promise<string>;
   /** Freeze clean editor/cache/outbox state before a version operation; adopt only its committed receipt. */
   withProjectReplacement?<T>(
     projectId: string,

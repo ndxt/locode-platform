@@ -1806,6 +1806,53 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: var(--er-drawer-panel-bg) !important;
 }
 
+.er-table-drawer__panel--ddl {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow: auto;
+}
+
+.er-table-ddl__toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.er-table-ddl__hint {
+  flex: 1 1 240px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.er-table-ddl__tabs {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.er-table-ddl__sql {
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.65;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.er-table-ddl__empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
 .er-table-drawer__table-scroll {
   flex: 1;
   min-height: 0;
