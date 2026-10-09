@@ -92,6 +92,9 @@ public interface FileManager {
      */
     void saveFileInfo(FileInfo fileInfo);
 
+    /** Create a new file identity without replacing or deduplicating existing metadata. */
+    void saveNewFileInfo(FileInfo fileInfo);
+
     /**
      * 删除文件
      * @param fileId 文件ID

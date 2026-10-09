@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.file.dao.FileDownloadAuthDao;
 import net.locode.platform.file.dao.FileFolderInfoDao;
 import net.locode.platform.file.dao.FileInfoDao;
@@ -18,6 +19,7 @@ import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.TenantInfoDao;
 import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -55,6 +57,9 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
 
     @Autowired
     private TenantInfoDao tenantInfoDao;
+
+    @Autowired
+    private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
     private FileManager fileManager;
@@ -146,6 +151,25 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
     @Override
     public FileLibraryInfo getFileLibraryInfoById(String libraryId) {
         return fileLibraryInfoDao.getObjectById(libraryId);
+    }
+
+    @Override
+    public FileFolderInfo getFileFolderByPath(FileLibraryInfo libraryInfo, String folderPath) {
+        if (libraryInfo == null || StringUtils.isBlank(folderPath)) {
+            return null;
+        }
+        FileFolderInfo folder = fileFolderInfoDao.getObjectById(libraryInfo.getLibraryId());
+        if (folder == null) {
+            return null;
+        }
+        for (String name : StringUtils.split(folderPath, '/')) {
+            folder = fileFolderInfoDao.getObjectByProperties(CollectionsOpt.createHashMap(
+                    "libraryId", libraryInfo.getLibraryId(), "folderName", name, "parentFolder", folder.getFolderId()));
+            if (folder == null) {
+                return null;
+            }
+        }
+        return folder;
     }
 
     @Override
@@ -263,6 +287,31 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
         return false;
     }
 
+    @Override
+    public boolean isStandaloneFileLibrary(FileLibraryInfo libraryInfo) {
+        return libraryInfo != null && StringUtils.isNotBlank(libraryInfo.getLibraryId())
+                && applicationInfoDao.getObjectById(libraryInfo.getLibraryId()) == null
+                && tenantInfoDao.getObjectById(libraryInfo.getLibraryId()) == null;
+    }
+
+    @Override
+    public boolean checkWebManageLibraryPower(UserInfo userInfo, FileLibraryInfo libraryInfo) {
+        if (libraryInfo == null || userInfo == null || Boolean.TRUE.equals(libraryInfo.getIsDeleted())
+                || StringUtils.isBlank(libraryInfo.getTopUnit())
+                || !SecurityMetadata.isTenantUser(libraryInfo.getTopUnit(), userInfo.getUserCode())) {
+            return false;
+        }
+        String topUnit = libraryInfo.getTopUnit();
+        String userCode = userInfo.getUserCode();
+        if (Strings.CS.equals(userCode, libraryInfo.getOwnUser())
+                || SecurityMetadata.isTenantAdmin(topUnit, userCode)) {
+            return true;
+        }
+        return Strings.CS.equalsAny(SecurityMetadata.getUserGroupRoleCode(
+                topUnit, userCode, libraryInfo.getLibraryId()),
+                ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER, ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP);
+    }
+
     /**
      * 文件夹有读写权限
      * @param userInfo 用户信息 可能为 null
@@ -283,6 +332,11 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
         //       U ： unit 对 libraryType = 'U' 考虑用户属于 library.ownUnit 这个机构才可以访问
         //       O ： owner 这个要求是文件夹的所有者 才可以访问
         //       P ： private 这个只能通过平台组件操作，不能直接通过文件服务器接口获得。项目
+        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
+        if (libraryInfo != null && Boolean.TRUE.equals(libraryInfo.getIsDeleted())
+                && isStandaloneFileLibrary(libraryInfo)) {
+            return false;
+        }
         if ("A".equals(power)) {
             return true;
         }
@@ -292,8 +346,11 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
         if ("G".equals(power) /*|| Strings.CS.equals(userInfo.getUserCode(), folderInfo.getCreator())*/) {
             return true;
         }
-        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
         if (libraryInfo == null) {
+            return false;
+        }
+        if ("W".equals(power) && (Boolean.TRUE.equals(libraryInfo.getIsDeleted())
+                || !SecurityMetadata.isTenantUser(libraryInfo.getTopUnit(), userInfo.getUserCode()))) {
             return false;
         }
         // O : owner
@@ -335,6 +392,27 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
         }
         //对文件的读取权限，取对应的文件夹的读权限
         String power = folderInfo.getReadPower();
+        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
+        if (libraryInfo != null && Boolean.TRUE.equals(libraryInfo.getIsDeleted())
+                && isStandaloneFileLibrary(libraryInfo)) {
+            throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN,
+                    I18nSupport.getMessage("error.403.file_access_denied"));
+        }
+        if ("W".equals(power)) {
+            // Older application files may omit libraryId; their applicationId is the library.
+            String libraryId = StringUtils.defaultIfBlank(fileInfo.getLibraryId(), fileInfo.getApplicationId());
+            if (libraryInfo == null || Boolean.TRUE.equals(libraryInfo.getIsDeleted())
+                    || StringUtils.isBlank(libraryId) || StringUtils.isBlank(fileInfo.getTopUnit())
+                    || !Strings.CS.equals(libraryId, libraryInfo.getLibraryId())
+                    || !Strings.CS.equals(fileInfo.getTopUnit(), libraryInfo.getTopUnit())) {
+                throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN,
+                        I18nSupport.getMessage("error.403.file_access_denied"));
+            }
+            if (userInfo == null || !SecurityMetadata.isTenantUser(libraryInfo.getTopUnit(), userInfo.getUserCode())) {
+                throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN,
+                        I18nSupport.getMessage("error.403.file_access_denied"));
+            }
+        }
         if ("A".equals(power)) {
             return false; // 不需要写日志
         }
@@ -352,7 +430,9 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
             return false; // 不需要写日志
         }
 
-        FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
+        if (libraryInfo == null) {
+            libraryInfo = fileLibraryInfoDao.getObjectById(folderInfo.getLibraryId());
+        }
         if (libraryInfo == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_data_library_missing"));
         }
@@ -380,7 +460,7 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
 
         if ("W".equals(power)) {
             if (StringUtils.isNotBlank(SecurityMetadata.getUserGroupRoleCode(
-                    libraryInfo.getTopUnit(), userInfo.getUserCode(), fileInfo.getApplicationId())))
+                    libraryInfo.getTopUnit(), userInfo.getUserCode(), libraryInfo.getLibraryId())))
                 return true;
         }
         throw new ObjectException(UploadDownloadUtils.ERROR_FILE_FORBIDDEN, I18nSupport.getMessage("error.403.file_access_denied"));

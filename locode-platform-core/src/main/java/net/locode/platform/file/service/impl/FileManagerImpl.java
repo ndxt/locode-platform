@@ -222,6 +222,16 @@ public class FileManagerImpl implements FileManager {
         updateFileInfo(fileInfo);
     }
 
+    @Override
+    public void saveNewFileInfo(FileInfo fileInfo) {
+        if (StringUtils.isNotBlank(fileInfo.getFileId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.403.file_modify_denied"));
+        }
+        fileInfo.setFileId(UuidOpt.getUuidAsString32());
+        fileInfoDao.saveNewObject(fileInfo);
+    }
+
     private void deleteFileStore(String fileMd5) {
         if (StringUtils.isBlank(fileMd5)) return;
         int fs = fileInfoDao.countFileByMd5(fileMd5);

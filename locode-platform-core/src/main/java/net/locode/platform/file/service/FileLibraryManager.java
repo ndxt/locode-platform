@@ -120,6 +120,15 @@ public interface FileLibraryManager {
      */
     boolean checkWebAccessLibraryPower(UserInfo userInfo, FileLibraryInfo libraryInfo);
 
+    /** File libraries with their own group must not alias an application or tenant group. */
+    boolean isStandaloneFileLibrary(FileLibraryInfo libraryInfo);
+
+    /** Directory and library-group administration is separate from content read/write access. */
+    boolean checkWebManageLibraryPower(UserInfo userInfo, FileLibraryInfo libraryInfo);
+
+    /** Resolve an existing path exactly without creating folders or returning a parent. */
+    FileFolderInfo getFileFolderByPath(FileLibraryInfo libraryInfo, String folderPath);
+
     /**
      * 检查Web访问文件夹权限
      * @param userInfo 用户信息，可能为null

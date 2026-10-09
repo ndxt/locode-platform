@@ -182,7 +182,7 @@ public class FileController extends BaseController {
         if(parentFolder == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_parent_not_found"));
         }
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, parentFolder, "W")){
+        if(!canManageFolder(currentUser, parentFolder)){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_create_denied"));
         }
         if(StringUtils.isBlank(fileFolderInfo.getFolderId())){
@@ -222,7 +222,7 @@ public class FileController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, dbFolder, "W")){
+        if(!canManageFolder(currentUser, dbFolder)){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_modify_denied"));
         }
         if(StringUtils.isNotBlank(fileFolderInfo.getFolderName())){
@@ -260,7 +260,7 @@ public class FileController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_root_denied"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
+        if(!canManageFolder(currentUser, folderInfo)){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_denied"));
         }
         fileLibraryManager.deleteFileFolder(folderId);
@@ -344,6 +344,28 @@ public class FileController extends BaseController {
         if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_modify_denied"));
         }
+        FileLibraryInfo sourceLibrary = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
+        boolean standaloneSource = fileLibraryManager.isStandaloneFileLibrary(sourceLibrary);
+        if (standaloneSource && !fileLibraryManager.checkWebManageLibraryPower(currentUser, sourceLibrary)) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_modify_denied"));
+        }
+        FileFolderInfo targetFolder = null;
+        FileLibraryInfo targetLibrary = null;
+        if (StringUtils.isNotBlank(fileInfo.getFolderId())
+                && !Strings.CS.equals(fileInfo.getFolderId(), dbFileInfo.getFolderId())) {
+            targetFolder = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
+            if (targetFolder == null) {
+                throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_target_not_found"));
+            }
+            targetLibrary = fileLibraryManager.getFileLibraryInfoById(targetFolder.getLibraryId());
+            boolean standaloneTarget = fileLibraryManager.isStandaloneFileLibrary(targetLibrary);
+            if (!fileLibraryManager.checkWebAccessFolderPower(currentUser, targetFolder, "W")
+                    || (standaloneTarget && !fileLibraryManager.checkWebManageLibraryPower(currentUser, targetLibrary))
+                    || ((standaloneSource || standaloneTarget) && (sourceLibrary == null || targetLibrary == null
+                        || !Strings.CS.equals(sourceLibrary.getTopUnit(), targetLibrary.getTopUnit())))) {
+                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_move_denied"));
+            }
+        }
         if(StringUtils.isNotBlank(fileInfo.getFileName())){
             dbFileInfo.setFileName(fileInfo.getFileName());
         }
@@ -368,18 +390,9 @@ public class FileController extends BaseController {
         if(StringUtils.isNotBlank(fileInfo.getFileUnit())){
             dbFileInfo.setFileUnit(fileInfo.getFileUnit());
         }
-        if(StringUtils.isNotBlank(fileInfo.getFolderId())
-                && !Strings.CS.equals(fileInfo.getFolderId(), dbFileInfo.getFolderId())){
-            FileFolderInfo targetFolder = fileLibraryManager.getFileFolderInfoById(fileInfo.getFolderId());
-            if(targetFolder == null){
-                throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_target_not_found"));
-            }
-            if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, targetFolder, "W")){
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_move_denied"));
-            }
+        if(targetFolder != null){
             dbFileInfo.setFolderId(targetFolder.getFolderId());
             dbFileInfo.setLibraryId(targetFolder.getLibraryId());
-            FileLibraryInfo targetLibrary = fileLibraryManager.getFileLibraryInfoById(targetFolder.getLibraryId());
             if(targetLibrary != null){
                 dbFileInfo.setTopUnit(targetLibrary.getTopUnit());
             }
@@ -410,11 +423,14 @@ public class FileController extends BaseController {
         if(folderInfo == null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.file_folder_not_found"));
         }
-        if(!fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "W")){
+        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
+        boolean canDelete = fileLibraryManager.isStandaloneFileLibrary(libraryInfo)
+                ? fileLibraryManager.checkWebManageLibraryPower(currentUser, libraryInfo)
+                : fileLibraryManager.checkWebAccessFolderPower(currentUser, folderInfo, "W");
+        if(!canDelete){
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_delete_denied"));
         }
         fileManager.deleteFile(fileId);
-        FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         OperationLogCenter.log(OperationLog.create()
             .module("file").method("delete")
             .user(currentUser.getUserCode())
@@ -469,4 +485,13 @@ public class FileController extends BaseController {
                 SessionDataUtils.assertGetSessionUserCode(request));
         return fileLibraryManager.calcApplicationFileSize(applicationId);
     }
+    private boolean canManageFolder(UserInfo user, FileFolderInfo folder) {
+        FileLibraryInfo library = fileLibraryManager.getFileLibraryInfoById(folder.getLibraryId());
+        // Isolated libraries separate upload access from directory administration.
+        // Application and tenant libraries retain their existing write contract.
+        return fileLibraryManager.isStandaloneFileLibrary(library)
+                ? fileLibraryManager.checkWebManageLibraryPower(user, library)
+                : fileLibraryManager.checkWebAccessFolderPower(user, folder, "W");
+    }
+
 }
