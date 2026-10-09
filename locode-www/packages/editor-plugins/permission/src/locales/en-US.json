@@ -1,4 +1,7 @@
 {
+  "copyRoleCode": "Copy role code",
+  "roleCodeCopied": "Role code copied",
+  "roleCodeCopyFailed": "Copy failed. Please copy the role code manually.",
   "backendRequestsAreUnavailableInThisEnvironment": "Backend requests are unavailable in this environment.",
   "currentUser": "Current user",
   "fieldEqualsTheCurrentUserCode": "Field equals the current user code",

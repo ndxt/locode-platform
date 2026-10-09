@@ -59,6 +59,8 @@ export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
 export const LOCODE_ARTIFACT_COMMIT_TOOL_NAME = 'mcp__locode_artifact__commit';
+export const LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME =
+  'mcp__locode_artifact__resolve_uncertain';
 export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
 export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
 export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
@@ -1232,6 +1234,20 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), or explicitly confirmed react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
+  },
+  {
+    name: LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
+    description:
+      'Resolve an already-dispatched uncertain artifact stage using its original frozen request. Default only reads the original native outcome; confirmResolve:true may ask the native transaction resolver to prove absence and permanently fence one new, unpublished API operation. This never commits, publishes, edits the frozen request/generation or replays the original write. Exact durable not-committed proof closes the old stage; any new intent requires fresh read/diff/review and a new stage. Unknown, unsupported or mismatched proof remains blocked. A lost resolver response permits only later receipt reads, never blind POST replay.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stageId: { type: 'string', minLength: 1 },
+        confirmResolve: { type: 'boolean', default: false },
+      },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,

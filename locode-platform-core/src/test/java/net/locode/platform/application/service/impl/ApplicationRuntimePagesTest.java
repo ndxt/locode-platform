@@ -63,9 +63,9 @@ class ApplicationRuntimePagesTest {
     @Test void snapshotAndWorkspaceMapOnlyPlatformIdsAtTheirDeclaredPaths() {
         JSONObject setup = JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"),
                 "frameworkPage", JSONObject.of("source", "platform", "id", "framework"), "pageCode", "entry");
-        JSONObject body = JSONObject.of("applicationId", "A", "appSetUp", setup); JSONArray diagnostics = new JSONArray();
-        var refs = ProjectSnapshotReferences.extract(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", body), diagnostics);
-        Assertions.assertTrue(diagnostics.isEmpty()); Assertions.assertEquals(2, refs.size());
+        JSONObject body = JSONObject.of("applicationId", "A", "appSetUp", setup);
+        var refs = ProjectSnapshotReferences.extract(new SnapshotDefinition("application", JSONObject.of("applicationId", "A"), "CURRENT", null, null, "PROJECT", body));
+        Assertions.assertEquals(2, refs.size());
         Assertions.assertTrue(refs.stream().anyMatch(ref -> "$.appSetUp.frameworkPage.id".equals(ref.path())));
         ProjectImportDeclaredPath.replace(body, "$.appSetUp.frameworkPage.id", "framework", "target-framework");
         Assertions.assertEquals("target-framework", setup.getJSONObject("frameworkPage").getString("id"));
@@ -97,12 +97,12 @@ class ApplicationRuntimePagesTest {
         Mockito.verify(drafts).moveToRecycleBin("page"); Mockito.verify(formal).moveToRecycleBin("page");
     }
 
-    @Test void completeRestorePlanMayRemoveOldBoundPageWhenItRebindsTheApplication() {
+    @Test void gitRestoreDoesNotRequireApplicationBindingsToBeRewrittenBeforeRemovingADraft() {
         ApplicationInfo app = new ApplicationInfo(); app.setApplicationId("A"); app.setAppSetUp(JSONObject.of("pageCode", "old"));
         ProjectRestoreDraftWriter writer = new ProjectRestoreDraftWriter();
         TypedKey page = TypedKey.of("page", JSONObject.of("pageId", "old")), application = TypedKey.of("application", JSONObject.of("applicationId", "A"));
         Change remove = new Change(page, Decision.REMOVE, "0".repeat(64));
-        Assertions.assertThrows(ObjectException.class, () -> writer.assertSafeChanges(app, List.of(remove), Map.of(), null, false));
+        Assertions.assertDoesNotThrow(() -> writer.assertSafeChanges(app, List.of(remove), Map.of(), null, false));
         JSONObject body = JSONObject.of("applicationId", "A", "appSetUp", ApplicationConfigurationFields.defaultRuntimePages(null));
         ProjectImportDefinition source = new ProjectImportDefinition(application, "CURRENT", null, "PROJECT", null, body.toJSONString());
         writer.assertSafeChanges(app, List.of(remove, new Change(application, Decision.UPDATE, "0".repeat(64))), Map.of(application, source), null, false);

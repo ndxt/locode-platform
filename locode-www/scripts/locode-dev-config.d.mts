@@ -1,6 +1,6 @@
-export function readLocodeDevEnv(
-  rootDir?: string,
-): Record<string, string | undefined> & { WEB_API_ENV_FILE: string };
+export function resolveLocodeDevEnvFile(rootDir?: string): string;
+
+export function readLocodeDevEnv(rootDir?: string): Record<string, string | undefined>;
 
 export function resolveLocodeServiceOrigin(
   env: Record<string, string | undefined>,

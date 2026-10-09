@@ -47,6 +47,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private static final int MAX_RECEIPT_COUNT = 200;
     private static final int MAX_RECEIPT_BYTES = 256 * 1024;
     private static final long RECEIPT_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1000L;
+    // Negative outcomes fence late requests, so ordinary receipt eviction must never remove them.
+    private static final int MAX_RESOLVED_OPERATION_COUNT = 1000;
+    private static final int MAX_RESOLUTION_REQUEST_BYTES = 16 * 1024 * 1024;
 
     @Autowired
     private ApplicationDocumentManager applicationDocumentManager;
@@ -141,6 +144,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         String fingerprint = "reconciliation:" + WorkspaceReconciliation.digest(request);
         LockedWorkspace locked = lockWorkspace(applicationId);
         JSONObject sync = locked.workspaceSync();
+        assertOperationNotFenced(sync, operationId);
         JSONObject previous = findReceipt(sync, operationId);
         if (previous != null) {
             if (!fingerprint.equals(previous.getString("fingerprint"))) {
@@ -440,10 +444,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         JSONObject workspace = document == null ? new JSONObject() : object(document.getDocContent());
         JSONObject sync = normalizeWorkspaceSync(workspace.get("workspaceSync"));
         JSONObject receipt = findReceipt(sync, operationId);
+        JSONObject resolution = findResolution(sync, operationId);
         JSONObject response = JSONObject.of("applicationId", applicationId, "operationId", operationId,
             "currentRevision", sync.getString("revision"));
         response.putAll(projectWriteGateManager.projectState(applicationId));
-        if (receipt == null) {
+        if (resolution != null && receipt == null && validResolution(applicationId, operationId, sync, resolution)) {
+            response.put("status", "not-committed");
+            response.put("result", deepCopy(resolution));
+        } else if (receipt == null || resolution != null) {
             response.put("status", "unknown");
         } else {
             response.put("status", "committed");
@@ -451,6 +459,239 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             response.put("fileTree", deepCopy(normalizeManifest(workspace.get("fileTree"), applicationId)));
         }
         return response;
+    }
+
+    @Override
+    public JSONObject resolveUncertainOperation(String applicationId, String operationId,
+            String originalRequestJson, UserInfo currentUser) {
+        assertApplicationId(applicationId);
+        if (StringUtils.isBlank(operationId) || StringUtils.isBlank(originalRequestJson)
+                || originalRequestJson.getBytes(StandardCharsets.UTF_8).length > MAX_RESOLUTION_REQUEST_BYTES) {
+            throw resolutionInputError();
+        }
+        WorkspaceSyncCommitCommand command;
+        try {
+            command = WorkspaceSyncCommitCommand.fromJson(JSON.parseObject(originalRequestJson));
+        } catch (ObjectException error) {
+            throw error;
+        } catch (RuntimeException error) {
+            throw resolutionInputError();
+        }
+        if (!Objects.equals(operationId, command.getOperationId())) throw resolutionInputError();
+        // Same database transaction and lock order as commit: application, then workspace.
+        // A resolver cannot observe the middle of the original transaction.
+        return projectWriteGateManager.execute(applicationId, command.getExpectedGeneration(), currentUser,
+            ProjectWriteGateManager.WriteMode.CONTENT, () -> resolveUncertainLocked(applicationId,
+                command, sha256(originalRequestJson), currentUser));
+    }
+
+    private JSONObject resolveUncertainLocked(String applicationId, WorkspaceSyncCommitCommand command,
+            String requestDigest, UserInfo user) {
+        validateCommand(command, false);
+        ApplicationDocument document = applicationDocumentManager.lockExistingDocument(
+            applicationId, ApplicationDocument.DOC_TYPE_WORKSPACE);
+        if (document == null) return uncertainResolution(applicationId, command, null, "WORKSPACE_MISSING");
+        JSONObject workspace = object(document.getDocContent());
+        JSONObject sync = normalizeWorkspaceSync(workspace.get("workspaceSync"));
+        String fingerprint = requestFingerprint(command);
+        JSONObject receipt = findReceipt(sync, command.getOperationId());
+        JSONObject existing = findResolution(sync, command.getOperationId());
+        if (receipt != null && existing != null) return uncertainResolution(applicationId, command, sync, "OUTCOME_CONFLICT");
+        if (receipt != null) {
+            if (!fingerprint.equals(receipt.getString("fingerprint"))) {
+                return uncertainResolution(applicationId, command, sync, "REQUEST_MISMATCH");
+            }
+            JSONObject result = receipt.getJSONObject("result");
+            if (result == null || !"committed".equals(result.getString("status"))
+                    || !applicationId.equals(result.getString("applicationId"))
+                    || !command.getOperationId().equals(result.getString("operationId"))
+                    || !command.getTransactionId().equals(result.getString("transactionId"))
+                    || !command.getExpectedGeneration().equals(result.getString("generation"))) {
+                return uncertainResolution(applicationId, command, sync, "RECEIPT_MISMATCH");
+            }
+            JSONObject response = resolutionResponse(applicationId, command.getOperationId(), sync, "committed", result);
+            response.put("requestDigest", requestDigest);
+            response.put("fingerprint", fingerprint);
+            return response;
+        }
+        if (existing != null) {
+            if (!validResolution(applicationId, command.getOperationId(), sync, existing)
+                    || command.getOperations().size() != 1
+                    || !command.getTransactionId().equals(existing.getString("transactionId"))
+                    || !command.getClientId().equals(existing.getString("clientId"))
+                    || !command.getBaseRevision().equals(existing.getString("baseRevision"))
+                    || !operationNodeId(command.getOperations().get(0)).equals(existing.getString("nodeId"))
+                    || !Objects.equals(command.getOperations().get(0).getRemoteId(), existing.getString("remoteId"))
+                    || !fingerprint.equals(existing.getString("fingerprint"))
+                    || !requestDigest.equals(existing.getString("requestDigest"))
+                    || !command.getExpectedGeneration().equals(existing.getString("generation"))) {
+                return uncertainResolution(applicationId, command, sync, "REQUEST_MISMATCH");
+            }
+            return resolutionResponse(applicationId, command.getOperationId(), sync, "not-committed", existing);
+        }
+        // The first release deliberately supports one never-published new API only.
+        if (command.getOperations().size() != 1) return uncertainResolution(applicationId, command, sync, "SCOPE_UNSUPPORTED");
+        WorkspaceSyncOperation operation = command.getOperations().get(0);
+        if (!"upsert".equals(operation.getKind()) || !"api".equals(operation.getFileType())
+                || !Boolean.FALSE.equals(operation.getPublish()) || operation.getDraft() == null
+                || StringUtils.isNotBlank(operation.getExpectedContentRevision())
+                || StringUtils.isNotBlank(operation.getExpectedNodeRevision())
+                || !operation.getRemoteId().equals(operationNodeId(operation))) {
+            return uncertainResolution(applicationId, command, sync, "SCOPE_UNSUPPORTED");
+        }
+        long now = System.currentTimeMillis();
+        String proofFailure = proveRetainedAbsence(applicationId, sync, command, now);
+        if (proofFailure != null) return uncertainResolution(applicationId, command, sync, proofFailure);
+        JSONObject manifest = normalizeManifest(workspace.get("fileTree"), applicationId);
+        for (String bucket : List.of("nodes", "tombstones")) {
+            for (Object item : array(manifest.get(bucket))) {
+                JSONObject node = object(item);
+                if (operationNodeId(operation).equals(node.getString("id"))
+                        || operation.getRemoteId().equals(node.getString("remoteId"))) {
+                    return uncertainResolution(applicationId, command, sync, "TARGET_PRESENT");
+                }
+            }
+        }
+        // Check global identities as well: cross-application collisions are never absence.
+        if (optApiInfoManager.getOptApiDraft(operation.getRemoteId()) != null
+                || optApiInfoManager.getOptApiInfo(operation.getRemoteId()) != null) {
+            return uncertainResolution(applicationId, command, sync, "TARGET_PRESENT");
+        }
+        JSONArray resolutions = array(sync.get("resolvedOperations"));
+        if (resolutions.size() >= MAX_RESOLVED_OPERATION_COUNT) {
+            return uncertainResolution(applicationId, command, sync, "RESOLUTION_CAPACITY");
+        }
+        JSONObject result = JSONObject.of("status", "not-committed", "applicationId", applicationId,
+            "operationId", command.getOperationId(), "transactionId", command.getTransactionId(),
+            "clientId", command.getClientId(), "baseRevision", command.getBaseRevision(),
+            "generation", command.getExpectedGeneration(), "requestDigest", requestDigest,
+            "fingerprint", fingerprint, "fenced", true, "proofRevision", sync.getString("revision"),
+            "resolvedAt", new Date(now).toInstant().toString(), "resolvedBy", user.getUserCode(),
+            "nodeId", operationNodeId(operation), "remoteId", operation.getRemoteId(), "fileType", "api");
+        resolutions.add(result);
+        sync.put("resolvedOperations", resolutions);
+        workspace.put("workspaceSync", sync);
+        projectWriteGateManager.markChanged(applicationId);
+        applicationDocumentManager.updateLockedDocument(document, workspace.toJSONString(), user.getUserCode(), new Date(now));
+        return resolutionResponse(applicationId, command.getOperationId(), sync, "not-committed", result);
+    }
+
+    /** A complete, recent server journal is evidence; mere missing artifacts/receipts never is. */
+    private String proveRetainedAbsence(String applicationId, JSONObject sync, WorkspaceSyncCommitCommand command, long now) {
+        if (!"v2".equals(sync.getString("mode"))) return "PROTOCOL_UNSUPPORTED";
+        long base = parseRequiredRevision(command.getBaseRevision(), "baseRevision");
+        long current = parseRevision(sync.getString("revision"), -1L);
+        long minimum = parseRevision(sync.getString("minRetainedRevision"), -1L);
+        if (base < 1 || current < base || minimum < 0 || minimum > base || current - base > MAX_CHANGE_COUNT) return "HISTORY_PRUNED";
+        Map<Long, JSONObject> receiptsByRevision = new HashMap<>();
+        for (Object value : array(sync.get("recentOperations"))) {
+            JSONObject r = object(value), result = object(r.get("result"));
+            long revision = parseRevision(r.getString("revision"), -1L);
+            if (revision < base || revision > current) continue;
+            long timestamp = r.getLongValue("timestamp");
+            // Only normal committed receipts are proof anchors; reconciliation no-ops are not.
+            if (!"committed".equals(result.getString("status"))) continue;
+            if (timestamp < now - RECEIPT_RETENTION_MILLIS || timestamp > now
+                    || !applicationId.equals(result.getString("applicationId"))
+                    || !Long.toString(revision).equals(result.getString("revision"))
+                    || StringUtils.isBlank(r.getString("operationId"))
+                    || !r.getString("operationId").equals(result.getString("operationId"))
+                    || StringUtils.isBlank(result.getString("transactionId"))
+                    || !validDigest(r.getString("fingerprint"))
+                    || !command.getExpectedGeneration().equals(result.getString("generation"))) return "RECEIPT_WINDOW_UNPROVEN";
+            if (command.getOperationId().equals(r.getString("operationId"))
+                    || command.getTransactionId().equals(result.getString("transactionId"))) return "ORIGINAL_WRITE_IN_HISTORY";
+            if (receiptsByRevision.put(revision, r) != null) return "HISTORY_AMBIGUOUS";
+        }
+        if (!receiptsByRevision.containsKey(base)) return "RECEIPT_WINDOW_UNPROVEN";
+        TreeMap<Long, JSONObject> tail = new TreeMap<>();
+        for (Object value : array(sync.get("changes"))) {
+            JSONObject change = object(value);
+            long revision = parseRevision(change.getString("revision"), -1L);
+            if (revision <= base) continue;
+            if (revision > current || tail.put(revision, change) != null) return "HISTORY_AMBIGUOUS";
+        }
+        if (tail.size() != current - base) return "HISTORY_GAP";
+        long expected = base;
+        for (Map.Entry<Long, JSONObject> entry : tail.entrySet()) {
+            if (entry.getKey() != ++expected) return "HISTORY_GAP";
+            JSONObject change = entry.getValue();
+            if (command.getOperationId().equals(change.getString("operationId"))
+                    || command.getTransactionId().equals(change.getString("transactionId"))) return "ORIGINAL_WRITE_IN_HISTORY";
+            JSONObject receipt = receiptsByRevision.get(entry.getKey());
+            JSONObject result = receipt == null ? null : receipt.getJSONObject("result");
+            if (result == null || StringUtils.isBlank(change.getString("operationId"))
+                    || StringUtils.isBlank(change.getString("transactionId"))
+                    || !change.getString("operationId").equals(receipt.getString("operationId"))
+                    || !change.getString("operationId").equals(result.getString("operationId"))
+                    || !change.getString("transactionId").equals(result.getString("transactionId"))) return "RECEIPT_WINDOW_UNPROVEN";
+        }
+        return null;
+    }
+
+    private JSONObject uncertainResolution(String applicationId, WorkspaceSyncCommitCommand command, JSONObject sync, String reason) {
+        JSONObject response = resolutionResponse(applicationId, command.getOperationId(), sync, "unknown", null);
+        response.put("reason", reason);
+        return response;
+    }
+
+    private JSONObject resolutionResponse(String applicationId, String operationId, JSONObject sync, String status, JSONObject result) {
+        JSONObject response = JSONObject.of("applicationId", applicationId, "operationId", operationId,
+            "status", status, "currentRevision", sync == null ? null : sync.getString("revision"));
+        response.putAll(projectWriteGateManager.projectState(applicationId));
+        if (result != null) response.put("result", deepCopy(result));
+        return response;
+    }
+
+    private ObjectException resolutionInputError() {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.workspace_recovery.input"));
+    }
+
+    private JSONObject findResolution(JSONObject sync, String operationId) {
+        for (Object value : array(sync.get("resolvedOperations"))) {
+            JSONObject result = object(value);
+            if (operationId.equals(result.getString("operationId"))) return result;
+        }
+        return null;
+    }
+
+    private boolean validDigest(String value) {
+        return value != null && value.matches("[0-9a-f]{64}");
+    }
+
+    private boolean validResolution(String applicationId, String operationId, JSONObject sync, JSONObject result) {
+        long base = parseRevision(result.getString("baseRevision"), -1L);
+        long proof = parseRevision(result.getString("proofRevision"), -1L);
+        if (!"not-committed".equals(result.getString("status")) || !Boolean.TRUE.equals(result.get("fenced"))
+                || !applicationId.equals(result.getString("applicationId")) || !operationId.equals(result.getString("operationId"))
+                || StringUtils.isBlank(result.getString("transactionId")) || StringUtils.isBlank(result.getString("clientId"))
+                || parseRevision(result.getString("generation"), -1L) < 0 || base < 1 || proof < base
+                || proof > parseRevision(sync.getString("revision"), -1L)
+                || !validDigest(result.getString("fingerprint")) || !validDigest(result.getString("requestDigest"))
+                || !"api".equals(result.getString("fileType")) || StringUtils.isBlank(result.getString("remoteId"))
+                || !result.getString("remoteId").equals(result.getString("nodeId"))
+                || StringUtils.isBlank(result.getString("resolvedBy"))) return false;
+        try {
+            if (java.time.Instant.parse(result.getString("resolvedAt")).toEpochMilli() > System.currentTimeMillis()) return false;
+        } catch (RuntimeException error) { return false; }
+        return array(sync.get("resolvedOperations")).stream()
+            .filter(value -> operationId.equals(object(value).getString("operationId"))).count() == 1;
+    }
+
+    private void assertOperationNotFenced(JSONObject sync, String operationId) {
+        // Even a malformed fence is fail-closed for writes; it is never a negative proof for readers.
+        if (findResolution(sync, operationId) != null) {
+            throw conflict("WORKSPACE_OPERATION_FENCED", I18nSupport.getMessage("error.workspace_recovery.fenced"),
+                sync, false, new JSONArray());
+        }
+    }
+
+    private String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 is not available", error);
+        }
     }
 
     @Override
@@ -479,6 +720,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
 
         String requestFingerprint = requestFingerprint(command);
+        assertOperationNotFenced(workspaceSync, command.getOperationId());
         JSONObject existingReceipt = findReceipt(workspaceSync, command.getOperationId());
         if (existingReceipt != null) {
             String existingFingerprint = existingReceipt.getString("fingerprint");

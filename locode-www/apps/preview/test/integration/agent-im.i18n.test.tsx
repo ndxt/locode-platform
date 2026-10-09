@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
 import { DebugEventDrawer } from '../../../../vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer';
 import { InstructionsSidebarView } from '../../../../vendor/claude-lib/packages/web-ui/src/workspace/InstructionsSidebar';
-import { MobileAgentPairingControl } from '../../../../vendor/claude-lib/packages/locode-bridge/src/MobileAgentPairingControl';
 import { CLAUDE_AGENT_DESCRIPTOR } from '../../../../packages/agent-runtime/src/index';
 import { createImPlugin } from '../../../../packages/editor-plugins/im/src/plugin';
 import { MembersModal } from '../../../../packages/editor-plugins/im/src/pc/Modal';
@@ -102,38 +101,6 @@ it('keeps authored instruction content and callbacks untouched when labels refre
   expect(onSave).not.toHaveBeenCalled();
   expect(CLAUDE_AGENT_DESCRIPTOR).toBe(descriptor);
   expect(descriptor.description).toContain('Fully featured');
-});
-it('refreshes pairing status without creating a pairing or changing the session snapshot', async () => {
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
-  const snapshot = {
-    projectId: 'project',
-    sessionId: 'session',
-    sessionTitle: '用户会话',
-    running: false,
-    canSend: false,
-    items: [],
-  };
-  const raw = JSON.stringify(snapshot);
-  render(
-    <MobileAgentPairingControl
-      projectId="project"
-      sessionTitle="用户会话"
-      snapshot={snapshot}
-      onRemoteSendText={vi.fn()}
-      onRemoteStopRun={vi.fn()}
-      onRemoteResolvePermission={vi.fn()}
-    />,
-  );
-  fireEvent.click(screen.getByTitle('手机接入'));
-  const dialog = screen.getByRole('dialog', { name: '手机接入' });
-  await act(async () => {
-    await changeLanguage('en-US');
-  });
-  expect(screen.getByRole('dialog', { name: 'Mobile connection' })).toBe(dialog);
-  expect(screen.getByText('Waiting for a session and login')).toBeInTheDocument();
-  expect(fetch).not.toHaveBeenCalled();
-  expect(JSON.stringify(snapshot)).toBe(raw);
 });
 it('updates the real editor IM directory while preserving its search and member requests', async () => {
   const execute = vi.fn(async (id: string) =>

@@ -118,22 +118,11 @@ public abstract class DoApiController extends BaseController {
         }
         List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(topUnit, ud.getUserCode());
         if(userRoles != null && !userRoles.isEmpty() && !needRoles.isEmpty()){
-            Iterator<String> userRolesItr = userRoles.iterator();
-            Iterator<String> needRolesItr = needRoles.iterator();
-            String needRole = needRolesItr.next();
-            String userRole = userRolesItr.next();
-            while(true){
-                int n = needRole.compareTo(userRole);
-                if(n==0)
-                    return; // 匹配成功 完成认证
-                if(n<0){
-                    if(!needRolesItr.hasNext())
-                        break;
-                    needRole = needRolesItr.next();
-                }else{
-                    if(!userRolesItr.hasNext())
-                        break;
-                    userRole = userRolesItr.next();
+            // API roles are returned in database order, which is not Java string order.
+            Set<String> grantedRoles = new HashSet<>(userRoles);
+            for(String needRole : needRoles){
+                if(needRole != null && grantedRoles.contains(needRole)){
+                    return;
                 }
             }
         }

@@ -19,6 +19,9 @@ public interface WorkspaceSyncManager {
     /** A missing receipt is unknown, not proof that a request was never committed. */
     JSONObject getOperationReceipt(String applicationId, String operationId);
 
+    /** Resolve only a provably absent new API draft; persist a fence, never replay the write. */
+    JSONObject resolveUncertainOperation(String applicationId, String operationId, String originalRequestJson, UserInfo currentUser);
+
     JSONObject previewReconciliation(String applicationId, String parentId);
 
     JSONObject previewConsistency(String applicationId, String parentId);

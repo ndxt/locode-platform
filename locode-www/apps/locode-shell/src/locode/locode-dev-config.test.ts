@@ -10,6 +10,7 @@ import { createLocodeApiProxy } from '../../../locode-proxy.config';
 import {
   readLocodeDevEnv,
   resolveLocodeApiConfig,
+  resolveLocodeDevEnvFile,
   resolveLocodeServiceOrigin,
 } from '../../../../scripts/locode-dev-config.mjs';
 const { canBindPort, releaseWorkspaceVitePort } = vi.hoisted(() => ({
@@ -111,6 +112,15 @@ function createProxy() {
 }
 
 describe('shared local service configuration', () => {
+  it('resolves the diagnostic root file path without an environment pointer', () => {
+    vi.stubEnv('WEB_API_ENV_FILE', path.join(appRoot, '.env.local'));
+
+    expect(resolveLocodeDevEnvFile()).toBe(path.join(workspaceRoot, '.env.local'));
+    expect(resolveLocodeDevEnvFile(rootEnvDirectory)).toBe(
+      path.join(rootEnvDirectory, '.env.local'),
+    );
+  });
+
   it('uses one configured host for API, IDE, applications, and Agent ports', () => {
     const env = { LOCODE_DEV_HOST: ' 127.0.0.1 ' };
 
@@ -128,7 +138,7 @@ describe('shared local service configuration', () => {
     );
   });
 
-  it('loads the root file with process overrides and a canonical Agent env pointer', () => {
+  it('loads the root file with process overrides without adding an Agent env pointer', () => {
     fs.writeFileSync(
       path.join(rootEnvDirectory, '.env.local'),
       'LOCODE_DEV_HOST=workspace.example\nLOCODE_API_PRESET=localhost\n',
@@ -137,9 +147,8 @@ describe('shared local service configuration', () => {
     expect(readLocodeDevEnv().LOCODE_API_PRESET).toBe('localhost');
 
     vi.stubEnv('LOCODE_DEV_HOST', 'process.example');
-    vi.stubEnv('WEB_API_ENV_FILE', path.join(appRoot, '.env.local'));
     expect(readLocodeDevEnv().LOCODE_DEV_HOST).toBe('process.example');
-    expect(readLocodeDevEnv().WEB_API_ENV_FILE).toBe(path.join(workspaceRoot, '.env.local'));
+    expect(readLocodeDevEnv()).not.toHaveProperty('WEB_API_ENV_FILE');
   });
 
   it('does not merge application or mode-specific env files', () => {
@@ -349,7 +358,7 @@ describe('development launchers', () => {
     expect(env?.LOCODE_API_REWRITE_PREFIX).toBe('/apis');
     expect(env?.WEB_API_PORT).toBe('3110');
     expect(env?.TEST_LLM_API_KEY).toBe('fixture-model-key');
-    expect(env?.WEB_API_ENV_FILE).toBe(path.join(workspaceRoot, '.env.local'));
+    expect(env).not.toHaveProperty('WEB_API_ENV_FILE');
     expect(vi.mocked(spawn).mock.calls[0]?.[1]).toContain('--port');
     expect(vi.mocked(spawn).mock.calls[0]?.[1]).toContain('5220');
   });
@@ -368,7 +377,7 @@ describe('development launchers', () => {
     expect(env?.LOCODE_API_PRESET).toBe('yang');
     expect(env?.LOCODE_API_TARGET).toBe('http://yang.example:8095');
     expect(env?.LOCODE_API_REWRITE_PREFIX).toBe('/apis');
-    expect(env?.WEB_API_ENV_FILE).toBe(path.join(workspaceRoot, '.env.local'));
+    expect(env).not.toHaveProperty('WEB_API_ENV_FILE');
     expect(env?.TEST_LLM_API_KEY).toBe('fixture-model-key');
   });
 
@@ -390,7 +399,7 @@ describe('development launchers', () => {
     expect(env?.LOCODE_API_PRESET).toBe('localhost');
     expect(env?.LOCODE_API_TARGET).toBe('http://127.0.0.1:8099');
     expect(env?.LOCODE_API_REWRITE_PREFIX).toBe('/apis');
-    expect(env?.WEB_API_ENV_FILE).toBe(path.join(workspaceRoot, '.env.local'));
+    expect(env).not.toHaveProperty('WEB_API_ENV_FILE');
     expect(env?.TEST_LLM_API_KEY).toBe('fixture-model-key');
   });
 

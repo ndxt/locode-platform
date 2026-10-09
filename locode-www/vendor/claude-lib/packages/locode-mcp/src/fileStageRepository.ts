@@ -56,8 +56,16 @@ export class FileStageRepository implements StageRepository {
       if (!name.endsWith('.json')) continue;
       const stageId = name.slice(0, -5);
       try {
-        const record = await this.get(stageId);
-        if (record && Date.parse(record.expiresAt) <= now) await this.delete(stageId);
+        await this.withLease(stageId, async () => {
+          const record = await this.get(stageId);
+          // Read under the same lease as dispatch so cleanup cannot erase a newly pending write.
+          if (
+            record &&
+            record.workspaceCommitPending !== true &&
+            Date.parse(record.expiresAt) <= now
+          )
+            await this.delete(stageId);
+        });
       } catch {
         // A damaged record must not prevent cleanup of the remaining stages.
       }

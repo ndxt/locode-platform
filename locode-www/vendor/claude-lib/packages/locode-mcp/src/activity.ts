@@ -11,6 +11,7 @@ import {
 import type { LocodeArtifactService } from './artifactService.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
   LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
@@ -51,6 +52,7 @@ export interface McpWriteActivityContext {
 
 const WRITE_TOOLS = new Set([
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
   LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
@@ -220,6 +222,7 @@ export async function resolveMcpPartialWriteDetails(
 
 function isConfirmedWrite(name: string, input: unknown): boolean {
   const parsed = isRecord(input) ? input : {};
+  if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME) return parsed.confirmResolve === true;
   if (
     name === LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME ||
     name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME ||

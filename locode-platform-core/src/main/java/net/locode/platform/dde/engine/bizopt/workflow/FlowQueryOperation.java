@@ -1,7 +1,12 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
+
+import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -11,8 +16,12 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.workflow.commons.WorkflowDefinitionPolicy;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
+import net.locode.platform.workflow.dao.FlowInfoDao;
+import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.service.FlowQueryService;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -41,8 +50,15 @@ public class FlowQueryOperation implements BizOperation {
     @Autowired
     private MessageSource messageSource;
 
+    @Autowired
+    private FlowInfoDao flowInfoDao;
+
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
+
     /**
-     * queryType: "flow | node",
+     * queryType: "flow | node | definition",
+     * definition: queryParams.flowCode 必填，flowVersion=0/省略读取最新正式版本，moduleId 可选精确匹配。
      * queryParams: 查询条件，topUnit 由运行上下文强制写入，
      * sortField: 排序字段，默认 createTime，
      * sortOrder: "asc | desc"，默认 desc，
@@ -63,7 +79,7 @@ public class FlowQueryOperation implements BizOperation {
         if (StringUtils.isBlank(queryType)) {
             return makeFieldBlankError("queryType", dataOptContext);
         }
-        if (!"flow".equals(queryType) && !"node".equals(queryType)) {
+        if (!"flow".equals(queryType) && !"node".equals(queryType) && !"definition".equals(queryType)) {
             return makeParameterError("queryType", dataOptContext);
         }
 
@@ -76,6 +92,9 @@ public class FlowQueryOperation implements BizOperation {
 
         Map<String, Object> configuredParams =
             OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
+        if ("definition".equals(queryType)) {
+            return queryPublishedDefinition(bizModel, bizOptNode, dataOptContext, configuredParams, topUnit, applicationId);
+        }
         // WorkflowQueryCondition 统一处理 state→instState/nodeState 映射和时间字段，取代 moveStateParam/normalizeFlowTimeParams
         WorkflowQueryCondition condition = WorkflowQueryCondition.fromMap(configuredParams);
         condition.applyTrustTenant(topUnit, applicationId);
@@ -121,6 +140,47 @@ public class FlowQueryOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), result);
         }
         return BizOptUtil.createResponseSuccessData(result.size());
+    }
+
+    /** Read-only published-definition summary; caller parameters cannot override API/tenant ownership. */
+    private ResponseData queryPublishedDefinition(BizModel model, OptNode node, DataOptContext context,
+                                                  Map<String, Object> params, String topUnit, String applicationId) {
+        String code = params == null ? null : StringBaseOpt.castObjectToString(params.get("flowCode"));
+        if (StringUtils.isBlank(code)) return makeFieldBlankError("flowCode", context);
+        Object rawVersion = params == null ? null : params.get("flowVersion");
+        String versionText = rawVersion == null ? "0" : String.valueOf(rawVersion);
+        if (!versionText.matches("0|[1-9][0-9]*")) return makeParameterError("flowVersion", context);
+        int version;
+        try { version = Integer.parseInt(versionText); }
+        catch (NumberFormatException e) { return makeParameterError("flowVersion", context); }
+        // A definition summary must not load node configuration or runtime graph references.
+        FlowInfo flow = version == 0 ? flowInfoDao.getLastVersionFlowByCode(code)
+                : flowInfoDao.getFlowDefineById(code, version);
+        WorkflowDefinitionPolicy.assertScope(flow, topUnit, applicationId);
+        String apiModuleId = context.getOptApiInfo() == null ? null : context.getOptApiInfo().getModuleId();
+        ModuleInfo commonModule = StringUtils.equals(flow.getModuleId(), apiModuleId)
+                ? null : moduleInfoDao.getCommonModule(applicationId);
+        WorkflowDefinitionPolicy.assertGatewayModule(flow, applicationId,
+            apiModuleId,
+            commonModule == null ? null : commonModule.getModuleId());
+        WorkflowDefinitionPolicy.assertStartable(flow);
+        String expectedModule = params == null ? null : StringBaseOpt.castObjectToString(params.get("moduleId"));
+        if (StringUtils.isNotBlank(expectedModule) && !expectedModule.equals(flow.getModuleId())) {
+            return makeParameterError("moduleId", context);
+        }
+        JSONObject result = JSONObject.of("flowCode", flow.getFlowCode(), "flowVersion", flow.getFlowVersion(),
+            "flowName", flow.getFlowName(), "flowState", flow.getFlowState(), "deleted", flow.isDeleted(),
+            "applicationId", flow.getApplicationId(), "topUnit", flow.getTopUnit(), "moduleId", flow.getModuleId(),
+            "flowPublishTime", flow.getFlowPublishTime());
+        JSONArray records = new JSONArray();
+        records.add(result);
+        if (OptNodeParamUtil.getBooleanParam(node, new BizModelJSONTransform(model), "isReturnPageInfo", false)) {
+            PageDesc page = new PageDesc(1, 1); page.setTotalRows(1);
+            model.putDataSet(node.getId(), PageQueryResult.createJSONArrayResult(records, page));
+        } else {
+            model.putDataSet(node.getId(), records);
+        }
+        return BizOptUtil.createResponseSuccessData(1);
     }
 
     private ResponseData makeFieldBlankError(String fieldName, DataOptContext dataOptContext) {

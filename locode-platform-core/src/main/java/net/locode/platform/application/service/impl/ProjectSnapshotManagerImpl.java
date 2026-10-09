@@ -116,7 +116,8 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         JSONArray diagnostics = JSON.parseArray(loaded.diagnostics().toJSONString());
         Map<String, List<SnapshotDefinition>> candidates = new TreeMap<>();
         for (SnapshotDefinition nativeDefinition : loaded.definitions()) {
-            SnapshotDefinition definition = retainFrozenDefinitions ? nativeDefinition : ProjectImportSourceIdentity.exportDefinition(nativeDefinition);
+            SnapshotDefinition definition = retainFrozenDefinitions ? ProjectImportSourceIdentity.exportDocumentDefinition(nativeDefinition)
+                    : ProjectImportSourceIdentity.exportDefinition(nativeDefinition);
             candidates.computeIfAbsent(definition.token(), ignored -> new ArrayList<>()).add(definition);
         }
         Map<String, List<SnapshotDefinition>> objects = new TreeMap<>();
@@ -206,7 +207,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     JSONObject body = JSON.parseObject(JSON.toJSONString(definition.body(), JSONWriter.Feature.WriteMapNullValue)); body.remove("appSetUp");
                     referenceSource = new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
                 }
-                List<SnapshotReference> references = new ArrayList<>(ProjectSnapshotReferences.extract(referenceSource, diagnostics));
+                List<SnapshotReference> references = new ArrayList<>(ProjectSnapshotReferences.extract(referenceSource));
                 if ("flow".equals(definition.kind())) {
                     // 四类流程定义是模块级设计上下文；只正向带入当前流程所属模块，不能拉入反向业务引用。
                     for (List<SnapshotDefinition> rows : objects.values()) for (SnapshotDefinition context : rows)
@@ -241,16 +242,6 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     if (!objects.containsKey(reference.token())) {
                         diagnostic(diagnostics, "dependency_missing", "ERROR", definition.objectKey(), reference.path());
                         continue;
-                    }
-                    if (request.snapshotType() == ProjectSnapshotRequest.SnapshotType.RELEASE
-                            && "application".equals(definition.kind()) && "$.appSetUp.frameworkPage.id".equals(reference.path())) {
-                        for (SnapshotDefinition framework : objects.get(reference.token())) if ("PUBLISHED".equals(framework.state())) {
-                            try {
-                                JSONObject desktop = framework.body().getJSONObject("pageDefinition"), mobile = framework.body().getJSONObject("appPageDefinition");
-                                if (desktop != null) net.locode.platform.application.utils.ApplicationConfigurationFields.validateFrameworkDefinition(desktop);
-                                if (mobile != null) net.locode.platform.application.utils.ApplicationConfigurationFields.validateFrameworkDefinition(mobile);
-                            } catch (ObjectException error) { diagnostic(diagnostics, "application_framework_invalid", "ERROR", definition.objectKey(), reference.path()); }
-                        }
                     }
                     // 流程正整数是可选择的定义版本；本体表摘要/API发布时间等只作原生绑定receipt。
                     if ("flow".equals(reference.kind()) && reference.version() != null && objects.get(reference.token()).stream().noneMatch(value -> reference.version().equals(value.version()))) {
@@ -326,7 +317,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     int index = nodeIndex(outputNodes, definition.sourceKey().getString("id"));
                     locations.add(JSONObject.of("path", ".locode/workspace-nodes.json", "pointer", "/" + index, "role", "BODY"));
                 } else if (workspaceDocument(definition)) {
-                    // 原生Document的docContent字符串逐字保留；Git读写不拆装或规范化其正文。
+                    // workspace 的 docContent 已在归档边界转换为嵌入 JSON，保留完整外层业务内容。
                     putJson(files, mediaTypes, ".locode/workspace.json", definition.body());
                     locations.add(JSONObject.of("path", ".locode/workspace.json", "role", "BODY"));
                 } else {
@@ -390,7 +381,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         return "document".equals(definition.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(definition.body().getString("docType"));
     }
     private static String nativeWorkspacePath(String idePath) {
-        return "workspace/" + idePath + (idePath.endsWith(".json") ? "" : ".json");
+        return idePath + (idePath.endsWith(".json") ? "" : ".json");
     }
     private static String family(String fileType) {
         if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(fileType))) return "page";
@@ -436,7 +427,6 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         JSONArray result = new JSONArray();
         for (Object item : source) {
             JSONObject diagnostic = (JSONObject) item;
-            if (diagnostic.getString("code").startsWith("snapshot.application_config_")) continue;
             if (diagnostic.getJSONObject("objectKey") != null && !included.contains(keyToken(diagnostic.getJSONObject("objectKey")))) continue;
             if (diagnostic.getString("sourceId") != null && !sourceIds.contains(diagnostic.getString("sourceId"))
                     && !Set.of("snapshot.workspace_invalid", "snapshot.workspace_missing").contains(diagnostic.getString("code"))) continue;

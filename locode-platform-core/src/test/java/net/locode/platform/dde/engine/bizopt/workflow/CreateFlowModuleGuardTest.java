@@ -1,0 +1,35 @@
+package net.locode.platform.dde.engine.bizopt.workflow;
+
+import com.alibaba.fastjson2.JSONObject;
+
+import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.workflow.service.FlowExecutionService;
+
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.context.support.StaticMessageSource;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Locale;
+
+class CreateFlowModuleGuardTest {
+    @Test void missingTrustedModuleCannotBypassNativeModuleValidation() throws Exception {
+        CreateFlowOperation operation = new CreateFlowOperation();
+        FlowExecutionService engine = Mockito.mock(FlowExecutionService.class);
+        ReflectionTestUtils.setField(operation, "flowExecutionService", engine);
+        StaticMessageSource messages = new StaticMessageSource();
+        messages.addMessage("error.701.field_is_blank", Locale.CHINA, "Missing {0}");
+        ReflectionTestUtils.setField(operation, "messageSource", messages);
+        OptApiInfo api = new OptApiInfo(); api.setApplicationId("app"); api.setTopUnit("tenant");
+        DataOptContext context = new DataOptContext(Locale.CHINA); context.setOptApiInfo(api);
+        OptNode node = new OptNode(JSONObject.of("id", "create", "type", "createFlow", "callParams",
+            JSONObject.of("flowCode", "f1", "flowOptId", "case1", "userCode", "u1")));
+        Assertions.assertNotEquals(ResponseData.RESULT_OK, operation.runOpt(new BizModel(), node, context).getCode());
+        Mockito.verifyNoInteractions(engine);
+    }
+}

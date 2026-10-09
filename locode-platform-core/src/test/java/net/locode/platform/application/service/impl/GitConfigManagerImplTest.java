@@ -66,6 +66,7 @@ class GitConfigManagerImplTest {
         Assertions.assertEquals(12L, app.getProjectRevision()); Assertions.assertEquals(4L, app.getGeneration());
         Assertions.assertEquals("test-only-token", crypto.decrypt(app.getGitConfig().getString("tokenCiphertext"), app.getProjectIdentity()));
         Assertions.assertFalse(JSON.toJSONString(result).contains("tokenCiphertext"));
+        Assertions.assertFalse(JSON.toJSONString(result).contains("projectIdentity"));
         Assertions.assertFalse(JSON.toJSONString(manager.getGitConfig(app.getApplicationId(), user)).contains("test-only-token"));
         security.verify(() -> SecurityMetadata.assertAdminOrDeveloper("real-tenant", "custom-project-id", "developer"), Mockito.times(2));
     }

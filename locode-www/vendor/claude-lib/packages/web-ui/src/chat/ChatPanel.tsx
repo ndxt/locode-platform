@@ -31,15 +31,15 @@ export type {
 export function ChatPanel({
   snapshot,
   bus,
-  headerActionSlot,
   headerTrailingActionSlot,
+  onRetryModelOptions,
   showContextSummary = true,
   showEventCount = true,
 }: {
   snapshot: ChatSnapshot;
   bus: WebUiEventBus;
-  headerActionSlot?: ReactNode;
   headerTrailingActionSlot?: ReactNode;
+  onRetryModelOptions?(): void;
   showContextSummary?: boolean;
   showEventCount?: boolean;
 }) {
@@ -50,8 +50,8 @@ export function ChatPanel({
   return (
     <ChatPanelView
       {...snapshot}
-      headerActionSlot={headerActionSlot}
       headerTrailingActionSlot={headerTrailingActionSlot}
+      onRetryModelOptions={onRetryModelOptions}
       showContextSummary={showContextSummary}
       showEventCount={showEventCount}
       onChatModeChange={(mode) => bus.publish({ type: 'chat.mode.select', mode })}
@@ -128,6 +128,7 @@ export function ChatPanelView({
   runElapsedOffsetMs,
   hostStatus,
   modelOptions,
+  modelOptionsStatus,
   modelSelection,
   modelSelectorFocusToken,
   chatMode,
@@ -157,6 +158,7 @@ export function ChatPanelView({
   onChatModeChange,
   onEngineChange,
   onModelSelectionChange,
+  onRetryModelOptions,
   onSubagentsEnabledChange,
   onSubagentRoleModelChange,
   onOpenSubagent,
@@ -183,7 +185,6 @@ export function ChatPanelView({
   onStop,
   onResolvePermission,
   onOpenFile,
-  headerActionSlot,
   headerTrailingActionSlot,
   onDebugLevelChange,
   onDebugVisibilityChange,
@@ -197,6 +198,7 @@ export function ChatPanelView({
   onChatModeChange(mode: ChatModeOption): void;
   onEngineChange(engineId: ChatSnapshot['engineId']): void;
   onModelSelectionChange(selection: ModelSelection): void;
+  onRetryModelOptions?(): void;
   onSubagentsEnabledChange(enabled: boolean): void;
   onSubagentRoleModelChange(
     role: import('./chatPanelTypes.js').AgentSubagentRole,
@@ -230,7 +232,6 @@ export function ChatPanelView({
     options?: { allowAll?: boolean },
   ): void;
   onOpenFile(path: string): void;
-  headerActionSlot?: ReactNode;
   headerTrailingActionSlot?: ReactNode;
   onDebugLevelChange(level: NonNullable<ChatSnapshot['agentDebug']>['level']): void;
   onDebugVisibilityChange?(open: boolean): void;
@@ -275,6 +276,7 @@ export function ChatPanelView({
         showEventCount={showEventCount}
         running={running || subagentBusy}
         modelOptions={modelOptions}
+        modelOptionsStatus={modelOptionsStatus}
         modelSelection={modelSelection}
         modelSelectorFocusToken={modelSelectorFocusToken}
         subagentsEnabled={subagentsEnabled}
@@ -287,6 +289,7 @@ export function ChatPanelView({
         sessions={sessions}
         canManageSessions={canManageSessions}
         onModelSelectionChange={onModelSelectionChange}
+        onRetryModelOptions={onRetryModelOptions}
         onEngineChange={onEngineChange}
         onSubagentsEnabledChange={onSubagentsEnabledChange}
         onThinkingEnabledChange={onThinkingEnabledChange}
@@ -297,7 +300,6 @@ export function ChatPanelView({
         onRenameSession={onRenameSession}
         onDeleteSession={onDeleteSession}
         onShowDebug={() => setDebugOpen(true)}
-        headerActionSlot={headerActionSlot}
         headerTrailingActionSlot={headerTrailingActionSlot}
       />
       <AgentSquadBar

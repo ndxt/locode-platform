@@ -14,7 +14,6 @@ beforeEach(() => {
 describe('vendor web shared startup configuration', () => {
   it('derives the Agent proxy from the shared host and port without exposing private fields', async () => {
     vi.mocked(readLocodeDevEnv).mockReturnValue({
-      WEB_API_ENV_FILE: '/fixture/.env.local',
       LOCODE_DEV_HOST: 'dev.example.test',
       WEB_API_PORT: '3107',
       AGENT_WEB_PORT: '5177',
@@ -38,7 +37,6 @@ describe('vendor web shared startup configuration', () => {
 
   it('preserves an explicit Agent origin and the standalone UI default port', async () => {
     vi.mocked(readLocodeDevEnv).mockReturnValue({
-      WEB_API_ENV_FILE: '/fixture/.env.local',
       LOCODE_DEV_HOST: 'dev.example.test',
       WEB_API_PORT: '3107',
       WEB_API_ORIGIN: 'https://agent.example.test',

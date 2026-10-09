@@ -303,7 +303,7 @@ describe('IM settings form', () => {
           configRevision: '0',
           hasCredential: false,
           enabled: false,
-          projectIdentity: detail.applicationId,
+
           repositoryUrl: '',
           developmentBranch: 'development',
           releaseBranch: 'release',
@@ -452,7 +452,7 @@ describe('IM settings form', () => {
           configRevision: '0',
           hasCredential: false,
           enabled: false,
-          projectIdentity: payload?.applicationId,
+
           repositoryUrl: '',
           developmentBranch: 'development',
           releaseBranch: 'release',
@@ -542,11 +542,11 @@ describe('IM settings form', () => {
           configRevision: '0',
           hasCredential: false,
           enabled: false,
-          projectIdentity: 'im-project',
+
           repositoryUrl: '',
-          developmentBranch: 'locode/im-project/development',
-          releaseBranch: 'locode/im-project/release',
-          tagPrefix: 'locode/im-project/v',
+          developmentBranch: 'development',
+          releaseBranch: 'release',
+          tagPrefix: 'v',
           authorName: 'Locode',
           authorEmail: 'locode@localhost',
         };

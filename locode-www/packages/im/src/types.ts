@@ -72,11 +72,6 @@ export interface Member {
   authDesc?: string | undefined;
 }
 
-export interface MemberUserOption {
-  label: string;
-  value: string;
-}
-
 export type BackendRequest = <T>(
   path: string,
   options?: { method?: string; query?: Record<string, unknown>; body?: unknown },
@@ -182,8 +177,6 @@ export interface ImFilePayload {
   mime?: string | undefined;
 }
 
-export type GroupKindCode = 'W' | 'U' | 'G';
-
 export type DirectoryView =
   | 'recent-chats'
   | 'members'
@@ -195,25 +188,42 @@ export interface AddMemberFormValues {
   userCodes?: string[] | undefined;
 }
 
-export interface CreateGroupFormValues {
-  groupName?: string | undefined;
-  groupNotice?: string | undefined;
-  userCodes?: string[] | undefined;
-}
-
 export interface PropagationEvent {
   preventDefault?: () => void;
   stopPropagation?: () => void;
 }
 
-export interface FloatingDialogProps {
-  open: boolean;
-  title: React.ReactNode;
-  width: number;
-  height: number;
-  top?: number;
-  zIndex?: number;
+export interface ChatWorkspaceProps {
+  view: DirectoryView;
+  onViewChange: (view: DirectoryView) => void;
+  memberLabel?: string | undefined;
+  directory: React.ReactNode;
+  panelProps: PanelProps;
+  panelKey?: string | undefined;
   className?: string | undefined;
-  children: React.ReactNode;
-  onClose: () => void;
+}
+
+export interface ChatDirectoryItem {
+  key: string;
+  target: ChatTarget;
+  title: string;
+  description?: string | undefined;
+  avatar?: React.ReactNode;
+  unreadCount?: number | undefined;
+  trailing?: React.ReactNode;
+}
+
+export interface ChatDirectoryProps {
+  title: string;
+  items: ChatDirectoryItem[];
+  loading?: boolean | undefined;
+  search: string;
+  onSearchChange: (search: string) => void;
+  onRefresh: () => void | Promise<void>;
+  refreshing?: boolean | undefined;
+  emptyText: string;
+  error?: string | undefined;
+  activeTarget?: ChatTarget | undefined;
+  onSelect: (target: ChatTarget) => void;
+  actions?: React.ReactNode;
 }

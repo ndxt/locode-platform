@@ -662,8 +662,28 @@ export const fileUploadContract: ComponentContract = {
       type: 'boolean',
       default: false,
       allowExpression: true,
-      description: '移除列表项时是否调用后台删除文件接口；默认只解除表单关联',
+      description:
+        '移除列表项时是否调用后台删除文件接口；默认只解除表单关联，controlled 模式始终不删除存储文件',
       setterGroup: 'upload',
+      dependsOn: { field: 'fileAccessMode', op: 'eq', value: 'native' },
+    },
+    fileAccessMode: {
+      type: 'enum',
+      enum: ['native', 'controlled'],
+      default: 'native',
+      allowExpression: true,
+      description:
+        '文件访问模式；controlled 由页面提供文件名并处理预览、下载，不请求原生文件信息或生成原生链接',
+      setterGroup: 'storage',
+    },
+    fileInfos: {
+      type: 'array',
+      allowExpression: true,
+      setter: 'json',
+      description:
+        '受控回显文件清单 [{fileId,fileName}]，仅显示 value 包含的 ID，不接受文件地址或授予文件权限',
+      setterGroup: 'display',
+      dependsOn: { field: 'fileAccessMode', op: 'eq', value: 'controlled' },
     },
     listType: {
       type: 'enum',
@@ -717,6 +737,11 @@ export const fileUploadContract: ComponentContract = {
     },
     onPreview: {
       description: '点击文件链接或预览图标时触发',
+      params: [{ name: 'file', type: 'UploadFile' }],
+    },
+    onDownload: {
+      description:
+        '点击下载时触发；controlled 模式只触发此事件，由页面调用有权限校验的业务下载接口',
       params: [{ name: 'file', type: 'UploadFile' }],
     },
     onRemove: {

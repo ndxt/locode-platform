@@ -84,7 +84,6 @@ test('process model variables override the shared file without changing its path
 
   assert.deepEqual(
     await inspectConfiguration(cwd, {
-      WEB_API_ENV_FILE: '.env.local',
       AI_PROVIDER: 'process-provider',
       PROCESS_PROVIDER_BLOCK_MODEL: 'process-model',
     }),

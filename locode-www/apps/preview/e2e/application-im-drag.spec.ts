@@ -258,13 +258,13 @@ test('window stays reachable in short viewports and mobile resets offsets withou
   await expect(surface(page)).toHaveCSS('transform', 'none');
   await expect(launcher(page)).toBeHidden();
   await expect.poll(async () => Math.round((await bounds(surface(page))).height)).toBe(740);
-  await page.getByRole('button', { name: '打开小李的会话' }).click();
+  await page.getByRole('button', { name: '打开与小李的会话' }).click();
   await expect(page.getByPlaceholder('输入消息')).toBeInViewport();
   await page.getByPlaceholder('输入消息').fill('手机输入');
   await page.setViewportSize({ width: 390, height: 420 });
   await expect(page.getByPlaceholder('输入消息')).toBeInViewport();
   await page.getByRole('button', { name: '返回会话列表' }).click();
-  await expect(page.getByRole('button', { name: '打开业务协作群的会话' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '打开与业务协作群的会话' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('im-mobile-list.png') });
   await page.setViewportSize({ width: 1360, height: 900 });
   await expect(header(page)).toHaveCSS('cursor', 'move');
@@ -280,7 +280,7 @@ test('dragged window supports private/group messages, file drop, controls and no
   await open(page);
   await drag(page, header(page), -200, -40);
   const moved = await bounds(surface(page));
-  await page.getByRole('button', { name: '打开小李的会话' }).click();
+  await page.getByRole('button', { name: '打开与小李的会话' }).click();
   const input = page.getByPlaceholder('输入消息');
   await expect(input).toBeVisible();
   await drag(page, input, 50, 0);
@@ -288,8 +288,8 @@ test('dragged window supports private/group messages, file drop, controls and no
   await input.fill('拖动后的单聊');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(() => backend.sent.some((body) => body.content === '拖动后的单聊')).toBe(true);
-  await page.getByText('我的群聊', { exact: true }).click();
-  await page.getByRole('button', { name: '打开业务协作群的会话' }).click();
+  await page.getByRole('button', { name: '群聊', exact: true }).click();
+  await page.getByRole('button', { name: '打开与业务协作群的会话' }).click();
   await expect(
     page.locator('.chat-panel').getByText('之前的群聊消息', { exact: true }),
   ).toBeVisible();
@@ -410,7 +410,7 @@ for (const [navigationMode, pageStyle] of [
     const initial = await bounds(surface(page));
     expect(initial.y).toBeCloseTo(shellHeader.y + shellHeader.height + 8, 0);
     expect(initial.x + initial.width).toBeCloseTo(1336, 0);
-    await page.getByRole('button', { name: '打开小李的会话' }).click();
+    await page.getByRole('button', { name: '打开与小李的会话' }).click();
     await expect(page.getByPlaceholder('输入消息')).toBeVisible();
     await page.getByPlaceholder('输入消息').fill('保留当前输入');
     await drag(page, header(page), -140, 60);
@@ -461,12 +461,12 @@ test('mobile follows header placement and restores focus after full-screen chat'
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(launcher(page)).toBeHidden();
   await expect.poll(async () => Math.round((await bounds(surface(page))).height)).toBe(740);
-  await page.getByRole('button', { name: '打开小李的会话' }).click();
+  await page.getByRole('button', { name: '打开与小李的会话' }).click();
   await page.getByPlaceholder('输入消息').fill('手机顶部入口');
   await page.setViewportSize({ width: 390, height: 420 });
   await expect(page.getByPlaceholder('输入消息')).toBeInViewport();
   await page.getByRole('button', { name: '返回会话列表' }).click();
-  await expect(page.getByRole('button', { name: '打开业务协作群的会话' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '打开与业务协作群的会话' })).toBeVisible();
   await page.getByRole('button', { name: /close|关闭/i }).click();
   await expect(launcher(page)).toBeFocused();
   await expect(launcher(page)).toBeInViewport();

@@ -9,6 +9,23 @@ import org.junit.jupiter.api.Test;
 
 class GitConfigValidatorTest {
     @Test
+    void defaultsUseProjectRepositoryBranchesWithoutIdentityPrefixes() {
+        JSONObject defaults = GitConfigValidator.defaults("0123456789abcdefghijAB");
+        Assertions.assertEquals("development", defaults.getString("developmentBranch"));
+        Assertions.assertEquals("release", defaults.getString("releaseBranch"));
+        Assertions.assertEquals("v", defaults.getString("tagPrefix"));
+        Assertions.assertEquals(defaults, GitConfigValidator.defaults("abcdefghij0123456789AB"));
+        GitConfigUpdateRequest request = new GitConfigUpdateRequest();
+        request.setEnabled(false);
+        Assertions.assertEquals(defaults, GitConfigValidator.normalize(request, "0123456789abcdefghijAB"));
+        JSONObject configured = new JSONObject(defaults);
+        configured.put("developmentBranch", "team/work");
+        configured.put("releaseBranch", "team/publish");
+        configured.put("tagPrefix", "version-");
+        Assertions.assertEquals(configured, GitConfigValidator.readStored(configured, "0123456789abcdefghijAB"));
+    }
+
+    @Test
     void rejectsNumericRevisionUnknownFieldsAndSecretEcho() {
         JSONObject body = JSONObject.of("enabled", false, "expectedConfigRevision", 3, "credentialAction", "KEEP");
         Assertions.assertThrows(ObjectException.class, () -> GitConfigUpdateRequest.fromJson(body));

@@ -159,7 +159,7 @@ if (preset) {
 
 const webApiPort = resolvePort(devEnv.WEB_API_PORT ?? devEnv.PORT, 3100);
 const applicationsPort = resolveApplicationsPort(devEnv);
-const previewPort = resolvePort(devEnv.PREVIEW_PORT ?? devEnv.VITE_PREVIEW_PORT, 5173);
+const previewPort = resolvePort(devEnv.PREVIEW_PORT, 5173);
 try {
   const workspaceRoot = fileURLToPath(new URL('..', import.meta.url));
   await releaseWorkspaceVitePort(previewPort, workspaceRoot);

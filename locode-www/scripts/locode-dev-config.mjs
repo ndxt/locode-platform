@@ -50,9 +50,12 @@ function readEnvFile(envFile) {
   return env;
 }
 
+export function resolveLocodeDevEnvFile(rootDir = workspaceRoot) {
+  return path.resolve(rootDir, '.env.local');
+}
+
 export function readLocodeDevEnv(rootDir = workspaceRoot) {
-  const envFile = path.resolve(rootDir, '.env.local');
-  return { ...readEnvFile(envFile), ...process.env, WEB_API_ENV_FILE: envFile };
+  return { ...readEnvFile(resolveLocodeDevEnvFile(rootDir)), ...process.env };
 }
 
 export function resolveLocodeServiceOrigin(env, port) {

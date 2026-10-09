@@ -191,6 +191,7 @@ export type {
   RuntimeMessage,
   RuntimeContentBlock,
   UserInput,
+  AgentExecutionPolicy,
   RuntimeAttachment,
 } from './protocol/events.js';
 

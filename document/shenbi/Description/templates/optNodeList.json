@@ -353,7 +353,7 @@
   },
   "flowQuery": {
     "returnData": true,
-    "describe": "流程查询，queryType 为 flow 或 node；支持 queryParams、租户内排序和 pageNo/pageSize 分页，可选 isReturnPageInfo 返回分页信息。"
+    "describe": "流程查询，queryType 为 flow、node 或 definition；flow/node 支持 queryParams、租户内排序和 pageNo/pageSize 分页。definition 只读查询可启动的正式流程摘要，queryParams.flowCode 必填，flowVersion 省略或 0 读取最新版本，moduleId 可选精确匹配；强制当前接口可信应用、租户和当前/通用模块范围，拒绝草稿、禁用、失效及已删除版本。可选 isReturnPageInfo 返回分页信息。"
   },
   "flowStats": {
     "returnData": true,

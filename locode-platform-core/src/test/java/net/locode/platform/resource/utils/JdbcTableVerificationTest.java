@@ -8,7 +8,9 @@ import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
 
 import java.sql.*;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 class JdbcTableVerificationTest {
     @Test
@@ -148,6 +150,151 @@ class JdbcTableVerificationTest {
             Assertions.assertTrue(table.getJSONArray("unverified").contains("column nullability: ID"));
             Mockito.verify(columns).close();
         }
+    }
+
+    @Test
+    void readsRequiredStructureWhenDriverOmitsGenerationMetadataLabels() throws Exception {
+        try (Connection physical = DriverManager.getConnection("jdbc:h2:mem:legacy_metadata_columns");
+             Statement statement = physical.createStatement()) {
+            statement.execute("create table EXAMPLE(ID int primary key, LABEL varchar(25) not null)");
+            statement.execute("create index IX_LABEL on EXAMPLE(LABEL)");
+            for (Set<String> omitted : List.of(Set.of("IS_GENERATEDCOLUMN"),
+                    Set.of("IS_GENERATEDCOLUMN", "IS_AUTOINCREMENT"))) {
+                ColumnRead fixture = columnRead(physical);
+                omitColumnLabels(fixture.columns(), omitted);
+                for (String label : omitted) {
+                    Mockito.doThrow(new SQLException("Invalid column name: " + label))
+                            .when(fixture.columns()).getString(label);
+                }
+                JSONObject table = JdbcTableVerification.read(fixture.connection(), "PUBLIC", "EXAMPLE");
+                Assertions.assertEquals(2, table.getJSONArray("columns").size());
+                Assertions.assertEquals(1, table.getJSONArray("primaryKeys").size());
+                Assertions.assertTrue(table.getJSONArray("indexes").toJavaList(JSONObject.class).stream()
+                        .anyMatch(index -> "IX_LABEL".equals(index.getString("name"))));
+                Assertions.assertEquals(0, table.getJSONArray("importedKeys").size());
+                Assertions.assertEquals(0, table.getJSONArray("exportedKeys").size());
+                Assertions.assertFalse(column(table, "ID").containsKey("generatedColumn"));
+                Assertions.assertTrue(table.getJSONArray("unverified")
+                        .contains("column generatedColumn (JDBC metadata label unavailable): ID"));
+                if (omitted.contains("IS_AUTOINCREMENT")) {
+                    Assertions.assertFalse(column(table, "ID").containsKey("autoIncrement"));
+                    Assertions.assertTrue(table.getJSONArray("unverified")
+                            .contains("column autoIncrement (JDBC metadata label unavailable): ID"));
+                } else {
+                    Assertions.assertEquals("NO", column(table, "ID").getString("autoIncrement"));
+                }
+                for (String label : omitted) {
+                    Mockito.verify(fixture.columns(), Mockito.never()).getString(label);
+                }
+                Mockito.verify(fixture.metadata()).getExportedKeys(Mockito.any(), Mockito.eq("PUBLIC"), Mockito.eq("EXAMPLE"));
+                Mockito.verify(fixture.columns()).close();
+                Mockito.verify(fixture.connection(), Mockito.never()).createStatement();
+            }
+        }
+    }
+
+    @Test
+    void preservesUnknownGenerationValuesWithoutInventingNo() throws Exception {
+        try (Connection physical = DriverManager.getConnection("jdbc:h2:mem:unknown_generation");
+             Statement statement = physical.createStatement()) {
+            statement.execute("create table EXAMPLE(ID int)");
+            ColumnRead fixture = columnRead(physical);
+            Mockito.doReturn("").when(fixture.columns()).getString("IS_AUTOINCREMENT");
+            Mockito.doReturn(null).when(fixture.columns()).getString("IS_GENERATEDCOLUMN");
+            JSONObject table = JdbcTableVerification.read(fixture.connection(), "PUBLIC", "EXAMPLE");
+            Assertions.assertEquals("", column(table, "ID").getString("autoIncrement"));
+            Assertions.assertNull(column(table, "ID").getString("generatedColumn"));
+            Assertions.assertTrue(table.getJSONArray("unverified")
+                    .contains("column autoIncrement (JDBC value unknown): ID"));
+            Assertions.assertTrue(table.getJSONArray("unverified")
+                    .contains("column generatedColumn (JDBC value unknown): ID"));
+            Mockito.verify(fixture.columns()).close();
+        }
+    }
+
+    @Test
+    void consumesDefaultStreamBeforeLaterMetadataColumns() throws Exception {
+        try (Connection physical = DriverManager.getConnection("jdbc:h2:mem:streamed_default");
+             Statement statement = physical.createStatement()) {
+            statement.execute("create table EXAMPLE(ID int default 7)");
+            ColumnRead fixture = columnRead(physical);
+            java.util.concurrent.atomic.AtomicBoolean streamClosed = new java.util.concurrent.atomic.AtomicBoolean();
+            Mockito.doAnswer(invocation -> {
+                streamClosed.set(true);
+                return "NO";
+            }).when(fixture.columns()).getString("IS_AUTOINCREMENT");
+            Mockito.doAnswer(invocation -> {
+                if (streamClosed.get()) throw new SQLException("Stream has already been closed");
+                return "7";
+            }).when(fixture.columns()).getString("COLUMN_DEF");
+            JSONObject table = JdbcTableVerification.read(fixture.connection(), "PUBLIC", "EXAMPLE");
+            Assertions.assertEquals("7", column(table, "ID").getJSONObject("defaultDefinition").getString("expression"));
+            Assertions.assertEquals("NO", column(table, "ID").getString("autoIncrement"));
+            Mockito.verify(fixture.columns()).close();
+        }
+    }
+
+    @Test
+    void stillFailsWhenAdvertisedGenerationOrRequiredColumnCannotBeRead() throws Exception {
+        try (Connection physical = DriverManager.getConnection("jdbc:h2:mem:broken_columns");
+             Statement statement = physical.createStatement()) {
+            statement.execute("create table EXAMPLE(ID int)");
+            for (String label : List.of("IS_GENERATEDCOLUMN", "IS_AUTOINCREMENT", "COLUMN_NAME", "COLUMN_DEF")) {
+                ColumnRead fixture = columnRead(physical);
+                SQLException cause = new SQLException("Cannot read " + label, "HY000", 17006);
+                Mockito.doThrow(cause).when(fixture.columns()).getString(label);
+                SQLException thrown = Assertions.assertThrows(SQLException.class,
+                        () -> JdbcTableVerification.read(fixture.connection(), "PUBLIC", "EXAMPLE"));
+                Assertions.assertSame(cause, thrown);
+                Mockito.verify(fixture.metadata(), Mockito.never()).getPrimaryKeys(Mockito.any(), Mockito.any(), Mockito.any());
+                Mockito.verify(fixture.columns()).close();
+            }
+        }
+    }
+
+    @Test
+    void missingOrFailedColumnsResultMetadataCannotProduceSuccess() throws Exception {
+        try (Connection physical = DriverManager.getConnection("jdbc:h2:mem:broken_result_metadata");
+             Statement statement = physical.createStatement()) {
+            statement.execute("create table EXAMPLE(ID int)");
+            for (boolean missing : List.of(true, false)) {
+                ColumnRead fixture = columnRead(physical);
+                if (missing) Mockito.doReturn(null).when(fixture.columns()).getMetaData();
+                else Mockito.doThrow(new SQLException("Cannot read result metadata")).when(fixture.columns()).getMetaData();
+                Assertions.assertThrows(SQLException.class,
+                        () -> JdbcTableVerification.read(fixture.connection(), "PUBLIC", "EXAMPLE"));
+                Mockito.verify(fixture.metadata(), Mockito.never()).getPrimaryKeys(Mockito.any(), Mockito.any(), Mockito.any());
+                Mockito.verify(fixture.columns()).close();
+            }
+        }
+    }
+
+    private record ColumnRead(Connection connection, DatabaseMetaData metadata, ResultSet columns) { }
+
+    private ColumnRead columnRead(Connection physical) throws Exception {
+        DatabaseMetaData metadata = Mockito.mock(DatabaseMetaData.class, AdditionalAnswers.delegatesTo(physical.getMetaData()));
+        Connection connection = Mockito.mock(Connection.class);
+        Mockito.when(connection.getMetaData()).thenReturn(metadata);
+        Mockito.when(connection.getCatalog()).thenReturn(physical.getCatalog());
+        ResultSet columns = Mockito.mock(ResultSet.class, AdditionalAnswers.delegatesTo(physical.getMetaData()
+                .getColumns(physical.getCatalog(), "PUBLIC", "EXAMPLE", null)));
+        Mockito.doReturn(columns).when(metadata).getColumns(Mockito.any(), Mockito.any(), Mockito.eq("EXAMPLE"), Mockito.isNull());
+        return new ColumnRead(connection, metadata, columns);
+    }
+
+    private void omitColumnLabels(ResultSet columns, Set<String> omitted) throws Exception {
+        ResultSetMetaData actual = columns.getMetaData();
+        List<String> labels = new ArrayList<>();
+        for (int index = 1; index <= actual.getColumnCount(); index++) {
+            String label = actual.getColumnLabel(index);
+            if (!omitted.contains(label)) labels.add(label);
+        }
+        ResultSetMetaData metadata = Mockito.mock(ResultSetMetaData.class);
+        Mockito.when(metadata.getColumnCount()).thenReturn(labels.size());
+        for (int index = 1; index <= labels.size(); index++) {
+            Mockito.when(metadata.getColumnLabel(index)).thenReturn(labels.get(index - 1));
+        }
+        Mockito.doReturn(metadata).when(columns).getMetaData();
     }
 
     private JSONObject column(JSONObject table, String name) {

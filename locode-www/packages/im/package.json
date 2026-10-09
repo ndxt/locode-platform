@@ -11,9 +11,12 @@
     "./message-utils": "./src/core/message-utils.ts",
     "./stomp-client": "./src/core/stomp-client.ts",
     "./panel": "./src/pc/Panel.tsx",
+    "./workspace": "./src/pc/ChatWorkspace.tsx",
     "./upload": "./src/pc/Upload.tsx",
     "./config": "./src/config.ts",
-    "./style.css": "./src/style.css"
+    "./style.css": "./src/style.css",
+    "./runtime-chat": "./src/runtime/Chat.tsx",
+    "./connection-status": "./src/pc/ConnectionStatus.tsx"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -26,7 +29,9 @@
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
     "sockjs-client": "^1.6.1",
-    "@shenbi/i18n": "workspace:*"
+    "@shenbi/i18n": "workspace:*",
+    "@ant-design/icons": "^6.1.0",
+    "@shenbi/locode-runtime-components": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

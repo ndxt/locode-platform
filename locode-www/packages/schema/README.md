@@ -8,6 +8,8 @@
 
 Gateway `meta.optDesc` 的静态校验与后台草稿保存/发布共用 256 个 UTF-16 单元的存储上限（H2 `VARCHAR(256)` 的实际计数方式）；不截断输入，超限须缩写功能说明并把详细设计放入需求或模型文档。
 
+Gateway `flow-query` 的 `queryType: definition` 返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。查询结果不是启动授权凭据，`create-flow` 仍在定义状态变更锁内再次核验所选正版本、启用状态和归属；既有实例恢复不重新选择流程版本。
+
 - 定义页面 Schema 类型：
   - `PageSchema`
   - `SchemaNode`
@@ -47,6 +49,13 @@ Gateway `meta.optDesc` 的静态校验与后台草稿保存/发布共用 256 个
 
 `Model.loadingVariant` 支持 `spinner`（默认）和 `skeleton`，控制子页面定义加载期间的占位。
 `Modal.centered` 支持垂直居中展示弹窗，默认关闭。
+
+`FileUpload.fileAccessMode` 默认为 `native`，保留文件信息自动回显和原生下载行为。
+业务附件需要办件或任务权限时使用 `controlled`：`fileInfos` 仅提供 `{fileId,fileName}`
+展示信息，组件不查询原生文件信息、不生成预览或下载 URL；点击仅触发 `onPreview` / `onDownload`。
+页面通过校验权限的业务接口读取已保存附件。上传成功的文件名在当前组件及库上下文内缓存，
+表单值仍是 `fileId` / `fileId[]`；移除只解除表单关联，即使设置 `deleteOnRemove` 也不删除存储文件。
+此显示模式不是后台授权机制，上传和业务读取权限仍须由服务端检查。
 
 页面入口元数据复用 `PageSchema.description/aliases/params/paramsSchema`。参数类型沿用
 `ContextValueSchema`（`kind/description/required` 等），不新增页面 `extProps` 或重复输入契约。

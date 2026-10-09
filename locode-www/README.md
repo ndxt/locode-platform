@@ -80,7 +80,7 @@ pnpm preview:web                         # 三件套：preview + applications + 
 应用门户默认使用 **8890**，AI web-api 默认使用 **3100**。
 编辑器和应用门户端口被本工作区对应的旧 Vite 服务占用时，会自动停止旧服务并等待端口释放，再继续启动，
 不再自动递增到 5174、5175。其他程序或其他工作区占用时会提示并退出，需要手动处理。
-需要自定义编辑器端口时，设置 `PREVIEW_PORT`（或 `VITE_PREVIEW_PORT`），该端口同样固定。
+需要自定义编辑器端口时，设置 `PREVIEW_PORT`，该端口同样固定。
 
 `preview` 同时是 Playwright e2e 的宿主（`apps/preview/e2e/`、`gateway-debug.html` 等调试页）。
 

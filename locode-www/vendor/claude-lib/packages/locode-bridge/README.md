@@ -23,7 +23,7 @@
 内置聊天关闭固定上下文摘要和事件数量文本，保留上下文计数、压缩及 `/context` 功能；浮动/停靠按钮由 editor-ui 标题栏呈现在最左侧。
 
 宿主可通过 `CreateLocodeAgentPluginOptions.headerTrailingActionSlot` 在 Debug 前注入操作。
-Locode 的 MCP 接入按钮在此展示并复用宿主配置弹窗及实时连接状态；手机接入保留在会话操作之前。
+Locode 的 MCP 接入按钮在此展示并复用宿主配置弹窗及实时连接状态。
 
 调试抽屉通过 `chat.debug.visibility` 通知宿主可见性。后台周期读取仅在运行中且
 抽屉打开时启用，并在上一轮结束后安排下一轮，避免慢查询堆积；关闭抽屉不关闭
@@ -40,6 +40,14 @@ Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保�
 文件操作和菜单提交与工件提交一样使用现有会话权限通道。拒绝时不得执行后端操作。
 
 ## 上下文预算
+
+定向抽验可通过现有 `agentDebugCommands` 派发
+`{ type: 'arm-execution-policy', sessionId, maxCompletedModelRequests: 15, maxRunMs: 600000, stopOnOutputTokenLimit: true }`。
+只接受当前空闲 Claude 主会话，下一次正常 UI 发送单次消费；不会修改持久偏好或普通发送默认。
+`getLocodeAgentExecutionPolicyState()` 提供仅内存的 armed/consumed 证据，含绑定会话、数值限额和时间。
+错误会话、运行中、Pi 或非法限额会拒绝。策略随真实 UserInput 传入运行时，
+Trace 的 `agent.execution_policy.applied` 记录实际准入；文本提示中的预算不能替代该策略。
+数量与截止预算不保证连续三次成功 Skill no-op 已停止，此停止门仍未实现。
 
 Grep/Glob 的路径范围按文件或目录边界过滤，精确文件结果使用文件名；目录外匹配不得
 回退为工作区根路径。远端分页与本地检索使用同一范围规则，匹配条数只统计范围内结果，
@@ -69,3 +77,8 @@ Mini 保留自身更早的压缩策略。模型预算和 API 格式参与宿主�
 用于选择与请求一致的上下文投影。上下文计数排除工具结果的存储副本，
 界面分别展示估算分项及当前请求的供应商输入用量；这些数值均不代表会话累计账单。
 压缩结果区分成功、跳过和失败，只有内容实际缩小时才报告成功。
+
+IDE 与 AgentBubble 属性面板从同一个 `/api/agent/model/options` 读取模型目录。
+目录由 Agent 服务加载工作区根目录 `locode-www/.env.local` 生成，浏览器不读取模型密钥。
+IDE 在目录加载失败或结构无效时显示失败状态与重试入口，保持已保存模型偏好，
+不使用占位模型初始化运行时或覆盖偏好。只有成功加载真实目录后才恢复偏好并初始化运行时。

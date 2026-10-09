@@ -1058,6 +1058,7 @@ exports[`contract-keys snapshot > FileUpload keys snapshot 1`] = `
   "componentType": "FileUpload",
   "eventKeys": [
     "onChange",
+    "onDownload",
     "onPreview",
     "onRemove",
   ],
@@ -1071,6 +1072,8 @@ exports[`contract-keys snapshot > FileUpload keys snapshot 1`] = `
     "defaultValue",
     "deleteOnRemove",
     "disabled",
+    "fileAccessMode",
+    "fileInfos",
     "folderPath",
     "libraryId",
     "listType",

@@ -242,6 +242,23 @@
   border-radius: 8px;
 }
 
+.admin-layout .application-runtime-card > [data-application-outlet] {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Show the page scrollbar only when content overflows the standard application frame. */
+.runtime-page-shell:has(.application-page-scroll) {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
 .admin-layout.admin-layout-content-fixed .application-runtime-content {
   align-items: center;
 }

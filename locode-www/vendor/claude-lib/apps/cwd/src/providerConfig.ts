@@ -2,7 +2,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { readLocodeDevEnv } from '../../../../../scripts/locode-dev-config.mjs'
+import {
+  readLocodeDevEnv,
+  resolveLocodeDevEnvFile,
+} from '../../../../../scripts/locode-dev-config.mjs'
 
 export interface ExampleProviderConfig {
   provider: string
@@ -70,7 +73,8 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   for (const [key, value] of Object.entries(startupEnv)) {
     if (value !== undefined) process.env[key] = value
   }
-  const envFile = existsSync(startupEnv.WEB_API_ENV_FILE) ? startupEnv.WEB_API_ENV_FILE : undefined
+  const rootEnvFile = resolveLocodeDevEnvFile()
+  const envFile = existsSync(rootEnvFile) ? rootEnvFile : undefined
   const runtimeCwd = resolveRuntimeCwd()
   const localSelectionFile = resolveLocalSelectionFile(args, runtimeCwd)
   const localSelection = await loadLocalSelection(localSelectionFile)

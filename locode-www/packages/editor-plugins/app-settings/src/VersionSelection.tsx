@@ -6,10 +6,50 @@ import {
   versionRecord,
   versionRows,
   versionString,
+  versionDefinitionPath,
   type VersionRecord,
   type VersionSelection,
 } from './version-commands';
 export const ALL_VERSION_CONTENT: VersionSelection = { mode: 'ALL', nodeIds: [], objectKeys: [] };
+export function selectedVersionObjectTokens(source: VersionRecord, selection: VersionSelection) {
+  const token = (key: VersionRecord) => JSON.stringify([key.kind, key.portableKey]);
+  const objects = versionRows(source.objects ?? []);
+  if (selection.mode === 'ALL')
+    return new Set(objects.map((object) => token(versionRecord(object.objectKey))));
+  const included = new Set(selection.objectKeys.map(token));
+  const nodes = versionRows(source.nodes ?? []);
+  const selectedNodes = new Set(selection.nodeIds);
+  for (let previous = -1; previous !== selectedNodes.size; ) {
+    previous = selectedNodes.size;
+    for (const node of nodes)
+      if (selectedNodes.has(versionString(node.parentId)))
+        selectedNodes.add(versionString(node.id));
+  }
+  for (const object of objects) {
+    const key = versionRecord(object.objectKey);
+    if (
+      ['file-node', 'directory'].includes(versionString(key.kind)) &&
+      selectedNodes.has(versionString(versionRecord(object.sourceKey ?? {}).id))
+    )
+      included.add(token(key));
+  }
+  const dependencies = new Map<string, string[]>();
+  for (const reference of versionRows(source.dependencies ?? [])) {
+    if (reference.required !== true) continue;
+    const from = token(versionRecord(reference.fromObjectKey));
+    const targets = dependencies.get(from) ?? [];
+    targets.push(token(versionRecord(reference.toObjectKey)));
+    dependencies.set(from, targets);
+  }
+  const queue = [...included];
+  for (let index = 0; index < queue.length; index++)
+    for (const target of dependencies.get(queue[index]!) ?? [])
+      if (!included.has(target)) {
+        included.add(target);
+        queue.push(target);
+      }
+  return included;
+}
 export function buildVersionTree(source: VersionRecord): DataNode[] {
   const nodes = versionRows(source.nodes ?? []);
   const byId = new Map<string, DataNode>();
@@ -29,11 +69,10 @@ export function buildVersionTree(source: VersionRecord): DataNode[] {
   }
   const objects = versionRows(source.objects ?? []).map((row) => {
     const key = versionRecord(row.objectKey);
-    const definitions = versionRows(row.definitions ?? []);
     return {
       key: `object:${versionString(key.kind)}:${versionString(key.portableKey)}`,
       title:
-        versionString(definitions[0]?.path) ||
+        versionDefinitionPath(row) ||
         `${versionString(key.kind)} / ${versionString(key.portableKey)}`,
       isLeaf: true,
     };

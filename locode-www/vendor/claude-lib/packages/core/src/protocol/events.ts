@@ -17,6 +17,12 @@ export interface RuntimeAttachment {
 export interface AgentExecutionPolicy {
   preloadSkills?: string[];
   allowedTools?: string[];
+  /** Hard cap on successful ordinary model requests, including tool-choice retries. */
+  maxCompletedModelRequests?: number;
+  /** Wall-clock deadline for this send only, including model and permission waits. */
+  maxRunMs?: number;
+  /** Retain the first output-limit response and stop instead of requesting recovery. */
+  stopOnOutputTokenLimit?: boolean;
 }
 
 export type RuntimeContentBlock =

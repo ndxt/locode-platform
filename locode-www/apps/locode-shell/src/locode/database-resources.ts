@@ -26,6 +26,7 @@ import {
   clonePhysicalDatabaseSnapshot,
   createDatabaseSchemaBundle,
   mapBackendDatabaseTypeToDatabaseType,
+  resolveDatabaseResourceBackendType,
   type DatabaseResourceDetail,
   type DatabaseResourceUpdateInput,
   type DatabaseTableDataReadInput,
@@ -280,6 +281,15 @@ export interface LocodeDatabaseAiTableContextReference {
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
   return { ...resource };
+}
+
+function resolveSnapshotDatabaseType(
+  ...values: unknown[]
+): PhysicalDatabaseSnapshot['databaseType'] {
+  const types = values
+    .filter((value) => typeof value === 'string' && value.trim())
+    .map(mapBackendDatabaseTypeToDatabaseType);
+  return types.find((type) => type !== 'generic') ?? (types.length ? 'generic' : undefined);
 }
 
 function cloneDatabaseResourceSummaryList(
@@ -1365,6 +1375,10 @@ export interface LocodeDatabaseResourceApi {
   previewPublishTableSql?: (
     input: PublishLocodeDatabaseTableInput,
   ) => Promise<DatabaseTablePublishPreview>;
+  readCreateTableSql?: (
+    resource: DatabaseResourceSummary,
+    input: ReadLocodeDatabaseSingleTableSchemaInput & { tableId: string },
+  ) => Promise<string>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
     resource: DatabaseResourceSummary,
@@ -1600,8 +1614,11 @@ function createUnifiedTableDesignGraph(
     };
   });
 
-  const databaseType =
-    bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
+  const databaseType = resolveSnapshotDatabaseType(
+    bundle.physical.databaseType,
+    bundle.metadata.databaseType,
+    bundle.draft.databaseType,
+  );
 
   return {
     id: bundle.metadata.id || bundle.physical.id || bundle.draft.id,
@@ -1770,8 +1787,11 @@ export function createLocodeDatabaseAiTableContextContents(
   const draftByName = new Map(
     bundle.draft.tables.map((table) => [normalizeDatabaseIdentifier(table.tableName), table]),
   );
-  const databaseType =
-    bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
+  const databaseType = resolveSnapshotDatabaseType(
+    bundle.physical.databaseType,
+    bundle.metadata.databaseType,
+    bundle.draft.databaseType,
+  );
 
   return collectUnifiedTableDesignNames(bundle).map((tableName) => {
     const normalizedName = normalizeDatabaseIdentifier(tableName);
@@ -1827,8 +1847,11 @@ export function createLocodeDatabaseAiContextContent(
   tableContextReferences: Record<string, LocodeDatabaseAiTableContextReference> = {},
 ): LocodeDatabaseAiContextContent {
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
-  const databaseType =
-    bundle.metadata.databaseType ?? bundle.physical.databaseType ?? bundle.draft.databaseType;
+  const databaseType = resolveSnapshotDatabaseType(
+    bundle.physical.databaseType,
+    bundle.metadata.databaseType,
+    bundle.draft.databaseType,
+  );
   const tableContexts = createLocodeDatabaseAiTableContextContents(resource, bundle);
   const relations = createLocodeDatabaseAiRelationContexts(bundle);
 
@@ -2005,6 +2028,7 @@ export function createLocodeDatabaseModuleTableDesignContent(
     return result;
   }
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
+  const databaseType = resolveDatabaseResourceBackendType(resource, bundle.physical.databaseType);
   const graph = createUnifiedTableDesignGraph(bundle, document);
   const layout = new Map(graph.tables.map((table) => [table.tableName.toUpperCase(), table]));
   const oldTables = Array.isArray(document?.tableDesignSource?.tables)
@@ -2049,7 +2073,7 @@ export function createLocodeDatabaseModuleTableDesignContent(
       {
         resourceId: resource.serviceId,
         resourceName: resource.serviceName,
-        ...(resource.dbtype ? { databaseType: resource.dbtype } : {}),
+        ...(databaseType ? { databaseType } : {}),
       },
     ],
     resourceId: resource.serviceId,
@@ -2175,10 +2199,7 @@ function parseModuleTableDesignGraph(
   if (!id || !name) {
     return undefined;
   }
-  const databaseType =
-    typeof value.databaseType === 'string'
-      ? (value.databaseType as PhysicalDatabaseSnapshot['databaseType'])
-      : fallback.databaseType;
+  const databaseType = resolveSnapshotDatabaseType(value.databaseType, fallback.databaseType);
   const tables = value.tables
     .map((item, index) => {
       if (!isRecord(item)) {
@@ -2554,13 +2575,19 @@ function parseUnifiedModuleTableDesignContent(
   const tables = payload.tables
     .map(parseUnifiedTableDesignContent)
     .filter((table): table is LocodeDatabaseModuleUnifiedTableContent => Boolean(table));
+  const { databaseType: graphDatabaseType, ...resourceGraph } = graph;
   const byResource = Object.fromEntries(
     resources.map((resource) => {
       const owned = tables.filter((table) => table.resourceId === resource.resourceId);
+      const databaseType = resolveSnapshotDatabaseType(
+        resource.databaseType,
+        resources.length === 1 ? graphDatabaseType : undefined,
+      );
       const partitionGraph = {
-        ...graph,
+        ...resourceGraph,
         id: resource.resourceId,
         name: resource.resourceName,
+        ...(databaseType ? { databaseType } : {}),
       };
       const metadata = buildMetadataSnapshotFromUnifiedTableDesign(partitionGraph, owned);
       const physical = buildPhysicalSnapshotFromUnifiedTableDesign(partitionGraph, owned);
@@ -3274,6 +3301,39 @@ export async function previewLocodeDatabasePublishTableSql(
   return payload;
 }
 
+export async function readLocodeDatabaseCreateTableSql(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: ReadLocodeDatabaseSingleTableSchemaInput & { tableId: string },
+): Promise<string> {
+  const tableId = input.tableId.trim();
+  const tableName = input.tableName.trim();
+  if (!tableId) throw shellError(() => shellText('messages.missingTheDraftIdToPreview'));
+  if (!resource.serviceId || !tableName)
+    throw shellError(() => shellText('messages.missingDatabaseResourceOrTableName'));
+
+  let physicalDialect: unknown;
+  try {
+    const physical = await client.request<unknown>(
+      `/res/meta/database/${encodeURIComponent(resource.serviceId)}/${encodeURIComponent(tableName)}`,
+      { captureDatabaseGeneration: resource.serviceId },
+    );
+    if (isRecord(physical)) physicalDialect = physical.databaseType;
+  } catch {
+    // Reading saved CREATE DDL does not require a working JDBC connection when
+    // the bound resource still identifies its dialect explicitly.
+  }
+  const dbtype = resolveDatabaseResourceBackendType(resource, physicalDialect);
+  if (!dbtype) throw shellError(() => shellText('messages.theDatabaseDialectCouldNotBeDetermined'));
+
+  const sql = await client.request<unknown>(`/res/table/sql/${encodeURIComponent(tableId)}`, {
+    query: { dbtype },
+  });
+  if (typeof sql !== 'string' || !sql.trim())
+    throw shellError(() => shellText('messages.theCreateTableDdlResponseIsInvalid'));
+  return sql;
+}
+
 function serializeDraftColumnForTableStruct(
   column: ColumnDef,
   index: number,
@@ -3801,7 +3861,9 @@ export async function readLocodeDatabasePhysicalSchema(
     return {
       id: resource.serviceId,
       name: resource.serviceName,
-      databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+      databaseType: mapBackendDatabaseTypeToDatabaseType(
+        resolveDatabaseResourceBackendType(resource),
+      ),
       tables: shallowTables,
     };
   }
@@ -3822,6 +3884,7 @@ export async function readLocodeDatabasePhysicalSchema(
     });
   };
 
+  let physicalDatabaseType: BackendDatabaseType | undefined;
   const tables = await mapWithConcurrency(
     shallowTables,
     options?.concurrency ?? 4,
@@ -3830,6 +3893,10 @@ export async function readLocodeDatabasePhysicalSchema(
         const detailPayload = await client.request<unknown>(
           `/res/meta/database/${resource.serviceId}/${table.tableName}`,
         );
+        if (isRecord(detailPayload)) {
+          const actualType = resolveDatabaseResourceBackendType({}, detailPayload.databaseType);
+          if (actualType) physicalDatabaseType = actualType;
+        }
         const normalizedTable = normalizeDetailedPhysicalTable(detailPayload, index, table);
         if (!normalizedTable) {
           reportTableRead(table.tableName);
@@ -3847,7 +3914,9 @@ export async function readLocodeDatabasePhysicalSchema(
   return {
     id: resource.serviceId,
     name: resource.serviceName,
-    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    databaseType: mapBackendDatabaseTypeToDatabaseType(
+      resolveDatabaseResourceBackendType(resource, physicalDatabaseType),
+    ),
     tables,
   };
 }
@@ -3928,7 +3997,9 @@ export async function readLocodeDatabaseDraftSchema(
   return {
     id: resource.serviceId,
     name: resource.serviceName,
-    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    databaseType: mapBackendDatabaseTypeToDatabaseType(
+      resolveDatabaseResourceBackendType(resource),
+    ),
     tables: detailedTables.filter((table): table is DraftTableSnapshot => Boolean(table)),
   };
 }
@@ -4016,7 +4087,9 @@ export async function readLocodeDatabaseMetadataSchema(
   return {
     id: resource.serviceId,
     name: resource.serviceName,
-    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    databaseType: mapBackendDatabaseTypeToDatabaseType(
+      resolveDatabaseResourceBackendType(resource),
+    ),
     tables: detailedTables.filter((table): table is MetadataTableSnapshot => Boolean(table)),
   };
 }
@@ -4207,11 +4280,19 @@ export async function scanLocodeDatabaseSchemaBundle(
     },
   });
 
+  const databaseType = resolveSnapshotDatabaseType(
+    physical.databaseType,
+    metadata.databaseType,
+    draft.databaseType,
+  );
+  const canonicalDraft = { ...draft, ...(databaseType ? { databaseType } : {}) };
+  const canonicalMetadata = { ...metadata, ...(databaseType ? { databaseType } : {}) };
+  const canonicalPhysical = { ...physical, ...(databaseType ? { databaseType } : {}) };
   return createDatabaseSchemaBundle({
-    draft,
-    metadata,
-    physical,
-    physicalDrift: computePhysicalDrift(metadata, physical),
+    draft: canonicalDraft,
+    metadata: canonicalMetadata,
+    physical: canonicalPhysical,
+    physicalDrift: computePhysicalDrift(canonicalMetadata, canonicalPhysical),
   });
 }
 
@@ -4343,6 +4424,8 @@ export function createLocodeDatabaseResourceApi(
         throw shellError(() => result?.message ?? shellText('messages.theDraftWasNotRestored'));
     },
     previewPublishTableSql: (input) => previewLocodeDatabasePublishTableSql(client, input),
+    readCreateTableSql: (resource, input) =>
+      readLocodeDatabaseCreateTableSql(client, resource, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readSingleTableSchema: (resource, input) =>
       readLocodeDatabaseSingleTableSchema(client, resource, input),

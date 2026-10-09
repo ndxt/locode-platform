@@ -41,16 +41,13 @@ type RollupPluginOption = RollupPlugins extends Array<infer Plugin> ? Plugin : n
 
 export default defineConfig(({ command }) => {
   const devEnv = readLocodeDevEnv();
-  const applicationsPort = resolvePort(devEnv.APPLICATIONS_PORT ?? devEnv.VITE_APPLICATIONS_PORT);
+  const applicationsPort = resolvePort(devEnv.APPLICATIONS_PORT);
   const agentOrigin =
     devEnv.WEB_API_ORIGIN?.trim() ||
     resolveLocodeServiceOrigin(devEnv, Number(devEnv.WEB_API_PORT) || 3100);
   const ideOrigin =
     devEnv.VITE_LOCODE_IDE_ORIGIN?.trim() ||
-    resolveLocodeServiceOrigin(
-      devEnv,
-      Number(devEnv.PREVIEW_PORT ?? devEnv.VITE_PREVIEW_PORT) || 5173,
-    );
+    resolveLocodeServiceOrigin(devEnv, Number(devEnv.PREVIEW_PORT) || 5173);
   const visualizerPlugins: RollupPlugins =
     command === 'build'
       ? [

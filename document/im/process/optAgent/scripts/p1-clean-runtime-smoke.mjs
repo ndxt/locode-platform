@@ -18,7 +18,7 @@ await once(reservation, 'listening');
 const port = reservation.address().port;
 await new Promise(resolve => reservation.close(resolve));
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(PATH|SystemRoot|WINDIR|TEMP|TMP|COMSPEC|PATHEXT)$/i.test(key)));
-Object.assign(env, { WEB_API_PORT: String(port), WEB_API_ENV_FILE: `${directory}/absent.env`, AGENT_RUNTIME_STATE_FILE: `${directory}/absent-runtime-state.json`, LOCODE_API_BASE_URL: 'http://127.0.0.1:8080/apis', AI_PROVIDER: 'zhipu', AGENT_RUNTIME_MODEL: 'glm-5.3', ZHIPU_MODEL: 'glm-5.3' });
+Object.assign(env, { WEB_API_PORT: String(port), AGENT_RUNTIME_STATE_FILE: `${directory}/absent-runtime-state.json`, LOCODE_API_BASE_URL: 'http://127.0.0.1:8080/apis', AI_PROVIDER: 'zhipu', AGENT_RUNTIME_MODEL: 'glm-5.3', ZHIPU_MODEL: 'glm-5.3' });
 let child;
 const stop = async () => {
   if (child && child.exitCode === null) {

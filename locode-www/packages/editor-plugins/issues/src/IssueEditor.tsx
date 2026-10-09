@@ -16,7 +16,15 @@ import {
   type VditorTheme,
 } from '@shenbi/vditor-tools';
 import dayjs from 'dayjs';
-import { createIssue, getIssue, updateAssignee, updateIssue, updateLabels } from './api';
+import {
+  createIssue,
+  getFeedbackIssue,
+  getIssue,
+  updateAssignee,
+  updateFeedbackIssue,
+  updateIssue,
+  updateLabels,
+} from './api';
 import { ISSUES_DETAIL_VIEW_ID } from './constants';
 import { issueText } from './i18n';
 import {
@@ -68,6 +76,7 @@ interface IssueEditorProps {
   onCancel?: () => void;
   onSaved?: () => void;
   onCreated?: (issue: IssueRecord) => void;
+  onUpdated?: (issue: IssueRecord) => void;
   onSavingChange?: (saving: boolean) => void;
   metadata?: IssueEditorMetadata;
   onInitialize?: () => void | Promise<void>;
@@ -109,7 +118,16 @@ function labelsOf(issue: IssueRecord): string[] {
     .filter(Boolean);
 }
 
-function feedbackDraft(draft: IssueDraft): IssueDraft {
+function feedbackDraft(draft: IssueDraft, issue?: IssueRecord): IssueDraft {
+  if (issue) {
+    return {
+      ...issueToDraft(issue),
+      taskTitle: draft.taskTitle,
+      taskContent: draft.taskContent,
+      taskPriority: draft.taskPriority,
+      deadlineTime: draft.deadlineTime,
+    };
+  }
   return {
     ...draft,
     issueTemplateId: 'bug',
@@ -142,6 +160,7 @@ export function IssueEditor({
   onCancel,
   onSaved,
   onCreated,
+  onUpdated,
   onSavingChange,
   metadata = EMPTY_METADATA,
   onInitialize,
@@ -182,13 +201,20 @@ export function IssueEditor({
       : t('sidebar.currentResource'));
   const linkedResource =
     resourceType && resourceId ? createResourceMarker(resourceType, resourceId, resourceName) : '';
-  const requestedTemplateId = feedback
-    ? 'bug'
-    : isIssueTemplateId(tab?.params?.issueTemplateId)
-      ? tab.params.issueTemplateId
-      : resourceType && resourceId
-        ? 'bug'
-        : undefined;
+  const issueTemplateMarker = issue?.taskContent?.match(
+    /<!--\s*locode-issue-template:(bug|feature|task)@\d+\s*-->/,
+  );
+  const requestedTemplateId = issue
+    ? feedback
+      ? (issueTemplateMarker?.[1] as IssueTemplateId | undefined)
+      : undefined
+    : feedback
+      ? 'bug'
+      : isIssueTemplateId(tab?.params?.issueTemplateId)
+        ? tab.params.issueTemplateId
+        : resourceType && resourceId
+          ? 'bug'
+          : undefined;
   const defaultDraft = issue
     ? issueToDraft(issue)
     : {
@@ -207,14 +233,23 @@ export function IssueEditor({
   const defaultComposeDraft = createIssueComposeDraft(defaultDraft, requestedTemplateId, {
     ...(linkedResource ? { relatedResources: linkedResource } : {}),
   });
-  const [draft, setDraft] = useState<IssueDraft>(defaultComposeDraft.issueDraft);
+  const [draft, setDraft] = useState<IssueDraft>(
+    issue ? defaultDraft : defaultComposeDraft.issueDraft,
+  );
   const [templateId, setTemplateId] = useState<IssueTemplateId | undefined>(requestedTemplateId);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const mountedRef = useRef(true);
   const initialRef = useRef(JSON.stringify(issue ? defaultDraft : defaultComposeDraft));
-  const draftKey = `${context.backend?.applicationId ?? 'unknown'}:${context.backend?.userCode ?? 'unknown'}:${feedback ? `feedback:${draftId}` : tab?.fileId}`;
+  const draftKey = `${context.backend?.applicationId ?? 'unknown'}:${context.backend?.userCode ?? 'unknown'}:${feedback ? `feedback:${draftId}${issue ? `:edit:${issue.taskId}` : ''}` : tab?.fileId}`;
+  const readOnlyFeedback = Boolean(
+    feedback &&
+    issue &&
+    (issue.taskReporter !== context.backend?.userCode ||
+      issue.taskState !== 'O' ||
+      issue.taskOfficer?.trim()),
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -226,7 +261,7 @@ export function IssueEditor({
         if (disposed) return;
         if (issue) {
           const value = saved && typeof saved === 'object' ? (saved as IssueDraft) : defaultDraft;
-          setDraft(value);
+          setDraft(feedback ? feedbackDraft(value, issue) : value);
           initialRef.current = JSON.stringify(defaultDraft);
         } else {
           const value = restoreIssueComposeDraft(saved, defaultComposeDraft, {
@@ -366,26 +401,13 @@ export function IssueEditor({
   ]);
 
   const save = useCallback(async () => {
-    if (!draft.taskTitle.trim() || saving || (!issue && !templateId)) return;
+    if (!draft.taskTitle.trim() || saving || readOnlyFeedback || (!issue && !templateId)) return;
     setSubmitted(true);
-    if (!issue && isStandardIssueTemplateId(templateId)) {
-      const missingFields = getMissingTemplateFields(templateId, draft.taskContent);
-      if (missingFields.length > 0) {
-        feedbackAccess.notifications?.error?.(
-          issueText('editor.missingFields', {
-            fields: missingFields
-              .map((field) => issueText(`templates.${templateId}.fields.${field.id}`))
-              .join(issueText('fields.separator')),
-          }),
-        );
-        return;
-      }
-    }
     setSaving(true);
     try {
       onSavingChange?.(true);
       if (issue?.lastUpdateTime) {
-        const latest = await getIssue(context, issue.taskId);
+        const latest = await (feedback ? getFeedbackIssue : getIssue)(context, issue.taskId);
         if (latest.lastUpdateTime && latest.lastUpdateTime !== issue.lastUpdateTime) {
           const overwrite = await feedbackAccess.dialogs?.confirm?.(
             issueText('editor.overwriteConfirm'),
@@ -397,11 +419,11 @@ export function IssueEditor({
         ? ISSUE_TEMPLATES[templateId]
         : undefined;
       const normalizedDraft: IssueDraft = {
-        ...(feedback ? feedbackDraft(draft) : draft),
+        ...(feedback ? feedbackDraft(draft, issue) : draft),
         taskTitle: draft.taskTitle.trim(),
         taskContent: canonicalizeIssueMarkdown(draft.taskContent),
         ...(!issue && templateId ? { issueTemplateId: templateId } : {}),
-        ...(template
+        ...(template && !(feedback && issue)
           ? {
               taskClass: template.taskClass,
               labels: [
@@ -413,12 +435,28 @@ export function IssueEditor({
             }
           : {}),
       };
+      if (feedback && issue) {
+        const content = normalizedDraft.taskContent
+          .replace(/<!--\s*locode-issue-template:[^>]+-->/g, '')
+          .trim();
+        normalizedDraft.taskContent = issueTemplateMarker
+          ? `${issueTemplateMarker[0]}\n\n${content}`
+          : content;
+      }
       let saved: IssueRecord;
       if (issue) {
-        saved = await updateIssue(context, issue.taskId, normalizedDraft);
-        if (metadata.capabilities?.canManageLabels)
+        saved = await (feedback ? updateFeedbackIssue : updateIssue)(
+          context,
+          issue.taskId,
+          normalizedDraft,
+        );
+        if (!feedback && metadata.capabilities?.canManageLabels)
           saved = await updateLabels(context, issue.taskId, normalizedDraft.labels);
-        if (metadata.capabilities?.canAssign)
+        if (
+          !feedback &&
+          metadata.capabilities?.canAssign &&
+          (normalizedDraft.taskOfficer || undefined) !== (issue.taskOfficer || undefined)
+        )
           saved = await updateAssignee(context, issue.taskId, normalizedDraft.taskOfficer);
       } else {
         saved = await createIssue(context, normalizedDraft);
@@ -453,7 +491,10 @@ export function IssueEditor({
         });
         await commandAccess.execute('tab.close', { fileId: tab.fileId });
       }
-      if (feedback) onCreated?.(saved);
+      if (feedback) {
+        if (issue) onUpdated?.(saved);
+        else onCreated?.(saved);
+      }
       onSaved?.();
     } catch (error) {
       feedbackAccess.notifications?.error?.(error instanceof Error ? error.message : String(error));
@@ -476,10 +517,13 @@ export function IssueEditor({
     onSavedIssue,
     feedback,
     onCreated,
+    onUpdated,
+    readOnlyFeedback,
     onSavingChange,
     persistedDraftJson,
     tab?.fileId,
     templateId,
+    issueTemplateMarker?.[0],
   ]);
 
   useEffect(() => saveRegistry?.register(save), [save, saveRegistry]);
@@ -498,7 +542,7 @@ export function IssueEditor({
     submitted && activeTemplate
       ? getMissingTemplateFields(activeTemplate.id, draft.taskContent)
       : [];
-  const canSave = Boolean(draft.taskTitle.trim() && (issue || templateId));
+  const canSave = Boolean(!readOnlyFeedback && draft.taskTitle.trim() && (issue || templateId));
 
   if (!issue && !templateId) {
     const templateCards = Object.values(ISSUE_TEMPLATES);
@@ -564,7 +608,7 @@ export function IssueEditor({
       <header className="issues-page__header">
         <div>
           <h1>
-            {feedback
+            {feedback && !issue
               ? t('editor.feedbackTitle')
               : issue
                 ? t('editor.editNumber', { number: issue.issueNo })
@@ -596,13 +640,14 @@ export function IssueEditor({
             maxLength={200}
             showCount
             placeholder={t('editor.titlePlaceholder')}
+            disabled={readOnlyFeedback}
             onChange={(event) =>
               setDraft((current) => ({ ...current, taskTitle: event.target.value }))
             }
           />
           {missingTemplateFields.length > 0 ? (
             <Alert
-              type="error"
+              type="warning"
               showIcon
               message={t('editor.missingSections', {
                 fields: missingTemplateFields
@@ -620,6 +665,7 @@ export function IssueEditor({
           <div className="issues-editor-vditor">
             <VditorContent
               theme={theme}
+              readOnly={readOnlyFeedback}
               value={materializeIssueMarkdown(draft.taskContent, context)}
               className="issues-editor-vditor__content"
               height="100%"
@@ -637,7 +683,7 @@ export function IssueEditor({
                 },
               }}
               upload={{
-                folderPath: 'static/issues',
+                folderPath: feedback ? 'attachments/feedback' : 'static/issues',
                 accept: 'image/png,image/jpeg,image/webp,image/gif',
                 allowedMimeTypes: IMAGE_TYPES,
                 maxFileSize: 10 * 1024 * 1024,
@@ -664,13 +710,14 @@ export function IssueEditor({
           <label>{t('common.type')}</label>
           <Select
             value={draft.taskClass}
-            disabled={Boolean(activeTemplate)}
+            disabled={feedback || Boolean(activeTemplate)}
             onChange={(taskClass) => setDraft((current) => ({ ...current, taskClass }))}
             options={Object.entries(getTypeText()).map(([value, label]) => ({ value, label }))}
           />
           <label>{t('common.priority')}</label>
           <Select
             value={draft.taskPriority}
+            disabled={readOnlyFeedback}
             onChange={(taskPriority) => setDraft((current) => ({ ...current, taskPriority }))}
             options={Object.entries(getPriorityText()).map(([value, label]) => ({ value, label }))}
           />
@@ -678,6 +725,7 @@ export function IssueEditor({
           <Select
             allowClear
             showSearch
+            aria-label={t('common.assignee')}
             disabled={feedback || !metadata.capabilities?.canAssign}
             value={draft.taskOfficer ?? null}
             placeholder={t('common.unassigned')}
@@ -689,6 +737,9 @@ export function IssueEditor({
               value: member.userCode,
               label: member.userName ?? member.userCode,
             }))}
+            labelRender={({ value, label }) =>
+              value === issue?.taskOfficer ? (issue.taskOfficerName ?? label ?? value) : label
+            }
           />
           <label>{t('common.labels')}</label>
           <Select
@@ -719,6 +770,7 @@ export function IssueEditor({
           <label>{t('common.deadline')}</label>
           <DatePicker
             showTime
+            disabled={readOnlyFeedback}
             value={deadlineValue}
             placeholder={t('editor.deadlinePlaceholder')}
             onChange={(value) =>

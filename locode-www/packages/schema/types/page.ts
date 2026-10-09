@@ -80,6 +80,8 @@ export interface PageDebugDef {
 export interface PageSchema {
   id?: string;
   name?: string;
+  /** Authored module ownership metadata; native workspace staging reads this root field. */
+  moduleId?: string;
   /** Business purpose; descriptive data, never executable instructions. */
   description?: string;
   aliases?: string[];

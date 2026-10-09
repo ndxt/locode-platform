@@ -104,6 +104,21 @@ describe('contract-keys snapshot', () => {
     ]);
     expect(props.folderPath).toMatchObject({ default: 'static', setterGroup: 'storage' });
     expect(props.libraryId).toMatchObject({ setterGroup: 'storage', allowExpression: true });
+    expect(props.fileAccessMode).toMatchObject({
+      enum: ['native', 'controlled'],
+      default: 'native',
+      setterGroup: 'storage',
+    });
+    expect(props.fileInfos).toMatchObject({
+      type: 'array',
+      allowExpression: true,
+      dependsOn: { field: 'fileAccessMode', op: 'eq', value: 'controlled' },
+    });
+    expect(props.deleteOnRemove).toMatchObject({
+      default: false,
+      dependsOn: { field: 'fileAccessMode', op: 'eq', value: 'native' },
+    });
+    expect(fileUpload.events?.onDownload?.params).toEqual([{ name: 'file', type: 'UploadFile' }]);
     expect(props.uploadMode).toMatchObject({
       enum: ['whole', 'resumable'],
       default: 'whole',

@@ -10,6 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.*;
 
@@ -71,6 +72,7 @@ public final class JdbcTableVerification {
         Set<String> names = new HashSet<>();
         try (ResultSet rows = metadata.getColumns(catalog, pattern(metadata, schema),
                 pattern(metadata, tableName), null)) {
+            Set<String> availableColumnLabels = columnLabels(rows.getMetaData());
             while (rows.next()) {
                 if (!tableName.equals(rows.getString("TABLE_NAME"))
                         || !Objects.equals(schema, rows.getString("TABLE_SCHEM"))
@@ -93,9 +95,6 @@ public final class JdbcTableVerification {
                 if (length == null) {
                     unverified.add("column length or precision: " + name);
                 }
-                // FieldType is the platform mapping, while JDBC type/precision remain unchanged.
-                String autoIncrement = rows.getString("IS_AUTOINCREMENT");
-                column.put("fieldType", "YES".equalsIgnoreCase(autoIncrement) ? FieldType.IDENTITY : FieldType.mapToFieldType(type));
                 Integer nullable = nullableInt(rows, "NULLABLE");
                 if (nullable != null && (nullable == DatabaseMetaData.columnNoNulls
                         || nullable == DatabaseMetaData.columnNullable)) {
@@ -111,8 +110,14 @@ public final class JdbcTableVerification {
                 }
                 column.put("defaultDefinition", definition);
                 column.put("columnOrder", nullableInt(rows, "ORDINAL_POSITION"));
-                column.put("autoIncrement", autoIncrement);
-                column.put("generatedColumn", rows.getString("IS_GENERATEDCOLUMN"));
+                // Oracle exposes COLUMN_DEF as LONG: consume it before later metadata columns.
+                readGenerationFlag(rows, availableColumnLabels, "IS_AUTOINCREMENT",
+                        "autoIncrement", name, column, unverified);
+                String autoIncrement = column.getString("autoIncrement");
+                column.put("fieldType", "YES".equalsIgnoreCase(autoIncrement)
+                        ? FieldType.IDENTITY : FieldType.mapToFieldType(type));
+                readGenerationFlag(rows, availableColumnLabels, "IS_GENERATEDCOLUMN",
+                        "generatedColumn", name, column, unverified);
                 columns.add(column);
             }
         }
@@ -138,6 +143,35 @@ public final class JdbcTableVerification {
         table.put("source", "jdbc-verification");
         // All cursors completed on one connection; this is not a transactional DDL snapshot.
         return table;
+    }
+
+    private static Set<String> columnLabels(ResultSetMetaData metadata) throws SQLException {
+        if (metadata == null) {
+            throw new SQLException("JDBC columns result metadata is unavailable");
+        }
+        Set<String> labels = new HashSet<>();
+        for (int index = 1; index <= metadata.getColumnCount(); index++) {
+            String label = metadata.getColumnLabel(index);
+            if (StringUtils.isNotBlank(label)) {
+                labels.add(label.toUpperCase(Locale.ROOT));
+            }
+        }
+        return labels;
+    }
+
+    /** Missing generation capabilities remain unknown; failed reads still fail verification. */
+    private static void readGenerationFlag(ResultSet rows, Set<String> availableColumnLabels,
+                                           String label, String property, String columnName,
+                                           JSONObject column, List<String> unverified) throws SQLException {
+        if (!availableColumnLabels.contains(label)) {
+            unverified.add("column " + property + " (JDBC metadata label unavailable): " + columnName);
+            return;
+        }
+        String value = rows.getString(label);
+        column.put(property, value);
+        if (!"YES".equals(value) && !"NO".equals(value)) {
+            unverified.add("column " + property + " (JDBC value unknown): " + columnName);
+        }
     }
 
     private static JSONObject findTable(DatabaseMetaData metadata, String catalog, String schema,

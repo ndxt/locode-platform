@@ -9,6 +9,7 @@ import { IssueStore } from './store';
 import { serializeIssueTemplate } from './templates';
 import type { IssueDraft, IssueRecord } from './types';
 import { IssueComposeView, IssueDetailView } from './views';
+import { IssueEditor } from './IssueEditor';
 
 Object.defineProperty(globalThis, 'ResizeObserver', {
   configurable: true,
@@ -89,6 +90,244 @@ function bootstrapResponse(path: string) {
 }
 
 describe('Issue editor integration', () => {
+  const assignmentIssue: IssueRecord = {
+    taskId: 'assigned-task',
+    issueNo: 23,
+    taskTitle: '待处理问题',
+    taskContent: '问题正文',
+    taskState: 'O',
+    taskClass: 'B',
+    taskPriority: 'C',
+    taskReporter: 'reporter',
+    taskOfficer: 'reader',
+    taskOfficerName: '原负责人',
+  };
+  const assignmentMembers = [
+    { userCode: 'dev', userName: '开发成员', roleCode: 'developer' },
+    { userCode: 'pm', userName: '项目经理', roleCode: 'manager' },
+    { userCode: 'reader', userName: '普通成员', roleCode: 'projectMember' },
+    { userCode: 'collaborator', userName: '另一参与成员', roleCode: 'projectMember' },
+    { userCode: 'tenant-admin', userName: '租户管理', roleCode: 'admin' },
+    { userCode: 'unknown', userName: '未设角色' },
+  ];
+  const assignmentCapabilities = {
+    userCode: 'reader',
+    projectRole: 'projectMember',
+    canCreate: true,
+    canComment: false,
+    canEditAny: false,
+    canAssign: true,
+    canManageLabels: false,
+    canChangeState: false,
+    canCreateBlank: false,
+  };
+
+  it.each(['create', 'edit'])(
+    'offers every project participant as an assignee in %s',
+    async (mode) => {
+      const request = vi.fn(async (path: string) => {
+        if (path.endsWith('/assigned-task')) return assignmentIssue;
+        return { ...assignmentIssue, taskOfficer: 'collaborator', taskOfficerName: '另一参与成员' };
+      });
+      const context: PluginContext = {
+        commands: { execute: vi.fn(async () => undefined) },
+        backend: { applicationId: 'app-a', userCode: 'reader', request: request as never },
+      };
+      render(
+        <IssueEditor
+          context={context}
+          {...(mode === 'edit' ? { issue: assignmentIssue } : {})}
+          tab={{
+            fileId: `workbench:issues.compose:assignee-${mode}`,
+            fileName: '任务',
+            viewId: 'issues.compose',
+            params: { issueTemplateId: 'bug' },
+          }}
+          metadata={{
+            capabilities: assignmentCapabilities,
+            members: assignmentMembers,
+            labelSuggestions: [],
+          }}
+        />,
+      );
+      const control = await screen.findByRole('combobox', { name: '负责人' });
+      if (mode === 'edit') expect(screen.getByText('原负责人')).toBeTruthy();
+      fireEvent.mouseDown(control);
+      await waitFor(() => {
+        expect(
+          [...document.querySelectorAll('.ant-select-item-option-content')].map(
+            (node) => node.textContent,
+          ),
+        ).toEqual(['开发成员', '项目经理', '普通成员', '另一参与成员', '租户管理', '未设角色']);
+      });
+      fireEvent.click(
+        screen.getByText('另一参与成员', { selector: '.ant-select-item-option-content' }),
+      );
+      fireEvent.change(screen.getByPlaceholderText('任务标题'), {
+        target: { value: '变更负责人' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+      await waitFor(() =>
+        expect(request).toHaveBeenCalledWith(
+          mode === 'edit' ? '/pm/issues/assigned-task/assignee' : '/pm/issues',
+          expect.objectContaining({
+            method: mode === 'edit' ? 'PUT' : 'POST',
+            body: expect.objectContaining(
+              mode === 'edit' ? { userCode: 'collaborator' } : { taskOfficer: 'collaborator' },
+            ),
+          }),
+        ),
+      );
+    },
+  );
+
+  it('saves unrelated edits without rewriting an unchanged assignee', async () => {
+    const request = vi.fn(async (_path: string) => assignmentIssue);
+    const onSaved = vi.fn();
+    render(
+      <IssueEditor
+        context={{
+          backend: { applicationId: 'app-a', userCode: 'reader', request: request as never },
+        }}
+        issue={assignmentIssue}
+        metadata={{
+          capabilities: assignmentCapabilities,
+          members: assignmentMembers,
+          labelSuggestions: [],
+        }}
+        onSaved={onSaved}
+      />,
+    );
+    expect(await screen.findByText('原负责人')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('任务标题'), { target: { value: '只修改标题' } });
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(request).toHaveBeenCalledWith(
+      '/pm/issues/assigned-task',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    expect(request.mock.calls.some(([path]) => path.endsWith('/assignee'))).toBe(false);
+  });
+
+  it('lets an ordinary project participant assign and clear from detail without full-edit permission', async () => {
+    let issue = assignmentIssue;
+    const request = vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+      if (path.endsWith('/assignee')) {
+        const userCode = (options?.body as { userCode: string | null }).userCode;
+        issue = {
+          ...issue,
+          taskOfficer: userCode ?? undefined,
+          taskOfficerName: userCode ? '另一参与成员' : undefined,
+        };
+        return issue;
+      }
+      if (path.endsWith('/capabilities')) return assignmentCapabilities;
+      if (path.includes('/sys/group/')) return assignmentMembers;
+      if (path.endsWith('/assigned-task')) return issue;
+      return bootstrapResponse(path) ?? { objList: [], pageDesc: { totalRows: 0 } };
+    });
+    const context: PluginContext = {
+      commands: { execute: vi.fn(async () => undefined) },
+      backend: { applicationId: 'app-a', userCode: 'reader', request: request as never },
+    };
+    render(
+      <IssueDetailView
+        context={context}
+        tab={{
+          fileId: 'detail-assignment',
+          fileName: '任务',
+          viewId: 'issues.detail',
+          params: { taskId: issue.taskId },
+        }}
+        store={new IssueStore()}
+        saveRegistry={new IssueSaveRegistry()}
+      />,
+    );
+    const control = await screen.findByRole('combobox', { name: '负责人' });
+    expect(screen.getByText('原负责人')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /编\s*辑/ })).toBeNull();
+    fireEvent.mouseDown(control);
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll('.ant-select-item-option-content')].map(
+          (node) => node.textContent,
+        ),
+      ).toEqual(['开发成员', '项目经理', '普通成员', '另一参与成员', '租户管理', '未设角色']),
+    );
+    fireEvent.click(
+      screen.getByText('另一参与成员', { selector: '.ant-select-item-option-content' }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/pm/issues/assigned-task/assignee', {
+        method: 'PUT',
+        body: { userCode: 'collaborator' },
+      }),
+    );
+    await waitFor(() =>
+      expect(control.closest('.ant-select')?.textContent).toContain('另一参与成员'),
+    );
+    await waitFor(() => expect((control as HTMLInputElement).disabled).toBe(false));
+    fireEvent.mouseDown(document.querySelector('.ant-select-clear')!);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/pm/issues/assigned-task/assignee', {
+        method: 'PUT',
+        body: { userCode: null },
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('未分配')).toBeTruthy());
+    expect(
+      request.mock.calls.some(
+        ([path, options]) => path === '/pm/issues/assigned-task' && options?.method === 'PUT',
+      ),
+    ).toBe(false);
+  });
+  it('does not refresh the previous application after a pending assignment leaves the detail view', async () => {
+    let resolveAssignment: ((issue: IssueRecord) => void) | undefined;
+    const request = vi.fn(async (path: string) => {
+      if (path.endsWith('/assignee')) {
+        return new Promise<IssueRecord>((resolve) => {
+          resolveAssignment = resolve;
+        });
+      }
+      if (path.endsWith('/capabilities')) return assignmentCapabilities;
+      if (path.includes('/sys/group/')) return assignmentMembers;
+      if (path.endsWith('/assigned-task')) return assignmentIssue;
+      return bootstrapResponse(path) ?? { objList: [], pageDesc: { totalRows: 0 } };
+    });
+    const context: PluginContext = {
+      backend: { applicationId: 'app-a', userCode: 'dev', request: request as never },
+    };
+    const store = new IssueStore();
+    const view = render(
+      <IssueDetailView
+        context={context}
+        tab={{
+          fileId: 'pending-assignment',
+          fileName: '任务',
+          viewId: 'issues.detail',
+          params: { taskId: assignmentIssue.taskId },
+        }}
+        store={store}
+        saveRegistry={new IssueSaveRegistry()}
+      />,
+    );
+    const control = await screen.findByRole('combobox', { name: '负责人' });
+    fireEvent.mouseDown(control);
+    fireEvent.click(
+      await screen.findByText('开发成员', { selector: '.ant-select-item-option-content' }),
+    );
+    await waitFor(() => expect(resolveAssignment).toBeDefined());
+    expect((control as HTMLInputElement).disabled).toBe(true);
+    const requestsBeforeLeaving = request.mock.calls.length;
+    view.unmount();
+    store.ensureApplication({ backend: { applicationId: 'app-b', request: async () => [] } });
+    await act(async () => {
+      resolveAssignment?.({ ...assignmentIssue, taskOfficer: 'dev' });
+    });
+    expect(store.getSnapshot()).toMatchObject({ applicationId: 'app-b', rows: [], details: {} });
+    expect(request).toHaveBeenCalledTimes(requestsBeforeLeaving);
+  });
+
   it('switches template chrome without rewriting an edited draft or its resource markers', async () => {
     const setJSON = vi.fn(async () => undefined);
     const execute = vi.fn(async () => undefined);
@@ -262,7 +501,7 @@ describe('Issue editor integration', () => {
     );
   });
 
-  it('opens application feedback as a Bug and rejects the untouched Markdown scaffold', async () => {
+  it('opens application feedback as a Bug and saves incomplete sections with a warning', async () => {
     const requests: Array<{ path: string; options?: Record<string, unknown> }> = [];
     const context: PluginContext = {
       commands: { execute: vi.fn(async () => undefined) },
@@ -271,6 +510,17 @@ describe('Issue editor integration', () => {
         userCode: 'member01',
         request: async (path, options) => {
           requests.push({ path, options: options as Record<string, unknown> });
+          if (path === '/pm/issues' && options?.method === 'POST') {
+            return {
+              taskId: 'task-created',
+              issueNo: 18,
+              taskTitle: '列表展示异常',
+              taskState: 'O',
+              taskClass: 'B',
+              taskPriority: 'C',
+              taskReporter: 'member01',
+            } as never;
+          }
           return bootstrapResponse(path) as never;
         },
       },
@@ -305,10 +555,23 @@ describe('Issue editor integration', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /保存/ }));
 
-    expect(await screen.findByText(/请完善必填章节/)).toBeTruthy();
-    expect(
-      requests.some(({ path, options }) => path === '/pm/issues' && options?.method === 'POST'),
-    ).toBe(false);
+    expect(await screen.findByText(/建议补充章节/)).toBeTruthy();
+    expect(screen.getByRole('alert').className).toContain('ant-alert-warning');
+    await waitFor(() =>
+      expect(requests).toContainEqual(
+        expect.objectContaining({
+          path: '/pm/issues',
+          options: expect.objectContaining({
+            method: 'POST',
+            body: expect.objectContaining({
+              taskTitle: '列表展示异常',
+              issueTemplateId: 'bug',
+              taskContent: expect.stringContaining('#locode-resource/page/page-1'),
+            }),
+          }),
+        }),
+      ),
+    );
   });
 
   it('restores a draft, marks the workbench tab dirty and explicitly discards it', async () => {
@@ -430,6 +693,7 @@ describe('Issue editor integration', () => {
     );
 
     expect(await screen.findByText(/资源已不存在/)).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: '负责人' })).toBeNull();
     expect(
       (screen.getByRole('button', { name: '在编辑器打开' }) as HTMLButtonElement).disabled,
     ).toBe(true);

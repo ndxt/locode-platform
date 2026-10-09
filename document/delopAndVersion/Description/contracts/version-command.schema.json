@@ -17,6 +17,9 @@
       "$ref": "#/definitions/snapshotExecute"
     },
     {
+      "$ref": "#/definitions/objectCommit"
+    },
+    {
       "$ref": "#/definitions/releasePlan"
     },
     {
@@ -360,6 +363,18 @@
         "expectedRevision",
         "expectedGeneration"
       ]
+    },
+    "objectCommit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "sourceId", "idempotencyKey"],
+      "properties": {
+        "kind": { "enum": ["page", "api", "flow", "document"] },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+        "idempotencyKey": { "type": "string", "pattern": "^[!-~]{1,64}$", "maxLength": 64 },
+        "expectedGeneration": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "$comment": "When supplied, must match the current project generation; also check signed BIGINT range." },
+        "note": { "type": ["string", "null"], "maxLength": 2000, "pattern": "^[^\\u0000]*$" }
+      }
     },
     "snapshotExecute": {
       "type": "object",

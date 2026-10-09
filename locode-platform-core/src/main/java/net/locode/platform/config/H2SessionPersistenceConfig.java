@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.session.config.SessionRepositoryCustomizer;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.jdbc.config.annotation.SpringSessionDataSource;
 import org.springframework.session.jdbc.config.annotation.SpringSessionTransactionManager;
 import org.springframework.session.jdbc.config.annotation.web.http.EnableJdbcHttpSession;
@@ -47,5 +49,19 @@ public class H2SessionPersistenceConfig {
     @SpringSessionTransactionManager
     public DataSourceTransactionManager sessionTransactionManager(@SpringSessionDataSource DataSource dataSource) {
         return new DataSourceTransactionManager(dataSource);
+    }
+
+    /**
+     * 同一会话的并发请求（如登录页并行拉取验证码 session_checkcode）都会在自己加载的属性快照中
+     * 把新写入的属性判为"新增"，spring-session-jdbc 对新增属性走纯 INSERT，后提交者会撞
+     * SPRING_SESSION_ATTRIBUTES 主键（DuplicateKeyException）。这里把新增属性写入改为 H2 的
+     * MERGE 幂等 upsert：行已存在时更新为最新值，与会话属性"最后一次 set 生效"的语义一致。
+     */
+    @Bean
+    public SessionRepositoryCustomizer<JdbcIndexedSessionRepository> sessionAttributeUpsertCustomizer() {
+        return repository -> repository.setCreateSessionAttributeQuery("""
+                MERGE INTO SPRING_SESSION_ATTRIBUTES (SESSION_PRIMARY_ID, ATTRIBUTE_NAME, ATTRIBUTE_BYTES)
+                KEY (SESSION_PRIMARY_ID, ATTRIBUTE_NAME)
+                VALUES (?, ?, ?)""");
     }
 }

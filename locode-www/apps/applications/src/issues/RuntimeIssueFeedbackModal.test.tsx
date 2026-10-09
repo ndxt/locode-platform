@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { changeLanguage } from '@shenbi/i18n';
@@ -52,6 +52,11 @@ vi.mock('../../../../packages/vditor-tools/src/index.ts', () => ({
       />
     );
   },
+  VditorPreview: (props: { value: string; theme?: string }) => (
+    <div data-testid="Feedback preview" data-theme={props.theme}>
+      {props.value}
+    </div>
+  ),
 }));
 
 const validBody =
@@ -73,9 +78,15 @@ function mountRuntime(applicationId = 'app-a', userCode = 'member-a') {
   );
 }
 
-async function openFeedback() {
+async function openFeedbackList() {
   fireEvent.click(screen.getByText('普通应用用户'));
   fireEvent.click(await screen.findByText('问题反馈'));
+  await screen.findByRole('button', { name: '反馈问题' }, { timeout: 10000 });
+}
+
+async function openFeedback() {
+  await openFeedbackList();
+  fireEvent.click(screen.getByRole('button', { name: '反馈问题' }));
   await screen.findByPlaceholderText('任务标题', {}, { timeout: 10000 });
   await screen.findByLabelText('Feedback markdown', {}, { timeout: 10000 });
 }
@@ -89,12 +100,13 @@ describe('runtime problem feedback', () => {
     mocks.request.mockReset();
     mocks.upload.mockReset();
     mocks.request.mockImplementation(async (path: string) => {
+      if (path === '/pm/issues/feedback') return { objList: [], pageDesc: { totalRows: 0 } };
       if (path === '/pm/issues') return { taskId: 'issue-1', issueNo: 23 };
       if (path === '/pm/issues/attachment-folder')
         return {
           applicationId: 'app-a',
           topUnit: 'tenant-a',
-          libraryId: 'lib-a',
+          libraryId: 'app-a',
           folderPath: 'attachments/feedback',
           folderId: 'feedback-folder-a',
         };
@@ -129,24 +141,7 @@ describe('runtime problem feedback', () => {
     vi.unstubAllEnvs();
   });
 
-  it('opens the fixed bug form even with no page and validates required sections', async () => {
-    mountRuntime();
-    await openFeedback();
-    expect(await screen.findByRole('dialog', { name: '问题反馈' })).toBeInTheDocument();
-    expect(mocks.editorTheme).toBe('classic');
-    expect(screen.queryByRole('button', { name: '更换模板' })).not.toBeInTheDocument();
-    expect((screen.getByLabelText('Feedback markdown') as HTMLTextAreaElement).value).toContain(
-      '## 问题描述',
-    );
-    fireEvent.change(screen.getByPlaceholderText('任务标题'), {
-      target: { value: '反馈标题' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /保存/ }));
-    await screen.findByText(/请完善必填章节/);
-    expect(mocks.request).not.toHaveBeenCalled();
-  });
-
-  it('posts the current app and tenant as a bug and closes without reading IDE APIs', async () => {
+  it('posts a bug for the current app and tenant then refreshes the list without reading IDE APIs', async () => {
     mountRuntime();
     await openFeedback();
     fireEvent.change(screen.getByPlaceholderText('任务标题'), {
@@ -156,8 +151,8 @@ describe('runtime problem feedback', () => {
     const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(mocks.request).toHaveBeenCalledExactlyOnceWith('/pm/issues', {
+    await screen.findByRole('button', { name: '反馈问题' });
+    expect(mocks.request).toHaveBeenCalledWith('/pm/issues', {
       method: 'POST',
       body: expect.objectContaining({
         applicationId: 'app-a',
@@ -170,6 +165,14 @@ describe('runtime problem feedback', () => {
         taskOfficer: undefined,
       }),
     });
+    expect(
+      mocks.request.mock.calls.filter(([path]) => path === '/pm/issues/feedback'),
+    ).toHaveLength(2);
+    expect(mocks.request.mock.calls.map(([path]) => path)).toEqual([
+      '/pm/issues/feedback',
+      '/pm/issues',
+      '/pm/issues/feedback',
+    ]);
     expect(
       Object.keys(localStorage).filter((key) => key.startsWith('locode:runtime-feedback:')),
     ).toHaveLength(0);
@@ -198,7 +201,7 @@ describe('runtime problem feedback', () => {
     mountRuntime();
     await openFeedback();
     expect(screen.getByPlaceholderText('任务标题')).toHaveValue('未提交反馈');
-    expect(mocks.request).not.toHaveBeenCalled();
+    expect(mocks.request.mock.calls.every(([path]) => path === '/pm/issues/feedback')).toBe(true);
   });
 
   it('uses the application dark theme for the feedback editor', async () => {
@@ -211,43 +214,20 @@ describe('runtime problem feedback', () => {
     expect(mocks.editorTheme).toBe('dark');
   });
 
-  it('keeps the modal open while submission is pending and closes after success', async () => {
-    let complete!: (value: unknown) => void;
-    mocks.request.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          complete = resolve;
-        }),
-    );
-    mountRuntime();
-    await openFeedback();
-    fireEvent.change(screen.getByPlaceholderText('任务标题'), { target: { value: '等待提交' } });
-    fireEvent.change(screen.getByLabelText('Feedback markdown'), { target: { value: validBody } });
-    fireEvent.click(screen.getByRole('button', { name: /保存/ }));
-    await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
-    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /放\s*弃/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', keyCode: 27 });
-    expect(screen.getByPlaceholderText('任务标题')).toBeInTheDocument();
-    await act(async () => complete({ taskId: 'issue-1', issueNo: 23 }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  });
-
   it('uses the runtime upload port with current app and tenant for pasted screenshots', async () => {
     mountRuntime();
     await openFeedback();
     mocks.upload.mockResolvedValue({ fileId: 'image-1', fileName: 'screen.png' });
     const file = new File(['screenshot'], 'screen.png', { type: 'image/png' });
     const result = await mocks.uploadOptions!.uploadHandler!([file]);
-    expect(mocks.request).toHaveBeenCalledExactlyOnceWith('/pm/issues/attachment-folder', {
+    expect(mocks.request).toHaveBeenCalledWith('/pm/issues/attachment-folder', {
       method: 'POST',
       query: { applicationId: 'app-a', topUnit: 'tenant-a' },
     });
     expect(mocks.upload).toHaveBeenCalledExactlyOnceWith(file, {
       applicationId: 'app-a',
       topUnit: 'tenant-a',
-      libraryId: 'lib-a',
+      libraryId: 'app-a',
       folderPath: 'attachments/feedback',
       uploadMode: 'whole',
     });

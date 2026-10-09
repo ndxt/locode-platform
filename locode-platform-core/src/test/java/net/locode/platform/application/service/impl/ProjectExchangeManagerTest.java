@@ -44,6 +44,49 @@ class ProjectExchangeManagerTest {
     }
 
     @Test
+    void databaseMappingPreviewShowsFrozenIdentityWithoutConnectionPropertiesOrChangingArchive() throws Exception {
+        LoadedProject source = ProjectSnapshotManagerTest.mixed();
+        SnapshotDefinition service = source.definitions().stream().filter(value -> "service".equals(value.kind())).findFirst().orElseThrow();
+        service.body().put("serviceName", "Source database");
+        service.body().put("serviceType", "D");
+        service.body().put("serviceProperties", JSONObject.of("password", "not-for-preview"));
+        ProjectArchivePackage archive = snapshots.assemble(source, new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject uploaded = manager.upload("app", ProjectArchiveIO.writeZip(archive), user);
+            JSONObject row = uploaded.getJSONArray("objects").stream().map(JSONObject.class::cast)
+                    .filter(value -> "service".equals(value.getJSONObject("objectKey").getString("kind"))).findFirst().orElseThrow();
+            Assertions.assertEquals("Source database", row.getString("serviceName"));
+            Assertions.assertEquals("D", row.getString("serviceType"));
+            Assertions.assertFalse(row.containsKey("serviceProperties"));
+            Assertions.assertFalse(row.containsKey("password"));
+            Assertions.assertFalse(row.toJSONString().contains("not-for-preview"));
+            Assertions.assertEquals(archive.manifest(), manager.uploadedArchive("app", uploaded.getString("uploadId"), user).manifest());
+        }
+    }
+
+    @Test
+    void exchangePreservesReadinessDiagnosticsWithoutTreatingThemAsFormatErrors() throws Exception {
+        ProjectArchivePackage captured = snapshots.assemble(ProjectSnapshotManagerTest.mixed(), new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "developer");
+        JSONObject manifest = captured.manifest();
+        manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of("code", "DEVELOPMENT_NOT_READY", "severity", "ERROR", "message", "Unresolved reference"));
+        ProjectArchivePackage archive = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, captured.files()));
+        Mockito.doReturn(archive).when(snapshots).capture(Mockito.eq("app"), Mockito.any(), Mockito.same(user));
+        byte[] versionZip = ProjectArchiveIO.writeZip(archive);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject sources = manager.exportSources("app", "CURRENT", null, user);
+            Assertions.assertEquals("FULL", sources.getString("packageScope"));
+            Assertions.assertTrue(sources.getJSONObject("coverage").getJSONArray("diagnostics").stream().anyMatch(value -> "DEVELOPMENT_NOT_READY".equals(((JSONObject) value).getString("code")) && "ERROR".equals(((JSONObject) value).getString("severity"))));
+            Assertions.assertTrue(manager.upload("app", versionZip, user).getBooleanValue("canPlan"));
+            JSONObject plan = manager.exportPlan("app", current("ALL", new JSONArray()), user);
+            Assertions.assertTrue(plan.getBooleanValue("canDownload"));
+            ProjectArchivePackage downloaded = ProjectArchiveIO.readZip(manager.download("app", plan.getString("planId"), user));
+            Assertions.assertEquals(archive.manifest(), downloaded.manifest());
+        }
+    }
+
+    @Test
     void currentFullDownloadKeepsFrozenNativeBytesDespiteSubsequentEditsAndNeverUsesReleaseOrGit() throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject plan = manager.exportPlan("app", current("ALL", new JSONArray()), user);
@@ -53,7 +96,7 @@ class ProjectExchangeManagerTest {
             ProjectArchivePackage downloaded = ProjectArchiveIO.readZip(manager.download("app", plan.getString("planId"), user));
             Assertions.assertEquals(plan.getString("contentDigest"), downloaded.manifest().getString("contentDigest"));
             Assertions.assertEquals("3", downloaded.manifest().getString("captureRevision"));
-            Assertions.assertTrue(new String(downloaded.files().get("workspace/业务/类别/类别.page.json"), java.nio.charset.StandardCharsets.UTF_8).contains("\n"));
+            Assertions.assertTrue(new String(downloaded.files().get("业务/类别/类别.page.json"), java.nio.charset.StandardCharsets.UTF_8).contains("\n"));
             Mockito.verifyNoInteractions(releases);
         }
     }

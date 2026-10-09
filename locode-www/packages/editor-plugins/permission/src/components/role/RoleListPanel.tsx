@@ -1,7 +1,7 @@
 import { permissionText, usePermissionLocale } from '../../i18n';
-import { Button, Input, Popconfirm, Table, Tooltip } from 'antd';
+import { Button, Input, message, Popconfirm, Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import type { PermissionRole } from '../../types';
 
@@ -21,6 +21,15 @@ interface RoleListPanelProps {
 }
 
 const CREATE_ROLE_ID = '__permission-role-create__';
+
+async function copyRoleCode(code: string) {
+  try {
+    await navigator.clipboard.writeText(code);
+    void message.success(permissionText('roleCodeCopied'));
+  } catch {
+    void message.warning(permissionText('roleCodeCopyFailed'));
+  }
+}
 
 function createRoleDraft(): PermissionRole {
   return {
@@ -137,7 +146,26 @@ export function RoleListPanel({
               onChange={(event) => updateEditDraft({ code: event.target.value })}
             />
           ) : (
-            code
+            <span className="permission-role-list__code-cell">
+              <span className="permission-role-list__code-text" title={code}>
+                {code}
+              </span>
+              {code ? (
+                <Tooltip title={permissionText('copyRoleCode')}>
+                  <Button
+                    type="text"
+                    size="small"
+                    className="permission-role-list__copy permission-action--primary"
+                    icon={<Copy size={12} />}
+                    aria-label={permissionText('copyRoleCode')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void copyRoleCode(code);
+                    }}
+                  />
+                </Tooltip>
+              ) : null}
+            </span>
           ),
       },
       {

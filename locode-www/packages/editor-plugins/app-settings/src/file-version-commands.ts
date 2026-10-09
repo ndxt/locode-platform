@@ -1,6 +1,8 @@
 import { createDisplayError } from '@shenbi/i18n/core';
 import { i18n } from './i18n';
 export const FILE_VERSION_COMMANDS = {
+  commit: 'locode.fileVersion.commit',
+  dismissCommit: 'locode.fileVersion.dismissCommit',
   history: 'locode.fileVersion.history',
   current: 'locode.fileVersion.current',
   preview: 'locode.fileVersion.preview',

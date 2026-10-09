@@ -883,9 +883,10 @@ export function AdminAuthorizationView({
                     size="small"
                     className="admin-icon-button"
                     icon={<Copy size={12} />}
+                    aria-label={getAdminCopyTooltip(adminText('roleCode'))}
                     onClick={(event) => {
                       event.stopPropagation();
-                      void copyAdminText(value);
+                      void copyAdminText({ value });
                     }}
                   />
                 </Tooltip>
@@ -1301,7 +1302,7 @@ export function AdminAuthorizationView({
             )}
           </div>
 
-          <div className="admin-detail-content">
+          <div className="admin-detail-content admin-detail-content--tabs">
             <Tabs
               activeKey={activeTab}
               onChange={setActiveTab}
@@ -1310,6 +1311,7 @@ export function AdminAuthorizationView({
                 {
                   key: 'users',
                   label: adminText('roleUsers'),
+                  className: 'admin-authorization-users',
                   children: selectedRole ? (
                     <Table<AdminAuthorizationRoleUserRow>
                       className="admin-table--compact"

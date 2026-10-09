@@ -2,6 +2,7 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from '@shenbi/i18n/core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AgentExecutionPolicy,
   AgentTraceLevel,
   AgentStreamEvent,
   PermissionDecision,
@@ -37,7 +38,6 @@ import {
   getLatestContextUsage,
   insertAtMention,
   modelContextForSelection,
-  normalizeModelOptions,
   normalizeSelection,
   parseWebCommand,
   providerModels,
@@ -109,6 +109,7 @@ import {
   type RuntimePermissionEvent,
 } from './permissionEvents.js';
 import { resolveAgentApiPath } from './agentApi.js';
+import { EMPTY_AGENT_MODEL_OPTIONS, useAgentModelOptions } from './useAgentModelOptions.js';
 import {
   analyzeLegacyPageMigration,
   buildPageMigrationPrompt,
@@ -131,8 +132,6 @@ import {
   resolveLocodeDatabaseMcpActiveFile,
   type LocodeAutoHydratedDatabaseContext,
 } from './locodeDatabaseAutoHydrate.js';
-import { MobileAgentPairingControl } from './MobileAgentPairingControl.js';
-import type { MobileAgentSnapshot } from './mobileRemoteTypes.js';
 import {
   describeRemovedWorkspaceAttachments,
   filterKnownExistingWorkspaceAttachments,
@@ -148,6 +147,9 @@ import {
 } from './pendingResourceOpen.js';
 import {
   LOCODE_AGENT_DEBUG_COMMAND_EVENT,
+  armLocodeAgentExecutionPolicy,
+  clearLocodeAgentExecutionPolicy,
+  consumeLocodeAgentExecutionPolicy,
   isLocodeAgentDebugCommand,
   type LocodeAgentDebugCommand,
 } from './agentDebugCommands.js';
@@ -157,7 +159,6 @@ import {
   publishConfirmedDictionaryWriteRefresh,
 } from './dictionaryWriteRefresh.js';
 
-const DEFAULT_MODEL_OPTIONS = normalizeModelOptions({});
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
@@ -360,8 +361,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   );
   const [host, setHost] = useState<LocodeRuntimeHost>();
   const [hostStatus, setHostStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [modelOptions, setModelOptions] = useState<ModelOptions>(DEFAULT_MODEL_OPTIONS);
-  const [modelOptionsLoaded, setModelOptionsLoaded] = useState(false);
+  const {
+    options: modelOptions,
+    status: modelOptionsStatus,
+    ready: modelOptionsLoaded,
+    retry: retryModelOptions,
+  } = useAgentModelOptions(resolveAgentApiPath('/api/agent/model/options'));
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [runtimePreferencesReady, setRuntimePreferencesReady] = useState(false);
   const [storedPreferences, setStoredPreferences] = useState<AgentRuntimePreferences>();
@@ -370,11 +375,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [modelSelectionByEngine, setModelSelectionByEngine] = useState<
     Record<AgentEngineId, ModelSelection>
   >(() => {
-    const selection = normalizeSelection({}, DEFAULT_MODEL_OPTIONS);
+    const selection = normalizeSelection({}, EMPTY_AGENT_MODEL_OPTIONS);
     return { claude: selection, pi: selection };
   });
   const [modelSelection, setModelSelection] = useState<ModelSelection>(() =>
-    normalizeSelection({}, DEFAULT_MODEL_OPTIONS),
+    normalizeSelection({}, EMPTY_AGENT_MODEL_OPTIONS),
   );
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0);
   const [chatMode, setChatMode] = useState<ChatModeOption>(DEFAULT_CHAT_MODE);
@@ -613,34 +618,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     () => (commandMatch ? buildCommandSuggestions(commandMatch.query, running) : []),
     [commandMatch, running],
   );
-
-  useEffect(() => {
-    let disposed = false;
-    void loadModelOptions(resolveAgentApiPath('/api/agent/model/options'))
-      .then((options) => {
-        if (disposed) return;
-        debugAgentPreferences('model options loaded', {
-          projectId,
-          defaultSelection: normalizeSelection({}, options),
-          providerCount: options.providers.length,
-        });
-        setModelOptions(options);
-        setModelOptionsLoaded(true);
-      })
-      .catch((error) => {
-        if (disposed) return;
-        warnAgentPreferences('model options load failed', { projectId, error });
-        setModelOptionsLoaded(true);
-        appendLocalSystemMessageToState(
-          setTimelineItems,
-          'Model options unavailable',
-          errorToMessage(error),
-        );
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -1141,6 +1118,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     globalThis.addEventListener?.(LOCODE_AGENT_DEBUG_COMMAND_EVENT, listener);
     return () => globalThis.removeEventListener?.(LOCODE_AGENT_DEBUG_COMMAND_EVENT, listener);
   });
+
+  useEffect(() => {
+    return () => {
+      if (host) clearLocodeAgentExecutionPolicy(host.session.id);
+    };
+  }, [host]);
 
   useEffect(() => {
     const unsubscribe = options.subscribeWorkspaceChanges?.((change) => {
@@ -2274,27 +2257,19 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   async function sendPrompt() {
-    await sendPromptText(prompt, { clearPrompt: true });
-  }
-
-  async function sendRemotePrompt(text: string) {
-    await sendPromptText(text, { clearPrompt: false });
-  }
-
-  async function sendPromptText(textValue: string, options: { clearPrompt: boolean }) {
-    const text = textValue.trim();
+    const text = prompt.trim();
     if (!text) return;
     try {
       const command = parseWebCommand(text);
       if (command.type !== 'message') {
-        if (options.clearPrompt) setPrompt('');
+        setPrompt('');
         const result = await runWebCommand(command, createCommandRunnerContext());
         if (result.type === 'runtime' || result.type === 'prompt') {
           await submitToRuntime(result.input, { autoTitle: false });
         }
         return;
       }
-      if (options.clearPrompt) setPrompt('');
+      setPrompt('');
       await submitToRuntime(text, { autoTitle: true });
     } catch (error) {
       addRuntimeError('Send failed', error);
@@ -2343,7 +2318,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!finishConsumer) return;
     setRunning(true);
     try {
-      await consumeRuntimeSubmission(nextHost, text, options);
+      const executionPolicy = consumeLocodeAgentExecutionPolicy(nextHost.session.id);
+      await consumeRuntimeSubmission(nextHost, text, { ...options, executionPolicy });
     } finally {
       finishConsumer();
       setRunning(false);
@@ -2355,7 +2331,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   async function consumeRuntimeSubmission(
     nextHost: LocodeRuntimeHost,
     text: string,
-    options: { autoTitle: boolean; attachments?: RuntimeAttachment[] },
+    options: {
+      autoTitle: boolean;
+      attachments?: RuntimeAttachment[];
+      executionPolicy?: AgentExecutionPolicy;
+    },
   ) {
     const structuredTask = composeTaskRef.current;
     if (structuredTask) lastStructuredTaskRef.current = structuredTask;
@@ -2473,6 +2453,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
         pageWorkflowMigrationCount: migration.count,
         ...(structuredTask ? { structuredTask } : {}),
+        ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
       };
       const input =
         inputAttachments.length > 0
@@ -2482,12 +2463,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
               attachments: inputAttachments,
               metadata: inputMetadata,
               trace,
+              ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
             }
           : {
               text: inputText,
               createdAt: messageCreatedAt,
               metadata: inputMetadata,
               trace,
+              ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
             };
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event);
@@ -2535,6 +2518,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   function handleAgentDebugCommand(command: LocodeAgentDebugCommand): void {
+    if (typeof command === 'object') {
+      armLocodeAgentExecutionPolicy(
+        command,
+        hostRef.current?.session.id,
+        running,
+        hostRef.current?.session.engineId,
+      );
+      return;
+    }
     if (command === 'open') {
       bus.publish({ type: 'chat.debug.open' });
       return;
@@ -2824,21 +2816,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     syncPermissionQueue({ type: 'permission_resolved', requestId, decision });
   }
 
-  async function resolveRemotePermission(requestId: string, decision: PermissionDecision) {
-    const pendingPermission = pendingPermissionsRef.current.find(
-      (request) => request.requestId === requestId,
-    );
-    if (!pendingPermission) {
-      appendLocalSystemMessageToState(
-        setTimelineItems,
-        'Remote permission ignored',
-        'Permission request is no longer pending.',
-      );
-      return;
-    }
-    await resolvePermission(requestId, decision);
-  }
-
   function scheduleResourceOpen(event: AgentStreamEvent) {
     let pending: PendingResourceOpen;
     if (event.type === 'file_write_applied' || event.type === 'file_edit_applied') {
@@ -3076,34 +3053,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (parsed.definition.runPolicy === 'idle') return Boolean(host && !running);
     return true;
   }, [host, prompt, running]);
-  const remoteCanSend = Boolean(host && !running);
-
   const contextUsage = latestContextUsage;
   const currentSessionTitle = host ? titleFromSessionId(host.session.id, sessions) : '';
-  const locodeContext = options.getLocodeContext?.();
-  const mobilePendingPermission = pendingPermissions[0];
-  const mobileSnapshot = useMemo<MobileAgentSnapshot>(() => {
-    const snapshot: MobileAgentSnapshot = {
-      projectId: projectId ?? '',
-      sessionId: host?.session.id ?? '',
-      sessionTitle: currentSessionTitle,
-      items: sanitizeMobileTimelineItems(timelineItems),
-      running,
-      canSend: remoteCanSend,
-    };
-    if (contextUsage) snapshot.contextUsage = contextUsage;
-    if (mobilePendingPermission) snapshot.pendingPermission = mobilePendingPermission;
-    return snapshot;
-  }, [
-    contextUsage,
-    currentSessionTitle,
-    host?.session.id,
-    mobilePendingPermission,
-    projectId,
-    remoteCanSend,
-    running,
-    timelineItems,
-  ]);
 
   if (!projectId) {
     return (
@@ -3149,6 +3100,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           runElapsedOffsetMs,
           hostStatus,
           modelOptions,
+          modelOptionsStatus,
           modelSelection,
           modelSelectorFocusToken,
           chatMode,
@@ -3195,22 +3147,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           sessions,
           canManageSessions: Boolean(host && !running && !hasActiveSubagentRuns(subagentRuns)),
         }}
+        onRetryModelOptions={retryModelOptions}
         headerTrailingActionSlot={options.headerTrailingActionSlot}
-        headerActionSlot={
-          host ? (
-            <MobileAgentPairingControl
-              projectId={projectId}
-              sessionId={host.session.id}
-              sessionTitle={currentSessionTitle}
-              userCode={locodeContext?.userCode}
-              userName={locodeContext?.userName}
-              snapshot={mobileSnapshot}
-              onRemoteSendText={sendRemotePrompt}
-              onRemoteStopRun={stopCurrentRun}
-              onRemoteResolvePermission={resolveRemotePermission}
-            />
-          ) : undefined
-        }
       />
     </div>
   );
@@ -3226,25 +3164,6 @@ function AgentPanelPlaceholder({ title, detail }: { title: string; detail: strin
       </div>
     </div>
   );
-}
-
-function sanitizeMobileTimelineItems(items: TimelineItem[]): TimelineItem[] {
-  return items.map((item) => {
-    if (item.type !== 'user') return item;
-    return {
-      ...item,
-      attachments: item.attachments.map((attachment) => {
-        const { data: _data, ...metadata } = attachment;
-        return metadata;
-      }),
-    };
-  });
-}
-
-async function loadModelOptions(endpoint: string): Promise<ModelOptions> {
-  const response = await fetch(endpoint);
-  if (!response.ok) throw new Error(`Failed to load model options: ${response.status}`);
-  return normalizeModelOptions(await response.json());
 }
 
 function normalizeStoredRoleModels(

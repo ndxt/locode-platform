@@ -4,7 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FileStageRepository } from '../src/fileStageRepository.js';
-import { createStageAuthContextHash, createStageRecord } from '../src/stageRepository.js';
+import {
+  createStageAuthContextHash,
+  createStageRecord,
+  MemoryStageRepository,
+} from '../src/stageRepository.js';
 import { sha256Hex } from '../src/sha256.js';
 
 test('browser-safe SHA-256 implementation matches standard vectors', () => {
@@ -89,6 +93,79 @@ test('FileStageRepository persists stages across instances and serializes leases
     assert.equal(order.includes('first:start'), true);
     assert.equal(order.includes('first:end'), true);
     assert.equal(order.includes('second'), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+for (const repositoryKind of ['memory', 'file']) {
+  test(`${repositoryKind} cleanup preserves expired uncertain/fenced evidence and expires ordinary stages`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'locode-stage-expiry-'));
+    try {
+      const repository =
+        repositoryKind === 'file' ? new FileStageRepository(root) : new MemoryStageRepository();
+      for (const state of ['pending', 'failed', 'closed-not-committed', 'completed'] as const) {
+        const record = createStageRecord({
+          id: state,
+          kind: 'artifact',
+          applicationId: 'app1',
+          payload: [],
+          stepIds: [],
+        });
+        record.state = state;
+        record.expiresAt = '2000-01-01T00:00:00Z';
+        if (state === 'failed' || state === 'closed-not-committed') {
+          record.workspaceCommitPending = true;
+          record.preparedRequest = { original: 'unchanged' };
+        }
+        await repository.put(record);
+      }
+      await repository.cleanup();
+      assert.equal(await repository.get('pending'), undefined);
+      assert.equal(await repository.get('completed'), undefined);
+      for (const state of ['failed', 'closed-not-committed']) {
+        const retained = await repository.get(state);
+        assert.equal(retained?.workspaceCommitPending, true);
+        assert.deepEqual(retained?.preparedRequest, { original: 'unchanged' });
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('file cleanup shares the dispatch lease before deciding whether evidence can expire', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'locode-stage-expiry-lease-'));
+  try {
+    const repository = new FileStageRepository(root);
+    const record = createStageRecord({
+      id: 'dispatch',
+      kind: 'artifact',
+      applicationId: 'app1',
+      payload: [],
+      stepIds: [],
+    });
+    record.expiresAt = '2000-01-01T00:00:00Z';
+    await repository.put(record);
+    let entered!: () => void;
+    const enter = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let continueDispatch!: () => void;
+    const resume = new Promise<void>((resolve) => {
+      continueDispatch = resolve;
+    });
+    const dispatch = repository.withLease('dispatch', async () => {
+      entered();
+      await resume;
+      record.workspaceCommitPending = true;
+      await repository.update(record);
+    });
+    await enter;
+    const cleanup = new FileStageRepository(root).cleanup();
+    continueDispatch();
+    await Promise.all([dispatch, cleanup]);
+    assert.equal((await repository.get('dispatch'))?.workspaceCommitPending, true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -12,7 +12,7 @@ describe('LocodeFlowInstanceApi', () => {
   it('dedupes user and unit option requests for the same tenant', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/sys/user') {
-        return [{ userCode: 'u1', userName: '用户一' }];
+        return [{ userCode: 'Uuxbgvbt', userName: '测试开发', loginName: 'UserD' }];
       }
       if (path === '/sys/org/list/unit') {
         return [{ unitCode: 'd1', unitName: '部门一' }];
@@ -31,6 +31,14 @@ describe('LocodeFlowInstanceApi', () => {
     ]);
 
     expect(usersA).toEqual(usersB);
+    expect(usersA).toMatchObject([
+      {
+        userCode: 'Uuxbgvbt',
+        userName: '测试开发',
+        loginName: 'UserD',
+        label: '测试开发（UserD）',
+      },
+    ]);
     expect(unitsA).toEqual(unitsB);
     expect(request).toHaveBeenCalledTimes(2);
     expect(request).toHaveBeenCalledWith('/sys/user', {

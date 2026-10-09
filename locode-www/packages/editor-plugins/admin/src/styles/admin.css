@@ -840,6 +840,46 @@
   gap: 14px;
 }
 
+.admin-detail-content--tabs {
+  overflow: hidden;
+}
+
+.admin-detail-content--tabs > .ant-tabs {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.admin-detail-content--tabs > .ant-tabs > .ant-tabs-content-holder {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.admin-detail-content--tabs > .ant-tabs > .ant-tabs-content-holder > .ant-tabs-content {
+  height: 100%;
+}
+
+.admin-detail-content--tabs .ant-tabs-tabpane {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.admin-detail-content--tabs .admin-authorization-users.ant-tabs-tabpane-active,
+.admin-authorization-users
+  :where(.ant-table-wrapper, .ant-spin, .ant-spin-container, .ant-table, .ant-table-container) {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.admin-authorization-users .ant-table-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto !important;
+}
+
 .admin-detail-expression {
   --expression-bg-panel: var(--color-bg-panel, var(--bg-panel, #ffffff));
   --expression-bg-canvas: var(--color-bg-canvas, var(--bg-canvas, #eef3f9));

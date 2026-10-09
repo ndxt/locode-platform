@@ -9,7 +9,12 @@ user actions, IM mount point, login state and the application's configuration.
 `ApplicationOutlet`, `ApplicationMenu`, `ApplicationUserMenu`, `ApplicationImEntry`
 and `ApplicationLoginForm` consume that context. Without a host they show design
 placeholders and do not contact APIs. Authentication, routing and connections remain
-host responsibilities. The shared login form catches rejected host callbacks while
+host responsibilities. `currentPageId` remains the rendered business page identity;
+`menuPageId`, `menuOpenKeys`, and `onMenuOpenChange` describe the separately resolved,
+authorized menu selection and expansion. They are presentation-only and never change
+page or API authorization.
+
+The shared login form catches rejected host callbacks while
 the host publishes the error, so invalid credentials do not create an unhandled promise.
 
 Frameworks must mount exactly one Outlet; the host claims its content slot before

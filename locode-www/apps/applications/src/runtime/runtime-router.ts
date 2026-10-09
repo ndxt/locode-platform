@@ -1,5 +1,6 @@
 import type { NavigateFunction, To } from 'react-router-dom';
 import type { RuntimeRouterAdapter } from '@shenbi/engine';
+import { buildRuntimeMenuNavigationState } from './runtime-menu-context';
 import {
   buildLocodeRuntimeDraftPreviewSearch,
   isLocodeRuntimeDraftPreviewSearch,
@@ -7,6 +8,7 @@ import {
 } from '../../../locode-shell/src/locode/runtime-preview';
 
 interface RuntimeLocation {
+  state?: unknown;
   pathname: string;
   search: string;
   hash: string;
@@ -179,22 +181,24 @@ export function createApplicationRuntimeRouterAdapter({
   applicationId?: string | undefined;
   onBackResult?: ((result: unknown) => void) | undefined;
 }): RuntimeRouterAdapter {
+  const navigateTo = (to: unknown, replace = false) => {
+    const target = resolveRuntimeNavigateTarget(to, location, applicationId);
+    const state = buildRuntimeMenuNavigationState(location, target, applicationId);
+    if (replace || state) {
+      navigate(target, { ...(replace ? { replace: true } : {}), ...(state ? { state } : {}) });
+    } else {
+      navigate(target);
+    }
+  };
   return {
-    push: (to: unknown) => navigate(resolveRuntimeNavigateTarget(to, location, applicationId)),
-    replace: (to: unknown) =>
-      navigate(resolveRuntimeNavigateTarget(to, location, applicationId), { replace: true }),
+    push: (to: unknown) => navigateTo(to),
+    replace: (to: unknown) => navigateTo(to, true),
     back: (result?: unknown) => {
       if (result !== undefined) {
         onBackResult?.(result);
       }
       navigate(-1);
     },
-    setQuery: (query: Record<string, unknown>) => {
-      navigate({
-        pathname: location.pathname,
-        search: buildRuntimeQuerySearch(location.search, query),
-        hash: location.hash,
-      });
-    },
+    setQuery: (query: Record<string, unknown>) => navigateTo({ query }),
   };
 }

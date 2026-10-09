@@ -16,6 +16,8 @@ import java.util.*;
 final class ProjectImportNativeKeys {
     private ProjectImportNativeKeys() { }
 
+    enum ReadMode { DEFAULT, RESTORE_DRAFT, RESTORE_OWNERSHIP }
+
     record Loaded(Map<TypedKey, List<JSONObject>> rows, Set<TypedKey> fits) { }
 
     static boolean fits(BaseDaoImpl<?, ?> dao, String field, String value) {
@@ -28,7 +30,16 @@ final class ProjectImportNativeKeys {
     }
 
     static Loaded load(BaseDaoImpl<?, ?> dao, Collection<TypedKey> requested, List<String> fields, boolean currentRead) {
+        return load(dao, requested, fields, currentRead, ReadMode.DEFAULT);
+    }
+
+    static Loaded load(BaseDaoImpl<?, ?> dao, Collection<TypedKey> requested, List<String> fields, boolean currentRead, ReadMode mode) {
         if (requested.isEmpty()) return new Loaded(Map.of(), Set.of());
+        String table = dao.getPoClass().getAnnotation(jakarta.persistence.Table.class).name();
+        String draftColumn = mode == ReadMode.RESTORE_DRAFT && "F_FLOW_DEFINE".equalsIgnoreCase(table) ? nativeColumn(dao, "flowVersion") : null;
+        List<String> readFields = mode == ReadMode.RESTORE_OWNERSHIP ? new ArrayList<>(fields) : null;
+        if (readFields != null) readFields.addAll(List.of("applicationId", "topUnit"));
+        String projection = readFields == null ? "*" : String.join(",", readFields.stream().map(field -> nativeColumn(dao, field)).toList());
         List<String> columns = new ArrayList<>(); List<KeyColumn> metadata = new ArrayList<>();
         for (String field : fields) {
             try { String column = dao.getPoClass().getDeclaredField(field).getAnnotation(Column.class).name();
@@ -58,9 +69,10 @@ final class ProjectImportNativeKeys {
             select.add("wanted.K" + i); select.add("target." + columns.get(i));
         }
         if (!safe(DatabaseOptUtils.listObjectsBySql(dao, "select count(*) from (" + wanted + ") wanted group by " + String.join(",", group) + " having count(*)>1", parameters.toArray())).isEmpty()) throw invalid();
-        String table = dao.getPoClass().getAnnotation(jakarta.persistence.Table.class).name();
         Map<TypedKey, TypedKey> exact = new LinkedHashMap<>(); Set<TypedKey> nativeKeys = new LinkedHashSet<>();
-        for (Object[] row : safe(DatabaseOptUtils.listObjectsBySql(dao, (currentRead ? "select " : "select distinct ") + String.join(",", select) + " from (" + wanted + ") wanted join " + table + " target on " + String.join(" and ", joins) + (currentRead ? " order by " + String.join(",", columns.stream().map(column -> "target." + column).toList()) + " for update" : ""), parameters.toArray()))) {
+        for (Object[] row : safe(DatabaseOptUtils.listObjectsBySql(dao, (currentRead ? "select " : "select distinct ") + String.join(",", select) + " from (" + wanted + ") wanted join " + table + " target on " + String.join(" and ", joins)
+                + (draftColumn == null ? "" : " where target." + draftColumn + "=0")
+                + (currentRead ? " order by " + String.join(",", columns.stream().map(column -> "target." + column).toList()) + " for update" : ""), parameters.toArray()))) {
             JSONObject asked = new JSONObject(), found = new JSONObject();
             for (int i = 0; i < fields.size(); i++) { asked.put(fields.get(i), String.valueOf(row[i * 2])); found.put(fields.get(i), String.valueOf(row[i * 2 + 1])); }
             TypedKey request = TypedKey.of(keys.get(0).kind(), asked), nativeKey = TypedKey.of(keys.get(0).kind(), found);
@@ -76,14 +88,26 @@ final class ProjectImportNativeKeys {
             }
             String predicate = fields.size() == 1 ? columns.get(0) + " in (" + String.join(",", Collections.nCopies(nativeKeys.size(), "?")) + ")"
                     : "(" + String.join(",", columns) + ") in (" + String.join(",", Collections.nCopies(nativeKeys.size(), "(" + String.join(",", Collections.nCopies(fields.size(), "?")) + ")")) + ")";
-            for (Object row : safe(dao.listObjectsBySql("select * from " + table + " where " + predicate + (currentRead ? " order by " + String.join(",", columns) + " for update" : ""), nativeParameters.toArray()))) {
-                JSONObject body = entity(row), key = new JSONObject(); for (String field : fields) key.put(field, body.get(field));
+            for (Object row : safe(dao.listObjectsBySql("select " + projection + " from " + table + " where " + predicate
+                    + (draftColumn == null ? "" : " and " + draftColumn + "=0")
+                    + (currentRead ? " order by " + String.join(",", columns) + " for update" : ""), nativeParameters.toArray()))) {
+                JSONObject body = entity(row), key = new JSONObject();
+                if (readFields != null) body.keySet().retainAll(readFields);
+                for (String field : fields) key.put(field, body.get(field));
                 TypedKey nativeKey = TypedKey.of(keys.get(0).kind(), key);
                 if (result.containsKey(nativeKey) && nativeKey.equals(exact.get(nativeKey))) result.get(nativeKey).add(body);
             }
         }
         Map<TypedKey, List<JSONObject>> immutable = new LinkedHashMap<>(); result.forEach((key, rows) -> immutable.put(key, List.copyOf(rows)));
         return new Loaded(Map.copyOf(immutable), Set.copyOf(fits));
+    }
+
+    private static String nativeColumn(BaseDaoImpl<?, ?> dao, String field) {
+        try {
+            String column = dao.getPoClass().getDeclaredField(field).getAnnotation(Column.class).name();
+            if (!column.matches("[A-Za-z0-9_]+")) throw invalid();
+            return column;
+        } catch (ReflectiveOperationException error) { throw invalid(); }
     }
 
     static JSONObject entity(Object row) {

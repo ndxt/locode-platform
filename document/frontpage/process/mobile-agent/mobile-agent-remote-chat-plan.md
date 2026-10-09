@@ -1,6 +1,12 @@
-# 手机端远程接入 AI 对话开发计划
+# 手机端远程接入 AI 对话历史开发计划
 
-## 目标
+## 当前状态（2026-10-08）
+
+IDE 的 AI 智能助手已移除手机接入入口及桌面宿主桥接，包括二维码配对、会话快照推送和手机命令接收。`apps/mobile-agent` 手机 App 与 Web API 的 pairing/relay 服务仍保留，但 IDE 不再提供配对流程或桌面 WebSocket host。
+
+以下目标、功能范围、接口和验收项是移除前的历史计划，不能作为当前 IDE 功能或实现说明。
+
+## 历史目标
 
 在 Locode 桌面 AI 面板头部增加手机接入入口。用户点击二维码图标后展示一次性二维码；手机 App 扫码并完成 Locode 账号验证后，通过 WebSocket 接入当前打开的桌面 AI 会话，可以查看对话、发送文本、停止运行，并处理工具确认和 AskUserQuestion。
 
@@ -21,7 +27,7 @@
 
 - 在聊天头部 action 区增加二维码图标。
 - 点击后展示 Dropdown，包含二维码、有效期、连接状态、刷新、撤销。
-- 由 `LocodeAgentPanel` 注入二维码控件，通用 `ChatPanel/ChatHeader` 只暴露 `headerActionSlot`。
+- 当时由 `LocodeAgentPanel` 通过通用聊天工具栏插槽注入二维码控件；该控件与插槽现已移除。
 - 桌面端作为 WebSocket host，向后端推送当前会话快照。
 - 接收手机端 `send_text`、`stop_run`、`resolve_permission` 并复用现有桌面行为。
 

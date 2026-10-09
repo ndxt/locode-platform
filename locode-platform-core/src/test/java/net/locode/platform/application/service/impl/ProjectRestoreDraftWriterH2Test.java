@@ -13,9 +13,15 @@ import jakarta.persistence.Table;
 
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ProjectRestoreApplyManager.Change;
+import net.locode.platform.application.service.ProjectRestoreApplyManager.Decision;
+import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.dde.dao.OptApiDraftDao;
@@ -24,6 +30,9 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
+import net.locode.platform.resource.dao.TableStructDao;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.po.UserInfo;
 
 import org.junit.jupiter.api.Assertions;
@@ -44,7 +53,7 @@ import java.util.UUID;
 /** Real native draft DAOs preserve current runtime receipts without accepting archived runtime. */
 class ProjectRestoreDraftWriterH2Test {
     @Test
-    void applicationRestorePreservesProtectedSetupNullsAndRestoresDeclaredRuntimeNulls() {
+    void applicationRestoreReplacesTheCompleteSetupAndPreservesExplicitNulls() {
         Environment env = new Environment(); env.application.setAppName("Current app"); env.application.setProjectRevision(7L);
         env.application.setGeneration(2L); env.application.setGitConfigRevision(1L);
         env.applications.saveNewObject(env.application);
@@ -59,13 +68,49 @@ class ProjectRestoreDraftWriterH2Test {
                 JSONObject.of("applicationId", "B")), "CURRENT", null, "PROJECT", null,
                 new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)), env.user);
         ApplicationInfo actual = env.applications.getObjectById("B");
-        Assertions.assertEquals("Historical app", actual.getAppName()); Assertions.assertEquals(protectedSetup, actual.getAppSetUp().getJSONObject("im"));
+        Assertions.assertEquals("Historical app", actual.getAppName()); Assertions.assertEquals(body.getJSONObject("appSetUp"), actual.getAppSetUp());
+        Assertions.assertFalse(actual.getAppSetUp().containsKey("im"));
         for (String field : List.of("heartbeat")) {
             Assertions.assertTrue(actual.getAppSetUp().containsKey(field)); Assertions.assertNull(actual.getAppSetUp().get(field));
         }
         Assertions.assertEquals("login-default", actual.getAppSetUp().getJSONObject("loginPage").getString("id"));
         Assertions.assertEquals(7L, actual.getProjectRevision()); Assertions.assertEquals(2L, actual.getGeneration());
         Assertions.assertEquals(1L, actual.getGitConfigRevision()); env.assertFormalPreserved();
+    }
+
+    @Test
+    void applicationRestoreKeepsUnknownFieldsAndOldJsonTypesWithoutRunningRuntimeValidation() {
+        Environment env = new Environment(); env.applications.saveNewObject(env.application);
+        JSONObject setup = JSONObject.of("loginPage", "old-login-string", "i18n", true,
+                "heartbeat", "old-string", "customExtension", JSONObject.of("enabled", false, "nullable", null,
+                        "nested", JSONArray.of(JSONObject.of("value", null), null)));
+        JSONObject body = ProjectRestoreDraftWriter.applicationBody(env.application); body.put("appSetUp", setup);
+        env.writer.write(env.application, new ProjectImportDefinition(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of("application",
+                JSONObject.of("applicationId", "B")), "CURRENT", null, "PROJECT", null,
+                new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)), env.user);
+        Assertions.assertEquals(setup, env.applications.getObjectById("B").getAppSetUp());
+        Assertions.assertEquals(setup, JSON.parseObject(env.jdbc.queryForObject("select APP_SET_UP from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class)));
+        env.assertFormalPreserved();
+    }
+
+    @Test
+    void applicationRestoreDistinguishesNullSetupFromAnEmptyObject() {
+        Environment env = new Environment(); env.application.setAppSetUp(JSONObject.of("currentOnly", true));
+        env.applications.saveNewObject(env.application);
+        JSONObject body = ProjectRestoreDraftWriter.applicationBody(env.application);
+        body.put("appSetUp", null);
+        env.writer.write(env.application, new ProjectImportDefinition(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of("application",
+                JSONObject.of("applicationId", "B")), "CURRENT", null, "PROJECT", null,
+                new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)), env.user);
+        Assertions.assertNull(env.applications.getObjectById("B").getAppSetUp());
+        Assertions.assertNull(env.jdbc.queryForObject("select APP_SET_UP from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
+        body.put("appSetUp", new JSONObject());
+        env.writer.write(env.application, new ProjectImportDefinition(net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey.of("application",
+                JSONObject.of("applicationId", "B")), "CURRENT", null, "PROJECT", null,
+                new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8)), env.user);
+        Assertions.assertEquals(new JSONObject(), env.applications.getObjectById("B").getAppSetUp());
+        Assertions.assertEquals("{}", env.jdbc.queryForObject("select APP_SET_UP from F_APPLICATION_INFO where APPLICATION_ID='B'", String.class));
+        env.assertFormalPreserved();
     }
 
     @Test
@@ -251,6 +296,64 @@ class ProjectRestoreDraftWriterH2Test {
         Assertions.assertEquals("developer", env.modules.getObjectById("original-module").getLastUpdator());
         Assertions.assertEquals(before, env.jdbc.queryForMap("select * from F_OPT_API_DRAFT where OPT_API_ID='original-api'"));
         env.assertFormalPreserved();
+    }
+
+    @Test
+    void tableDraftRestorePreservesHistoricalNamePublishStatusAndJsonWithoutChangingFormalTables() {
+        for (String archivedStatus : new String[]{"S", null}) {
+            Environment env = new Environment();
+            TableStructDao tables = env.dao(new TableStructDao(), TableStruct.class);
+            ApplicationResourcesDao resources = env.dao(new ApplicationResourcesDao(), ApplicationResources.class);
+            ApplicationResourcesManager permissions = Mockito.mock(ApplicationResourcesManager.class);
+            ReflectionTestUtils.setField(env.writer, "tables", tables);
+            ReflectionTestUtils.setField(env.writer, "resources", resources);
+            ReflectionTestUtils.setField(env.writer, "resourcePermissions", permissions);
+            ApplicationResources binding = new ApplicationResources();
+            binding.setApplicationId("B"); binding.setTopUnit("tenant"); binding.setResourceId("original-service");
+            binding.setResourceType(ApplicationResources.RES_TYPE_DATA_SERVICE); binding.setAssociationType("W");
+            resources.saveNewObject(binding);
+            ApplicationResources currentBinding = new ApplicationResources(); currentBinding.setApplicationId("B"); currentBinding.setTopUnit("tenant");
+            currentBinding.setResourceId("current-service"); currentBinding.setResourceType(ApplicationResources.RES_TYPE_DATA_SERVICE); currentBinding.setAssociationType("W"); resources.saveNewObject(currentBinding);
+            TableStruct current = new TableStruct(); current.setTableId("original-table");
+            current.setServiceId("current-service"); current.setTableName("CURRENT_TABLE");
+            current.setPublishStatus("W"); current.setMetadataJson(JSONObject.of("current", true));
+            tables.saveNewObject(current);
+            TableStruct sameName = new TableStruct(); sameName.setTableId("other-draft-table"); sameName.setServiceId("original-service"); sameName.setTableName("HISTORICAL_TABLE"); sameName.setPublishStatus("N"); tables.saveNewObject(sameName);
+            schema(env.jdbc, MetaTable.class);
+            env.jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_STATE,TABLE_COMMENT) values(?,?,?,?,?)",
+                    "original-table", "original-service", "CURRENT_TABLE", "S", "Preserved formal metadata");
+            env.jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_STATE,TABLE_COMMENT) values(?,?,?,?,?)",
+                    "other-formal-table", "original-service", "HISTORICAL_TABLE", "S", "Preserved second formal metadata");
+            List<Map<String, Object>> formalBefore = env.jdbc.queryForList("select * from F_META_TABLE order by TABLE_ID");
+            JSONObject metadata = JSONObject.of("oldExtension", JSONObject.of("nullable", null),
+                    "columns", JSONArray.of(JSONObject.of("columnName", "old_MixedName", "fieldType", "historical-type", "defaultValue", null)));
+            JSONObject body = JSONObject.of("tableId", "original-table", "serviceId", "original-service",
+                    "tableName", "HISTORICAL_TABLE", "publishStatus", archivedStatus, "tableType", "T",
+                    "metadataJson", metadata, "tableComment", null, "sourceId", "original-source");
+            ProjectImportDefinition desired = env.definition("table", "tableId", body);
+            TypedKey key = desired.sourceKey();
+            Change change = new Change(key, Decision.UPDATE, "0".repeat(64));
+            for (boolean lock : List.of(false, true)) {
+                env.writer.assertSafeChanges(env.application, List.of(change), Map.of(key, desired), env.user, lock);
+            }
+            env.writer.write(env.application, desired, env.user);
+            TableStruct actual = tables.getObjectById("original-table");
+            Assertions.assertEquals("original-table", actual.getTableId());
+            Assertions.assertEquals("original-service", actual.getServiceId());
+            Assertions.assertEquals("HISTORICAL_TABLE", actual.getTableName());
+            Assertions.assertEquals(archivedStatus, actual.getPublishStatus());
+            Assertions.assertEquals("original-source", actual.getSourceId());
+            Assertions.assertNull(actual.getTableComment());
+            Assertions.assertEquals(metadata, actual.getMetadataJson());
+            Assertions.assertEquals(metadata, JSON.parseObject(env.jdbc.queryForObject(
+                    "select COLUMN_FIELD_JSON from F_TABLE_STRUCT where TABLE_ID='original-table'", String.class)));
+            Assertions.assertEquals(archivedStatus, env.jdbc.queryForObject(
+                    "select PUBLISH_STATUS from F_TABLE_STRUCT where TABLE_ID='original-table'", String.class));
+            Assertions.assertEquals(formalBefore, env.jdbc.queryForList("select * from F_META_TABLE order by TABLE_ID"));
+            Mockito.verify(permissions, Mockito.times(2)).assertDataServicePower("original-service", "developer");
+            Mockito.verify(permissions, Mockito.times(2)).assertDataServicePower("current-service", "developer");
+            env.assertFormalPreserved();
+        }
     }
 
     private static class Environment {

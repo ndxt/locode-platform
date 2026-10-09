@@ -55,6 +55,7 @@ import {
   isRuntimeDraftPreviewSearch,
 } from '../runtime-router';
 import type { ApplicationImPlacement } from '@shenbi/im/config';
+import { resolveRuntimeMenuPageId } from '../runtime-menu-context';
 
 const ApplicationIm = lazy(() => import('../../im/ApplicationIm'));
 const RuntimeIssueFeedbackModal = lazy(() => import('../../issues/RuntimeIssueFeedbackModal'));
@@ -326,6 +327,7 @@ export function ApplicationRuntimeLayout({
   const isTopNavigation = settings.navigationMode === 'top';
   const location = useLocation();
   const navigate = useNavigate();
+  const menuPageId = resolveRuntimeMenuPageId(modules, currentPageId, location, applicationId);
   const draftPreviewSearch = buildRuntimeDraftPreviewSearch(
     isRuntimeDraftPreviewSearch(location.search),
   );
@@ -370,15 +372,15 @@ export function ApplicationRuntimeLayout({
   }, [applicationId, user?.userCode]);
 
   useEffect(() => {
-    setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, currentPageId));
-  }, [currentPageId, modules]);
+    setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, menuPageId));
+  }, [menuPageId, modules]);
 
   useEffect(() => {
-    const currentMenu = currentPageId
-      ? modules.find((moduleInfo) => moduleInfo.pageCode === currentPageId)
+    const currentMenu = menuPageId
+      ? modules.find((moduleInfo) => moduleInfo.pageCode === menuPageId)
       : undefined;
     onCurrentMenuNameChange?.(currentMenu?.moduleName);
-  }, [currentPageId, modules, onCurrentMenuNameChange]);
+  }, [menuPageId, modules, onCurrentMenuNameChange]);
 
   const handleRuntimeMenuClick = useCallback(
     (key: string) => {
@@ -419,6 +421,9 @@ export function ApplicationRuntimeLayout({
       outlet: children,
       menuItems,
       currentPageId,
+      menuPageId,
+      menuOpenKeys: openKeys,
+      onMenuOpenChange: setOpenKeys,
       menuLoading,
       onNavigate: (pageId) => handleRuntimeMenuClick(`page-${pageId}`),
       userMenu: (
@@ -443,6 +448,8 @@ export function ApplicationRuntimeLayout({
       children,
       menuItems,
       currentPageId,
+      menuPageId,
+      openKeys,
       menuLoading,
       handleRuntimeMenuClick,
       user,
@@ -484,6 +491,7 @@ export function ApplicationRuntimeLayout({
             menuItems={menuItems}
             openKeys={openKeys}
             currentPageId={currentPageId}
+            menuPageId={menuPageId}
             handleRuntimeMenuClick={handleRuntimeMenuClick}
             setOpenKeys={setOpenKeys}
             setImHeaderContainer={setImHeaderContainer}

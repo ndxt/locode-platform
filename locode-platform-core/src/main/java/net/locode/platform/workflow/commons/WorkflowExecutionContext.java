@@ -22,6 +22,7 @@ public final class WorkflowExecutionContext {
 
     private final String topUnit;
     private final String applicationId;
+    private final String moduleId;
     private final UserInfo operator;
     private final Locale locale;
     private final LoginInfo loginInfo;
@@ -32,6 +33,7 @@ public final class WorkflowExecutionContext {
     private WorkflowExecutionContext(Builder builder) {
         this.topUnit = builder.topUnit;
         this.applicationId = builder.applicationId;
+        this.moduleId = builder.moduleId;
         this.operator = builder.operator;
         this.locale = builder.locale;
         this.loginInfo = builder.loginInfo;
@@ -51,6 +53,7 @@ public final class WorkflowExecutionContext {
         return builder()
             .topUnit(context.fetchTopUnit())
             .applicationId(context.getOptApiInfo() == null ? null : context.getOptApiInfo().getApplicationId())
+            .moduleId(context.getOptApiInfo() == null ? null : context.getOptApiInfo().getModuleId())
             .operator(context.getCurrentUser())
             .locale(context.getLocale())
             .loginInfo(context.getCurrentLoginInfo())
@@ -73,6 +76,7 @@ public final class WorkflowExecutionContext {
     public static final class Builder {
         private String topUnit;
         private String applicationId;
+        private String moduleId;
         private UserInfo operator;
         private Locale locale;
         private LoginInfo loginInfo;
@@ -96,6 +100,11 @@ public final class WorkflowExecutionContext {
 
         public Builder operator(UserInfo operator) {
             this.operator = operator;
+            return this;
+        }
+
+        public Builder moduleId(String moduleId) {
+            this.moduleId = moduleId;
             return this;
         }
 

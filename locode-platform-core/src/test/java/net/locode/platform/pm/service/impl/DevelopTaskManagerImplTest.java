@@ -118,7 +118,7 @@ class DevelopTaskManagerImplTest {
     }
 
     @Test
-    void templateValidationStillOverridesTypeAndRejectsEmptyRequiredSections() {
+    void templateNormalizationOverridesTypeWithoutBlockingMissingSections() {
         DevelopTaskInfo issue = rawIssue("draft", "功能模板", DevelopTaskInfo.ISSUE_STATE_OPEN);
         issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_FEATURE);
         issue.setTaskClass(DevelopTaskInfo.ISSUE_CLASS_BUG);
@@ -138,9 +138,26 @@ class DevelopTaskManagerImplTest {
         DevelopTaskInfo invalid = rawIssue("draft-2", "缺少验收标准", DevelopTaskInfo.ISSUE_STATE_OPEN);
         invalid.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_TASK);
         invalid.setTaskContent("## 任务目标\n完成改造\n\n## 工作内容\n开发\n\n## 交付物\n代码");
-        ObjectException error = assertThrows(ObjectException.class,
-            () -> developTaskManager.createIssue(invalid, user("reporter01")));
-        assertTrue(error.getMessage().contains("issue_template_section_required"));
+        DevelopTaskInfo incomplete = developTaskManager.createIssue(invalid, user("reporter01"));
+        assertEquals(DevelopTaskInfo.ISSUE_CLASS_TASK, incomplete.getTaskClass());
+        assertTrue(incomplete.getTaskContent().contains("## 任务目标\n完成改造"));
+        assertFalse(incomplete.getTaskContent().contains("## 验收标准"));
+        verify(developTaskInfoDao).saveIssue(invalid);
+    }
+
+    @Test
+    void bugTemplateCanSaveWithoutExpectedResultsAndWithAnEmptySection() {
+        DevelopTaskInfo issue = rawIssue("draft", "保存失败", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        issue.setIssueTemplateId(DevelopTaskInfo.ISSUE_TEMPLATE_BUG);
+        issue.setTaskContent("## 问题描述\n点击保存失败\n\n## 复现步骤\n\n## 实际结果\n错误提示");
+
+        DevelopTaskInfo created = developTaskManager.createIssue(issue, user("reporter01"));
+
+        assertEquals(DevelopTaskInfo.ISSUE_CLASS_BUG, created.getTaskClass());
+        assertEquals("bug", created.getIssueLabels());
+        assertTrue(created.getTaskContent().contains("## 复现步骤\n\n"));
+        assertFalse(created.getTaskContent().contains("预期结果"));
+        verify(developTaskInfoDao).saveIssue(issue);
     }
 
     @Test
@@ -224,6 +241,103 @@ class DevelopTaskManagerImplTest {
         List<DevelopTaskInfo> byNumber = developTaskManager.listIssues(filter, numberPage);
         assertEquals(1, numberPage.getTotalRows());
         assertEquals("task-1", byNumber.get(0).getTaskId());
+    }
+
+    @Test
+    void feedbackListAlwaysFiltersReporterAndSortsByCreationInsteadOfActivity() {
+        Date now = new Date();
+        DevelopTaskInfo old = rawIssue("task-old", "旧反馈", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        DevelopTaskInfo recent = rawIssue("task-new", "新反馈", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        when(developTaskInfoDao.listIssueCandidates(anyMap())).thenReturn(List.of(old, recent));
+        when(developTaskLogDao.listIssueMetadata("tenant-a", "app-a")).thenReturn(List.of(
+            metadataLog(old, 1L, "bug", new Date(now.getTime() - 300_000), now),
+            metadataLog(recent, 2L, "bug", new Date(now.getTime() - 100_000), new Date(now.getTime() - 50_000))));
+        PageDesc page = new PageDesc(1, 1);
+
+        List<DevelopTaskInfo> rows = developTaskManager.listFeedback("tenant-a", "app-a", "reporter01", false, page);
+
+        assertEquals("task-new", rows.get(0).getTaskId());
+        assertEquals(2, page.getTotalRows());
+        ArgumentCaptor<Map<String, Object>> filter = ArgumentCaptor.forClass(Map.class);
+        verify(developTaskInfoDao).listIssueCandidates(filter.capture());
+        assertEquals("reporter01", filter.getValue().get("taskReporter"));
+        assertEquals("tenant-a", filter.getValue().get("topUnit"));
+        assertEquals("app-a", filter.getValue().get("applicationId"));
+        assertEquals("O", filter.getValue().get("taskState"));
+    }
+
+    @Test
+    void feedbackAllStatesDropsOnlyStateFilter() {
+        when(developTaskInfoDao.listIssueCandidates(anyMap())).thenReturn(List.of());
+
+        developTaskManager.listFeedback("tenant-a", "app-a", "reporter01", true, new PageDesc(1, 20));
+
+        ArgumentCaptor<Map<String, Object>> filter = ArgumentCaptor.forClass(Map.class);
+        verify(developTaskInfoDao).listIssueCandidates(filter.capture());
+        assertFalse(filter.getValue().containsKey("taskState"));
+        assertEquals("reporter01", filter.getValue().get("taskReporter"));
+        assertEquals("tenant-a", filter.getValue().get("topUnit"));
+        assertEquals("app-a", filter.getValue().get("applicationId"));
+    }
+
+    @Test
+    void feedbackDetailsAndDeletionRejectOtherReporterApplicationAndTenant() {
+        DevelopTaskInfo task = rawIssue("task-1", "反馈", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        stubExistingIssue(task, 12L, "bug");
+
+        assertSame(task, developTaskManager.getFeedback("task-1", "tenant-a", "app-a", "reporter01"));
+        for (String[] scope : List.of(
+                new String[]{"tenant-a", "app-a", "other-user"},
+                new String[]{"tenant-a", "other-app", "reporter01"},
+                new String[]{"other-tenant", "app-a", "reporter01"})) {
+            assertThrows(ObjectException.class,
+                () -> developTaskManager.getFeedback("task-1", scope[0], scope[1], scope[2]));
+            assertThrows(ObjectException.class,
+                () -> developTaskManager.deleteFeedback("task-1", scope[0], scope[1], scope[2]));
+        }
+        verify(developTaskInfoDao, never()).deleteOwnUnassignedFeedback(anyString(), anyString(), anyString(), anyString());
+        verify(developTaskLogDao, never()).deleteIssueLogs(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void feedbackCanOnlyBeDeletedWhileOpenAndUnassigned() {
+        DevelopTaskInfo task = rawIssue("task-1", "反馈", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        stubExistingIssue(task, 12L, "bug");
+        task.setTaskOfficer("developer01");
+        assertThrows(ObjectException.class,
+            () -> developTaskManager.deleteFeedback("task-1", "tenant-a", "app-a", "reporter01"));
+        task.setTaskOfficer(null);
+        task.setTaskState(DevelopTaskInfo.ISSUE_STATE_CLOSED);
+        assertThrows(ObjectException.class,
+            () -> developTaskManager.deleteFeedback("task-1", "tenant-a", "app-a", "reporter01"));
+        verify(developTaskInfoDao, never()).deleteOwnUnassignedFeedback(anyString(), anyString(), anyString(), anyString());
+        verify(developTaskLogDao, never()).deleteIssueLogs(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void feedbackDeletionRechecksConditionsInWriteAndKeepsLogsIfAssignmentChanged() {
+        DevelopTaskInfo task = rawIssue("task-1", "反馈", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        stubExistingIssue(task, 12L, "bug");
+        when(developTaskInfoDao.deleteOwnUnassignedFeedback("task-1", "tenant-a", "app-a", "reporter01"))
+            .thenReturn(0);
+
+        assertThrows(ObjectException.class,
+            () -> developTaskManager.deleteFeedback("task-1", "tenant-a", "app-a", "reporter01"));
+
+        verify(developTaskLogDao, never()).deleteIssueLogs(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void deletingOwnOpenUnassignedFeedbackDeletesTaskAndScopedLogsWithoutReusingNumber() {
+        DevelopTaskInfo task = rawIssue("task-1", "反馈", DevelopTaskInfo.ISSUE_STATE_OPEN);
+        stubExistingIssue(task, 12L, "bug");
+        when(developTaskInfoDao.deleteOwnUnassignedFeedback("task-1", "tenant-a", "app-a", "reporter01"))
+            .thenReturn(1);
+
+        assertSame(task, developTaskManager.deleteFeedback("task-1", "tenant-a", "app-a", "reporter01"));
+
+        verify(developTaskLogDao).deleteIssueLogs("task-1", "tenant-a", "app-a");
+        verifyNoInteractions(optFlowNoInfoManager);
     }
 
     @Test

@@ -47,6 +47,43 @@ import java.util.concurrent.atomic.AtomicReference;
 class ProjectReleaseManagerH2Test {
     private static final String IDENTITY = "ABCDEFGHIJKLMNOPQRSTUV", REPOSITORY = "b".repeat(64), COMMIT = "c".repeat(40), TAG = "d".repeat(40);
 
+    @Test void releaseStoresPublishedContentWithoutRepeatingEditorValueChecks() throws Exception {
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Environment env = environment();
+            JSONObject manifest = env.archive.manifest();
+            manifest.getJSONObject("coverage").getJSONArray("diagnostics").add(JSONObject.of(
+                    "code", "snapshot.dependency_missing", "severity", "ERROR",
+                    "message", "Editor or runtime owns parameter validation",
+                    "referencePath", "$.schemaProps.gatewayEditorDocument.nodes[24].config.databaseId"));
+            JSONObject applicationKey = manifest.getJSONArray("objects").getJSONObject(0).getJSONObject("objectKey");
+            manifest.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", applicationKey,
+                    "toObjectKey", JSONObject.of("kind", "service", "portableKey", "runtime-service"),
+                    "referencePath", "$.appSetUp.runtimeService", "dependencyType", "RESOURCE", "required", true));
+            Map<String, byte[]> files = new LinkedHashMap<>(env.archive.files());
+            JSONObject body = JSONObject.parseObject(new String(files.get(".locode/application.json"), java.nio.charset.StandardCharsets.UTF_8));
+            JSONObject setup = JSONObject.of("loginPage", "original-runtime-value", "extension",
+                    JSONObject.of("__type__", "variable-template", "value", "currentProject.settings"));
+            body.put("appSetUp", setup); files.put(".locode/application.json", ProjectArchiveSupport.canonicalBytes(body));
+            ProjectArchivePackage raw = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
+            Mockito.when(env.snapshots.capture(Mockito.anyString(), Mockito.any(), Mockito.any())).thenReturn(raw);
+            JSONObject plan = env.manager.plan("app", JSONObject.of("versionLabel", "0.01"), env.user);
+            Assertions.assertTrue(plan.getBooleanValue("canExecute"));
+            Assertions.assertTrue(plan.getJSONArray("diagnostics").isEmpty());
+            Assertions.assertEquals("v0.01", plan.getString("tagName"));
+            JSONObject command = JSONObject.of("planId", plan.get("planId"), "fingerprint", plan.get("fingerprint"),
+                    "idempotencyKey", "release-raw", "expectedRevision", plan.get("expectedRevision"),
+                    "expectedGeneration", plan.get("expectedGeneration"), "expectedHead", plan.get("expectedHead"),
+                    "configRevision", plan.get("configRevision"));
+            JSONObject receipt = env.manager.execute("app", command, env.user);
+            Assertions.assertEquals("SUCCEEDED", receipt.getString("state"));
+            ApplicationVersion version = env.versions.findByOperation(receipt.getString("operationId"), false);
+            ProjectArchivePackage historical = env.manager.getReleasedArchive("app", version.getAppVersionId(), env.user);
+            JSONObject saved = JSONObject.parseObject(new String(historical.files().get(".locode/application.json"), java.nio.charset.StandardCharsets.UTF_8));
+            Assertions.assertEquals(setup, saved.getJSONObject("appSetUp"));
+            Assertions.assertArrayEquals(raw.files().get(".locode/application.json"), historical.files().get(".locode/application.json"));
+        }
+    }
+
     @Test void releaseFinalizesVersionAndReceiptAndRedeliveryNeverResamples() throws Exception {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Environment env = environment(); JSONObject command = env.command("1.0.0");

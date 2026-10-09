@@ -29,6 +29,7 @@ export interface ChatSnapshot {
   runElapsedOffsetMs?: number;
   hostStatus: 'loading' | 'ready' | 'error';
   modelOptions: ModelOptions;
+  modelOptionsStatus?: 'loading' | 'ready' | 'error';
   modelSelection: ModelSelection;
   modelSelectorFocusToken: number;
   chatMode: ChatModeOption;

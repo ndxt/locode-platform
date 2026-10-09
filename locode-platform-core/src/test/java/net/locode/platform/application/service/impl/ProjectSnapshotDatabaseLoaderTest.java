@@ -86,9 +86,9 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
-    void invalidLatestWorkflowCannotReplaceLastRunnableFormalDefinition() {
+    void publishedWorkflowVersionsAreCapturedWithoutRunnableStateOrFirstNodeChecks() {
         ApplicationInfo app = application();
-        FlowInfo draft = workflow(0, "A"); FlowInfo valid = workflow(1, "B"); FlowInfo invalid = workflow(2, "B"); invalid.setFirstNodeId("missing");
+        FlowInfo draft = workflow(0, "A"); FlowInfo valid = workflow(1, "B"); FlowInfo invalid = workflow(2, "D"); invalid.setFirstNodeId("missing");
         FlowInfoDao dao = mock("flows", FlowInfoDao.class);
         Mockito.when(dao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft, valid, invalid));
         Mockito.when(dao.getFlowDefineWithReferencesById("flow", 0)).thenReturn(draft);
@@ -97,36 +97,85 @@ class ProjectSnapshotDatabaseLoaderTest {
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertTrue(has(loaded, "flow", "DRAFT", "flowCode", "flow"));
         Assertions.assertTrue(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "PUBLISHED".equals(value.state()) && "1".equals(value.version())));
-        Assertions.assertFalse(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "2".equals(value.version())));
-        Assertions.assertTrue(loaded.diagnostics().stream().anyMatch(value -> "snapshot.flow_not_runnable".equals(((JSONObject) value).getString("code"))));
+        Assertions.assertTrue(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "PUBLISHED".equals(value.state()) && "2".equals(value.version())));
+        Assertions.assertFalse(loaded.diagnostics().stream().anyMatch(value -> "snapshot.flow_not_runnable".equals(((JSONObject) value).getString("code"))));
+        List<SnapshotDefinition> release = ProjectSnapshotManagerImpl.defaultDefinitions(
+                loaded.definitions().stream().filter(value -> "flow".equals(value.kind())).toList(), ProjectSnapshotRequest.SnapshotType.RELEASE);
+        Assertions.assertEquals(List.of("2"), release.stream().map(SnapshotDefinition::version).toList());
+        Assertions.assertEquals("D", release.get(0).body().getString("flowState"));
+        Assertions.assertEquals("missing", release.get(0).body().getString("firstNodeId"));
         assertNoWritesOrRuntimeDaos();
     }
 
     @Test
-    void configurationWhitelistPreservesDesignSettingsButNeverImGitOrUnclassifiedExtensionValues() {
-        ApplicationInfo app = application();
-        app.setAppSetUp(JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "logLevel", "3", "i18n", "zh_CN", "pageCode", "entry-page",
-                "im", JSONObject.of("groupId", "runtime-group"), "mobile", JSONObject.of("token", "credential-marker"), "optAgent", JSONObject.of("userCode", "runtime-user")));
-        JSONArray diagnostics = new JSONArray();
-        JSONObject setup = ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics);
-        Assertions.assertEquals(Set.of("loginPage", "logLevel", "i18n", "pageCode"), setup.keySet());
-        Assertions.assertEquals("zh_CN", setup.get("i18n"));
-        Assertions.assertFalse(setup.toJSONString().contains("credential-marker"));
-        Assertions.assertFalse(diagnostics.toJSONString().contains("credential-marker"));
-        Assertions.assertTrue(diagnostics.stream().anyMatch(value -> "snapshot.application_config_unclassified".equals(((JSONObject) value).getString("code")) && "ERROR".equals(((JSONObject) value).getString("severity"))));
+    void currentPublishedWorkflowIsReadableWithoutRuntimeReadinessChecks() {
+        FlowInfo published = workflow(2, "D"); published.setTopUnit("tenant"); published.setFirstNodeId("missing");
+        FlowInfoDao dao = mock("flows", FlowInfoDao.class);
+        Mockito.when(dao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(published));
+        Mockito.when(dao.getFlowDefineWithReferencesById("flow", 2)).thenReturn(published);
+        SnapshotDefinition definition = loader.loadObject(application(), "flow", "flow");
+        Assertions.assertEquals("PUBLISHED", definition.state()); Assertions.assertEquals("2", definition.version());
+        Assertions.assertEquals("D", definition.body().getString("flowState"));
+        Assertions.assertEquals("missing", definition.body().getString("firstNodeId"));
+        assertNoWritesOrRuntimeDaos();
     }
 
     @Test
-    void snapshotKeepsConfiguredLocaleAndDiagnosesAnObsoleteBooleanContract() {
+    void tableDesignDiscoverySkipsUnknownBusinessShapesAndKeepsStaticReferencesAndOriginalBody() {
+        ApplicationDocument er = new ApplicationDocument(); er.setDocId("er"); er.setApplicationId("app");
+        er.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        er.setDocContent(JSONObject.of("format", "unified", "tables", JSONArray.of(false,
+                JSONObject.of("sources", "opaque"), JSONObject.of("sources", JSONObject.of("draft", 42, "metadata", new JSONArray())),
+                JSONObject.of("sources", JSONObject.of("draft", JSONObject.of("id", "draft-one"), "metadata", JSONObject.of("id", "formal-one")))),
+                "graph", JSONObject.of("relations", JSONArray.of(7,
+                        JSONObject.of("metadataRelationId", JSONObject.of("__type__", "variable", "value", "edge")),
+                        JSONObject.of("metadataRelationId", "declared-relation")))).toJSONString());
+        ApplicationDocument unknown = new ApplicationDocument(); unknown.setDocId("unknown"); unknown.setApplicationId("app");
+        unknown.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        unknown.setDocContent(JSONObject.of("format", "unified", "tables", JSONObject.of("unexpected", true), "graph", "opaque").toJSONString());
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(er, unknown));
+        bindService("tenant");
+        TableStruct draft = new TableStruct(); draft.setTableId("draft-one"); draft.setServiceId("service");
+        draft.setMetadataJson(JSONObject.of("columns", "opaque"));
+        Mockito.when(mock("tableDrafts", TableStructDao.class).getObjectById("draft-one")).thenReturn(draft);
+        Mockito.when(mock("tables", MetaTableDao.class).getObjectById("formal-one")).thenReturn(table("formal-one"));
+        MetaRelation relation = new MetaRelation(); relation.setRelationId("declared-relation"); relation.setParentTableId("formal-one"); relation.setChildTableId("formal-one");
+        Mockito.when(mock("relations", MetaRelationDao.class).getObjectById("declared-relation")).thenReturn(relation);
+        LoadedProject loaded = loader.load(application(), ProjectSnapshotRequest.SnapshotType.DRAFT);
+        Assertions.assertTrue(has(loaded, "table", "DRAFT", "tableId", "draft-one"));
+        Assertions.assertTrue(has(loaded, "table", "FORMAL_BASELINE", "tableId", "formal-one"));
+        Assertions.assertTrue(has(loaded, "relation", "FORMAL_BASELINE", "relationId", "declared-relation"));
+        for (ApplicationDocument document : List.of(er, unknown)) {
+            SnapshotDefinition captured = loaded.definitions().stream().filter(value -> document.getDocId().equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow();
+            Assertions.assertEquals(document.getDocContent(), captured.body().getString("docContent"));
+        }
+        Mockito.verify(mock("tableDrafts", TableStructDao.class)).getObjectById("draft-one");
+        assertNoWritesOrRuntimeDaos();
+    }
+
+    @Test
+    void developmentCaptureCopiesEveryApplicationSetupValueWithoutBusinessValidation() {
+        ApplicationInfo app = application();
+        app.setAppSetUp(JSONObject.of("loginPage", JSONObject.of("source", "builtin", "id", "login-default"), "logLevel", "3", "i18n", "zh_CN", "pageCode", "entry-page",
+                "im", JSONObject.of("groupId", "runtime-group"), "mobile", JSONObject.of("token", "credential-marker"), "optAgent", JSONObject.of("userCode", "runtime-user")));
+        JSONObject setup = ProjectSnapshotDatabaseLoader.applicationSetup(app);
+        Assertions.assertEquals(app.getAppSetUp(), setup);
+        Assertions.assertEquals("zh_CN", setup.get("i18n"));
+        Assertions.assertEquals("credential-marker", setup.getJSONObject("mobile").getString("token"));
+        setup.getJSONObject("optAgent").put("userCode", "changed-copy");
+        Assertions.assertEquals("runtime-user", app.getAppSetUp().getJSONObject("optAgent").getString("userCode"));
+    }
+
+    @Test
+    void snapshotKeepsLocaleAndLegacyBooleanValuesAndDistinguishesNullFromEmptySettings() {
         for (String locale : new String[]{"zh_CN", "zh_TW", "en_US"}) {
             ApplicationInfo app = application(); app.setAppSetUp(JSONObject.of("i18n", locale));
-            JSONArray diagnostics = new JSONArray();
-            Assertions.assertEquals(locale, ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics).get("i18n"));
-            Assertions.assertTrue(diagnostics.isEmpty());
+            Assertions.assertEquals(locale, ProjectSnapshotDatabaseLoader.applicationSetup(app).get("i18n"));
         }
         ApplicationInfo app = application(); app.setAppSetUp(JSONObject.of("i18n", true));
-        JSONArray diagnostics = new JSONArray(); ProjectSnapshotDatabaseLoader.versionableApplicationSetup(app, diagnostics);
-        Assertions.assertTrue(diagnostics.stream().anyMatch(value -> "snapshot.application_config_invalid".equals(((JSONObject) value).getString("code"))));
+        Assertions.assertEquals(true, ProjectSnapshotDatabaseLoader.applicationSetup(app).get("i18n"));
+        app.setAppSetUp(new JSONObject()); Assertions.assertEquals(new JSONObject(), ProjectSnapshotDatabaseLoader.applicationSetup(app));
+        app.setAppSetUp(null); Assertions.assertNull(ProjectSnapshotDatabaseLoader.applicationSetup(app));
     }
 
     @Test

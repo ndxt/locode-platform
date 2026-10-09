@@ -45,12 +45,6 @@ export interface ModelSelection {
   model: string;
 }
 
-export async function loadModelOptions(): Promise<ModelOptions> {
-  const response = await fetch('/api/model/options');
-  if (!response.ok) throw new Error(`Failed to load model options: ${response.status}`);
-  return normalizeModelOptions(await response.json());
-}
-
 export function normalizeModelOptions(value: unknown): ModelOptions {
   const input = asRecord(value);
   const providers = Array.isArray(input?.providers)

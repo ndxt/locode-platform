@@ -6,6 +6,8 @@ import { Panel } from './Panel';
 import { changeLanguage } from '@shenbi/i18n';
 
 const mocks = vi.hoisted(() => ({
+  enabled: true,
+  connected: true,
   listChatMessages: vi.fn(),
   listGroupMessages: vi.fn(),
   getGroup: vi.fn(),
@@ -22,7 +24,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../core/connection-provider', () => ({
   useConnection: () => ({
     ...mocks,
-    connected: true,
     clearError: vi.fn(),
     messages: [],
     api: stableApi,
@@ -63,6 +64,8 @@ const panel = (target = privateTarget) => (
 beforeEach(async () => {
   await changeLanguage('zh-CN');
   vi.clearAllMocks();
+  mocks.enabled = true;
+  mocks.connected = true;
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.listGroupMessages.mockResolvedValue([]);
   mocks.getGroup.mockResolvedValue({ groupId: 'group', groupName: '协作群', creator: 'me' });
@@ -100,8 +103,26 @@ afterEach(async () => {
 });
 
 describe('shared chat panel', () => {
+  it('shows a disabled connection separately from reconnecting while allowing history', async () => {
+    mocks.enabled = false;
+    mocks.connected = false;
+    render(panel());
+    expect(screen.getByRole('status', { name: '即时通讯连接未启用' })).toBeTruthy();
+    expect(screen.queryByRole('status', { name: '重连中' })).toBeNull();
+    await waitFor(() => expect(mocks.listChatMessages).toHaveBeenCalledWith('alice'));
+    expect(mocks.sendPrivateMessage).not.toHaveBeenCalled();
+  });
+
   it('updates group controls while preserving a notice draft and the active conversation', async () => {
-    render(<AntApp><Panel {...props} allowGroupManagement activeTarget={{ type: 'group', id: 'group', title: '协作群' }} /></AntApp>);
+    render(
+      <AntApp>
+        <Panel
+          {...props}
+          allowGroupManagement
+          activeTarget={{ type: 'group', id: 'group', title: '协作群' }}
+        />
+      </AntApp>,
+    );
     await waitFor(() => expect(mocks.setActiveConversation).toHaveBeenCalledWith('G:group'));
     fireEvent.click(await screen.findByRole('button', { name: '编辑群公告' }));
     const input = screen.getByPlaceholderText('请输入群公告');
@@ -109,7 +130,9 @@ describe('shared chat panel', () => {
     const activations = mocks.setActiveConversation.mock.calls.length;
     await act(() => changeLanguage('en-US'));
     expect(screen.getByRole('button', { name: 'Save group notice' })).toBeTruthy();
-    expect((screen.getByPlaceholderText('Enter a group notice') as HTMLTextAreaElement).value).toBe('用户草稿 source English');
+    expect((screen.getByPlaceholderText('Enter a group notice') as HTMLTextAreaElement).value).toBe(
+      '用户草稿 source English',
+    );
     expect(screen.getByText('协作群')).toBeTruthy();
     expect(mocks.setActiveConversation).toHaveBeenCalledTimes(activations);
   });

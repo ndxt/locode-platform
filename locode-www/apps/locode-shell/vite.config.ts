@@ -37,7 +37,7 @@ export default defineConfig(({ command }) => {
         : {}),
     },
     server: {
-      port: resolvePort(devEnv.PREVIEW_PORT ?? devEnv.VITE_PREVIEW_PORT, 5173),
+      port: resolvePort(devEnv.PREVIEW_PORT, 5173),
       strictPort: true,
       // Allow the dev server to be opened through the host machine's LAN IP.
       // Override with VITE_DEV_HOST when a narrower bind address is preferred.

@@ -26,7 +26,7 @@ export function DefaultFramework({
   menuLoading,
   menuItems,
   openKeys,
-  currentPageId,
+  menuPageId,
   handleRuntimeMenuClick,
   setOpenKeys,
   setImHeaderContainer,
@@ -78,7 +78,7 @@ export function DefaultFramework({
               items={menuItems}
               mode="inline"
               openKeys={collapsed ? [] : openKeys}
-              selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
+              selectedKeys={menuPageId ? [`page-${menuPageId}`] : []}
               theme={sideMenuTheme}
               onClick={({ key }) => handleRuntimeMenuClick(String(key))}
               onOpenChange={(keys) => setOpenKeys(keys.map(String))}
@@ -100,7 +100,7 @@ export function DefaultFramework({
                 className="admin-top-menu"
                 items={menuItems}
                 mode="horizontal"
-                selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
+                selectedKeys={menuPageId ? [`page-${menuPageId}`] : []}
                 theme={topMenuTheme}
                 onClick={({ key }) => handleRuntimeMenuClick(String(key))}
               />
@@ -147,6 +147,7 @@ export interface DefaultFrameworkProps {
   menuItems: NonNullable<import('antd').MenuProps['items']>;
   openKeys: string[];
   currentPageId: string | undefined;
+  menuPageId: string | undefined;
   handleRuntimeMenuClick: (key: string) => void;
   setOpenKeys: (keys: string[]) => void;
   setImHeaderContainer: (node: HTMLDivElement | null) => void;

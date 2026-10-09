@@ -90,14 +90,8 @@ const quietWebApiRefusals: NonNullable<ProxyOptions['configure']> = (proxy) => {
 
 export default defineConfig(({ command, mode }) => {
   const devEnv = readLocodeDevEnv();
-  const previewPort = resolvePort(
-    devEnv.PREVIEW_PORT ?? devEnv.VITE_PREVIEW_PORT,
-    DEFAULT_PREVIEW_PORT,
-  );
-  const applicationsPort = resolvePort(
-    devEnv.APPLICATIONS_PORT ?? devEnv.VITE_APPLICATIONS_PORT,
-    DEFAULT_APPLICATIONS_PORT,
-  );
+  const previewPort = resolvePort(devEnv.PREVIEW_PORT, DEFAULT_PREVIEW_PORT);
+  const applicationsPort = resolvePort(devEnv.APPLICATIONS_PORT, DEFAULT_APPLICATIONS_PORT);
   const applicationsOrigin =
     devEnv.VITE_APPLICATIONS_ORIGIN?.trim() || resolveLocodeServiceOrigin(devEnv, applicationsPort);
   const agentOrigin =

@@ -141,6 +141,7 @@ export type {
   RuntimeMessage,
   RuntimeContentBlock,
   UserInput,
+  AgentExecutionPolicy,
   RuntimeAttachment,
   WorkspaceAdapter,
   WorkspaceTextEncoding,

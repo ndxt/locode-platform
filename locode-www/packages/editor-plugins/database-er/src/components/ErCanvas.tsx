@@ -126,6 +126,7 @@ import type {
   DatabaseResourceSummary,
   DisplaySchemaStatus,
   DatabaseTableDataReadResult,
+  DatabaseTableDdlReadResult,
   MetadataTableSnapshot,
   MetadataRelationSnapshot,
   TablePropertyValues,
@@ -4394,6 +4395,43 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     return undefined;
   }, [locale, isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
 
+  const selectedDdlResourceId = selectedNode?.data.resourceId ?? document.locodeResource?.serviceId;
+  const selectedDdlTableName = selectedNode?.data.tableName;
+  const selectedDdlDraftId = selectedCompareTable?.draftTableId;
+  const readSelectedTableDdl = useMemo<TableManagerProps['onReadTableDdl']>(() => {
+    if (
+      !isLocodeResourceFile ||
+      !commandAccess ||
+      !selectedDdlResourceId ||
+      !selectedDdlTableName ||
+      !selectedDdlDraftId ||
+      !selectedNodeId
+    )
+      return undefined;
+    const nodeId = selectedNodeId;
+    const identity = operationIdentity;
+    return async () => {
+      const result = (await commandAccess.execute('locode.database.readTableDdl', {
+        fileId,
+        resourceId: selectedDdlResourceId,
+        tableName: selectedDdlTableName,
+        tableId: selectedDdlDraftId,
+      })) as DatabaseTableDdlReadResult;
+      if (activeResourceRef.current !== identity || selectedNodeIdRef.current !== nodeId)
+        throw new ErDisplayError(erMessage('ui.theCurrentTableChangedRetryInTheCurrentTable'));
+      return result;
+    };
+  }, [
+    isLocodeResourceFile,
+    commandAccess,
+    fileId,
+    operationIdentity,
+    selectedDdlResourceId,
+    selectedDdlTableName,
+    selectedDdlDraftId,
+    selectedNodeId,
+  ]);
+
   useEffect(() => {
     setSelectedTableDataPage({ pageNo: 1, pageSize: 20 });
     setSelectedTableDataFilters({});
@@ -5334,6 +5372,8 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           canPublishTable={canPublishSelectedTable}
           isPublishingTable={publishingTableName === selectedNode.data.tableName}
           publishDisabledReason={selectedTablePublishDisabledReason}
+          onReadTableDdl={readSelectedTableDdl}
+          ddlRevision={`${selectedDraftTable?.draftFingerprint ?? selectedDocumentNode?.data.draftFingerprint ?? ''}:${compareResult?.scannedAt ?? ''}`}
           {...(canSyncSelectedNodeMetadata
             ? {
                 onSyncMetadata: () => {

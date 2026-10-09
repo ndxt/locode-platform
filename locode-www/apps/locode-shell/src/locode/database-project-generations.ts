@@ -7,7 +7,12 @@ type State = {
   pending: Map<string, Promise<void>>;
   tables: Map<string, string>;
   relations: Map<string, string[]>;
-  activeProject?: { applicationId: string; capture: () => string; generation?: string };
+  activeProject?: {
+    applicationId: string;
+    capture: () => string | Promise<string>;
+    generation?: string;
+  };
+  generationCapture?: Promise<void> | undefined;
 };
 const states = new WeakMap<LocodeApiClient, State>();
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -41,10 +46,29 @@ function failure(): never {
   );
 }
 
-export function freezeDatabaseProjectEpoch(client: LocodeApiClient): void {
+export async function freezeDatabaseProjectEpoch(client: LocodeApiClient): Promise<void> {
   const current = state(client);
-  if (current.activeProject && current.activeProject.generation === undefined)
-    current.activeProject.generation = current.activeProject.capture();
+  const activeProject = current.activeProject;
+  if (!activeProject || activeProject.generation !== undefined) return;
+  if (!current.generationCapture) {
+    const capturedGeneration = activeProject.capture();
+    const capture = Promise.resolve(capturedGeneration)
+      .then((generation) => {
+        if (states.get(client) !== current || current.activeProject !== activeProject)
+          throw shellError(() =>
+            shellText('messages.theResourceWorkspaceWasReplacedReopenTheResource'),
+          );
+        if (!counter(generation)) failure();
+        activeProject.generation = generation;
+      })
+      .finally(() => {
+        if (current.generationCapture === capture) current.generationCapture = undefined;
+      });
+    current.generationCapture = capture;
+  }
+  await current.generationCapture;
+  if (states.get(client) !== current || current.activeProject !== activeProject)
+    throw shellError(() => shellText('messages.theResourceWorkspaceWasReplacedReopenTheResource'));
 }
 
 /** Explicit editor read only. Re-reading a resource never upgrades this client's established epoch. */
@@ -53,8 +77,11 @@ export async function captureDatabaseProjectGenerations(
   serviceId: string,
 ): Promise<void> {
   if (!serviceId) failure();
-  freezeDatabaseProjectEpoch(client);
   const current = state(client);
+  const activeProject = current.activeProject;
+  await freezeDatabaseProjectEpoch(client);
+  if (states.get(client) !== current || current.activeProject !== activeProject)
+    throw shellError(() => shellText('messages.theResourceWorkspaceWasReplacedReopenTheResource'));
   if (current.services.has(serviceId)) return;
   const existing = current.pending.get(serviceId);
   if (existing) return existing;
@@ -69,7 +96,7 @@ export async function captureDatabaseProjectGenerations(
       Object.entries(generations).some(([id, generation]) => !id || !counter(generation))
     )
       failure();
-    if (states.get(client) !== current)
+    if (states.get(client) !== current || current.activeProject !== activeProject)
       throw shellError(() =>
         shellText('messages.theResourceWorkspaceWasReplacedReopenTheResource'),
       );
@@ -103,9 +130,11 @@ export function clearDatabaseProjectGenerations(client: LocodeApiClient): void {
 export function bindDatabaseProjectGeneration(
   client: LocodeApiClient,
   applicationId: string,
-  capture: () => string,
+  capture: () => string | Promise<string>,
 ): void {
-  state(client).activeProject = { applicationId, capture };
+  const current = state(client);
+  current.activeProject = { applicationId, capture };
+  current.generationCapture = undefined;
 }
 
 function list(value: unknown): Record<string, unknown>[] {

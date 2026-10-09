@@ -110,6 +110,12 @@ public class CreateFlowOperation implements BizOperation {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"topUnit"}, dataOptContext.getLocale()));
         }
+        // A Gateway must have a trusted owner module; absence must not bypass the native module guard.
+        if (dataOptContext.getOptApiInfo() == null
+                || StringUtils.isBlank(dataOptContext.getOptApiInfo().getModuleId())) {
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                messageSource.getMessage("error.701.field_is_blank", new String[]{"moduleId"}, dataOptContext.getLocale()));
+        }
         CreateFlowOptions createFlowOptions = CreateFlowOptions.create();
         createFlowOptions.flow(flowCode).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName).tenant(topUnit).currentUser(dataOptContext.getCurrentUser())

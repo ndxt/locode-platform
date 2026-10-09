@@ -26,6 +26,41 @@ public class OptNodeParamUtil {
 
     private OptNodeParamUtil() {}
 
+    /** Identifies wrappers evaluated by fetchValue, without interpreting their payload. */
+    public static boolean isRuntimeParameter(Object value) {
+        return switch (parameterType(value)) {
+            case "template", "variable", "variable-template", "json-string-template" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * These wrappers replace their native JSON structure at runtime. Reference discovery must keep
+     * the original payload and path rather than decode or unwrap its value.
+     */
+    public static boolean isOpaqueParameter(Object value) {
+        return isRuntimeParameter(value) || switch (parameterType(value)) {
+            case "json-string", "list-as-map" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Conservative reference discovery only: template markers make an identity uncertain, even
+     * when its expression is empty or malformed. This does not validate or execute an expression.
+     */
+    public static boolean isStaticReference(Object value) {
+        if (!(value instanceof String text) || StringUtils.isBlank(text)) return false;
+        char first = text.charAt(0);
+        return first != '=' && first != '#' && first != '@'
+                && text.indexOf('{') < 0 && text.indexOf('}') < 0;
+    }
+
+    private static String parameterType(Object value) {
+        return value instanceof JSONObject parameter && parameter.get("__type__") instanceof String type
+                ? type : "";
+    }
+
     private static Object fetchValue(JSONTransformDataSupport varTrains, Object value) {
         if (value instanceof JSONObject jsonObject) {
             String type = jsonObject.getString("__type__");

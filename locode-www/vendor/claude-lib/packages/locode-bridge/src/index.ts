@@ -35,6 +35,12 @@ export {
 export { resolveAgentApiPath } from './agentApi.js';
 
 export {
+  dispatchLocodeAgentDebugCommand,
+  getLocodeAgentExecutionPolicyState,
+  type ArmLocodeExecutionPolicyCommand,
+} from './agentDebugCommands.js';
+
+export {
   LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
   LOCODE_RUNTIME_IDENTITY_SEED,
   LOCODE_TRACE_SCHEMA_VERSION,

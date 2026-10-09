@@ -1,5 +1,10 @@
 import type { AgentDefinition } from '../../protocol/agents.js';
-import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js';
+import type {
+  AgentExecutionPolicy,
+  AgentStreamEvent,
+  RuntimeMessage,
+  UserInput,
+} from '../../protocol/events.js';
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import {
   createToolRegistryContext,
@@ -116,6 +121,15 @@ type DirectedToolInputRecovery = {
   primaryErrorCode: string;
 };
 
+type SendBudget = {
+  maxCompletedModelRequests?: number;
+  deadline?: number;
+  completed: number;
+  usage: Record<string, number>;
+  error?: Error;
+  dimension?: 'completed_model_requests' | 'deadline';
+};
+
 export interface QueryEngineOptions {
   container: RuntimeContainer;
   tools: RuntimeTool[];
@@ -161,6 +175,7 @@ export class QueryEngine {
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
   private transientAllowedTools?: string[];
+  private sendBudget?: SendBudget;
 
   constructor(options: QueryEngineOptions) {
     this.container = options.container;
@@ -200,8 +215,6 @@ export class QueryEngine {
     this.runStartedAt = startedAt;
     this.clearToolInputRecovery();
     this.toolLoopGuard = new ToolLoopGuard();
-    const resumedBatch = !this.agentId && this.container.appState.get().batchProgress;
-    if (resumedBatch) resumedBatch.checkpoint = undefined;
     this.activatedToolNames.clear();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
@@ -266,9 +279,70 @@ export class QueryEngine {
       );
     };
 
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const policy = typeof input === 'string' ? undefined : input.executionPolicy;
+      this.sendBudget = createSendBudget(policy, startedAt);
+      const resumedBatch = !this.agentId && this.container.appState.get().batchProgress;
+      if (resumedBatch) resumedBatch.checkpoint = undefined;
+      const budget = this.sendBudget;
+      if (budget || policy?.stopOnOutputTokenLimit !== undefined) {
+        emitAgentTrace(this.container.adapters.trace, {
+          source: 'core.runtime',
+          level: 'info',
+          category: 'run',
+          name: 'agent.execution_policy.applied',
+          context: runTrace,
+          data: {
+            maxCompletedModelRequests: budget?.maxCompletedModelRequests,
+            maxRunMs: policy?.maxRunMs,
+            stopOnOutputTokenLimit: policy?.stopOnOutputTokenLimit,
+            deadline: budget?.deadline,
+          },
+        });
+        if (budget?.deadline !== undefined) {
+          deadlineTimer = setTimeout(
+            () => {
+              if (this.sendBudget !== budget || this.container.abortController.signal.aborted)
+                return;
+              this.expireSendDeadline();
+            },
+            Math.max(0, budget.deadline - Date.now()),
+          );
+        }
+      }
       return yield* this.submitMessageBody(input, runTrace, makeFinalResult);
+    } catch (error) {
+      if (error instanceof InvalidExecutionPolicyError) {
+        yield runtimeError(error.message, this.agentId, error, runTrace);
+        yield makeFinalResult('', true, 'invalid_execution_policy', undefined, [error.message]);
+        return error.message;
+      }
+      const budget = this.sendBudget;
+      if (!budget?.error) throw error;
+      const message = budget.error.message;
+      await this.finalizeFailedRootSubagents(this.activeTrace ?? runTrace, message);
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'warn',
+        category: 'run',
+        name: 'agent.execution_budget.exhausted',
+        context: this.activeTrace ?? runTrace,
+        data: {
+          dimension: budget.dimension,
+          completedModelRequests: budget.completed,
+          maxCompletedModelRequests: budget.maxCompletedModelRequests,
+          deadline: budget.deadline,
+        },
+      });
+      yield runtimeError(message, this.agentId, budget.error, this.activeTrace);
+      yield makeFinalResult('', true, 'budget_exceeded', budget.usage, [message]);
+      await this.persistTranscript();
+      return message;
     } finally {
+      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
+      const budgetError = this.sendBudget?.error;
+      this.sendBudget = undefined;
       if (!runTerminalObserved) {
         runTerminalObserved = true;
         emitAgentTrace(this.container.adapters.trace, {
@@ -279,9 +353,11 @@ export class QueryEngine {
           context: this.activeTrace ?? runTrace,
           durationMs: Math.max(0, Date.now() - startedAt),
           data: {
-            stopReason: this.container.abortController.signal.aborted
-              ? 'interrupted'
-              : 'stream_closed',
+            stopReason: budgetError
+              ? 'budget_exceeded'
+              : this.container.abortController.signal.aborted
+                ? 'interrupted'
+                : 'stream_closed',
           },
         });
         await this.persistTranscript();
@@ -501,6 +577,7 @@ export class QueryEngine {
           data: { turn: turn + 1 },
         });
         if (this.container.abortController.signal.aborted) {
+          if (this.sendBudget?.error) throw this.sendBudget.error;
           const reason = this.container.abortController.signal.reason;
           await this.finalizeFailedRootSubagents(
             turnTrace,
@@ -543,6 +620,7 @@ export class QueryEngine {
             );
           }
         } catch (error) {
+          if (this.sendBudget?.error) throw this.sendBudget.error;
           const toolInputError = normalizeToolInputAdmissionError(error);
           if (toolInputError) {
             const diagnostic = this.recordToolInputRejection(toolInputError);
@@ -641,6 +719,7 @@ export class QueryEngine {
           return finalText;
         }
 
+        if (this.sendBudget?.error) throw this.sendBudget.error;
         stopReason = assistant.stopReason;
         mergeNumericUsage(aggregateUsage, assistant.usage);
         Object.assign(this.executionUsage, aggregateUsage);
@@ -723,7 +802,7 @@ export class QueryEngine {
         }
         this.recordPlannedToolCalls(assistantToolCalls);
         finalText = assistant.text;
-        if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
+        if (outputLimitHit || assistant.text.length > 0 || assistantToolCalls.length > 0) {
           this.messages.push({
             id: assistant.messageId,
             createdAt: assistant.createdAt,
@@ -756,6 +835,22 @@ export class QueryEngine {
         }
 
         if (outputLimitHit) {
+          if (perSendPolicy?.stopOnOutputTokenLimit === true) {
+            const message = 'Model hit the output token limit. Recovery disabled for this send.';
+            emitAgentTrace(this.container.adapters.trace, {
+              source: 'core.runtime',
+              level: 'warn',
+              category: 'run',
+              name: 'agent.execution_policy.output_token_limit_stop',
+              context: this.activeTrace ?? turnTrace,
+              data: { stopReason: assistant.stopReason, stopOnOutputTokenLimit: true },
+            });
+            await this.finalizeFailedRootSubagents(turnTrace, message);
+            yield runtimeError(message, this.agentId);
+            yield makeFinalResult(assistant.text, true, stopReason, usage, [message]);
+            await this.persistTranscript();
+            return assistant.text;
+          }
           if (outputTokenRecoveries < MAX_OUTPUT_TOKENS_RECOVERY_LIMIT) {
             outputTokenRecoveries += 1;
             this.messages.push({
@@ -1019,6 +1114,7 @@ export class QueryEngine {
     options: RunModelTurnOptions = {},
     suppressAssistantPresentation = false,
   ): AsyncGenerator<AgentStreamEvent, TurnResult> {
+    this.assertSendBudget();
     const parentTrace =
       this.activeTrace ??
       createAgentTraceContext({
@@ -1069,6 +1165,10 @@ export class QueryEngine {
         }
       }
       modelTerminalObserved = true;
+      if (this.sendBudget) {
+        this.sendBudget.completed += 1;
+        mergeNumericUsage(this.sendBudget.usage, result.usage);
+      }
       emitAgentTrace(this.container.adapters.trace, {
         source: 'core.runtime',
         level: 'info',
@@ -1117,6 +1217,7 @@ export class QueryEngine {
     options: RunModelTurnOptions = {},
     suppressAssistantPresentation = false,
   ): AsyncGenerator<AgentStreamEvent, TurnResult> {
+    this.assertSendBudget();
     const startedAt = Date.now();
     this.executionMetrics.modelRequests += 1;
     try {
@@ -1124,6 +1225,36 @@ export class QueryEngine {
     } finally {
       this.executionMetrics.modelDurationMs += Math.max(0, Date.now() - startedAt);
     }
+  }
+
+  private assertSendBudget(): void {
+    const budget = this.sendBudget;
+    if (!budget) return;
+    if (budget.error) throw budget.error;
+    if (budget.deadline !== undefined && Date.now() >= budget.deadline) {
+      this.expireSendDeadline();
+      throw budget.error;
+    }
+    if (
+      budget.maxCompletedModelRequests !== undefined &&
+      budget.completed >= budget.maxCompletedModelRequests
+    ) {
+      budget.dimension = 'completed_model_requests';
+      budget.error = new Error(
+        `Execution budget exhausted after ${budget.completed} completed model requests.`,
+      );
+      throw budget.error;
+    }
+  }
+
+  private expireSendDeadline(): void {
+    const budget = this.sendBudget;
+    if (!budget || budget.error) return;
+    budget.dimension = 'deadline';
+    budget.error = new Error('Execution deadline reached. Task remains unfinished.');
+    this.container.abortController.abort(budget.error);
+    this.container.permissionChannel.rejectAll(budget.error);
+    this.container.subagentCoordinator.cancelAll(this.activeTrace?.rootRunId, budget.error.message);
   }
 
   private async *runSubagent(input: {
@@ -2651,4 +2782,38 @@ function resolveSubagentModel(
   if (available?.includes(requested)) return { model: requested, fallback: false };
   if (!modelSuppliedByTool && !available) return { model: requested, fallback: false };
   return { model: inherited, fallback: true };
+}
+
+class InvalidExecutionPolicyError extends Error {}
+
+function createSendBudget(
+  policy: AgentExecutionPolicy | undefined,
+  startedAt: number,
+): SendBudget | undefined {
+  const maxCompletedModelRequests = policy?.maxCompletedModelRequests;
+  const maxRunMs = policy?.maxRunMs;
+  if (
+    policy?.stopOnOutputTokenLimit !== undefined &&
+    typeof policy.stopOnOutputTokenLimit !== 'boolean'
+  ) {
+    throw new InvalidExecutionPolicyError('stopOnOutputTokenLimit must be a boolean.');
+  }
+  if (maxCompletedModelRequests === undefined && maxRunMs === undefined) return undefined;
+  for (const [name, value] of [
+    ['maxCompletedModelRequests', maxCompletedModelRequests],
+    ['maxRunMs', maxRunMs],
+  ] as const) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
+      throw new InvalidExecutionPolicyError(`${name} must be a positive safe integer.`);
+    }
+  }
+  if (maxRunMs !== undefined && maxRunMs > 2_147_483_647) {
+    throw new InvalidExecutionPolicyError('maxRunMs exceeds the supported timer duration.');
+  }
+  return {
+    maxCompletedModelRequests,
+    deadline: maxRunMs === undefined ? undefined : startedAt + maxRunMs,
+    completed: 0,
+    usage: {},
+  };
 }

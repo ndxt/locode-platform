@@ -8,6 +8,11 @@ A page document is a JSON object. Common fields:
 
 - `id`: stable actual page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
+- `moduleId`: optional actual business module ID. In the embedded editor, author this metadata at
+  the root of the complete page JSON when module ownership is required, preserving the existing
+  owner on updates. Workspace artifact tools hydrate it into the outer draft `moduleId`; the
+  existing draft adapter also retains the root field in `pageDefinition`. The backend raw outer
+  `moduleId` is authoritative for ownership; a matching body field alone does not prove it was saved.
 - `description`: concise business purpose and when to use this page; plain descriptive data.
 - `aliases`: optional string array of business synonyms supported by the requirements.
 - `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.

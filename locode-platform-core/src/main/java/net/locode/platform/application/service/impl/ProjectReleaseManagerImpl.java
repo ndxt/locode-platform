@@ -92,7 +92,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
         JSONObject result = copy(facts); result.remove("topUnit"); result.remove("expectedRemoteHead"); result.remove("repository");
         result.put("expiresAt", new Date(expiry)); result.put("canExecute", true);
         result.put("counts", JSONObject.of("objects", archive.manifest().getJSONArray("objects").size(), "files", archive.files().size()));
-        result.put("diagnostics", archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics")); return result;
+        result.put("diagnostics", new JSONArray()); return result;
     }
 
     @Override

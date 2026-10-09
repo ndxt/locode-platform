@@ -33,8 +33,10 @@ import {
 import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
 import {
   VersionImportBindings,
+  VersionDatabaseMappings,
   importBindingChoices,
   importBindingSources,
+  missingDatabaseMappings,
   type ImportBindingDrafts,
 } from './VersionImportBindings';
 import './version-style.css';
@@ -178,6 +180,11 @@ function PackagePanel({
   const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
   const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
+  const needsDatabaseMappings = Boolean(
+    mode === 'import' &&
+    source &&
+    missingDatabaseMappings(source, targets, bindings, selection).length,
+  );
   const request = async (task: () => Promise<void>) => {
     setBusy(true);
     setError(() => '');
@@ -231,7 +238,7 @@ function PackagePanel({
           throw createDisplayError(() =>
             i18n.t('version.readTargetBeforePreview', { ns: 'pluginAppSettings' }),
           );
-        const selectedBindings = importBindingChoices(source, bindings);
+        const selectedBindings = importBindingChoices(source, bindings, selection);
         const command = {
           uploadId: source.uploadId,
           selection,
@@ -362,6 +369,22 @@ function PackagePanel({
                     value: versionString(row.id),
                   }))}
                 />
+                <VersionDatabaseMappings
+                  source={source}
+                  targets={targets}
+                  value={bindings}
+                  onChange={setBindings}
+                  selection={selection}
+                />
+                {needsDatabaseMappings && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    title={i18n.t('bindings.databaseMappingsRequired', {
+                      ns: 'pluginAppSettings',
+                    })}
+                  />
+                )}
                 <VersionImportBindings
                   source={source}
                   targets={targets}
@@ -370,15 +393,18 @@ function PackagePanel({
                 />
               </>
             )}
-            <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
+            {mode === 'export' && (
+              <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
+            )}
             <Button
               type="primary"
               loading={busy}
               onClick={() => void preview()}
               disabled={
-                selection.mode === 'SELECTED' &&
-                !selection.nodeIds.length &&
-                !selection.objectKeys.length
+                needsDatabaseMappings ||
+                (selection.mode === 'SELECTED' &&
+                  !selection.nodeIds.length &&
+                  !selection.objectKeys.length)
               }
             >
               {mode === 'export'
@@ -416,6 +442,15 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [selectedUpdates, setSelectedUpdates] = React.useState<VersionRecord[]>([]);
   const [restoreConfirmed, setRestoreConfirmed] = React.useState(false);
   const [operation, setOperation] = React.useState<VersionRecord>();
+  const blockingOperation = Boolean(operation && operation.state !== 'SUCCEEDED');
+  const finishedOperation = React.useRef<{ scope: typeof scope; operationId: string } | undefined>(
+    undefined,
+  );
+  const operationTrackingFinished = Boolean(
+    operation &&
+    finishedOperation.current?.scope === scope &&
+    finishedOperation.current.operationId === operation.operationId,
+  );
   const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
@@ -470,6 +505,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     if (tab === 'releases' && result.operationType === 'RELEASE' && result.state === 'SUCCEEDED')
       await loadReleases(isCurrent);
   };
+  const finishSucceededOperation = async (isCurrent: () => boolean) => {
+    if (!isCurrent() || blockingOperation) return false;
+    if (!operation || operationTrackingFinished) return true;
+    const result = versionRecord(await invoke(COMMANDS.dismiss));
+    if (!isCurrent()) return false;
+    if (result.dismissed !== true)
+      throw createDisplayError(() =>
+        i18n.t('version.invalidResponse', { ns: 'pluginAppSettings' }),
+      );
+    finishedOperation.current = { scope, operationId: versionString(operation.operationId) };
+    return true;
+  };
   const refresh = () =>
     working(async (isCurrent) => {
       const pending = await invoke(COMMANDS.pending);
@@ -486,9 +533,10 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       } else if (tab === 'releases') await loadReleases(isCurrent);
     });
   const reloadWorkspace = () =>
-    working(async () => {
-      if (!appId || operation) return;
+    working(async (isCurrent) => {
+      if (!appId || blockingOperation) return;
       try {
+        if (!(await finishSucceededOperation(isCurrent))) return;
         await invoke(COMMANDS.reloadWorkspace);
       } catch (failure) {
         throw createDisplayError(() =>
@@ -533,9 +581,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       if (isCurrent()) setPlan({ kind, data });
     });
   const openRestorePlan = (sourceCommitId: unknown) =>
-    working(async () => {
+    working(async (isCurrent) => {
       const data = versionRecord(await invoke(COMMANDS.restorePlan, { sourceCommitId }));
-      setPlan({ kind: 'restore', data });
+      if (isCurrent()) setPlan({ kind: 'restore', data });
     });
   const compareCommits = () =>
     working(async () => {
@@ -574,6 +622,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
         if (isCurrent()) setPlan(undefined);
         return;
       }
+      if (plan.kind !== 'import' && !(await finishSucceededOperation(isCurrent))) return;
       const command =
         plan.kind === 'snapshot'
           ? COMMANDS.snapshot
@@ -652,7 +701,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             )}
             <Space>
               <Button
-                disabled={busy}
+                disabled={busy || operationTrackingFinished}
                 onClick={() =>
                   void working(async (isCurrent) =>
                     showOperation(versionRecord(await invoke(COMMANDS.recover)), isCurrent),
@@ -683,8 +732,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   disabled={busy}
                   onClick={() =>
                     void working(async (isCurrent) => {
-                      await invoke(COMMANDS.dismiss);
-                      if (!isCurrent()) return;
+                      if (!(await finishSucceededOperation(isCurrent))) return;
                       setOperation(undefined);
                       if (tab === 'releases') await loadReleases(isCurrent);
                     })
@@ -772,7 +820,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   />
                   <Button
                     type="primary"
-                    disabled={busy || Boolean(operation)}
+                    disabled={busy || blockingOperation}
                     onClick={() => void openPlan('snapshot')}
                   >
                     {i18n.t('git.previewAndSave', { ns: 'pluginAppSettings' })}
@@ -834,7 +882,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                             </Button>
                             <Button
                               type="link"
-                              disabled={busy || Boolean(operation)}
+                              disabled={busy || blockingOperation || row.packageScope === 'PARTIAL'}
+                              title={
+                                row.packageScope === 'PARTIAL'
+                                  ? i18n.t('version.partialRestoreHelp', {
+                                      ns: 'pluginAppSettings',
+                                    })
+                                  : undefined
+                              }
                               onClick={() => void openRestorePlan(row.commitId)}
                             >
                               {i18n.t('version.previewRestore', { ns: 'pluginAppSettings' })}
@@ -943,7 +998,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                     />
                     <Button
                       type="primary"
-                      disabled={busy || !label.trim() || Boolean(operation)}
+                      disabled={busy || !label.trim() || blockingOperation}
                       onClick={() => void openPlan('release')}
                     >
                       {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
@@ -1060,7 +1115,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             {i18n.t('refresh', { ns: 'common' })}
           </Button>
           <Button
-            disabled={!appId || busy || Boolean(operation)}
+            disabled={!appId || busy || blockingOperation}
             onClick={() => void reloadWorkspace()}
           >
             {i18n.t('version.reloadWorkspace', { ns: 'pluginAppSettings' })}
@@ -1103,13 +1158,38 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           disabled:
             plan?.data.canExecute === false ||
             (plan?.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) ||
-            (Boolean(operation) && plan?.kind !== 'export'),
+            ((plan?.kind === 'import' ? Boolean(operation) : blockingOperation) &&
+              plan?.kind !== 'export'),
         }}
         width={720}
       >
         {plan && (
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Counts value={plan.data.changeCounts ?? plan.data.counts} />
+            {plan.kind === 'snapshot' && (
+              <>
+                <Alert
+                  type="info"
+                  title={i18n.t('git.savePreviewHelp', { ns: 'pluginAppSettings' })}
+                  showIcon
+                />
+                {versionString(plan.data.planId) && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void working(async () => {
+                        await invoke(COMMANDS.download, {
+                          kind: 'snapshot',
+                          id: plan.data.planId,
+                        });
+                      })
+                    }
+                  >
+                    {i18n.t('git.downloadPreviewArchive', { ns: 'pluginAppSettings' })}
+                  </Button>
+                )}
+              </>
+            )}
             {plan.kind === 'import' && (
               <Alert
                 type="info"

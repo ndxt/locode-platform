@@ -22,4 +22,6 @@
 
 跨包展示契约由 `@shenbi/schema` 的 `WorkflowElementLayout`、`WorkflowEdgeLayout`、`WorkflowDocumentLayout` 及 normalizer 提供。节点、分组和泳道使用 `{version:1, mode:'auto'|'manual', fixed?:boolean}`；显式非法标记会被几何校验拒绝。边布局的 points 包含起止锚点，metadata 不嵌入节点/边 ID，允许后台发布重新分配 ID。旧文件没有此字段时可计算展示，不应因此标记编辑器为脏。
 
-布局更新后执行 `pnpm --filter @shenbi/workflow-layout build`。发布入口使用 dist，避免 Node/MCP TypeScript 项目把浏览器源码带入编译根目录。
+浏览器通过 `browser` 条件导出直接使用 `src`，Vite 开发服务器和布局 Worker 无需预先生成本包的 `dist`。
+
+Node/MCP 默认入口与类型声明使用 `dist`，避免 TypeScript 项目把布局源码带入编译根目录。布局更新后，在 Node/MCP 中使用前执行 `pnpm --filter @shenbi/workflow-layout... build`，同时构建所需的 schema 依赖。

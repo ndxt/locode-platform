@@ -1,3 +1,28 @@
+# 当前交接 2026-10-08（P29 四组必要核验，验收未完成）
+
+本轮FORM缺quantity客户端拦截／重置已观察、业务POST0；未验正向创建、全部必填、小数／服务端或页整体。LIST metadata currentunpublished/revision1045/draft3518，旧单次PUB500 ACKunknown保留不推rollback、不重放；DETAIL原id一条已捕获GET HTTP200/code403，作者JSONdiv／错误空卡仍缺，无通用修复或扩权。REVIEW草稿0/moduleNULL、formalmeta404/definition604、two div；mapping精确候选604不推全域不存在。原两流程version1/C F、目标nodeC/agree reject及嵌套JSON真实只读回执已补；params[]合法且源码注nodeInstId/flowInstId，不自动补业务id，mode=view不自动换页；实际导航／决定后刷新仍未验，不决定重放／重提／第三实例。save currentcanonical create-only，不冒terminal-update第20例。
+
+IDE两项同源身份GET02:28均UserD200/code0，只补P28缺层；P28六项保持原时刻，不宣fresh8/8。跨源8080两TypeError无HTTP回执，不推后台失败。02:28已观察公司live0070 ready/runningfalse/glm53medium/thinkingON/subagentOFF只是公司会话；原8077在只读IDB真实318消息/18账本、旧updatedAt保全，当前未选原session、不冒原直播idle或全设置；历史ledger漂移/inspect/checkpoint/unknown保持。
+
+HTTP验收末观察02:37:37Z早于外部后台变化。旧PID28840消失，新PID13252/JDK17于02:42:22Z创建，02:43:07Z四端口监听，targetJARba1c不同旧e256；ROOT本轮0Stop/0build/0Start/0VPN。新运行source/companyDB/H2/cache/身份未准入，postchangeIDE身份读取超时无回执、不重试；portal缓存UserD头与空FORM不当新auth。P28 source712c与包身份只保留已封历史，不冒当前运行；不抢启或重做业务。
+
+原15/12/41/20/7/4/11/18/预期2（正常3行/foreign1）固定；local8/41/legal1/20/全部父0/11storage，公司19/20仅历史。本run登记Trace64保持、0新作者/模型/Trace/成本采集，newCostIncrement=null；旧57–64不重封、usage/节省unknown。DETAIL有一条已捕获业务GET，限cursor12982..13037；此前门户免登reload未全程计数，整轮业务GET总数unknown；业务写请求/流程动作0，不宣数据库全域零写。干预最后acceptedI154=132C22H、后续pending，不编ID。
+
+用户后续确认是另一会话修改后台、正在修复请稍等；ROOT不碰服务／浏览器或新增HTTP。下一必要门为修复后外部新后台真正身份/source/config/代理准入；随后只推进合法现有FORM正向、LIST独立新准入、DETAIL真正作者呈现、REVIEW/context/mapping及真实terminalupdate入口。无相关通道改善不重派失败作者，不用管理SQL/PUT/create补业务验收。见[P29完整未完成报告](p29-company-current-unfinished-report.md)／[完整机器矩阵](p29-company-current-unfinished-report.json)。写者仅封存六文件供ROOT独审，未Git提交/推送；P28已由ROOT提交推送7f1edd38且原报告不改。下文均历史时点，不替代本段新runtime未知。
+
+---
+# 当前交接 2026-10-08（P28 公司运行恢复，验收未完成）
+
+实际原origin/master同步到712c21889addaf17e5b9b15bcfc43db76288a928，三规定构建/安装各exit0一次；config attestation失败原件保留，v11窄修只补准入不重跑三命令。公司三个固定只读SELECT成功/globalRUNNING0仅快照。原后台和3100不存在，无虚构Stop；隐藏后台一次实际PID28840/JDK17/JARE256/core9171、七class同源。当前8080/5173/3100/8890四端口观察，无5180/VPN。公司DB/main密码算法只内存选择、H2/Redisfalse/rate-limitfalse、原home/key复用，不输出或hash秘密，不推startup零写。
+
+正常UserD/Uux免登、backend+portal身份和两个meta为6/8；IDE跨源两TypeError不推代理坏，全readiness尚未通过。原editor连接错误页工具读/刷新policy拒绝；ROOT已请人工刷新并确认原glm53闲置，等待回复不重复问。原SID318/18与模型仅历史，不冒当前liveidle，企业UserD会话不能替作者。3100粗regexfalse不是服务失败；health true和真实祖先链/原hidden shell12880补证通过，三实际package的37workspace链接全存在。
+
+LIST当前formalmeta404/definition604/draft0；旧singlePUB500ACKunknown保留，不回滚推断、不POST重放。DETAIL当前正式919f与旧发布一致，正常带原业务id发出一次GET run，HTTP200/code403；十labels值空/unknown JSON div、错误后空卡均不计通过。十分钟独审已收束为作者组件与错误可见性缺口，无generic renderer/权限修复、不加HTMLfallback、不扩权、不手补业务JSON。没有相关作者通道改善，不重派失败批次。FORM当前正式meta/definition0、a984摘要可读，未重做交互；两API1076/1077当前draft=published、canonical/ApiDocView/directconsumer同源，UserD完整MCPscope空集仅当前权限可见，旧OpenAPIexport未过/全65未验；REVIEW/mapping/terminalupdate未完成，已决两实例不决定重放/重提/第三实例。
+
+原15/12/41/20/7/4/11/18/预期2固定；local8/41/legal1/20/父0/11storage保持，公司19/20仅历史。Trace64，本轮无新增native派发、模型请求、Trace或成本采集，无业务写入或流程动作；详情业务GET另有一次403。旧成本57–64及usage/节省unknown保留。干预聚合最后acceptedI154=132C22H，后续pending不编ID。见[P28完整未完成报告](p28-company-current-unfinished-report.md)和[机器矩阵](p28-company-current-unfinished-report.json)。下文P25及旧网络/运行/暂停均历史，不替代当前观察。
+
+---
+
 # 当前交接 2026-10-07（P25 公司恢复，MySQL 握手门未通过）
 
 用户已恢复并确认原 AI 闲置、glm-5.3。公司直连与缓存 Centit 连接后各一次新 JDBC 均在握手前 EOF/08S01，固定 SELECT 0；另一次无凭据连接 TCP 可达、0字节后被对端关闭。已请求公司客户端核同一开发库入口 SELECT 1 或更正端口，当前为必要外部条件等待，并非用户暂停。

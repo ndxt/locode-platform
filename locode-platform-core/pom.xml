@@ -302,7 +302,7 @@
             <resource>
                 <directory>../document/delopAndVersion/Description/contracts</directory>
                 <targetPath>project-version</targetPath>
-                <includes><include>project-manifest-v2.schema.json</include></includes>
+                <includes><include>manifest-v2.schema.json</include></includes>
             </resource>
         </resources>
         <plugins>

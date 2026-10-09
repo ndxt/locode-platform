@@ -206,6 +206,43 @@ describe('version host commands', () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it('downloads the frozen snapshot plan through the authenticated archive reader without creating an operation', async () => {
+    const api = client();
+    const blob = new Blob(['frozen-development'], { type: 'application/zip' });
+    const readArchive = vi.spyOn(api, 'readProjectArchive').mockResolvedValue(blob);
+    const createObjectURL = vi.fn(() => 'blob:frozen-development');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = createObjectURL;
+        static revokeObjectURL = revokeObjectURL;
+      },
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+      await expect(bindings[IDS.download]!({ kind: 'snapshot', id: plan.planId })).resolves.toEqual(
+        { downloaded: true },
+      );
+      expect(readArchive).toHaveBeenCalledExactlyOnceWith(
+        `/app/git/B/snapshot-plans/${plan.planId}/archive`,
+      );
+      expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(blob);
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(click.mock.instances[0]).toHaveProperty('download', 'project-development-preview.zip');
+      expect(api.request).not.toHaveBeenCalled();
+      expect(localStorage.length).toBe(0);
+      vi.advanceTimersByTime(1000);
+      expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:frozen-development');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('ends only a rechecked failed unapplied operation with an explicit acknowledgement', async () => {
     const api = client();
     const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
@@ -279,7 +316,9 @@ describe('version host commands', () => {
           objList: [{ ruleId: 'rule-native', ruleCode: 'display-code', ruleName: '姓名校验' }],
         };
       if (path.includes('/services/'))
-        return { objList: [{ serviceId: 'service-native', serviceName: '开发数据库' }] };
+        return {
+          objList: [{ serviceId: 'service-native', serviceName: '开发数据库', serviceType: 'D' }],
+        };
       if (path === '/res/meta/tables/service-native')
         return [{ tableId: 'table-native', tableLabelName: '用户表' }];
       return [];
@@ -290,7 +329,12 @@ describe('version host commands', () => {
       generation: '4',
       projectRevision: '9',
       resources: [
-        { kind: 'service', key: { serviceId: 'service-native' }, name: '开发数据库' },
+        {
+          kind: 'service',
+          key: { serviceId: 'service-native' },
+          name: '开发数据库',
+          serviceType: 'D',
+        },
         { kind: 'rule', key: { ruleId: 'rule-native' }, name: '姓名校验' },
         { kind: 'table', key: { tableId: 'table-native' }, name: '开发数据库 / 用户表' },
       ],
@@ -407,9 +451,11 @@ describe('version host commands', () => {
       },
     });
     await expect(bindings[IDS.restore]!({ plan })).rejects.toThrow('未保存');
-    const { expectedHead: _head, ...missingHead } = plan;
+    const missingHead: Partial<typeof plan> = { ...plan };
+    delete missingHead.expectedHead;
     await expect(bindings[IDS.restore]!({ plan: missingHead })).rejects.toThrow('HEAD');
-    const { configRevision: _config, ...missingConfig } = plan;
+    const missingConfig: Partial<typeof plan> = { ...plan };
+    delete missingConfig.configRevision;
     await expect(bindings[IDS.restore]!({ plan: missingConfig })).rejects.toThrow('标识');
     await expect(
       bindings[IDS.restore]!({ plan: { ...plan, expectedHead: 'HEAD' } }),

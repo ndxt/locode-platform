@@ -275,6 +275,8 @@ public class FlowDefineImpl implements FlowDefine {
         newFlowDef.setExpireOpt(flowDef.getExpireOpt());
         newFlowDef.setExpireCallApi(flowDef.getExpireCallApi());
         newFlowDef.setWarningParam(flowDef.getWarningParam());
+        newFlowDef.setLastUpdator(flowDef.getLastUpdator());
+        newFlowDef.setLastUpdateTime(flowDef.getLastUpdateTime());
 
         newFlowDef.setFlowPublishTime(DatetimeOpt.currentUtilDate());
         //newFlowDef.setFirstNodeId(flowData.firstNodeId);
@@ -352,6 +354,7 @@ public class FlowDefineImpl implements FlowDefine {
     @Override
     @Transactional
     public void disableFlow(String flowCode) {
+        flowInfoDao.lockFlowDraft(flowCode);
         //将最新版本的流程定义的状态更改为禁用 D
         FlowInfo flowDef = flowInfoDao.getLastVersionFlowByCode(flowCode);
         flowDef.setFlowState(FlowInfo.FLOW_STATE_FORBIDDEN);
@@ -361,6 +364,7 @@ public class FlowDefineImpl implements FlowDefine {
     @Override
     @Transactional
     public void enableFlow(String flowCode) {
+        flowInfoDao.lockFlowDraft(flowCode);
         //将最新版本的流程定义的状态更改为正常 B
         FlowInfo flowDef = flowInfoDao.getLastVersionFlowByCode(flowCode);
         flowDef.setFlowState(FlowInfo.FLOW_STATE_NORMAL);
@@ -370,12 +374,14 @@ public class FlowDefineImpl implements FlowDefine {
     @Override
     @Transactional
     public void moveToRecycleBin(String flowCode) {
+        flowInfoDao.lockFlowDraft(flowCode);
         flowInfoDao.moveToRecycleBin(flowCode);
     }
 
     @Override
     @Transactional
     public void recoverFromRecycleBin(String flowCode) {
+        flowInfoDao.lockFlowDraft(flowCode);
         flowInfoDao.recoverFromRecycleBin(flowCode);
     }
 
@@ -384,6 +390,7 @@ public class FlowDefineImpl implements FlowDefine {
     public void deleteFromRecycleBin(String applicationId, List<String> flowCodes) {
         if(flowCodes != null && !flowCodes.isEmpty()){
             for(String flowCode : flowCodes){
+                this.flowInfoDao.lockFlowDraft(flowCode);
                 this.flowInfoDao.deleteFlowByCode(applicationId, flowCode);
             }
         }
