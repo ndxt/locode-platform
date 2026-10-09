@@ -63,3 +63,35 @@
 08:27～08:28Z尝试仅刷新临时正式FORM标签进行现场复验，currentUser与menus代理GET返回HTTP500空响应；08:28:01Z确认8080没有监听，其他三个PID仍在。只读另一个在途任务“验收项目版本与发布”的当前状态，确认它停止了PID18912、正在构建并拟启动本机locotest/testapp环境。未抢占重启，未把500归为登录/校验失败，未改另任务配置。已向用户提出共享8080的环境优先级决策，等待该决策时继续完成本任务可独立交付；现场必填阻断保持未验。
 
 用户随后明确选择先让“验收项目版本与发布”完成本机验收，再切回公司环境继续本任务。遵守该顺序，不停止它的服务、不替换其库；其完成后再核新鲜原作者状态与实际构建/配置、按必要流程恢复公司环境。未获得向另一任务发消息的授权，仅使用只读完成状态观察。
+
+## 公司后台恢复与正式 FORM 必填现场复验
+
+另一任务已完成并推送 `c7655da004c79804d6ddd87ca13155985d85c8ee`。公司主配置的三条固定只读 JDBC 预检成功，未沿用本机验收身份或结果。原面板停止前不可观察；用户随后明确要求“8080端口的后台服务 需要用公司环境数据库 重新启动”。本次按此新的重启指令执行，不把它改写为闲置确认，停止前 writer/许可仍 unknown，旧 Edit/run 未确认的边界保留。没有再次派发作者任务。
+
+08:51:55Z 核对实际 PID35344 的 JDK17/JAR/profile 后仅停止该后台。依次 core/reactor force install、后台 force package、locode-www 根 frozen install，三步 exit0。初次 `build-execution.json` 仍为 failed：旧核验器断言 session Redis 默认关闭，而当前源文件与打包文件已一致改为默认开启。只恢复受影响的产物/语义核验，不重复三步构建或旧测试。初次配置核验 Go 被恢复步骤覆盖的事实另记在实际总回执，没有把该文件冒充完整保留的初次回执。
+
+启动前重新在内存比较当前主配置/profile与JAR嵌入配置；第一次子进程Unicode提取编码不一致时拒绝启动，没有产生后台进程。改用ASCII转义的JSON传输后比对通过，才隐藏启动 PID10360。共享主YAML修改保留；新进程显式设置 session Redis、cache Redis及rate-limit=false，使用H2 session、公司主配置开发库及原home/key。没有输出、保存或哈希秘密配置、凭据或令牌。
+
+当前后台实际来源为 c765、JDK17、local-mysql；JAR SHA256 `fa4e4c378524518cb32c4cec8cc3322268b0729a30424a2602f124b4a1366215`，core target/install/embed同为 `1a082eafeddb32d931a999aa4afc635174f36df1e4526e7d314213985933a482`，选定10class target/package相等。该10项只证明选定产物相等，不代表全部更改或执行覆盖，skipTests构建也不是测试。3100 PID34024仍为此前4bb构建，5173 PID36444保留；8890在安装成功后隐藏恢复为PID34972（启动器PID2956）。没有启动VPN、5180或额外服务。
+
+按AGENTS刷新辅助登录页后，本机UserD Uh0ma40t的令牌不能用于公司库是正常跨库身份差异；8890既有公司UserD Uuxbgvbt令牌通过产品免登恢复，IDE继而恢复并正常保存公司凭据，无需人工验证码。本次启动后的恢复阶段未reload/goto原开发标签，原SID保留；此前08:41登录恢复预检曾按AGENTS刷新该登录页。八项GET最初从门户调用两项IDE入口受到跨源限制，失败回执保留；只在IDE同源补这两项，组合入场8/8，六项认证身份均为公司UserD。没有调用普通Gateway/run/fake或启动实例。
+
+09:06:18Z 原AI面板实际恢复可见，SID0070、glm-5.3、medium、原生thinking开、子代理关保持；sending=false、pending0，writer当前不可观察仍为unknown。这个观察不关闭旧run，不补旧许可/工具终态。
+
+正式FORM入口和正文保持：revision1039、draft=published=`a984158fc41d50753f965f287acb00337d26c4f333b44f509467e0515848570a`。实际操作按钮为“提交申请”；三项负例只补公共required修复受影响层：
+
+| 输入 | 当前可见回执 | 网络证据 |
+| --- | --- | --- |
+| 名称空、数量1、用途非空 | 请输入器材名称 | 完整CDP窗口0请求，创建POST0 |
+| 名称非空、数量1、用途空 | 请输入领用用途 | 完整CDP窗口0请求，创建POST0 |
+| 名称/用途各三个空格、数量1 | 两字段均提示不能为空或全空白 | 完整CDP窗口0请求，创建POST0 |
+
+三项操作发生于09:06～09:07Z，最终已重置表单。09:11:34Z 只读观察实际React FormItemInput，itemName与purpose均为requiredProp=true、rules各两条（一条基础required、一条pattern）；这补足修复进入正式页面的运行证据，不用工作区源码摘要替代。加载URL性能缓冲未留可用条目，没有另宣称URL/hash加载证明。当前正式page/structure与抽验前一致，没有手工业务正文、保存、发布或正向业务动作。
+
+私有实际入口为 `v01-company-runtime-deployment-20261009-03/execution-01/restoration-live-summary.actual.json`，SHA256 `76476806580ca871ee7a0ffdeb944f58fa02d37bdde4a40515892029207463fd`。它关联核停、初次失败、核验恢复、内存配置比对、实际启动/运行身份、同源8GET及原面板观察。FORM私有目录沿用前述 `v03-form-client-negatives-20261009-01`：
+
+- `required-live-negative-validation.actual-20261009-02.json`：SHA256 `296c06f2f2de555fc07ee2043fe169196ab3768c431e0cb142b6fc04ca844474`。
+- `required-runtime-resolved-rules.actual-20261009-02.json`：SHA256 `d529d2061016b15f62d650e1772ddbbb3df23557550e34f0a3dad76bc343a927`。
+- `required-live-negative-validation.actual-20261009-02.jpg`：SHA256 `2abe5860b7c5cb45cb9249a36c184804062474056ef724f8ed797b09ae89da6f`，截图为纯空白错误态，随后表单已重置。
+
+本恢复段新增作者派发0、Trace0、公司原生业务通过0，仅接受三项公司客户端负例层；不提高公司历史19/20、本地8/41或父项。数量1.5舍入、合法正向权限及五域作者缺口继续未完成。原 Edit/run 的 bounded 诊断仍unknown，公共renderer现场通过不解锁相同失败生成重派。本段收束见[11当前完整未完成报告](11-current-unfinished-report.md)。

@@ -111,7 +111,12 @@
         "07-runtime-admission.actual.json",
         "10-current-continuation.actual.json"
       ],
-      "runtimeBlocker": "user_selected_other_local_acceptance_first_then_restore_company_runtime"
+      "runtimeBlocker": null,
+      "sharedBackendPriorityResolved": "other_task_completed_then_company_runtime_restored",
+      "currentCompanyBackendSourceHead": "c7655da004c79804d6ddd87ca13155985d85c8ee",
+      "currentCompanyReadiness": {"passed": 8, "total": 8},
+      "originalModelSettingsVisibleAfterRecovery": true,
+      "writerLeasesAfterRecovery": null
     },
     {
       "id": "V02",
@@ -146,7 +151,7 @@
       "id": "V03",
       "title": "已有成果独立发布与验收",
       "priority": "P0_P1",
-      "status": "formal_and_flow_layers_retained_form_required_decimal_counterexamples_and_current_ontology_bindings_observed",
+      "status": "formal_required_three_client_negatives_and_runtime_rules_passed_decimal_permission_and_current_ontology_gaps_retained",
       "dependsOnForLiveChecks": [
         "V01_runtime_admission"
       ],
@@ -157,13 +162,17 @@
         "08-current-unfinished-report.actual.json",
         "09-continuation-record.md",
         "10-current-continuation.actual.json"
-      ]
+      ],
+      "companyFormalRequiredClientNegativeLayersPassed": 3,
+      "companyFormalRequiredCreationPostCount": 0,
+      "companyFormalPageDefinitionAndVersionUnchanged": true,
+      "positiveSaveAndQuantityCoercionGapClosed": false
     },
     {
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
-      "status": "necessary_author_gaps_retained_current_edit_unconfirmed_common_form_contract_fixed_live_check_waiting_for_runtime_owner",
+      "status": "necessary_author_gaps_retained_current_edit_unconfirmed_common_form_contract_fixed_and_three_live_negatives_passed",
       "dependsOnForFailedGenerationDispatch": [
         "related_channel_improvement_loaded",
         "hard_stop_gate"
@@ -202,7 +211,11 @@
         "10-current-continuation.actual.json",
         "11-current-unfinished-report.md"
       ],
-      "newCurrentFormalPageLayers": 4
+      "newCurrentFormalPageLayers": 4,
+      "newCurrentFormalPageLayersScope": "prior_four_page_readonly_layers_excludes_added_client_negative_layers",
+      "newCompanyClientNegativeLayers": 3,
+      "companyRestorationSegmentNewTraces": 0,
+      "companyRestorationSegmentNativeBusinessPasses": 0
     }
   ],
   "deferred": [
@@ -238,10 +251,10 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "065d481ad",
-  "updatedAt": "2026-10-09T08:28:01.6963865Z",
+  "lastObservedHead": "c7655da004c79804d6ddd87ca13155985d85c8ee",
+  "updatedAt": "2026-10-09T09:12:42.567Z",
   "runtimeSources": {
-    "backendSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
+    "backendSourceBuildHead": "c7655da004c79804d6ddd87ca13155985d85c8ee",
     "agentServerSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
     "ideStaticClientBuildId": "2a58f5d44d0e-2026-10-09T05:27:17.517Z",
     "actualMountedBudgetBranchesVerified": true,
