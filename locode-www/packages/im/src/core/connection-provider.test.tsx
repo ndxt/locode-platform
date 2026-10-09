@@ -52,7 +52,7 @@ const request = vi.fn<BackendRequest>();
 let serverUnread = 0;
 
 beforeEach(() => {
-  vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'true');
+  vi.stubEnv('VITE_IM_CONNECTION_ENABLED', undefined);
   sockets.length = 0;
   serverUnread = 0;
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -89,12 +89,32 @@ async function mount() {
 }
 
 describe('IM session', () => {
-  it('defaults to disabled even when the host enables IM', () => {
-    vi.stubEnv('VITE_IM_CONNECTION_ENABLED', undefined);
+  it('connects and loads the inbox by default when the deployment switch is absent', async () => {
+    serverUnread = 2;
+    await mount();
+    expect(connection.enabled).toBe(true);
+    expect(sockets).toHaveLength(1);
+    expect(connection.totalUnread).toBe(2);
+    expect(request.mock.calls.some(([path]) => path.endsWith('/unread/count'))).toBe(true);
+    act(() => sockets[0]!.emit({ type: 'connected' }));
+    expect(connection.connected).toBe(true);
+    let sent = false;
+    act(() => {
+      sent = connection.sendPrivateMessage('alice', 'reply');
+    });
+    expect(sent).toBe(true);
+    expect(sockets[0]!.sendPrivateMessage).toHaveBeenCalled();
+  });
+
+  it('does not open a connection or load the inbox when the deployment explicitly disables IM', async () => {
+    vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'false');
     render(session());
     expect(connection.enabled).toBe(false);
     expect(sockets).toHaveLength(0);
+    await act(async () => connection.refreshConversations());
+    act(() => window.dispatchEvent(new Event('focus')));
     expect(request).not.toHaveBeenCalled();
+    expect(connection.sendPrivateMessage('alice', 'reply')).toBe(false);
   });
 
   it('disconnects and clears the session when the global switch is turned off', async () => {
@@ -112,11 +132,17 @@ describe('IM session', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('does not open connections or read data when disabled', async () => {
-    render(session('me', false));
-    expect(sockets).toHaveLength(0);
-    expect(request).not.toHaveBeenCalled();
-  });
+  it.each([undefined, 'true'])(
+    'keeps a host-disabled session offline with deployment value %s',
+    async (value) => {
+      vi.stubEnv('VITE_IM_CONNECTION_ENABLED', value);
+      render(session('me', false));
+      expect(connection.enabled).toBe(false);
+      expect(sockets).toHaveLength(0);
+      await act(async () => connection.refreshConversations());
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
 
   it('hydrates history without unread increments and deduplicates both message and client IDs', async () => {
     const notify = vi.fn();

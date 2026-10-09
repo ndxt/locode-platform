@@ -450,76 +450,6 @@
   font-weight: bold;
 }
 
-.members__layout {
-  display: flex;
-  min-height: 0;
-  flex: auto;
-  min-width: 0;
-}
-
-.members__pane-shell {
-  display: flex;
-  flex: 0 0 260px;
-  max-width: 260px;
-  min-height: 0;
-  min-width: 0;
-  background: var(--members-sidebar-bg);
-}
-
-.members__directory-rail {
-  display: flex;
-  flex: 0 0 40px;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 5px;
-  border-right: 1px solid var(--members-border);
-  background: var(--members-muted-bg);
-}
-
-.members__directory-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0 !important;
-  border-radius: 7px;
-  background: transparent;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  color: var(--members-text-secondary);
-  transition:
-    background-color 0.12s ease,
-    color 0.12s ease,
-    box-shadow 0.12s ease;
-}
-
-.members__directory-button:hover {
-  background: var(--members-primary-bg);
-  color: var(--members-primary-hover);
-}
-
-.members__directory-button--active {
-  background: var(--members-primary);
-  color: #fff;
-  box-shadow: 0 6px 14px rgba(22, 119, 255, 0.24);
-}
-
-.members__directory-button--active:hover {
-  background: var(--members-primary);
-  color: #fff;
-}
-
-.members__pane {
-  display: flex;
-  min-height: 0;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  background: var(--members-sidebar-bg);
-}
-
 .members__pane-header {
   display: flex;
   flex: 0 0 auto;
@@ -527,10 +457,6 @@
   gap: 8px;
   padding: 5px;
   border-bottom: 1px solid var(--members-border);
-}
-
-.members__pane-header--recent {
-  justify-content: flex-start;
 }
 
 .members__pane-title {
@@ -667,15 +593,6 @@
   font-size: 12px;
   color: var(--members-text-secondary);
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.members__conversation-time {
-  flex: 0 0 auto;
-  min-width: 72px;
-  text-align: right;
-  color: var(--members-text-secondary);
-  font-size: 12px;
   white-space: nowrap;
 }
 

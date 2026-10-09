@@ -18,25 +18,20 @@ import {
 } from 'antd';
 import { createPortal } from 'react-dom';
 import {
-  BriefcaseBusiness,
-  Building2,
   LogOut,
   Maximize2,
   MessageCircle,
   MessageCirclePlus,
-  MessagesSquare,
   Minimize2,
-  MessageSquareMore,
   Search,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import Draggable from 'react-draggable';
 import { getPluginCommandAccess, getPluginFeedbackAccess } from '@shenbi/editor-plugin-api';
 import { useOptionalConnection } from '../core/connection-provider';
 import { createApi } from '../core/api';
-import { Panel } from './Panel';
+import { ChatDirectory, ChatWorkspace } from '@shenbi/im/workspace';
 import type {
   AddMemberFormValues,
   ChatTarget,
@@ -530,6 +525,7 @@ export function MembersModal({
   const [groups, setGroups] = React.useState<Group[]>([]);
   const [groupsLoaded, setGroupsLoaded] = React.useState(true);
   const [memberSearchText, setMemberSearchText] = React.useState('');
+  const [recentSearchText, setRecentSearchText] = React.useState('');
   const [groupSearchText, setGroupSearchText] = React.useState('');
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = React.useState(false);
   const [isCreateGroupModalOpen, setIsCreateGroupModalOpen] = React.useState(false);
@@ -861,7 +857,7 @@ export function MembersModal({
     setDirectoryView('recent-chats');
     setSkipAutoLoadGroupId(undefined);
     void connection?.refreshConversations?.();
-  }, [directoryView]);
+  }, [directoryView, connection]);
 
   const handleAddMember = React.useCallback(async () => {
     if (!applicationId || selectedAddMemberUserCodes.length === 0 || submitLockRef.current) {
@@ -1191,22 +1187,11 @@ export function MembersModal({
     [currentUserCode, notifyInfo],
   );
 
-  const openRecentChat = React.useCallback(
-    (conversation: Conversation) => {
-      const targetId = getConvField(conversation, 'targetId', 'targetid')?.trim();
-      if (!targetId) {
-        return;
-      }
-      setDirectoryView('recent-chats');
-      setSkipAutoLoadGroupId(undefined);
-      setActiveChatTarget({
-        type: getConversationTargetType(conversation),
-        id: targetId,
-        title: resolveConversationName(conversation, members, currentUserCode),
-      });
-    },
-    [members, currentUserCode],
-  );
+  const openRecentChat = React.useCallback((target: ChatTarget) => {
+    setDirectoryView('recent-chats');
+    setSkipAutoLoadGroupId(undefined);
+    setActiveChatTarget(target);
+  }, []);
 
   const filteredMembers = React.useMemo(() => {
     const query = normalizeText(memberSearchText);
@@ -1224,54 +1209,51 @@ export function MembersModal({
   const groupDirectoryKind = getGroupKindForDirectoryView(directoryView);
 
   const recentChatsDirectory = (
-    <>
-      <div className="members__pane-header members__pane-header--recent">
-        <span className="members__pane-title">{i18n.t('recent.messages', { ns: 'pluginIm' })}</span>
-      </div>
-      <div className="members__list">
-        {recentChats.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            className="members__empty"
-            description={i18n.t('recent.empty', { ns: 'pluginIm' })}
-          />
-        ) : (
-          recentChats.map((conversation) => {
-            const title = resolveConversationName(conversation, members, currentUserCode);
-            const description = getConversationDescription(conversation);
-            const avatarClass = getConversationAvatarClass(conversation);
-            const targetType = getConversationTargetType(conversation);
-            const targetId = getConvField(conversation, 'targetId', 'targetid')?.trim() || '';
-            const isActive =
-              activeChatTarget?.type === targetType && activeChatTarget.id === targetId;
-            return (
-              <div
-                key={`${getConvField(conversation, 'conversationType', 'conversationtype') ?? ''}:${targetId}`}
-                className={`members__list-item ${isActive ? 'members__list-item--active' : ''}`}
-                onClick={() => openRecentChat(conversation)}
+    <ChatDirectory
+      title={i18n.t('recent.messages', { ns: 'pluginIm' })}
+      search={recentSearchText}
+      onSearchChange={setRecentSearchText}
+      onRefresh={() => connection?.refreshConversations()}
+      emptyText={i18n.t('recent.empty', { ns: 'pluginIm' })}
+      error={connection?.error}
+      activeTarget={activeChatTarget}
+      onSelect={openRecentChat}
+      items={recentChats
+        .map((conversation) => {
+          const title = resolveConversationName(conversation, members, currentUserCode);
+          const targetId = getConvField(conversation, 'targetId', 'targetid')?.trim() || '';
+          const targetType = getConversationTargetType(conversation);
+          return {
+            key: `${targetType}:${targetId}`,
+            title,
+            target: { type: targetType, id: targetId, title },
+            description: getConversationDescription(conversation),
+            unreadCount: Number(conversation.unreadCount) || 0,
+            avatar: (
+              <Avatar
+                size={30}
+                className={`members__avatar ${getConversationAvatarClass(conversation)}`}
               >
-                <Avatar size={30} className={`members__avatar ${avatarClass}`}>
-                  {getConversationAvatarInitial(conversation)}
-                </Avatar>
-                <div className="members__member-info">
-                  <span className="members__name">{title}</span>
-                  <span className="members__description">{description}</span>
-                </div>
-                <span className="members__conversation-time">
-                  {formatConversationTime(
-                    getConvField(
-                      conversation,
-                      'lastMsgTime',
-                      'lastmsgtime',
-                    ) as Conversation['lastMsgTime'],
-                  )}
-                </span>
-              </div>
-            );
-          })
+                {getConversationAvatarInitial(conversation)}
+              </Avatar>
+            ),
+            trailing: formatConversationTime(
+              getConvField(
+                conversation,
+                'lastMsgTime',
+                'lastmsgtime',
+              ) as Conversation['lastMsgTime'],
+            ),
+          };
+        })
+        .filter(
+          (item) =>
+            !recentSearchText.trim() ||
+            `${item.title} ${item.target.id}`
+              .toLowerCase()
+              .includes(normalizeText(recentSearchText)),
         )}
-      </div>
-    </>
+    />
   );
 
   const syncFocusTarget = React.useCallback((target: ChatTarget | undefined) => {
@@ -1539,89 +1521,39 @@ export function MembersModal({
     </>
   );
 
-  const leftPane = (
-    <div className="members__pane-shell">
-      <div className="members__directory-rail">
-        <Tooltip title={i18n.t('messages', { ns: 'pluginIm' })} placement="left">
-          <Button
-            aria-label={i18n.t('messages', { ns: 'pluginIm' })}
-            className={`members__directory-button ${
-              directoryView === 'recent-chats' ? 'members__directory-button--active' : ''
-            }`}
-            aria-pressed={directoryView === 'recent-chats'}
-            icon={<MessageSquareMore size={17} />}
-            onClick={activateRecentChatDirectory}
-          />
-        </Tooltip>
-        <Tooltip title={i18n.t('members.label', { ns: 'pluginIm' })} placement="left">
-          <Button
-            aria-label={i18n.t('members.label', { ns: 'pluginIm' })}
-            className={`members__directory-button ${
-              directoryView === 'members' ? 'members__directory-button--active' : ''
-            }`}
-            aria-pressed={directoryView === 'members'}
-            icon={<Users size={17} />}
-            onClick={() => void activateMemberDirectory()}
-          />
-        </Tooltip>
-        <Tooltip title={i18n.t('group.chats', { ns: 'pluginIm' })} placement="left">
-          <Button
-            aria-label={i18n.t('group.chats', { ns: 'pluginIm' })}
-            className={`members__directory-button ${
-              directoryView === 'group-chats' ? 'members__directory-button--active' : ''
-            }`}
-            aria-pressed={directoryView === 'group-chats'}
-            icon={<MessagesSquare size={18} />}
-            onClick={() => void activateGroupDirectory('group-chats')}
-          />
-        </Tooltip>
-        <Tooltip title={i18n.t('group.work', { ns: 'pluginIm' })} placement="left">
-          <Button
-            aria-label={i18n.t('group.work', { ns: 'pluginIm' })}
-            className={`members__directory-button ${
-              directoryView === 'work-groups' ? 'members__directory-button--active' : ''
-            }`}
-            aria-pressed={directoryView === 'work-groups'}
-            icon={<BriefcaseBusiness size={18} />}
-            onClick={() => void activateGroupDirectory('work-groups')}
-          />
-        </Tooltip>
-        <Tooltip title={i18n.t('group.organization', { ns: 'pluginIm' })} placement="left">
-          <Button
-            aria-label={i18n.t('group.organization', { ns: 'pluginIm' })}
-            className={`members__directory-button ${
-              directoryView === 'organization-groups' ? 'members__directory-button--active' : ''
-            }`}
-            aria-pressed={directoryView === 'organization-groups'}
-            icon={<Building2 size={18} />}
-            onClick={() => void activateGroupDirectory('organization-groups')}
-          />
-        </Tooltip>
-      </div>
-      <div className="members__pane">
-        {directoryView === 'recent-chats'
+  const changeDirectory = (view: DirectoryView) => {
+    if (view === 'recent-chats') activateRecentChatDirectory();
+    else if (view === 'members') void activateMemberDirectory();
+    else void activateGroupDirectory(view);
+  };
+
+  const workspace = (
+    <ChatWorkspace
+      view={directoryView}
+      onViewChange={changeDirectory}
+      memberLabel={i18n.t('members.label', { ns: 'pluginIm' })}
+      directory={
+        directoryView === 'recent-chats'
           ? recentChatsDirectory
           : directoryView === 'members'
             ? memberDirectory
-            : groupDirectory}
-      </div>
-    </div>
-  );
-
-  const rightPane = (
-    <Panel
-      applicationId={applicationId}
-      topUnit={pluginContext.backend?.topUnit}
-      currentUserCode={pluginContext.backend?.userCode}
-      projectName={projectName}
-      members={members}
-      groups={groups}
-      groupsLoaded={groupsLoaded}
-      activeTarget={activeChatTarget}
-      skipAutoLoadGroupId={skipAutoLoadGroupId}
-      onGroupMemberSelect={openPrivateChat}
-      onGroupMemberRemove={handleRemoveGroupMember}
-      onGroupUpdated={handleGroupUpdated}
+            : groupDirectory
+      }
+      panelProps={{
+        applicationId,
+        topUnit: pluginContext.backend?.topUnit,
+        currentUserCode: pluginContext.backend?.userCode,
+        projectName,
+        members,
+        groups,
+        groupsLoaded,
+        activeTarget: activeChatTarget,
+        skipAutoLoadGroupId,
+        onGroupMemberSelect: openPrivateChat,
+        onGroupMemberRemove: handleRemoveGroupMember,
+        onGroupUpdated: handleGroupUpdated,
+        visible: open,
+      }}
     />
   );
 
@@ -1654,10 +1586,7 @@ export function MembersModal({
         ) : loading || !membersLoaded ? (
           <Spin className="members__loading" />
         ) : (
-          <div className="members__layout">
-            {leftPane}
-            {rightPane}
-          </div>
+          workspace
         )}
       </FloatingDialog>
 

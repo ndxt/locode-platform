@@ -20,16 +20,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import {
-  FileText,
-  Pencil,
-  UserPlus,
-  RadioTower,
-  RefreshCw,
-  Save,
-  UploadCloud,
-  X,
-} from 'lucide-react';
+import { FileText, Pencil, UserPlus, RefreshCw, Save, UploadCloud, X } from 'lucide-react';
 import { findProjectGroupInList } from '../core/api';
 import { useConnection } from '../core/connection-provider';
 import {
@@ -52,6 +43,7 @@ import type {
   UploadedFile,
 } from '../types';
 import { UploadButton } from './Upload';
+import { ConnectionStatus } from './ConnectionStatus';
 import '../style.css';
 
 const DISCONNECTED_REFRESH_INTERVAL = 30000;
@@ -993,18 +985,10 @@ export function Panel({
     <div className="chat-panel">
       <div className="chat-panel__header">
         <div className="chat-panel__title">
-          {resolvedTarget?.title || imText('projectGroupChat')}
+          {resolvedTarget?.title || imText(autoSelectProjectGroup ? 'projectGroupChat' : 'chat')}
         </div>
         <div className="chat-panel__actions">
-          <Tooltip title={connected ? imText('connected') : imText('reconnecting')}>
-            <span
-              className={
-                connected ? 'chat-panel__status chat-panel__status--online' : 'chat-panel__status'
-              }
-            >
-              <RadioTower size={14} />
-            </span>
-          </Tooltip>
+          <ConnectionStatus icon />
           <Tooltip title={imText('refreshMessages')}>
             <Button
               size="small"

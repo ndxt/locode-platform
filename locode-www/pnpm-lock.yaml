@@ -2048,6 +2048,12 @@ importers:
 
   packages/im:
     dependencies:
+      '@ant-design/icons':
+        specifier: ^6.1.0
+        version: 6.2.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@shenbi/locode-runtime-components':
+        specifier: workspace:*
+        version: link:../locode-runtime-components
       '@chatui/core':
         specifier: ^3.8.0
         version: 3.8.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

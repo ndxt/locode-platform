@@ -217,3 +217,38 @@ export interface FloatingDialogProps {
   children: React.ReactNode;
   onClose: () => void;
 }
+
+export interface ChatWorkspaceProps {
+  view: DirectoryView;
+  onViewChange: (view: DirectoryView) => void;
+  memberLabel?: string | undefined;
+  directory: React.ReactNode;
+  panelProps: PanelProps;
+  panelKey?: string | undefined;
+  className?: string | undefined;
+}
+
+export interface ChatDirectoryItem {
+  key: string;
+  target: ChatTarget;
+  title: string;
+  description?: string | undefined;
+  avatar?: React.ReactNode;
+  unreadCount?: number | undefined;
+  trailing?: React.ReactNode;
+}
+
+export interface ChatDirectoryProps {
+  title: string;
+  items: ChatDirectoryItem[];
+  loading?: boolean | undefined;
+  search: string;
+  onSearchChange: (search: string) => void;
+  onRefresh: () => void | Promise<void>;
+  refreshing?: boolean | undefined;
+  emptyText: string;
+  error?: string | undefined;
+  activeTarget?: ChatTarget | undefined;
+  onSelect: (target: ChatTarget) => void;
+  actions?: React.ReactNode;
+}

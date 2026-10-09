@@ -120,81 +120,6 @@
   --members-text: var(--im-text);
   --members-text-secondary: var(--im-muted);
 }
-.application-im-directory {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 280px;
-  min-width: 0;
-  padding: 12px 8px 0;
-}
-.application-im-search {
-  display: flex;
-  gap: 4px;
-  margin: 10px 0;
-}
-.application-im-search > .ant-input-affix-wrapper {
-  flex: 1;
-  min-width: 0;
-  width: 0;
-}
-.application-im-rows {
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  flex: 1;
-  padding-bottom: 12px;
-}
-.application-im-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 10px;
-  border: 0;
-  border-radius: 8px;
-  color: inherit;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-.application-im-row:hover {
-  background: var(--im-hover);
-}
-.application-im-row--selected {
-  background: var(--im-selected);
-}
-.application-im-row-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.application-im-row-text strong {
-  font-weight: 500;
-}
-.application-im-row-text > * {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.application-im-row-text > span {
-  color: var(--im-muted);
-  font-size: 12px;
-}
-.application-im-conversation {
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  display: flex;
-  align-items: stretch;
-}
-.application-im-conversation > .ant-empty {
-  margin: auto;
-  padding: 24px;
-}
-.application-im-conversation .chat-panel {
-  min-height: 0;
-}
 @media (max-width: 720px) {
   .application-im-launcher[data-open='true'],
   .application-im-header-launcher[data-open='true'] {
@@ -236,16 +161,16 @@
     height: 100%;
     min-height: 0;
   }
-  .application-im-directory {
+  .application-im-body .im-workspace__left {
     flex: 1;
   }
-  .application-im-conversation {
+  .application-im-body .im-workspace__right {
     display: none;
   }
-  .application-im-window--conversation .application-im-conversation {
+  .application-im-window--conversation .application-im-body .im-workspace__right {
     display: flex;
   }
-  .application-im-window--conversation .application-im-directory {
+  .application-im-window--conversation .application-im-body .im-workspace__left {
     display: none;
   }
   .application-im-back.ant-btn {
@@ -254,7 +179,7 @@
   .application-im-heading {
     gap: 8px;
   }
-  .application-im-conversation .chat-panel {
+  .application-im-body .im-workspace__right .chat-panel {
     border-left: 0;
   }
 }
