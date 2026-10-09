@@ -31,7 +31,11 @@
 
 私有实际诊断回执 `v02-successful-Skill-noop-and-main-budget-diagnosis.actual-20261009-01.json`，SHA256 `7545dfb0908626fdbd4a48d2403e2914f32bed29b97d1c8ed7c778a392aedded`；隔离回执 `v02-loop-guard-minimal-isolated.actual-20261009-01.json`，SHA256 `1756d19c46e4e575b75771966c86a57cf1dbcdce92af7f2ee568337e094a0a7a`。文件位于原私有 acceptance 目录，未纳入仓库。
 
-正在实现可选的单次发送请求数/时间硬边界，不改变常规发送默认值；不把 Skill 全部声明为只读。三次真实无变化的有效上下文判断仍未完成，不能宣称该循环问题已解决。尚无真实作者抽验、新 Trace 或新增模型费用证据。
+已实现可选的单次发送请求数/时间硬边界与首输出超限停止，不改变常规发送默认值；不把 Skill 全部声明为只读。只统计完成的普通模型请求（含 required-tool retry），第15次合法工具动作与回执保留，再请求前停止；10分钟覆盖模型、许可等待，finally 清 timer，下一次普通发送不受污染。单次 arm 绑定现有 SID 和 claude 宿主、只消费一次、不持久化偏好，宿主替换清除；Pi 对不支持的策略在零模型请求时明示拒绝。
+
+独审指出并已修正两项边界：首个 max_tokens 只有工具参数、text 为空也保存不可执行 assistant 终态/usage/reasoning，不恢复、不重放；非法预算不清原 checkpoint 或持久账本。当前定向 core 13/13、bridge 4/4、Pi 7/7，相关许可/未完成写入生命周期 2/2（其他13例未选中）通过；core/browser 类型、core 构建、node 类型产物、bridge/Pi 类型、格式和13文件 pins 通过。权威私有封存回执 `v02-per-send-hard-budget-implementation-review.v02.actual-20261009-01.json`，SHA256 `9d74db000b22da8ce9024de842f89f0cb51b3462bae29aa8c6d1d27ed420a94f`。
+
+三次真实无变化的有效上下文判断仍未完成，现有公开快照加 UI Stop 不是第三结果处的原子停止门；cap15 单独不能解锁真实抽验。没有宣称该循环问题已解决，尚无真实作者抽验、新 Trace 或新增模型费用证据。
 
 ## V03：当前公司发布与权限层
 
@@ -48,3 +52,11 @@ LIST 的当前正式摘要为 `3518bca4181e6a1915a2ff30131b828412ca56589d3a36f76
 临时门户标签手动传入既有同意终态业务 ID `b8428e854d174094b16757de3d0f2029` 与原节点 `3116d3abbe94450a9f074a49a6b1c8da` 后，实际只读审批详情 GET 带上正确业务 id，HTTP200/code403，要求 role `43txdi43`。页面显示两个 div 未注册与空详情卡，未点击任何同意/驳回按钮。这个手动传参测试不证明待办自动导航或 nodeInstId 已正确注入，不复办原流程。
 
 06:04Z 原保存 API 当前 canonical 草稿回读：route `/ve-req/create`；仅 itemName/quantity/purpose 三项请求字段，新建固定 draft，图节点 callParams.updateType=`new`。终态修改合法入口仍缺，未用 create/管理 PUT/SQL 填 `terminal-create-update`，公司原生结果保持历史19/20。
+
+## 当前运行准备差量
+
+用户已在原标签手动刷新恢复面板。06:05Z 验明相同公司 SID、UserD / Uuxbgvbt、glm-5.3 设置和零许可；06:12Z 只读检查已挂载的原宿主实例（没有新建宿主）得到 sessionSending=false、activeSend=false、writerLeaseCount=0、活动子代理0、92工具。旧“写者未暴露”快照保留其原时点 unknown，本次新证据单独闭合当前宿主写者层；不外推所有项目。
+
+源码集成 `07a573b82` 和 HMR 修复 `671620f77` 已随正常合并 `fd3d5e0a7` 推送原 origin/master；远端只新增三个 CSS 文件，无强推。旧静态 clientBuildId `2a58f5d44d0e-2026-10-09T05:27:17.517Z` 不作为当前 HEAD 加载证明；已挂载 QueryEngine 方法可观察到预算/deadline实现，但最终封存版本仍需运行核验。
+
+复用原三个固定 SELECT 的 JDBC 夹具，06:16Z 成功确认当前开发库 locodetest、只读事务、运行中的版本操作0、TestOnt01正确项目/租户（revision41/generation1），rollback 后退出。实际回执 `v01-company-jdbc-20261009-01/company-startup-fixed-readonly-preflight.actual-20261009-01.json` SHA256 `81f1b365bc3be32b36c4ce064474c37f85f681ee2380e063828a7e0ecdd599e8`。首次复用路径 slash 不一致被 pins 门拒绝，发生在读取配置/TCP/SQL 前；修正两项路径后只执行一次三个 SELECT。没有启动 VPN、执行 DML 或输出/哈希配置与凭据。

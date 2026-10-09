@@ -541,7 +541,6 @@ export class PiAgentSession implements AgentSession {
     this.sending = true;
     this.runAbortController = new AbortController();
     this.loopState.toolLoopGuard = new ToolLoopGuard();
-    if (this.appState.batchProgress) this.appState.batchProgress.checkpoint = undefined;
     const requestedTrace = typeof input === 'string' ? undefined : input.trace;
     const trace = createAgentTraceContext({
       ...(requestedTrace ?? {}),
@@ -570,6 +569,20 @@ export class PiAgentSession implements AgentSession {
       },
     });
     try {
+      const unsupportedBudgetFields = executionPolicy
+        ? (['maxCompletedModelRequests', 'maxRunMs', 'stopOnOutputTokenLimit'] as const).filter(
+            (field) => executionPolicy[field] !== undefined,
+          )
+        : [];
+      if (unsupportedBudgetFields.length > 0) {
+        throw Object.assign(
+          new Error(
+            `ShenBi Mini does not support per-send execution policy fields: ${unsupportedBudgetFields.join(', ')}.`,
+          ),
+          { code: 'unsupported_execution_policy' },
+        );
+      }
+      if (this.appState.batchProgress) this.appState.batchProgress.checkpoint = undefined;
       this.loopState.activatedToolNames.clear();
       this.loopState.allowedTools = undefined;
       this.loopState.strictAllowedTools = undefined;
@@ -863,9 +876,11 @@ export class PiAgentSession implements AgentSession {
           ? 'aborted'
           : incomplete
             ? 'incomplete'
-            : code === 'AGENT_TASK_STALLED'
-              ? 'task_stalled'
-              : 'error',
+            : code === 'unsupported_execution_policy'
+              ? 'unsupported_execution_policy'
+              : code === 'AGENT_TASK_STALLED'
+                ? 'task_stalled'
+                : 'error',
         errors: [message],
         traceId: trace.traceId,
         runId: trace.runId,

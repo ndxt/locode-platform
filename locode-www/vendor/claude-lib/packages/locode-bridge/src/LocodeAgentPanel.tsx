@@ -2,6 +2,7 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from '@shenbi/i18n/core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AgentExecutionPolicy,
   AgentTraceLevel,
   AgentStreamEvent,
   PermissionDecision,
@@ -146,6 +147,9 @@ import {
 } from './pendingResourceOpen.js';
 import {
   LOCODE_AGENT_DEBUG_COMMAND_EVENT,
+  armLocodeAgentExecutionPolicy,
+  clearLocodeAgentExecutionPolicy,
+  consumeLocodeAgentExecutionPolicy,
   isLocodeAgentDebugCommand,
   type LocodeAgentDebugCommand,
 } from './agentDebugCommands.js';
@@ -1114,6 +1118,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     globalThis.addEventListener?.(LOCODE_AGENT_DEBUG_COMMAND_EVENT, listener);
     return () => globalThis.removeEventListener?.(LOCODE_AGENT_DEBUG_COMMAND_EVENT, listener);
   });
+
+  useEffect(() => {
+    return () => {
+      if (host) clearLocodeAgentExecutionPolicy(host.session.id);
+    };
+  }, [host]);
 
   useEffect(() => {
     const unsubscribe = options.subscribeWorkspaceChanges?.((change) => {
@@ -2308,7 +2318,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!finishConsumer) return;
     setRunning(true);
     try {
-      await consumeRuntimeSubmission(nextHost, text, options);
+      const executionPolicy = consumeLocodeAgentExecutionPolicy(nextHost.session.id);
+      await consumeRuntimeSubmission(nextHost, text, { ...options, executionPolicy });
     } finally {
       finishConsumer();
       setRunning(false);
@@ -2320,7 +2331,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   async function consumeRuntimeSubmission(
     nextHost: LocodeRuntimeHost,
     text: string,
-    options: { autoTitle: boolean; attachments?: RuntimeAttachment[] },
+    options: {
+      autoTitle: boolean;
+      attachments?: RuntimeAttachment[];
+      executionPolicy?: AgentExecutionPolicy;
+    },
   ) {
     const structuredTask = composeTaskRef.current;
     if (structuredTask) lastStructuredTaskRef.current = structuredTask;
@@ -2438,6 +2453,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
         pageWorkflowMigrationCount: migration.count,
         ...(structuredTask ? { structuredTask } : {}),
+        ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
       };
       const input =
         inputAttachments.length > 0
@@ -2447,12 +2463,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
               attachments: inputAttachments,
               metadata: inputMetadata,
               trace,
+              ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
             }
           : {
               text: inputText,
               createdAt: messageCreatedAt,
               metadata: inputMetadata,
               trace,
+              ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
             };
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event);
@@ -2500,6 +2518,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }
 
   function handleAgentDebugCommand(command: LocodeAgentDebugCommand): void {
+    if (typeof command === 'object') {
+      armLocodeAgentExecutionPolicy(
+        command,
+        hostRef.current?.session.id,
+        running,
+        hostRef.current?.session.engineId,
+      );
+      return;
+    }
     if (command === 'open') {
       bus.publish({ type: 'chat.debug.open' });
       return;

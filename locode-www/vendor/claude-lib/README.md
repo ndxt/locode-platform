@@ -531,6 +531,16 @@ Provider-native thinking 可通过 `MODEL_THINKING=auto|enabled|off`、`MODEL_TH
 
 Core runtime 默认 Agent 循环上限为 `80` 轮，可通过 runtime 或 session 的 `maxTurns` 覆盖。基础示例也使用 `80` 轮默认值，因为部分 OpenAI 兼容模型每次模型响应只会发出一个工具调用。对于大型文件生成任务，可通过 `--max-turns 120` 或 `AGENT_MAX_TURNS=120` 提高上限。
 
+Claude 主会话可在单次 `session.send({ text, executionPolicy })` 中显式设置
+`maxCompletedModelRequests` 和 `maxRunMs`。二者默认未设置；完成数统计普通模型成功响应，
+包含同轮工具选择重试，不统计失败请求和压缩请求。达到数量上限后不再发起普通请求，
+已允许响应的工具结果和写入仍保留。墙钟截止覆盖模型与权限等待，通过原取消信号终止；
+终态为 `isError=true/stopReason=budget_exceeded`，不表示任务完成或写入回滚。
+每次发送独立计数并清理定时器，不替代 `maxTurns`，也不自动写业务验收 checkpoint。
+可选 `stopOnOutputTokenLimit: true` 保留首个输出上限响应并立即返回原 stopReason，
+不自动发起恢复请求；普通发送保留原输出上限恢复行为。
+Pi 当前明确拒绝启用这些字段，返回 `unsupported_execution_policy`，不会静默忽略预算。
+
 执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic -- --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
 
 如果助手表示将检查文件，但没有出现 `[tool]` 行，说明供应商没有返回 OpenAI `tool_calls`。请在 `.env.local` 中设置 `MODEL_DEBUG=1` 并重新运行示例；调试输出会为每个流式片段打印 `toolCallCount` 和 `finishReason`。真正的 Agent 循环需要支持 Chat Completions 函数调用的模型/供应商组合。

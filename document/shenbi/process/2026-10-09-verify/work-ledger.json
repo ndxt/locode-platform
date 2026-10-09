@@ -109,13 +109,13 @@
       "evidence": [
         "05-execution-record.md"
       ],
-      "runtimeBlocker": "HMR_duplicate_react_root_original_tab_blank"
+      "runtimeBlocker": "final_runtime_load_and_affected_artifact_attestation_pending"
     },
     {
       "id": "V02",
       "title": "公共生成阻碍与硬停止",
       "priority": "P0",
-      "status": "bounded_diagnosis_completed_hard_budget_fix_in_progress",
+      "status": "hard_budget_and_first_output_limit_source_fix_verified_three_noop_gate_unclosed",
       "dependsOnForLiveProbe": [
         "V01",
         "related_channel_improvement_loaded"
@@ -129,7 +129,9 @@
       "evidence": [
         "05-execution-record.md"
       ],
-      "realProbeStarted": false
+      "realProbeStarted": false,
+      "hardBudgetSourceVerified": true,
+      "threeNoopStopVerified": false
     },
     {
       "id": "V03",
@@ -204,6 +206,6 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "768b28eb70a5c9d2c5bf32ee79e6f653d15530b8",
-  "updatedAt": "2026-10-09T14:00:00+08:00"
+  "lastObservedHead": "fd3d5e0a750c296fe5c1417fcd03104bdc818df7",
+  "updatedAt": "2026-10-09T14:18:04.4923502+08:00"
 }
