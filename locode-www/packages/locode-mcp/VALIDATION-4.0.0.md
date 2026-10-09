@@ -1,5 +1,57 @@
 # MCP 4.0.0 / Skills 4.0.0 候选验收
 
+## 最终候选：e65f2cf5e
+
+2026-10-09 合并最新流程选项合同后，重新构建并冻结本节产物。源码基线为
+`e65f2cf5e471ce101b2b78c806fd3cb8e37d8a64`。**下文首轮候选已经失效，不得发布；旧包、
+摘要和日志仅保留历史证据。** 新候选仍未发布 npm，`release.json` 保持 `candidate`；
+云端最终部署和官方 registry 安装验收尚待主任务完成。
+
+本轮重新构建 Schema、共享 MCP、Skills 与公开 CLI，并核对 `create-flow` 的 `flowCode`
+使用当前 API 所属模块及通用模块选项，支持 constant/template/variable；新 Skill 参考与
+Schema 的 `typedValue`、`locode.flow.listGatewayFlowOptions` 合同一致，已进入新安装包。
+
+重新执行共享 MCP（704 通过、1 项原有 Windows 符号链接权限用例跳过）、Skills 79/79、
+公开 MCP 14/14 及类型检查、Bridge 19/19、Preview 配置向导 35/35，均通过。
+新 tarball 的仓库外安装通过综合候选测试 1/1、64KB stdio 测试 1/1，以及 Codex、
+OpenCode、Claude Code 各两次隔离安装；每次 10 个 Skill 的目录摘要均与新 manifest 一致。
+综合协议统计仍为 4 次草稿提交、160,000 字节工件、2 个树节点分页、4 处类型化差异分页、
+1 次显式模拟发布、1 次未知 commit POST、5 次不访问后台的布局调用。
+
+三端安装初次与综合测试并行时，综合测试为验证 doctor 拒绝损坏包，短暂向安装目录的
+`locode-ontology/SKILL.md` 添加测试标记，导致另一安装测试捕获非当前摘要。综合测试的
+`finally` 已恢复原文件；随后使用全新隔离 home 串行复验三端全部通过。这是验收脚本
+共享安装目录的并发干扰，没有修改产品源码，也没有变更 tarball。后续这些验收须串行。
+
+后端旧依赖阻塞已经解除：取得正式上游 `JDK17-20261009.071350-10`，SHA-256 为
+`dddfdf63f9ade3914683820a68ef7a0fc6e6fb44e26431b17c1b05bd0b72a817`；主任务报告 core 68/68、
+H2 矩阵 24/24 及真实沙箱 MySQL 类型/容量验证通过。最终后端构建与扩大回归仍在进行，
+这些结果不能替代后续正式云端部署、业务验收或 npm registry 验收。
+
+### 本轮冻结产物
+
+忽略目录：`tmp/locode-release-4.0.0/final-e65f2cf5e/`。
+
+| 文件                     |  字节数 | SHA-256                                                            |
+| ------------------------ | ------: | ------------------------------------------------------------------ |
+| locode2-skills-4.0.0.tgz |  567447 | `e497f9f4741a43084a10870904a071b332f120de83f67e23cd027ab455162cb8` |
+| locode2-mcp-4.0.0.tgz    | 2848850 | `a0d9dfcc955757e4c70fd871d4e389d917bc32ad246ef0b974db3d0948c8cb6a` |
+
+Skills shasum：`0c8d58f5155bf2018558bd425c1fbf42cdc93bd5`。
+
+Skills integrity：`sha512-dmfQtuLTC0N+4SSFA0V42LZ9ZLi2aFMF1fKF5vtPevDoNJUNqWRWtyHVA1m8PJYLBCoGHKuskXU8WpCnSJMTkA==`。
+
+MCP shasum：`b9dea6bed4e96ba6680afc8b9cc99800eaa6ddcf`。
+
+MCP integrity：`sha512-MjgFXJAP3hRY21Ae7Ie2K1B/dr9VOPyl3Kz0TOBnWbo8xzndpu+Q5F+sRhnj0v/rKrwzIiBXz+EeQ2vsj3iqyg==`。
+
+三端验收后重新计算 SHA-512，仍与上述冻结值相同。新目录的 `tarball-digests.json`、
+`install-root.txt`、`candidate-validation.log`、`stdio-validation.log` 和
+`client-install-verification.json` 记录完整证据；各包复验日志为 `tmp/mcp-4-final-*.log`。
+旧目录的 `SUPERSEDED.md` 明确指向本轮候选。真实用户 Skill 目录未被更改。
+
+## 首轮记录（已失效，仅历史证据）
+
 日期：2026-10-09。**当前仅完成本地候选包验收，尚未发布 npm，也未完成云端部署。**
 `release.json` 保持 `candidate`。官方 registry 本轮检查的两包 `latest` / `next` 均为
 `3.0.0`；旧发布记录不能替代本次候选或未来 registry 安装验收。
