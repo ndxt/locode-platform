@@ -166,7 +166,8 @@
     "companyDatabaseScopeMayBeSubstituted": false,
     "competingRestartPerformed": false,
     "environmentPriorityDecisionRequested": true,
-    "decisionReceived": false
+    "decisionReceived": true,
+    "userDecision": "let_other_thread_finish_local_acceptance_then_restore_company_runtime"
   },
   "incrementalCost": {
     "newTraceCount": 1,
