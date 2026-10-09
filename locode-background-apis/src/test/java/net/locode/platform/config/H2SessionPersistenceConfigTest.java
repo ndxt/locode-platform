@@ -1,6 +1,7 @@
 package net.locode.platform.config;
 
 import com.centit.support.common.ObjectException;
+import com.centit.support.image.CaptchaImageUtil;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -115,6 +116,31 @@ class H2SessionPersistenceConfigTest {
             Assertions.assertNull(repository.findById(second.getId()));
             jdbcRepository.cleanUpExpiredSessions();
             Assertions.assertTrue(repository.findByPrincipalName("user").isEmpty());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void duplicateConcurrentAttributeWritesUpsertInsteadOfFailing() {
+        try (var apiContext = openContext(); var agentContext = openContext()) {
+            var apiRepository = (FindByIndexNameSessionRepository<Session>)
+                    (FindByIndexNameSessionRepository<?>) apiContext.getBean(JdbcIndexedSessionRepository.class);
+            var agentRepository = (FindByIndexNameSessionRepository<Session>)
+                    (FindByIndexNameSessionRepository<?>) agentContext.getBean(JdbcIndexedSessionRepository.class);
+            var session = apiRepository.createSession();
+            apiRepository.save(session);
+
+            // 模拟同一匿名会话的两个并发请求（如登录页并行拉验证码）：
+            // 两个视角都在对方提交前加载会话，session_checkcode 均不在属性快照中
+            Session first = apiRepository.findById(session.getId());
+            Session second = agentRepository.findById(session.getId());
+            first.setAttribute(CaptchaImageUtil.SESSIONCHECKCODE, "1111");
+            apiRepository.save(first);
+            second.setAttribute(CaptchaImageUtil.SESSIONCHECKCODE, "2222");
+            // 新增属性若走纯 INSERT，这里抛 DuplicateKeyException；应 upsert 且后写胜出
+            agentRepository.save(second);
+            Session reloaded = apiRepository.findById(session.getId());
+            Assertions.assertEquals("2222", reloaded.getAttribute(CaptchaImageUtil.SESSIONCHECKCODE));
         }
     }
 
