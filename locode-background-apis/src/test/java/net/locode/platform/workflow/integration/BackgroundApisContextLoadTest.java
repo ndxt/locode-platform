@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -27,7 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest(classes = IdePlatformApplication.class)
 @ActiveProfiles("test")
-@TestPropertySource(properties = "spring.sql.init.mode=never")
+@TestPropertySource(properties = {
+    "spring.sql.init.mode=always",
+    "spring.sql.init.schema-locations=classpath:context-startup-schema.sql",
+    "framework.jdbc.url=jdbc:h2:mem:locode-context-load;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+})
 class BackgroundApisContextLoadTest {
 
     @Autowired
@@ -56,6 +61,19 @@ class BackgroundApisContextLoadTest {
             "Locode 后台默认应允许云端前台发起 CORS/CSRF 写请求");
         assertTrue(applicationProperties.getWebsocket().getAllowedOrigins().contains("https://cloud.centit.com"),
             "Locode 后台默认应允许云端前台建立 WebSocket 连接");
+    }
+
+    @Test
+    void startupMarksInterruptedOperationsForReviewWithoutResumingThem() {
+        JdbcTemplate jdbc = new JdbcTemplate(context.getBean("dataSource", DataSource.class));
+        var operation = jdbc.queryForMap("select OPERATION_STATE, OPERATION_PHASE, ERROR_CODE, CHECKPOINT_JSON "
+            + "from F_APPLICATION_VERSION_OPERATION where OPERATION_ID=?", "AAAAAAAAAAAAAAAAAAAAAA");
+        Assertions.assertEquals("NEEDS_REVIEW", operation.get("OPERATION_STATE"));
+        Assertions.assertEquals("ARTIFACT_READY", operation.get("OPERATION_PHASE"));
+        Assertions.assertEquals("PROCESS_INTERRUPTED", operation.get("ERROR_CODE"));
+        Assertions.assertEquals("{\"commitId\":\"unchanged\"}", jdbc.queryForObject(
+            "select CHECKPOINT_JSON from F_APPLICATION_VERSION_OPERATION where OPERATION_ID=?",
+            String.class, "AAAAAAAAAAAAAAAAAAAAAA"));
     }
 
 }
