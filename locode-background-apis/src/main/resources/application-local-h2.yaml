@@ -1,4 +1,5 @@
 # Local test profile. Initialize the database with scripts/start-local-h2.ps1 first.
+# H2 stores domain data only; sessions and MCP PATs use Redis.
 framework:
   app:
     home: ${LOCODE_APP_HOME:${user.home}/.locode-local-test}
@@ -12,7 +13,7 @@ framework:
     minimum-idle: 1
     pool-name: HikariPool-locode-local
   session-redis:
-    enabled: false
+    enabled: true
   session:
     cookie-secure: false
   rate-limit:

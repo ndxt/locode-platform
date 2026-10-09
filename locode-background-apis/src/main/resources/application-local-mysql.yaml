@@ -1,5 +1,5 @@
 # Local MySQL development database described in C:/develop/MySql.md.
-# Session persistence uses the existing H2 store; domain data remains in MySQL.
+# Session persistence uses Redis; domain data remains in MySQL.
 framework:
   app:
     psw-encrypt-type: BCrypt
@@ -12,7 +12,7 @@ framework:
     minimum-idle: 1
     pool-name: HikariPool-locode-local-mysql
   session-redis:
-    enabled: false
+    enabled: true
   session:
     cookie-secure: false
   # The local integration profile does not require the remote Redis rate limiter.

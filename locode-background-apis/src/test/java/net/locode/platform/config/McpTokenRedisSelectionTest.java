@@ -6,11 +6,31 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.IOException;
+
 class McpTokenRedisSelectionTest {
+
+    @Test
+    void shippedConfigurationsKeepSessionsAndTokensInRedis() throws IOException {
+        YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
+        for (String resource : new String[]{"application.yaml", "application-local-mysql.yaml",
+                "application-local-h2.yaml"}) {
+            boolean redisEnabled = false;
+            for (PropertySource<?> source : loader.load(resource, new ClassPathResource(resource))) {
+                if (Boolean.TRUE.equals(source.getProperty("framework.session-redis.enabled"))) {
+                    redisEnabled = true;
+                }
+            }
+            Assertions.assertTrue(redisEnabled, resource + " must not switch sessions or MCP tokens to H2");
+        }
+    }
 
     @Test
     void redisPatUsesSessionTemplateEvenWhenCacheRedisIsDisabled() {

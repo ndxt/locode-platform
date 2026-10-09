@@ -44,6 +44,13 @@ existing Docker credentials. Maven builds follow the project's test settings.
 
 ## KubeSphere deployment (explicit opt-in)
 
+Sessions and MCP personal access tokens use Redis by default, including the
+`local-mysql` and `local-h2` profiles. The latter selects H2 for domain data only.
+Keep `framework.session-redis.enabled=true` in deployed configuration. Verify
+the existing Redis connection before restarting; changing the session store
+does not migrate existing sessions or tokens. Preserve the cache Redis setting
+separately, since SSO and the Redis-backed rate limiter depend on it.
+
 For an existing backend that is unresponsive and needs a coordinated MySQL restart,
 use the [backend and MySQL restart runbook](../../locode-www/scripts/restart-locode-platform-services.md).
 It stops the backend first, restarts MySQL using its existing PVC, waits for the
