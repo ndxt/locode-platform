@@ -33,9 +33,33 @@
 .admin-layout .admin-sider-scroll {
   flex: 1 1 0%;
   min-height: 0;
+  /* Keep the scrollbar clear of the 8px sidebar resize handle. */
+  margin-inline-end: 8px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+}
+
+.admin-layout .admin-sider-scroll::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+.admin-layout .admin-sider-scroll::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border: 0;
+  border-radius: 3px;
+}
+
+.admin-layout .admin-sider-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .admin-layout .admin-sider-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #64748b transparent;
+  }
 }
 
 .admin-layout.admin-layout-menu-light .admin-sider-title {

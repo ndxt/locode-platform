@@ -1249,7 +1249,7 @@ describe('GatewayConfigPanel', () => {
     const pluginContext = {
       commands: {
         execute: vi.fn(async (commandId: string) => {
-          if (commandId === 'locode.flow.listInternalFlowOptions') {
+          if (commandId === 'locode.flow.listGatewayFlowOptions') {
             return {
               options: [
                 { value: '27c775ee132c', label: '请假审批流程' },
@@ -1264,6 +1264,8 @@ describe('GatewayConfigPanel', () => {
 
     render(
       <GatewayConfigPanel
+        fileId="api-flow-options"
+        moduleId="business-module"
         selectedNode={createGatewayNode('create-flow', {
           flowCode: '27c775ee132c',
         })}
@@ -1282,8 +1284,8 @@ describe('GatewayConfigPanel', () => {
     fireEvent.change(flowCodeSelect, { target: { value: 'string:abcdef123456' } });
 
     expect(pluginContext.commands.execute).toHaveBeenCalledWith(
-      'locode.flow.listInternalFlowOptions',
-      undefined,
+      'locode.flow.listGatewayFlowOptions',
+      { fileId: 'api-flow-options', moduleId: 'business-module' },
     );
     expect(onUpdateConfig).toHaveBeenCalledWith(
       'node-create-flow',
@@ -1291,6 +1293,74 @@ describe('GatewayConfigPanel', () => {
         flowCode: 'abcdef123456',
       }),
     );
+  });
+
+  it('createFlow 模块切换重新加载流程选项，保留当前流程编码', async () => {
+    const onUpdateConfig = vi.fn();
+    const selectedNode = createGatewayNode('create-flow', { flowCode: 'flow-a' });
+    const execute = vi.fn(async (_commandId: string, payload: { moduleId: string }) => ({
+      options: [{ value: `flow-${payload.moduleId}`, label: `模块 ${payload.moduleId} 流程` }],
+    }));
+    const pluginContext = { commands: { execute } } as any;
+    const { rerender } = render(
+      <GatewayConfigPanel
+        fileId="api-module-switch"
+        moduleId="a"
+        selectedNode={selectedNode}
+        onUpdateConfig={onUpdateConfig}
+        pluginContext={pluginContext}
+      />,
+    );
+    await screen.findByRole('option', { name: '模块 a 流程' });
+    rerender(
+      <GatewayConfigPanel
+        fileId="api-module-switch"
+        moduleId="b"
+        selectedNode={selectedNode}
+        onUpdateConfig={onUpdateConfig}
+        pluginContext={pluginContext}
+      />,
+    );
+    await screen.findByRole('option', { name: '模块 b 流程' });
+    expect(execute).toHaveBeenLastCalledWith('locode.flow.listGatewayFlowOptions', {
+      fileId: 'api-module-switch',
+      moduleId: 'b',
+    });
+    expect(screen.queryByRole('option', { name: '模块 a 流程' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'flowCode', exact: true })).toHaveValue(
+      'string:flow-a',
+    );
+    expect(onUpdateConfig).not.toHaveBeenCalled();
+  });
+
+  it('createFlow 正确回显并保留动态流程模板，不加载固定选项', async () => {
+    const onUpdateConfig = vi.fn();
+    const execute = vi.fn(async () => {
+      throw new Error('不应查询流程列表');
+    });
+    render(
+      <GatewayConfigPanel
+        fileId="api-dynamic-flow"
+        moduleId="business-module"
+        selectedNode={createGatewayNode('create-flow', {
+          flowCode: { __type__: 'template', value: '=node_mapping.flowCode' },
+        })}
+        onUpdateConfig={onUpdateConfig}
+        pluginContext={{ commands: { execute } } as any}
+      />,
+    );
+    const field = screen.getByRole('textbox', { name: 'flowCode', exact: true });
+    expect(field).toHaveTextContent('=node_mapping.flowCode');
+    expect(onUpdateConfig).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-create-flow',
+      expect.objectContaining({
+        flowCode: { __type__: 'template', value: '=node_mapping.flowCode' },
+      }),
+    );
+    expect(screen.queryByText('加载失败')).not.toBeInTheDocument();
   });
 
   it('sqlRun 节点的 runParams 直接显示多参数映射并回写普通对象', () => {
