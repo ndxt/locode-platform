@@ -1,11 +1,56 @@
-# MCP 4.0.0 / Skills 4.0.0 候选验收
+# MCP 4.0.0 / Skills 4.0.0 发布验收
+
+## 官方 registry 阶段（latest / next 均为 4.0.0）
+
+2026-10-09，主任务将本记录下方 `final-e65f2cf5e/` 中的同一份冻结 tarball 发布到官方
+npm registry。07:30 UTC（北京时间 15:30）的独立回读确认两包精确版本均为 `4.0.0`，
+`next` 均为 `4.0.0`，该次回读的 `latest` 仍为 `3.0.0`。配套后端随后完成正式部署与
+健康检查，`release.json` 更新为 `published`，配置向导两组测试 35/35 通过。主任务完成
+两包稳定标签的官方 MFA 后，再次执行 `verify-registry.mjs --latest --install`，独立
+确认两包 `latest` / `next` 均为 `4.0.0`，官方 tarball 与已安装锁文件仍匹配冻结摘要。
+
+核验直接访问 `https://registry.npmjs.org` 的版本元数据和 tarball，逐项比较 SHA-256、
+SHA-512 integrity、SHA-1 shasum，与下方最终候选的冻结值完全一致；公开 MCP 仍精确
+依赖 `@locode2/skills: 4.0.0`。Skills 起初连续三次只读返回 404，退避后第四次通过；
+期间没有重复发布。MCP 较早可读，不能用单包成功代替配对验收。
+
+使用仓库外全新目录和空 npm 缓存，从官方 registry 安装两包精确 `4.0.0`，没有使用
+本地 tarball、workspace 链接或旧缓存。安装后再次执行 `verify-registry.mjs --install`，
+锁文件的 `resolved` 和 `integrity` 与官方元数据及冻结记录一致。
+
+对官方安装按顺序完成：
+
+1. 综合真实 stdio 验收 1/1：包含离线 doctor、10 个 canonical/native Skill 摘要、
+   160,000 字节工件、4 次草稿提交、未知 commit POST 后只读恢复、分页差异、摘要绑定
+   显式模拟发布，以及 5 次无后台请求的布局调用。
+2. 64KB stdio 校验、差异比较与暂存验收 1/1。
+3. Codex、OpenCode、Claude Code 各自独立临时 home 安装两次，每次 10 个 Skill 都为
+   current，目录摘要一致；此步骤在会临时修改测试安装包的综合验收结束后执行。
+
+MCP 协议测试使用隔离模拟后端，没有对真实项目提交或发布。后端检查初次发现 ContextLoad
+使用的 localtest schema 缺少迁移；主任务随后完成 core 共 818 项（813 通过、5 项条件
+跳过）、API 配置与真实 context 24/24，并将后端镜像 `locode-background-apis:51` 正式
+上线。独立证据确认 Deployment generation 102、Pod Ready 1/1、0 次重启、Service
+仅指向新 Pod，运行镜像与 Harbor 回读摘要均为
+`sha256:6e0e32eaeb0e45baa9294008061447a5b7f71ed748aff57e149deffed416a482`。
+NodePort 和云端入口的心跳及验证码均正常；新验证码会话确实写入 Redis DB 6，TTL 为
+7500 秒。上述健康检查支持配套后端已部署，不代表真实项目业务已经验收。
+
+本机证据位于 `tmp/npm-release-4.0.0/`：`registry-verification.json`、
+`registry-installed-verification.log`、`registry-latest-verification.log`、`official-install.log`、
+`official-candidate-validation.log`、`official-stdio-validation.log`、
+`official-client-install-verification.json`；`official-install-root.txt` 和
+`official-cache-root.txt` 记录隔离目录；`published-gate-setup.log` 记录门禁测试。
+后端摘要证据为 `tmp/backend-release-51/` 下的 `deployment-verification.json`、
+`health-after.json`、`redis-session-verification.json` 和 `registry-verification.json`。
+真实用户 Skill 目录和当前会话 MCP 均未替换。
 
 ## 最终候选：e65f2cf5e
 
 2026-10-09 合并最新流程选项合同后，重新构建并冻结本节产物。源码基线为
 `e65f2cf5e471ce101b2b78c806fd3cb8e37d8a64`。**下文首轮候选已经失效，不得发布；旧包、
-摘要和日志仅保留历史证据。** 新候选仍未发布 npm，`release.json` 保持 `candidate`；
-云端最终部署和官方 registry 安装验收尚待主任务完成。
+摘要和日志仅保留历史证据。** 本节记录冻结时尚未发布 npm 的候选状态；后续官方
+registry 验收见上节。云端最终部署和稳定门禁仍需独立验收。
 
 本轮重新构建 Schema、共享 MCP、Skills 与公开 CLI，并核对 `create-flow` 的 `flowCode`
 使用当前 API 所属模块及通用模块选项，支持 constant/template/variable；新 Skill 参考与
