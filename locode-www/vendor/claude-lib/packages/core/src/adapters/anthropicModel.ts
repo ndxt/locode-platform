@@ -399,7 +399,16 @@ export function toAnthropicMessages(
           : undefined;
       const content: unknown[] = [];
       if (hasText) content.push({ type: 'text', text: message.content });
-      if (toolCalls.length > 0) {
+      if (toolCalls.length > 0 && !toolResultGroup?.complete) {
+        content.push({
+          type: 'text',
+          text:
+            'Historical tool-call group has no complete contiguous observed result set. ' +
+            'Outcome unknown/unobserved; do not replay these calls. ' +
+            JSON.stringify(toolCalls.map((call) => ({ id: call.id, name: call.name }))),
+        });
+      }
+      if (toolResultGroup?.complete) {
         for (const call of toolCalls) {
           content.push({
             type: 'tool_use',

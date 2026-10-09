@@ -19,7 +19,8 @@
 - [02 技术交付审计](02-capability-delivery-audit.md)：原12个工作ID及当前源码核对。
 - [03 固定样本验收状态](03-acceptance-status.md)：版本、身份、通过层与未完成项。
 - [04 监控与效率复盘](04-monitoring-and-efficiency.md)：空转、晚停、usage覆盖和已证明收益。
-- [执行登记](work-ledger.json)：新卡当前均为planned；旧证据范围独立登记。
+- [执行登记](work-ledger.json)：实际执行状态与旧证据范围独立登记。
+- [05 执行差量](05-execution-record.md)及[06 公司当前层回执](06-company-current-layers.actual.json)：计划批准后的真实进展；本文前述“本轮只读”描述的是计划编制阶段。
 
 本次最明确的集成线索是P13工具历史投影修复：已在隔离分支交付并测试，但不是本次HEAD祖先，当前相关实现也未包含该投影保护。先审查是否应定向集成并取得真实加载证据；它是否解释作者失败仍待核，不以提交存在宣称根因解决。
 

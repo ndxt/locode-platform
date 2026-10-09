@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "createdAt": "2026-10-09T11:27:08+08:00",
   "purpose": "replan_from_existing_evidence",
-  "executionStarted": false,
+  "executionStarted": true,
   "auditHead": "69750a6bd04276a2e348155bea985e493e37a095",
   "runtimeHead": null,
   "authoritativeScope": {
@@ -25,15 +25,30 @@
     {
       "scopeItem": 3,
       "status": "isolated_mechanisms_passed_real_five_domain_incomplete",
-      "isolatedRecovery": { "passed": 28, "total": 28 },
-      "h2Semantics": { "passed": 3, "total": 3 },
-      "mcpCrossLayer": { "passed": 12, "total": 12 }
+      "isolatedRecovery": {
+        "passed": 28,
+        "total": 28
+      },
+      "h2Semantics": {
+        "passed": 3,
+        "total": 3
+      },
+      "mcpCrossLayer": {
+        "passed": 12,
+        "total": 12
+      }
     },
     {
       "scopeItem": 4,
       "status": "six_request_paired_read_fixture_completed",
-      "originalQuality": { "passed": 2, "total": 3 },
-      "projectedQuality": { "passed": 3, "total": 3 },
+      "originalQuality": {
+        "passed": 2,
+        "total": 3
+      },
+      "projectedQuality": {
+        "passed": 3,
+        "total": 3
+      },
       "fullTaskSavings": null
     }
   ],
@@ -72,7 +87,10 @@
       "project": "1DBvOfOKQgy8pnMmUL93cg",
       "module": "9608a7606877b2452a1cdc",
       "userCodeMustMatchThisDatabase": true,
-      "historicalNativeCases": { "passed": 19, "total": 20 },
+      "historicalNativeCases": {
+        "passed": 19,
+        "total": 20
+      },
       "currentRuntimeRevalidated": false,
       "mayFillLocalResults": false
     }
@@ -82,40 +100,60 @@
       "id": "V01",
       "title": "已交付改动集成与运行入场",
       "priority": "P0",
-      "status": "planned",
+      "status": "source_integrated_runtime_admission_incomplete",
       "dependsOn": [],
-      "sourceCandidates": ["e0729a967d6d6025486637e77164706315fdbd22", "9095d1cbb46048967eb430ccde09b3ff38d0bbc9"],
-      "evidence": []
+      "sourceCandidates": [
+        "e0729a967d6d6025486637e77164706315fdbd22",
+        "9095d1cbb46048967eb430ccde09b3ff38d0bbc9"
+      ],
+      "evidence": [
+        "05-execution-record.md"
+      ],
+      "runtimeBlocker": "HMR_duplicate_react_root_original_tab_blank"
     },
     {
       "id": "V02",
       "title": "公共生成阻碍与硬停止",
       "priority": "P0",
-      "status": "planned",
-      "dependsOnForLiveProbe": ["V01", "related_channel_improvement_loaded"],
+      "status": "bounded_diagnosis_completed_hard_budget_fix_in_progress",
+      "dependsOnForLiveProbe": [
+        "V01",
+        "related_channel_improvement_loaded"
+      ],
       "diagnosticLimitMinutes": 20,
       "liveProbeTargetLimit": 1,
       "ordinaryCompletedLimit": 15,
       "liveProbeLimitMinutes": 10,
       "unchangedSkillReadLimit": 3,
       "stopAtFirstMaxTokensWithoutAuthorProgress": true,
-      "evidence": []
+      "evidence": [
+        "05-execution-record.md"
+      ],
+      "realProbeStarted": false
     },
     {
       "id": "V03",
       "title": "已有成果独立发布与验收",
       "priority": "P0_P1",
-      "status": "planned",
-      "dependsOnForLiveChecks": ["V01_runtime_admission"],
+      "status": "current_formal_publication_verified_business_layers_incomplete",
+      "dependsOnForLiveChecks": [
+        "V01_runtime_admission"
+      ],
       "waitForAllAuthorFailures": false,
-      "evidence": []
+      "evidence": [
+        "05-execution-record.md",
+        "06-company-current-layers.actual.json"
+      ]
     },
     {
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
       "status": "planned",
-      "dependsOnForFailedGenerationDispatch": ["related_channel_improvement_loaded", "hard_stop_gate"],
+      "dependsOnForFailedGenerationDispatch": [
+        "related_channel_improvement_loaded",
+        "hard_stop_gate"
+      ],
       "businessDefinitionsOwner": "real_ShenBi_author",
       "evidence": []
     },
@@ -123,12 +161,14 @@
       "id": "V05",
       "title": "增量成本与完整收束",
       "priority": "P1",
-      "status": "planned",
+      "status": "incremental_recording_no_new_trace",
       "newTracesThisReplan": 0,
       "newAcceptancePassesThisReplan": 0,
       "costIncrementThisReplan": null,
       "newPairedEvaluation": "conditional_on_new_ranked_candidate_and_quality_gate",
-      "evidence": []
+      "evidence": [
+        "05-execution-record.md"
+      ]
     }
   ],
   "deferred": [
@@ -142,7 +182,12 @@
   ],
   "futureExecutionRules": {
     "httpHost": "localhost",
-    "supportedPorts": [8080, 5173, 3100, 8890],
+    "supportedPorts": [
+      8080,
+      5173,
+      3100,
+      8890
+    ],
     "startCentitVpnAtCompany": false,
     "maxConcurrentBusinessWriters": 1,
     "manualBusinessJsonSqlMayReplaceAuthor": false,
@@ -157,5 +202,8 @@
     "02-capability-delivery-audit.md",
     "03-acceptance-status.md",
     "04-monitoring-and-efficiency.md"
-  ]
+  ],
+  "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
+  "lastObservedHead": "768b28eb70a5c9d2c5bf32ee79e6f653d15530b8",
+  "updatedAt": "2026-10-09T14:00:00+08:00"
 }
