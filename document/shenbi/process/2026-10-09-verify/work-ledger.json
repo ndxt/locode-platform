@@ -4,7 +4,7 @@
   "purpose": "replan_from_existing_evidence",
   "executionStarted": true,
   "auditHead": "69750a6bd04276a2e348155bea985e493e37a095",
-  "runtimeHead": null,
+  "runtimeHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
   "authoritativeScope": {
     "document": "../2026-09-28-agent-capability-efficiency-review.md",
     "section": "10.8",
@@ -100,7 +100,7 @@
       "id": "V01",
       "title": "已交付改动集成与运行入场",
       "priority": "P0",
-      "status": "merged_company_runtime_admitted_actual_glm53_requests_observed_protocol_shape_unobserved",
+      "status": "company_four_services_admitted_2bcc_glm_branch_loaded_upstream_effort_unobserved",
       "dependsOn": [],
       "sourceCandidates": [
         "e0729a967d6d6025486637e77164706315fdbd22",
@@ -109,20 +109,25 @@
       "evidence": [
         "05-execution-record.md",
         "07-runtime-admission.actual.json",
-        "10-current-continuation.actual.json"
+        "10-current-continuation.actual.json",
+        "13-current-verification-20261010.actual.json"
       ],
       "runtimeBlocker": null,
       "sharedBackendPriorityResolved": "other_task_completed_then_company_runtime_restored",
-      "currentCompanyBackendSourceHead": "c7655da004c79804d6ddd87ca13155985d85c8ee",
-      "currentCompanyReadiness": {"passed": 8, "total": 8},
+      "currentCompanyBackendSourceHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
+      "currentCompanyReadiness": {
+        "passed": 8,
+        "total": 8
+      },
       "originalModelSettingsVisibleAfterRecovery": true,
-      "writerLeasesAfterRecovery": null
+      "writerLeasesAfterRecovery": 0,
+      "currentCompanyAgentSourceHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c"
     },
     {
       "id": "V02",
       "title": "公共生成阻碍与硬停止",
       "priority": "P0",
-      "status": "create_first_max_native_stop_observed_unchanged_threshold_unobserved_old_form_edit_unknown",
+      "status": "related_glm_fix_loaded_single_create_probe_stopped_at_15_completed_requests_with_partial_workspace_edits",
       "dependsOnForLiveProbe": [
         "V01",
         "related_channel_improvement_loaded"
@@ -137,7 +142,8 @@
         "05-execution-record.md",
         "07-runtime-admission.actual.json",
         "08-current-unfinished-report.actual.json",
-        "10-current-continuation.actual.json"
+        "10-current-continuation.actual.json",
+        "13-current-verification-20261010.actual.json"
       ],
       "realProbeStarted": true,
       "realProbeTrace": "trace_1294fe14-65c6-4c9f-81d9-55aec0364dac",
@@ -148,13 +154,17 @@
       "threeNoopSourceAndIsolatedTestsVerified": true,
       "hardBudgetSourceVerified": true,
       "threeNoopStopVerified": false,
-      "hardBudgetRuntimeBranchesVerified": true
+      "hardBudgetRuntimeBranchesVerified": true,
+      "currentRequestLimitStopActuallyObserved": true,
+      "currentProbeRef": "13-current-verification-20261010.actual.json#boundedAuthorProbe",
+      "oldFormOutcome": "unknown",
+      "commonGenerationFaultDeclaredFixed": false
     },
     {
       "id": "V03",
       "title": "已有成果独立发布与验收",
       "priority": "P0_P1",
-      "status": "formal_required_three_client_negatives_and_runtime_rules_passed_decimal_permission_and_current_ontology_gaps_retained",
+      "status": "formal_required_negatives_and_one_human_UserA_save_storage_layer_passed_current_ontology_and_navigation_gaps_retained",
       "dependsOnForLiveChecks": [
         "V01_runtime_admission"
       ],
@@ -164,18 +174,32 @@
         "06-company-current-layers.actual.json",
         "08-current-unfinished-report.actual.json",
         "09-continuation-record.md",
-        "10-current-continuation.actual.json"
+        "10-current-continuation.actual.json",
+        "13-current-verification-20261010.actual.json"
       ],
       "companyFormalRequiredClientNegativeLayersPassed": 3,
       "companyFormalRequiredCreationPostCount": 0,
       "companyFormalPageDefinitionAndVersionUnchanged": true,
-      "positiveSaveAndQuantityCoercionGapClosed": false
+      "positiveSaveAndQuantityCoercionGapClosed": false,
+      "companyHumanPositiveSaveStorageLayerPassed": true,
+      "companyHumanPositiveSaveBusinessId": "a036267346e54874831acd91cde24b37",
+      "originalBrowserHttpAckCaptured": false,
+      "originalFinalNavigationCaptured": false,
+      "currentOntologySourceReferences": {
+        "passed": 10,
+        "total": 10,
+        "scope": "existing_draft_properties_only"
+      },
+      "currentOntologyDesignApproval": false,
+      "currentOntologyGenerationContextError": "ONT-REV-702",
+      "originalTerminalNodeBindingsRead": true,
+      "actualTerminalPageNavigationPassed": false
     },
     {
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
-      "status": "create_independent_probe_max_stop_without_write_old_form_unknown_business_gaps_retained",
+      "status": "create_workspace_revision6_partial_unvalidated_unsaved_unpublished_author_gaps_retained",
       "dependsOnForFailedGenerationDispatch": [
         "related_channel_improvement_loaded",
         "hard_stop_gate"
@@ -183,15 +207,25 @@
       "businessDefinitionsOwner": "real_ShenBi_author",
       "evidence": [
         "08-current-unfinished-report.actual.json",
-        "10-current-continuation.actual.json"
-      ]
+        "10-current-continuation.actual.json",
+        "13-current-verification-20261010.actual.json"
+      ],
+      "currentPartialTarget": {
+        "fileId": "6367092985e478d8bb1ac7",
+        "localRevision": 6,
+        "successfulEdits": 6,
+        "serverRevision": "1036",
+        "serverSemanticallyUnchanged": true,
+        "validateStageCommitPublishObserved": false
+      },
+      "failedGenerationRedispatch": "closed_without_further_related_improvement_and_new_bounded_admission"
     },
     {
       "id": "V05",
       "title": "增量成本与完整收束",
       "priority": "P1",
-      "status": "two_traces_separately_recorded_create_max_stop_old_form_unknown_no_new_business_pass",
-      "newTracesThisReplan": 2,
+      "status": "one_new_trace_increment_collected_full_current_unfinished_report_retains_missing_usage",
+      "newTracesThisReplan": 3,
       "newAcceptancePassesThisReplan": 0,
       "costIncrementThisReplan": {
         "observationScope": "original_FORM_trace_only",
@@ -214,13 +248,18 @@
         "08-current-unfinished-report.md",
         "08-current-unfinished-report.actual.json",
         "10-current-continuation.actual.json",
-        "11-current-unfinished-report.md"
+        "11-current-unfinished-report.md",
+        "13-current-verification-20261010.actual.json"
       ],
       "newCurrentFormalPageLayers": 4,
       "newCurrentFormalPageLayersScope": "prior_four_page_readonly_layers_excludes_added_client_negative_layers",
       "newCompanyClientNegativeLayers": 3,
       "companyRestorationSegmentNewTraces": 0,
-      "companyRestorationSegmentNativeBusinessPasses": 0
+      "companyRestorationSegmentNativeBusinessPasses": 0,
+      "company20261010NewTraces": 1,
+      "company20261010NewNativeBusinessPasses": 0,
+      "company20261010NewHumanPositiveStorageLayers": 1,
+      "currentTraceCostRef": "13-current-verification-20261010.actual.json#newTraceCostIncrement"
     }
   ],
   "deferred": [
@@ -256,10 +295,18 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "41d06693dc9933bbc35696cbb58b06f607439a41",
-  "updatedAt": "2026-10-09T10:10:40.519Z",
-  "delivery": {"acceptanceCommit": "e80885e2e", "firstPushRejectedBecauseOriginAdvanced": true, "mergedOriginCommit": "953126767", "mergePushSucceeded": true, "backendRestarted": false, "sharedYamlStaged": false},
-  "currentIndependentCreateProbe": {
+  "lastObservedHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
+  "updatedAt": "2026-10-10T00:36:25.059Z",
+  "delivery": {
+    "observationScope": "prior_20261009_delivery_only",
+    "acceptanceCommit": "e80885e2e",
+    "firstPushRejectedBecauseOriginAdvanced": true,
+    "mergedOriginCommit": "953126767",
+    "mergePushSucceeded": true,
+    "backendRestarted": false,
+    "sharedYamlStaged": false
+  },
+  "independentCreateProbeBefore20261010": {
     "traceId": "trace_7ecd068c-0092-4f76-8736-d939c541ed01",
     "runId": "run_dec8cb59-55f0-4b04-ac46-40462601e21a",
     "fileId": "6367092985e478d8bb1ac7",
@@ -276,6 +323,20 @@
     "actualProofRef": "10-current-continuation.actual.json#createContractProbe"
   },
   "runtimeSources": {
+    "backendSourceBuildHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
+    "agentServerSourceBuildHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
+    "ideStaticClientBuildId": "2a58f5d44d0e-2026-10-09T05:27:17.517Z",
+    "actualMountedBudgetBranchesVerified": true,
+    "actualNativeProviderRequestObserved": true,
+    "actualNativeApiFormatObserved": false,
+    "actualUnchangedStopBranchesObserved": true,
+    "actualUnchangedThresholdTriggerObserved": false,
+    "actualUpstreamThinkingEffortObserved": false,
+    "actualCompletedRequestBudgetStopObserved": true,
+    "currentSourceEvidence": "13-current-verification-20261010.actual.json#companyRuntimeDeployment"
+  },
+  "currentReport": "14-current-unfinished-report-20261010.md",
+  "runtimeSourcesBefore20261010": {
     "backendSourceBuildHead": "c7655da004c79804d6ddd87ca13155985d85c8ee",
     "agentServerSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
     "ideStaticClientBuildId": "2a58f5d44d0e-2026-10-09T05:27:17.517Z",
@@ -284,5 +345,39 @@
     "actualNativeApiFormatObserved": false,
     "actualUnchangedStopBranchesObserved": true,
     "actualUnchangedThresholdTriggerObserved": false
+  },
+  "company20261010": {
+    "traceId": "trace_8d7f3c7f-e488-4fbc-af93-1487b44ac860",
+    "runId": "run_158023cb-3b71-4348-bfa5-33d4050fc81b",
+    "status": "budget_exceeded",
+    "completedOrdinaryModelRequests": 15,
+    "durationMs": 509919,
+    "compactionCompletions": 1,
+    "successfulWorkspaceEdits": 6,
+    "serverSaveObserved": false,
+    "publishObserved": false,
+    "oldFormUnknownClosed": false,
+    "newBusinessRows": 1,
+    "newBusinessRowsSource": "user_single_form_positive_not_author_probe",
+    "newFlowInstances": 0,
+    "nativeLedgerInspectCheckpointObserved": false,
+    "wholeTaskComplete": false
+  },
+  "currentIndependentCreateProbe": {
+    "traceId": "trace_8d7f3c7f-e488-4fbc-af93-1487b44ac860",
+    "runId": "run_158023cb-3b71-4348-bfa5-33d4050fc81b",
+    "fileId": "6367092985e478d8bb1ac7",
+    "status": "error_budget_exceeded_with_partial_workspace_edits",
+    "completedModelRequests": 15,
+    "successfulWorkspaceEdits": 6,
+    "localRevision": 6,
+    "serverSemanticallyUnchanged": true,
+    "serverSaveObserved": false,
+    "publishObserved": false,
+    "oldFormReplay": false,
+    "oldFormOutcome": "unknown",
+    "commonAuthorFaultDeclaredFixed": false,
+    "newNativeBusinessPasses": 0,
+    "actualProofRef": "13-current-verification-20261010.actual.json#boundedAuthorProbe"
   }
 }
