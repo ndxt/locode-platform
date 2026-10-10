@@ -825,6 +825,7 @@ exports[`contract-keys snapshot > Container keys snapshot 1`] = `
     "direction",
     "gap",
     "style",
+    "variant",
     "wrap",
   ],
   "slotKeys": [],

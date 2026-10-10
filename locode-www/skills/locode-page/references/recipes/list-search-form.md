@@ -56,9 +56,9 @@ the Form inside the full-width `search-card`, above `table-card`.
   "id": "search-form",
   "component": "Form",
   "props": {
-    "layout": "inline",
+    "layout": "vertical",
     "initialValues": "{{ state.filterValues }}",
-    "style": { "width": "100%", "rowGap": 12 }
+    "style": { "width": "100%" }
   },
   "events": {
     "onFinish": [
@@ -67,37 +67,50 @@ the Form inside the full-width `search-card`, above `table-card`.
   },
   "children": [
     {
-      "id": "filter-keyword",
-      "component": "Form.Item",
-      "props": { "label": "关键词", "name": "keyword" },
+      "id": "search-layout",
+      "component": "Container",
+      "props": { "variant": "query" },
       "children": [
         {
-          "id": "filter-keyword-input",
-          "component": "Input",
-          "props": { "placeholder": "请输入关键词", "allowClear": true }
-        }
-      ]
-    },
-    {
-      "id": "filter-actions",
-      "component": "Form.Item",
-      "children": [
-        {
-          "id": "filter-actions-space",
-          "component": "Space",
+          "id": "filter-keyword",
+          "component": "Form.Item",
+          "props": { "label": "关键词", "name": "keyword" },
           "children": [
             {
-              "id": "btn-search",
-              "component": "Button",
-              "props": { "type": "primary", "htmlType": "submit" },
-              "children": "查询"
-            },
+              "id": "filter-keyword-input",
+              "component": "Input",
+              "props": {
+                "placeholder": "请输入关键词",
+                "allowClear": true,
+                "style": { "width": "100%" }
+              }
+            }
+          ]
+        },
+        {
+          "id": "filter-actions",
+          "component": "Form.Item",
+          "props": { "style": { "justifySelf": "start" } },
+          "children": [
             {
-              "id": "btn-reset",
-              "component": "Button",
-              "props": { "htmlType": "button" },
-              "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] },
-              "children": "清空"
+              "id": "filter-actions-space",
+              "component": "Space",
+              "props": { "wrap": false, "style": { "whiteSpace": "nowrap" } },
+              "children": [
+                {
+                  "id": "btn-search",
+                  "component": "Button",
+                  "props": { "type": "primary", "htmlType": "submit" },
+                  "children": "查询"
+                },
+                {
+                  "id": "btn-reset",
+                  "component": "Button",
+                  "props": { "htmlType": "button" },
+                  "events": { "onClick": [{ "type": "callMethod", "name": "handleReset" }] },
+                  "children": "清空"
+                }
+              ]
             }
           ]
         }
@@ -109,6 +122,8 @@ the Form inside the full-width `search-card`, above `table-card`.
 
 ## Rules
 
+- Use a vertical Form with a `Container.props.variant: "query"` around the filter and action items. Read `references/components/layout/container.md` for this public query-only layout contract. The shared runtime owns equal-width columns with a 220px minimum, `8px 12px` gap, zero label padding and compact item margins. Do not repeat those defaults in page `style`, `labelCol.style` or `Form.props.theme`.
+- Keep control-specific widths, action placement and behavior explicit: fill ordinary text/select/date controls with `style.width: "100%"`; leave compact controls such as Switch natural-width. Use `justifySelf: "start"` for the action item and a non-wrapping Space. A wider action group may retain its required `gridColumn` span. Do not apply the query variant to create/edit/detail forms, page shells or table containers.
 - Add one `Form.Item` per filter and bind its `props.name`.
 - If a filter comes from DB metadata, set `props.name` from column `propertyName`. The page sends that key in `callGateway.params`; the Gateway list API reads it from `__request_params.<propertyName>` and maps metadata `queryParams` with backend suffixes such as `(like)<propertyName>_lk` or `<propertyName>_eq`.
 - Search Form must have a stable `id`, usually `search-form`, so reset actions can target it.

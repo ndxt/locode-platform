@@ -1099,9 +1099,9 @@ function generateListPage(spec) {
           id: 'search-form',
           component: 'Form',
           props: {
-            layout: 'inline',
+            layout: 'vertical',
             initialValues: '{{ state.filterValues }}',
-            style: { width: '100%', rowGap: 12 },
+            style: { width: '100%' },
           },
           events: {
             onFinish: [
@@ -1109,28 +1109,46 @@ function generateListPage(spec) {
             ],
           },
           children: [
-            ...searchFields.map((field) => formItemFor(field, makeId, { search: true })),
             {
-              id: makeId('filter-actions'),
-              component: 'Form.Item',
-              props: { wrapperCol: { flex: 'none' } },
+              id: makeId('search-layout'),
+              component: 'Container',
+              props: { variant: 'query' },
               children: [
+                ...searchFields.map((field) => {
+                  const item = formItemFor(field, makeId, { search: true });
+                  const control = item.children[0];
+                  if (field.type !== 'boolean') {
+                    control.props = {
+                      ...control.props,
+                      style: { width: '100%', ...control.props?.style },
+                    };
+                  }
+                  return item;
+                }),
                 {
-                  id: makeId('filter-actions-space'),
-                  component: 'Space',
+                  id: makeId('filter-actions'),
+                  component: 'Form.Item',
+                  props: { style: { justifySelf: 'start' } },
                   children: [
                     {
-                      id: makeId('btn-search'),
-                      component: 'Button',
-                      props: { type: 'primary', htmlType: 'submit' },
-                      children: '查询',
-                    },
-                    {
-                      id: makeId('btn-reset'),
-                      component: 'Button',
-                      props: { htmlType: 'button' },
-                      events: { onClick: [{ type: 'callMethod', name: 'handleReset' }] },
-                      children: '清空',
+                      id: makeId('filter-actions-space'),
+                      component: 'Space',
+                      props: { wrap: false, style: { whiteSpace: 'nowrap' } },
+                      children: [
+                        {
+                          id: makeId('btn-search'),
+                          component: 'Button',
+                          props: { type: 'primary', htmlType: 'submit' },
+                          children: '查询',
+                        },
+                        {
+                          id: makeId('btn-reset'),
+                          component: 'Button',
+                          props: { htmlType: 'button' },
+                          events: { onClick: [{ type: 'callMethod', name: 'handleReset' }] },
+                          children: '清空',
+                        },
+                      ],
                     },
                   ],
                 },
@@ -1560,7 +1578,11 @@ function generateDetailPage(spec) {
     viewport: contentAutoViewport(),
     params: { [spec.primaryKey]: '' },
     paramsSchema: {
-      [spec.primaryKey]: { kind: 'string', description: `详情记录${spec.primaryKey}`, required: true },
+      [spec.primaryKey]: {
+        kind: 'string',
+        description: `详情记录${spec.primaryKey}`,
+        required: true,
+      },
     },
     state: {
       loading: { type: 'boolean', default: false },
@@ -1638,15 +1660,25 @@ function generateDetailPage(spec) {
 
 export function generatePageTemplate(inputSpec) {
   const spec = normalizeSpec(inputSpec);
-  const page = spec.pageKind === 'list'
-    ? generateListPage(spec)
-    : spec.pageKind === 'form' ? generateFormPage(spec) : generateDetailPage(spec);
+  const page =
+    spec.pageKind === 'list'
+      ? generateListPage(spec)
+      : spec.pageKind === 'form'
+        ? generateFormPage(spec)
+        : generateDetailPage(spec);
   const purpose = { list: '查询与管理', form: '新增或编辑', detail: '查看详情' }[spec.pageKind];
-  page.description = typeof spec.description === 'string' && spec.description.trim()
-    ? spec.description.trim() : `${spec.entityName}：${purpose}`;
+  page.description =
+    typeof spec.description === 'string' && spec.description.trim()
+      ? spec.description.trim()
+      : `${spec.entityName}：${purpose}`;
   if (Array.isArray(spec.aliases)) {
-    page.aliases = [...new Set(spec.aliases.filter((item) => typeof item === 'string' && item.trim())
-      .map((item) => item.trim()))];
+    page.aliases = [
+      ...new Set(
+        spec.aliases
+          .filter((item) => typeof item === 'string' && item.trim())
+          .map((item) => item.trim()),
+      ),
+    ];
   }
   return page;
 }

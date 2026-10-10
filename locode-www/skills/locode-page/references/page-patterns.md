@@ -16,6 +16,7 @@ Required behavior:
 - Method `query` calls the query API, sends `pageNo/pageSize` plus backend `sort/order` when present, and writes `tableData` plus `pagination` from `response.pageDesc.pageNo/pageSize/totalRows`.
 - Method `handleSearch(values)` writes filters, resets page number, then calls `query` with explicit `filters: values` and reset pagination. Do not rely on the just-written `state.filterValues` for the same click.
 - Search filters use `Form.Item.props.name` and `Form.events.onFinish` values; do not wire filter Inputs through child `value/onChange` when Form should collect values.
+- Search layout uses a vertical Form with `Container.props.variant: "query"` around its filter/action items. Shared query defaults own field width, spacing and label padding; follow `recipes/list-search-form.md` without repeating those defaults in page styles.
 - Metadata-backed page field keys are the metadata column `propertyName`. Use `propertyName` directly in `Form.Item.props.name`, `Table.dataIndex`, detail expressions, params/state, or Gateway payloads; do not use the physical column `name`.
 - Method `handleReset` calls `resetForm`, clears filters, resets page number, then calls `query` with explicit empty filters and reset pagination.
 - Method `handleTableChange` writes pagination, maps AntD `sorter.columnKey || sorter.field` to state/query `sort`, converts AntD `sorter.order` to backend `asc/desc`, then calls `query`.

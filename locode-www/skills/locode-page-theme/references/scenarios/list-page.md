@@ -31,7 +31,7 @@ Invalid layout:
 
 ## Visual Rules
 
-- Search fields use inline Form or Row/Col style density in the top full-width search Card.
+- Search fields use a vertical Form with `Container.props.variant: "query"` in the top full-width search Card. The shared variant supplies a 220px minimum equal-width grid, `8px 12px` gap, compact item margins and zero label padding; do not duplicate these defaults in page JSON. Preserve field-specific widths and action-group spans/placement. Follow `locode-page/references/recipes/list-search-form.md`; the variant is only for query conditions, never create/edit/detail forms.
 - Keep search fields in one or two rows. Move uncommon filters into a collapsed or secondary area only if the page already supports it.
 - Put table row operations in this order: view, edit, delete. Destructive actions are visually last, use danger styling, and are wrapped by `Popconfirm` when the action is visible in the table or toolbar.
 - Keep operation buttons compact and text-based inside the table; use primary buttons only in the toolbar.

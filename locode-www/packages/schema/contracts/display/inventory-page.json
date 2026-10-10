@@ -67,6 +67,9 @@
   "收起/展开回调": [
     "page/Layout.Sider#events/onCollapse/description"
   ],
+  "容器布局；query 仅用于查询条件区，统一最小 220px 等宽网格、8px 12px 间距及无内边距标签。省略时保留普通弹性布局。": [
+    "page/Container#props/variant/description"
+  ],
   "主轴方向": [
     "page/Container#props/direction/description"
   ],

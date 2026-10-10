@@ -32,6 +32,12 @@ Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 Schem
 
 `confirm.centered` 配置会传递给宿主确认框适配器或 Ant Design 静态弹窗；省略时不覆盖宿主默认位置。
 
+`Container.variant: "query"` 是查询条件区的显式布局入口。共享内置组件维护 220px 最小
+等宽网格、`8px 12px` 间距，并以局部 CSS 统一子树 Form.Item（包括列容器内字段）的
+外边距、最小宽度及标签内边距。样式随组件进入当前文档，编辑画布、预览和业务运行页
+使用同一实现；不需要宿主额外引入样式。普通 Container 仍使用原有 flex 行为。
+页面可保留控件宽度、操作区 gridColumn 和特殊样式，避免复制公共默认配置。
+
 运行时提供异步 `utils.exportTableExcel({ columns, rows, filename, sheetName?, rowKey?, totalRowKey? })`，按传入的表格快照生成并下载 `.xlsx`。列包含文本 `title`、`dataIndex`、像素 `width` 或嵌套 `children`；自动合并分组表头并冻结表头与首列，数值使用千分位格式，合计行橙色加粗。默认通过 `rowId === 'total'` 识别合计。ExcelJS 在导出时按需加载，调用方负责等待 Promise 并处理错误。
 
 ## 对外入口

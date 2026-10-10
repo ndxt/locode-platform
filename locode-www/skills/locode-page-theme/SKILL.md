@@ -7,7 +7,9 @@ description: Default visual quality gate for visible Locode backend/admin PageSc
 
 Apply by default after `locode-page` for visible admin pages. Use existing props and `props.style`
 for layout, density and hierarchy; preserve state, methods, data requests, validation, module ids
-and dialog behavior. Do not introduce global CSS, components or runtime conventions.
+and dialog behavior. Do not introduce global CSS, components or runtime conventions. Use the
+contracted `Container.props.variant: "query"` for query condition layouts; its shared defaults
+belong to the runtime and must not be copied into each page's styles.
 
 ## Progressive workflow
 

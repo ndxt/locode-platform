@@ -10,6 +10,14 @@ export const containerContract: ComponentContract = {
   category: 'layout',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: defineContractProps({
+    variant: {
+      type: 'enum',
+      enum: ['default', 'query'],
+      default: 'default',
+      allowExpression: true,
+      description:
+        '容器布局；query 仅用于查询条件区，统一最小 220px 等宽网格、8px 12px 间距及无内边距标签。省略时保留普通弹性布局。',
+    },
     direction: {
       type: 'enum',
       enum: ['row', 'row-reverse', 'column', 'column-reverse'],

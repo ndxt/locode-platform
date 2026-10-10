@@ -16,18 +16,31 @@ function assert(condition, message) {
 }
 
 const reusedApiPage = generatePageTemplate({
-  pageKind: 'list', pageId: 'existing-page-01', entityName: '复用验证',
-  apis: { query: 'existingQueryApi_01' }, operations: ['view'], detailPageId: 'existingDetailPage_01',
-  fields: [{ name: 'id', label: '主键' }, { name: 'name', label: '名称', searchable: true }],
+  pageKind: 'list',
+  pageId: 'existing-page-01',
+  entityName: '复用验证',
+  apis: { query: 'existingQueryApi_01' },
+  operations: ['view'],
+  detailPageId: 'existingDetailPage_01',
+  fields: [
+    { name: 'id', label: '主键' },
+    { name: 'name', label: '名称', searchable: true },
+  ],
 });
 assert(reusedApiPage.id === 'existing-page-01', 'preserve an existing page id');
 assert(JSON.stringify(reusedApiPage).includes('existingQueryApi_01'), 'reuse the actual API id');
 for (const invalidId of ['', '../page', 'page/id']) {
   let rejected = false;
   try {
-    generatePageTemplate({ pageKind: 'list', pageId: invalidId,
-      apis: { query: 'existingQueryApi_01' }, fields: [{ name: 'id', label: '主键' }] });
-  } catch { rejected = true; }
+    generatePageTemplate({
+      pageKind: 'list',
+      pageId: invalidId,
+      apis: { query: 'existingQueryApi_01' },
+      fields: [{ name: 'id', label: '主键' }],
+    });
+  } catch {
+    rejected = true;
+  }
   assert(rejected, 'reject empty or path-like document identifiers');
 }
 
@@ -242,6 +255,31 @@ const listText = JSON.stringify(listPage);
 const formText = JSON.stringify(formPage);
 const detailText = JSON.stringify(detailPage);
 
+const searchForm = listPage.body.children.find((node) => node.id === 'search-card').children[0];
+const searchLayout = searchForm.children[0];
+assert(searchForm.props.layout === 'vertical', 'query fields must keep labels above controls');
+assert(
+  searchLayout.component === 'Container' && searchLayout.props.variant === 'query',
+  'generated search areas must opt into the shared query layout',
+);
+assert(
+  !searchLayout.props.style && !searchForm.props.theme,
+  'generated search areas must inherit shared layout and label defaults',
+);
+assert(
+  searchLayout.children
+    .filter((node) => node.props?.name)
+    .every(
+      (node) =>
+        node.children[0].props.style.width === '100%' && !node.props.style && !node.props.labelCol,
+    ),
+  'search controls fill their cells without repeating shared item or label styles',
+);
+assert(
+  !formText.includes('"variant":"query"') && !detailText.includes('"variant":"query"'),
+  'query layout must not leak into generated create/edit or detail pages',
+);
+
 assert(!listText.includes('批量删除'), 'standard CRUD list must not include batch delete button');
 assert(
   !listText.includes('selectedRowKeys'),
@@ -280,9 +318,18 @@ assert(
   'save submit must include hidden required updateTime default',
 );
 assert(detailPage.params.userCode === '', 'detail params must use userCode');
-assert(detailPage.paramsSchema.userCode.required === true, 'detail navigation requires its real record key');
-assert(detailPage.description.includes('查看详情'), 'detail purpose is available outside menu navigation');
-assert(formPage.paramsSchema.userCode.required !== true, 'combined create/edit must still allow creation without a record key');
+assert(
+  detailPage.paramsSchema.userCode.required === true,
+  'detail navigation requires its real record key',
+);
+assert(
+  detailPage.description.includes('查看详情'),
+  'detail purpose is available outside menu navigation',
+);
+assert(
+  formPage.paramsSchema.userCode.required !== true,
+  'combined create/edit must still allow creation without a record key',
+);
 assert(detailText.includes('params.userCode'), 'detail fetch/watch must use userCode');
 assert(
   listText.includes('"dataIndex":"statusDesc"'),

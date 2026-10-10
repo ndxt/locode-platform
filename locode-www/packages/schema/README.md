@@ -51,6 +51,11 @@ Gateway `flow-query` 的 `queryType: definition` 返回可启动的正式流程�
 `Modal.centered` 支持垂直居中展示弹窗，默认关闭。
 `confirm` 动作同样支持可选的 `centered: true`，未配置时保留宿主默认位置。
 
+`Container.variant: "query"` 显式标记查询条件区，在编辑态和运行态共用最小 220px 的
+等宽自适应网格、`8px 12px` 间距和零内边距的 Form.Item 标签。支持直接字段和列容器内
+的字段；查询项的底部及行尾外边距、最小宽度也由此统一。未标记的 Container 和普通表单
+不变。页面保留控件宽度、操作区跨度等业务布局，不重复写公共查询样式。
+
 `FlowInstanceView` 是业务页面中的只读流程实例视图，复用工作流设计器的节点、连线和办理记录展示。
 业务宿主可按 `flowInstId` 加载实例，或通过 `data` 提供已经授权的实例快照；组件展示不授予办理权限。
 

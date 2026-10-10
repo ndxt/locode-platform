@@ -37,6 +37,7 @@
     "events/onCollapse/description": "Callback when collapsed or expanded"
   },
   "page/Container": {
+    "props/variant/description": "Container layout; query explicitly selects a filter area with equal grid columns at least 220px wide, an 8px 12px gap, and no label padding. Omit to keep the default flex layout.",
     "props/direction/description": "Main axis direction",
     "props/gap/description": "Gap between items (px)",
     "props/wrap/description": "Whether items wrap",

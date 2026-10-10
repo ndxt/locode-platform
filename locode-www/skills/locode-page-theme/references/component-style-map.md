@@ -5,6 +5,7 @@ Use this map to choose visual components that already exist in Locode page contr
 ## Layout
 
 - `Container`: vertical page shell, background surface, section stacking, page padding.
+- `Container.props.variant: "query"`: shared equal-width query condition grid inside a vertical Form; use its defaults without duplicating width/gap/label-padding styles. Do not use it on the page shell or ordinary create/edit/detail forms.
 - `Flex`: toolbar alignment, header summary rows, action groups, compact horizontal groups.
 - `Row` / `Col`: 24-grid dashboards, KPI rows, two-column details, responsive form group shells.
 - `Space`: small static button groups, tag groups, inline action spacing.
