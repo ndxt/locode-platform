@@ -384,6 +384,15 @@ class ProjectArchiveIOTest {
         return bytes.toByteArray();
     }
 
+    /** 归档根目录自身是符号链接时仍拒绝：数据目录必须是真实目录（祖先路径上的系统级链接不受影响）。 */
+    @Test void rootItselfBeingASymbolicLinkIsStillRejected() throws Exception {
+        ProjectArchivePackage archive = fixture("full-package");
+        Path real = Files.createDirectories(temporary.resolve("real-root"));
+        Path link = temporary.resolve("link-root");
+        Files.createSymbolicLink(link, real);
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.writeDirectory(link, archive));
+    }
+
     private int signature(byte[] bytes, int value) {
         ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         for (int index = 0; index <= bytes.length - 4; index++) if (buffer.getInt(index) == value) return index;

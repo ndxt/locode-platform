@@ -157,6 +157,29 @@ class ProjectVersionArtifactManagerTest {
         } finally { pool.shutdownNow(); Assertions.assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS)); }
     }
 
+    /** 存储根目录内部的数据树不允许通过符号链接逃逸：project-version-artifacts 本身被替换为链接时必须拒绝。 */
+    @Test void symlinkInsideStorageTreeIsRejected() throws Exception {
+        ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
+        app.setRepoDir(temporary.toString()); properties.setApp(app);
+        Path escape = Files.createDirectories(temporary.resolve("escape"));
+        Files.createSymbolicLink(temporary.resolve("project-version-artifacts"), escape);
+        ProjectVersionArtifactManagerImpl store = new ProjectVersionArtifactManagerImpl(properties);
+        Assertions.assertThrows(ObjectException.class, () -> store.write(OPERATION, "snapshot", archive()));
+    }
+
+    /** 存储根目录自身经过符号链接到达（如 macOS 的 /var）是配置方职责，应当放行。 */
+    @Test void repoDirReachedThroughSymbolicLinkIsAccepted() throws Exception {
+        Path real = Files.createDirectories(temporary.resolve("real-storage"));
+        Files.createSymbolicLink(temporary.resolve("link-storage"), real);
+        ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig app = new ApplicationProperties.AppConfig();
+        app.setRepoDir(temporary.resolve("link-storage").toString()); properties.setApp(app);
+        ProjectVersionArtifactManagerImpl store = new ProjectVersionArtifactManagerImpl(properties);
+        ProjectArchivePackage archive = archive();
+        String key = store.write(OPERATION, "snapshot", archive);
+        Assertions.assertTrue(Files.exists(real.resolve("project-version-artifacts").resolve(key)));
+        Assertions.assertEquals(archive.manifest(), store.read(key, archive.manifest().getString("contentDigest")).manifest());
+    }
+
     private byte[] rawZip(Map<String, byte[]> entries) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(output)) {

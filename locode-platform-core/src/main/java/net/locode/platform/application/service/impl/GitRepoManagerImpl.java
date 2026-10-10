@@ -122,12 +122,21 @@ public class GitRepoManagerImpl implements GitRepoManager {
     @Override
     public String buildLocalRepoPath(ApplicationInfo app) {
         config(app);
-        if (properties.getApp() == null || StringUtils.isBlank(properties.getApp().getRepoDir())) throw error("storage_missing");
-        Path root = Path.of(properties.getApp().getRepoDir()).toAbsolutePath().normalize();
+        Path root = repoRoot();
         Path repo = root.resolve("project-version").resolve(app.getProjectIdentity()).resolve(repositoryKey(app)).normalize();
         if (!repo.startsWith(root)) throw error("path_invalid");
-        rejectLinks(repo);
+        rejectLinks(root, repo);
         return repo.toString();
+    }
+
+    /**
+     * 配置的仓库根目录（绝对化、规范化，不解析符号链接）。
+     * 存储位置本身允许位于符号链接之下（由配置方负责，如 macOS 的 /var），
+     * 只有根目录内部的数据树不允许通过符号链接逃逸。
+     */
+    private Path repoRoot() {
+        if (properties.getApp() == null || StringUtils.isBlank(properties.getApp().getRepoDir())) throw error("storage_missing");
+        return Path.of(properties.getApp().getRepoDir()).toAbsolutePath().normalize();
     }
 
     @Override
@@ -146,7 +155,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         Path path = Path.of(buildLocalRepoPath(app));
         ReentrantLock lock = LOCKS.computeIfAbsent(path, ignored -> new ReentrantLock(true));
         lock.lockInterruptibly();
-        try { rejectLinks(path); return work.call(); }
+        try { rejectLinks(repoRoot(), path); return work.call(); }
         finally { lock.unlock(); }
     }
 
@@ -518,7 +527,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         ReentrantLock lock = LOCKS.computeIfAbsent(path, ignored -> new ReentrantLock(true));
         lock.lockInterruptibly();
         try {
-            rejectLinks(path);
+            rejectLinks(repoRoot(), path);
             if (!Files.exists(path)) {
                 if (!create) return action.run(null);
                 Files.createDirectories(path);
@@ -660,8 +669,16 @@ public class GitRepoManagerImpl implements GitRepoManager {
         for (String part : path.split("/", -1))
             if (part.isEmpty() || part.equals(".") || part.equals("..") || part.equalsIgnoreCase(".git")) throw error("path_invalid");
     }
-    private static void rejectLinks(Path path) {
-        for (Path current = path; current != null; current = current.getParent())
+    /**
+     * 拒绝锚点（配置的仓库根目录）之下数据树中的符号链接，防止链接逃逸到根目录之外。
+     * 锚点自身及其祖先不参与校验：存储位置本身可以经过符号链接到达
+     * （如 macOS 的 java.io.tmpdir 位于 /var 链接之下），那属于配置方的职责。
+     *
+     * @param anchor 配置的仓库根目录
+     * @param path 待校验的路径（应位于 anchor 之下）
+     */
+    private static void rejectLinks(Path anchor, Path path) {
+        for (Path current = path; current != null && current.startsWith(anchor) && !current.equals(anchor); current = current.getParent())
             if (Files.isSymbolicLink(current)) throw error("path_invalid");
     }
     private static ObjectException error(String suffix) {

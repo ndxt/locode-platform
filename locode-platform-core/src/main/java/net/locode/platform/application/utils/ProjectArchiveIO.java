@@ -424,10 +424,14 @@ public final class ProjectArchiveIO {
         }
     }
 
+    /**
+     * 校验归档根目录本身不是符号链接或特殊文件、且若已存在则必须是真实目录。
+     * 只约束 root 自身：祖先路径上的符号链接（如 macOS 的 /var）与数据安全无关；
+     * root 内部的链接逃逸由 checkedPath 在逐条目读写时拦截。
+     */
     private static void checkRoot(Path root) {
-        for (Path current = root.toAbsolutePath().normalize(); current != null; current = current.getParent()) {
-            if (isLinkOrSpecial(current) || Files.exists(current, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) throw invalid("link", "root");
-        }
+        Path absolute = root.toAbsolutePath().normalize();
+        if (isLinkOrSpecial(absolute) || Files.exists(absolute, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(absolute, LinkOption.NOFOLLOW_LINKS)) throw invalid("link", "root");
     }
 
     private static Path checkedPath(Path root, String relative) {

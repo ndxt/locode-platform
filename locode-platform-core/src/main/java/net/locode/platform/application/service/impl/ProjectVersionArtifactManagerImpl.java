@@ -47,7 +47,7 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
                 return key;
             }
             byte[] bytes = ProjectArchiveIO.writeZip(archive);
-            rejectLinks(target);
+            rejectLinks(repoRoot(), target);
             Files.createDirectories(target.getParent());
             Path temporary = Files.createTempFile(target.getParent(), ".freeze-", ".tmp");
             try {
@@ -78,18 +78,35 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
 
     private Path resolve(String key) {
         if (key == null || !key.matches(KEY)) throw error("invalid");
-        if (properties.getApp() == null || StringUtils.isBlank(properties.getApp().getRepoDir())) throw error("storage");
-        Path root = Path.of(properties.getApp().getRepoDir()).toAbsolutePath().normalize().resolve("project-version-artifacts");
+        Path anchor = repoRoot();
+        Path root = anchor.resolve("project-version-artifacts");
         Path path = root.resolve(key).normalize();
         if (!path.startsWith(root)) throw error("invalid");
-        rejectLinks(path);
+        rejectLinks(anchor, path);
         return path;
     }
 
-    private static void rejectLinks(Path path) {
-        for (Path current = path; current != null; current = current.getParent()) {
+    /**
+     * 配置的存储根目录（绝对化、规范化，不解析符号链接）。
+     * 存储位置本身允许位于符号链接之下（由配置方负责），只有其内部的数据树
+     * 不允许通过符号链接逃逸。
+     */
+    private Path repoRoot() {
+        if (properties.getApp() == null || StringUtils.isBlank(properties.getApp().getRepoDir())) throw error("storage");
+        return Path.of(properties.getApp().getRepoDir()).toAbsolutePath().normalize();
+    }
+
+    /**
+     * 拒绝锚点（配置的存储根目录）之下数据树中的符号链接，防止链接逃逸到根目录之外。
+     * 锚点自身及其祖先不参与校验：存储位置本身可以经过符号链接到达
+     * （如 macOS 的 java.io.tmpdir 位于 /var 链接之下），那属于配置方的职责。
+     *
+     * @param anchor 配置的存储根目录
+     * @param path 待校验的路径（应位于 anchor 之下）
+     */
+    private static void rejectLinks(Path anchor, Path path) {
+        for (Path current = path; current != null && current.startsWith(anchor) && !current.equals(anchor); current = current.getParent())
             if (Files.isSymbolicLink(current)) throw error("invalid");
-        }
     }
 
     private static ObjectException error(String suffix) {
