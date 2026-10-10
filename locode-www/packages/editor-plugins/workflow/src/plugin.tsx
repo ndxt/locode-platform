@@ -189,6 +189,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
             const content = isFlowDocumentSchema(context.content) ? context.content : undefined;
             return (
               <FlowEditor
+                key={context.file.id}
                 documentSchema={content as FlowDocumentSchema | undefined}
                 fileId={context.file.id}
                 fileName={context.file.name}

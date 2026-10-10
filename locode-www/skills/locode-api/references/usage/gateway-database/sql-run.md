@@ -31,3 +31,10 @@ For a conditional claim, branch on `claimRequest.affectedRows == 1`. SQL executi
   plain named SQL once per row object. Do not use it for `where id in (:ids)`.
 - For `where id in (:ids)`, keep `isBatch: false`, pass an array as the `ids` parameter, and use
   `(CREEPFORIN)ids` in the parameter-driver SQL fragment.
+
+## Explicit CLOB binding
+
+- Set trusted node config `runParamTypes: {"formJson":"CLOB","opinion":"CLOB"}` only for actual CLOB columns. This static map is not evaluated as a variable/template and is never supplied by the request.
+- Keep `runParams` as normal per-field values. A declared CLOB value must be String or null; unknown types, missing names, Java objects and lists are rejected before executing SQL. Empty String binds SQL NULL, matching Oracle empty-string semantics.
+- Every declared name must appear in the final translated SQL. The existing named-parameter compiler determines repeated/expanded positions; every repeated CLOB placeholder receives a new reader with Java character length.
+- The SQL, ordinary parameters, result `parameters`, data-scope checks, transaction boundaries, query timeout and output budget are unchanged. Do not construct JDBC/Reader objects in Gateway JavaScript or truncate text to avoid binding limits.

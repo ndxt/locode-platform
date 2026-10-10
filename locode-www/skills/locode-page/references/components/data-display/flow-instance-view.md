@@ -1,15 +1,15 @@
-# WorkflowInstanceGraph
+# FlowInstanceView
 
 Source: `packages/schema/contracts/page`
 
 - category: `data-display`
-- runtimeType: `locode.WorkflowInstanceGraph`
+- runtimeType: `locode.FlowInstanceView`
 - usageScenario: 在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态
-- description: 按 flowInstId 自加载真实实例图，或读取 { flow, nodes } 数据并渲染只读流程实例图。
+- description: 按 flowInstId 加载真实实例快照，使用流程设计器的只读实例视图展示流程和节点办理记录。
 
 ## Props
 
-- `data`: any; expression - 流程图数据，支持 { flow, nodes }、Gateway data 包装或对应 JSON 字符串。
+- `data`: any; expression - 实例接口返回的快照对象，包含 flowInstId、flow、nodes、nodeRecords、nodeViews 和 viewFlowInst。
 - `flowInstId`: string; expression - 流程实例 ID；未提供 data 时，组件据此调用 Locode 实例图接口自加载。
 - `flowCode`: string; expression - 流程代码，可选；与 flowInstId 一起提供可增强实例图定义识别。
 - `height`: number; expression; default=520 - 组件高度，最小按 240px 渲染。

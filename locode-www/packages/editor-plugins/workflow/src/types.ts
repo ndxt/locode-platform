@@ -936,6 +936,7 @@ export interface FlowCanvasProps {
   focusNodeRequest?: { nodeId: string; token: number } | undefined;
   selectedElement: FlowSelection;
   initialViewport?: FlowViewport | undefined;
+  fitOnInit?: boolean | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((mode: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
@@ -1535,6 +1536,10 @@ export interface InstanceCanvasProps {
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
   readOnly?: boolean | undefined;
+  /** Embedded viewers keep shortcuts local; the workbench retains its existing window scope. */
+  keyboardScope?: 'window' | 'canvas' | undefined;
+  fitView?: boolean | undefined;
+  showMinimap?: boolean | undefined;
   focusNodeRequest?: { nodeId: string; token: number } | undefined;
   selectedElement:
     | { kind: 'node'; id: string }

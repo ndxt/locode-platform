@@ -75,6 +75,12 @@ export function InstanceEditor({
   const documentContextRef = useRef(documentContext);
   const exportImageRef = useRef<((fileName: string) => Promise<void>) | null>(null);
   const instanceLoadSignatureRef = useRef<string | undefined>(undefined);
+  const setActiveCanvasToolRef = useRef(setActiveCanvasTool);
+  setActiveCanvasToolRef.current = setActiveCanvasTool;
+
+  useEffect(() => {
+    setActiveCanvasToolRef.current?.('pan');
+  }, [fileId, flowInstId]);
 
   useEffect(() => {
     pluginContextRef.current = pluginContext;
@@ -342,8 +348,9 @@ export function InstanceEditor({
         {workflowText('instanceEditor.InstanceEditor.downloadInstanceJson')}
       </Button>
       <InstanceCanvas
-        nodes={nodes}
-        edges={edges}
+        key={flowInstId}
+        nodes={activeDocument?.attrs.flowInstId === flowInstId?.trim() ? nodes : []}
+        edges={activeDocument?.attrs.flowInstId === flowInstId?.trim() ? edges : []}
         selectedElement={selectedElement}
         focusNodeRequest={focusRequest}
         readOnly={effectiveReadOnly}

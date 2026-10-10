@@ -1,6 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React, { useMemo, useState } from 'react';
+import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { flowDocumentToGraph, normalizeFlowDocument } from '../flow-document';
 import { getFlowStageCode, getFlowStageLayoutDirection } from '../flow-stage-layout';
 import type { FlowDocumentSchema, FlowSelection } from '../types';
@@ -23,6 +24,7 @@ function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
   const [nodes, setNodes] = useState(graph.nodes);
   const [edges, setEdges] = useState(graph.edges);
   const [selection, setSelection] = useState<FlowSelection>({ kind: 'document' });
+  const [activeCanvasTool, setActiveCanvasTool] = useState<CanvasToolMode>('pan');
   const selectedValue = useMemo(() => {
     switch (selection.kind) {
       case 'node':
@@ -70,7 +72,9 @@ function FlowDefinitionCanvas({ document }: FlowDefinitionViewProps) {
               normalized.attrs.layoutDirection ??
               normalized.attrs.stageLayoutDirection,
           )}
-          initialViewport={normalized.viewport}
+          fitOnInit
+          activeCanvasTool={activeCanvasTool}
+          onActiveCanvasToolChange={setActiveCanvasTool}
           readOnly
           selectedElement={selection}
           onSelectElement={setSelection}

@@ -223,6 +223,7 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     selectedElement.kind === 'edge'
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
+  const hasCurrentGraph = instanceDocument?.attrs.flowInstId === flowInstId.trim();
 
   const getExportFileName = useCallback(
     () =>
@@ -352,8 +353,9 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
         {workflowText('instanceGraphView.InstanceGraphView.downloadInstanceJson')}
       </Button>
       <InstanceCanvas
-        nodes={nodes}
-        edges={edges}
+        key={flowInstId}
+        nodes={hasCurrentGraph ? nodes : []}
+        edges={hasCurrentGraph ? edges : []}
         readOnly
         selectedElement={selectedElement}
         focusNodeRequest={focusRequest}

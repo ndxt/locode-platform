@@ -86,6 +86,10 @@ export default defineConfig(({ command }) => {
           __dirname,
           '../../packages/editor-plugins/documents/src/index.ts',
         ),
+        '@shenbi/editor-plugin-workflow/instance-view': path.resolve(
+          __dirname,
+          '../../packages/editor-plugins/workflow/src/instance-view.ts',
+        ),
         '@shenbi/editor-plugin-workflow': path.resolve(
           __dirname,
           '../../packages/editor-plugins/workflow/src/index.ts',

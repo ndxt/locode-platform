@@ -13,7 +13,11 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
+import {
+  CanvasToolRail,
+  CanvasZoomHud,
+  type CanvasToolMode,
+} from '@shenbi/editor-ui/canvas-controls';
 import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import type { FlowCanvasEdge, FlowCanvasNode } from '../types';
 import { InstanceNodeView } from './InstanceNode';
@@ -85,6 +89,9 @@ function InstanceCanvasInner({
   nodes,
   edges,
   readOnly,
+  keyboardScope = 'window',
+  fitView = true,
+  showMinimap = true,
   focusNodeRequest,
   selectedElement,
   initialViewport,
@@ -100,9 +107,11 @@ function InstanceCanvasInner({
   const locale = useCurrentLocale();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge> | null>(null);
+  const initialViewportAppliedRef = useRef(false);
+  const [canvasReady, setCanvasReady] = useState(false);
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
-  const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
+  const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('pan');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
   const [zoom, setZoom] = useState(initialViewport ? initialViewport.zoom : 1);
@@ -111,12 +120,13 @@ function InstanceCanvasInner({
       ? { ...initialViewport, zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) }
       : { x: 0, y: 0, zoom: 1 },
   );
-  const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 });
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const effectivePan = isSpacePressed || activeTool === 'pan';
+  const minZoom = 0.01;
 
   useEffect(() => {
     const element = wrapperRef.current;
@@ -125,8 +135,8 @@ function InstanceCanvasInner({
     }
     const updateViewportSize = () => {
       setViewportSize({
-        width: element.clientWidth || 1,
-        height: element.clientHeight || 1,
+        width: element.clientWidth,
+        height: element.clientHeight,
       });
     };
     updateViewportSize();
@@ -231,37 +241,42 @@ function InstanceCanvasInner({
   }, []);
 
   const fitInstance = useCallback(
-    (
-      instance: ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge>,
-      readable: boolean,
-      duration: number,
-    ) => {
+    (instance: ReactFlowInstance<FlowCanvasNode, FlowCanvasEdge>, duration: number) => {
       const frame = wrapperRef.current;
       if (!frame) return;
       const next = getViewportForBounds(
         getFlowVisualBounds(nodesRef.current, edgesRef.current),
         frame.clientWidth,
         frame.clientHeight,
-        0.2,
+        minZoom,
         FIT_VIEW_MAX_ZOOM,
         0.2,
       );
-      if (readable && next.zoom < 0.7) {
-        const start =
-          nodesRef.current.find((node) => node.data.nodeType === 'start') ?? nodesRef.current[0];
-        if (start) {
-          next.x = frame.clientWidth / 2 - (start.position.x + 16) * 0.7;
-          next.y = 80 - (start.position.y + 16) * 0.7;
-          next.zoom = 0.7;
-        }
-      }
       void instance.setViewport(next, { duration });
     },
-    [],
+    [minZoom],
   );
 
+  useEffect(() => {
+    const instance = instanceRef.current;
+    if (
+      initialViewportAppliedRef.current ||
+      !canvasReady ||
+      !instance ||
+      !nodes.length ||
+      viewportSize.width <= 0 ||
+      viewportSize.height <= 0
+    )
+      return;
+    // API data and visible panel dimensions may arrive after React Flow's onInit.
+    // Fit once so runtime refreshes do not overwrite the user's pan or zoom.
+    initialViewportAppliedRef.current = true;
+    if (fitView) fitInstance(instance, 0);
+    else if (initialViewport) void instance.setViewport(initialViewport, { duration: 0 });
+  }, [canvasReady, fitInstance, fitView, initialViewport, nodes, viewportSize]);
+
   const handleFit = useCallback(() => {
-    if (instanceRef.current) fitInstance(instanceRef.current, false, 180);
+    if (instanceRef.current) fitInstance(instanceRef.current, 180);
     setShowZoomMenu(false);
   }, [fitInstance]);
 
@@ -317,11 +332,19 @@ function InstanceCanvasInner({
   }, [showZoomMenu]);
 
   useEffect(() => {
+    const keyboardTarget = keyboardScope === 'canvas' ? wrapperRef.current : window;
+    if (!keyboardTarget) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (isEditableKeyboardTarget(event.target)) {
+      if (
+        isEditableKeyboardTarget(event.target) ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
         return;
       }
       if (event.code === 'Space') {
+        if (keyboardScope === 'canvas') event.preventDefault();
         setIsSpacePressed(true);
       }
       const key = getKeyboardKey(event);
@@ -337,13 +360,27 @@ function InstanceCanvasInner({
         setIsSpacePressed(false);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+    const resetPan = () => setIsSpacePressed(false);
+    const handleFocusOut = (event: FocusEvent) => {
+      if (
+        !(event.relatedTarget instanceof Node) ||
+        !wrapperRef.current?.contains(event.relatedTarget)
+      ) {
+        resetPan();
+      }
     };
-  }, [setActiveTool]);
+    keyboardTarget.addEventListener('keydown', handleKeyDown as EventListener);
+    keyboardTarget.addEventListener('keyup', handleKeyUp as EventListener);
+    if (keyboardScope === 'canvas')
+      keyboardTarget.addEventListener('focusout', handleFocusOut as EventListener);
+    window.addEventListener('blur', resetPan);
+    return () => {
+      keyboardTarget.removeEventListener('keydown', handleKeyDown as EventListener);
+      keyboardTarget.removeEventListener('keyup', handleKeyUp as EventListener);
+      keyboardTarget.removeEventListener('focusout', handleFocusOut as EventListener);
+      window.removeEventListener('blur', resetPan);
+    };
+  }, [keyboardScope, setActiveTool]);
 
   useEffect(() => {
     if (!onCanvasRuntimeReady) {
@@ -389,7 +426,20 @@ function InstanceCanvasInner({
   return (
     <div
       ref={wrapperRef}
-      className={`flow-canvas${effectivePan ? ' flow-canvas--pan' : ''}${isViewportPanning ? ' flow-canvas--panning' : ''}`}
+      tabIndex={keyboardScope === 'canvas' ? 0 : undefined}
+      onPointerDown={
+        keyboardScope === 'canvas'
+          ? (event) => {
+              if (
+                !(event.target instanceof HTMLElement) ||
+                !event.target.closest('button,input,textarea,select,a')
+              ) {
+                event.currentTarget.focus({ preventScroll: true });
+              }
+            }
+          : undefined
+      }
+      className={`flow-canvas flow-canvas--instance${effectivePan ? ' flow-canvas--pan' : ''}${isViewportPanning ? ' flow-canvas--panning' : ''}`}
     >
       <div className="canvas-toolbar-layer">
         <CanvasToolRail
@@ -404,7 +454,7 @@ function InstanceCanvasInner({
         />
         <CanvasZoomHud
           className="nopan"
-          showMinimap
+          showMinimap={showMinimap}
           minimapModel={minimapModel}
           onMinimapViewportChange={({ x, y }) => {
             const instance = instanceRef.current;
@@ -436,19 +486,7 @@ function InstanceCanvasInner({
         onEdgesChange={handleEdgesChange}
         onInit={(instance) => {
           instanceRef.current = instance;
-          if (initialViewport) {
-            void instance.setViewport(
-              {
-                ...initialViewport,
-                zoom: initialViewport.zoom,
-              },
-              { duration: 0 },
-            );
-          } else {
-            window.setTimeout(() => {
-              fitInstance(instance, true, 0);
-            }, 0);
-          }
+          setCanvasReady(true);
         }}
         onMove={(_, nextViewport) => {
           setZoom(nextViewport.zoom);
@@ -468,6 +506,8 @@ function InstanceCanvasInner({
         }}
         nodesDraggable={false}
         nodesConnectable={false}
+        edgesReconnectable={false}
+        {...(readOnly ? { deleteKeyCode: null } : {})}
         edgesFocusable={!readOnly}
         elementsSelectable={!effectivePan}
         panOnDrag={effectivePan ? [0, 1] : [1]}
@@ -475,7 +515,7 @@ function InstanceCanvasInner({
         fitView={false}
         snapToGrid
         snapGrid={[16, 16]}
-        minZoom={0.2}
+        minZoom={minZoom}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
       ></ReactFlow>

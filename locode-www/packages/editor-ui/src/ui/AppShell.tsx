@@ -2401,7 +2401,11 @@ export function AppShell({
     }
 
     const handleComponentQuickInsertKeyDown = (event: KeyboardEvent) => {
-      if (isElementTarget(event.target) && event.target.closest('[data-definition-view]')) return;
+      if (
+        isElementTarget(event.target) &&
+        event.target.closest('[data-definition-view], [data-instance-view]')
+      )
+        return;
       const isQuickInsertShortcut =
         !event.ctrlKey &&
         !event.metaKey &&

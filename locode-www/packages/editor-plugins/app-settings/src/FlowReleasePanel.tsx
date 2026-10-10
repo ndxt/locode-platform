@@ -409,7 +409,7 @@ export function FlowReleasePanel({ context }: { context: BottomPanelTabRenderCon
       />
       <Modal
         open={Boolean(preview)}
-        width="min(960px, 90vw)"
+        width={1300}
         title={i18n.t('flowRelease.previewTitle', {
           ns: 'pluginAppSettings',
           flowVersion: preview?.flowVersion ?? '',

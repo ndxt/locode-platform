@@ -50,6 +50,9 @@ Gateway `flow-query` 的 `queryType: definition` 返回可启动的正式流程�
 `Model.loadingVariant` 支持 `spinner`（默认）和 `skeleton`，控制子页面定义加载期间的占位。
 `Modal.centered` 支持垂直居中展示弹窗，默认关闭。
 
+`FlowInstanceView` 是业务页面中的只读流程实例视图，复用工作流设计器的节点、连线和办理记录展示。
+业务宿主可按 `flowInstId` 加载实例，或通过 `data` 提供已经授权的实例快照；组件展示不授予办理权限。
+
 `FileUpload.fileAccessMode` 默认为 `native`，保留文件信息自动回显和原生下载行为。
 业务附件需要办件或任务权限时使用 `controlled`：`fileInfos` 仅提供 `{fileId,fileName}`
 展示信息，组件不查询原生文件信息、不生成预览或下载 URL；点击仅触发 `onPreview` / `onDownload`。
@@ -226,3 +229,5 @@ Canonical contracts remain the authority for runtime behavior, AI descriptions, 
 The display whitelist covers captions, help descriptions, setter groups, enum captions, setter placeholders and column captions, event/parameter help and port captions. Namespace keys such as `componentName.button` stay keys. Default values, option values, technical IDs, conditions, generated row templates, child content and AI `descriptionEn` are opaque. Resolution checks the registered Chinese source for the same ID/path before translating; custom user descriptions are not translated by string coincidence.
 
 Recompute presentation with locale in a UI memo dependency. Keep runtime/store/graph references and default-value effects bound to the canonical object. Never feed the presentation object into a document serializer or write translated captions back to page data. Paired resources live under `contracts/display/locales/{zh-CN,en-US}/`; tests require every registered built-in display path in both languages. `contracts/display/generate-inventory.cjs` is a maintainer authoring helper requiring a compiled schema; do not run it while translators edit resources. Review its candidate English and source inventories before accepting translations.
+
+Gateway `sql-run.runParamTypes` 是静态的命名参数类型映射，目前仅支持 `CLOB`。声明值须为字符串或 null，空串为 SQL NULL；重复占位符独立绑定。此配置不改变原 SQL、结果参数、普通参数或事务，也不接收请求提供的 JDBC 类型或 Java 对象。

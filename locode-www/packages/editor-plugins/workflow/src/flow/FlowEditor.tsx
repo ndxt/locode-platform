@@ -1175,6 +1175,7 @@ export function FlowEditor({
         focusNodeRequest={focusRequest}
         readOnly={effectiveReadOnly}
         initialViewport={history.document.viewport}
+        fitOnInit
         activeCanvasTool={activeCanvasTool}
         onActiveCanvasToolChange={setActiveCanvasTool}
         onCanvasRuntimeReady={onCanvasRuntimeReady}

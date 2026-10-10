@@ -3,7 +3,7 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import React, { useEffect } from 'react';
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
-import { FloatingTooltip } from '@shenbi/editor-ui';
+import { FloatingTooltip } from '@shenbi/editor-ui/canvas-controls';
 import {
   Bot,
   Circle,

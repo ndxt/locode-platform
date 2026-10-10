@@ -68,7 +68,7 @@ describe('runtime component registry', () => {
     expect(resolver.has('DictionaryPicker')).toBe(true);
     expect(resolver.has('UnitUserPicker')).toBe(true);
     expect(resolver.has('AgentBubble')).toBe(true);
-    expect(resolver.has('WorkflowInstanceGraph')).toBe(true);
+    expect(resolver.has('FlowInstanceView')).toBe(true);
   });
 
   it('registers all platform pickers for mobile schemas', () => {

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAnthropicCompatibleModelAdapter } from '../packages/core/src/adapters/anthropicModel.js';
+import {
+  buildAnthropicRequestBody,
+  createAnthropicCompatibleModelAdapter,
+} from '../packages/core/src/adapters/anthropicModel.js';
 import { createModelAdapter } from '../packages/core/src/adapters/modelFactory.js';
 import { createOpenAICompatibleModelAdapter } from '../packages/core/src/adapters/model.js';
 import {
@@ -1949,6 +1952,112 @@ describe('Anthropic-compatible model adapter', () => {
     ).toBe(true);
 
     vi.unstubAllGlobals();
+  });
+
+  it.each(['zhipu', 'zai'])(
+    'preserves GLM-5.3 Coding effort for %s without changing output limits',
+    (provider) => {
+      for (const effort of ['low', 'medium', 'high', 'max'] as const) {
+        const body = buildAnthropicRequestBody(
+          { provider, model: 'glm-5.3' },
+          {
+            system: 'fixture',
+            messages: [],
+            tools: [],
+            thinking: { mode: 'provider-blocks', enabled: true, effort },
+          },
+          'glm-5.3',
+        );
+        expect(body).toMatchObject({
+          max_tokens: 8192,
+          thinking: { type: 'enabled' },
+          output_config: { effort },
+        });
+        expect(body.thinking).not.toHaveProperty('budget_tokens');
+      }
+    },
+  );
+
+  it.each([
+    { mode: 'provider-blocks' as const, enabled: false, effort: 'medium' as const },
+    { mode: 'none' as const, type: 'disabled' as const },
+  ])(
+    'preserves the GLM Coding thinking toggle and leaves its meaning to the provider',
+    (thinking) => {
+      const body = buildAnthropicRequestBody(
+        { provider: 'zhipu', model: 'glm-5.3', maxTokens: 4096 },
+        { system: 'fixture', messages: [], tools: [], thinking },
+        'glm-5.3',
+      );
+      expect(body).toMatchObject({ max_tokens: 4096, thinking: { type: 'disabled' } });
+      expect(body).not.toHaveProperty('output_config');
+    },
+  );
+
+  it('does not send Claude adaptive or numeric thinking budgets to GLM-5.3 Coding', () => {
+    const body = buildAnthropicRequestBody(
+      { provider: 'zhipu', model: 'glm-5.3' },
+      {
+        system: 'fixture',
+        messages: [],
+        tools: [],
+        thinking: { type: 'adaptive', budgetTokens: 4096, effort: 'medium' },
+      },
+      'glm-5.3',
+    );
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.output_config).toEqual({ effort: 'medium' });
+  });
+
+  it.each([
+    { provider: 'generic', model: 'glm-5.3' },
+    { provider: 'zhipu', model: 'glm-5.2' },
+  ])('does not assume GLM Coding controls for unsupported provider/model pairs', (options) => {
+    const body = buildAnthropicRequestBody(
+      options,
+      {
+        system: 'fixture',
+        messages: [],
+        tools: [],
+        thinking: { enabled: true, effort: 'medium' },
+      },
+      options.model,
+    );
+    expect(body).not.toHaveProperty('thinking');
+    expect(body).not.toHaveProperty('output_config');
+  });
+
+  it('does not add the Claude effort beta header to GLM-5.3 Coding', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          'data: {"type":"message_start","message":{"id":"fixture"}}\n\n' +
+            'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n' +
+            'data: {"type":"message_stop"}\n\n',
+          { status: 200 },
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const adapter = createAnthropicCompatibleModelAdapter({
+        provider: 'zhipu',
+        baseURL: 'https://provider.example.test/api/anthropic',
+        model: 'glm-5.3',
+      });
+      for await (const event of adapter.stream({
+        system: 'fixture',
+        messages: [],
+        tools: [],
+        thinking: { enabled: true, effort: 'medium' },
+      })) {
+        void event;
+      }
+      const request = fetchMock.mock.calls[0]?.[1];
+      expect(JSON.parse(String(request?.body)).output_config).toEqual({ effort: 'medium' });
+      expect(request?.headers).not.toHaveProperty('anthropic-beta');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('sends Anthropic effort as output_config with the effort beta header', async () => {

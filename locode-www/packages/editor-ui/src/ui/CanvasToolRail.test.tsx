@@ -1,5 +1,6 @@
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@shenbi/i18n';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Focus } from 'lucide-react';
 import { CanvasToolRail } from './CanvasToolRail';
@@ -18,6 +19,14 @@ function createProps() {
 }
 
 describe('CanvasToolRail', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US');
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('zh-CN');
+  });
+
   it('renders default actions for the page canvas', () => {
     render(<CanvasToolRail {...createProps()} />);
 

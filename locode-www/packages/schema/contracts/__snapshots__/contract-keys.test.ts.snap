@@ -1167,6 +1167,28 @@ exports[`contract-keys snapshot > FloatButton.Group keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > FlowInstanceView keys snapshot 1`] = `
+{
+  "category": "data-display",
+  "childrenType": "none",
+  "componentType": "FlowInstanceView",
+  "eventKeys": [],
+  "propKeys": [
+    "className",
+    "data",
+    "emptyText",
+    "fitView",
+    "flowCode",
+    "flowInstId",
+    "height",
+    "showLegend",
+    "showMinimap",
+    "style",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Form keys snapshot 1`] = `
 {
   "category": "data-entry",
@@ -2810,28 +2832,6 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
     "offset",
     "rotate",
     "width",
-  ],
-  "slotKeys": [],
-}
-`;
-
-exports[`contract-keys snapshot > WorkflowInstanceGraph keys snapshot 1`] = `
-{
-  "category": "data-display",
-  "childrenType": "none",
-  "componentType": "WorkflowInstanceGraph",
-  "eventKeys": [],
-  "propKeys": [
-    "className",
-    "data",
-    "emptyText",
-    "fitView",
-    "flowCode",
-    "flowInstId",
-    "height",
-    "showLegend",
-    "showMinimap",
-    "style",
   ],
   "slotKeys": [],
 }

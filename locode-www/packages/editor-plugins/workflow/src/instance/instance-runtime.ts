@@ -1,6 +1,6 @@
 import { workflowText } from '../i18n';
 import { backendFormatToFlowDocument } from '../flow-backend-format';
-import { flowDocumentToGraph, normalizeFlowDocument } from '../flow-document';
+import { flowDocumentToGraph, isFlowDocumentSchema, normalizeFlowDocument } from '../flow-document';
 import type {
   FlowCanvasEdge,
   FlowCanvasNode,
@@ -542,6 +542,7 @@ export function applyInstanceRuntimeToGraph(
   const nextEdges = edges.map((edge) => ({
     ...edge,
     data: {
+      ...edge.data,
       properties: edge.data?.properties ?? {},
       instance: edgeStateMap.get(edge.id) ?? edge.data?.instance ?? { state: 'ready' },
     },
@@ -570,9 +571,11 @@ export function buildInstanceGraphView(
 ): InstanceGraphView {
   const flowCode = getFlowCode(result, fallbackDocument);
   const flowName = getFlowName(result, fallbackDocument);
-  const sourceDocument = result.flow
-    ? backendFormatToFlowDocument(result.flow, flowCode ?? fallbackDocument.id, flowName)
-    : normalizeFlowDocument(fallbackDocument, flowCode ?? fallbackDocument.id, flowName);
+  const sourceDocument = isFlowDocumentSchema(result.flow)
+    ? normalizeFlowDocument(result.flow, flowCode ?? fallbackDocument.id, flowName)
+    : result.flow
+      ? backendFormatToFlowDocument(result.flow, flowCode ?? fallbackDocument.id, flowName)
+      : normalizeFlowDocument(fallbackDocument, flowCode ?? fallbackDocument.id, flowName);
   const document = normalizeFlowDocument(sourceDocument, flowCode ?? sourceDocument.id, flowName);
   const graph = flowDocumentToGraph(document);
   const nodeStateMap = buildNodeStateMap({ ...result, ...(flowCode ? { flowCode } : {}) });
@@ -611,6 +614,7 @@ export function buildInstanceGraphView(
   const edges = graph.edges.map((edge) => ({
     ...edge,
     data: {
+      ...edge.data,
       properties: edge.data?.properties ?? {},
       instance: edgeStateMap.get(edge.id) ?? { state: 'ready' },
     },

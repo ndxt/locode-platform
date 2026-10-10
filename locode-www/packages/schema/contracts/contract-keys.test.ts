@@ -243,11 +243,11 @@ describe('contract-keys snapshot', () => {
     expect(props.toolAllowlist).toBeUndefined();
   });
 
-  it('WorkflowInstanceGraph exposes read-only graph data and display settings', () => {
-    const graph = builtinContractMap.WorkflowInstanceGraph;
+  it('FlowInstanceView exposes read-only graph data and display settings', () => {
+    const graph = builtinContractMap.FlowInstanceView;
     const props = contractPropsToRecord(graph.props);
 
-    expect(graph.runtimeType).toBe('locode.WorkflowInstanceGraph');
+    expect(graph.runtimeType).toBe('locode.FlowInstanceView');
     expect(graph.category).toBe('data-display');
     expect(graph.children?.type).toBe('none');
     expect(props.data).toMatchObject({ type: 'any', setterGroup: 'data' });

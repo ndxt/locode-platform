@@ -40,14 +40,36 @@ Selection and pan/zoom remain local to the view; it has no provider, history, co
 save or execution integration. Legacy edge routing is derived locally for display only.
 Changing snapshots disposes the previous view and its pending routing computation.
 
+`@shenbi/editor-plugin-workflow/instance-view` exports `FlowInstanceView` and its
+`FlowInstanceGraphResult` input type for application pages. The read-only view accepts an
+already authorized `{ flow, flowInstId, nodeRecords, viewFlowInst, ... }` snapshot and reuses
+`buildInstanceGraphView`, `InstanceCanvas`, the designer's node/edge renderers and the shared
+`InstanceProgressContent`. It does not fetch data, publish to the inspector store, save, or
+expose instance operations. Missing definitions remain empty; no flow is inferred from task rows.
+Selecting a node shows the snapshot's existing progress records. Replacing the snapshot resets
+local selection and viewport so records from another instance cannot remain visible.
+
+The view supports `height`, `fitView`, `showMinimap`, `showLegend`, `emptyText`, `loading`,
+`error`, `style` and `className`. Pan/zoom/fit controls use the same designer canvas; keyboard
+shortcuts are restricted to the focused embedded canvas and do not reach workbench shortcuts.
+The package sub-entry avoids importing the workflow plugin registration and host command layer.
+Canvas, node and control colors are scoped to the page's Ant Design tokens, including dark mode,
+so a differently themed IDE cannot change the business diagram's contrast. Caller `style`
+overrides remain last. All instance canvases wait for graph data and visible dimensions before
+fitting the complete graph (down to 1% zoom), and open with the hand tool selected. Runtime
+refreshes preserve the user's pan, zoom, and selected tool. Progress headers remain fixed while
+only the progress records scroll.
+
 ## Layout and persistence
 
 - `flow-layout-worker.ts` runs layout/routing in a dedicated worker. The client terminates it on cancellation or timeout. Canvas application checks both a revision and the editable graph snapshot, so an inspector edit, undo, or document replacement wins over late results.
 - Normal cards are 136×58; start, end and routing nodes are 32×32 circles. Shared geometry supplies size and perimeter anchors. Compact text sits beside vertical flows and below horizontal flows.
 - Canonical `document.layout` and `edge.layout` are presentation metadata. Backend conversion stores them as root and per-transition `editorLayout`. Edge-owned ports are authoritative; hydration reconstructs handles from the current edge ID after publishing remaps IDs.
 - Point arrays contain both endpoint anchors. Definition and instance views use the same persisted polyline and label point. Legacy files can derive display paths without entering history or becoming dirty.
+- Both views round polyline bends with a shared 12px corner radius, reduced for short segments. Rounding changes only the rendered path; saved points, label positions and segment editing remain unchanged.
+- Initial instance loading and runtime-only refresh preserve edge layout, waypoints, label positions and handles while overlaying execution state. Status highlighting must not replace the design-time route.
 - Selected edge segments can be translated on an 8px grid. Pointer cancellation/Escape discard the preview; a completed gesture creates one history action. Port movement and node movement update anchors and reroute after a snapshot check. Layout preserves manual routes by default; recalculation requires its explicit checkbox. Manual port sides and offsets remain protected. Ordinary save never resets them.
-- Existing saved viewports are restored. Initial unsaved views keep at least 70% zoom; the explicit fit action and image export include labels and outer return channels.
+- Definition editors fit the complete graph once when opened, after graph data and visible canvas dimensions are ready, including labels and outer return channels. Saved viewport metadata remains unchanged; subsequent edits and resizes preserve the user's pan and zoom.
 
 ## Protected layout and preview
 

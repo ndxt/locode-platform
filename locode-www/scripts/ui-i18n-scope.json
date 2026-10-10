@@ -6747,56 +6747,6 @@
       "reason": "DOM 属性名称，由展开对象设置已翻译的可访问性文案；属性名本身不能翻译。"
     },
     {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "complete",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "label",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "name",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "node_name",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "NODE_NAME",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "nodename",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "nodeName",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "ready",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "suspend",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
-      "file": "packages/locode-runtime-components/src/WorkflowInstanceGraph.tsx",
-      "text": "waiting",
-      "reason": "内部枚举/数据字段或模式值，用于状态判断、数据读取或调用参数；呈现的标签另经资源翻译，不能改变协议原值。"
-    },
-    {
       "file": "vendor/claude-lib/packages/locode-bridge/src/indexedDbStageRepository.ts",
       "text": "Cannot open IndexedDB",
       "reason": "Agent 暂存持久化的底层 IndexedDB 异常诊断，属于执行结果正文。"

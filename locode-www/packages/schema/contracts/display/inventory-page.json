@@ -3296,41 +3296,41 @@
   "完成 Tour 时的回调": [
     "page/Tour#events/onFinish/description"
   ],
-  "按 flowInstId 自加载真实实例图，或读取 { flow, nodes } 数据并渲染只读流程实例图。": [
-    "page/WorkflowInstanceGraph#description"
+  "按 flowInstId 加载真实实例快照，使用流程设计器的只读实例视图展示流程和节点办理记录。": [
+    "page/FlowInstanceView#description"
   ],
   "在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态": [
-    "page/WorkflowInstanceGraph#usageScenario"
+    "page/FlowInstanceView#usageScenario"
   ],
-  "流程图数据，支持 { flow, nodes }、Gateway data 包装或对应 JSON 字符串。": [
-    "page/WorkflowInstanceGraph#props/data/description"
+  "实例接口返回的快照对象，包含 flowInstId、flow、nodes、nodeRecords、nodeViews 和 viewFlowInst。": [
+    "page/FlowInstanceView#props/data/description"
   ],
   "流程实例 ID；未提供 data 时，组件据此调用 Locode 实例图接口自加载。": [
-    "page/WorkflowInstanceGraph#props/flowInstId/description"
+    "page/FlowInstanceView#props/flowInstId/description"
   ],
   "流程代码，可选；与 flowInstId 一起提供可增强实例图定义识别。": [
-    "page/WorkflowInstanceGraph#props/flowCode/description"
+    "page/FlowInstanceView#props/flowCode/description"
   ],
   "组件高度，最小按 240px 渲染。": [
-    "page/WorkflowInstanceGraph#props/height/description"
+    "page/FlowInstanceView#props/height/description"
   ],
   "首次渲染时是否自动缩放以完整显示全部节点。": [
-    "page/WorkflowInstanceGraph#props/fitView/description"
+    "page/FlowInstanceView#props/fitView/description"
   ],
   "是否显示右下角流程缩略图。": [
-    "page/WorkflowInstanceGraph#props/showMinimap/description"
+    "page/FlowInstanceView#props/showMinimap/description"
   ],
   "是否显示流程名称和状态图例。": [
-    "page/WorkflowInstanceGraph#props/showLegend/description"
+    "page/FlowInstanceView#props/showLegend/description"
   ],
   "没有流程图数据时的提示文本。": [
-    "page/WorkflowInstanceGraph#props/emptyText/description"
+    "page/FlowInstanceView#props/emptyText/description"
   ],
   "组件根容器的行内样式。": [
-    "page/WorkflowInstanceGraph#props/style/description"
+    "page/FlowInstanceView#props/style/description"
   ],
   "组件根容器的 CSS 类名。": [
-    "page/WorkflowInstanceGraph#props/className/description"
+    "page/FlowInstanceView#props/className/description"
   ],
   "支持 number 或 string": [
     "page/Modal#props/width/description"

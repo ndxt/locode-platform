@@ -104,3 +104,17 @@ The optional `conversationNotice` slot displays host recovery feedback even when
 sidebar is hidden. `inputDisabled` blocks composing and attachment uploads while keeping
 conversation navigation available. A narrow drawer closes after the host changes the
 active conversation, so failed selections leave the navigation accessible.
+
+## Flow instance view
+
+`FlowInstanceView` lazily loads the workflow designer's public `instance-view`
+entry. Nodes, edge paths, runtime states, progress details, zoom and minimap share
+its read-only `InstanceCanvas`; there is no second runtime renderer. Input may be
+an authorized native snapshot, a gateway data envelope, or serialized JSON. The
+transport adapter preserves the instance's bound formal definition, layout and
+runtime records. It does not fetch or mutate business data or editor state.
+
+The applications host loads snapshots by `flowInstId`/`flowCode` through the
+existing authorized instance API. Requests are cancelled on input changes and a
+previous instance is never displayed under a new instance identity. PageSchema
+and React consumers use `FlowInstanceView` directly.
