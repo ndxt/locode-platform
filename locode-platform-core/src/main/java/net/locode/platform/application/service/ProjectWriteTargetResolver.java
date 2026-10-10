@@ -71,6 +71,13 @@ public class ProjectWriteTargetResolver {
         if (!Objects.equals(applicationId, owner(kind, nativeId))) throw invalid();
     }
 
+    /** 模块的 preModuleId 是可选父指针（可空、可等于 applicationId、可悬空），不参与写目标解析。 */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public String creationApplication(String applicationId) {
+        if (StringUtils.isBlank(applicationId)) throw invalid();
+        return applicationId;
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public String creationApplication(String applicationId, String moduleId) {
         if (StringUtils.isBlank(moduleId)) {

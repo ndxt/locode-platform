@@ -78,10 +78,8 @@ public class ModuleController extends BaseController {
             HttpServletRequest request) {
         String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
-        String writeApplicationId = projectWriteTargetResolver.creationApplication(moduleInfo.getApplicationId(), moduleInfo.getPreModuleId());
+        String writeApplicationId = projectWriteTargetResolver.creationApplication(moduleInfo.getApplicationId());
         return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
-            projectWriteTargetResolver.assertCreationScope(writeApplicationId, moduleInfo.getApplicationId(), moduleInfo.getPreModuleId());
-            moduleInfo.setApplicationId(writeApplicationId);
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             applicationManager.checkApplicationDeveloper(moduleInfo.getApplicationId(), currentUser.getUserCode());
             ApplicationInfo appInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
@@ -155,8 +153,6 @@ public class ModuleController extends BaseController {
         String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleInfo.getModuleId(), request);
         return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
             projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleInfo.getModuleId(), request);
-            if (moduleInfo.getPreModuleId() != null && !moduleInfo.getPreModuleId().isBlank())
-                projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleInfo.getPreModuleId(), request);
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             ModuleInfo dbModule = checkModuleAndPower(moduleInfo.getModuleId(), currentUser, true);
             moduleManager.updateModuleInfo(dbModule, moduleInfo, currentUser);

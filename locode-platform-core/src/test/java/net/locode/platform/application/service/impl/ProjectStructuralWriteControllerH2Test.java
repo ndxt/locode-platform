@@ -83,7 +83,7 @@ class ProjectStructuralWriteControllerH2Test {
         Fixture fixture = new Fixture(); MockHttpServletRequest request = request("7");
         try (var session = Mockito.mockStatic(SessionDataUtils.class); var security = Mockito.mockStatic(SecurityMetadata.class); var logs = Mockito.mockStatic(OperationLogCenter.class)) {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(fixture.environment.user);
-            ModuleInfo patch = fixture.module(); patch.setPreModuleId("foreign");
+            ModuleInfo patch = fixture.module(); patch.setModuleId("missing");
             Assertions.assertThrows(ObjectException.class, () -> fixture.modules.updateModule(patch, request));
             OptDataScope scope = fixture.scope(); scope.setModuleId("foreign");
             Assertions.assertThrows(ObjectException.class, () -> fixture.scopes.updateOptDataScope(scope, request));
@@ -94,6 +94,25 @@ class ProjectStructuralWriteControllerH2Test {
         Mockito.verify(fixture.i18nManager, Mockito.never()).updateI18nMessage(Mockito.any());
         Mockito.verify(fixture.i18nManager, Mockito.never()).deleteI18nMessage(Mockito.anyString(), Mockito.anyString());
         fixture.environment.assertCounters(3, 7);
+    }
+
+    @Test
+    void moduleParentPointerIsLenientDataAndDoesNotGateCreationOrUpdate() {
+        Fixture fixture = new Fixture();
+        Mockito.when(fixture.moduleManager.createModule(Mockito.any(), Mockito.any())).thenAnswer(call -> call.getArgument(0));
+        MockHttpServletRequest request = request("7");
+        try (var session = Mockito.mockStatic(SessionDataUtils.class); var security = Mockito.mockStatic(SecurityMetadata.class); var logs = Mockito.mockStatic(OperationLogCenter.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(fixture.environment.user);
+            ModuleInfo root = fixture.module(); root.setPreModuleId("app");
+            Assertions.assertEquals("app", fixture.modules.createModule(root, request).getApplicationId());
+            ModuleInfo dangling = fixture.module(); dangling.setPreModuleId("no-such-parent");
+            Assertions.assertNotNull(fixture.modules.createModule(dangling, request));
+            ModuleInfo moved = fixture.module(); moved.setPreModuleId("no-such-parent");
+            fixture.modules.updateModule(moved, request);
+        }
+        Mockito.verify(fixture.moduleManager, Mockito.times(2)).createModule(Mockito.any(), Mockito.any());
+        Mockito.verify(fixture.moduleManager).updateModuleInfo(Mockito.any(), Mockito.any(), Mockito.any());
+        fixture.environment.assertCounters(6, 7);
     }
 
     private static final class Fixture {
