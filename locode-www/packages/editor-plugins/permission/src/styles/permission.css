@@ -1198,7 +1198,7 @@
 
 .permission-role-api-group__head,
 .permission-role-api-row {
-  min-height: 32px;
+  min-height: 26px;
   padding: 0 10px;
   display: grid;
   align-items: center;
@@ -1530,7 +1530,7 @@
 }
 
 .permission-grant-matrix__cell {
-  min-height: 32px;
+  min-height: 26px;
   border-right: 1px solid var(--border-ide);
   border-bottom: 1px solid var(--border-ide);
   padding: 0 10px;
@@ -1621,6 +1621,7 @@
 
 .permission-grant-matrix__resource--group .permission-grant-matrix__desc {
   flex: 1 1 auto;
+  text-align: right;
 }
 
 .permission-grant-matrix__checkbox {
