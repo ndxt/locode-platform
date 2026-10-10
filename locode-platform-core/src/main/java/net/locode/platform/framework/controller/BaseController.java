@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.InitBinder;
 
+import java.io.IOException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -74,6 +76,8 @@ public abstract class BaseController {
     }
     /**
      * 前端统一异常处理，
+     * 客户端已断开连接或响应已提交时不再尝试补写错误响应（写了也无法送达，
+     * 且会因响应流已被 getOutputStream() 占用抛出二次异常）。
      *
      * @param ex {@link BindException}
      * @param request request
@@ -84,6 +88,16 @@ public abstract class BaseController {
     public void exceptionHandler(Exception ex, HttpServletRequest request, HttpServletResponse response) {
         if (ex == null){
             logger.error("未知错误，cause by {}", request.getRequestURL().toString());
+            return;
+        }
+        if (isClientUnreachable(ex)) {
+            logger.warn("{} 请求：{} 客户端已断开连接，错误响应无法送达，跳过异常响应输出",
+                    request.getMethod(), request.getRequestURL().toString());
+            return;
+        }
+        if (response.isCommitted()) {
+            logger.warn("{} 请求：{} 响应已提交，无法通过异常处理器补写错误信息",
+                    request.getMethod(), request.getRequestURL().toString());
             return;
         }
         if (ex instanceof ObjectException objEx){
@@ -142,6 +156,30 @@ public abstract class BaseController {
         }
         logger.error("捕获到异常：{} ", ObjectException.extortExceptionMessage(ex, trace_info_size));
         JsonResultUtils.writeResponseDataAsJson(responseData, response);
+    }
+
+    /**
+     * 判断异常（含因果链）是否表明响应已无法送达客户端：
+     * 消息转换器写出响应体失败（{@link HttpMessageNotWritableException}），
+     * 或容器检测到客户端断开连接（Tomcat 的 ClientAbortException、Jetty 的 EofException）。
+     * 容器专有异常按类名后缀判断，避免对具体容器的编译依赖。
+     *
+     * @param ex 待判断的异常
+     * @return true 表示客户端已不可达，不应再写响应体
+     */
+    private static boolean isClientUnreachable(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof HttpMessageNotWritableException) {
+                return true;
+            }
+            if (cause instanceof IOException) {
+                String className = cause.getClass().getName();
+                if (className.endsWith("ClientAbortException") || className.endsWith("EofException")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
