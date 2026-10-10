@@ -3,6 +3,18 @@ import { ACTION_CONTRACTS, buildActionPromptSummary } from './action-contracts';
 import type { CallGatewayAction, DownloadGatewayAction, ThrowAction } from '../types/action';
 
 describe('action contracts', () => {
+  it('exposes confirm centering without overriding the host default', () => {
+    const contract = ACTION_CONTRACTS.confirm;
+
+    expect(contract.params.centered).toMatchObject({
+      name: 'centered',
+      type: 'boolean',
+      required: false,
+    });
+    expect(contract.params.centered).not.toHaveProperty('default');
+    expect(contract.defaultTemplate).not.toHaveProperty('centered');
+  });
+
   it('exposes callGateway HTTP method options for editor and AI prompts', () => {
     const contract = ACTION_CONTRACTS.callGateway;
 

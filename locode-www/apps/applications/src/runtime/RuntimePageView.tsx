@@ -40,6 +40,7 @@ interface RuntimeModalApi {
 
 interface RuntimeConfirmConfig {
   type?: RuntimeModalType;
+  centered?: boolean;
   title?: unknown;
   content?: unknown;
   onOk?: () => void | Promise<void>;
@@ -85,6 +86,7 @@ export function createRuntimeConfirmAdapter(
     modalFn({
       title: config.title,
       content: config.content,
+      ...(config.centered !== undefined ? { centered: config.centered } : {}),
       onOk: config.onOk,
       onCancel: config.onCancel,
       getContainer: () => getPopupContainer(),

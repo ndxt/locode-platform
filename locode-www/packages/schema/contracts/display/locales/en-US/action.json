@@ -131,6 +131,7 @@
     "params/confirmType/enum/string:\"success\"/label": "Success",
     "params/confirmType/enum/string:\"warning\"/label": "Warning",
     "params/confirmType/enum/string:\"error\"/label": "Error",
+    "params/centered/description": "Center vertically; omit to preserve the host default position",
     "params/title/description": "Dialog title",
     "params/content/description": "Dialog content",
     "subChains/onOk/description": "Execute on OK",

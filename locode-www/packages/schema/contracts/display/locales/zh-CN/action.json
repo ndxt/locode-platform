@@ -131,6 +131,7 @@
     "params/confirmType/enum/string:\"success\"/label": "成功",
     "params/confirmType/enum/string:\"warning\"/label": "警告",
     "params/confirmType/enum/string:\"error\"/label": "错误",
+    "params/centered/description": "垂直居中；省略时保持宿主默认位置",
     "params/title/description": "弹窗标题",
     "params/content/description": "弹窗内容",
     "subChains/onOk/description": "点击确认后执行",

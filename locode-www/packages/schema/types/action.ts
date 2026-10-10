@@ -71,6 +71,7 @@ export interface NotificationAction extends BaseAction {
 export interface ConfirmAction extends BaseAction {
   type: 'confirm';
   confirmType?: 'confirm' | 'info' | 'success' | 'warning' | 'error';
+  centered?: boolean;
   title: PropValue;
   content?: PropValue;
   onOk?: ActionChain;

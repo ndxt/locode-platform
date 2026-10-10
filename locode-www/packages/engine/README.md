@@ -30,6 +30,8 @@ Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 Schem
 优先使用宿主 resolver 的 `Skeleton`，未注册时使用静态骨架；省略此属性保留原加载提示。
 此属性只控制模块加载阶段，子页面的数据加载状态仍由自身 Schema 管理。
 
+`confirm.centered` 配置会传递给宿主确认框适配器或 Ant Design 静态弹窗；省略时不覆盖宿主默认位置。
+
 运行时提供异步 `utils.exportTableExcel({ columns, rows, filename, sheetName?, rowKey?, totalRowKey? })`，按传入的表格快照生成并下载 `.xlsx`。列包含文本 `title`、`dataIndex`、像素 `width` 或嵌套 `children`；自动合并分组表头并冻结表头与首列，数值使用千分位格式，合计行橙色加粗。默认通过 `rowId === 'total'` 识别合计。ExcelJS 在导出时按需加载，调用方负责等待 Promise 并处理错误。
 
 ## 对外入口

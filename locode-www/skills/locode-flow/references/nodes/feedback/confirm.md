@@ -11,6 +11,7 @@ Source: `packages/schema/contracts/action-contracts.ts`
 ## Params
 
 - `confirmType`: enum; default=confirm; enum=confirm | info | success | warning | error - 弹窗类型
+- `centered`: boolean - 垂直居中；省略时保持宿主默认位置
 - `title`: PropValue; required; expression - 弹窗标题
 - `content`: PropValue; expression - 弹窗内容
 

@@ -585,6 +585,13 @@ const confirm: ActionContract = {
       description: '弹窗类型',
       descriptionEn: 'Dialog type',
     },
+    centered: {
+      name: 'centered',
+      type: 'boolean',
+      required: false,
+      description: '垂直居中；省略时保持宿主默认位置',
+      descriptionEn: 'Center vertically; omit to preserve the host default position',
+    },
     title: {
       name: 'title',
       type: 'PropValue',

@@ -61,6 +61,7 @@ type ConfirmType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 interface ConfirmAdapter {
   (config: {
     type: ConfirmType;
+    centered?: boolean;
     title: any;
     content?: any;
     onOk?: () => Promise<void>;
@@ -1231,6 +1232,9 @@ export async function executeActions(
               title,
               content,
             };
+            if (action.centered !== undefined) {
+              confirmConfig.centered = action.centered;
+            }
             if (onOk) {
               confirmConfig.onOk = onOk;
             }
@@ -1252,6 +1256,9 @@ export async function executeActions(
 
           const mod = await loadAntdModule();
           const antdConfirmConfig: Record<string, any> = { title, content };
+          if (action.centered !== undefined) {
+            antdConfirmConfig.centered = action.centered;
+          }
           if (onOk) {
             antdConfirmConfig.onOk = onOk;
           }

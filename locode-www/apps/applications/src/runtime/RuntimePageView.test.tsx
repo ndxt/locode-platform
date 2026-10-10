@@ -29,6 +29,7 @@ describe('createRuntimeConfirmAdapter', () => {
     expect(adapter).toBeTypeOf('function');
     adapter?.({
       type: 'warning',
+      centered: true,
       title: '删除确认',
       content: '确认删除该记录？',
       onOk,
@@ -37,6 +38,7 @@ describe('createRuntimeConfirmAdapter', () => {
     expect(warning).toHaveBeenCalledWith(
       expect.objectContaining({
         title: '删除确认',
+        centered: true,
         content: '确认删除该记录？',
         onOk,
         getContainer: expect.any(Function),
@@ -45,6 +47,22 @@ describe('createRuntimeConfirmAdapter', () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(warning.mock.calls[0]?.[0].getContainer()).toBe(container);
   });
+
+  it.each([undefined, false])(
+    'preserves centered=%s without changing modal defaults',
+    (centered) => {
+      const confirm = vi.fn();
+      const adapter = createRuntimeConfirmAdapter({ confirm }, () => document.body);
+      adapter?.({ title: '确认', ...(centered !== undefined ? { centered } : {}) });
+
+      const config = confirm.mock.calls[0]![0];
+      if (centered === undefined) {
+        expect(config).not.toHaveProperty('centered');
+      } else {
+        expect(config.centered).toBe(false);
+      }
+    },
+  );
 
   it('falls back to modal.confirm when the specific modal type is unavailable', () => {
     const confirm = vi.fn();

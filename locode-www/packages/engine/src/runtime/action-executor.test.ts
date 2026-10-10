@@ -1533,6 +1533,7 @@ describe('runtime/action-executor', () => {
       {
         type: 'confirm',
         confirmType: 'warning',
+        centered: true,
         title: '确认',
         content: '是否继续',
         onOk: [{ type: 'setState', key: 'result', value: 'ok' }],
@@ -1545,16 +1546,83 @@ describe('runtime/action-executor', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     const config = confirm.mock.calls[0]![0] as {
       type: 'warning';
+      centered?: boolean;
       onOk?: () => Promise<void>;
       onCancel?: () => Promise<void>;
     };
     expect(config.type).toBe('warning');
+    expect(config.centered).toBe(true);
     await config.onOk?.();
     await config.onCancel?.();
 
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'result', value: 'ok' });
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'result', value: 'cancel' });
   });
+
+  it.each([undefined, false])(
+    'confirm preserves centered=%s in host adapters',
+    async (centered) => {
+      const confirm = vi.fn();
+      await executeActions(
+        [{ type: 'confirm', title: '确认', ...(centered !== undefined ? { centered } : {}) }],
+        createCtx(),
+        vi.fn(),
+        createOptions({ confirm }),
+      );
+
+      const config = confirm.mock.calls[0]![0];
+      if (centered === undefined) {
+        expect(config).not.toHaveProperty('centered');
+      } else {
+        expect(config.centered).toBe(false);
+      }
+    },
+  );
+
+  it.each([undefined, false, true])(
+    'confirm forwards centered=%s and callbacks to the static AntD fallback',
+    async (centered) => {
+      const warning = vi.fn();
+      const nativeFunction = globalThis.Function;
+      // The standalone engine loads optional AntD through a native dynamic import.
+      vi.spyOn(globalThis, 'Function').mockImplementation(function (...args: string[]) {
+        if (args[0] === 'specifier' && args[1] === 'return import(specifier);') {
+          return async () => ({ Modal: { warning } });
+        }
+        return nativeFunction(...args);
+      } as FunctionConstructor);
+      const dispatch = vi.fn();
+      const getPopupContainer = () => document.body;
+      await executeActions(
+        [
+          {
+            type: 'confirm',
+            confirmType: 'warning',
+            title: '确认',
+            ...(centered !== undefined ? { centered } : {}),
+            onOk: [{ type: 'setState', key: 'result', value: 'ok' }],
+            onCancel: [{ type: 'setState', key: 'result', value: 'cancel' }],
+          },
+        ],
+        createCtx(),
+        dispatch,
+        createOptions({ getPopupContainer }),
+      );
+
+      expect(warning).toHaveBeenCalledTimes(1);
+      const config = warning.mock.calls[0]![0];
+      expect(config.getContainer).toBe(getPopupContainer);
+      if (centered === undefined) {
+        expect(config).not.toHaveProperty('centered');
+      } else {
+        expect(config.centered).toBe(centered);
+      }
+      await config.onOk();
+      await config.onCancel();
+      expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'result', value: 'ok' });
+      expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'result', value: 'cancel' });
+    },
+  );
 
   it('confirm 在适配器不可用时给出明确提示', async () => {
     const warning = vi.fn();
