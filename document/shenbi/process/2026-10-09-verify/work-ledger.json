@@ -100,7 +100,7 @@
       "id": "V01",
       "title": "已交付改动集成与运行入场",
       "priority": "P0",
-      "status": "company_four_services_admitted_2bcc_glm_branch_loaded_upstream_effort_unobserved",
+      "status": "sources_and_runtime_separated_equivalent_integration_reused_app_host_fix_loaded_upstream_shape_unknown",
       "dependsOn": [],
       "sourceCandidates": [
         "e0729a967d6d6025486637e77164706315fdbd22",
@@ -110,7 +110,8 @@
         "05-execution-record.md",
         "07-runtime-admission.actual.json",
         "10-current-continuation.actual.json",
-        "13-current-verification-20261010.actual.json"
+        "13-current-verification-20261010.actual.json",
+        "16-plan-sweep-20261010.actual.json"
       ],
       "runtimeBlocker": null,
       "sharedBackendPriorityResolved": "other_task_completed_then_company_runtime_restored",
@@ -121,13 +122,19 @@
       },
       "originalModelSettingsVisibleAfterRecovery": true,
       "writerLeasesAfterRecovery": 0,
-      "currentCompanyAgentSourceHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c"
+      "currentCompanyAgentSourceHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
+      "equivalentIntegration": {
+        "commit": "07a573b82",
+        "actualRuntimeAncestor": true,
+        "commitFiles": 9,
+        "integratedSourceFiles": 5
+      }
     },
     {
       "id": "V02",
       "title": "公共生成阻碍与硬停止",
       "priority": "P0",
-      "status": "related_glm_fix_loaded_single_create_probe_stopped_at_15_completed_requests_with_partial_workspace_edits",
+      "status": "bounded_diagnosis_closed_with_unknown_common_author_cause_no_new_dispatch",
       "dependsOnForLiveProbe": [
         "V01",
         "related_channel_improvement_loaded"
@@ -143,7 +150,8 @@
         "07-runtime-admission.actual.json",
         "08-current-unfinished-report.actual.json",
         "10-current-continuation.actual.json",
-        "13-current-verification-20261010.actual.json"
+        "13-current-verification-20261010.actual.json",
+        "16-plan-sweep-20261010.actual.json"
       ],
       "realProbeStarted": true,
       "realProbeTrace": "trace_1294fe14-65c6-4c9f-81d9-55aec0364dac",
@@ -158,13 +166,16 @@
       "currentRequestLimitStopActuallyObserved": true,
       "currentProbeRef": "13-current-verification-20261010.actual.json#boundedAuthorProbe",
       "oldFormOutcome": "unknown",
-      "commonGenerationFaultDeclaredFixed": false
+      "commonGenerationFaultDeclaredFixed": false,
+      "currentPlanSweepNewDispatches": 0,
+      "currentPlanSweepOldFormUnknownClosed": false,
+      "safeObservationAloneUnlocksRetry": false
     },
     {
       "id": "V03",
       "title": "已有成果独立发布与验收",
       "priority": "P0_P1",
-      "status": "formal_required_negatives_and_one_human_UserA_save_storage_layer_passed_current_ontology_and_navigation_gaps_retained",
+      "status": "existing_layers_reused_quantity_negative_contract_failed_public_host_fixed_business_ui_context_gaps_retained",
       "dependsOnForLiveChecks": [
         "V01_runtime_admission"
       ],
@@ -175,7 +186,8 @@
         "08-current-unfinished-report.actual.json",
         "09-continuation-record.md",
         "10-current-continuation.actual.json",
-        "13-current-verification-20261010.actual.json"
+        "13-current-verification-20261010.actual.json",
+        "16-plan-sweep-20261010.actual.json"
       ],
       "companyFormalRequiredClientNegativeLayersPassed": 3,
       "companyFormalRequiredCreationPostCount": 0,
@@ -193,13 +205,29 @@
       "currentOntologyDesignApproval": false,
       "currentOntologyGenerationContextError": "ONT-REV-702",
       "originalTerminalNodeBindingsRead": true,
-      "actualTerminalPageNavigationPassed": false
+      "actualTerminalPageNavigationPassed": false,
+      "currentQuantityInvalidRejectionPassed": false,
+      "currentQuantityInputs": [
+        "0 -> 1",
+        "-1 -> 1"
+      ],
+      "decimalCounterexampleReused": "1.5 -> 2",
+      "currentReadonlyUserDListDetailReviewPermissionRejectsDoNotGradeUserAOrB": true,
+      "publicHostFix": {
+        "commit": "56ba4a1cb44809a9bdfde0e764ce3146b317c626",
+        "pushSucceeded": true,
+        "loadedClaimScope": "App host module only",
+        "targetedTestsPassed": 8,
+        "owningTestsPassed": 62,
+        "businessPermissionOrPageAccuracyPassed": false,
+        "authorRetryUnlocked": false
+      }
     },
     {
       "id": "V04",
       "title": "五域闭环必要作者缺口",
       "priority": "P1",
-      "status": "create_workspace_revision6_partial_unvalidated_unsaved_unpublished_author_gaps_retained",
+      "status": "existing_definitions_readonly_reviewed_author_saved_published_closure_and_adoption_still_blocked",
       "dependsOnForFailedGenerationDispatch": [
         "related_channel_improvement_loaded",
         "hard_stop_gate"
@@ -208,7 +236,8 @@
       "evidence": [
         "08-current-unfinished-report.actual.json",
         "10-current-continuation.actual.json",
-        "13-current-verification-20261010.actual.json"
+        "13-current-verification-20261010.actual.json",
+        "16-plan-sweep-20261010.actual.json"
       ],
       "currentPartialTarget": {
         "fileId": "6367092985e478d8bb1ac7",
@@ -218,13 +247,22 @@
         "serverSemanticallyUnchanged": true,
         "validateStageCommitPublishObserved": false
       },
-      "failedGenerationRedispatch": "closed_without_further_related_improvement_and_new_bounded_admission"
+      "failedGenerationRedispatch": "closed_without_further_related_improvement_and_new_bounded_admission",
+      "currentDocumentDiscovery": {
+        "summaries": 14,
+        "ontologyGets200Code0": 2,
+        "originalAndNullSummaryMappingMatches": 0,
+        "allProjectMappingAbsenceInferred": false
+      },
+      "currentOntologyAdoptionPassed": false,
+      "currentOntologySemanticMappingPassed": false,
+      "currentOntologyDesignApproval": false
     },
     {
       "id": "V05",
       "title": "增量成本与完整收束",
       "priority": "P1",
-      "status": "one_new_trace_increment_collected_full_current_unfinished_report_retains_missing_usage",
+      "status": "plan_23_actions_documented_no_new_trace_cost_rows_candidate_condition_not_triggered_business_incomplete",
       "newTracesThisReplan": 3,
       "newAcceptancePassesThisReplan": 0,
       "costIncrementThisReplan": {
@@ -243,13 +281,14 @@
         "monetaryCost": null,
         "wholeTaskSavings": null
       },
-      "newPairedEvaluation": "conditional_on_new_ranked_candidate_and_quality_gate",
+      "newPairedEvaluation": "not_triggered_without_qualified_undelivered_candidate",
       "evidence": [
         "08-current-unfinished-report.md",
         "08-current-unfinished-report.actual.json",
         "10-current-continuation.actual.json",
         "11-current-unfinished-report.md",
-        "13-current-verification-20261010.actual.json"
+        "13-current-verification-20261010.actual.json",
+        "16-plan-sweep-20261010.actual.json"
       ],
       "newCurrentFormalPageLayers": 4,
       "newCurrentFormalPageLayersScope": "prior_four_page_readonly_layers_excludes_added_client_negative_layers",
@@ -259,7 +298,14 @@
       "company20261010NewTraces": 1,
       "company20261010NewNativeBusinessPasses": 0,
       "company20261010NewHumanPositiveStorageLayers": 1,
-      "currentTraceCostRef": "13-current-verification-20261010.actual.json#newTraceCostIncrement"
+      "currentTraceCostRef": "13-current-verification-20261010.actual.json#newTraceCostIncrement",
+      "planSweepNewTraces": 0,
+      "planSweepNewModelUsageRecords": 0,
+      "planSweepNewAuthorCostRowsAdded": false,
+      "planSweepMaintenanceAssumedFree": false,
+      "planSweepTotalMonetaryCost": null,
+      "currentRankingAvailable": true,
+      "currentQualifiedUndeliveredReductionCandidate": null
     }
   ],
   "deferred": [
@@ -295,8 +341,8 @@
     "04-monitoring-and-efficiency.md"
   ],
   "executionStartHead": "2a58f5d44d0ed6838fb3f0958f82c1e0a4b670fd",
-  "lastObservedHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
-  "updatedAt": "2026-10-10T00:36:25.059Z",
+  "lastObservedHead": "56ba4a1cb44809a9bdfde0e764ce3146b317c626",
+  "updatedAt": "2026-10-10T01:08:40.0922163Z",
   "delivery": {
     "observationScope": "prior_20261009_delivery_only",
     "acceptanceCommit": "e80885e2e",
@@ -333,9 +379,12 @@
     "actualUnchangedThresholdTriggerObserved": false,
     "actualUpstreamThinkingEffortObserved": false,
     "actualCompletedRequestBudgetStopObserved": true,
-    "currentSourceEvidence": "13-current-verification-20261010.actual.json#companyRuntimeDeployment"
+    "currentSourceEvidence": "13-current-verification-20261010.actual.json#companyRuntimeDeployment",
+    "currentAppHostModuleEvidence": "16-plan-sweep-20261010.actual.json#observations.publicHostFix",
+    "currentAppHostModuleSourceCommit": "56ba4a1cb44809a9bdfde0e764ce3146b317c626",
+    "currentAppHostProofMeansWholeHeadLoaded": false
   },
-  "currentReport": "14-current-unfinished-report-20261010.md",
+  "currentReport": "17-current-unfinished-report-20261010.md",
   "runtimeSourcesBefore20261010": {
     "backendSourceBuildHead": "c7655da004c79804d6ddd87ca13155985d85c8ee",
     "agentServerSourceBuildHead": "4bb2a4b82e300a5f57d3b493e66f80c9d42bb1e1",
@@ -379,5 +428,57 @@
     "commonAuthorFaultDeclaredFixed": false,
     "newNativeBusinessPasses": 0,
     "actualProofRef": "13-current-verification-20261010.actual.json#boundedAuthorProbe"
+  },
+  "planSweep20261010": {
+    "record": "15-plan-sweep-20261010.md",
+    "actual": "16-plan-sweep-20261010.actual.json",
+    "currentReport": "17-current-unfinished-report-20261010.md",
+    "actionCount": 23,
+    "allActionsProcessed": true,
+    "dispositionCounts": {
+      "completed_current": 11,
+      "reuse_delivered": 6,
+      "blocked_skip": 5,
+      "conditional_not_triggered": 1
+    },
+    "countsDerivedFrom": "16-plan-sweep-20261010.actual.json#actions",
+    "traversalCompleteMeansBusinessAcceptanceComplete": false,
+    "newShenBiTraces": 0,
+    "newModelUsageRecords": 0,
+    "newAuthorCostRowsAdded": false,
+    "maintenanceAndTestingAssumedFree": false,
+    "totalMonetaryCost": null,
+    "newNativeBusinessPasses": 0,
+    "newParentPasses": 0,
+    "businessCount": 3,
+    "originalFlowCount": 2,
+    "finalStorageObservedAt": "2026-10-10T01:07:51.463Z",
+    "finalIdleObservedAt": "2026-10-10T01:07:51.475Z",
+    "businessAndFlowRowsUnchanged": true,
+    "oldFormOutcome": "unknown",
+    "sourceBeforeHostFix": "f8bcaf8ee31bf9f5a5607652f83c0c117502b09d",
+    "sourceAfterHostFix": "56ba4a1cb44809a9bdfde0e764ce3146b317c626",
+    "actualBackendAgentSourceHead": "2bcc1cac14dd9c36c78d02e8506e6490cc97407c",
+    "servicesRestarted": false,
+    "publicHostFixPassedOnlyOwningContract": true,
+    "relatedAuthorRetryUnlocked": false,
+    "conditionalSmallComparisonTriggered": false,
+    "wholeTaskComplete": false
+  },
+  "currentPlanSweepDelivery": {
+    "status": "document_contents_complete_for_this_delivery",
+    "files": [
+      "15-plan-sweep-20261010.md",
+      "16-plan-sweep-20261010.actual.json",
+      "17-current-unfinished-report-20261010.md",
+      "README.md",
+      "work-ledger.json"
+    ],
+    "documentCommitSelfReferenceOmitted": true,
+    "documentPushSuccessAsserted": false,
+    "publicCodeCommit": "56ba4a1cb44809a9bdfde0e764ce3146b317c626",
+    "publicCodePushSucceeded": true,
+    "originChanged": false,
+    "forcePush": false
   }
 }
