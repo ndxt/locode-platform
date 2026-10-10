@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * 数据操作结果类
@@ -67,6 +68,20 @@ public class DataOptResult implements ToResponseData {
         lastResponse = objValue;
         if(ResponseData.RESULT_OK != objValue.getCode() && objValue.getCode() != ResponseData.HTTP_OK) {
             errorList.add(new LeftRightPair<>(sKey, objValue));
+        }
+    }
+
+    /**
+     * 替换已记录的响应数据，例如在关闭脚本上下文前脱离脚本对象。
+     * 保留错误记录的节点标识、顺序和数量，不重新登记响应。
+     * @param mapper 响应转换函数
+     */
+    public void mapStepResponses(UnaryOperator<ResponseData> mapper) {
+        if (lastResponse != null) {
+            lastResponse = mapper.apply(lastResponse);
+        }
+        for (LeftRightPair<String, ResponseData> error : errorList) {
+            error.setRight(mapper.apply(error.getRight()));
         }
     }
 
