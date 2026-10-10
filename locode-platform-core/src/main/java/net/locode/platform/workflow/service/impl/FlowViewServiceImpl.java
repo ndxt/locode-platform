@@ -53,7 +53,7 @@ public class FlowViewServiceImpl implements FlowViewService {
                 jsonObject.put("userTasks", DictionaryMapUtils.objectsToJSONArray(flowInst.getTopUnit(), userTasks));
             } else {
                 String lastUpdateUserName = CodeRepositoryUtil.getValue(flowInst.getTopUnit(), "userCode",
-                        jsonObject.getString("lastUpdateUser"), "zh_CN");
+                        jsonObject.getString("lastUpdator"), "zh_CN");
                 jsonObject.put("lastUpdateUserName", lastUpdateUserName);
             }
         }

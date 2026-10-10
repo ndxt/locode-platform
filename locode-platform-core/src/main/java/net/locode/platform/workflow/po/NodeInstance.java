@@ -129,6 +129,7 @@ public class NodeInstance {
 
     @Column(name = "last_updator")
     @Schema(title = "最后更新人")
+    @DictionaryMap(value = "userCode", fieldName = "lastUpdateUserName")
     private String lastUpdator;
 
     @Column(name = "last_update_time")

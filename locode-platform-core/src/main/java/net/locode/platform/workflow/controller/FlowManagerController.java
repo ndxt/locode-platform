@@ -16,6 +16,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -107,9 +108,10 @@ public class FlowManagerController extends BaseController {
     @Operation(summary = "获取流程实例节点列表")
     @GetMapping("/instance/{flowInstId}/nodeList")
     @WrapUpResponseBody
-    public List<NodeInstance> listFlowInstNodes(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowRuntimeQueryService, flowInstId, request, false);
-        return flowRuntimeQueryService.listFlowInstNodes(flowInstId);
+    public JSONArray listFlowInstNodes(@PathVariable String flowInstId, HttpServletRequest request) {
+        FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(flowRuntimeQueryService, flowInstId, request, false);
+        return DictionaryMapUtils.objectsToJSONArray(flowInst.getTopUnit(),
+            flowRuntimeQueryService.listFlowInstNodes(flowInstId));
     }
 
     @Operation(summary = "获取流程实例活动节点列表")
