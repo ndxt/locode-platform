@@ -184,6 +184,8 @@ export function RoleListPanel({
               onClick={(event) => event.stopPropagation()}
               onChange={(event) => updateEditDraft({ name: event.target.value })}
             />
+          ) : role.code === 'public' || role.code === 'anonymous' ? (
+            <strong>{name}</strong>
           ) : (
             name
           ),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyApiWorkspacePaths } from './api-workspace-paths';
 import {
   buildApiGrantRows,
-  buildBusinessGrantRows,
+  buildMenuGrantRows,
   toggleResourceRoleGrant,
 } from '../grant/grant-matrix-utils';
 import type { PermissionApiResource, PermissionMenuItem } from '../../types';
@@ -96,23 +96,17 @@ describe('workspace API permission paths', () => {
   });
 });
 
-describe('business permission expansion', () => {
+describe('menu permission rows', () => {
   const business = {
     id: 'business',
     name: '订单业务',
     visible: true,
     children: [{ id: 'child', name: '子业务', visible: false }],
   } as PermissionMenuItem;
-  const apis = [api('business'), api('child-api', 'child')];
-
-  it('shows non-menu businesses with APIs but excludes them from cascading menu grants', () => {
-    const rows = buildBusinessGrantRows([business], apis, new Set());
-    expect(rows.map((row) => [row.id, row.apiCount])).toEqual([
-      ['business', 1],
-      ['child', 1],
-    ]);
+  it('hides non-menu businesses and preserves their grants when toggling a parent', () => {
+    const rows = buildMenuGrantRows([business]);
+    expect(rows.map((row) => row.id)).toEqual(['business']);
     expect(rows[0]?.targetIds).toEqual(['business']);
-    expect(rows[1]?.grantDisabled).toBe(true);
     const grants = toggleResourceRoleGrant(
       new Map([['child', new Set(['reader'])]]),
       rows[0]!.targetIds,
@@ -123,7 +117,7 @@ describe('business permission expansion', () => {
     expect(revoked.has('business')).toBe(false);
   });
 
-  it('hides non-menu businesses without direct APIs while retaining eligible descendants', () => {
+  it('promotes visible descendants of hidden businesses and cascades only visible menu grants', () => {
     const tree = [
       {
         ...business,
@@ -132,38 +126,22 @@ describe('business permission expansion', () => {
         children: [
           { ...business, id: 'visible-empty', children: [] },
           { ...business, id: 'hidden-empty', visible: false, children: [] },
-          { ...business, id: 'api-module', visible: false, children: [] },
+          {
+            ...business,
+            id: 'nested-hidden',
+            visible: false,
+            children: [{ ...business, id: 'visible-grandchild', children: [] }],
+          },
         ],
       },
     ];
-    const rows = buildBusinessGrantRows(
-      tree,
-      [api('only-api', 'api-module')],
-      new Set(['api-module']),
-    );
+    const rows = buildMenuGrantRows(tree);
     expect(rows.map((row) => [row.id, row.depth])).toEqual([
       ['visible-empty', 0],
-      ['api-module', 0],
-      ['only-api', 1],
+      ['visible-grandchild', 0],
     ]);
-    expect(rows[0]?.grantDisabled).toBe(false);
-    expect(rows[1]?.grantDisabled).toBe(true);
-    expect(rows[2]?.grantDisabled).not.toBe(true);
-    expect(
-      buildBusinessGrantRows([{ ...business, visible: false, children: [] }], [], new Set()),
-    ).toEqual([]);
-  });
-
-  it('expands APIs independently of child businesses and keeps M/A IDs separate', () => {
-    const rows = buildBusinessGrantRows([business], apis, new Set(['business']));
-    expect(rows.map((row) => [row.kind, row.id, row.depth])).toEqual([
-      ['menu', 'business', 0],
-      ['api', 'business', 1],
-      ['menu', 'child', 1],
-    ]);
-    const modules = toggleResourceRoleGrant(new Map(), rows[0]!.targetIds, 'reader');
-    const interfaces = new Map<string, Set<string>>();
-    expect(modules.get('business')?.has('reader')).toBe(true);
-    expect(interfaces.size).toBe(0);
+    const parent = buildMenuGrantRows([{ ...business, children: tree }])[0]!;
+    expect(parent.targetIds).toEqual(['business', 'visible-empty', 'visible-grandchild']);
+    expect(buildMenuGrantRows([{ ...business, visible: false, children: [] }])).toEqual([]);
   });
 });

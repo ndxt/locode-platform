@@ -966,7 +966,7 @@
   color: var(--text-secondary);
 }
 
-.permission-role-list .ant-table-tbody>tr>td {
+.permission-role-list .ant-table-tbody>tr:not(.ant-table-measure-row)>td {
   padding: 4px 8px !important;
   color: var(--text-secondary);
   line-height: 16px;
@@ -1245,11 +1245,11 @@
   border-radius: 4px;
   padding: 1px 5px;
   text-align: center;
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 700;
   color: var(--primary);
   background: var(--primary-bg);
-  min-width: 50px;
+  min-width: 41px;
 }
 
 .permission-api-method--POST,
@@ -1558,6 +1558,7 @@
 }
 
 .permission-grant-matrix__role-header {
+  padding: 0;
   justify-content: center;
   flex-direction: column;
   gap: 1px;
@@ -1566,7 +1567,7 @@
 
 .permission-grant-matrix__role-header strong,
 .permission-grant-matrix__role-header span {
-  max-width: 110px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1582,16 +1583,48 @@
   left: 0;
   z-index: 2;
   gap: 7px;
+  padding-top: 4px;
+  padding-bottom: 4px;
   background: var(--bg-panel);
 }
 
+.permission-grant-matrix__resource-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.permission-grant-matrix__resource-primary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
 .permission-grant-matrix__resource--group {
+  padding-top: 0;
+  padding-bottom: 0;
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-weight: 650;
 }
 
+.permission-grant-matrix__resource--group .permission-grant-matrix__resource-content,
+.permission-grant-matrix__resource--group .permission-grant-matrix__resource-primary {
+  display: contents;
+}
+
+.permission-grant-matrix__resource--group .permission-grant-matrix__name {
+  flex: 0 1 auto;
+}
+
+.permission-grant-matrix__resource--group .permission-grant-matrix__desc {
+  flex: 1 1 auto;
+}
+
 .permission-grant-matrix__checkbox {
+  padding: 0;
   justify-content: center;
 }
 
@@ -1600,8 +1633,8 @@
 }
 
 .permission-grant-matrix__name {
-  flex: 0 1 auto;
-  max-width: 132px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1610,7 +1643,6 @@
 
 .permission-grant-matrix__desc {
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

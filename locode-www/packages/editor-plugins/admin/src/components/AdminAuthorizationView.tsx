@@ -44,6 +44,10 @@ import type {
 const NEW_ROLE_KEY = '__new_role__';
 const NEW_ROLE_USER_KEY = '__new_role_user__';
 const TENANT_ROLE_APPLICATION_ID = '';
+const roleDisplayPriority = new Map([
+  ['public', 0],
+  ['anonymous', 1],
+]);
 
 const INITIAL_FILTERS: AdminAuthorizationFilters = {
   roleName: '',
@@ -513,7 +517,12 @@ export function AdminAuthorizationView({
         });
         const nextRoles = nextRoleRows
           .map((row) => normalizeRole(row, appMapRef.current))
-          .filter((row): row is AdminAuthorizationRoleRow => Boolean(row));
+          .filter((row): row is AdminAuthorizationRoleRow => Boolean(row))
+          .sort(
+            (left, right) =>
+              (roleDisplayPriority.get(left.roleCode) ?? 2) -
+              (roleDisplayPriority.get(right.roleCode) ?? 2),
+          );
         setRoles(nextRoles);
         setSelectedRoleCode((current) => {
           if (keepSelection && current && nextRoles.some((item) => item.roleCode === current)) {
@@ -908,6 +917,8 @@ export function AdminAuthorizationView({
                 updateRoleDraft(row, { roleName: getAdminInputEventValue(event) })
               }
             />
+          ) : row.roleCode === 'public' || row.roleCode === 'anonymous' ? (
+            <strong>{value || '-'}</strong>
           ) : (
             value || '-'
           ),

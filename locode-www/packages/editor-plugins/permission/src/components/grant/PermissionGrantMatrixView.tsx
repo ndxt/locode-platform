@@ -16,7 +16,7 @@ import { GrantRoleFilter } from './GrantRoleFilter';
 import {
   apiGrantsToResourceRoleMap,
   buildApiGrantRows,
-  buildBusinessGrantRows,
+  buildMenuGrantRows,
   menuGrantsToResourceRoleMap,
   resourceRoleMapToApiGrants,
   resourceRoleMapToMenuGrants,
@@ -48,7 +48,6 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
   const menuGrantMap = useMemo(() => menuGrantsToResourceRoleMap(menuRoleGrants), [menuRoleGrants]);
   const apiGrantMap = useMemo(() => apiGrantsToResourceRoleMap(apiGrants), [apiGrants]);
   const displayMenus = menus;
-  const [expandedModuleIds, setExpandedModuleIds] = useState(() => new Set<string>());
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const savingRef = useRef(false);
@@ -70,10 +69,7 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
     () => apiGrants.reduce((total, grant) => total + grant.apiIds.length, 0),
     [apiGrants],
   );
-  const menuRows = useMemo(
-    () => buildBusinessGrantRows(displayMenus, apiResources, expandedModuleIds),
-    [displayMenus, apiResources, expandedModuleIds],
-  );
+  const menuRows = useMemo(() => buildMenuGrantRows(displayMenus), [displayMenus]);
   const apiRows = useMemo(() => buildApiGrantRows(apiResources), [apiResources]);
   const visibleRoles = useMemo(() => {
     const selectedRoleIdSet = new Set(selectedRoleIds);
@@ -225,17 +221,6 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
                   roles={visibleRoles}
                   grantMap={menuGrantMap}
                   resourceLabel={permissionText('businessModules')}
-                  apiGrantMap={apiGrantMap}
-                  onApiChange={updateApiGrants}
-                  expandedModuleIds={expandedModuleIds}
-                  onToggleModule={(id) =>
-                    setExpandedModuleIds((previous) => {
-                      const next = new Set(previous);
-                      if (next.has(id)) next.delete(id);
-                      else next.add(id);
-                      return next;
-                    })
-                  }
                   disabled={
                     saving ||
                     refreshing ||

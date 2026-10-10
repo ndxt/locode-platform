@@ -3,7 +3,7 @@ import type { PermissionApiResource, PermissionMenuItem, PermissionRole } from '
 import {
   apiGrantsToResourceRoleMap,
   buildApiGrantRows,
-  flattenMenuGrantRows,
+  buildMenuGrantRows,
   getGrantCellState,
   menuGrantsToResourceRoleMap,
   resourceRoleMapToApiGrants,
@@ -98,7 +98,7 @@ const apiResources: PermissionApiResource[] = [
 
 describe('grant matrix utils', () => {
   it('flattens menu tree and lets parent cells cascade to children', () => {
-    const rows = flattenMenuGrantRows(menus);
+    const rows = buildMenuGrantRows(menus);
     const parent = rows[0];
     let grantMap = menuGrantsToResourceRoleMap([]);
 
@@ -118,7 +118,7 @@ describe('grant matrix utils', () => {
   });
 
   it('calculates indeterminate parent state when only part of children are granted', () => {
-    const rows = flattenMenuGrantRows(menus);
+    const rows = buildMenuGrantRows(menus);
     const parent = rows[0];
     const grantMap = menuGrantsToResourceRoleMap([{ menuId: 'system-menu', roleIds: ['role-a'] }]);
 

@@ -48,6 +48,10 @@ afterEach(() => {
 });
 
 const byLabel = (label: string) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
+const tab = (name: string) =>
+  [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (node) => node.textContent === name,
+  )!;
 const api = (id: string) => ({
   id,
   moduleId: 'business',
@@ -118,15 +122,29 @@ describe('business/API permission matrix', () => {
     expect((byLabel('业务一 / 读者') as HTMLInputElement).disabled).toBe(false);
   });
 
-  it('keeps business visibility and API selection separate, retaining existing data scopes on save', async () => {
-    const { execute } = await setup(true, false);
-    expect(container.textContent).toContain('业务一 (2)');
-    expect((byLabel('业务一 / 读者') as HTMLInputElement).disabled).toBe(true);
-    await act(async () => byLabel('业务一 / 读者').click());
-    expect(execute).not.toHaveBeenCalled();
+  it('shows only menu rows without API counts or expansion controls in menu permissions', async () => {
+    const { execute } = await setup();
+    expect(container.querySelector('.permission-grant-matrix__name')?.textContent).toBe('业务一');
+    expect(byLabel('existing-api / 读者')).toBeNull();
     expect(byLabel('new-api / 读者')).toBeNull();
-    await act(async () => byLabel('展开业务一的接口').click());
+    expect(container.querySelector('.permission-menu-table__expand')).toBeNull();
+    await act(async () => tab('接口权限').click());
+    expect(byLabel('existing-api / 读者')).not.toBeNull();
+    await act(async () => tab('菜单权限').click());
+    const activePanel = container.querySelector('.ant-tabs-tabpane-active')!;
+    expect(activePanel.querySelector('[aria-label="existing-api / 读者"]')).toBeNull();
+    expect(activePanel.querySelector('.permission-menu-table__expand')).toBeNull();
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('keeps APIs of hidden businesses editable in API permissions, retaining existing grants and scopes', async () => {
+    const { execute } = await setup(true, false);
+    expect(byLabel('业务一 / 读者')).toBeNull();
+    expect(container.textContent).not.toContain('业务一');
+    expect(byLabel('new-api / 读者')).toBeNull();
+    await act(async () => tab('接口权限').click());
+    expect(execute).not.toHaveBeenCalled();
+    expect((byLabel('existing-api / 读者') as HTMLInputElement).checked).toBe(true);
     expect((byLabel('new-api / 读者') as HTMLInputElement).disabled).toBe(false);
     await act(async () => byLabel('new-api / 读者').click());
     expect(execute).toHaveBeenCalledWith('permission.role.saveApiDataPermissions', {
@@ -138,8 +156,6 @@ describe('business/API permission matrix', () => {
         { roleId: 'reader', apiId: 'new-api', mode: 'all', scopeCodes: [] },
       ],
     });
-    await act(async () => byLabel('折叠业务一的接口').click());
-    expect(byLabel('new-api / 读者')).toBeNull();
   });
 
   it('changes business grants without revoking APIs or their scope filters', async () => {
@@ -157,10 +173,7 @@ describe('business/API permission matrix', () => {
 
   it('uses the same API grants in the workspace directory view and collapses child directories', async () => {
     await setup();
-    const tab = [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-      (node) => node.textContent === '接口权限',
-    )!;
-    await act(async () => tab.click());
+    await act(async () => tab('接口权限').click());
     expect((byLabel('existing-api / 读者') as HTMLInputElement).checked).toBe(true);
     await act(async () => byLabel('折叠订单的接口').click());
     expect(byLabel('existing-api / 读者')).toBeNull();

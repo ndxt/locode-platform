@@ -6,7 +6,6 @@ import type {
   PermissionRole,
   PermissionRoleApiGrant,
 } from '../../types';
-import { collectMenuIds } from '../role/role-utils';
 
 export type GrantMatrixResourceKind = 'menu' | 'api-group' | 'api';
 
@@ -17,8 +16,6 @@ export interface GrantMatrixResourceRow {
   depth: number;
   kind: GrantMatrixResourceKind;
   targetIds: string[];
-  grantDisabled?: boolean;
-  apiCount?: number;
   ancestorIds?: string[];
   method?: PermissionApiResource['method'] | undefined;
 }
@@ -30,12 +27,14 @@ export interface GrantCellState {
 
 export type ResourceRoleGrantMap = Map<string, Set<string>>;
 
-export function flattenMenuGrantRows(
+export function buildMenuGrantRows(
   menus: PermissionMenuItem[],
   depth = 0,
 ): GrantMatrixResourceRow[] {
   return menus.flatMap((menu) => {
-    const targetIds = [menu.id, ...collectMenuIds(menu.children ?? [])];
+    const children = buildMenuGrantRows(menu.children ?? [], menu.visible ? depth + 1 : depth);
+    // 隐藏非菜单业务，保留其可见后代；批量授权只包含展示的菜单。
+    if (!menu.visible) return children;
     return [
       {
         id: menu.id,
@@ -43,46 +42,8 @@ export function flattenMenuGrantRows(
         description: [menu.route, menu.permission].filter(Boolean).join(' · ') || '-',
         depth,
         kind: 'menu' as const,
-        targetIds,
+        targetIds: [menu.id, ...children.map((row) => row.id)],
       },
-      ...(menu.children ? flattenMenuGrantRows(menu.children, depth + 1) : []),
-    ];
-  });
-}
-
-export function buildBusinessGrantRows(
-  menus: PermissionMenuItem[],
-  apiResources: PermissionApiResource[],
-  expandedModuleIds: Set<string>,
-  depth = 0,
-): GrantMatrixResourceRow[] {
-  return menus.flatMap((menu) => {
-    const apis = apiResources.filter((api) => api.moduleId === menu.id);
-    const hidden = !menu.visible && apis.length === 0;
-    const children = buildBusinessGrantRows(
-      menu.children ?? [],
-      apiResources,
-      expandedModuleIds,
-      hidden ? depth : depth + 1,
-    );
-    // 只隐藏当前业务行，仍保留符合条件的后代业务。
-    if (hidden) return children;
-    return [
-      {
-        ...flattenMenuGrantRows([menu], depth)[0]!,
-        apiCount: apis.length,
-        grantDisabled: !menu.visible,
-        // 父级批量授权同样跳过不可授权的业务，保留其已有权限。
-        targetIds: menu.visible
-          ? [
-              menu.id,
-              ...children
-                .filter((row) => row.kind === 'menu' && !row.grantDisabled)
-                .map((row) => row.id),
-            ]
-          : [menu.id],
-      },
-      ...(expandedModuleIds.has(menu.id) ? apis.map((api) => apiGrantRow(api, depth + 1)) : []),
       ...children,
     ];
   });

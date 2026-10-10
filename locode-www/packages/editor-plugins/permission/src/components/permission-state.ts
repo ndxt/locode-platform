@@ -350,6 +350,11 @@ function readVisible(record: Record<string, unknown>, fallback = true): boolean 
   return fallback;
 }
 
+const roleDisplayPriority = new Map([
+  ['public', 0],
+  ['anonymous', 1],
+]);
+
 function normalizeBackendRoles(value: unknown, applicationId: string): PermissionRole[] {
   return extractRows(value)
     .filter((row) => {
@@ -380,7 +385,12 @@ function normalizeBackendRoles(value: unknown, applicationId: string): Permissio
       };
     })
     .filter((role): role is PermissionRole => Boolean(role))
-    .sort((left, right) => left.order - right.order || left.name.localeCompare(right.name));
+    .sort(
+      (left, right) =>
+        (roleDisplayPriority.get(left.code) ?? 2) - (roleDisplayPriority.get(right.code) ?? 2) ||
+        left.order - right.order ||
+        left.name.localeCompare(right.name),
+    );
 }
 
 type BackendModuleRecord = { record: Record<string, unknown>; fallbackParentId: string | null };

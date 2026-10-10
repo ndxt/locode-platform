@@ -71,7 +71,11 @@ export function GrantRoleFilter({ roles, selectedRoleIds, onChange }: GrantRoleF
               checked={selectedRoleIdSet.has(role.id)}
               onChange={() => toggleRole(role.id)}
             />
-            <span>{role.name}</span>
+            {role.code === 'public' || role.code === 'anonymous' ? (
+              <strong>{role.name}</strong>
+            ) : (
+              <span>{role.name}</span>
+            )}
             <em>{role.code}</em>
           </label>
         ))}

@@ -40,8 +40,8 @@ describe('permission backend state', () => {
       backend: { applicationId: 'app-scope', topUnit: 'tenant-scope', request },
     } as unknown as PluginContext);
     expect(getPermissionStateSnapshot().roles.map((role) => role.id)).toEqual([
-      'anonymous',
       'public',
+      'anonymous',
       'shared',
       'current',
     ]);
