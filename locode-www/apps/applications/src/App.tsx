@@ -1583,7 +1583,8 @@ export function App() {
       loadState.pageId ?? loadState.page?.id ?? 'runtime-page',
       phase,
       mobileRouteTransitionDirection,
-      routeIdentity,
+      // Keep the shell paired with its loaded schema and params until the next definition arrives.
+      loadedRuntimeRouteIdentity ?? routeIdentity,
     ].join(':');
     const shellStyle = getRuntimePageShellStyle(loadState.page);
     const reactPageSource = loadState.pageDetail?.reactPageSource;

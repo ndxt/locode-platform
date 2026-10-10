@@ -1522,6 +1522,86 @@ describe('applications App', () => {
     expect(await screen.findByText('应用一')).toBeInTheDocument();
   });
 
+  it.each([
+    {
+      navigation: 'LIST to DETAIL',
+      previousPageId: 'page-1',
+      nextPageId: 'page-2',
+      previousParams: {},
+      nextParams: { id: 'record-1' },
+    },
+    {
+      navigation: 'DETAIL to REVIEW',
+      previousPageId: 'page-2',
+      nextPageId: 'review-page',
+      previousParams: { id: 'record-1' },
+      nextParams: {},
+    },
+    {
+      navigation: 'same-page parameter update',
+      previousPageId: 'page-2',
+      nextPageId: 'page-2',
+      previousParams: { id: 'record-1' },
+      nextParams: { id: 'record-2' },
+    },
+  ])('does not remount the loaded runtime while awaiting $navigation', async (scenario) => {
+    const route = (pageId: string, params: Record<string, string>) => {
+      const search = new URLSearchParams(params).toString();
+      return `/applications/#/app/app-from-page/page/${pageId}${search ? `?${search}` : ''}`;
+    };
+    const detail = (pageId: string, name: string) => ({
+      pageId,
+      pageName: name,
+      applicationId: 'app-from-page',
+      schema: { id: pageId, name, body: [] },
+      raw: {},
+    });
+    const nextDetail = detail(scenario.nextPageId, 'Loaded destination');
+    let resolveNext!: (value: typeof nextDetail) => void;
+    const nextDefinition = new Promise<typeof nextDetail>((resolve) => {
+      resolveNext = resolve;
+    });
+    mocks.loadLocodeRuntimePageDetail
+      .mockResolvedValueOnce(detail(scenario.previousPageId, 'Loaded source'))
+      .mockReturnValueOnce(nextDefinition);
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: 'Application',
+      raw: {},
+    });
+    window.history.replaceState(null, '', route(scenario.previousPageId, scenario.previousParams));
+
+    renderHashApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Loaded source');
+    expect(screen.getByTestId('runtime-page')).toHaveAttribute(
+      'data-params',
+      JSON.stringify(scenario.previousParams),
+    );
+    await waitFor(() => expect(mocks.gatewayExecutor).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      window.location.hash = route(scenario.nextPageId, scenario.nextParams).split('#')[1]!;
+    });
+    await waitFor(() => expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledTimes(2));
+
+    // A pending destination must not remount the source's request-producing runtime.
+    expect(mocks.gatewayExecutor).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveNext(nextDetail);
+      await nextDefinition;
+    });
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Loaded destination');
+    expect(screen.getByTestId('runtime-page')).toHaveAttribute(
+      'data-params',
+      JSON.stringify(scenario.nextParams),
+    );
+    expect(mocks.gatewayExecutor).toHaveBeenCalledTimes(2);
+  });
+
   it('adds a forward slide transition for mobile route page pushes', async () => {
     window.history.replaceState(
       null,
