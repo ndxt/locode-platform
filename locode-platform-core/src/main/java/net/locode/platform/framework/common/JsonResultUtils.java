@@ -227,6 +227,9 @@ public class JsonResultUtils {
             } else {
                 response.getWriter().print(objValue);
             }
+        } catch (IllegalStateException e) {
+            //响应流已被 getOutputStream() 占用（如消息转换器写响应中途出错），无法再通过 Writer 输出
+            logger.warn("响应输出流已被占用，无法写入响应：{}", e.getMessage());
         } catch (IOException e) {
             logger.error("输出：{}时。 报错：\r\n{}", contentType, e.getMessage(), e);
             //throw new ObjectException(objValue, e.getMessage());
