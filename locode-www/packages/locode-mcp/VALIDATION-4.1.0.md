@@ -106,5 +106,41 @@ SHA-256 为
 revision 或 `published` 字段，因此不把这两个字段伪报为回读实测值；本操作只提交草稿且未调用发布工具。
 
 这与前述 stdio 写、Browser 读共同证明了实际跨入口双向工件保存与正文回读一致。`tableDesign`
-仍显示本地等待同步，本轮针对 B10 的工件提交没有同步它。B10 仍缺计划进度写入及应用/权限、
-版本冲突和恢复负例，不能标为完成。
+仍显示本地等待同步，本轮针对 B10 的工件提交没有同步它。计划进度、错误应用和过期 CAS 结果
+见下节；不同有效用户权限矩阵、checkpoint 语义和未知回执恢复仍缺，B10 不能标为完成。
+
+### 2026-10-12 计划进度跨入口、CAS 与应用范围验收
+
+TestOnt01 的独立 B10 计划为 `fileId/docId=94a52276375a4f4e823013f271823e64`，
+`docType=plan`，路径 `/B10_20261012_MCP_双向配对进度计划.md`。Browser Runtime 与官方
+`@locode2/mcp@4.1.0` stdio 分别只读 `progress_read` 与同一计划 `file_read`。最终 stdio 回读的
+progress identity 为 generation `1`、node/content revision `1112`，digest
+`b917937a4b79914dfbadd875d5796fd933cd675016982bfc487e9d466cc65546`；scope 为
+`b10-mcp-4-1-0-bidirectional-pairing`。两个目标均为 `in_progress`，`saved/structural/criteria/
+published/runtime` 均 `unverified`，evidence 为空。18:25 的 Browser Runtime 最终只读复核确认 current
+identity、digest、目标状态与内嵌 checkpoint 和 stdio 相同；Browser Runtime 没有计算 source 哈希，
+以下哈希来自 stdio 对同一正文的完整回读。
+
+计划正文最后一次完整 source 长 4,883 字符，UTF-8 SHA-256 为
+`57b9f2de95c1628580bd4411ed816231163265f3d717800382979ab6f186f4f2`，docType 为 `plan`。
+内嵌 `locode-progress` checkpoint 为 node/content revision `1111`，比 `progress_read` 当前
+identity 落后一版；Browser Runtime 与 stdio 最终读取均观察到相同关系。该差异已明确列入剩余事项，
+暂不推断为符合预期或数据错误。
+
+在已提交的进度更新后，以 generation `1`、revision `1107` 和旧 digest
+`e54b7d141ad7eb313f5868281bdeb70ba452dd3ffe1680f3c24a89ddade33f59` 调用 `progress_stage`，
+服务端返回 `Plan changed after the read...` 并在 stage 前拒绝。使用不存在的应用 ID
+`B10-NO-SUCH-APP-20261012` 对该计划发起 `file_read`，服务端拒绝并说明该应用不在当前认证用户
+参与应用列表中；未返回计划内容。两项均未产生提交。
+
+进度更新先以新鲜 CAS 基线 revision `1110` / digest
+`82fb530cae8cc337ef814ac224dc95f548ba3419c45f5c6e1f70ea77dc388124` stage/commit，stage
+`locode-stage-mv53nf8j-6ccb5e29e46848` 成功，随后读到 revision `1111`。计划正文写回期间，
+一次以旧 revision `1110` 暂存的操作被原生 `WORKSPACE_STAGE_STALE` 拒绝；按回执重新读取、
+比较并以最新 revision `1111` 重暂存后提交成功，最终计划 revision `1112`、projectRevision
+`64`、`published=false`。未重放过期 stage，也未调用 publish 或项目级 flush。
+
+Browser Runtime 对已提交文件 stage 重复 commit 返回 `replayed=true`，精确路径仍只有一个远端
+节点。该结果证明已提交操作的幂等回执和唯一性，不覆盖未知 commit 回执的 read-before-retry。
+不同有效用户/身份授权矩阵、checkpoint revision 语义及未知回执恢复仍未验证，所以 B10 继续
+进行，且计划目标状态与证据层保持原样。
