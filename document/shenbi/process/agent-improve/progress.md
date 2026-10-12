@@ -74,7 +74,7 @@ F04 实际发布尝试中发现：物理表发布服务已经要求调用方传�
 - Bubble 将请求的饼图改为柱状图，称“图表卡片已生成”；但页面实际可访问结果只有来源/条件说明和空表格，截图没有可见柱状图或饼图，AX 结构也未暴露图形数据点/ChartSpec。因此图表要求未通过，且功能介绍声称支持饼图与这次运行中的“当前不支持饼图”存在冲突。未补造状态数值。
 - 为避免把“无库存”误解为整个应用无可分析数据，另测试只读产品列表统计：来源为 `product`（tableId `O0zeZz8BS32YaNwmy5Lomw`）、DDE `GET /dde/run/cba90b96f6cb`，别名 `/dde/gateway/TestOnt01/basic/product/list`，无筛选、page 1/200；接口 `totalRows=0`，没有截断。助手仍只显示空表格并声称柱状图卡片已生成，未出现可见图表或可回读 ChartSpec。该次不查询记录明细，不涉及写入；F08 图表仍未通过。
 - 随后查询当前UserD本人待办的汇总，Bubble 明确回复当前应用没有可验证的待办查询能力；按请求未改查出库单、历史记录或其他用户数据，也未办理。
-- B15 仍在进行：F04 的物理建表通过但原生 GET 明确确认远端 tableDesign 缺目标表；F05 仅完成资料/边界准备，API/page 仍未创建且 POST 主键生成未证实；F06 仍缺不同于 UserD 的审批账号；F08 问答/导航通过、查询返回0条，图表未通过，待办/参数补齐/办理仍待验；F09 的 Browser/stdio MCP 同计划原生回读待验；F10 尚未完成。
+- B15 仍在进行：F04 物理表与 tableDesign 单件保存/原生回读通过，`REQUEST_NO` 唯一约束和业务运行行为仍待验；F05 LIST/CREATE API 草稿均已保存、独立回读且未发布，页面及 API 运行验收仍待完成；F06 仍缺不同于 UserD 的审批账号；F08 问答/导航通过、查询返回0条，图表未通过，待办/参数补齐/办理仍待验；F09 的 Browser/stdio MCP 同计划原生回读待验；F10 尚未完成。
 - F05 新一轮只读工具搜索仍没有确认 API/page 草稿创建入口：API草稿创建搜索命中 `read_contract_context`，PageSchema草稿创建搜索命中已保存工件 `publish`，定义回读/分页验收搜索分别命中 permission.stage/flow.verify_approval。没有调用命中工具；没有创建草稿。搜索不是完整工具池清单，F05保持未创建状态。
 
 ## 2026-10-12 F08 零结果图表呈现与回复一致性
@@ -289,3 +289,8 @@ F04核验仍受单文件远端正文读取入口限制。IDE内置Read读取的 
 - `REQUEST_NO` 服务端生成采用元数据 UUID 规则 U/N。单列预览 diff 仅 `autoCreateRule:null→U` 与 `autoCreateCondition:null→N`；按用户授权单次写入并独立回读确认，VARCHAR(64) 字段生成 32 位 UUID。后端 `MetaObjectServiceImpl.makeObjectValueByGenerator` 证明新建对象在字段为空时执行 UUID/Snowflake 生成。原 MAX+1/nextValue 初稿已弃用，没有进入工件。ID 的 W/N 与其它六列未改变；未 DDL、未读业务行。
 - `file_tree_list` 精确检查 `/B15_20261010_UserD` 未存在；单目录 validate/stage/commit 成功，仅创建该目录。stage `locode-file-op-stage-mv56xz4p-f80f570e9b1e08` baseRevision 1116，commit `status=completed`、revision 1117，独立树回读看到目录 node `f2bd609224f34db79f0270488a1f47b9` 和 workspace revision 1117。提交后的原生应用记录为 generation `1`、projectRevision `71`、projectIdentity `1DBvOfOKQgy8pnMmUL93cg`；这是应用级快照，不混用 B15 plan revision 1103。未 publish/flush/读写业务行。
 - 页面/API 的生成路线按 typed API pilot + page delegate，父进程继续负责 artifact validate/diff/stage/commit 与独立读取；本段只记录前置合同，工件创建和运行验收仍进行中。
+
+## 2026-10-12 F05-B API 草稿阶段 checkpoint
+
+- `field/f05-b15-testont01-20261012.md` 记录 F05 独立验收分支。LIST API ID `cb2129821714604b7189e6a95c196f91` 与 CREATE API ID `8ceccd42e7909bb65543792f2257f61f` 均绑定模块 `B15UserD20261010Module`，位于 `/B15_20261010_UserD/`；各自原生保存与正文回读已完成，CREATE API 发布预览确认仍为 `unpublished`。generation `1`、projectIdentity `1DBvOfOKQgy8pnMmUL93cg`，最新 CREATE API 保存后的 projectRevision `73`、Workspace revision `1119`。
+- 页面还未创建，API 草稿尚未做 `gateway_run`。F05-D 的负向验证、无部分写入检查、一次成功 POST 与回查仍待完成；未发布 API、未触发 IDE 项目 outbox flush，也未触碰其它待同步项或 tableDesign 冲突。
