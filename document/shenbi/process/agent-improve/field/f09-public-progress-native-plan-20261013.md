@@ -39,5 +39,18 @@ MCP 最终检查和原失败的完整日志保存在 [压缩包](f09-public-prog
 - [首次预检](f09-scoped-plan-preflight-20261013.json) 误走普通文档 GET，PAT 返回403；改用正式 contents:batch 后，[v2](f09-scoped-plan-preflight-v2-20261013.json) 76/76、零写入。
 - [首次创建预览](f09-scoped-plan-create-prepare-20261013.json) 误解 artifact_diff 的内层应用封装，stage/commit 前停止；[v2 预览](f09-scoped-plan-create-prepare-v2-20261013.json) 104/104、零 stage/commit 后才执行创建。
 - [首次正式验证预检](f09-scoped-plan-public-api-prepare-20261013.json) 把文件树摘要当作含单件版本的响应，46 项中版本断言失败、零 stage/commit。原生 contents:batch 的单件 item 才提供 nodeRevision/contentRevision；正在修正本机接续 helper，未修改公共文件树合同或原生计划。
+- [v2 正式验证预检](f09-scoped-plan-public-api-prepare-v2-20261013.json) 在51项断言的最后一项停止，零 stage/commit/用例执行。LIST 原生两条读取通道的23个共同顶层字段完整相同，另11个可选字段在普通 HTTP 正文中显式为 null、在 workspace contents:batch 中省略。独立审查确认它是 Java bean 序列化差异；接续 helper 仅对已确认的可选顶层字段处理省略/null等价，未知字段及嵌套图、参数、schema、tests/lastRun 仍完整严格比较，原失败保留。
+- [v3 正式验证预检](f09-scoped-plan-public-api-prepare-v3-20261013.json) 的59项基线断言全部通过，随后生产 review 返回 `Native manifest parent identity is unavailable.`，零 stage/commit。新验证器直接读取 raw manifest，却只将显式 parentId:null 识别为根；现行原生合同也允许省略根 parentId。已修复为仅 null 或属性不存在表示根，显式 undefined、空串、布尔值和悬空父节点继续拒绝。根文件及祖先目录省略字段的 review/verify 回归通过；[本轮检查及原始日志](f09-native-root-progress-validation-20261013.json)：定向48/48，MCP全包976项/975通过/1跳过/0失败，构建、类型及根工作区格式检查通过。第一次在子包运行格式检查因未找到 prettier 失败，原输出保留。原v3证据没有完整raw snapshot，不指认具体首个触发节点。
+- [v4 正式 API 只读预检](f09-scoped-plan-public-api-prepare-v4-20261013.json)：129/129，60个读取步骤，零stage/commit/用例/模型调用。完整raw snapshot的34个根节点全部省略parentId；正式review成功，来源版本1137、LIST 1134、CREATE 1135及完整正文摘要返回，当前计划基线1139保持。执行与实际计划回读继续独立记录，预检不计保存或业务验收。
+
+[正式浏览器入口观察](f09-formal-browser-entry-observation-20261013.json)：当前5173文档没有注册 WebMCP 工具，新计划普通编辑器可见。这次只读发现没有执行模型、私有运行时注入或正式 Browser verification；Browser-origin 验收继续未验。
+
+根节点修复后的[公共包检查](f09-native-root-public-package-checks-20261013.json)：本地build、14/14包检查、2/2已构建stdio检查通过，122件来源摘要前后一致。19.7MB构建未发布，stdio使用模拟后端；[完整原日志与命令回执](f09-native-root-public-package-check-logs-20261013.zip) 保持字节。[有限现场复核材料](f09-public-progress-replay-materials-20261013.zip) 按固定白名单保存四版helper、冻结报告及需求/计划输入，不包含配置或凭据，说明明确禁止自动重放操作。
+
+## 正式原生静态结果保存
+
+[来源与两 API 结果](f09-scoped-plan-public-api-result-v4-20261013.json)：279/279，123个读取步骤，正式verify生成一个计划stage、初始commit一次completed、replayed=false，revision1140；零receipt恢复、重放、测试、模型或发布调用。stage `locode-stage-mv5vma6a-3a2840f510b9b8` 的完整payload/preparedRequest和人类计划正文经审阅，原生全文与服务器生成stage精确相等。
+
+完整16项来源已由真实source verifier载入，sourceReady=true；来源、LIST和CREATE的saved/structural/criteria通过，published/runtime保持unverified。两API身份要求covered，两个页面身份要求及12项未分配要求仍unresolved。旧需求/两旧计划、四工件全定义及原用例/lastRun、数据库三层和未选文档/目录保持，计划generation1、node/contentRevision1140。这里只保存静态观察，F09/B15不标完成。
 
 下一步依次执行来源/API 和页面依赖的正式 review/verify，审阅并保存单件计划 stage；随后按新鲜 acceptancePlan 分别一次执行两 API 的原四用例、提交真实结果进度并独立回读。12 项未分配语义/未来证明要求、Browser-origin、重启、普通账号和审批终态继续保留未验。

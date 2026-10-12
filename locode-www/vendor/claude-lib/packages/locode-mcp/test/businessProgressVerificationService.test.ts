@@ -525,6 +525,24 @@ test('a dependency or requirement changed during independent verifier read is ca
   }
 });
 
+test('native snapshot roots with omitted parentId preserve exact paths and verification', async (t) => {
+  for (const root of ['/workspace', '/application']) {
+    await t.test(root, async () => {
+      const f = await fixture(root);
+      for (const node of f.manifest.nodes) {
+        if (node.parentId === null) delete node.parentId;
+      }
+      const input = await f.input();
+      const review = await f.service.review(input);
+      assert.deepEqual(review.closurePaths, [f.paths.source, f.paths.dependency, f.paths.output]);
+      const stage = await f.service.verify({ ...input, reviewedTargets: review.reviewedTargets });
+      assert.equal(stage.commitProtection, 'plan-only-cas');
+      assert.equal(stage.freshAcceptanceVerified, false);
+      assert.equal(f.staged.length, 1);
+    });
+  }
+});
+
 test('native exact path matching rejects ambiguity, missing/foreign manifest and moving a target', async (t) => {
   for (const change of [
     'duplicate-path',
@@ -532,6 +550,9 @@ test('native exact path matching rejects ambiguity, missing/foreign manifest and
     'move',
     'foreign-app',
     'missing-parent',
+    'blank-parent',
+    'invalid-parent',
+    'undefined-parent',
   ]) {
     await t.test(change, async () => {
       const f = await fixture();
@@ -542,6 +563,9 @@ test('native exact path matching rejects ambiguity, missing/foreign manifest and
       if (change === 'move') f.manifest.nodes[2]!.name = 'moved';
       if (change === 'foreign-app') f.manifest.applicationId = 'other-app';
       if (change === 'missing-parent') f.manifest.nodes[2]!.parentId = 'missing';
+      if (change === 'blank-parent') f.manifest.nodes[2]!.parentId = '';
+      if (change === 'invalid-parent') f.manifest.nodes[2]!.parentId = false;
+      if (change === 'undefined-parent') f.manifest.nodes[2]!.parentId = undefined;
       await assert.rejects(f.service.review(await f.input()), /unique|duplicate|changed|parent/);
       assert.equal(f.staged.length, 0);
     });

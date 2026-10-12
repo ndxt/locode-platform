@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-10-12T23:23:54.8401332Z",
+  "archive": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f09-native-root-public-package-check-logs-20261013.zip",
+  "archiveSHA256": "324D54543FDC22EFCF5B1451A977FBB8699782F702724EAE87D4EED81C00C945",
+  "fixedWhitelist": [
+    "summary.json",
+    "build-result.json",
+    "public-package-test-result.json",
+    "built-stdio-test-result.json",
+    "source-before.json",
+    "source-after.json",
+    "build.log",
+    "public-package-test.log",
+    "built-stdio-test.log"
+  ],
+  "entryCount": 9,
+  "originalsRetained": true,
+  "roundtripInventoryExact": true,
+  "roundtripByteForByteEqual": true,
+  "roundtripRoot": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip",
+  "entries": [
+    {
+      "entry": "summary.json",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\summary.json",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\summary.json",
+      "bytes": 3044,
+      "sha256": "DC8B2AF11D1F83CB72A3FFAD10FBF7FE1820D54EA70DB2670C076C33EC668CE6",
+      "extractedSHA256": "DC8B2AF11D1F83CB72A3FFAD10FBF7FE1820D54EA70DB2670C076C33EC668CE6",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "build-result.json",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\build-result.json",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\build-result.json",
+      "bytes": 467,
+      "sha256": "D593A3C7B4F2ED0D54385CB96350AAE907F96B88EB299D72DF29B06D7692AE6A",
+      "extractedSHA256": "D593A3C7B4F2ED0D54385CB96350AAE907F96B88EB299D72DF29B06D7692AE6A",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "public-package-test-result.json",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\public-package-test-result.json",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\public-package-test-result.json",
+      "bytes": 453,
+      "sha256": "51B4C20E76E3D4141F019B130828B03A1ECFD5F18CA9072053DFCBADD754C730",
+      "extractedSHA256": "51B4C20E76E3D4141F019B130828B03A1ECFD5F18CA9072053DFCBADD754C730",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "built-stdio-test-result.json",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\built-stdio-test-result.json",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\built-stdio-test-result.json",
+      "bytes": 530,
+      "sha256": "C90A5DFE03EE07951582276F11036EEF4ADE6F472F76320F805D98EB7E2CF4BB",
+      "extractedSHA256": "C90A5DFE03EE07951582276F11036EEF4ADE6F472F76320F805D98EB7E2CF4BB",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "source-before.json",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\source-before.json",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\source-before.json",
+      "bytes": 22218,
+      "sha256": "5A2CF8FBDCD8B2C252469101B22FB1350DE9DDE24ECF7C57E70C776539DCDA1F",
+      "extractedSHA256": "5A2CF8FBDCD8B2C252469101B22FB1350DE9DDE24ECF7C57E70C776539DCDA1F",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "source-after.json",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\source-after.json",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\source-after.json",
+      "bytes": 22218,
+      "sha256": "5A2CF8FBDCD8B2C252469101B22FB1350DE9DDE24ECF7C57E70C776539DCDA1F",
+      "extractedSHA256": "5A2CF8FBDCD8B2C252469101B22FB1350DE9DDE24ECF7C57E70C776539DCDA1F",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "build.log",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\build.log",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\build.log",
+      "bytes": 307,
+      "sha256": "C340F233CE6951D4D3CD19EFDF29B75B0FBF305D9CD878A07B26E0B2DDAA4D41",
+      "extractedSHA256": "C340F233CE6951D4D3CD19EFDF29B75B0FBF305D9CD878A07B26E0B2DDAA4D41",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "public-package-test.log",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\public-package-test.log",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\public-package-test.log",
+      "bytes": 1307,
+      "sha256": "99F3F55933BEAC87F8FB8ECF002DC9A49BE780B716C2DD103138FCBEC6F15139",
+      "extractedSHA256": "99F3F55933BEAC87F8FB8ECF002DC9A49BE780B716C2DD103138FCBEC6F15139",
+      "byteForByteEqual": true
+    },
+    {
+      "entry": "built-stdio-test.log",
+      "original": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\built-stdio-test.log",
+      "extracted": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-public-package-20261013-refresh-review\\archive-roundtrip\\built-stdio-test.log",
+      "bytes": 306,
+      "sha256": "2CEBCD2919BDBA38B51D0F3068E1716914626E515343D0CE45E18AF5705D33A3",
+      "extractedSHA256": "2CEBCD2919BDBA38B51D0F3068E1716914626E515343D0CE45E18AF5705D33A3",
+      "byteForByteEqual": true
+    }
+  ],
+  "boundary": "Local public package build and mock-backend real built stdio regression only; no company platform acceptance, npm publication, version change, source edit or commit."
+}

@@ -2,9 +2,13 @@
 
 更新日期：2026-10-13。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
-阶段成果提交 `0a96f9249` 已推送，随后 fetch 与 origin/master 为 0/0；当前接续修改尚未提交，用户文档 `document/clean-doc.md` 仍不纳入。正在建立独立 F05/F09 需求与计划，并补齐正式原生验证入口，不改变 B00–B15 原目标。完整 editor-ui 先前回归仍有与 HEAD 基线相同的27项失败，不以定向检查通过宣称整包通过。
+阶段成果提交 `4582ac573`（正式原生计划验证、Test Center 冷启动及独立计划证据）已推送，随后 fetch 与 origin/master 为 0/0；用户文档 `document/clean-doc.md` 仍不纳入。独立 F05/F09 需求与 pending 计划已保存，正在执行正式验证接续，不改变 B00–B15 原目标。完整 editor-ui 当前755/782、27失败与正式基线逐条相同，不以定向检查通过宣称整包通过。
 
 ### 新计划的原生验证接续
+
+正式现场预检已保留三次只读中止：首次误取树摘要中的版本，v2 完整正文比较误拒两条 Java bean 通道的顶层省略/null差异；v3 的59项基线断言全部通过，正式 review 暴露生产验证器未识别 raw manifest 省略 parentId 的合法根节点。三次都没有 stage、commit 或用例执行。最窄根节点修复已通过定向48/48、MCP全包976项/975通过/1跳过/0失败以及构建、类型和格式检查，正在准备带完整原生snapshot的后续现场读取。当前浏览器文档未注册 WebMCP 工具，普通编辑器读取不能计为 Browser-origin verification。见 [原始失败与当前边界](field/f09-public-progress-native-plan-20261013.md)。
+
+修复后的API只读预检129/129，完整原生snapshot确认34根节点均省略parentId；正式review/verify与单件计划保存279/279、revision1140、一次commit completed/replayed=false。16项来源已真实载入，source/API三目标静态层通过，两页面及12项未分配要求继续未验，零用例/模型/发布调用；旧正文、四工件及用例/lastRun、DB三层和未选范围保持。公共包build、14/14及已构建stdio2/2通过，全部完整日志已按白名单归档，当前源码未再发布。正在做页面依赖的下一批只读验证，见 [完整现场结果](field/f09-public-progress-native-plan-20261013.md#正式原生静态结果保存)。
 
 现有公共 `progress_stage` 只允许规划状态，不能输入 verification 或完成证明；保存用例的 `acceptancePlan` 又要求已经由真实宿主验证的原生目标、需求来源和依赖。浏览器 Agent 的 `bind_plan` 与 `TodoWrite verify` 可以通过正式宿主读取形成这些证据，但当前普通 UI 没有无模型的等价入口。新建计划后直接执行四条用例不能关闭此门槛，不能注入 QueryEngine 私有账本或借用旧样例计划的证明。
 

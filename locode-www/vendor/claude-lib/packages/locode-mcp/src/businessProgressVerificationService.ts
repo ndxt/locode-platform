@@ -408,7 +408,8 @@ function nativeHeader(
             : `${current.name}.${String(current.fileType)}.json`
           : current.name,
       );
-      if (current.parentId === null) break;
+      // Native snapshot root nodes use an absent or null parentId.
+      if (current.parentId === null || !Object.hasOwn(current, 'parentId')) break;
       if (typeof current.parentId !== 'string' || !nodes.has(current.parentId))
         throw new Error('Native manifest parent identity is unavailable.');
       current = nodes.get(current.parentId);

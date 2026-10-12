@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "createdAtUTC": "2026-10-12T23:19:35.159413+00:00",
+  "purpose": "Archive the root-node repair validation, including the first failed formatting invocation.",
+  "sourceFreezeVerified": true,
+  "sources": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressVerificationService.ts",
+      "expectedSHA256": "0616874197ad971f292ce707437935bbe32acb8469c6a82247e9221a54fd92e2",
+      "sourceBounds": {
+        "startLine": 411,
+        "endLine": 414
+      },
+      "behavior": "Treat an absent or null parentId as a native root; retain exact parent validation when the field is present.",
+      "actualSHA256": "0616874197ad971f292ce707437935bbe32acb8469c6a82247e9221a54fd92e2",
+      "hashVerified": true
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/businessProgressVerificationService.test.ts",
+      "expectedSHA256": "d9bb238b60fdd48a5b59676ad77d5be842048cf97e5d0f43f2505e5a955c8ca1",
+      "sourceBounds": {
+        "rootRegression": {
+          "startLine": 528,
+          "endLine": 545
+        },
+        "rejectedParentShapes": {
+          "startLine": 547,
+          "endLine": 574
+        }
+      },
+      "behavior": "Exercise omitted native root parentId with workspace/application paths; reject missing, blank, invalid and explicitly undefined parent identities.",
+      "actualSHA256": "d9bb238b60fdd48a5b59676ad77d5be842048cf97e5d0f43f2505e5a955c8ca1",
+      "hashVerified": true
+    }
+  ],
+  "checks": [
+    {
+      "check": "focused",
+      "originalPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-progress-focused-20261013.log",
+      "archiveMember": "logs/f09-native-root-progress-focused-20261013.log",
+      "sizeBytes": 3807,
+      "sha256": "d2d9251bf665417008ff2d61148e26a8cb10e14abe9ae015e97bf9fbbd0a8330",
+      "originalModifiedAtUTC": "2026-10-12T23:15:04.530338+00:00",
+      "exitCode": 0,
+      "exitCodeSource": "Parent execution report; original log bytes are retained without appending an exit marker.",
+      "testCountersParsedFromOriginalLog": {
+        "tests": 48,
+        "pass": 48,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "commandLinesPresentInOriginalLog": [],
+      "result": "passed",
+      "originalBytesPreserved": true
+    },
+    {
+      "check": "build",
+      "originalPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-progress-build-20261013.log",
+      "archiveMember": "logs/f09-native-root-progress-build-20261013.log",
+      "sizeBytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "originalModifiedAtUTC": "2026-10-12T23:15:53.758179+00:00",
+      "exitCode": 0,
+      "exitCodeSource": "Parent execution report; original log bytes are retained without appending an exit marker.",
+      "testCountersParsedFromOriginalLog": null,
+      "commandLinesPresentInOriginalLog": [
+        "tsc -p tsconfig.json"
+      ],
+      "result": "passed",
+      "originalBytesPreserved": true
+    },
+    {
+      "check": "typecheck",
+      "originalPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-progress-typecheck-20261013.log",
+      "archiveMember": "logs/f09-native-root-progress-typecheck-20261013.log",
+      "sizeBytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "originalModifiedAtUTC": "2026-10-12T23:15:54.053328+00:00",
+      "exitCode": 0,
+      "exitCodeSource": "Parent execution report; original log bytes are retained without appending an exit marker.",
+      "testCountersParsedFromOriginalLog": null,
+      "commandLinesPresentInOriginalLog": [
+        "tsc -p tsconfig.json --noEmit"
+      ],
+      "result": "passed",
+      "originalBytesPreserved": true
+    },
+    {
+      "check": "format",
+      "originalPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-progress-format-20261013.log",
+      "archiveMember": "logs/f09-native-root-progress-format-20261013.log",
+      "sizeBytes": 177,
+      "sha256": "764b2962ae35169d1ce91957ced9f0cf9d624cd12bc7162322c11fac4e91d920",
+      "originalModifiedAtUTC": "2026-10-12T23:15:53.524056+00:00",
+      "exitCode": 1,
+      "exitCodeSource": "Parent execution report; original log bytes are retained without appending an exit marker.",
+      "testCountersParsedFromOriginalLog": null,
+      "commandLinesPresentInOriginalLog": [],
+      "result": "unavailable-prettier-at-nested-package",
+      "originalBytesPreserved": true
+    },
+    {
+      "check": "format-root",
+      "originalPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-progress-format-root-20261013.log",
+      "archiveMember": "logs/f09-native-root-progress-format-root-20261013.log",
+      "sizeBytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "originalModifiedAtUTC": "2026-10-12T23:16:08.870843+00:00",
+      "exitCode": 0,
+      "exitCodeSource": "Parent execution report; original log bytes are retained without appending an exit marker.",
+      "testCountersParsedFromOriginalLog": null,
+      "commandLinesPresentInOriginalLog": [],
+      "result": "passed",
+      "originalBytesPreserved": true
+    },
+    {
+      "check": "full-mcp-tests",
+      "originalPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-root-progress-full-mcp-tests-20261013.log",
+      "archiveMember": "logs/f09-native-root-progress-full-mcp-tests-20261013.log",
+      "sizeBytes": 93561,
+      "sha256": "992931dbe875fe1d5a07b44741ac73012d3a458f69f5de78f0358220cd39ca4f",
+      "originalModifiedAtUTC": "2026-10-12T23:16:29.940828+00:00",
+      "exitCode": 0,
+      "exitCodeSource": "Parent execution report; original log bytes are retained without appending an exit marker.",
+      "testCountersParsedFromOriginalLog": {
+        "tests": 976,
+        "pass": 975,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 1,
+        "todo": 0
+      },
+      "commandLinesPresentInOriginalLog": [
+        "node --import tsx --test test/*.test.ts"
+      ],
+      "result": "passed",
+      "originalBytesPreserved": true
+    }
+  ],
+  "workingDirectory": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp",
+  "nodeVersionObservedAtArchive": "v24.14.0",
+  "formatBoundary": {
+    "nestedPackageExitCode": 1,
+    "reason": "Prettier command unavailable in the nested package.",
+    "rootFormattingExitCode": 0,
+    "failedOutputPreservedUnchanged": true
+  },
+  "focusedResult": {
+    "tests": 48,
+    "passed": 48,
+    "failed": 0,
+    "skipped": 0
+  },
+  "fullMcpResult": {
+    "tests": 976,
+    "passed": 975,
+    "failed": 0,
+    "skipped": 1
+  },
+  "testExecutionRepeatedForArchive": false,
+  "sourceOrTestEditedForArchive": false,
+  "platformCallsDuringArchive": 0,
+  "credentialReadsDuringArchive": 0,
+  "modelRequestsDuringArchive": 0,
+  "gitCommitOrPushDuringArchive": false,
+  "acceptanceBoundary": {
+    "savedStaticContractRegression": true,
+    "browserFieldVerifiedForThisRootRepair": false,
+    "newSourceClaimedAsNpm410": false,
+    "npm410PublicationWasPreviouslyReportedByUser": true,
+    "rootRepairPublishedToNpmByThisCheck": false,
+    "runtimeOrWholePlanAcceptanceProvedByTheseLogs": false,
+    "f09FullyPassed": false,
+    "b15FullyPassed": false
+  },
+  "archive": {
+    "file": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f09-native-root-progress-validation-20261013.zip",
+    "exactOriginalLogCount": 6,
+    "expectedMembers": [
+      "logs/f09-native-root-progress-focused-20261013.log",
+      "logs/f09-native-root-progress-build-20261013.log",
+      "logs/f09-native-root-progress-typecheck-20261013.log",
+      "logs/f09-native-root-progress-format-20261013.log",
+      "logs/f09-native-root-progress-format-root-20261013.log",
+      "logs/f09-native-root-progress-full-mcp-tests-20261013.log",
+      "manifest.json",
+      "validation.json"
+    ],
+    "sha256": "18e204fe6a65658ea9cfb4d0fcc19ad73377d3297b6dfb989637704c99e5f4c6",
+    "sizeBytes": 33448,
+    "CRCVerified": true,
+    "exactLogBytesVerified": true,
+    "manifestFile": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f09-native-root-progress-validation-20261013-manifest.json",
+    "manifestSHA256": "de4a9374b48fdcfd847fd9b5f76e8e5fe86fe05a8d9e92fe5cb1bcc278cec67b",
+    "embeddedValidationSHA256": "8a5276eba70d1faa766777d5fe1c2ebb579e3b99edbc64d85a00cb2ac62ea531",
+    "standaloneExtendsEmbeddedValidationWithArchiveDigest": true
+  }
+}
