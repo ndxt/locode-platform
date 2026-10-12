@@ -5,15 +5,13 @@
 
 ## 本地候选证据
 
-Skills tarball 与 MCP tarball 在仓库内忽略目录 `tmp/locode-release-4.1.0/`。MCP 本次
-pack 前在临时 staging 目录按预期发行清单把 `workspace:` 依赖规范化为精确包版本。
-由于 pnpm 的供应链策略校验访问 registry 时连续返回 `ECONNRESET`，本轮未能运行标准
-pnpm pack；正式发布前必须从 registry 恢复后使用标准 pnpm 发布链路并复核摘要。
+Skills tarball 与 MCP tarball 在仓库内忽略目录 `tmp/locode-release-4.1.0/pnpm-pack/`，由
+标准 `pnpm pack` 生成。最初的 registry 连接错误已恢复，标准打包、离线安装和候选验收均已完成。
 
 | Tarball                    |  字节数 | SHA-1                                      | SHA-256                                                            | npm integrity                                                                                     |
 | -------------------------- | ------: | ------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `locode2-skills-4.1.0.tgz` |  581560 | `7c96417c6de04b3205eedbdce1fc730a55f58012` | `7cf3598124892be64181170e03f690770427ce4b68bd35cf8ab769d09a1d7c31` | `sha512-wc9eEF5ZlId2bENVnsPX060tdGiq2ZwLAF6nYfLtVvEFsaCkWPob8Lqm72lBl/QtJEB/lxK/DK4kgirA1joG+A==` |
-| `locode2-mcp-4.1.0.tgz`    | 3415517 | `66d17a73a2bc4af3425c450e476fc67923173580` | `600eb0e4248ee203e7a895cb57349b2d4e86dffd8c0f2dc714bdc12aea34eaf5` | `sha512-HXCvA65st0xM65mBhP3glwbKaFTeExmKh2WsgaOABvISV8yvGLYz7aCeBwTDnmvtQRGJJb2cyYxoRFBBreI+RQ==` |
+| `locode2-skills-4.1.0.tgz` |  585568 | `3c7baf125f95272aac32a0ecbbbef6217b8ff205` | `515eafc85b430851afb9ecbf1eeded03a74fae1b3e3beb81b1cc8bc2c231be00` | `sha512-0H6FkrZ2hiLE7NBWunAhhTFi7kPdvdoU+XroLfZyKFFiaTjQOiNCF0CtRD19y7VvpfS9gQG3Zvrcb9cY3GTKYA==` |
+| `locode2-mcp-4.1.0.tgz`    | 3456793 | `a519ac14bc46ed72c34ab05fada07ee596b928ba` | `6205035a18003e07f645fb77c85c6f25ddbbfb6265678d38f4e805492229ed2d` | `sha512-75qUG9sO0GFne20wyizCv8ZiWqrwmN6Tv/F+9CsAUu6WZXQ0lB8q/hLvBzAEhssf+gg9LB3424CDnl6q4uAkzQ==` |
 
 两份本地 tarball 在仓库外新建空目录中离线安装。安装后的 MCP package.json 使用精确依赖
 `@locode2/skills: 4.1.0`，不含 `workspace:`。综合候选验收通过：MCP/Skills 均为 4.1.0；
@@ -36,6 +34,6 @@ stdio 回归也通过。
 | Prettier / `git diff --check` | 通过                                                      |
 | 共享 MCP 完整套件             | 833 项；832 通过、1 项因 Windows 符号链接权限跳过、0 失败 |
 
-官方 registry 的精确版本、tarball integrity、安装后验收及 `next` 标签尚未验证。依照发布
+官方 registry 上的 4.1.0 精确版本、发布后 tarball integrity、安装后验收及 `next` 标签尚未验证。依照发布
 清单，在用户明确授权发布两个包之前，不得执行 npm publish 或修改 dist-tag；门禁不能改成
 `published`。因此 5173 配置向导暂不签发替代 PAT，也不复制安装配置。
