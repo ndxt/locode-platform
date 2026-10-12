@@ -16,6 +16,7 @@ import type {
 import { FILE_TYPE_EXTENSIONS } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
+import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
 const WORKSPACE_ROOT = '/workspace';
 const DEFAULT_MAX_BYTES = 256 * 1024;
@@ -50,7 +51,8 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
   fileIdForPath(path: string): Promise<string | undefined>;
   pathForFileId(fileId: string): Promise<string | undefined>;
   refreshAfterRemoteWrite(): Promise<void>;
-  prepareArtifactStage(): Promise<void>;
+  reconcileCommittedArtifacts(fileIds: readonly string[]): Promise<string[]>;
+  prepareArtifactStage(scope: LocodeArtifactStageScope): Promise<void>;
   resolveArtifactReference(
     path: string,
     source: { version?: string | undefined; content: string },
@@ -270,27 +272,127 @@ export function createLocodeWorkspaceAdapter({
     return parentId;
   }
 
+  async function stagingNodes(scope: LocodeArtifactStageScope): Promise<FSNodeMetadata[]> {
+    invalidateNodeSnapshot();
+    const nodes = await listNodes();
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const requested = 'paths' in scope ? scope.paths : scope.fileIds;
+    if (!requested.length) throw new Error('Select at least one saved artifact before staging.');
+    const dependencies = new Map<string, FSNodeMetadata>();
+    for (const reference of requested) {
+      const nodePath =
+        'paths' in scope
+          ? toNodePath(resolveWorkspacePath(reference, workspaceRoot, workspaceRoot), workspaceRoot)
+          : undefined;
+      const matches = nodes.filter((node) =>
+        nodePath !== undefined
+          ? normalizeNodePath(node.path) === normalizeNodePath(nodePath)
+          : node.id === reference || node.remoteId === reference,
+      );
+      if (matches.length !== 1 || matches[0]!.type !== 'file')
+        throw workspaceWriteConflict(
+          `Selected artifact identity is missing or ambiguous: ${reference}`,
+        );
+      let node: FSNodeMetadata | undefined = matches[0]!;
+      const selectedFileId = node.id;
+      let selectedIsNewLocalMarkdown = false;
+      const visited = new Set<string>();
+      while (node) {
+        if (visited.has(node.id))
+          throw workspaceWriteConflict('Selected artifact has cyclic parents.');
+        visited.add(node.id);
+        const versioned =
+          node.type === 'file' ? await vfs.readFileVersioned?.(projectId, node.id) : undefined;
+        if (versioned) {
+          if (
+            versioned.node.id !== node.id ||
+            versioned.node.path !== node.path ||
+            versioned.node.parentId !== node.parentId
+          )
+            throw workspaceWriteConflict(
+              'Selected artifact identity changed while checking its saved draft.',
+            );
+          node = versioned.node;
+        }
+        const state = await vfs.getFileSyncState?.(projectId, node.id);
+        if (state)
+          node = {
+            ...node,
+            syncStatus: state.status,
+            localRevision: state.localRevision,
+            remoteId: state.remoteId,
+            remoteNodeRevision: state.remoteNodeRevision,
+            remoteContentRevision: state.remoteContentRevision,
+          };
+        const newLocalMarkdown =
+          node.id === selectedFileId &&
+          node.type === 'file' &&
+          node.fileType === 'md' &&
+          (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
+          Boolean(node.remoteId) &&
+          node.remoteId === node.id &&
+          !node.remoteNodeRevision &&
+          !node.remoteContentRevision;
+        if (node.id === selectedFileId) selectedIsNewLocalMarkdown = newLocalMarkdown;
+        // The artifact commit builds missing manifest directories atomically from the exact
+        // selected path. Permit those local-only ancestors only for one explicitly selected
+        // new Markdown document; never stage the directory or its sibling outbox records.
+        const newLocalMarkdownParent =
+          requested.length === 1 &&
+          selectedIsNewLocalMarkdown &&
+          node.type === 'directory' &&
+          (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
+          !node.remoteId &&
+          !node.remoteNodeRevision &&
+          !node.remoteContentRevision;
+        if (
+          (!newLocalMarkdown &&
+            !newLocalMarkdownParent &&
+            (node.syncStatus !== 'clean' ||
+              !node.remoteNodeRevision ||
+              (node.type === 'file' && (!node.remoteId || !node.remoteContentRevision))))
+        )
+          throw workspaceWriteConflict(
+            `Selected artifact or directory is not synchronized: ${node.path}. New local Markdown may be staged for an explicit artifact commit; other drafts must be synchronized or resolved first. Unrelated drafts are not submitted.`,
+          );
+        dependencies.set(node.id, node);
+        if (!node.parentId) break;
+        const parent = byId.get(node.parentId);
+        if (!parent || parent.type !== 'directory')
+          throw workspaceWriteConflict(
+            `Selected artifact directory is unavailable: ${node.parentId}`,
+          );
+        node = parent;
+      }
+    }
+    return [...dependencies.values()].sort((left, right) => left.id.localeCompare(right.id));
+  }
+
+  function stagingBaseline(node: FSNodeMetadata) {
+    return {
+      id: node.id,
+      path: node.path,
+      parentId: node.parentId,
+      localRevision: node.localRevision,
+      remoteId: node.remoteId,
+      remoteNodeRevision: node.remoteNodeRevision,
+      remoteContentRevision: node.remoteContentRevision,
+    };
+  }
+
   const adapter: LocodeWorkspaceAdapter = {
-    async prepareArtifactStage() {
+    async prepareArtifactStage(scope) {
       if (disposed) throw new Error('The Locode workspace has been closed.');
       await ensureInitialized();
       await enqueueWorkspaceMutation(async () => {
-        if (!vfs.flushPendingChanges)
-          throw new Error('This workspace cannot confirm saved drafts before staging.');
-        const summary = await vfs.flushPendingChanges(projectId);
-        if (
-          summary.blocked ||
-          summary.pending ||
-          summary.syncing ||
-          summary.failed ||
-          summary.conflicts ||
-          summary.recoveryRequired
-        ) {
-          throw new Error(
-            summary.blocked?.message ?? '本地草稿尚未同步，请先处理同步问题后重新暂存。',
-          );
-        }
+        const selected = await stagingNodes(scope);
+        const before = selected.map(stagingBaseline);
         await adapter.refreshAfterRemoteWrite();
+        const after = (await stagingNodes(scope)).map(stagingBaseline);
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          throw workspaceWriteConflict(
+            'Selected draft identity or versions changed. Read and compare this target before staging again.',
+          );
       });
     },
     async resolveArtifactReference(path, source, requireSynced = false) {
@@ -299,7 +401,19 @@ export function createLocodeWorkspaceAdapter({
       if (!located?.fileType || located.type !== 'file')
         throw new Error(`Workspace artifact does not exist: ${path}`);
       const versioned = await vfs.readFileVersioned?.(projectId, located.id);
-      const node = versioned?.node ?? located;
+      const storedState = await vfs.getFileSyncState?.(projectId, located.id);
+      const node = {
+        ...(versioned?.node ?? located),
+        ...(storedState
+          ? {
+              syncStatus: storedState.status,
+              localRevision: storedState.localRevision,
+              remoteId: storedState.remoteId,
+              remoteNodeRevision: storedState.remoteNodeRevision,
+              remoteContentRevision: storedState.remoteContentRevision,
+            }
+          : {}),
+      };
       const currentVersion = versioned
         ? versionForLocalRevision(node.id, versioned.localRevision)
         : versionForNode(node);
@@ -320,9 +434,16 @@ export function createLocodeWorkspaceAdapter({
           !node.remoteNodeRevision ||
           !node.remoteContentRevision)
       ) {
-        throw workspaceWriteConflict(
-          'File changed or is not synchronized. Wait for draft synchronization and stage it again.',
-        );
+        const newLocalMarkdown =
+          node.fileType === 'md' &&
+          (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
+          node.remoteId === node.id &&
+          !node.remoteNodeRevision &&
+          !node.remoteContentRevision;
+        if (!newLocalMarkdown)
+          throw workspaceWriteConflict(
+            'File changed or is not synchronized. Wait for draft synchronization and stage it again.',
+          );
       }
       // Local-only documents already have a VFS-owned identity. Never substitute a stale body.id.
       return {
@@ -341,12 +462,20 @@ export function createLocodeWorkspaceAdapter({
       if (!vfs.requestRemotePull) {
         throw new Error('This workspace host does not support automatic remote synchronization.');
       }
-      await vfs.reconcileRemoteCopies?.(projectId);
-      await vfs.requestRemotePull(projectId, { fresh: true });
+      await vfs.requestRemotePull(projectId, { fresh: true, readOnly: true });
       if (disposed) throw new Error('The Locode workspace was closed during synchronization.');
       // Remote adapters need not emit notifications. Invalidate explicitly before
       // the next Read/Glob, without triggering another host refresh recursively.
       invalidateNodeSnapshot();
+    },
+    async reconcileCommittedArtifacts(fileIds) {
+      if (disposed) throw new Error('The Locode workspace has been closed.');
+      if (!fileIds.length) return [];
+      if (!vfs.reconcileRemoteCopies)
+        throw new Error('This workspace host cannot reconcile committed artifact copies.');
+      const changed = await vfs.reconcileRemoteCopies(projectId, fileIds);
+      invalidateNodeSnapshot();
+      return changed;
     },
     capabilities: {
       atomicWriteCas: Boolean(vfs.readFileVersioned && vfs.writeFileAtomic),

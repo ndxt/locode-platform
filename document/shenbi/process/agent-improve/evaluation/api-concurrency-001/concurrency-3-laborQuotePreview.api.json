@@ -1,0 +1,163 @@
+{
+  "edges": [
+    {
+      "id": "edge_start_script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge_script_end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "discountRate": {
+            "default": 0,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "productId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantity": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unitPrice": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity",
+                "unitPrice"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    "responses": [
+      {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "discount": {
+              "type": "number"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "net": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gross",
+            "discount",
+            "net",
+            "count"
+          ],
+          "type": "object"
+        },
+        "statusCode": "200"
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read"
+      }
+    }
+  },
+  "id": "labor-quote-api",
+  "meta": {
+    "exitWhenError": true,
+    "fakeData": "{\"items\":[{\"productId\":\"labor-basic\",\"quantity\":2,\"unitPrice\":12.5},{\"productId\":\"labor-extra\",\"quantity\":3,\"unitPrice\":4}],\"discountRate\":0.1}",
+    "moduleId": "pilot-module",
+    "optDesc": "人工报价预览（REQ-LABOR-01/02/03）：POST /labor-quote-preview 接收 body.items（1..20 行，productId、quantity>=1 整数、unitPrice>=0）与 discountRate（0..1，默认 0），纯计算返回 gross/discount/net/count（金额保留 2 位小数）。仅限计算，不查询或修改产品、库存、订单数据，不调用外部服务。",
+    "requestBodyType": "obj",
+    "routeUrl": "/labor-quote-preview",
+    "taskType": "P"
+  },
+  "name": "laborQuotePreview",
+  "nodes": [
+    {
+      "config": {
+        "description": "人工报价预览入口：接收 POST 请求体 items 与 discountRate",
+        "httpMethod": "POST",
+        "name": "开始",
+        "path": "/labor-quote-preview"
+      },
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 120,
+        "y": 200
+      }
+    },
+    {
+      "config": {
+        "description": "校验输入并计算 gross/discount/net/count（REQ-LABOR-01/02），仅纯计算",
+        "name": "计算报价",
+        "scriptText": "function readValue(obj, key) {\n  if (obj == null) return null;\n  if (typeof obj.get === 'function') {\n    var mv = obj.get(key);\n    if (mv != null) return mv;\n  }\n  if (obj[key] !== undefined && obj[key] !== null) return obj[key];\n  return null;\n}\n\nfunction round2(n) {\n  return Math.round(n * 100) / 100;\n}\n\nfunction fail(msg) {\n  throw new Error('REQ-LABOR-02: ' + msg);\n}\n\nfunction runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body');\n  if (body == null) {\n    fail('request body is required');\n  }\n  var items = readValue(body, 'items');\n  if (items == null || typeof items !== 'object') {\n    fail('items must be an array');\n  }\n  if (items.length < 1 || items.length > 20) {\n    fail('items must contain 1 to 20 rows');\n  }\n  var discountRateRaw = readValue(body, 'discountRate');\n  if (discountRateRaw == null) {\n    discountRateRaw = 0;\n  }\n  var rate = Number(discountRateRaw);\n  if (isNaN(rate) || rate < 0 || rate > 1) {\n    fail('discountRate must be a number between 0 and 1');\n  }\n  var gross = 0;\n  var count = 0;\n  for (var i = 0; i < items.length; i++) {\n    var item = items[i];\n    var productId = readValue(item, 'productId');\n    if (productId == null || String(productId).length < 1) {\n      fail('item[' + i + '].productId is required');\n    }\n    var quantityRaw = readValue(item, 'quantity');\n    var qty = Number(quantityRaw);\n    if (quantityRaw == null || isNaN(qty) || qty < 1 || Math.floor(qty) !== qty) {\n      fail('item[' + i + '].quantity must be an integer >= 1');\n    }\n    var unitPriceRaw = readValue(item, 'unitPrice');\n    var price = Number(unitPriceRaw);\n    if (unitPriceRaw == null || isNaN(price) || price < 0) {\n      fail('item[' + i + '].unitPrice must be a number >= 0');\n    }\n    gross += qty * price;\n    count += qty;\n  }\n  gross = round2(gross);\n  var discount = round2(gross * rate);\n  var net = round2(gross - discount);\n  return {\n    gross: gross,\n    discount: discount,\n    net: net,\n    count: count\n  };\n}\n",
+        "scriptType": "js"
+      },
+      "id": "node_script",
+      "kind": "script",
+      "label": "计算报价",
+      "position": {
+        "x": 420,
+        "y": 200
+      }
+    },
+    {
+      "config": {
+        "description": "仅返回声明的 gross/discount/net/count 字段",
+        "name": "返回报价结果",
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_script"
+        }
+      },
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回报价结果",
+      "position": {
+        "x": 720,
+        "y": 200
+      }
+    }
+  ],
+  "params": {},
+  "type": "api-gateway"
+}

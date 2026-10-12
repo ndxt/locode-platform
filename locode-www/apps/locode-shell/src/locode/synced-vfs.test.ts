@@ -632,6 +632,49 @@ describe('LocodeSyncedVfsAdapter', () => {
       }),
     );
     expect(result.status).toBe(200);
+    expect(result.nativeExecution).toEqual({
+      applicationId: 'app-1',
+      fileId: 'remote-api-1',
+      executor: 'gateway-draft',
+      outcome: 'completed',
+    });
+  });
+
+  it('retains a lost native response as unknown execution without treating the display status as proof', async () => {
+    const node = createApiNode();
+    const gatewayContent = createGatewaySchema('API 1');
+    const baseVfs = createBaseVfs(node);
+    baseVfs.readFile = vi.fn(async () => gatewayContent);
+    const transportError = new Error('Response lost after possible delivery');
+    const client = {
+      request: vi.fn(async () => {
+        throw transportError;
+      }),
+    };
+    const link: LocodeDraftLink = {
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(gatewayContent),
+    };
+    loadLocodeDraftLinkMock.mockResolvedValue(link);
+    listLocodeDraftLinksMock.mockResolvedValue([link]);
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+    const result = await adapter.executeFile('app-1', 'api-1', {}, { mode: 'run', method: 'POST' });
+    expect(client.request).toHaveBeenCalledTimes(1);
+    expect(result.error).toBe(transportError);
+    expect(result.nativeExecution).toEqual({
+      applicationId: 'app-1',
+      fileId: 'remote-api-1',
+      executor: 'gateway-published',
+      outcome: 'unknown',
+    });
   });
 
   it('maps runTargetNodeId to backend debugId for remote gateway debug requests', async () => {

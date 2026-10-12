@@ -3,6 +3,7 @@ import { createDisplayError } from '@shenbi/i18n/core';
 import { i18n } from './i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
+import { normalizeSavedTestArtifact } from '@local/claude-code-agent-core/browser';
 import {
   getPluginBackendAccess,
   getPluginStorageAccess,
@@ -933,6 +934,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [createTags, setCreateTags] = React.useState('manual');
   const [reloadCasesEpoch, setReloadCasesEpoch] = React.useState(0);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
+  const pageRunAbortRef = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => pageRunAbortRef.current?.abort(), []);
   const workbenchRef = React.useRef<HTMLDivElement | null>(null);
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
   const compareCardRef = React.useRef<HTMLElement | null>(null);
@@ -1430,15 +1433,73 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     async (testCase: TestCaseDraft) => {
       if (!target) return undefined;
       setBusy(true);
+      let nativeResult: TestRunResult | undefined;
+      const pageRunAbort = new AbortController();
+      pageRunAbortRef.current = pageRunAbort;
       try {
+        const filesystem = getPluginStorageAccess(context).filesystem;
+        const before = await filesystem?.readFile(target.id);
+        const globalRun = store.getState().globalRun;
         const result = await executeTestCase({
           context,
           testCase,
           previewRoot: previewRef.current ?? undefined,
+          ...(target.fileType !== 'api'
+            ? {
+                pageRuntime: {
+                  applicationId: backend.applicationId ?? '',
+                  targetFileId: target.id,
+                  targetFileType: target.fileType,
+                  signal: pageRunAbort.signal,
+                },
+              }
+            : {}),
+          ...(globalRun.currentTargetId === target.id &&
+          globalRun.currentCaseId === testCase.caseId &&
+          backend.applicationId
+            ? {
+                capture: {
+                  applicationId: backend.applicationId,
+                  targetFileId: target.id,
+                  targetFileType: target.fileType,
+                  runId: globalRun.runId,
+                  record: (receipt) => {
+                    store.recordRuntimeReceipt(target.id, receipt);
+                  },
+                },
+              }
+            : {}),
         });
+        nativeResult = result;
+        const receipts = store.getState().globalRun.runtimeReceipts[target.id] ?? [];
+        const receipt = receipts.find(
+          (item) => item.caseId === testCase.caseId && item.runId === globalRun.runId,
+        );
+        if (receipt && context.persistence?.setJSON)
+          await context.persistence.setJSON(
+            'test-center',
+            `run-receipt:${backend.applicationId}:${globalRun.runId}:${target.id}:${testCase.caseId}`,
+            receipt,
+          );
         store.setResult(testCase.caseId, result);
-        const localUpdated = updateCaseLocally(testCase, { lastRun: result });
+        const after = await filesystem?.readFile(target.id);
+        if (
+          JSON.stringify(normalizeSavedTestArtifact(before)) !==
+          JSON.stringify(normalizeSavedTestArtifact(after))
+        )
+          throw new Error(
+            i18n.t('errors.savedDefinitionChangedDuringRun', { ns: 'pluginTestCenter' }),
+          );
+        const localUpdated = { ...testCase, lastRun: result };
         const currentCases = store.getState().casesByTarget[target.id] ?? cases;
+        const currentCase = currentCases.find((item) => item.caseId === testCase.caseId);
+        if (
+          JSON.stringify(normalizeSavedTestArtifact({ tests: [currentCase] })) !==
+          JSON.stringify(normalizeSavedTestArtifact({ tests: [testCase] }))
+        )
+          throw new Error(
+            i18n.t('errors.caseDefinitionChangedDuringRun', { ns: 'pluginTestCenter' }),
+          );
         await persistCases(
           currentCases.map((item) => (item.caseId === testCase.caseId ? localUpdated : item)),
         );
@@ -1448,12 +1509,14 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
         setWorkbenchError(() =>
           i18n.t('errors.runOrSave', { ns: 'pluginTestCenter', message: formatError(error) }),
         );
-        return undefined;
+        return nativeResult;
       } finally {
+        pageRunAbort.abort();
+        if (pageRunAbortRef.current === pageRunAbort) pageRunAbortRef.current = null;
         setBusy(false);
       }
     },
-    [cases, context, persistCases, store, target],
+    [backend.applicationId, cases, context, persistCases, store, target],
   );
 
   const runEnabled = React.useCallback(async () => {

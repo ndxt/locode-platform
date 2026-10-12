@@ -233,6 +233,8 @@ describe('host-owned ontology write intent', () => {
           checksPassed: true,
         });
         expect(item.verification?.identity).toEqual({
+          applicationId: 'app',
+          generation: '7',
           fileId: 'native-fixture-doc',
           fileType: 'ontology',
           moduleId: 'mod',
@@ -332,7 +334,8 @@ describe('host-owned ontology write intent', () => {
         expect(item.intentNormalizations).toEqual([
           {
             at: expect.any(Number),
-            normalizerId: ontologyIntentNormalizer.id,
+            normalizerId:
+              'locode-ontology-write-intent-v1+locode-workflow-flow-intent-v1+saved-test-execution-observation-v1',
             previous: original,
             normalized: item.expected,
             priorFingerprint: 'prior-readback-fingerprint',

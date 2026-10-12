@@ -3,16 +3,30 @@ import { test } from 'node:test';
 import './runtime-identity.test.ts';
 import './runtime-scope.test.ts';
 import './runtime-policy.test.ts';
+import './runtime-knowledge-scope.test.ts';
 import { parseRuntimePolicy } from '../src/runtimePolicy.ts';
-import { buildRuntimeAgentSystemPrompt, createRuntimeAgentRouter as createRouter, type RuntimeAgentRouterOptions } from '../src/runtimeAgent.ts';
+import {
+  buildRuntimeAgentSystemPrompt,
+  createRuntimeAgentRouter as createRouter,
+  type RuntimeAgentRouterOptions,
+} from '../src/runtimeAgent.ts';
 
 // Route behavior fixtures inject a trusted identity explicitly. Production never trusts these headers.
-const createRuntimeAgentRouter = (options: RuntimeAgentRouterOptions) => createRouter({
-  ...options,
-  authenticate: async (headers) => ({ userId: headers.get('x-user-id') || 'fixture-user' }),
-  authorizeScope: async ({ applicationId }) => ({ applicationId: applicationId || 'fixture-app', topUnit: 'fixture-tenant',
-    policy: parseRuntimePolicy({ schemaVersion: 2, enabled: true, attachments: true, executionMode: 'read-only' }) }),
-});
+const createRuntimeAgentRouter = (options: RuntimeAgentRouterOptions) =>
+  createRouter({
+    ...options,
+    authenticate: async (headers) => ({ userId: headers.get('x-user-id') || 'fixture-user' }),
+    authorizeScope: async ({ applicationId }) => ({
+      applicationId: applicationId || 'fixture-app',
+      topUnit: 'fixture-tenant',
+      policy: parseRuntimePolicy({
+        schemaVersion: 2,
+        enabled: true,
+        attachments: true,
+        executionMode: 'read-only',
+      }),
+    }),
+  });
 
 const testModelOptions = {
   defaultProvider: 'openai',
@@ -141,11 +155,14 @@ test('runtime agent rejects cross-application profile access and editor tools', 
   assert.equal(sessionResponse.status, 200);
 
   const createdSession = await sessionResponse.json();
-  const streamResponse = await app.request(`/sessions/${createdSession.sessionId}/messages/stream`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message: 'test' }),
-  });
+  const streamResponse = await app.request(
+    `/sessions/${createdSession.sessionId}/messages/stream`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'test' }),
+    },
+  );
   assert.equal(streamResponse.status, 200);
   const text = await streamResponse.text();
   assert.doesNotMatch(text, /Write/);
@@ -371,8 +388,14 @@ test('runtime agent validates selected session model against runtime model optio
 
 test('business tool maintenance routes are removed and persistence retains only general settings', async () => {
   const snapshots: unknown[] = [];
-  const app = createRuntimeAgentRouter({ streamModel: async function* () { yield 'ok'; },
-    onPersistState: async state => { snapshots.push(state); } });
+  const app = createRuntimeAgentRouter({
+    streamModel: async function* () {
+      yield 'ok';
+    },
+    onPersistState: async (state) => {
+      snapshots.push(state);
+    },
+  });
   for (const method of ['GET', 'PUT', 'DELETE']) {
     const response = await app.request('/tool-sets/obsolete?applicationId=demo-app', { method });
     assert.equal(response.status, 404);
@@ -381,7 +404,8 @@ test('business tool maintenance routes are removed and persistence retains only 
     assert.equal((await app.request(`${path}?applicationId=demo-app`)).status, 404);
   }
   const response = await app.request('/knowledge/bases?applicationId=demo-app', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: 'kb', applicationId: 'demo-app', name: 'Knowledge', documents: [] }),
   });
   assert.equal(response.status, 200);
@@ -822,13 +846,15 @@ test('runtime agent syncs uploaded file ids through a configured knowledge resol
       {
         id: 'kb-docs',
         applicationId: 'demo-app',
+        topUnit: 'fixture-tenant',
         name: '文档库',
         documents: [],
       },
     ],
-    resolveKnowledgeFileDocuments: async ({ fileIds, knowledgeBaseId, applicationId }) => {
+    resolveKnowledgeFileDocuments: async ({ fileIds, knowledgeBaseId, applicationId, topUnit }) => {
       assert.equal(knowledgeBaseId, 'kb-docs');
       assert.equal(applicationId, 'demo-app');
+      assert.equal(topUnit, 'fixture-tenant');
       return fileIds.map((fileId) => ({
         id: fileId,
         title: `${fileId}.txt`,
@@ -867,6 +893,7 @@ test('runtime agent explains uploaded file sync when no knowledge resolver is co
       {
         id: 'kb-docs',
         applicationId: 'demo-app',
+        topUnit: 'fixture-tenant',
         name: '文档库',
         documents: [],
       },

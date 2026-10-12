@@ -16,7 +16,14 @@
 
 用户澄清：MCP 是 ShenBi Agent（Locode 开发助手）的外部能力接入；不要求 Agent Bubble 的业务问答、导航、查询、待办、办理或统计能力拥有对应 MCP 工具目录。Bubble 继续由应用内 AgentBubble / web-api / Java 运行链路提供服务。若 Bubble 继续消费 DDE 的 MCP 格式业务 API 描述，该 HTTP 描述仍是内部运行时发现依赖，不等于对外 MCP Server。
 
-B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网关，超出本次 MCP 范围；此前 12/12 的 business MCP 夹具结果保留为历史测试记录，不计入修订后的 B10 完成标准。当前修订目标为 Browser ShenBi Runtime 与外部 stdio MCP 对同一开发任务的端到端等价。standalone business MCP 没有产品内调用方，已移除其 server/bin/exports/tests，保留 Bubble 的应用内 web-api 运行时。locode-mcp 827 项回归为826通过、0失败、1 Windows符号链接权限跳过；package exports smoke 通过。B10 仍待新的开发能力端到端夹具及现场验收。
+B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网关，超出本次 MCP 范围；此前 12/12 的 business MCP 夹具结果保留为历史测试记录，不计入修订后的 B10 完成标准。当前修订目标为 Browser ShenBi Runtime 与外部 stdio MCP 对同一开发任务的端到端等价。standalone business MCP 没有产品内调用方，已移除其 server/bin/exports/tests，保留 Bubble 的应用内 web-api 运行时。范围修订时的 MCP 回归与 package exports 结果保留为当时记录；当前同任务夹具和完整回归结果见下节。
+
+## 2026-10-12 B10 ShenBi 开发任务跨入口夹具
+
+- 新增 `locode-www/vendor/claude-lib/packages/locode-mcp/test/locodeShenbiTaskParity.test.ts`，以两份隔离且相同的模拟服务 fixture，经 Browser Runtime 宿主工具池和 MCP Server linked SDK 协议执行同一个 ShenBi 开发任务：按 sourceId/hash 读取需求来源、读取应用/模块、读取指定计划及 revision、暂存并提交同一 `docType=plan` 文件，再经 file_read 按 fileId 回读。
+- 两入口返回的来源、上下文、进度、stage、commit 和 file_read 结果逐项相等；均保留 applicationId、计划 ID、generation、node/content revision 和完整正文。计划中 `freshAcceptanceVerified=false`，该夹具不声称实际运行验收，也不替代公司环境原生回读。
+- 回归结果：MCP 包 829 项，828 通过、0 失败、1 项因 Windows 符号链接权限不可用跳过；浏览器实际宿主能力池 14/14；已构建的 `@locode2/mcp` stdio CLI 子进程 2/2（64KB Validate/Diff/Stage 和不暴露 Bubble business persona）。
+- 该同任务夹具使用 SDK linked transport，而不是已构建 CLI 子进程连接公司后端；CLI 子进程测试也尚未对同一个端到端任务进行配对。Browser 页面测试执行器与 stdio 服务端测试执行器仍有不同宿主接线。故 B10 现在只完成协议/合同级固定夹具，真实同任务原生保存回读、验收证据和授权正反例仍待现场验证；B15 继续进行。
 
 ## 2026-10-12 远端同步与公司环境恢复
 
@@ -61,7 +68,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
 | B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
 | B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
-| B10  | 范围已更正，开发能力端到端验收待做           | 独立business MCP server/bin/exports/tests已移除；locode-mcp 826通过/0失败/1 Windows跳过，package exports smoke通过。历史12项及SDK/HTTP→Bubble结果不作为当前完成证据；补做 Browser ShenBi Runtime 与外部stdio MCP的同一开发任务闭环验收；Bubble仍走应用内运行时，不要求MCP覆盖                                                  |
+| B10  | 同任务协议夹具完成，原生现场闭环待验           | 独立business MCP server/bin/exports/tests已移除；新增 Browser Runtime 与 MCP SDK Server 的同任务夹具（来源、上下文、计划版本、Markdown暂存/提交/file_read回读逐项一致）；MCP 829项828通过/0失败/1 Windows跳过、宿主池14/14、构建CLI stdio 2/2。fixture明确freshAcceptanceVerified=false；未配对CLI同任务/公司后端，Browser与stdio测试执行宿主仍不同；授权、原生验收证据待现场。Bubble仍走应用内运行时，不要求MCP覆盖 |
 | B11  | 修复后代码与专项集成验证完成                 | typed APIprofile、fresh原生依赖、CAS、父代理接线；追加统一原生extProps.params、共享描述符验证和生成映射；当前API20、managed16、MCP metadata/context31、Skills79项通过；保留3并发/一层嵌套，修复后收益尚无新实测                                                                                                                |
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |

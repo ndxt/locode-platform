@@ -3,7 +3,7 @@ import { runtimeCredentialHeaders } from './runtimeIdentity.js';
 import { createLocodeScopeAuthorizer, RuntimeScopeError } from './runtimeScope.js';
 import { requireRuntimePolicy, RuntimePolicyError } from './runtimePolicy.js';
 
-interface CapabilitySummary {
+export interface RuntimeCapabilitySummary {
   source: 'api' | 'page';
   id: string;
   title: string;
@@ -61,8 +61,8 @@ export const runtimeDiscoveryTools: RuntimeAgentGatewayTool[] = [
 export function createRuntimeDiscovery(
   input: RuntimeAgentStreamInput,
   options: { baseUrl: string; fetch: typeof fetch },
+  found = new Map<string, RuntimeCapabilitySummary>(),
 ) {
-  const found = new Map<string, CapabilitySummary>();
   return {
     async search(value: unknown) {
       if (
@@ -133,7 +133,7 @@ export function createRuntimeDiscovery(
             typeof data.hasMore !== 'boolean'))
       )
         throw new RuntimeScopeError(503);
-      const entries: CapabilitySummary[] = rows.map((row) => {
+      const entries: RuntimeCapabilitySummary[] = rows.map((row) => {
         const meta = value.source === 'api' ? row?._meta : row;
         const id = value.source === 'api' ? meta?.optApiId : meta?.pageId;
         if (

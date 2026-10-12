@@ -62,6 +62,7 @@ export class FileStageRepository implements StageRepository {
           if (
             record &&
             record.workspaceCommitPending !== true &&
+            record.permissionWritePending !== true &&
             Date.parse(record.expiresAt) <= now
           )
             await this.delete(stageId);

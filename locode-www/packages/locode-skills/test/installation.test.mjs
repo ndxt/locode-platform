@@ -11,6 +11,7 @@ import {
   installSkills,
   loadManifest,
   removeSkills,
+  SKILL_NAMES,
 } from '../src/index.mjs';
 
 async function fixture(t) {
@@ -61,7 +62,7 @@ test('current ownership updates once, protects later edits and excluded notes, a
     },
   ]);
   const dry = await installSkills({ client: 'opencode', home, cwd: home, dryRun: true });
-  assert.equal(dry.actions.length, 10);
+  assert.equal(dry.actions.length, SKILL_NAMES.length);
   assert.equal(await readFile(join(skill, 'SKILL.md'), 'utf8'), 'previous managed content');
   await installSkills({ client: 'opencode', home, cwd: home });
   assert.equal(await computeDirectoryDigest(skill), loadManifest().skills[0].digest);
@@ -81,7 +82,7 @@ test('current ownership updates once, protects later edits and excluded notes, a
   assert.equal(await readFile(notes, 'utf8'), 'user instructions excluded from package hashing');
   await rm(notes);
   const result = await removeSkills({ client: 'codex', home });
-  assert.equal(result.removed.length, 10);
+  assert.equal(result.removed.length, SKILL_NAMES.length);
   assert.equal(existsSync(state), false);
 });
 

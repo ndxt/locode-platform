@@ -209,6 +209,23 @@ export interface TestRunResult {
   assertionResults: TestAssertionResult[];
   snapshot?: unknown | undefined;
   error?: string | undefined;
+  /** This invocation's actual engine observation; not a business acceptance declaration. */
+  pageRuntime?:
+    | {
+        origin: 'platform-host';
+        applicationId: string;
+        nodeId: string;
+        nativeFileId?: string | undefined;
+        fileType: 'page' | 'mobile';
+        sourceFingerprint: string;
+        mounted: boolean;
+        sourceBindingVerified: false;
+        startedAt: number;
+        completedAt: number;
+        executedTargetFileIds: string[];
+        limitationCodes: string[];
+      }
+    | undefined;
 }
 
 export interface TestCaseDraft {

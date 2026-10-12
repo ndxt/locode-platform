@@ -1,5 +1,50 @@
 export type { LocodeModuleCreateInput } from './moduleService.js';
 export {
+  LOCODE_CAPABILITY_METADATA,
+  getLocodeCapabilityMetadata,
+  locodeToolEffects,
+} from './locodeCapabilityMetadata.js';
+export type { LocodeCapabilityMetadata } from './locodeCapabilityMetadata.js';
+export {
+  createLocodeResearchSourceService,
+  createLocodeResearchSourceServiceFromEnv,
+} from './researchSourceService.js';
+export type { LocodeResearchSourceServiceOptions } from './researchSourceService.js';
+export { createLocodeResearchPlatformFileReader } from './researchPlatformFiles.js';
+export type {
+  LocodeResearchPlatformBackendOptions,
+  LocodeResearchPlatformFileReader,
+} from './researchPlatformFiles.js';
+export { createLocodeResearchRuntimeSearchProvider } from './researchRuntimeClient.js';
+export type { LocodeResearchRuntimeClientOptions } from './researchRuntimeClient.js';
+export {
+  LocodeBusinessProgressService,
+  parseBusinessPlan,
+  renderBusinessPlan,
+} from './businessProgressService.js';
+export type {
+  LocodeBusinessProgressStageInput,
+  LocodeBusinessPlanSnapshot,
+  LocodeBusinessProgressServiceOptions,
+} from './businessProgressService.js';
+export { LocodePermissionService } from './permissionService.js';
+export * from './apiWriterWorkOrder.js';
+export * from './apiWriterContext.js';
+export * from './approvalReadbackService.js';
+export { artifactDiffDigest } from './artifactDiff.js';
+export { LocodeBusinessAcceptanceService } from './businessAcceptanceService.js';
+export type {
+  LocodeBusinessAcceptanceOptions,
+  LocodeBusinessAcceptanceResult,
+  LocodeBusinessAcceptanceObservation,
+} from './businessAcceptanceService.js';
+export type {
+  LocodePermissionStageInput,
+  LocodePermissionChange,
+  LocodePermissionSnapshot,
+  LocodePermissionCommitResult,
+} from './permissionService.js';
+export {
   LocodeArtifactService,
   createLocodeArtifactServiceFromEnv,
   type LocodeArtifactServiceOptions,
@@ -30,6 +75,15 @@ export {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
+  LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+  LOCODE_PERMISSION_STAGE_TOOL_NAME,
+  LOCODE_PERMISSION_COMMIT_TOOL_NAME,
+  LOCODE_PROGRESS_READ_TOOL_NAME,
+  LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
+  LOCODE_RESEARCH_FETCH_TOOL_NAME,
+  LOCODE_RESEARCH_SEARCH_TOOL_NAME,
+  LOCODE_RESEARCH_READ_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,

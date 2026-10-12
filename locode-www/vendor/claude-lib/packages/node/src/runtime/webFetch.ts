@@ -44,14 +44,17 @@ type CacheEntry = Extract<WebFetchResult, { type: 'content' }>;
 export class RuntimeWebFetchClient {
   private readonly options: Required<WebFetchRuntimeOptions>;
   private readonly cache: LRUCache<string, CacheEntry>;
+  private readonly fetchedBytes = new WeakMap<CacheEntry, Buffer>();
   private turndown?: TurndownService;
 
   constructor(
     private readonly input: {
       model?: string;
-      modelAdapter: ModelAdapter;
+      modelAdapter?: ModelAdapter;
       options?: WebFetchRuntimeOptions;
-    },
+      /** Content-only research can retain bytes in memory without a duplicate disk artifact. */
+      persistBinaryContent?: boolean;
+    } = {},
   ) {
     this.options = {
       enabled: input.options?.enabled ?? false,
@@ -65,14 +68,20 @@ export class RuntimeWebFetchClient {
     this.cache = new LRUCache<string, CacheEntry>({
       ttl: this.options.cacheTtlMs,
       maxSize: this.options.maxCacheBytes,
-      sizeCalculation: (entry) => Math.max(1, entry.markdown.length),
+      sizeCalculation: (entry) =>
+        Math.max(1, entry.bytes + Buffer.byteLength(entry.markdown, 'utf8')),
     });
   }
 
   async fetch(url: string): Promise<WebFetchResult> {
     const valid = validateUrl(url);
     const cached = this.cache.get(valid);
-    if (cached) return { ...cached, fromCache: true };
+    if (cached) {
+      const result = { ...cached, fromCache: true };
+      const bytes = this.fetchedBytes.get(cached);
+      if (bytes) this.fetchedBytes.set(result, bytes);
+      return result;
+    }
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.options.timeoutMs);
@@ -87,12 +96,28 @@ export class RuntimeWebFetchClient {
     }
   }
 
+  /** Only the exact response object returned by this client grants access to its owned bytes. */
+  readFetchedBytes(result: CacheEntry, maxBytes: number): Uint8Array {
+    const bytes = this.fetchedBytes.get(result);
+    if (!bytes) throw new Error('WebFetch response bytes are not owned by this client.');
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+      throw new Error('WebFetch byte reader requires a positive byte budget.');
+    }
+    if (bytes.byteLength > maxBytes) {
+      throw new Error(`WebFetch response exceeds the reader byte budget (${maxBytes}).`);
+    }
+    return Uint8Array.from(bytes);
+  }
+
   async applyPrompt(
     prompt: string,
     markdown: string,
     signal: AbortSignal,
     sessionId?: string,
   ): Promise<string> {
+    if (!this.input.modelAdapter) {
+      throw new Error('WebFetch prompt processing requires a configured model adapter.');
+    }
     const truncated =
       markdown.length > this.options.maxMarkdownChars
         ? `${markdown.slice(0, this.options.maxMarkdownChars)}\n\n[Content truncated due to length.]`
@@ -169,12 +194,15 @@ export class RuntimeWebFetchClient {
     const contentType = response.headers.get('content-type') ?? '';
     const bytes = await readLimitedResponse(response, this.options.maxContentBytes);
     const binary = isBinaryContentType(contentType);
-    const persisted = binary ? await persistBinaryContent(bytes, contentType) : undefined;
+    const persisted =
+      binary && this.input.persistBinaryContent !== false
+        ? await persistBinaryContent(bytes, contentType)
+        : undefined;
     const rawText = bytes.toString('utf8');
     const markdown = contentType.includes('text/html')
       ? this.getTurndown().turndown(rawText)
       : rawText;
-    return {
+    const result: CacheEntry = {
       type: 'content',
       url: originalUrl,
       finalUrl: url,
@@ -186,6 +214,8 @@ export class RuntimeWebFetchClient {
       persistedPath: persisted?.path,
       persistedSize: persisted?.size,
     };
+    this.fetchedBytes.set(result, bytes);
+    return result;
   }
 
   private getTurndown(): TurndownService {

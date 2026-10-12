@@ -8,6 +8,7 @@ import {
   ToolInputAdmissionError,
   ToolLoopGuard,
   admitRuntimeToolCall,
+  partitionDelegationToolCalls,
   assertDirectedToolInputRecoveryCalls,
   createAgentTraceContext,
   createChildAgentTraceContext,
@@ -1732,7 +1733,7 @@ export class PiAgentSession implements AgentSession {
       }
 
       const pendingNewMessages: RuntimeMessage[] = [];
-      for (const batch of partitionPiToolCalls(completed.toolCalls)) {
+      for (const batch of partitionDelegationToolCalls(completed.toolCalls, tools)) {
         const results = yield* this.executePiToolBatch(batch, tools, state, {
           depth: options.depth,
           agentId: options.agentId,
@@ -3910,28 +3911,6 @@ function resolvePiSubagentModel(
   if (available?.includes(requested)) return { model: requested, fallback: false };
   if (!modelSuppliedByTool && !available) return { model: requested, fallback: false };
   return { model: inherited, fallback: true };
-}
-
-function partitionPiToolCalls(calls: PiToolCall[]): PiToolCall[][] {
-  const batches: PiToolCall[][] = [];
-  let agents: PiToolCall[] = [];
-  for (const call of calls) {
-    if (call.name === 'Agent') {
-      agents.push(call);
-      if (agents.length === 3) {
-        batches.push(agents);
-        agents = [];
-      }
-      continue;
-    }
-    if (agents.length > 0) {
-      batches.push(agents);
-      agents = [];
-    }
-    batches.push([call]);
-  }
-  if (agents.length > 0) batches.push(agents);
-  return batches;
 }
 
 function errorMessage(error: unknown): string {

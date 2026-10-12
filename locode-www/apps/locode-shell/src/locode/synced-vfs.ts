@@ -3200,7 +3200,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
   async requestRemotePull(
     projectId: string,
-    options?: { fresh?: boolean; fullSnapshot?: boolean },
+    options?: { fresh?: boolean; fullSnapshot?: boolean; readOnly?: boolean },
   ): Promise<WorkspaceSyncSummary> {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
     const existing = this.workspacePullByProject.get(projectId);
@@ -3210,6 +3210,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await existing.catch(() => undefined);
       return await this.requestRemotePull(projectId, {
         fullSnapshot: options.fullSnapshot === true,
+        readOnly: options.readOnly === true,
       });
     }
     if (existing) return await existing;
@@ -3223,6 +3224,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       generation,
       controller.signal,
       options?.fullSnapshot,
+      options?.readOnly,
     ).finally(() => {
       if (this.workspacePullByProject.get(projectId) === pull) {
         this.workspacePullByProject.delete(projectId);
@@ -3239,8 +3241,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     generation: number,
     signal: AbortSignal,
     fullSnapshot = false,
+    readOnly = false,
   ): Promise<WorkspaceSyncSummary> {
-    await this.ensureWorkspaceSyncReady(projectId);
+    if (readOnly) {
+      if (!this.workspaceSyncReadyProjects.has(projectId))
+        throw Object.assign(
+          new Error(
+            'Workspace synchronization is not initialized; preserve pending drafts and inspect their original operations before staging.',
+          ),
+          { code: 'WORKSPACE_SYNC_NOT_READY' },
+        );
+    } else await this.ensureWorkspaceSyncReady(projectId);
     if (this.workspaceSyncInitializedProjects.has(projectId) === false) {
       await this.refreshRemoteFileTree(projectId);
       return await this.getSyncSummary(projectId);
@@ -3255,7 +3266,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const sinceRevision =
         (await persistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:revision')) ??
         outbox.getRevision();
-      outbox.configure(sinceRevision, Date.now(), false, !fullSnapshot);
+      outbox.configure(sinceRevision, Date.now(), false, !fullSnapshot && !readOnly);
       if (fullSnapshot) {
         const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
         if (
@@ -3299,7 +3310,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
           expectedRevision: sinceRevision,
         });
-        if (applied) outbox.configure(snapshot.revision, Date.now());
+        if (applied) outbox.configure(snapshot.revision, Date.now(), false, !readOnly);
       } else if (changes.changes.length > 0) {
         applied = await this.applyWorkspaceSyncChanges(
           projectId,
@@ -3308,17 +3319,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           changes.revision,
         );
         if (applied) {
-          outbox.configure(changes.revision, Date.now());
+          outbox.configure(changes.revision, Date.now(), false, !readOnly);
         } else {
           const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
           applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
             expectedRevision: sinceRevision,
           });
-          if (applied) outbox.configure(snapshot.revision, Date.now());
+          if (applied) outbox.configure(snapshot.revision, Date.now(), false, !readOnly);
         }
       } else {
         const revision = await persistence.advanceWorkspaceRevision(projectId, changes.revision);
-        outbox.configure(revision, Date.now());
+        outbox.configure(revision, Date.now(), false, !readOnly);
       }
       if (applied) break;
     }
@@ -3964,8 +3975,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
   }
 
-  async reconcileRemoteCopies(projectId: string): Promise<string[]> {
+  async reconcileRemoteCopies(projectId: string, fileIds?: readonly string[]): Promise<string[]> {
     await this.ensureWorkspaceSyncReady(projectId);
+    const requestedIds = fileIds ? new Set(fileIds.filter((fileId) => fileId.trim())) : undefined;
+    if (requestedIds && requestedIds.size === 0) return [];
     const persistence = this.syncPersistence;
     if (!persistence.applyWorkspaceRecovery) return [];
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
@@ -3992,10 +4005,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         );
         const localById = new Map(local.map((node) => [node.id, node]));
         const stateById = new Map(states.map((state) => [state.fileId, state]));
+        const scopedLocalIds = requestedIds
+          ? (() => {
+              const ids = new Set<string>();
+              for (const fileId of requestedIds) {
+                let node = localById.get(fileId);
+                while (node && !ids.has(node.id)) {
+                  ids.add(node.id);
+                  node = node.parentId ? localById.get(node.parentId) : undefined;
+                }
+              }
+              return ids;
+            })()
+          : undefined;
         const candidates = manifest.nodes.filter(
           (node) =>
             node.type === 'file' &&
             node.fileType !== REACT_PAGE_FILE_TYPE &&
+            (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
             localById.has(node.id) &&
             (stateById.get(node.id)?.status !== 'clean' ||
               records.some((r) => r.aggregateIds.includes(node.id)) ||
@@ -4085,13 +4112,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
         const protection = await readWorkspaceProtection(this.maintenanceScope(projectId));
         const { eligible, aliases, reasons } = planEquivalentCopies({
-          local,
-          remote,
-          states,
+          local: scopedLocalIds ? local.filter((node) => scopedLocalIds.has(node.id)) : local,
+          remote: scopedLocalIds ? remote.filter((node) => scopedLocalIds.has(node.id)) : remote,
+          states: scopedLocalIds ? states.filter((state) => scopedLocalIds.has(state.fileId)) : states,
           records,
-          conflicts,
+          conflicts: scopedLocalIds
+            ? conflicts.filter((conflict) => scopedLocalIds.has(conflict.fileId))
+            : conflicts,
           equalContents,
           protectedIds: local
+            .filter((node) => !scopedLocalIds || scopedLocalIds.has(node.id))
             .filter(
               (node) => protection['*'] || protection[node.id] || protection[node.remoteId ?? ''],
             )
@@ -4101,7 +4131,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           checkedAt: Date.now(),
           applied: false,
           items: local
-            .filter((node) => node.type === 'directory' || candidates.some((c) => c.id === node.id))
+            .filter(
+              (node) =>
+                (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
+                (node.type === 'directory' || candidates.some((c) => c.id === node.id)),
+            )
             .map((node) => ({
               fileId: node.id,
               path: node.path,
@@ -6574,6 +6608,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     logs: unknown[];
     duration: number;
     error?: unknown;
+    nativeExecution?: {
+      applicationId: string;
+      fileId: string;
+      executor: 'gateway-draft' | 'gateway-published';
+      outcome: 'completed' | 'unknown';
+    };
   }> {
     const startedAt = Date.now();
     const identity = await this.resolveFileIdentity(projectId, {
@@ -6606,6 +6646,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         data,
         logs: [],
         duration: Date.now() - startedAt,
+        nativeExecution: {
+          applicationId: projectId,
+          fileId: remoteId,
+          executor: isRunMode ? 'gateway-published' : 'gateway-draft',
+          outcome: 'completed',
+        },
       };
     } catch (error) {
       return {
@@ -6614,6 +6660,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         logs: [],
         duration: Date.now() - startedAt,
         error,
+        nativeExecution: {
+          applicationId: projectId,
+          fileId: remoteId,
+          executor: isRunMode ? 'gateway-published' : 'gateway-draft',
+          outcome:
+            isRecord(error) &&
+            typeof error.status === 'number' &&
+            error.status >= 100 &&
+            error.status <= 599
+              ? 'completed'
+              : 'unknown',
+        },
       };
     }
   }

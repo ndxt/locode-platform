@@ -1,6 +1,6 @@
 ---
 name: locode
-description: Creates, reviews, and validates Locode JSON definition workspaces when an AI agent needs overall file relationships, business-folder organization, metadata/menu defaults, page-to-api references, page workflow coordination, or coordination between Locode db, menu, page, flow, and api-gateway files.
+description: Coordinate Locode application development from reviewed requirements through optional ontology, a durable plan, modules, domain artifacts, navigation, permissions and acceptance; also use for cross-artifact edits and validation.
 ---
 
 # Locode
@@ -8,6 +8,16 @@ description: Creates, reviews, and validates Locode JSON definition workspaces w
 Coordinate the requested artifacts, then load only their specialized skills and the references
 whose conditions apply below. A small edit does not require a full application design or every
 reference. Use actual workspace files and platform contracts, not remembered examples.
+
+## Business Delivery Routing
+
+For requirement drafting, clarification or domain research, use `locode-requirements`. For an
+application or multi-stage business capability, read `references/business-delivery-workflow.md`:
+reviewed requirements → optional interactive ontology → the existing plan/ledger → owning modules
+→ dependency-ready DB/API/Page/Flow work → menus and requested role/API permissions → acceptance.
+Resolve module ownership before dependent generation, and database resource and design-document
+choices separately. Reuse confirmed decisions and authorization; unresolved choices block only
+dependent work. These are developer workflows; Agent Bubble uses its application business tools.
 
 ## Scope And Inputs
 
@@ -31,6 +41,7 @@ Invoke only the skills for artifacts being changed:
 
 | Current task                                             | Skill / required route                                                      |
 | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Requirement analysis, clarification or change            | `locode-requirements`                                                       |
 | DB metadata or table structure                           | `locode-db`                                                                 |
 | PageSchema JSON                                          | `locode-page`; visible backend/admin pages also require `locode-page-theme` |
 | React/TSX page explicitly requested, or JSON impractical | `locode-react-page`; JSON remains the default                               |
@@ -105,6 +116,7 @@ Read the applicable file before the corresponding operation; do not preload the 
 | Condition                                                                                       | Reference and action                                                                                                                                                                                                                                                                                     |
 | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Designing a new multi-artifact business set                                                     | `references/minimal-dsl.md`: default file set, roles and cross-file mapping                                                                                                                                                                                                                              |
+| Development stages, module prerequisites, DB/document choice or role/API permission delivery    | `references/business-delivery-workflow.md`: business dependencies and review decisions                                                                                                                                                                                                                   |
 | Ownership, built-in boundary or approval dependencies unclear                                   | `references/file-relationships.md`                                                                                                                                                                                                                                                                       |
 | Naming, permissions or id conventions need detail                                               | `references/naming.md`                                                                                                                                                                                                                                                                                   |
 | Live artifact writes, external stdio large-file transport, failed/uncertain commits             | `references/live-mcp-progressive-workflow.md`: use its environment-specific transport and recovery branch                                                                                                                                                                                                |

@@ -120,6 +120,7 @@ export {
 
 export {
   createProxyWebFetchServiceFactory,
+  ProxyWebFetchService,
   type ProxyWebFetchServiceOptions,
 } from './proxyWebFetch.js';
 

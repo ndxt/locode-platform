@@ -57,6 +57,8 @@ test('native document HTTP read carries authoritative module identity into ontol
   const result = await backendFixture().readOntologyVerification({ fileId: 'native-doc' });
   assert.equal(result.valid, true);
   assert.deepEqual(result.identity, {
+    applicationId: 'app',
+    generation: '7',
     fileId: 'native-doc',
     fileType: 'ontology',
     moduleId: 'mod',
@@ -166,6 +168,8 @@ test('ontology verification binds the selected backend document and stable merge
   const result = await f.verifier.read('/workspace/model.ontology.json', f.services);
   assert.equal(result.valid, true);
   assert.deepEqual(result.identity, {
+    applicationId: 'app',
+    generation: '7',
     fileId: 'native-doc',
     fileType: 'ontology',
     moduleId: 'mod',

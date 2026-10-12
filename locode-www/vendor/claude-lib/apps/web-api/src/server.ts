@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createRuntimeDiscovery, runtimeDiscoveryTools } from './runtimeDiscovery.js';
+import type { RuntimeBusinessTurn } from './runtimeBusinessTools.js';
 import {
   RuntimeAnalysisResults,
   analysisRequestSchema,
@@ -13,7 +14,7 @@ import {
   checkSelectionValues,
   type RuntimeSelectionSource,
 } from './runtimeSelections.js';
-import { resolveRuntimeNavigation } from './runtimeNavigation.js';
+import { resolveRuntimeNavigation, listRuntimeBusinessNavigation } from './runtimeNavigation.js';
 import { createLocodeConversationStore } from './runtimeConversation.js';
 import { partialFormSchema, isFormComplete, isFormRejected } from './runtimeForms.js';
 import { existsSync, readFileSync } from 'node:fs';
@@ -37,6 +38,7 @@ import {
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolCallAccumulator,
   ToolInputAdmissionError,
+  createModelResearchSearchProvider,
   admitRuntimeToolCall,
   assertDirectedToolInputRecoveryCalls,
   isStructuredModelError,
@@ -83,6 +85,7 @@ import {
   type RuntimeAgentToolSuccessEvent,
 } from './runtimeAgent.js';
 import { createLocodeIdentityVerifier } from './runtimeIdentity.js';
+import { createResearchSearchHandler, createResearchModelTraceAdapter } from './researchSearch.js';
 import { compileAgentForm, validateAgentFormValues } from '@shenbi/schema';
 import {
   assertLocodeToolScope,
@@ -335,13 +338,73 @@ registerMobileAgentPairingRoutes(app);
 
 app.post('/api/agent/model/stream', streamModelResponse);
 
+app.post(
+  '/api/agent/research/search',
+  createResearchSearchHandler({
+    authenticate: createLocodeIdentityVerifier({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+    authorizeScope: createLocodeScopeAuthorizer({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+    resolveProvider({ scope, requestHeaders }) {
+      const config = resolveModelConfig(undefined, undefined);
+      if (!config.webSearch?.enabled) return undefined;
+      const traceRequest = resolveAgentTraceRequest(requestHeaders, agentTraceConfig, {
+        sessionId: scope.sessionId,
+        rootSessionId: scope.sessionId,
+      });
+      let observedUsage: unknown;
+      const adapter = createModelAdapter({
+        ...config,
+        ...(traceRequest.captureLevel === 'off'
+          ? {}
+          : {
+              trace: modelAgentTraceSink,
+              debugSink(label, payload) {
+                if (label === 'output') observedUsage = payload.usage;
+                if (label === 'chunk') return;
+                agentTraceStore.append(
+                  agentTraceStore.createEvent({
+                    context: traceRequest.context,
+                    source: 'model-adapter',
+                    category: 'model',
+                    level: 'debug',
+                    name: `model.provider.${label}`,
+                    data: { label, payload: summarizeAgentTracePayload(payload) },
+                  }),
+                );
+              },
+            }),
+      });
+      return {
+        provider: createModelResearchSearchProvider({
+          modelAdapter: createResearchModelTraceAdapter({
+            modelAdapter: {
+              stream: (request) => enforceSingleModelTerminal(adapter.stream(request)),
+            },
+            traceStore: agentTraceStore,
+            traceRequest,
+            provider: config.provider,
+            model: config.model,
+            scope,
+            thinking: config.thinking,
+            readObservedUsage: () => observedUsage,
+            subscribeStatus: modelAdmissionScheduler.subscribe.bind(modelAdmissionScheduler),
+          }),
+          model: config.model,
+        }),
+        responseHeaders: traceRequest.responseHeaders,
+      };
+    },
+  }),
+);
+
 app.post('/api/agent/session/title', generateAgentSessionTitleResponse);
 
 app.post('/api/agent/webfetch/fetch', async (context) => {
-  const body = await context.req.json<{ url?: string }>();
+  const body = await context.req.json<{ url?: string; includeDocumentBytes?: boolean }>();
   if (!body.url) return context.json({ error: 'url is required' }, 400);
+  if (body.includeDocumentBytes !== undefined && typeof body.includeDocumentBytes !== 'boolean')
+    return context.json({ error: 'includeDocumentBytes must be boolean' }, 400);
   try {
-    return context.json(await fetchWebContent(body.url));
+    return context.json(await fetchWebContent(body.url, body.includeDocumentBytes === true));
   } catch (error) {
     return context.json({ error: errorToMessage(error) }, 500);
   }
@@ -447,6 +510,12 @@ app.post('/api/agent/mcp/status', async (context) => {
 app.route(
   '/api/agent/runtime',
   createRuntimeAgentRouter({
+    prepareBusinessTools: (input, turn) => prepareRuntimeAgentTools(input, {}, true, turn),
+    listBusinessNavigation: (input) =>
+      listRuntimeBusinessNavigation(input, {
+        baseUrl: normalizeLocodeApiBaseUrl(resolveLocodeApiBaseUrlFromEnv()),
+        fetch,
+      }),
     executeForm: executeRuntimeForm,
     readSelection: async (input) => {
       const tool = await assertLocodeToolScope(
@@ -665,6 +734,7 @@ export async function resolveLocodeKnowledgeFileDocuments(
   input: RuntimeAgentKnowledgeFileResolverInput,
   options: LocodeKnowledgeResolverOptions = {},
 ): Promise<RuntimeAgentKnowledgeDocument[]> {
+  if (!input.applicationId?.trim() || !input.topUnit?.trim()) throw new RuntimeScopeError(400);
   const fetcher = options.fetcher ?? fetch;
   const extractor = options.extractAttachmentText ?? extractAttachmentText;
   const baseUrl = normalizeLocodeApiBaseUrl(
@@ -2174,15 +2244,17 @@ export async function prepareRuntimeAgentTools(
   input: RuntimeAgentStreamInput,
   options: LocodeGatewayToolExecutorOptions = {},
   includeDiscovery = true,
+  businessTurn?: RuntimeBusinessTurn,
 ): Promise<{
   tools: RuntimeAgentGatewayTool[];
   execute: RuntimeAgentToolExecutor;
   formLimitations: NonNullable<RuntimeAgentStreamInput['formLimitations']>;
 }> {
-  const admitTool = createRuntimeToolGate(requireRuntimePolicy(input.policy));
+  const admitTool =
+    businessTurn?.admitTool ?? createRuntimeToolGate(requireRuntimePolicy(input.policy));
   const tools = await resolveAuthorizedRuntimeTools(input, options);
-  const selectionResults = new RuntimeSelectionResults();
-  const analysisResults = new RuntimeAnalysisResults();
+  const selectionResults = businessTurn?.selectionResults ?? new RuntimeSelectionResults();
+  const analysisResults = businessTurn?.analysisResults ?? new RuntimeAnalysisResults();
   const formLimitations: NonNullable<RuntimeAgentStreamInput['formLimitations']> = [];
   const navigationOptions = {
     baseUrl: normalizeLocodeApiBaseUrl(
@@ -2196,7 +2268,7 @@ export async function prepareRuntimeAgentTools(
   };
   const discovery =
     includeDiscovery && input.policy?.schemaVersion === 2
-      ? createRuntimeDiscovery(input, navigationOptions)
+      ? createRuntimeDiscovery(input, navigationOptions, businessTurn?.discoveries)
       : undefined;
   const snapshots = (input.messages ?? [])
     .flatMap((message) => message.analyses ?? [])
@@ -2381,6 +2453,7 @@ export async function prepareRuntimeAgentTools(
           },
           options,
           false,
+          businessTurn,
         );
         // Execute loaded tools through this turn's executor so queries, selections and budget stay shared.
         for (const tool of loaded.tools) {
@@ -2395,6 +2468,22 @@ export async function prepareRuntimeAgentTools(
           );
           if (index < 0) candidates.push(candidate);
           else candidates[index] = candidate;
+        }
+        if (businessTurn) {
+          if (entry.source === 'api' && loaded.tools.some((tool) => tool.definitionDigest)) {
+            const index = businessTurn.tools.findIndex(
+              (tool) => tool.gatewayFileId === candidate.gatewayFileId,
+            );
+            if (index < 0) businessTurn.tools.push(candidate);
+            else businessTurn.tools[index] = candidate;
+          }
+          if (
+            entry.source === 'page' &&
+            !businessTurn.navigationCandidates.some(
+              (ref) => ref.source === 'page' && ref.id === entry.id,
+            )
+          )
+            businessTurn.navigationCandidates.push({ source: 'page', id: entry.id });
         }
         formLimitations.push(...loaded.formLimitations);
         return {
@@ -3673,15 +3762,26 @@ function hasThinkingRequestControl(value: ThinkingRuntimeOptions): boolean {
   );
 }
 
-async function fetchWebContent(url: string): Promise<WebFetchResult> {
-  return fetchWithRedirects(upgradeHttp(validateUrl(url)), validateUrl(url));
+type ProxyFetchedContent = WebFetchResult & { documentBytesBase64?: string };
+
+async function fetchWebContent(
+  url: string,
+  includeDocumentBytes = false,
+): Promise<ProxyFetchedContent> {
+  return fetchWithRedirects(
+    upgradeHttp(validateUrl(url)),
+    validateUrl(url),
+    0,
+    includeDocumentBytes,
+  );
 }
 
 async function fetchWithRedirects(
   url: string,
   originalUrl: string,
   depth = 0,
-): Promise<WebFetchResult> {
+  includeDocumentBytes = false,
+): Promise<ProxyFetchedContent> {
   if (depth > MAX_REDIRECTS) throw new Error(`Too many redirects, exceeded ${MAX_REDIRECTS}.`);
   const controller = new AbortController();
   const timeout = setTimeout(
@@ -3703,7 +3803,7 @@ async function fetchWithRedirects(
       if (!location) throw new Error('Redirect missing Location header.');
       const redirectUrl = new URL(location, url).toString();
       if (new URL(redirectUrl).hostname === new URL(url).hostname) {
-        return fetchWithRedirects(redirectUrl, originalUrl, depth + 1);
+        return fetchWithRedirects(redirectUrl, originalUrl, depth + 1, includeDocumentBytes);
       }
       return {
         type: 'redirect',
@@ -3724,6 +3824,11 @@ async function fetchWithRedirects(
     const markdown = contentType.includes('text/html')
       ? new TurndownService().turndown(rawText)
       : rawText;
+    const document = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ].includes(contentType.split(';')[0]?.trim().toLowerCase() ?? '');
     return {
       type: 'content',
       url: originalUrl,
@@ -3732,7 +3837,10 @@ async function fetchWithRedirects(
       statusText: response.statusText,
       contentType,
       bytes: bytes.byteLength,
-      markdown,
+      markdown: includeDocumentBytes && document ? '' : markdown,
+      ...(includeDocumentBytes && document
+        ? { documentBytesBase64: Buffer.from(bytes).toString('base64') }
+        : {}),
     };
   } finally {
     clearTimeout(timeout);

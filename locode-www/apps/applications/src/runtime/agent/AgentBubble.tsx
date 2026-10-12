@@ -456,8 +456,9 @@ export function AgentBubble({
       setRequesting(true);
       setMessages((items) => [...items, userMessage, assistantMessage]);
 
+      let activeSessionId: string | undefined;
       try {
-        const activeSessionId = await ensureSession();
+        activeSessionId = await ensureSession();
         if (generation !== scopeGeneration.current) return;
         if (
           sessionModeRef.current === 'dynamic' &&
@@ -508,6 +509,13 @@ export function AgentBubble({
               sessionIdRef.current = undefined;
               sessionModeRef.current = undefined;
               if (draft) delete draft.sessionId;
+              setRestoreFailure({
+                sessionId: activeSessionId,
+                message:
+                  event.status === 409
+                    ? 'Assistant configuration changed; create a new session.'
+                    : event.error,
+              });
             }
           }
           if (event.type === 'tool_success') {
@@ -528,6 +536,11 @@ export function AgentBubble({
         if (!formReference && error instanceof AgentRuntimeRequestError && error.status === 409) {
           sessionIdRef.current = undefined;
           sessionModeRef.current = undefined;
+          if (draft) delete draft.sessionId;
+          setRestoreFailure({
+            sessionId: activeSessionId,
+            message: 'Assistant configuration changed; create a new session.',
+          });
         }
         const text = errorToMessage(error);
         setMessages((items) =>

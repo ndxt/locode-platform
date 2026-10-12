@@ -23,6 +23,7 @@ import { FileStateCache } from '../../runtime/fileState.js';
 import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createToolSearchTool } from '../../tools/toolSearch.js';
+import { partitionDelegationToolCalls } from '../../tools/toolScheduling.js';
 import { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
 import {
   UnchangedToolResultGuard,
@@ -105,7 +106,6 @@ import {
 const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3;
 const MAX_TOOL_INPUT_RECOVERY_LIMIT = 1;
 const AGENT_TOOL_NAME = 'Agent';
-const MAX_PARALLEL_AGENT_TOOL_CALLS = 3;
 
 type ExecutedToolCall = {
   toolCall: RuntimeToolCall;
@@ -1932,7 +1932,7 @@ export class QueryEngine {
     toolCalls: RuntimeToolCall[],
     pendingNewMessages: RuntimeMessage[],
   ): AsyncGenerator<AgentStreamEvent, void> {
-    for (const batch of partitionToolCalls(toolCalls)) {
+    for (const batch of partitionDelegationToolCalls(toolCalls, this.visibleTools())) {
       if (!this.agentId && this.container.appState.get().batchProgress?.checkpoint) {
         const skipped = batch.map((toolCall) => ({
           toolCall,
@@ -2584,34 +2584,6 @@ function partialAssistantResult(error: unknown):
     ...(typeof value.spanId === 'string' ? { spanId: value.spanId } : {}),
     ...(typeof value.parentSpanId === 'string' ? { parentSpanId: value.parentSpanId } : {}),
   };
-}
-
-function partitionToolCalls(toolCalls: RuntimeToolCall[]): RuntimeToolCall[][] {
-  const batches: RuntimeToolCall[][] = [];
-  let agentBatch: RuntimeToolCall[] = [];
-
-  for (const toolCall of toolCalls) {
-    if (isAgentToolCall(toolCall)) {
-      agentBatch.push(toolCall);
-      if (agentBatch.length >= MAX_PARALLEL_AGENT_TOOL_CALLS) {
-        batches.push(agentBatch);
-        agentBatch = [];
-      }
-      continue;
-    }
-    if (agentBatch.length > 0) {
-      batches.push(agentBatch);
-      agentBatch = [];
-    }
-    batches.push([toolCall]);
-  }
-
-  if (agentBatch.length > 0) batches.push(agentBatch);
-  return batches;
-}
-
-function isAgentToolCall(toolCall: RuntimeToolCall): boolean {
-  return toolCall.name === AGENT_TOOL_NAME;
 }
 
 function unique<T>(items: T[]): T[] {

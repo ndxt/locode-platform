@@ -86,7 +86,7 @@ for (const name of [
 
   test(`${name} rejects stale index readback without replay`, async () => {
     const { service, requests } = fixture(true);
-    await service.listDatabaseResources();
+    await service.readDatabaseContext({ resourceId: 'db' });
     await assert.rejects(
       executeLocodeArtifactTool(service, name, {
         ...(name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME

@@ -44,6 +44,7 @@ export async function publishSavedArtifact(
   input: LocodeArtifactPublicationInput,
   validateSaved: () => Promise<LocodeArtifactValidationResult>,
   expectedGeneration: string,
+  onReviewedVersion?: ((status: Readonly<LocodeArtifactPublicationStatus>) => void) | undefined,
 ): Promise<LocodeArtifactPublicationResult> {
   validateProjectGeneration(expectedGeneration);
   if (
@@ -150,6 +151,7 @@ export async function publishSavedArtifact(
             },
           },
     };
+  onReviewedVersion?.(Object.freeze({ ...current }));
   const matchesDesired = (status: LocodeArtifactPublicationStatus) =>
     status.status === 'published' &&
     status.hasPublishedVersion &&

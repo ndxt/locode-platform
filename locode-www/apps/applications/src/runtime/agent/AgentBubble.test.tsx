@@ -207,6 +207,46 @@ describe('AgentBubble runtime component', () => {
     );
   });
 
+  it('offers an explicit new conversation when an active stream rejects stale permissions', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/agent/runtime/sessions') && init?.method === 'POST')
+        return jsonResponse({ sessionId: 'old-policy' });
+      if (url.endsWith('/api/agent/runtime/sessions/old-policy/messages/stream'))
+        return new Response(
+          'event: error\ndata: {"error":"Earlier conversation permissions or definitions changed; start a new conversation.","status":409}\n\n',
+          { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+        );
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    render(
+      <AgentRuntimeContext.Provider value={{ fetcher, applicationId: 'app' }}>
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          showConversationList={false}
+          allowUpload={false}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+
+    const input = screen.getByPlaceholderText('输入问题，Shift + Enter 换行');
+    fireEvent.change(input, { target: { value: '继续原事项' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+    await screen.findByText('助手配置已变化，请新建会话；原会话和办理记录仍保留。');
+    expect(input).toBeDisabled();
+    const newConversation = screen.getByRole('button', { name: '新会话' });
+    await waitFor(() => expect(newConversation).toBeEnabled());
+    fireEvent.click(newConversation);
+
+    expect(input).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      fetcher.mock.calls.filter(([url]) => String(url).endsWith('/messages/stream')),
+    ).toHaveLength(1);
+  });
+
   it('keeps independent unfinished forms and unsent questions when switching, and preserves the active form after a failed switch', async () => {
     const forms: Record<string, any> = Object.fromEntries(
       ['a', 'b'].map((id) => [

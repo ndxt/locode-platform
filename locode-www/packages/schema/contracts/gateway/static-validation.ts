@@ -84,18 +84,70 @@ function asObjectArray(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
-function normalizeKind(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return NODE_TYPE_TO_KIND[value] ?? value;
-}
-
 function readNodeKind(record: Record<string, unknown>): string {
-  return normalizeKind(record.kind ?? record.type ?? record.nodeType ?? record.componentType);
+  return typeof record.kind === 'string' ? record.kind : '';
 }
 
 function readNodeConfig(record: Record<string, unknown>): Record<string, unknown> {
-  const config = record.config ?? record.props ?? {};
+  const config = record.config ?? {};
   return isRecord(config) ? config : {};
+}
+
+/** The saved editor document uses top-level kind/config, never React Flow data or backend aliases. */
+export function validateGatewayApiPersistedShape(document: unknown): GatewayApiStaticIssue[] {
+  const issues: GatewayApiStaticIssue[] = [];
+  const invalid = (target: string, expected: string, actual: unknown) =>
+    addIssue(issues, {
+      ruleId: 'document-persisted-shape-invalid',
+      category: 'graph',
+      message: `Persisted Gateway API ${target} must be ${expected}.`,
+      target,
+      expected,
+      actual,
+    });
+  const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+  if (!isRecord(document)) {
+    invalid('document', 'an object', document);
+    return issues;
+  }
+  for (const key of ['id', 'name'] as const)
+    if (!nonempty(document[key])) invalid(key, 'a nonempty string', document[key]);
+  if (document.type !== 'api-gateway') invalid('type', 'api-gateway', document.type);
+  if (!Array.isArray(document.nodes)) invalid('nodes', 'an array', document.nodes);
+  else
+    document.nodes.forEach((node, index) => {
+      const target = `nodes[${index}]`;
+      if (!isRecord(node)) {
+        invalid(target, 'an object', node);
+        return;
+      }
+      for (const key of ['id', 'kind'] as const)
+        if (!nonempty(node[key])) invalid(`${target}.${key}`, 'a nonempty string', node[key]);
+      if (typeof node.label !== 'string') invalid(`${target}.label`, 'a string', node.label);
+      if (
+        !isRecord(node.position) ||
+        typeof node.position.x !== 'number' ||
+        !Number.isFinite(node.position.x) ||
+        typeof node.position.y !== 'number' ||
+        !Number.isFinite(node.position.y)
+      )
+        invalid(`${target}.position`, 'finite numeric x and y', node.position);
+      if (!isRecord(node.config)) invalid(`${target}.config`, 'an object', node.config);
+    });
+  if (!Array.isArray(document.edges)) invalid('edges', 'an array', document.edges);
+  else
+    document.edges.forEach((edge, index) => {
+      const target = `edges[${index}]`;
+      if (!isRecord(edge)) {
+        invalid(target, 'an object', edge);
+        return;
+      }
+      for (const key of ['id', 'source', 'target'] as const)
+        if (!nonempty(edge[key])) invalid(`${target}.${key}`, 'a nonempty string', edge[key]);
+      for (const key of ['sourceHandle', 'targetHandle'] as const)
+        if (typeof edge[key] !== 'string') invalid(`${target}.${key}`, 'a string', edge[key]);
+    });
+  return issues;
 }
 
 function normalizeNodes(value: unknown): StaticGatewayNode[] {
@@ -653,6 +705,7 @@ export function validateGatewayApiStaticDocument(
 
   const nodes = normalizeNodes(document.nodes);
   const edges = normalizeEdges(document.edges);
+  if (hasCheck(selectedChecks, 'graph')) issues.push(...validateGatewayApiPersistedShape(document));
 
   // Both OPT_DESC columns are varchar(256); H2 precision counts UTF-16 units.
   const description = isRecord(document.meta) ? document.meta.optDesc : undefined;

@@ -1,6 +1,12 @@
 # @locode2/skills
 
-Locode 的 10 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
+Locode 的 11 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
+
+`locode-requirements` 整理文档/用户输入、研究来源、需求澄清和变更，输出有稳定需求 ID 与
+验收条款的需求文档。完整开发由 `locode` 路由：需求、可选本体、现有持久计划、业务模块、
+DB/API/页面/流程、菜单与请求的角色/接口权限、验收。数据库资源与表设计文档分别选择；
+单工件编辑只加载相关领域。需求路由独立加载需求 Skill，不强制本体或全部生成资料。
+这些 Skills 服务设计期 ShenBi，Agent Bubble 仍使用当前用户/应用的业务能力目录。
 
 安装并校验 4.0.0：
 

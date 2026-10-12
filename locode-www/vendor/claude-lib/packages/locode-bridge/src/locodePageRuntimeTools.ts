@@ -197,6 +197,7 @@ function createBoundArtifactTool(
 function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
   return {
     name: LOCODE_PAGE_DELEGATE_TOOL_NAME,
+    managedDelegation: true,
     effects: { workspace: 'none', external: 'read' },
     description:
       'Delegates exactly one Locode PageSchema page from a complete typed work order and waits for its result by default. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation. With explicit background execution, wait for completion and successful validation/diff before staging; queued/running or an AgentWait timeout is not completion.',
@@ -542,7 +543,10 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
           properties: {
             id: { type: 'string', minLength: 1 },
             name: { type: 'string', minLength: 1 },
-            description: { type: 'string', description: 'Business purpose and when to open the page.' },
+            description: {
+              type: 'string',
+              description: 'Business purpose and when to open the page.',
+            },
             aliases: { type: 'array', items: { type: 'string' } },
             moduleId: { type: 'string', minLength: 1 },
             type: { const: 'page' },

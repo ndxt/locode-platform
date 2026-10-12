@@ -4,6 +4,18 @@ export { createLocalStorageAdapter } from './adapters/storage.js';
 export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvider.js';
 export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js';
 export type { FileSystemSkillProviderOptions } from './providers/fileSystemSkillProvider.js';
+export { RuntimeWebFetchClient } from './runtime/webFetch.js';
+export {
+  createNodeResearchSourceService,
+  NodeResearchSourceService,
+} from './runtime/researchSources.js';
+export type {
+  NodeResearchSourceOptions,
+  ResearchDocumentBytes,
+  ResearchPlatformFileReader,
+  ResearchFetchedDocumentReader,
+  ResearchSearchProvider,
+} from './runtime/researchSources.js';
 export {
   extractAttachmentText,
   inferMimeType as inferAttachmentMimeType,

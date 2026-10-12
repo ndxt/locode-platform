@@ -164,7 +164,7 @@ for (const [kind, write] of Object.entries(writes)) {
 
   test(`shared database ${kind} retains every reviewed project generation without a dispatch refresh`, async () => {
     const f = fixture();
-    await f.service.listDatabaseResources();
+    await f.service.readDatabaseContext({ resourceId: 'db' });
     f.replacePeer();
     await write(f.service);
     const baselines = f.requests.filter((request) => request.path.endsWith('/write-state'));
@@ -179,7 +179,7 @@ for (const [kind, write] of Object.entries(writes)) {
 
 test('a shared peer replacement rejects the frozen map and never reads a newer map to resend', async () => {
   const f = fixture({ rejectNewerPeer: true });
-  await f.service.listDatabaseResources();
+  await f.service.readDatabaseContext({ resourceId: 'db' });
   f.replacePeer();
   await assert.rejects(writes.create(f.service), /PROJECT_GENERATION_CHANGED/);
   assert.equal(f.requests.filter((request) => request.path.endsWith('/write-state')).length, 1);
@@ -188,7 +188,12 @@ test('a shared peer replacement rejects the frozen map and never reads a newer m
 
 test('inconsistent shared baselines close every later resource write in the session', async () => {
   const f = fixture({ secondResource: true });
-  await assert.rejects(f.service.listDatabaseResources(), /PROJECT_GENERATION_CHANGED/);
+  await f.service.listDatabaseResources();
+  await f.service.readDatabaseContext({ resourceId: 'db' });
+  await assert.rejects(
+    f.service.readDatabaseContext({ resourceId: 'db2' }),
+    /PROJECT_GENERATION_CHANGED/,
+  );
   const before = f.requests.length;
   await assert.rejects(writes.create(f.service), /PROJECT_GENERATION_CHANGED/);
   assert.equal(f.requests.length, before);
@@ -198,7 +203,10 @@ test('a resource baseline cannot upgrade the original application generation', a
   const f = fixture({
     malformed: { serviceId: 'db', expectedGenerations: { app: '8', peer: '3' } },
   });
-  await assert.rejects(f.service.listDatabaseResources(), /PROJECT_GENERATION_CHANGED/);
+  await assert.rejects(
+    f.service.readDatabaseContext({ resourceId: 'db' }),
+    /PROJECT_GENERATION_CHANGED/,
+  );
   const before = f.requests.length;
   await assert.rejects(writes.create(f.service), /PROJECT_GENERATION_CHANGED/);
   assert.equal(f.requests.length, before);
@@ -211,7 +219,10 @@ for (const malformed of [
 ]) {
   test(`invalid shared resource baseline refuses writes: ${JSON.stringify(malformed)}`, async () => {
     const f = fixture({ malformed });
-    await assert.rejects(f.service.listDatabaseResources(), /PROJECT_WRITE_REQUEST_INVALID/);
+    await assert.rejects(
+      f.service.readDatabaseContext({ resourceId: 'db' }),
+      /PROJECT_WRITE_REQUEST_INVALID/,
+    );
     await assert.rejects(writes.create(f.service), /PROJECT_GENERATION_REQUIRED/);
     assert.equal(f.requests.filter((request) => request.method !== 'GET').length, 0);
   });

@@ -1,0 +1,44 @@
+{
+  "appendedAt": "2026-10-10T06:19:22.550Z",
+  "sourceSha256": "019ee2f046480f276b3443ac7f2c77b41ec3b278271e35f4a22fcb21aa572720",
+  "source": "Current static canonical metadata assessor; generated source not executed.",
+  "reason": "Previous typed guard compared extProps.parameters while native API consumers read extProps.params; previous independent assessor did not compare complete native input/output/effect metadata.",
+  "originalFileDigests": {
+    "assessment-amendment.json": "9c8776f2f199fcf788f06218a4499ca0c08cc753e2d85063511384f0ac636d00",
+    "browser-semantic-assessment-amendment.json": "9e1e45fdc06c4af71ad1f0e1a2e32f587cd8af1d3012856231f46d809f96b519",
+    "browser-semantic-executor-source.json": "ff84c488a33f71e74955fa8e2acbc61f63155ec2e4e30c75413bf151d7dd6385",
+    "browser-semantic-observation.json": "01cdc4bd6d67dadb7ebcfbc4a067dc22d7435941639b6e5a7a0a1bfb83866569",
+    "frozen.json": "3241fc23bc6e4cb1261fcd8d92d8fb851349630225dc111cc934484d8d350c1c",
+    "single.api.json": "45191639f4161b3c104774cdc8d93c303f677c0133c36544cb853b6c028a188e",
+    "single.json": "184c0961ab64b786c0e7649273f96aa163688a391b954dd378a862fccf13a439",
+    "specialist.api.json": "5f95509affffdc2df71a3dcb039b504df2db63e071807ca3a1ea109742c3d074",
+    "specialist.json": "c1a59c67c4b931937d0e5c7440e7380df1fdf1e6a20f22265d7ab2f5126fc3fc"
+  },
+  "results": [
+    {
+      "arm": "single",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": true,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": false,
+      "nativeContractDiagnostic": "Canonical params/requestBody/responses/effect differ from the reviewed work order."
+    },
+    {
+      "arm": "specialist",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    }
+  ],
+  "interpretation": "All frozen work orders have zero non-body parameter descriptors. Absence of params equals an empty list for that contract, so these samples cannot establish preservation of nonempty query/path/header/cookie contracts. Static metadata matches do not alter original six-check structure scores, usage, Worker results or native runtime unavailable status.",
+  "productionFix": "Writer compares native extProps.params and rejects extProps.parameters before writing. Work-order descriptors reuse shared canonical metadata validation. Nonempty parameter and alias/no-IO regressions cover the omission.",
+  "originalAssessorPreservedAt": "../api-concurrency-001/assessment-source-before-native-metadata-fix.mts",
+  "originalQuoteGoldUnchanged": true,
+  "noModelRerun": true,
+  "noArtifactRepair": true,
+  "nativeRuntimeVerified": false
+}

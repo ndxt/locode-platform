@@ -40,6 +40,7 @@ export function changedLocodeRuntimeConfigurationKeys(previous: string, next: st
     'runtimeModuleGeneration',
     'pageWorkflowProtocolVersion',
     'projectId',
+    'userCode',
     'engineId',
     'provider',
     'model',

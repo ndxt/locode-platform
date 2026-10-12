@@ -1,4 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import {
+  cloneBusinessProgressRuntimeCase,
+  type BusinessProgressRuntimeCase,
+} from '@local/claude-code-agent-core/browser';
 import type { FSTreeNode } from '@shenbi/editor-core';
 import type {
   TestCaseDraft,
@@ -32,6 +36,8 @@ export interface TestCenterGlobalRunState {
   failed: number;
   skipped: number;
   completedCaseIds: string[];
+  runtimeReceipts: Record<string, BusinessProgressRuntimeCase[]>;
+  requiredRuntimeCaseIdsByTarget: Record<string, string[]>;
 }
 
 export interface TestCenterState {
@@ -61,6 +67,7 @@ export interface TestCenterStore {
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
+  recordRuntimeReceipt(targetFileId: string, receipt: BusinessProgressRuntimeCase): void;
   clearTargetRunResults(targetFileId: string): TestCaseDraft[];
   startGlobalRun(input: {
     targetIds: string[];
@@ -93,6 +100,8 @@ function createInitialGlobalRunState(runId = 0): TestCenterGlobalRunState {
     failed: 0,
     skipped: 0,
     completedCaseIds: [],
+    runtimeReceipts: {},
+    requiredRuntimeCaseIdsByTarget: {},
   };
 }
 
@@ -228,6 +237,26 @@ export function createTestCenterStore(): TestCenterStore {
         resultsByCaseId: { ...state.resultsByCaseId, [caseId]: result },
       });
     },
+    recordRuntimeReceipt(targetFileId, receipt) {
+      const run = state.globalRun;
+      if (
+        run.runId !== receipt.runId ||
+        !run.targetIds.includes(targetFileId) ||
+        !['running', 'paused', 'stopping'].includes(run.status)
+      )
+        return;
+      const existing = run.runtimeReceipts[targetFileId] ?? [];
+      if (existing.some((item) => item.caseId === receipt.caseId)) return;
+      patch({
+        globalRun: {
+          ...run,
+          runtimeReceipts: {
+            ...run.runtimeReceipts,
+            [targetFileId]: [...existing, cloneBusinessProgressRuntimeCase(receipt)],
+          },
+        },
+      });
+    },
     clearTargetRunResults(targetFileId) {
       const current = state.casesByTarget[targetFileId] ?? [];
       const clearedCaseIds = new Set(current.map((testCase) => testCase.caseId));
@@ -262,6 +291,17 @@ export function createTestCenterStore(): TestCenterStore {
           status: targetIds.length > 0 && total > 0 ? 'running' : 'completed',
           targetIds,
           targetEnabledCounts,
+          requiredRuntimeCaseIdsByTarget: Object.fromEntries(
+            targetIds.map((targetId) => [
+              targetId,
+              (state.casesByTarget[targetId] ?? [])
+                .filter(
+                  (item) =>
+                    item.enabled && (item.content.kind === 'api' || item.content.kind === 'page'),
+                )
+                .map((item) => item.caseId),
+            ]),
+          ),
           currentTargetIndex: targetIds.length > 0 && total > 0 ? 0 : -1,
           currentTargetId: targetIds.length > 0 && total > 0 ? targetIds[0] : undefined,
           total,

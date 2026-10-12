@@ -15,6 +15,12 @@ An API document is a JSON object:
 - `nodes`: ordered Gateway nodes.
 - `edges`: connections between node handles.
 
+Persist the editor document shape. Each node has top-level `id`, `kind`, `label`,
+`position: { "x": number, "y": number }` and `config`. `kind` is the selected contract's
+frontend kind. React Flow `data.kind/data.config` and backend `nodeType/componentType`
+are not saved document fields. Each edge has `id`, `source`, `sourceHandle`, `target`
+and `targetHandle`, with string handle IDs from the selected contracts.
+
 ## Runtime Meta
 
 ### Shared API documentation and discovery metadata
@@ -40,7 +46,12 @@ Example extProps body contract (replace fields with the actual application contr
       "additionalProperties": false
     }
   },
-  "responses": [{ "statusCode": "200", "schema": { "type": "object", "properties": { "projectId": { "type": "string" } } } }],
+  "responses": [
+    {
+      "statusCode": "200",
+      "schema": { "type": "object", "properties": { "projectId": { "type": "string" } } }
+    }
+  ],
   "x-agent": { "execution": { "effect": "write" } }
 }
 ```
@@ -113,7 +124,7 @@ its `config` follow the listed props, port ids, and max-instance limits; do not 
 
 ## Edge Rules
 
-- Each edge has `id`, `source`, `target`, and optional handles.
+- Each edge has `id`, `source`, `sourceHandle`, `target`, and `targetHandle`.
 - `source` and `target` must be existing node ids.
 - Connect request/data flow from `start` through processing nodes to `end`.
 - Keep ids readable, for example `edge-start-script`.

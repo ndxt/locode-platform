@@ -38,7 +38,7 @@ describe('locode agent prompt context', () => {
     expect(prompt.length).toBeLessThan(1000);
   });
 
-  it('adds the default DB context when the active editor file is not DB', () => {
+  it('keeps resource and design document identities separate for a previously selected target', () => {
     const prompt = buildLocodePrompt(
       '生成用户表 CRUD',
       {
@@ -53,20 +53,67 @@ describe('locode agent prompt context', () => {
       },
       { commands: { execute: async () => undefined } } as never,
       {
-        fileId: '__db_resource__svc_default__context',
-        fileName: '默认库',
-        filePath: '/__db_resource__svc_default__context.db.json',
+        fileId: 'design-file-1',
+        fileName: '业务表设计',
         fileType: 'db',
+        resourceId: 'svc-selected',
+        docId: 'doc-selected',
+        selectionSource: 'active-document',
       },
     );
 
     expect(prompt).toContain('activeFileId: home-page');
-    expect(prompt).toContain('defaultDatabaseContextFileId: __db_resource__svc_default__context');
     expect(prompt).toContain(
-      'defaultDatabaseContextFilePath: /__db_resource__svc_default__context.db.json',
+      'selectedDatabaseTarget: {"resourceId":"svc-selected","docId":"doc-selected","fileId":"design-file-1","source":"active-document"}',
     );
-    expect(prompt).toContain('defaultDatabaseContext: hidden DB AI context');
+    expect(prompt).not.toContain('defaultDatabaseContext');
     expect(prompt.length).toBeLessThan(1100);
+  });
+
+  it('shows unresolved candidates without turning the default database into a selected target', () => {
+    const prompt = buildLocodePrompt(
+      '先整理需求，再生成表',
+      { vfs: {} as never, getProjectId: () => 'app-1' },
+      {} as never,
+      {
+        selectionRequired: 'resource',
+        resources: [
+          { serviceId: 'db-1', serviceName: 'First' },
+          { serviceId: 'db-2', serviceName: 'Default', asDefault: 'T' },
+        ],
+        documents: [
+          { docId: 'design-1', docName: 'One' },
+          { docId: 'design-2', docName: 'Two' },
+        ],
+      },
+    );
+    expect(prompt).toContain('databaseSelectionRequired:');
+    expect(prompt).toContain('"serviceId":"db-2"');
+    expect(prompt).toContain('"docId":"design-2"');
+    expect(prompt).toContain('Continue read-only discovery and unrelated tasks.');
+    expect(prompt).not.toContain('selectedDatabaseTarget:');
+  });
+
+  it('does not advertise a previous target after the developer activates another design document', () => {
+    const prompt = buildLocodePrompt(
+      '在当前文档生成表',
+      {
+        vfs: {} as never,
+        getProjectId: () => 'app-1',
+        getActiveFile: () => ({ fileId: 'new-doc', fileType: 'db' }),
+      },
+      {} as never,
+      {
+        fileId: 'old-doc',
+        fileType: 'db',
+        resourceId: 'old-resource',
+        docId: 'old-doc',
+        selectionSource: 'active-document',
+      },
+    );
+    expect(prompt).toContain('activeFileId: new-doc');
+    expect(prompt).not.toContain('selectedDatabaseTarget:');
+    expect(prompt).not.toContain('old-resource');
   });
 
   it('preserves scoped authorization and design boundaries without a repeated tool catalogue', () => {
@@ -198,7 +245,7 @@ describe('locode agent prompt context', () => {
       label: '数据字典',
       preview: false,
       activate: false,
-      params: { refreshKey: 4, catalogCode: 'ATT_APPLY_TYPE' },
+      params: { refreshKey: 4, platformTitle: true, catalogCode: 'ATT_APPLY_TYPE' },
     });
     const execute = vi.fn(async () => undefined);
 
@@ -212,7 +259,7 @@ describe('locode agent prompt context', () => {
           label: '数据字典',
           preview: false,
           activate: false,
-          params: { refreshKey: 4, catalogCode: 'ATT_APPLY_TYPE' },
+          params: { refreshKey: 4, platformTitle: true, catalogCode: 'ATT_APPLY_TYPE' },
         },
       ],
     ]);

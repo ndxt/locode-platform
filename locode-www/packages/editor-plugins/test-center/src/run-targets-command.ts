@@ -1,4 +1,5 @@
 import { i18n } from './i18n';
+import type { BusinessProgressSavedTestRun } from '@local/claude-code-agent-core/browser';
 import type { PluginCommandContribution, PluginContext } from '@shenbi/editor-plugin-api';
 import { buildCaseStats, loadTestTargetTree } from './file-tree';
 import {
@@ -45,6 +46,8 @@ export interface TestCenterTargetRunResult {
   targetName?: string | undefined;
   targetFileType?: string | undefined;
   stats: TestCaseStats;
+  runtimeRun?: BusinessProgressSavedTestRun;
+  nativeTargetFileId?: string;
 }
 
 export interface TestCenterRunTargetsResult {
@@ -182,14 +185,14 @@ export async function runTestCenterTargets(
     }
 
     if (!input.waitForCompletion) {
-      return buildRunTargetsResult(store, selectedTargets, 'running', setupFailures);
+      return buildRunTargetsResult(store, selectedTargets, 'running', setupFailures, runId);
     }
 
     const status = await waitForRunCompletion(store, runId, input.timeoutMs);
     if (status === 'timeout') {
       store.stopGlobalRun();
     }
-    return buildRunTargetsResult(store, selectedTargets, status, setupFailures);
+    return buildRunTargetsResult(store, selectedTargets, status, setupFailures, runId);
   } finally {
     unsubscribeOpenTarget();
   }
@@ -259,17 +262,38 @@ function buildRunTargetsResult(
   targets: TestTargetFile[],
   status: TestCenterRunTargetsResult['status'],
   setupFailures: TestCenterRunFailure[],
+  runId: number,
 ): TestCenterRunTargetsResult {
   const state = store.getState();
   const targetResults = targets.map((target) => {
     const cases = state.casesByTarget[target.id] ?? [];
     const stats = buildCaseStats(cases, state.resultsByCaseId)[target.id] ??
       state.caseStatsByTarget[target.id] ?? { ...EMPTY_STATS };
+    const receipts =
+      state.globalRun.runId === runId ? (state.globalRun.runtimeReceipts[target.id] ?? []) : [];
+    const nativeIds = [...new Set(receipts.map((item) => item.targetFileId))];
     return {
       targetFileId: target.id,
       targetName: target.name,
       targetFileType: target.fileType,
       stats,
+      ...(nativeIds.length === 1 ? { nativeTargetFileId: nativeIds[0] } : {}),
+      runtimeRun: {
+        status:
+          status === 'completed' && state.globalRun.runId === runId
+            ? 'completed'
+            : status === 'timeout'
+              ? 'timeout'
+              : status === 'running'
+                ? 'running'
+                : 'failed',
+        runId,
+        requiredCaseIds:
+          state.globalRun.runId === runId
+            ? (state.globalRun.requiredRuntimeCaseIdsByTarget[target.id] ?? [])
+            : [],
+        cases: receipts,
+      } satisfies BusinessProgressSavedTestRun,
     };
   });
   const totals = targetResults.reduce<TestCaseStats>(
@@ -288,7 +312,7 @@ function buildRunTargetsResult(
 
   return {
     status,
-    runId: state.globalRun.runId,
+    runId,
     totals,
     failures,
     targetResults,

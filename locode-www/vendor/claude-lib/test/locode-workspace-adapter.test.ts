@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createLocodeWorkspaceAdapter } from '../packages/locode-bridge/src/locodeWorkspaceAdapter.js';
 import { workspaceDirectoryId } from '../packages/locode-mcp/src/workspaceDirectoryIdentity.js';
 
-it('uses the same directory identity as MCP and confirms copies before pulling remote changes', async () => {
+it('uses the same directory identity as MCP and refreshes without reconciling unrelated copies', async () => {
   const { vfs } = createAdapter();
   const order: string[] = [];
   const adapter = createLocodeWorkspaceAdapter({
@@ -13,7 +13,8 @@ it('uses the same directory identity as MCP and confirms copies before pulling r
         order.push('confirm');
         return [];
       }),
-      requestRemotePull: vi.fn(async () => {
+      requestRemotePull: vi.fn(async (_projectId, options) => {
+        expect(options).toEqual({ fresh: true, readOnly: true });
         order.push('pull');
       }),
     } as never,
@@ -26,7 +27,7 @@ it('uses the same directory identity as MCP and confirms copies before pulling r
     expect.objectContaining({ id: workspaceDirectoryId(['new-folder']) }),
   );
   await adapter.refreshAfterRemoteWrite();
-  expect(order).toEqual(['confirm', 'pull']);
+  expect(order).toEqual(['pull']);
   expect(workspaceDirectoryId(['a', 'b'])).not.toBe(workspaceDirectoryId(['ab']));
 });
 

@@ -19,6 +19,9 @@
   - `antdResolver(...)`
   - 自定义组件注册与解析
 
+`usePageRuntime` 的 `onLifecycleError(error, lifecycle)` 可供宿主记录实际生命周期失败。
+引擎保留错误日志，观察回调失败也单独记录，不自动重试生命周期或业务请求。
+
 Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 SchemaNode（例如 Tooltip 包裹文字）。渲染时通过 resolver 转为 ReactNode，不修改原始列数据；普通文本及 React 元素保持原样。
 
 命名 `Form.Item` 的 `required: true` 同时提供基础必填校验。已有数组 `rules`（包括空数组）

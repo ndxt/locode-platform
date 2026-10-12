@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -114,6 +114,14 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.equal(listedToolNames.includes('flow_layout'), true);
   assert.equal(listedToolNames.includes('artifact_publish'), true);
   assert.equal(listedToolNames.includes('artifact_resolve_uncertain'), true);
+  assert.equal(
+    listedToolNames.some((name) => name.startsWith('business_')),
+    false,
+  );
+  assert.equal(
+    listedTools.tools.some((tool) => tool._meta?.['locode/businessCapability'] !== undefined),
+    false,
+  );
   const treeSchema = listedTools.tools.find((tool) => tool.name === 'file_tree_list').inputSchema;
   assert.ok(treeSchema.properties.expectedRevision);
   const diffSchema = listedTools.tools.find((tool) => tool.name === 'artifact_diff').inputSchema;
@@ -339,6 +347,15 @@ async function callTool(rpc, name, args) {
   return await rpc.request('tools/call', { name, arguments: args });
 }
 
+test('built CLI does not expose Agent Bubble as an external MCP persona', () => {
+  const result = spawnSync(process.execPath, [cliPath, 'business'], {
+    cwd: packageRoot,
+    encoding: 'utf8',
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr ?? '', /Unknown command: business/);
+  assert.doesNotMatch(result.stdout ?? '', /business_(?:session|tool|form|knowledge)/);
+});
 function createLineRpcClient(child) {
   let nextId = 1;
   let stdout = '';

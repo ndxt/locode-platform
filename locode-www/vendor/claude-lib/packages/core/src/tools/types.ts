@@ -130,6 +130,8 @@ export interface ToolRegistryContext {
 }
 
 export interface RuntimeTool extends RuntimeToolSchema {
+  /** Host-owned coordinator-backed delegation only. Never inferred from tool arguments or descriptions. */
+  managedDelegation?: true;
   /** Keep this schema out of normal model requests until discovered; never an authorization. */
   deferLoading?: boolean;
   /** Prepare freezes intended content before save; save triggers automatic readback. */

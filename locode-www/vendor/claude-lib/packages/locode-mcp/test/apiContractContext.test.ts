@@ -10,6 +10,81 @@ import {
 import { buildGatewayContractSchemas } from '../src/gatewayDraft.js';
 import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
 import { inferGatewayContractSchemas } from '../src/gatewayContractInference.js';
+import { parseLocodeApiWriterWorkOrder } from '../src/apiWriterWorkOrder.js';
+import {
+  createApiWriterPilotBackend,
+  createApiWriterPilotWorkOrder,
+} from '../../../test/fixtures/locode-api-writer-pilot.js';
+
+test('typed API work-order context preserves nonempty native descriptors before fresh reads', async () => {
+  const order = createApiWriterPilotWorkOrder();
+  order.contract.parameters = [
+    {
+      paramName: 'locale',
+      paramIn: 'query',
+      type: 'string',
+      defaultValue: 'en',
+      customAnnotation: { retained: true },
+    },
+  ];
+  const original = structuredClone(order);
+  assert.deepEqual(parseLocodeApiWriterWorkOrder(order), original);
+  assert.equal(Object.hasOwn(order.contract, 'params'), false);
+
+  const backend = createApiWriterPilotBackend(order);
+  const service = new LocodeArtifactService({
+    applicationId: order.applicationId,
+    client: backend.client,
+    projectGeneration: order.generation,
+  });
+  const context = await service.readApiWriterContext(order);
+
+  assert.equal(context.module.moduleId, order.moduleId);
+  assert.deepEqual(context.target, order.target);
+  assert.ok(backend.requests.length > 0);
+  assert.ok(backend.requests.every((request) => request.method === 'GET'));
+  assert.deepEqual(order, original);
+});
+
+for (const invalidContract of [
+  {
+    name: 'OpenAPI name/in-only descriptors',
+    parameters: [{ name: 'locale', in: 'query', schema: { type: 'string' } }],
+    expectedError: /params item requires paramName/,
+  },
+  {
+    name: 'body-location descriptors',
+    parameters: [{ paramName: 'locale', paramIn: 'body', type: 'string' }],
+    expectedError: /paramIn must be query, path, cookie, or header/,
+  },
+  {
+    name: 'non-string response statusCode',
+    responses: [{ statusCode: 200, schema: { type: 'object' } }],
+    expectedError: /requires a string statusCode/,
+  },
+]) {
+  test(`typed API work-order context rejects ${invalidContract.name} before native IO`, async () => {
+    const order = createApiWriterPilotWorkOrder();
+    if ('parameters' in invalidContract)
+      order.contract.parameters = structuredClone(invalidContract.parameters);
+    if ('responses' in invalidContract)
+      order.contract.responses = structuredClone(invalidContract.responses);
+    const original = structuredClone(order);
+    const backend = createApiWriterPilotBackend(order);
+    const service = new LocodeArtifactService({
+      applicationId: order.applicationId,
+      client: backend.client,
+      projectGeneration: order.generation,
+    });
+
+    await assert.rejects(
+      Promise.resolve().then(() => service.readApiWriterContext(order)),
+      invalidContract.expectedError,
+    );
+    assert.deepEqual(backend.requests, []);
+    assert.deepEqual(order, original);
+  });
+}
 
 test('Gateway contract context exposes parameter and response schemas without a derived document', () => {
   const payload = buildGatewayContractSchemas({

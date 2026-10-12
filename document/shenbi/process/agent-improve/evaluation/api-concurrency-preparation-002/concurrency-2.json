@@ -1,0 +1,287 @@
+{
+  "caseId": "API-CONCURRENCY-001",
+  "maxConcurrent": 2,
+  "prepareOnly": true,
+  "promptSha256": "5d6436a0b21fbc65f40ba1f6596fb2f43cc94007c1f6cd06c5a9ceab64a75a43",
+  "rootElapsedMs": null,
+  "assessmentElapsedMs": 461,
+  "failure": null,
+  "terminal": null,
+  "requests": [],
+  "usage": {
+    "sentRequests": 0,
+    "completeUsageRequests": 0,
+    "missingOrAmbiguousUsageAttempts": [],
+    "complete": false,
+    "byRole": {
+      "parent": {
+        "sentRequests": 0,
+        "completeUsageRequests": 0
+      },
+      "child": {
+        "sentRequests": 0,
+        "completeUsageRequests": 0
+      }
+    },
+    "observedFieldSums": {},
+    "observedFieldRequestCounts": {},
+    "monetaryCost": null,
+    "costReason": "No frozen provider price table is supplied; incomplete usage never establishes total cost."
+  },
+  "timings": null,
+  "completedModelRequests": 0,
+  "missingModelTerminalAttempts": [],
+  "childRuns": [],
+  "targetResults": [
+    {
+      "target": {
+        "fileId": "goods-quote-api",
+        "name": "goodsQuotePreview",
+        "path": "/workspace/goodsQuotePreview.api.json",
+        "mode": "create",
+        "base": {
+          "exists": false
+        }
+      },
+      "requirementIds": [
+        "REQ-GOODS-01",
+        "REQ-GOODS-02",
+        "REQ-GOODS-03"
+      ],
+      "artifactExists": false,
+      "sha256": null,
+      "independentValidation": null,
+      "quality": {
+        "artifactExists": false
+      },
+      "error": null
+    },
+    {
+      "target": {
+        "fileId": "service-quote-api",
+        "name": "serviceQuotePreview",
+        "path": "/workspace/serviceQuotePreview.api.json",
+        "mode": "create",
+        "base": {
+          "exists": false
+        }
+      },
+      "requirementIds": [
+        "REQ-SERVICE-01",
+        "REQ-SERVICE-02",
+        "REQ-SERVICE-03"
+      ],
+      "artifactExists": false,
+      "sha256": null,
+      "independentValidation": null,
+      "quality": {
+        "artifactExists": false
+      },
+      "error": null
+    },
+    {
+      "target": {
+        "fileId": "labor-quote-api",
+        "name": "laborQuotePreview",
+        "path": "/workspace/laborQuotePreview.api.json",
+        "mode": "create",
+        "base": {
+          "exists": false
+        }
+      },
+      "requirementIds": [
+        "REQ-LABOR-01",
+        "REQ-LABOR-02",
+        "REQ-LABOR-03"
+      ],
+      "artifactExists": false,
+      "sha256": null,
+      "independentValidation": null,
+      "quality": {
+        "artifactExists": false
+      },
+      "error": null
+    }
+  ],
+  "nativeContexts": [
+    {
+      "applicationId": "pilot-app",
+      "generation": "7",
+      "topUnit": "pilot-tenant",
+      "module": {
+        "applicationId": "pilot-app",
+        "moduleId": "pilot-module",
+        "moduleName": "Quote",
+        "moduleType": "O"
+      },
+      "target": {
+        "fileId": "goods-quote-api",
+        "name": "goodsQuotePreview",
+        "path": "/workspace/goodsQuotePreview.api.json",
+        "mode": "create",
+        "base": {
+          "exists": false
+        }
+      },
+      "artifacts": [],
+      "databases": []
+    },
+    {
+      "applicationId": "pilot-app",
+      "generation": "7",
+      "topUnit": "pilot-tenant",
+      "module": {
+        "applicationId": "pilot-app",
+        "moduleId": "pilot-module",
+        "moduleName": "Quote",
+        "moduleType": "O"
+      },
+      "target": {
+        "fileId": "service-quote-api",
+        "name": "serviceQuotePreview",
+        "path": "/workspace/serviceQuotePreview.api.json",
+        "mode": "create",
+        "base": {
+          "exists": false
+        }
+      },
+      "artifacts": [],
+      "databases": []
+    },
+    {
+      "applicationId": "pilot-app",
+      "generation": "7",
+      "topUnit": "pilot-tenant",
+      "module": {
+        "applicationId": "pilot-app",
+        "moduleId": "pilot-module",
+        "moduleName": "Quote",
+        "moduleType": "O"
+      },
+      "target": {
+        "fileId": "labor-quote-api",
+        "name": "laborQuotePreview",
+        "path": "/workspace/laborQuotePreview.api.json",
+        "mode": "create",
+        "base": {
+          "exists": false
+        }
+      },
+      "artifacts": [],
+      "databases": []
+    }
+  ],
+  "resourceReads": [],
+  "loadedSkills": {},
+  "writeEvents": [],
+  "finalPaths": [],
+  "nativeRequests": [
+    {
+      "path": "/app/info/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/module/list/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/workspace/pilot-app/snapshot",
+      "method": "GET"
+    },
+    {
+      "path": "/app/info/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/module/list/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/workspace/pilot-app/snapshot",
+      "method": "GET"
+    },
+    {
+      "path": "/app/info/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/module/list/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/workspace/pilot-app/snapshot",
+      "method": "GET"
+    },
+    {
+      "path": "/dde/info/draft/goods-quote-api",
+      "method": "GET"
+    },
+    {
+      "path": "/dde/info/draft/service-quote-api",
+      "method": "GET"
+    },
+    {
+      "path": "/dde/info/draft/labor-quote-api",
+      "method": "GET"
+    },
+    {
+      "path": "/app/info/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/module/list/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/workspace/pilot-app/snapshot",
+      "method": "GET"
+    },
+    {
+      "path": "/app/info/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/module/list/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/workspace/pilot-app/snapshot",
+      "method": "GET"
+    },
+    {
+      "path": "/app/info/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/module/list/pilot-app",
+      "method": "GET"
+    },
+    {
+      "path": "/app/workspace/pilot-app/snapshot",
+      "method": "GET"
+    },
+    {
+      "path": "/dde/info/draft/goods-quote-api",
+      "method": "GET"
+    },
+    {
+      "path": "/dde/info/draft/service-quote-api",
+      "method": "GET"
+    },
+    {
+      "path": "/dde/info/draft/labor-quote-api",
+      "method": "GET"
+    }
+  ],
+  "toolEvents": [],
+  "runtimeTraceEvents": [],
+  "sourceStable": true,
+  "boundaries": [
+    "Native application reads use the same isolated fixture for all batches. POST contents:batch is a readonly selector. No native write, save, publication or business execution is available.",
+    "Same three work orders, prompt, source and model for concurrency 1/2/3. Parent calls production typed delegates; no hidden batch executor. Actual model tool grouping is observed, never fabricated.",
+    "All sent parent/child requests are accounted once. Missing terminal usage remains missing; no invented zero or unsupported monetary cost.",
+    "Generated JavaScript is never compiled or executed. Independent canonical/static checks are local evidence; semantic cases and native runtime acceptance remain unavailable.",
+    "Model transport and tool spans overlap. Inclusive sums, interval unions, coordinator wait and server admission wait are separate observations, not an additive critical path.",
+    "One ordered triplet is feasibility evidence; it does not establish statistical improvement or justify a concurrency limit above three."
+  ]
+}

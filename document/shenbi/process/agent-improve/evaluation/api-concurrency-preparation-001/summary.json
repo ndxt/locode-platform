@@ -1,0 +1,29 @@
+{
+  "summaries": [
+    {
+      "maxConcurrent": 1,
+      "prepareOnly": true,
+      "rootElapsedMs": null,
+      "failure": null,
+      "sourceStable": true,
+      "sentRequests": 0
+    },
+    {
+      "maxConcurrent": 2,
+      "prepareOnly": true,
+      "rootElapsedMs": null,
+      "failure": null,
+      "sourceStable": true,
+      "sentRequests": 0
+    },
+    {
+      "maxConcurrent": 3,
+      "prepareOnly": true,
+      "rootElapsedMs": null,
+      "failure": null,
+      "sourceStable": true,
+      "sentRequests": 0
+    }
+  ],
+  "statisticalClaim": null
+}

@@ -20,9 +20,11 @@ import {
   executeLocodeArtifactTool,
   executeLocodeArtifactToolWithActivity,
   type LocodeSkillToolProvider,
+  type LocodeToolHostContext,
 } from './toolHandlers.js';
 import type { LocodeToolExecutionResult } from './activity.js';
 import { FileStageRepository } from './fileStageRepository.js';
+import { createLocodeResearchSourceServiceFromEnv } from './researchSourceService.js';
 import { MemoryStageRepository, type StageRepository } from './stageRepository.js';
 import {
   getLocodeSkillsBundleVersion,
@@ -78,6 +80,7 @@ export interface LocodeMultiApplicationRuntimeOptions extends LocodeBackendClien
   mcpStatusScope?: string;
   mcpStatusToken?: string;
   stageRepository?: StageRepository;
+  researchSourceFactory?: LocodeArtifactServiceOptions['researchSourceFactory'];
 }
 
 interface CachedApplicationList {
@@ -185,14 +188,16 @@ export class LocodeMultiApplicationRuntime {
     name: string,
     input: unknown,
     skillProvider?: LocodeSkillToolProvider,
+    hostContext?: LocodeToolHostContext,
   ): Promise<unknown> {
-    return (await this.executeToolWithActivity(name, input, skillProvider)).result;
+    return (await this.executeToolWithActivity(name, input, skillProvider, hostContext)).result;
   }
 
   async executeToolWithActivity(
     name: string,
     input: unknown,
     skillProvider?: LocodeSkillToolProvider,
+    hostContext?: LocodeToolHostContext,
   ): Promise<LocodeToolExecutionResult> {
     skillProvider ??= this.fallbackSkillProvider;
     const wireName = resolveLocodeToolWireName(name);
@@ -232,6 +237,7 @@ export class LocodeMultiApplicationRuntime {
       name,
       input,
       skillProvider,
+      hostContext,
     );
     return { ...execution, result: annotateApplicationResult(execution.result, applicationId) };
   }
@@ -311,6 +317,7 @@ export class LocodeMultiApplicationRuntime {
       ...(this.mcpStatusScope ? { mcpStatusScope: this.mcpStatusScope } : {}),
       ...(this.mcpStatusToken ? { mcpStatusToken: this.mcpStatusToken } : {}),
       stageRepository: this.stageRepository,
+      ...(this.options.researchSourceFactory ? { researchSourceFactory: this.options.researchSourceFactory } : {}),
     };
     const service = new LocodeArtifactService(serviceOptions);
     this.services.set(applicationId, service);
@@ -431,6 +438,7 @@ export function createLocodeMultiApplicationRuntimeFromEnv(
 ): LocodeMultiApplicationRuntime {
   const auth = resolveLocodeAuthFromEnv(env);
   return new LocodeMultiApplicationRuntime({
+    researchSourceFactory: (scope) => createLocodeResearchSourceServiceFromEnv(scope, {}, env),
     ...(normalizeString(env.LOCODE_APPLICATION_ID)
       ? { defaultApplicationId: normalizeString(env.LOCODE_APPLICATION_ID) }
       : {}),

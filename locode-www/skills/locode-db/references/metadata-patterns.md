@@ -26,14 +26,12 @@ DB metadata work requires an application-bound database resource.
 
 1. Check already bound database resources for the current application.
 2. Select the required resourceId explicitly. When several resources exist, do not silently use the default database.
-3. If none is bound, inspect referenceable database resources and ask the user to choose.
-4. If no bound or referenceable resource exists, stop DB metadata work for this turn. Do not invent `.db.json`, `tableId`, or table structure state.
+3. If none is bound, stop dependent DB metadata work and report that the application's resource configuration must be completed through the platform with an authorized identity. Do not search other applications or the tenant-wide catalog to substitute an unbound resource.
+4. After selecting a bound resource, read its context or preview the intended operation to capture the shared project baseline. Catalog discovery alone cannot authorize a confirmed write. Do not invent `.db.json`, `tableId`, or table structure state.
 
 Relevant host commands/endpoints include:
 
 - `locode.database.listResources`
-- `locode.database.listReferenceableResources`
-- `locode.database.bindResource`
 - `GET /res/meta/tables/{resourceId}`
 - Live resource schema snapshot, used for hidden AI context; it does not select or overwrite a design file.
 
@@ -75,15 +73,15 @@ Never use `draftTableId`, `physicalTableId`, `table:<NAME>`, graph/layout ids, g
 For a new business table in live Locode:
 
 1. Build the complete draft column list with uppercase table/column physical codes; keep business property names and SQL defaults unchanged.
-2. Call `db_create_draft_table` with the current tool's identity fields, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, optional `indexes`, and optional `position`.
-3. Re-read hidden context before using the table in downstream work.
+2. Preview `db_create_draft_table` with the canonical application/resource identity fields, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, optional `indexes`, and optional `position`. Write the reviewed intent with `confirmWrite:true` only within the authorized task scope.
+3. Re-read hidden context before using the table in downstream work. A saved shared draft does not add document membership. When the task requires it, update the explicitly selected design document through artifact stage/commit with its real resource/draft identities, preserve other members/groups/layout, and independently reread the document.
 
 For modifying an existing table:
 
 1. Read the target table context to get `draftTableId`/state, `draftFingerprint` and source-specific columns before editing.
    Use `draftColumns` as the complete replacement baseline when metadata exists; for a draft-only table require `columnsSource=draft` and use `columns`. A missing indicated draft view requires rereading, not replacing it with metadata.
 2. Build the complete replacement `columns` list, including unchanged columns.
-3. Call `db_save_draft_table_columns` with the current tool's identity fields, complete `columns` using uppercase physical codes, and the original `draftFingerprint` as `expectedFingerprint`. If changing indexes, follow `index-publication.md`; omitted indexes preserve current definitions. A conflict requires rereading and reviewing the differences, not adopting a new fingerprint to overwrite the latest draft.
+3. Preview `db_save_draft_table_columns` with the canonical application/resource/table identity fields, complete `columns` using uppercase physical codes, and the original `draftFingerprint` as `expectedFingerprint`. Apply the reviewed replacement with `confirmWrite:true` within the authorized task scope. If changing indexes, follow `index-publication.md`; omitted indexes preserve current definitions. A conflict requires rereading and reviewing the differences, not adopting a new fingerprint to overwrite the latest draft.
 4. Re-read hidden context.
 
 Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.
@@ -98,9 +96,9 @@ After saving a draft, Page/Gateway/API generation still uses runtime `columns` u
 Publishing is a separate, confirmed operation:
 
 1. Ensure the draft is saved and there are no unsaved local edits.
-2. Call `mcp__locode_db__preview_publish_table_sql` with `resourceId`, `fileId` and either `tableId` or `tableName`.
+2. Call `mcp__locode_db__preview_publish_table_sql` with the canonical application identity, `resourceId`, and either `tableId` or `tableName`. A design `docId`/`fileId` is not a shared table identity and is not a DB tool parameter.
 3. Inspect SQL, metadata before/after values, and the returned fingerprint. Supply that fingerprint when confirming publication.
-4. Call `mcp__locode_db__publish_table` only after confirmation. The tool previews SQL again before requesting permission.
+4. Call `mcp__locode_db__publish_table` with the exact reviewed `fingerprint` and `confirmPublish:true` within confirmed authorization. A conflict requires rereading and reviewing before any new publication request.
 5. Re-read the hidden DB context and target table context. After successful publish, use the refreshed `metadataTableId` for Gateway metadata nodes.
 
 ## Physical Table Without Metadata
@@ -112,7 +110,7 @@ Ask the user whether to:
 1. Run metadata sync, then use metadata `query` / `update` nodes.
 2. Skip metadata sync and use `locode-api` SQL nodes.
 
-If the user chooses sync, call `mcp__locode_db__sync_metadata` with the current DB context `resourceId`, `fileId` and `tableNames`. If the tool is unavailable, use the ER canvas reverse-engineering action or host commands `locode.database.syncSingleTableMetadata` / `locode.database.syncTables`, backed by `POST /res/meta/syncTables`.
+If the user chooses sync, preview `mcp__locode_db__sync_metadata` with the canonical application identity, explicit `resourceId` and `tableNames`, then apply the reviewed request with `confirmWrite:true` within authorized scope. If the canonical tool/service is unavailable, report that dependency and continue independent work. The developer may use the ER reverse-engineering UI; do not replace the unavailable Agent tool with raw host commands or backend POST requests.
 
 Only after synchronization succeeds and refreshed context provides a real `metadataTableId` should metadata-backed Gateway nodes use that table.
 

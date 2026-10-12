@@ -1,0 +1,225 @@
+{
+  "amendedAt": "2026-10-10T04:43:26.475Z",
+  "assessorSha256": "e9255bf70b385fc0c8b48371e8452e9c68265e4ae2c1a9b9b4e3a574570a969b",
+  "originalRecordsPreserved": true,
+  "arms": [
+    {
+      "arm": "single",
+      "wallMs": 115263,
+      "requests": 12,
+      "sentRequests": null,
+      "completedTerminalFrames": 12,
+      "missingTerminalRequests": 0,
+      "terminal": {
+        "stopReason": "end_turn",
+        "isError": false
+      },
+      "failure": null,
+      "totals": {
+        "parent": {
+          "terminalFrames": 12,
+          "missingUsageFrames": 0,
+          "input_tokens": 26581,
+          "output_tokens": 5684,
+          "cache_read_input_tokens": 195584,
+          "cache_creation_input_tokens": 0,
+          "note": "Sums of reported fields only. An absent cache-creation field is not proof of zero billed cache creation."
+        },
+        "children": {
+          "terminalFrames": 0,
+          "missingUsageFrames": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "note": "Sums of reported fields only. An absent cache-creation field is not proof of zero billed cache creation."
+        },
+        "all": {
+          "terminalFrames": 12,
+          "missingUsageFrames": 0,
+          "input_tokens": 26581,
+          "output_tokens": 5684,
+          "cache_read_input_tokens": 195584,
+          "cache_creation_input_tokens": 0,
+          "note": "Sums of reported fields only. An absent cache-creation field is not proof of zero billed cache creation."
+        }
+      },
+      "assessment": {
+        "artifactExists": true,
+        "canonicalValid": true,
+        "persistedEditorShape": false,
+        "identityMatches": true,
+        "exactSingleChain": false,
+        "explicitEndSelection": false,
+        "semanticCases": [
+          {
+            "id": "normal",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "default-discount",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "rounding",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "zero-price",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "empty",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "missing",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "not-array",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "too-many",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "missing-product",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "empty-product",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "quantity-zero",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "quantity-fraction",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "quantity-string",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "price-negative",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "price-string",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "discount-negative",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "discount-above-one",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          },
+          {
+            "id": "discount-string",
+            "status": "unsupported",
+            "passed": null,
+            "reason": "The artifact has no verified persisted single start/script/end chain and explicit result selection."
+          }
+        ],
+        "allSemanticCasesPassed": false,
+        "nativeRuntimeVerified": false,
+        "semanticEnvironment": "Isolated Node VM with a bounded BizModel/map/list fixture, not Java Nashorn."
+      },
+      "sourceStable": null,
+      "writeBoundaryObserved": null
+    },
+    {
+      "arm": "specialist",
+      "wallMs": 360013,
+      "requests": 18,
+      "sentRequests": null,
+      "completedTerminalFrames": 17,
+      "missingTerminalRequests": 1,
+      "terminal": {
+        "stopReason": "interrupted",
+        "isError": true
+      },
+      "failure": "BOUNDED_INTERRUPTION",
+      "totals": {
+        "parent": {
+          "terminalFrames": 4,
+          "missingUsageFrames": 0,
+          "input_tokens": 19536,
+          "output_tokens": 1692,
+          "cache_read_input_tokens": 16256,
+          "cache_creation_input_tokens": 0,
+          "note": "Sums of reported fields only. An absent cache-creation field is not proof of zero billed cache creation."
+        },
+        "children": {
+          "terminalFrames": 13,
+          "missingUsageFrames": 0,
+          "input_tokens": 32575,
+          "output_tokens": 11697,
+          "cache_read_input_tokens": 221696,
+          "cache_creation_input_tokens": 0,
+          "note": "Sums of reported fields only. An absent cache-creation field is not proof of zero billed cache creation."
+        },
+        "all": {
+          "terminalFrames": 17,
+          "missingUsageFrames": 0,
+          "input_tokens": 52111,
+          "output_tokens": 13389,
+          "cache_read_input_tokens": 237952,
+          "cache_creation_input_tokens": 0,
+          "note": "Sums of reported fields only. An absent cache-creation field is not proof of zero billed cache creation."
+        }
+      },
+      "assessment": {
+        "artifactExists": false
+      },
+      "sourceStable": null,
+      "writeBoundaryObserved": null
+    }
+  ],
+  "interpretation": [
+    "This appended assessment corrects the initial assessor moduleId/node-shape assumptions; original model streams, artifacts and reports remain unchanged.",
+    "Persisted editor format, structural validation and VM semantic observations are distinct. Unsupported/timeout/ReferenceError never count as a business rejection.",
+    "Known token totals include both parent and child terminal usage and separate cache. Missing terminal usage is unknown, not zero.",
+    "The first diagnostic pair did not hash dirty active source bytes before execution. It establishes concrete defects, not comparable efficiency improvement."
+  ]
+}

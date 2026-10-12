@@ -408,7 +408,6 @@ export interface LocodeDatabaseRelationContext {
 export interface LocodeDatabaseResourceListResult {
   application: LocodeApplicationInfo;
   boundResources: LocodeDatabaseResourceSummary[];
-  referenceableResources: LocodeDatabaseResourceSummary[];
   defaultResource?: LocodeDatabaseResourceSummary;
 }
 
@@ -1402,6 +1401,19 @@ export interface LocodeSavedTestTargetRunResult {
   targetName?: string;
   targetFileType?: LocodeSavedTestTargetFileType;
   stats: LocodeTestCaseStats;
+  /** Current executor capture, distinct from persisted lastRun and UI totals. */
+  runtimeRun?: import('@local/claude-code-agent-core/browser').BusinessProgressSavedTestRun;
+  acceptance?: import('./businessAcceptanceService.js').LocodeBusinessAcceptanceResult<
+    import('@local/claude-code-agent-core/browser').BusinessProgressSavedTestRun
+  >;
+  persistence?: {
+    status: 'saved' | 'unknown' | 'failed';
+    stageId: string;
+    operationId: string;
+    error?: string;
+    /** Business execution must never be repeated to retry result metadata persistence. */
+    automaticExecutionRetryAllowed: false;
+  };
 }
 
 export interface LocodeSavedTestCasesRunResult {

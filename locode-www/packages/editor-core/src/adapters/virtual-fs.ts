@@ -4,6 +4,7 @@ import type {
   WorkspaceAtomicWriteOptions,
   WorkspaceChangeNotification,
   WorkspaceConflictRecord,
+  WorkspaceFileSyncState,
   WorkspaceSearchQuery,
   WorkspaceSearchResult,
   WorkspaceSnapshot,
@@ -300,6 +301,7 @@ export interface VirtualFileSystemAdapter {
   // Optional high-performance and synchronization capabilities.
   getSnapshot?(projectId: string): Promise<WorkspaceSnapshot>;
   readFileVersioned?(projectId: string, fileId: string): Promise<VersionedFileContent>;
+  getFileSyncState?(projectId: string, fileId: string): Promise<WorkspaceFileSyncState | undefined>;
   writeFileAtomic?(
     projectId: string,
     fileId: string,
@@ -319,7 +321,7 @@ export interface VirtualFileSystemAdapter {
   ): Promise<void>;
   listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
   /** Read back matching remote copies and atomically retire redundant local jobs; never send drafts. */
-  reconcileRemoteCopies?(projectId: string): Promise<string[]>;
+  reconcileRemoteCopies?(projectId: string, fileIds?: readonly string[]): Promise<string[]>;
   restoreSyncRecoveryBackup?(
     projectId: string,
     backupId: string,
@@ -329,7 +331,7 @@ export interface VirtualFileSystemAdapter {
   /** fresh waits for older pulls; fullSnapshot also repairs missing local directory metadata. */
   requestRemotePull?(
     projectId: string,
-    options?: { fresh?: boolean; fullSnapshot?: boolean },
+    options?: { fresh?: boolean; fullSnapshot?: boolean; readOnly?: boolean },
   ): Promise<WorkspaceSyncSummary>;
   retrySyncOperation?(projectId: string, operationId: string): Promise<void>;
   discardSyncOperation?(projectId: string, operationId: string): Promise<void>;

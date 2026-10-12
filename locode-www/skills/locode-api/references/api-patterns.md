@@ -97,9 +97,10 @@ Grey ER tables require the derived context before node generation:
 
 For a physical-only table, ask the user exactly which path to take: synchronize metadata and then
 use metadata nodes, or use SQL query directly. If the user chooses synchronization, call
-`locode.database.syncSingleTableMetadata` / `locode.database.syncTables` or
-`POST /res/meta/syncTables`, refresh the derived context, and only then use its returned
-`metadataTableId`.
+the canonical `mcp__locode_db__sync_metadata` preview and confirmed request with the selected
+resourceId and tableNames. Refresh the derived context and only then use its returned
+`metadataTableId`. An unavailable canonical tool is a dependency to report; do not bypass its
+application/version/confirmation contract with raw host commands or backend POST requests.
 
 Before saying a table is missing, inspect the derived `database-er-ai-context` from `locode-db`.
 Then inspect only the target `database-er-ai-table-context`. Match physical table names

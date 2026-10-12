@@ -21,6 +21,10 @@ on a 404; list the matching resource directory only when a route does not identi
 - **Review or enrich an existing API's metadata:** read
   [api-contract-workflow.md](references/api-contract-workflow.md) and its canonical metadata reference.
   For a requested batch add [batch-contract-audit.md](references/batch-contract-audit.md).
+- **Explicit typed API delegation, or an already bound `locode-api-writer` child:** read
+  [typed-api-delegation.md](references/typed-api-delegation.md). The parent reads the work-order
+  route and required live evidence; the child reads its selected graph contracts. Do not preload
+  the authoring workflow, graph schema and every node reference in the delegating parent.
 - **Create/edit a Gateway graph:** read
   [api-authoring-workflow.md](references/api-authoring-workflow.md), which owns discovery,
   node/recipe selection, validation, draft save and independent readback. Load locode for the

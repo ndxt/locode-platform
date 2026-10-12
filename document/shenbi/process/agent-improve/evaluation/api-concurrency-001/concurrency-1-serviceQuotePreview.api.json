@@ -1,0 +1,179 @@
+{
+  "edges": [
+    {
+      "id": "edge-start-script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-script-end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "params": [],
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "discountRate": {
+            "default": 0,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "productId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantity": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unitPrice": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity",
+                "unitPrice"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    "responses": [
+      {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "discount": {
+              "type": "number"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "net": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gross",
+            "discount",
+            "net",
+            "count"
+          ],
+          "type": "object"
+        },
+        "statusCode": "200"
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read"
+      }
+    }
+  },
+  "id": "service-quote-api",
+  "meta": {
+    "exitWhenError": true,
+    "fakeData": "{\"gross\":37,\"discount\":3.7,\"net\":33.3,\"count\":5}",
+    "httpMethod": "POST",
+    "moduleId": "pilot-module",
+    "optDesc": "服务报价试算（纯计算预览，REQ-SERVICE-01/02/03）。POST /service-quote-preview：items 1..20 行（productId 非空、quantity 整数≥1、unitPrice≥0），discountRate 0..1 默认 0。返回 gross、discount、net、count，金额四舍五入 2 位小数。示例 2×12.50+3×4.00、rate 0.1 → 37.00/3.70/33.30/5。不读写业务数据、不调外部服务。",
+    "requestBodyType": "obj",
+    "routeUrl": "/service-quote-preview",
+    "taskType": "P"
+  },
+  "name": "serviceQuotePreview",
+  "nodes": [
+    {
+      "config": {
+        "description": "接收 POST /service-quote-preview 请求体（items + discountRate）",
+        "exceptionAsError": true,
+        "httpMethod": "POST",
+        "logLevel": "info",
+        "name": "开始",
+        "path": "/service-quote-preview",
+        "retryBackoff": 2,
+        "retryCount": 0,
+        "retryInterval": 1000
+      },
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 0,
+        "y": 120
+      }
+    },
+    {
+      "config": {
+        "description": "校验输入并按 REQ-SERVICE-01 计算报价：gross/discount/net/count，金额 2 位小数；非法输入抛出显式错误",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "name": "报价试算",
+        "retryBackoff": 2,
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "scriptText": "function runOpt(bizModel) {\n  function getVal(obj, key) {\n    if (obj === null || obj === undefined) return null;\n    if (typeof obj.get === 'function') {\n      var mv = obj.get(key);\n      if (mv !== null && mv !== undefined) return mv;\n    }\n    return obj[key];\n  }\n  function listLen(list) {\n    if (list === null || list === undefined) return -1;\n    if (typeof list.size === 'function') return list.size();\n    if (typeof list.length === 'number') return list.length;\n    return -1;\n  }\n  function listGet(list, i) {\n    if (typeof list.get === 'function') return list.get(i);\n    return list[i];\n  }\n  function isNum(v) {\n    return typeof v === 'number' && isFinite(v);\n  }\n  function round2(v) {\n    return Math.round(v * 100) / 100;\n  }\n\n  var body = bizModel.getDataSet('__request_body');\n  if (body === null || body === undefined) {\n    throw new Error('请求体不能为空：必须提供 items 数组');\n  }\n\n  var items = getVal(body, 'items');\n  var itemCount = listLen(items);\n  if (itemCount < 1 || itemCount > 20) {\n    throw new Error('items 必须为 1..20 行的明细数组，当前行数：' + itemCount);\n  }\n\n  var discountRate = getVal(body, 'discountRate');\n  if (discountRate === null || discountRate === undefined) discountRate = 0;\n  if (!isNum(discountRate) || discountRate < 0 || discountRate > 1) {\n    throw new Error('discountRate 必须为 0..1 之间的数字');\n  }\n\n  var gross = 0;\n  var count = 0;\n  for (var i = 0; i < itemCount; i++) {\n    var rowNo = i + 1;\n    var item = listGet(items, i);\n    if (item === null || item === undefined) {\n      throw new Error('第 ' + rowNo + ' 行明细不能为空');\n    }\n    var productId = getVal(item, 'productId');\n    if (typeof productId !== 'string' || productId.replace(/^\\s+|\\s+$/g, '') === '') {\n      throw new Error('第 ' + rowNo + ' 行 productId 必须为非空字符串');\n    }\n    var quantity = getVal(item, 'quantity');\n    if (!isNum(quantity) || Math.floor(quantity) !== quantity || quantity < 1) {\n      throw new Error('第 ' + rowNo + ' 行 quantity 必须为不小于 1 的整数');\n    }\n    var unitPrice = getVal(item, 'unitPrice');\n    if (!isNum(unitPrice) || unitPrice < 0) {\n      throw new Error('第 ' + rowNo + ' 行 unitPrice 必须为不小于 0 的数字（CNY）');\n    }\n    gross += quantity * unitPrice;\n    count += quantity;\n  }\n\n  var grossR = round2(gross);\n  var discountR = round2(gross * discountRate);\n  var netR = round2(grossR - discountR);\n\n  return {\n    gross: grossR,\n    discount: discountR,\n    net: netR,\n    count: count\n  };\n}",
+        "scriptType": "js"
+      },
+      "id": "node_script",
+      "kind": "script",
+      "label": "报价试算",
+      "position": {
+        "x": 220,
+        "y": 120
+      }
+    },
+    {
+      "config": {
+        "description": "返回 node_script 的计算结果：gross、discount、net、count",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "name": "返回结果",
+        "resultType": "data",
+        "retryBackoff": 2,
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_script"
+        }
+      },
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": {
+        "x": 440,
+        "y": 120
+      }
+    }
+  ],
+  "type": "api-gateway"
+}

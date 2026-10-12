@@ -218,7 +218,7 @@ test('metadata sync semantic failure emits failed activity without synced target
       return jsonResponse({ code: 0, data: [] });
     },
   });
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db-sync-activity' });
   const activities: McpActivityEventV1[] = [];
   const originalRecordActivity = service.recordMcpActivity.bind(service);
   service.recordMcpActivity = async (input) => {
@@ -562,7 +562,7 @@ test('draft column save preserves the write receipt but reports failed readback'
     return activity;
   };
 
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db-columns' });
   await assert.rejects(
     executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
       resourceId: 'db-columns',

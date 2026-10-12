@@ -83,6 +83,13 @@ export interface PluginFileExecutionResult {
   logs: unknown[];
   duration: number;
   error?: unknown;
+  /** Native host provenance after resolving the actual application/artifact invocation. */
+  nativeExecution?: {
+    applicationId: string;
+    fileId: string;
+    executor: 'gateway-draft' | 'gateway-published';
+    outcome: 'completed' | 'unknown';
+  };
 }
 
 export type PluginDebugCommand = 'continue' | 'stepInto' | 'stepOver' | 'stepOut' | 'stop';

@@ -11,6 +11,7 @@ import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
 import type { DatabasePlanningAllocationAudit } from './batchDatabaseAllocation.js';
+import type { BusinessProgressEvidence } from './businessProgress.js';
 import {
   captureRequirements,
   requirementBindings,
@@ -105,6 +106,8 @@ export interface BatchProgress {
   verificationRetryAt?: number;
   /** Host-confirmed DB planning identity corrections; no business obligation is removed. */
   databaseAllocations?: DatabasePlanningAllocationAudit[];
+  /** Trusted host observations only; public TodoWrite cannot supply runtime/publication proof. */
+  businessEvidence?: BusinessProgressEvidence[];
 }
 
 /** Shared completion disposition; waiting dependencies never shrink the denominator. */
@@ -223,7 +226,13 @@ export async function restoreBatch(
     throw new Error('Unsupported batch checkpoint; refusing to discard unfinished progress.');
   }
   assertBatchScope(saved.batch);
-  return structuredClone(saved.batch);
+  const batch = structuredClone(saved.batch);
+  if (batch.businessEvidence)
+    batch.businessEvidence = batch.businessEvidence.map((entry) => ({
+      ...entry,
+      historical: true,
+    }));
+  return batch;
 }
 
 /** Select the same target scope for all engines before using the host's verifier. */

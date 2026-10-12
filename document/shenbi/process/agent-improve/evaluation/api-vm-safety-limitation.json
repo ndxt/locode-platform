@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-10T05:00:14.108Z",
+  "originalRecordsPreserved": true,
+  "archivedRecords": [
+    {
+      "path": "document/shenbi/process/agent-improve/evaluation/api-paired-001/frozen.json",
+      "sha256": "c442c971864c04fc3d0077108ef1e498617af480a3c1a47bbd37d33945715efd"
+    },
+    {
+      "path": "document/shenbi/process/agent-improve/evaluation/api-paired-001/single.json",
+      "sha256": "b2b7970e39d7977a519375afd46a222d68c3d4fcc9de762559168e5c23a4ba34"
+    },
+    {
+      "path": "document/shenbi/process/agent-improve/evaluation/api-paired-001/specialist.json",
+      "sha256": "a4dbab8d43963b8170b912e6c25af7d45402a2b2eeeb724d2fb2518fd07cfaa4"
+    },
+    {
+      "path": "document/shenbi/process/agent-improve/evaluation/api-paired-001/single.api.json",
+      "sha256": "7e34f85daed753359e14c9369082a42691fc164d2fc5db7be4147d79f0cae22a"
+    },
+    {
+      "path": "document/shenbi/process/agent-improve/evaluation/api-paired-001/assessment-amendment.json",
+      "sha256": "9966214afccc4e50a5086c711e7167925c18df780f66fc15a0be2f6671b7e7d1"
+    }
+  ],
+  "limitation": {
+    "priorEvaluator": "Node VM with host-origin BizModel functions",
+    "isolationVerified": false,
+    "controlledProbe": "bizModel.getDataSet.constructor(\"return typeof process\")()",
+    "observedResult": "object",
+    "implication": "A host-origin constructor can reach process. VM timeout does not establish filesystem, network, asynchronous or host-authority isolation.",
+    "probeScope": "Only typeof process was inspected; the controlled probe did not read environment variables, credentials or application files, make network requests, or execute business operations.",
+    "priorAccessConclusion": "Available evidence does not establish that generated scripts accessed these host resources. Historical isolation claims remain unverified."
+  },
+  "interpreterAudit": {
+    "checked": "Workspace and vendor module resolution/stores, known bundled Node packages, bundled Python engines and native command names; no network or installation.",
+    "nodeUnavailable": [
+      "quickjs-emscripten",
+      "@jitl/quickjs-wasmfile-release-sync",
+      "js-interpreter",
+      "isolated-vm",
+      "ses",
+      "vm2"
+    ],
+    "pythonUnavailable": ["quickjs", "js2py", "py_mini_racer"],
+    "nativeCommandsNotFound": ["qjs", "quickjs", "js", "jsc"],
+    "parserOnly": "Installed Acorn parses JavaScript; it is not an execution sandbox."
+  },
+  "currentAssessment": {
+    "generatedSourceCompilation": "disabled",
+    "generatedSourceExecution": "disabled",
+    "plannedSemanticCases": 18,
+    "executedSemanticCases": 0,
+    "semanticCaseStatus": "unavailable",
+    "semanticCasePassed": null,
+    "allSemanticCasesPassed": null,
+    "nativeRuntimeVerified": false,
+    "remainingEvidence": [
+      "actual canonical static validation",
+      "persisted editor shape",
+      "identity and request matching",
+      "explicit single-chain and output selection",
+      "requirement IDs pending separate manual review"
+    ],
+    "manualReviewLimit": "Manual source review is not native API/Nashorn runtime acceptance."
+  },
+  "restorationRequirements": [
+    "Audited interpreter with no host process/require/functions/objects exposed",
+    "Filesystem and network access denied by enforced capability boundaries",
+    "Constructor and asynchronous escape probes cannot touch host resources",
+    "Run budget can be forcibly interrupted including infinite loops",
+    "ES5, BizModel and Java-map/list differences documented separately from native runtime acceptance"
+  ],
+  "amendmentScope": "This separate note limits historical safety/semantic interpretation without rewriting original model output, usage or earlier assessment files."
+}

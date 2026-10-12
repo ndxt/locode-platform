@@ -3,13 +3,18 @@
 Use for contract concepts, field locations, and documentation consistency. This reference is
 sufficient for a conceptual explanation; read graph or save recipes only when doing those tasks.
 
-| Meaning | Gateway document | Backend API record |
-| --- | --- | --- |
-| Query/path/cookie/header descriptors | `extProps.params` | `extProps.params` |
-| JSON body contract | `extProps.requestBody` | `extProps.requestBody` |
-| Actual end-node business payload | `extProps.responses` | `extProps.responses` |
-| Purpose, limitations, supported synonyms | `meta.optDesc` | root `optDesc` |
-| Mock/example text | `meta.fakeData` | root `fakeData` |
+| Meaning                                  | Gateway document       | Backend API record     |
+| ---------------------------------------- | ---------------------- | ---------------------- |
+| Query/path/cookie/header descriptors     | `extProps.params`      | `extProps.params`      |
+| JSON body contract                       | `extProps.requestBody` | `extProps.requestBody` |
+| Actual end-node business payload         | `extProps.responses`   | `extProps.responses`   |
+| Purpose, limitations, supported synonyms | `meta.optDesc`         | root `optDesc`         |
+| Mock/example text                        | `meta.fakeData`        | root `fakeData`        |
+
+`meta.optDesc` is limited to 256 UTF-16 code units in draft and formal storage, as counted by
+JavaScript string `length` (an emoji can occupy two units). Write a concise purpose within that
+limit; keep detailed requirements/design in the requirement or model document. Do not silently
+truncate the description or treat an oversized value as ready to save.
 
 `params` is an array with paramName, paramIn, type, description, required and supported schema
 constraints. `paramIn` permits only `query`, `path`, `cookie`, `header`; never `body`.

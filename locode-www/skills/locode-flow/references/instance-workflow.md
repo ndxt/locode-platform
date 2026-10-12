@@ -9,3 +9,7 @@ For instance lists read `skill://locode-flow/references/flow-instance-list.md`; 
 - Runtime graph views are read-only. Never save instance state, progress or logs into the workflow definition.
 
 State which instances/nodes and time range were observed, what the backend reported, and which branches remain unobserved. These tools diagnose runtime state; their success does not itself authorize a node operation or prove all instances passed. Follow the selected reference and existing task authorization for any requested operation.
+
+For reviewed approval and business terminal-state evidence, read `semantic-acceptance.md` and use
+`mcp__locode_flow__verify_approval` with the actual instance/node IDs. The verifier performs only
+authenticated native reads; it neither starts nor submits an instance.

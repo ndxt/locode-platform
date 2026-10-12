@@ -80,33 +80,18 @@ export class LocodeDatabaseService {
   ) {}
 
   async listResources(): Promise<LocodeDatabaseResourceListResult> {
-    const result = await this.loadResources();
-    await Promise.all(
-      [...result.boundResources, ...result.referenceableResources].map((resource) =>
-        this.captureResourceGenerations(resource.serviceId),
-      ),
-    );
-    return result;
+    return await this.loadResources();
   }
 
   private async loadResources(): Promise<LocodeDatabaseResourceListResult> {
     const application = await this.options.getApplicationInfo();
-    const [boundResources, allResources] = await Promise.all([
-      this.readBoundResources(),
-      application.topUnit ? this.readAllResources(application.topUnit).catch(() => []) : [],
-    ]);
-    const boundIds = new Set(boundResources.map((resource) => resource.serviceId));
-    const referenceableResources = allResources.filter(
-      (resource) => !boundIds.has(resource.serviceId),
-    );
+    const boundResources = await this.readBoundResources();
     const defaultResource =
       boundResources.find((resource) => resource.asDefault?.toUpperCase() === 'T') ??
-      boundResources[0] ??
-      referenceableResources[0];
+      boundResources[0];
     return {
       application,
       boundResources,
-      referenceableResources,
       ...(defaultResource ? { defaultResource } : {}),
     };
   }
@@ -1519,16 +1504,11 @@ export class LocodeDatabaseService {
   ): Promise<LocodeDatabaseResourceSummary> {
     const normalizedResourceId = normalizeString(resourceId);
     const resources = await this.loadResources();
-    if (
-      !normalizedResourceId &&
-      resources.boundResources.length + resources.referenceableResources.length > 1
-    ) {
+    if (!normalizedResourceId && resources.boundResources.length > 1) {
       throw new Error('resourceId is required when multiple databases are available.');
     }
     const resource = normalizedResourceId
-      ? [...resources.boundResources, ...resources.referenceableResources].find(
-          (item) => item.serviceId === normalizedResourceId,
-        )
+      ? resources.boundResources.find((item) => item.serviceId === normalizedResourceId)
       : resources.defaultResource;
     if (!resource) {
       throw new Error('当前应用没有可用数据库资源。');
@@ -1616,13 +1596,6 @@ export class LocodeDatabaseService {
         query: { pageNo: 1, pageSize: 500, serviceType: 'D' },
       },
     );
-    return normalizeResourceList(payload);
-  }
-
-  private async readAllResources(topUnit: string): Promise<LocodeDatabaseResourceSummary[]> {
-    const payload = await this.options.client.request<unknown>('/res/service', {
-      query: { topUnit, pageNo: 1, pageSize: 500, serviceType: 'D' },
-    });
     return normalizeResourceList(payload);
   }
 

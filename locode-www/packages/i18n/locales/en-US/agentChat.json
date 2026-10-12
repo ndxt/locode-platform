@@ -555,6 +555,7 @@
       "consoleDescription": "Mirror structured traces to the browser console."
     },
     "projectRequired": "Open a Locode project first.",
+    "sessionOwnerUnavailable": "This saved session cannot be restored for the current signed-in user. The original data is preserved; start a new session to continue.",
     "fileCount": "{{count}} files",
     "dictionary": "Data dictionary"
   },

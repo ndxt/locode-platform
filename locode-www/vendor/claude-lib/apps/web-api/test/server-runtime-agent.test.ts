@@ -23,40 +23,110 @@ import {
 import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
 
 test('page alternative advice counts actual missing nested fields without imposing a submission limit', () => {
-  const schema = { type: 'object', properties: { rows: { type: 'array', items: {
-    type: 'object', properties: { name: { type: 'string' }, count: { type: 'number' } }, required: ['name', 'count'],
-  } } }, required: ['rows'] };
+  const schema = {
+    type: 'object',
+    properties: {
+      rows: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { name: { type: 'string' }, count: { type: 'number' } },
+          required: ['name', 'count'],
+        },
+      },
+    },
+    required: ['rows'],
+  };
   const result = describeFormCompletion(schema, { rows: [{}, {}, {}] });
   assert.equal(result.missingFieldCount, 6);
   assert.equal(result.pageAlternativeSuggested, true);
-  assert.equal(describeFormCompletion(schema, { rows: [{ name: 'known', count: 0 }] }).missingFieldCount, 0);
+  assert.equal(
+    describeFormCompletion(schema, { rows: [{ name: 'known', count: 0 }] }).missingFieldCount,
+    0,
+  );
 });
 
 test('actual tool preparation binds query results to API and page choices without executing a write', async () => {
   const config = { schemaVersion: 2, enabled: true, limits: { maxToolCallsPerTurn: 8 } };
   const digest = 'a'.repeat(64);
-  const schema = { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false };
-  const rows = [{ id: 'P1', name: 'Same' }, { id: 'P2', name: 'Same' }];
+  const schema = {
+    type: 'object',
+    properties: { projectId: { type: 'string' } },
+    required: ['projectId'],
+    additionalProperties: false,
+  };
+  const rows = [
+    { id: 'P1', name: 'Same' },
+    { id: 'P2', name: 'Same' },
+  ];
   const preparedForms: unknown[] = [];
   const executions: string[] = [];
   const input = {
-    session: { applicationId: 'app', topUnit: 'tenant', userId: 'A' }, policy: parseRuntimePolicy(config),
-    tools: [{ id: 'lookup', gatewayFileId: 'lookup', definitionDigest: digest, label: 'Lookup', description: '' }],
+    session: { applicationId: 'app', topUnit: 'tenant', userId: 'A' },
+    policy: parseRuntimePolicy(config),
+    tools: [
+      {
+        id: 'lookup',
+        gatewayFileId: 'lookup',
+        definitionDigest: digest,
+        label: 'Lookup',
+        description: '',
+      },
+    ],
     formCandidates: [{ id: 'apply', gatewayFileId: 'apply', definitionDigest: digest }],
     navigationCandidates: [{ source: 'page', id: 'details' }],
-    prepareForm: async (...args: unknown[]) => { preparedForms.push(args); return { formId: 'prepared' }; },
+    prepareForm: async (...args: unknown[]) => {
+      preparedForms.push(args);
+      return { formId: 'prepared' };
+    },
   } as unknown as RuntimeAgentStreamInput;
-  const options = { locodeApiBaseUrl: 'https://locode.invalid', fetcher: (async (url: RequestInfo | URL) => {
-    const path = new URL(String(url)).pathname;
-    if (path.startsWith('/dde/run/')) { executions.push(path); return Response.json({ code: 0, data: { rows } }); }
-    if (path.startsWith('/page/meta/entries/')) return Response.json({ code: 0, data: { pageId: 'details', applicationId: 'app', topUnit: 'tenant', title: 'Details', definitionDigest: digest,
-      paramsSchema: { kind: 'object', properties: { projectId: { kind: 'string', required: true } } } } });
-    if (path.startsWith('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } } });
-    if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
-    const id = path.split('/').at(-1);
-    return Response.json({ code: 0, data: { inputSchema: id === 'apply' ? schema : { type: 'object', properties: {} }, title: id,
-      annotations: { readOnlyHint: id === 'lookup' }, _meta: { applicationId: 'app', optApiId: id, definitionDigest: digest, httpMethod: 'GET', execution: { effect: id === 'lookup' ? 'read' : 'write' } } } });
-  }) as typeof fetch };
+  const options = {
+    locodeApiBaseUrl: 'https://locode.invalid',
+    fetcher: (async (url: RequestInfo | URL) => {
+      const path = new URL(String(url)).pathname;
+      if (path.startsWith('/dde/run/')) {
+        executions.push(path);
+        return Response.json({ code: 0, data: { rows } });
+      }
+      if (path.startsWith('/page/meta/entries/'))
+        return Response.json({
+          code: 0,
+          data: {
+            pageId: 'details',
+            applicationId: 'app',
+            topUnit: 'tenant',
+            title: 'Details',
+            definitionDigest: digest,
+            paramsSchema: {
+              kind: 'object',
+              properties: { projectId: { kind: 'string', required: true } },
+            },
+          },
+        });
+      if (path.startsWith('/app/info/'))
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } },
+        });
+      if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
+      const id = path.split('/').at(-1);
+      return Response.json({
+        code: 0,
+        data: {
+          inputSchema: id === 'apply' ? schema : { type: 'object', properties: {} },
+          title: id,
+          annotations: { readOnlyHint: id === 'lookup' },
+          _meta: {
+            applicationId: 'app',
+            optApiId: id,
+            definitionDigest: digest,
+            httpMethod: 'GET',
+            execution: { effect: id === 'lookup' ? 'read' : 'write' },
+          },
+        },
+      });
+    }) as typeof fetch,
+  };
   const prepared = await prepareRuntimeAgentTools(input, options);
   const run = (id: string, values: unknown) =>
     prepared.execute({
@@ -67,10 +137,21 @@ test('actual tool preparation binds query results to API and page choices withou
   const query = (await run('lookup', {})) as { result: unknown; selectionResultId: string };
   assert.deepEqual(query.result, { rows });
   assert.match(query.selectionResultId, /^[a-f0-9]{32}$/);
-  const selections = [{ field: 'projectId', resultId: query.selectionResultId, itemsPath: ['rows'], valueField: 'id', labelFields: ['name'] }];
+  const selections = [
+    {
+      field: 'projectId',
+      resultId: query.selectionResultId,
+      itemsPath: ['rows'],
+      valueField: 'id',
+      labelFields: ['name'],
+    },
+  ];
   const preparedCard = (await run('form_apply', { values: {}, selections })) as any;
   assert.deepEqual(preparedCard.selectionBindings, [{ field: 'projectId', choiceCount: 2 }]);
-  assert.deepEqual((preparedForms[0] as any[])[2][0].options, [{ value: 'P1', label: 'Same [P1]' }, { value: 'P2', label: 'Same [P2]' }]);
+  assert.deepEqual((preparedForms[0] as any[])[2][0].options, [
+    { value: 'P1', label: 'Same [P1]' },
+    { value: 'P2', label: 'Same [P2]' },
+  ]);
   assert.deepEqual(((await run('form_apply', { values: {} })) as any).selectionBindings, []);
   const page = (await run('navigation_page_details', { values: {}, selections })) as any;
   assert.match(page.navigation.navigationId, /^[a-f0-9]{32}$/);
@@ -88,8 +169,13 @@ test('actual tool preparation binds query results to API and page choices withou
   })) as any;
   assert.equal(borrowed.success, false);
   input.session.formDraft = {
-    formId: 'f'.repeat(32), revision: 'e'.repeat(32), optApiId: 'apply', definitionDigest: digest,
-    createdAt: '2026-09-21T00:00:00Z', expiresAt: '2026-09-22T00:00:00Z', values: {},
+    formId: 'f'.repeat(32),
+    revision: 'e'.repeat(32),
+    optApiId: 'apply',
+    definitionDigest: digest,
+    createdAt: '2026-09-21T00:00:00Z',
+    expiresAt: '2026-09-22T00:00:00Z',
+    values: {},
     selections: (preparedForms[0] as any[])[2],
   };
   // The persisted card order stays authoritative even if a later query returns another order.
@@ -98,12 +184,20 @@ test('actual tool preparation binds query results to API and page choices withou
   const formTool = continued.tools.find((tool) => tool.id === 'form_apply')!;
   assert.ok(formTool.description.includes('"position":2,"value":"P2"'));
   assert.ok(!formTool.description.includes(query.selectionResultId));
-  await continued.execute({ tool: formTool, session: input.session, input: { values: { projectId: 'P2' } } });
+  await continued.execute({
+    tool: formTool,
+    session: input.session,
+    input: { values: { projectId: 'P2' } },
+  });
   assert.deepEqual((preparedForms.at(-1) as any[])[1], { projectId: 'P2' });
-  const revoked = await prepareRuntimeAgentTools(input, { ...options, fetcher: (async (url: RequestInfo | URL) => {
-    if (new URL(String(url)).pathname.endsWith('/mcp-tools/lookup')) return Response.json({ code: 403 });
-    return options.fetcher(url);
-  }) as typeof fetch });
+  const revoked = await prepareRuntimeAgentTools(input, {
+    ...options,
+    fetcher: (async (url: RequestInfo | URL) => {
+      if (new URL(String(url)).pathname.endsWith('/mcp-tools/lookup'))
+        return Response.json({ code: 403 });
+      return options.fetcher(url);
+    }) as typeof fetch,
+  });
   assert.equal(
     revoked.tools.some((tool) => tool.id === 'form_apply'),
     false,
@@ -116,46 +210,107 @@ test('unsupported authorized forms retain diagnostics and navigate without expos
   const config = { schemaVersion: 2, enabled: true };
   const schemas = {
     attachment: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
-    conditional: { type: 'object', properties: {}, if: { required: ['type'] }, then: { required: ['file'] } },
-    large: { type: 'object', properties: { rows: { type: 'array', minItems: 21, items: { type: 'string' } } } },
+    conditional: {
+      type: 'object',
+      properties: {},
+      if: { required: ['type'] },
+      then: { required: ['file'] },
+    },
+    large: {
+      type: 'object',
+      properties: { rows: { type: 'array', minItems: 21, items: { type: 'string' } } },
+    },
   };
   let preparations = 0;
-  const input = { ...runtimeAgentTestInput([]), policy: parseRuntimePolicy(config),
-    formCandidates: [...Object.keys(schemas), 'denied'].map(id => ({ id, gatewayFileId: id, definitionDigest: digest, label: id, description: '' })),
+  const input = {
+    ...runtimeAgentTestInput([]),
+    policy: parseRuntimePolicy(config),
+    formCandidates: [...Object.keys(schemas), 'denied'].map((id) => ({
+      id,
+      gatewayFileId: id,
+      definitionDigest: digest,
+      label: id,
+      description: '',
+    })),
     navigationCandidates: [{ source: 'page', id: 'existing' }],
-    prepareForm: async () => { preparations++; return { formId: 'unexpected' }; },
+    prepareForm: async () => {
+      preparations++;
+      return { formId: 'unexpected' };
+    },
   } as RuntimeAgentStreamInput;
   input.session.topUnit = 'tenant';
-  const prepared = await prepareRuntimeAgentTools(input, { locodeApiBaseUrl: 'https://locode.invalid',
-    fetcher: async url => {
+  const prepared = await prepareRuntimeAgentTools(input, {
+    locodeApiBaseUrl: 'https://locode.invalid',
+    fetcher: async (url) => {
       const path = new URL(String(url)).pathname;
       assert.ok(!path.startsWith('/dde/run/'), 'Fallback must never dispatch a business API');
       if (path.endsWith('/denied')) return Response.json({ code: 403 });
-      if (path.startsWith('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'demo-app', topUnit: 'tenant', appSetUp: { optAgent: config } } });
+      if (path.startsWith('/app/info/'))
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'demo-app', topUnit: 'tenant', appSetUp: { optAgent: config } },
+        });
       if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
-      if (path.startsWith('/page/meta/entries/')) return Response.json({ code: 0, data: {
-        pageId: 'existing', applicationId: 'demo-app', topUnit: 'tenant', title: 'Existing business page', definitionDigest: digest,
-        paramsSchema: { recordId: { kind: 'string', required: true } },
-      } });
+      if (path.startsWith('/page/meta/entries/'))
+        return Response.json({
+          code: 0,
+          data: {
+            pageId: 'existing',
+            applicationId: 'demo-app',
+            topUnit: 'tenant',
+            title: 'Existing business page',
+            definitionDigest: digest,
+            paramsSchema: { recordId: { kind: 'string', required: true } },
+          },
+        });
       const id = path.split('/').at(-1)!;
-      return Response.json({ code: 0, data: { title: id, inputSchema: schemas[id as keyof typeof schemas],
-        _meta: { applicationId: 'demo-app', topUnit: 'tenant', optApiId: id, definitionDigest: digest, execution: { effect: 'write' } } } });
-    } });
-  assert.equal(prepared.tools.filter(tool => tool.formReference).length, 0);
-  assert.deepEqual(prepared.formLimitations.map(item => item.title), Object.keys(schemas));
-  assert.ok(prepared.formLimitations.every(item => item.reason && item.path));
+      return Response.json({
+        code: 0,
+        data: {
+          title: id,
+          inputSchema: schemas[id as keyof typeof schemas],
+          _meta: {
+            applicationId: 'demo-app',
+            topUnit: 'tenant',
+            optApiId: id,
+            definitionDigest: digest,
+            execution: { effect: 'write' },
+          },
+        },
+      });
+    },
+  });
+  assert.equal(prepared.tools.filter((tool) => tool.formReference).length, 0);
+  assert.deepEqual(
+    prepared.formLimitations.map((item) => item.title),
+    Object.keys(schemas),
+  );
+  assert.ok(prepared.formLimitations.every((item) => item.reason && item.path));
   let turns = 0;
-  const adapter: ModelAdapter = { async *stream(request) {
-    assert.match(JSON.stringify(request.messages), /Authorized operations unavailable/);
-    assert.doesNotMatch(JSON.stringify(request.messages), /denied/);
-    if (turns++ === 0) {
-      yield { type: 'tool_use_delta', index: 0, toolUseId: 'nav', name: 'navigation_page_existing',
-        inputDelta: JSON.stringify({ values: { recordId: 'known-object' } }) };
-      yield { type: 'message_stop', stopReason: 'tool_calls' };
-    }
-  } };
-  const chunks = await collect(streamRuntimeAgentModelWithAdapter({ ...input, tools: prepared.tools,
-    formLimitations: prepared.formLimitations }, adapter, { provider: 'test-provider', model: 'test-model' }, prepared.execute));
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      assert.match(JSON.stringify(request.messages), /Authorized operations unavailable/);
+      assert.doesNotMatch(JSON.stringify(request.messages), /denied/);
+      if (turns++ === 0) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'nav',
+          name: 'navigation_page_existing',
+          inputDelta: JSON.stringify({ values: { recordId: 'known-object' } }),
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+      }
+    },
+  };
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      { ...input, tools: prepared.tools, formLimitations: prepared.formLimitations },
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      prepared.execute,
+    ),
+  );
   assert.equal(preparations, 0);
   assert.match(JSON.stringify(chunks), /known-object/);
   assert.match(JSON.stringify(chunks), /Existing business page/);
@@ -163,62 +318,148 @@ test('unsupported authorized forms retain diagnostics and navigate without expos
 
 test('parameter submission calls the existing DDE route with exact values and never a page/action endpoint', async () => {
   const calls: string[] = [];
-  const result = await executeRuntimeForm({
-    headers: new Headers({ 'x-auth-token': 'test-credential' }),
-    tool: { _meta: { httpMethod: 'POST' } },
-    draft: { formId: 'a'.repeat(32), revision: 'b'.repeat(32), optApiId: 'leave_apply',
-      definitionDigest: 'c'.repeat(64), createdAt: '2026-09-20', expiresAt: '2026-09-21',
-      values: { days: 1, type: 'business-defined-code' } },
-  }, { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async (url, init) => {
-    calls.push(String(url));
-    assert.equal(new Headers(init?.headers).get('X-Locode-Assistant-Definition'), null);
-    assert.deepEqual(JSON.parse(String(init?.body)), { days: 1, type: 'business-defined-code' });
-    return Response.json({ code: 701, message: 'Invalid category' });
-  } });
+  const result = await executeRuntimeForm(
+    {
+      headers: new Headers({ 'x-auth-token': 'test-credential' }),
+      tool: { _meta: { httpMethod: 'POST' } },
+      draft: {
+        formId: 'a'.repeat(32),
+        revision: 'b'.repeat(32),
+        optApiId: 'leave_apply',
+        definitionDigest: 'c'.repeat(64),
+        createdAt: '2026-09-20',
+        expiresAt: '2026-09-21',
+        values: { days: 1, type: 'business-defined-code' },
+      },
+    },
+    {
+      locodeApiBaseUrl: 'https://locode.invalid/apis',
+      fetcher: async (url, init) => {
+        calls.push(String(url));
+        assert.equal(new Headers(init?.headers).get('X-Locode-Assistant-Definition'), null);
+        assert.deepEqual(JSON.parse(String(init?.body)), {
+          days: 1,
+          type: 'business-defined-code',
+        });
+        return Response.json({ code: 701, message: 'Invalid category' });
+      },
+    },
+  );
   assert.deepEqual(calls, ['https://locode.invalid/apis/dde/run/leave_apply']);
   assert.deepEqual(result, { code: 701, message: 'Invalid category' });
 });
 
 test('Gateway business errors in HTTP 200 responses never become successful tool results', async () => {
-  const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['read'], apiDefinitionDigests: { read: 'a'.repeat(64) } };
+  const optAgent = {
+    schemaVersion: 1,
+    enabled: true,
+    allowedApiIds: ['read'],
+    apiDefinitionDigests: { read: 'a'.repeat(64) },
+  };
   for (const payload of [{ code: 701, data: null }, { data: [] }, {}, { code: '0', data: [] }]) {
-    await assert.rejects(executeLocodeGatewayTool({
-      scope: { applicationId: 'app', topUnit: 'tenant' }, policyDigest: parseRuntimePolicy(optAgent).digest,
-      tool: { id: 'read', gatewayFileId: 'read', label: 'read', description: 'read', method: 'GET' }, input: {},
-    }, { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async url => {
-      const path = String(url);
-      return Response.json(path.includes('/dde/run/') ? payload : { code: 0, data: path.includes('/app/info/')
-        ? { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent } }
-        : path.includes('mcp-tools?') ? { tools: [{}] } : { annotations: { readOnlyHint: true }, _meta: {
-          applicationId: 'app', optApiId: 'read', definitionDigest: 'a'.repeat(64), execution: { effect: 'read' },
-        } } });
-    } }), /business response/);
+    await assert.rejects(
+      executeLocodeGatewayTool(
+        {
+          scope: { applicationId: 'app', topUnit: 'tenant' },
+          policyDigest: parseRuntimePolicy(optAgent).digest,
+          tool: {
+            id: 'read',
+            gatewayFileId: 'read',
+            label: 'read',
+            description: 'read',
+            method: 'GET',
+          },
+          input: {},
+        },
+        {
+          locodeApiBaseUrl: 'https://locode.invalid/apis',
+          fetcher: async (url) => {
+            const path = String(url);
+            return Response.json(
+              path.includes('/dde/run/')
+                ? payload
+                : {
+                    code: 0,
+                    data: path.includes('/app/info/')
+                      ? { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent } }
+                      : path.includes('mcp-tools?')
+                        ? { tools: [{}] }
+                        : {
+                            annotations: { readOnlyHint: true },
+                            _meta: {
+                              applicationId: 'app',
+                              optApiId: 'read',
+                              definitionDigest: 'a'.repeat(64),
+                              execution: { effect: 'read' },
+                            },
+                          },
+                  },
+            );
+          },
+        },
+      ),
+      /business response/,
+    );
   }
 });
 
 test('runtime discovery hides unauthorized tools and replaces stale configured schemas with pinned published contracts', async () => {
-  const config = { schemaVersion: 1, enabled: true, allowedApiIds: ['read', 'denied'],
-    apiDefinitionDigests: { read: 'a'.repeat(64), denied: 'b'.repeat(64) } };
+  const config = {
+    schemaVersion: 1,
+    enabled: true,
+    allowedApiIds: ['read', 'denied'],
+    apiDefinitionDigests: { read: 'a'.repeat(64), denied: 'b'.repeat(64) },
+  };
   const input = {
-    policy: parseRuntimePolicy(config), session: { applicationId: 'app', topUnit: 'tenant' },
-    tools: ['read', 'denied', 'unlisted'].map(id => ({ id, gatewayFileId: id, label: 'old', description: 'old', inputSchema: { stale: true } })),
+    policy: parseRuntimePolicy(config),
+    session: { applicationId: 'app', topUnit: 'tenant' },
+    tools: ['read', 'denied', 'unlisted'].map((id) => ({
+      id,
+      gatewayFileId: id,
+      label: 'old',
+      description: 'old',
+      inputSchema: { stale: true },
+    })),
   } as unknown as RuntimeAgentStreamInput;
   let digest = 'a'.repeat(64);
-  const options = { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async (url: RequestInfo | URL) => {
-    const path = String(url);
-    if (path.includes('/denied?')) return Response.json({ code: 403 });
-    return Response.json({ code: 0, data: path.includes('/app/info/')
-      ? { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } }
-      : path.includes('mcp-tools?') ? { tools: [{}] } : {
-        title: 'Published title', description: 'Published description', inputSchema: { type: 'object', properties: { date: { type: 'string' } } },
-        annotations: { readOnlyHint: true }, _meta: { applicationId: 'app', optApiId: 'read', definitionDigest: digest, httpMethod: 'GET', execution: { effect: 'read' } },
-      } });
-  } };
+  const options = {
+    locodeApiBaseUrl: 'https://locode.invalid/apis',
+    fetcher: async (url: RequestInfo | URL) => {
+      const path = String(url);
+      if (path.includes('/denied?')) return Response.json({ code: 403 });
+      return Response.json({
+        code: 0,
+        data: path.includes('/app/info/')
+          ? { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } }
+          : path.includes('mcp-tools?')
+            ? { tools: [{}] }
+            : {
+                title: 'Published title',
+                description: 'Published description',
+                inputSchema: { type: 'object', properties: { date: { type: 'string' } } },
+                annotations: { readOnlyHint: true },
+                _meta: {
+                  applicationId: 'app',
+                  optApiId: 'read',
+                  definitionDigest: digest,
+                  httpMethod: 'GET',
+                  execution: { effect: 'read' },
+                },
+              },
+      });
+    },
+  };
   const tools = await resolveAuthorizedRuntimeTools(input, options);
-  assert.deepEqual(tools.map(tool => tool.id), ['read']);
+  assert.deepEqual(
+    tools.map((tool) => tool.id),
+    ['read'],
+  );
   assert.equal(tools[0]?.label, 'Published title');
   assert.equal(tools[0]?.method, 'GET');
-  assert.deepEqual(tools[0]?.inputSchema, { type: 'object', properties: { date: { type: 'string' } } });
+  assert.deepEqual(tools[0]?.inputSchema, {
+    type: 'object',
+    properties: { date: { type: 'string' } },
+  });
   digest = 'c'.repeat(64);
   await assert.rejects(resolveAuthorizedRuntimeTools(input, options), /definition changed/);
 });
@@ -257,6 +498,7 @@ test('server resolves Locode uploaded file ids into runtime knowledge documents'
     {
       applicationId: 'demo-app',
       knowledgeBaseId: 'kb-demo',
+      topUnit: 'tenant-demo',
       fileIds: ['file-1'],
       requestHeaders: new Headers({ authorization: 'Bearer t' }),
     },
@@ -287,6 +529,23 @@ test('server resolves Locode uploaded file ids into runtime knowledge documents'
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     },
   ]);
+});
+
+test('knowledge file resolution rejects missing verified scope before downloading', async () => {
+  let reads = 0;
+  await assert.rejects(
+    resolveLocodeKnowledgeFileDocuments(
+      { knowledgeBaseId: 'kb', applicationId: 'app', topUnit: '', fileIds: ['file'] },
+      {
+        fetcher: async () => {
+          reads++;
+          return new Response('unused');
+        },
+      },
+    ),
+    /applicationId is required or inconsistent/,
+  );
+  assert.equal(reads, 0);
 });
 
 test('server resolves Locode uploaded file ids into runtime attachments', async () => {
@@ -443,11 +702,7 @@ test('server lists Locode Gateway APIs from application file module', async () =
 });
 
 test('server resolves the runtime Locode API base using the configured precedence', async () => {
-  const envKeys = [
-    'LOCODE_API_BASE_URL',
-    'APPLICATIONS_PORT',
-    'LOCODE_DEV_HOST',
-  ] as const;
+  const envKeys = ['LOCODE_API_BASE_URL', 'APPLICATIONS_PORT', 'LOCODE_DEV_HOST'] as const;
   const previousEnv = new Map(envKeys.map((key) => [key, process.env[key]]));
 
   try {
@@ -1680,15 +1935,36 @@ test('server gives independent invalid tool calls their own directed recovery gr
 });
 
 test('server forwards runtime agent tool calls to Locode Gateway', async () => {
-  const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['api-leave-apply'], apiDefinitionDigests: { 'api-leave-apply': 'a'.repeat(64) } };
+  const optAgent = {
+    schemaVersion: 1,
+    enabled: true,
+    allowedApiIds: ['api-leave-apply'],
+    apiDefinitionDigests: { 'api-leave-apply': 'a'.repeat(64) },
+  };
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).includes('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app-a', topUnit: 'tenant-a', appSetUp: { optAgent } } });
-    if (String(input).includes('/dde/meta/mcp-tools?')) return Response.json({ code: 0, data: { tools: [{}] } });
+    if (String(input).includes('/app/info/'))
+      return Response.json({
+        code: 0,
+        data: { applicationId: 'app-a', topUnit: 'tenant-a', appSetUp: { optAgent } },
+      });
+    if (String(input).includes('/dde/meta/mcp-tools?'))
+      return Response.json({ code: 0, data: { tools: [{}] } });
     if (String(input).includes('/dde/meta/mcp-tools/')) {
       assert.match(String(input), /applicationId=app-a/);
       assert.match(String(input), /topUnit=tenant-a/);
-      return Response.json({ code: 0, data: { annotations: { readOnlyHint: true }, _meta: { applicationId: 'app-a', optApiId: 'api-leave-apply', definitionDigest: 'a'.repeat(64), execution: { effect: 'read' } } } });
+      return Response.json({
+        code: 0,
+        data: {
+          annotations: { readOnlyHint: true },
+          _meta: {
+            applicationId: 'app-a',
+            optApiId: 'api-leave-apply',
+            definitionDigest: 'a'.repeat(64),
+            execution: { effect: 'read' },
+          },
+        },
+      });
     }
     calls.push({ url: String(input), init });
     return new Response(JSON.stringify({ code: 0, data: { applyId: 'L-001' } }), {
@@ -1737,29 +2013,57 @@ test('server forwards runtime agent tool calls to Locode Gateway', async () => {
 });
 
 test('server never executes a Gateway tool outside the bound authorized scope', async () => {
-  const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['api-leave-apply'], apiDefinitionDigests: { 'api-leave-apply': 'a'.repeat(64) } };
+  const optAgent = {
+    schemaVersion: 1,
+    enabled: true,
+    allowedApiIds: ['api-leave-apply'],
+    apiDefinitionDigests: { 'api-leave-apply': 'a'.repeat(64) },
+  };
   for (const denied of [
     { code: 403 },
     { code: 0, data: { _meta: { applicationId: 'other-app', optApiId: 'api-leave-apply' } } },
     { code: 0, data: { _meta: { applicationId: 'app-a', optApiId: 'other-api' } } },
   ]) {
     const calls: string[] = [];
-    await assert.rejects(executeLocodeGatewayTool({
-      scope: { applicationId: 'app-a', topUnit: 'tenant-a' },
-      policyDigest: parseRuntimePolicy(optAgent).digest,
-      tool: leaveApplyTool(), input: {},
-    }, { locodeApiBaseUrl: 'https://locode.invalid', fetcher: async (url) => {
-      calls.push(String(url));
-      if (String(url).includes('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app-a', topUnit: 'tenant-a', appSetUp: { optAgent } } });
-      if (String(url).includes('/dde/meta/mcp-tools?')) return Response.json({ code: 0, data: { tools: [{}] } });
-      return Response.json(denied);
-    } }), /Application access denied/);
+    await assert.rejects(
+      executeLocodeGatewayTool(
+        {
+          scope: { applicationId: 'app-a', topUnit: 'tenant-a' },
+          policyDigest: parseRuntimePolicy(optAgent).digest,
+          tool: leaveApplyTool(),
+          input: {},
+        },
+        {
+          locodeApiBaseUrl: 'https://locode.invalid',
+          fetcher: async (url) => {
+            calls.push(String(url));
+            if (String(url).includes('/app/info/'))
+              return Response.json({
+                code: 0,
+                data: { applicationId: 'app-a', topUnit: 'tenant-a', appSetUp: { optAgent } },
+              });
+            if (String(url).includes('/dde/meta/mcp-tools?'))
+              return Response.json({ code: 0, data: { tools: [{}] } });
+            return Response.json(denied);
+          },
+        },
+      ),
+      /Application access denied/,
+    );
     assert.equal(calls.length, 3);
-    assert.ok(calls.every(url => !url.includes('/dde/run/')));
+    assert.ok(calls.every((url) => !url.includes('/dde/run/')));
   }
-  await assert.rejects(executeLocodeGatewayTool({ tool: leaveApplyTool(), input: {} }, {
-    fetcher: async () => { throw new Error('No network call without bound scope'); },
-  }), /Application access denied/);
+  await assert.rejects(
+    executeLocodeGatewayTool(
+      { tool: leaveApplyTool(), input: {} },
+      {
+        fetcher: async () => {
+          throw new Error('No network call without bound scope');
+        },
+      },
+    ),
+    /Application access denied/,
+  );
 });
 
 async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {
@@ -1817,16 +2121,26 @@ test('rejected parameter preparation is visible and never emits a success event'
   const adapter: ModelAdapter = {
     async *stream() {
       if (calls++ > 0) return;
-      yield { type: 'tool_use_delta', index: 0, toolUseId: 'rejected-form', name: tool.id,
-        inputDelta: JSON.stringify({ leaveType: 'annual', days: 1 }) };
+      yield {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: 'rejected-form',
+        name: tool.id,
+        inputDelta: JSON.stringify({ leaveType: 'annual', days: 1 }),
+      };
       yield { type: 'message_stop', stopReason: 'tool_calls' };
     },
   };
-  const chunks = await collect(streamRuntimeAgentModelWithAdapter(runtimeAgentTestInput([tool]),
-    adapter, { provider: 'test-provider', model: 'test-model' }, async () =>
-      ({ success: false, message: 'Query result path is unavailable.' })));
+  const chunks = await collect(
+    streamRuntimeAgentModelWithAdapter(
+      runtimeAgentTestInput([tool]),
+      adapter,
+      { provider: 'test-provider', model: 'test-model' },
+      async () => ({ success: false, message: 'Query result path is unavailable.' }),
+    ),
+  );
   assert.match(JSON.stringify(chunks), /参数卡片未更新.*Query result path is unavailable/);
-  assert.ok(chunks.every(chunk => typeof chunk === 'string'));
+  assert.ok(chunks.every((chunk) => typeof chunk === 'string'));
 });
 
 test('submission uses official whole-body and query bindings without sending the MCP envelope as business data', async () => {

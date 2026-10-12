@@ -213,6 +213,31 @@ async function flushWorkbenchEffects(count = 8) {
 }
 
 describe('TestCenterWorkbenchView result panel', () => {
+  it('opening a page and editing its case never executes page lifecycle or a test', async () => {
+    const target: TestTargetFile = { id: 'idle-page', name: 'Idle page', fileType: 'page' };
+    const testCase = createCase(target, {
+      kind: 'page',
+      steps: [{ type: 'assertVisible', locator: { nodeId: 'idle-button' } }],
+    });
+    const container = await renderWorkbench({
+      target,
+      testCase,
+      fileContent: {
+        tests: [testCase],
+        body: { id: 'idle-button', component: 'Button', children: 'Idle' },
+        lifecycle: { onLoad: [{ type: 'callGateway', gatewayFileId: 'business-api' }] },
+      },
+    });
+    expect(executeTestCaseMock).not.toHaveBeenCalled();
+    await expandDetails(container);
+    const textarea = container.querySelector<HTMLTextAreaElement>('textarea:not([readonly])');
+    expect(textarea).toBeTruthy();
+    await act(async () => {
+      changeTextareaValue(textarea!, JSON.stringify(testCase.content));
+    });
+    expect(executeTestCaseMock).not.toHaveBeenCalled();
+    expect(container.writeFile).not.toHaveBeenCalled();
+  });
   it('shows API result-card summary with input, actual output and assertion rows', async () => {
     const target: TestTargetFile = {
       id: 'api-1',

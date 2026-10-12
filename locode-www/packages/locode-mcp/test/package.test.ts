@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   createSkillsManifest,
   resolveCanonicalSkillsRoot,
+  SKILL_NAMES,
 } from '../../locode-skills/src/manifest.mjs';
 
 test('MCP validates the canonical skill catalog without a built skills package', () => {
@@ -15,18 +16,7 @@ test('MCP validates the canonical skill catalog without a built skills package',
   assert.equal(manifest.bundleVersion, '4.0.0');
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
-    [
-      'locode',
-      'locode-api',
-      'locode-db',
-      'locode-flow',
-      'locode-menu',
-      'locode-mobile',
-      'locode-ontology',
-      'locode-page',
-      'locode-page-theme',
-      'locode-react-page',
-    ],
+    [...SKILL_NAMES],
   );
   for (const skill of manifest.skills) {
     assert.equal(skill.entry, 'SKILL.md');

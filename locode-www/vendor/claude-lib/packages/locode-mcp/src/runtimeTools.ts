@@ -1,9 +1,15 @@
+import { bindBusinessAcceptanceEvidence } from './businessAcceptanceLedger.js';
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
   WORKFLOW_FLOW_INTENT_NORMALIZER_ID,
 } from '@shenbi/schema';
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
+import {
+  normalizeSavedTestArtifact,
+  SAVED_TEST_ARTIFACT_NORMALIZER_ID,
+  type ToolServices,
+} from '@local/claude-code-agent-core/browser';
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
   LocodeReactPageCodeUseCase,
@@ -11,6 +17,11 @@ import type {
   LocodeArtifactRef,
 } from './types.js';
 import { isLocodeExecutionFailure } from './executionFeedback.js';
+import {
+  locodeToolEffects,
+  supportsWorkspaceArtifactPaths,
+  supportsWorkspaceApiReference,
+} from './locodeCapabilityMetadata.js';
 import {
   LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -22,16 +33,15 @@ import {
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
+  LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
-  LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
@@ -47,6 +57,7 @@ export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
+import { validateLocodeToolInput } from './toolInputValidation.js';
 import { readLocodePartialWriteDetails } from './partialWrite.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerification.js';
@@ -54,6 +65,8 @@ import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerific
 function artifactReadIdentity(
   ref: LocodeArtifactRef,
   type: string,
+  applicationId: string,
+  generation: string,
   expectedId?: string,
 ): Record<string, string> {
   if (
@@ -65,6 +78,8 @@ function artifactReadIdentity(
   )
     throw new Error('Backend artifact identity is missing or does not match the requested target.');
   return {
+    applicationId,
+    generation,
     fileId: ref.fileId,
     fileType: ref.fileType,
     ...(ref.moduleId ? { moduleId: ref.moduleId } : {}),
@@ -87,12 +102,18 @@ export interface LocodeSavedTestCaseRunInput {
   timeoutMs?: number | undefined;
 }
 
+export type LocodeArtifactStageScope =
+  | { paths: readonly string[] }
+  | { fileIds: readonly string[] };
+
 export interface LocodeArtifactRuntimeToolOptions {
   /** Actual workspace storage capability, independent of user authorization. Defaults to false. */
   allowReactPageFiles?: boolean | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
-  /** Embedded VFS hosts must settle their saved drafts before the backend captures stage versions. */
-  prepareArtifactStage?: (() => Promise<void>) | undefined;
+  /** Reconcile only the file IDs returned by a confirmed artifact commit. */
+  reconcileCommittedArtifacts?: ((fileIds: readonly string[]) => Promise<unknown> | unknown) | undefined;
+  /** Check only selected drafts and their directory dependencies; never flush unrelated writes. */
+  prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?:
     | ((
         path: string,
@@ -172,6 +193,8 @@ export function createLocodeArtifactRuntimeTools(
                   expected: target,
                   actual,
                   identity: {
+                    applicationId: service.applicationId,
+                    generation: service.observedProjectGeneration(),
                     resourceId: target.resourceId,
                     tableId: target.tableId,
                     layer: target.layer,
@@ -210,13 +233,20 @@ export function createLocodeArtifactRuntimeTools(
               supports: (path: string) =>
                 /\.(api|page|mobile|flow|ontology)\.json$|\.md$/i.test(path),
               intentNormalizer: {
-                id: ontologyIntentNormalizer.id + '+' + WORKFLOW_FLOW_INTENT_NORMALIZER_ID,
+                id:
+                  ontologyIntentNormalizer.id +
+                  '+' +
+                  WORKFLOW_FLOW_INTENT_NORMALIZER_ID +
+                  '+' +
+                  SAVED_TEST_ARTIFACT_NORMALIZER_ID,
                 normalize: (intent, path) =>
                   /\.ontology\.json$/i.test(path)
                     ? ontologyIntentNormalizer.normalize(intent)
                     : /\.flow\.json$/i.test(path)
                       ? assertWorkflowFlowSaveIntent(intent)
-                      : intent,
+                      : /\.(api|page|mobile)\.json$/i.test(path)
+                        ? normalizeSavedTestArtifact(intent)
+                        : intent,
               },
               async prepare(path, services) {
                 if (/\.ontology\.json$/i.test(path)) {
@@ -237,7 +267,9 @@ export function createLocodeArtifactRuntimeTools(
                   options.allowReactPageFiles === true,
                   options,
                 )) as { artifacts: LocodeArtifactInput[] };
-                return hydrated.artifacts[0]!.content;
+                return /\.(api|page|mobile)\.json$/i.test(path)
+                  ? normalizeSavedTestArtifact(hydrated.artifacts[0]!.content)
+                  : hydrated.artifacts[0]!.content;
               },
               async read(path, services) {
                 services.abortSignal.throwIfAborted();
@@ -268,7 +300,12 @@ export function createLocodeArtifactRuntimeTools(
                   return {
                     expected: expected.source,
                     actual: saved.source,
-                    identity: artifactReadIdentity(saved.ref, 'md'),
+                    identity: artifactReadIdentity(
+                      saved.ref,
+                      'md',
+                      service.applicationId,
+                      service.observedProjectGeneration(),
+                    ),
                     valid: true,
                     details: [
                       `Markdown source read from backend document ${saved.ref.fileId}; content checks do not establish semantic correctness.`,
@@ -293,6 +330,8 @@ export function createLocodeArtifactRuntimeTools(
                 const identity = artifactReadIdentity(
                   saved.ref,
                   expected.fileType,
+                  service.applicationId,
+                  service.observedProjectGeneration(),
                   expected.fileId,
                 );
                 const validation = await service.validateArtifactsWithContext([
@@ -303,8 +342,12 @@ export function createLocodeArtifactRuntimeTools(
                   },
                 ]);
                 return {
-                  expected: expected.content,
-                  actual: saved.content,
+                  expected: /\.(api|page|mobile)\.json$/i.test(path)
+                    ? normalizeSavedTestArtifact(expected.content)
+                    : expected.content,
+                  actual: /\.(api|page|mobile)\.json$/i.test(path)
+                    ? normalizeSavedTestArtifact(saved.content)
+                    : saved.content,
                   identity,
                   valid: validation.ok,
                   details: validation.issues.map((issue) => `${issue.severity}: ${issue.message}`),
@@ -336,6 +379,7 @@ export function createLocodeArtifactRuntimeTools(
             input.confirmResolve === true) ||
           definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
           definition.name === LOCODE_MENU_COMMIT_TOOL_NAME ||
+          definition.name === LOCODE_PERMISSION_COMMIT_TOOL_NAME ||
           (definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME &&
             isRecord(input) &&
             input.confirmPublish === true) ||
@@ -368,27 +412,30 @@ export function createLocodeArtifactRuntimeTools(
                       ? '确认发布已预览的当前接口、页面或工作流版本？不执行业务操作或数据库 DDL。'
                       : definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME
                         ? '提交已暂存的文件复制、移动、改名或目录变更？'
-                        : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME
-                          ? '提交已暂存的菜单变更？'
-                          : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
-                            ? '执行 Locode Gateway API 进行运行时验证？'
-                            : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
-                              ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
-                              : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
-                                ? '写入 Locode API 测试用例到接口草稿？'
-                                : definition.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME
-                                  ? '根据正式基线撤销草稿变更？不会执行 DDL。'
-                                  : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
-                                    ? '更新选中表的元数据字段配置？'
-                                    : isConfirmedDatabaseWrite(definition.name, input)
-                                      ? definition.name === 'mcp__locode_db__publish_table'
-                                        ? '确认按已审阅指纹发布数据库结构？此操作可能执行 DDL。'
-                                        : '确认写入所选数据库的草稿或元数据？'
-                                      : isDictionaryWriteTool(definition.name)
-                                        ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
-                                          ? '创建数据字典并关联当前应用？'
-                                          : '合并更新当前租户的数据字典？'
-                                        : '写入 Locode 页面测试用例到页面草稿？',
+                        : definition.name === LOCODE_PERMISSION_COMMIT_TOOL_NAME
+                          ? '提交已审阅角色的菜单、接口及数据范围权限变更？'
+                          : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME
+                            ? '提交已暂存的菜单变更？'
+                            : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+                              ? '执行 Locode Gateway API 进行运行时验证？'
+                              : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+                                ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
+                                : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
+                                  ? '写入 Locode API 测试用例到接口草稿？'
+                                  : definition.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME
+                                    ? '根据正式基线撤销草稿变更？不会执行 DDL。'
+                                    : definition.name ===
+                                        LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
+                                      ? '更新选中表的元数据字段配置？'
+                                      : isConfirmedDatabaseWrite(definition.name, input)
+                                        ? definition.name === 'mcp__locode_db__publish_table'
+                                          ? '确认按已审阅指纹发布数据库结构？此操作可能执行 DDL。'
+                                          : '确认写入所选数据库的草稿或元数据？'
+                                        : isDictionaryWriteTool(definition.name)
+                                          ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
+                                            ? '创建数据字典并关联当前应用？'
+                                            : '合并更新当前租户的数据字典？'
+                                          : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -408,13 +455,68 @@ export function createLocodeArtifactRuntimeTools(
             options.allowReactPageFiles === true,
             options,
           );
-          const result = await executeLocodeArtifactTool(
-            service,
-            definition.name,
-            runtimeInput,
-            options.skillProviderForSession?.(context.services.sessionId) ?? options.skillProvider,
-          );
+          const savedInput =
+            definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+              ? validateLocodeToolInput(LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME, runtimeInput)
+              : undefined;
+          const executeSaved = (
+            batch: import('@local/claude-code-agent-core/browser').BatchProgress | undefined,
+          ) =>
+            service.runSavedTestsWithAcceptance(
+              savedInput!,
+              batch,
+              options.runSavedTestCases
+                ? async () => {
+                    const result = await runSavedTestsInHost(
+                      service,
+                      runtimeInput,
+                      options.runSavedTestCases!,
+                    );
+                    try {
+                      await options.prepareArtifactStage?.({
+                        fileIds: savedTestRunTargetIds(savedInput!),
+                      });
+                    } catch (error) {
+                      return withPostWriteWarning(
+                        result,
+                        'Test execution completed; result synchronization is uncertain. Do not rerun business operations.',
+                        error,
+                      );
+                    }
+                    return result;
+                  }
+                : undefined,
+            );
+          const explicitPlan = isRecord(runtimeInput) ? runtimeInput.acceptancePlan : undefined;
+          const result =
+            definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+              ? explicitPlan
+                ? await service.executeWithAcceptancePlan(
+                    explicitPlan as import('./acceptancePlan.js').LocodeAcceptancePlanInput,
+                    executeSaved,
+                  )
+                : await executeSaved(context.services.appState.get().batchProgress)
+              : await executeLocodeArtifactTool(
+                  service,
+                  definition.name,
+                  runtimeInput,
+                  options.skillProviderForSession?.(context.services.sessionId) ??
+                    options.skillProvider,
+                  {
+                    sessionId: context.services.sessionId,
+                    signal: context.services.abortSignal,
+                    batchProgress: context.services.appState?.get().batchProgress,
+                  },
+                );
           let output = result;
+          if (
+            !explicitPlan &&
+            (definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
+              definition.name === LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME ||
+              definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME ||
+              definition.name === 'mcp__locode_db__publish_table')
+          )
+            recordBusinessAcceptanceEvidence(service, result, context.services.appState);
           const confirmedDictionaryWriteSucceeded =
             isDictionaryWriteTool(definition.name) &&
             isRecord(input) &&
@@ -428,6 +530,11 @@ export function createLocodeArtifactRuntimeTools(
             result.ok === true &&
             result.readback === true &&
             result.writeAttempted === true;
+          const confirmedPermissionWriteSucceeded =
+            definition.name === LOCODE_PERMISSION_COMMIT_TOOL_NAME &&
+            isRecord(result) &&
+            result.status === 'completed' &&
+            result.replayed !== true;
           const confirmedPublicationSucceeded =
             definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME &&
             isRecord(result) &&
@@ -446,12 +553,27 @@ export function createLocodeArtifactRuntimeTools(
             isConfirmedDatabaseWrite(definition.name, input) ||
             confirmedDictionaryWriteSucceeded ||
             confirmedModuleWriteSucceeded ||
+            confirmedPermissionWriteSucceeded ||
             confirmedPublicationSucceeded ||
             committedRecoveryObserved ||
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
           ) {
+            if (definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME) {
+              const fileIds = committedArtifactFileIds(result);
+              if (fileIds.length > 0 && options.reconcileCommittedArtifacts) {
+                try {
+                  await options.reconcileCommittedArtifacts(fileIds);
+                } catch (error) {
+                  output = withPostWriteWarning(
+                    output,
+                    '后台工件已提交；目标本地副本的同步状态未完成回读，不要重放提交',
+                    error,
+                  );
+                }
+              }
+            }
             try {
               await options.refreshWorkspace?.();
             } catch (error) {
@@ -462,7 +584,7 @@ export function createLocodeArtifactRuntimeTools(
               );
             }
           }
-          if (confirmedDictionaryWriteSucceeded) {
+          if (confirmedDictionaryWriteSucceeded || confirmedPermissionWriteSucceeded) {
             try {
               await options.onConfirmedWriteSuccess?.({
                 toolName: definition.name,
@@ -529,10 +651,55 @@ function artifactVerificationPaths(data: unknown, key: 'artifacts' | 'committed'
   ];
 }
 
+function committedArtifactFileIds(result: unknown): string[] {
+  if (!isRecord(result) || !Array.isArray(result.committed)) return [];
+  return [
+    ...new Set(
+      result.committed
+        .filter(isRecord)
+        .flatMap((item) =>
+          typeof item.fileId === 'string' && item.fileId.trim() ? [item.fileId.trim()] : [],
+        ),
+    ),
+  ];
+}
+
 function withPostWriteWarning(result: unknown, message: string, error: unknown): unknown {
   const record = isRecord(result) ? result : { result };
   const warnings = Array.isArray(record.warnings) ? record.warnings : [];
   return { ...record, warnings: [...warnings, `${message}: ${errorToMessage(error)}`] };
+}
+
+/** Existing post-tool checkpoint persists only a fresh receipt bound to this host ledger. */
+function recordBusinessAcceptanceEvidence(
+  service: LocodeArtifactService,
+  result: unknown,
+  appState: ToolServices['appState'],
+): void {
+  if (!isRecord(result)) return;
+  const targets = Array.isArray(result.targetResults) ? result.targetResults : [result];
+  if (
+    !targets.some(
+      (target) =>
+        isRecord(target) && isRecord(target.acceptance) && isRecord(target.acceptance.evidence),
+    )
+  )
+    return;
+  appState.set((state) => {
+    if (!state.batchProgress) return state;
+    try {
+      const batchProgress = bindBusinessAcceptanceEvidence(
+        state.batchProgress,
+        result,
+        service.applicationId,
+        service.observedProjectGeneration(),
+      );
+      return batchProgress ? { ...state, batchProgress } : state;
+    } catch {
+      // Keep the native operation result when its acceptance epoch is unavailable.
+      return state;
+    }
+  });
 }
 
 function isDictionaryWriteTool(name: string): boolean {
@@ -573,6 +740,42 @@ function runtimeToolDescription(
     '"codePageUseCase":"explicit-user-confirmed"} unless the trusted Runtime already ' +
     'provides that opt-in. Do not send artifacts, content, localFiles, _raw, or a serialized file body.'
   );
+}
+
+async function runSavedTestsInHost(
+  service: LocodeArtifactService,
+  input: unknown,
+  run: NonNullable<LocodeArtifactRuntimeToolOptions['runSavedTestCases']>,
+): Promise<unknown> {
+  const parsed = validateLocodeToolInput(LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME, input);
+  if (
+    typeof parsed.applicationId === 'string' &&
+    parsed.applicationId.trim() &&
+    parsed.applicationId.trim() !== service.applicationId
+  )
+    throw new Error('Test target application does not match the current application.');
+  const targetIds = savedTestRunTargetIds(parsed);
+  if (targetIds.length === 0) throw new Error('A saved test target is required.');
+  return await run({
+    targetIds,
+    activate: typeof parsed.activate === 'boolean' ? parsed.activate : true,
+    waitForCompletion:
+      typeof parsed.waitForCompletion === 'boolean' ? parsed.waitForCompletion : true,
+    timeoutMs: typeof parsed.timeoutMs === 'number' ? parsed.timeoutMs : 120_000,
+  });
+}
+
+function savedTestRunTargetIds(parsed: Record<string, unknown>): string[] {
+  return [
+    ...new Set(
+      [
+        ...(typeof parsed.fileId === 'string' ? [parsed.fileId] : []),
+        ...(Array.isArray(parsed.targetIds) ? (parsed.targetIds as string[]) : []),
+      ]
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 async function appendSavedTestRunResult(
@@ -683,43 +886,6 @@ function runtimeInputSchema(
   };
 }
 
-function locodeToolEffects(name: string): NonNullable<RuntimeTool['effects']> {
-  if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) return { workspace: 'none', external: 'none' };
-  if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME)
-    return {
-      workspace: 'none',
-      external: 'write',
-      observationOnly: (input) =>
-        isRecord(input) &&
-        typeof input.stageId === 'string' &&
-        !!input.stageId.trim() &&
-        (input.confirmResolve === undefined || input.confirmResolve === false),
-    };
-
-  if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)
-    return {
-      workspace: 'none',
-      external: 'write',
-      observationOnly: (input) =>
-        isRecord(input) &&
-        typeof input.fileId === 'string' &&
-        !!input.fileId.trim() &&
-        ['api', 'page', 'mobile'].includes(String(input.fileType)) &&
-        (input.confirmPublish === undefined || input.confirmPublish === false),
-    };
-  const pathRead = supportsWorkspaceArtifactPaths(name) || supportsWorkspaceApiReference(name);
-  const externalWrite =
-    name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
-    name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
-    /__(stage|commit|save|delete|insert|update|publish|run|execute|create|revoke)(?:_|$)/.test(
-      name,
-    );
-  return {
-    workspace: pathRead ? 'read' : 'none',
-    external: externalWrite ? 'write' : 'read',
-  };
-}
-
 async function hydrateRuntimeArtifactsFromPaths(
   name: string,
   input: unknown,
@@ -811,7 +977,7 @@ async function hydrateRuntimeArtifactsFromPaths(
       if (!file.exists) throw new Error(`Workspace artifact does not exist: ${entry.path}`);
       runtimeArtifactFromFile(projectPath, file.content, undefined, undefined);
     }
-    await host.prepareArtifactStage();
+    await host.prepareArtifactStage({ paths: entries.map((entry) => entry.path) });
   }
   for (const entry of entries) {
     const path = entry.path;
@@ -846,14 +1012,6 @@ async function hydrateRuntimeArtifactsFromPaths(
   const rest = { ...input };
   delete rest.paths;
   return { ...rest, artifacts };
-}
-
-function supportsWorkspaceArtifactPaths(name: string): boolean {
-  return [
-    LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-    LOCODE_ARTIFACT_DIFF_TOOL_NAME,
-    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
-  ].includes(name);
 }
 
 function runtimeArtifactPathEntry(candidate: unknown): {
@@ -1026,13 +1184,6 @@ function errorToMessage(error: unknown): string {
 
 async function* noToolEvents(shouldYield = false): AsyncGenerator<never, void> {
   if (shouldYield) yield undefined as never;
-}
-
-function supportsWorkspaceApiReference(name: string): boolean {
-  return [
-    LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-    LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
-  ].includes(name);
 }
 
 async function readWorkspaceDocumentSource(

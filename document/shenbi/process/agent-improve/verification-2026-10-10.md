@@ -64,9 +64,10 @@ B07调查确认Node提取器支持DOC/DOCX/PDF/text，浏览器PDF未进入服�
 ## 2026-10-12 B10 修订实现检查
 
 - 按用户澄清，删除独立 `locode-business-mcp-server` 启动器、工具目录、Bubble HTTP adapter、Node/browser 导出和对应测试；Bubble 的 `apps/web-api` 内部 AgentBubble 运行时不变。
-- `pnpm --filter @local/claude-code-agent-locode-mcp test`：827项，826通过、0失败、1项因Windows符号链接权限不可用而跳过。
+- `pnpm --filter @local/claude-code-agent-locode-mcp test`：829项，828通过、0失败、1项因Windows符号链接权限不可用而跳过；新增 Browser Runtime/MCP SDK Server 同任务协议夹具通过。
+- `pnpm exec vitest run test/locode-host-capability-parity.test.ts`：14/14；已构建的 `pnpm --filter @locode2/mcp test:stdio-built`：2/2，覆盖 64KB Validate/Diff/Stage 的真实 stdio CLI 子进程及 Bubble business persona 不暴露。
 - `pnpm --filter @local/claude-code-agent-locode-mcp build` 通过；`pnpm test:exports` 的 package exports smoke 通过，并确认业务 MCP 服务及工具定义不再从 Node/browser 包导出。
-- 当前 B10 还需补做 Browser ShenBi Runtime 与外部 stdio MCP 对同一开发任务的端到端比较；本组包级检查不替代该闭环和现场验收。
+- 固定任务 SDK linked transport 证明同一开发任务的需求来源、应用上下文、计划 revision、Markdown stage/commit 和 fileId 回读合同一致；当前服务是隔离模拟 fixture，且 stdio CLI 子进程测试没有和 Browser 任务配对。Browser 页面测试执行器与 MCP 服务端执行器仍不同；不将 `freshAcceptanceVerified=false` 的记录称为验收通过。B10 还需现场同任务的真实 stdio CLI 与 Browser 对比、原生回读及授权/验收证据。
 
 可选清理：删除Git忽略的测试PDF缓存被自动审批拒绝，文件已保留；该拒绝与功能实施无关，未尝试绕过。
 

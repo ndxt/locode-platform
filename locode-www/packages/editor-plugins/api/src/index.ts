@@ -11,6 +11,7 @@ export type {
   PluginFileOption,
   PluginFSTreeNode,
   PluginFileSystemService,
+  PluginFileExecutionResult,
   PluginContext,
 } from './context';
 export {

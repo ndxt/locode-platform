@@ -1,4 +1,7 @@
 import type { LocodeArtifactService } from './artifactService.js';
+import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
+import { parseApprovalReadbackInput } from './approvalReadbackService.js';
+import type { BatchProgress } from '@local/claude-code-agent-core/browser';
 import { contextPage, projectApplicationContext, projectFileRead } from './contextProjection.js';
 import { projectDatabaseContext } from './databaseContextProjection.js';
 import type {
@@ -13,6 +16,15 @@ import type {
 } from './types.js';
 import {
   LOCODE_MODULE_CREATE_TOOL_NAME,
+  LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+  LOCODE_PERMISSION_STAGE_TOOL_NAME,
+  LOCODE_PERMISSION_COMMIT_TOOL_NAME,
+  LOCODE_PROGRESS_READ_TOOL_NAME,
+  LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
+  LOCODE_RESEARCH_FETCH_TOOL_NAME,
+  LOCODE_RESEARCH_SEARCH_TOOL_NAME,
+  LOCODE_RESEARCH_READ_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -47,6 +59,7 @@ import {
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
@@ -105,18 +118,33 @@ export interface LocodeSkillToolProvider {
   bundleVersion?: () => string;
 }
 
+/** Supplied by the transport/runtime, never accepted in model tool arguments. */
+export interface LocodeToolHostContext {
+  sessionId: string;
+  signal?: AbortSignal;
+  /** Current host ledger; never deserialized from model tool arguments. */
+  batchProgress?: BatchProgress;
+}
+
 export async function executeLocodeArtifactTool(
   service: LocodeArtifactService,
   name: string,
   input: unknown,
   skillProvider?: LocodeSkillToolProvider,
+  hostContext?: LocodeToolHostContext,
 ): Promise<unknown> {
   // A pure transform returns caller-owned data exactly; sanitizing arbitrary business keys
   // here would silently remove fields (e.g. a variable named "token") before the next stage.
   if (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME)
-    return await executeLocodeArtifactToolInternal(service, name, input, skillProvider);
+    return await executeLocodeArtifactToolInternal(
+      service,
+      name,
+      input,
+      skillProvider,
+      hostContext,
+    );
   return sanitizeLocodeMcpOutput(
-    await executeLocodeArtifactToolInternal(service, name, input, skillProvider),
+    await executeLocodeArtifactToolInternal(service, name, input, skillProvider, hostContext),
   );
 }
 
@@ -125,17 +153,42 @@ export async function executeLocodeArtifactToolWithActivity(
   name: string,
   input: unknown,
   skillProvider?: LocodeSkillToolProvider,
+  hostContext?: LocodeToolHostContext,
 ): Promise<LocodeToolExecutionResult> {
   if (
     resolveLegacyLocodeToolName(name) === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
-    resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME
+    resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME ||
+    resolveLegacyLocodeToolName(name) === LOCODE_PERMISSION_COMMIT_TOOL_NAME
   ) {
     validateLocodeToolInput(name, input);
   }
   const activityContext = createMcpWriteActivityContext(service, name, input);
   if (activityContext) await reportMcpActivityStarted(service, activityContext);
   try {
-    const result = await executeLocodeArtifactTool(service, name, input, skillProvider);
+    const result = await executeLocodeArtifactTool(
+      service,
+      name,
+      input,
+      skillProvider,
+      hostContext,
+    );
+    if (
+      activityContext &&
+      resolveLegacyLocodeToolName(name) === LOCODE_PERMISSION_COMMIT_TOOL_NAME &&
+      isRecord(result) &&
+      result.status !== 'completed'
+    ) {
+      const activity = await reportMcpActivityFailed(
+        service,
+        activityContext,
+        new Error(
+          'Permission write outcome is uncertain; retain the original stage and read back.',
+        ),
+        name,
+        input,
+      );
+      return { result, activity };
+    }
     if (
       activityContext &&
       (resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
@@ -183,6 +236,7 @@ async function executeLocodeArtifactToolInternal(
   name: string,
   input: unknown,
   skillProvider?: LocodeSkillToolProvider,
+  hostContext?: LocodeToolHostContext,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) {
@@ -764,15 +818,26 @@ async function executeLocodeArtifactToolInternal(
     });
   }
   if (name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    return await service.publishDatabaseTable({
+    const parsed = validateLocodeToolInput(name, input);
+    const publication = {
       ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
       ...(typeof parsed.fingerprint === 'string' ? { fingerprint: parsed.fingerprint } : {}),
       ...(parsed.confirmPublish === true ? { confirmPublish: true } : {}),
-    });
+    };
+    if (parsed.acceptancePlan)
+      return service.executeWithAcceptancePlan(
+        parsed.acceptancePlan as LocodeAcceptancePlanInput,
+        (batch) =>
+          batch
+            ? service.publishDatabaseTableWithAcceptance(publication, batch)
+            : service.publishDatabaseTable(publication),
+      );
+    return hostContext?.batchProgress
+      ? await service.publishDatabaseTableWithAcceptance(publication, hostContext.batchProgress)
+      : await service.publishDatabaseTable(publication);
   }
   if (name === LOCODE_DB_REVERT_TABLE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -903,8 +968,8 @@ async function executeLocodeArtifactToolInternal(
     });
   }
   if (name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    return await service.runSavedTestCases({
+    const parsed = validateLocodeToolInput(name, input);
+    const execution = {
       ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
       ...(Array.isArray(parsed.targetIds)
         ? { targetIds: parsed.targetIds.filter((item): item is string => typeof item === 'string') }
@@ -914,7 +979,13 @@ async function executeLocodeArtifactToolInternal(
         ? { waitForCompletion: parsed.waitForCompletion }
         : {}),
       ...(typeof parsed.timeoutMs === 'number' ? { timeoutMs: parsed.timeoutMs } : {}),
-    });
+    };
+    return parsed.acceptancePlan
+      ? service.executeWithAcceptancePlan(
+          parsed.acceptancePlan as LocodeAcceptancePlanInput,
+          (batch) => service.runSavedTestsWithAcceptance(execution, batch),
+        )
+      : service.runSavedTestCases(execution);
   }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -991,6 +1062,14 @@ async function executeLocodeArtifactToolInternal(
     }
     return await service.getFlowInstanceGraph({ flowInstId: parsed.flowInstId.trim() });
   }
+  if (name === LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME) {
+    const parsed = parseApprovalReadbackInput(input);
+    return parsed.acceptancePlan
+      ? service.executeWithAcceptancePlan(parsed.acceptancePlan, (batch) =>
+          service.readApprovalWithAcceptance(parsed, batch),
+        )
+      : service.readApprovalWithAcceptance(parsed, hostContext?.batchProgress);
+  }
   if (name === LOCODE_FLOW_LIST_LOGS_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     return await service.listFlowLogs({
@@ -1001,6 +1080,75 @@ async function executeLocodeArtifactToolInternal(
     });
   }
   if (name === LOCODE_MENU_LIST_TOOL_NAME) return await service.listMenus();
+  if (name === LOCODE_RESEARCH_EXTRACT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.extractResearchSource(
+      parsed.document as import('@local/claude-code-agent-core/browser').ResearchDocumentInput,
+      hostContext?.sessionId,
+      hostContext?.signal,
+    );
+  }
+  if (name === LOCODE_RESEARCH_FETCH_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.fetchResearchSource(
+      { url: parsed.url as string },
+      hostContext?.sessionId,
+      hostContext?.signal,
+    );
+  }
+  if (name === LOCODE_RESEARCH_SEARCH_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.searchResearchSources(
+      {
+        query: parsed.query as string,
+        ...(parsed.maxResults !== undefined ? { maxResults: parsed.maxResults as number } : {}),
+        ...(parsed.domains !== undefined ? { domains: parsed.domains as string[] } : {}),
+      },
+      hostContext?.sessionId,
+      hostContext?.signal,
+    );
+  }
+  if (name === LOCODE_RESEARCH_READ_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.readResearchSource(
+      {
+        sourceId: parsed.sourceId as string,
+        ...(parsed.cursor !== undefined ? { cursor: parsed.cursor as string } : {}),
+        ...(parsed.expectedHash !== undefined
+          ? { expectedHash: parsed.expectedHash as string }
+          : {}),
+        ...(parsed.limit !== undefined ? { limit: parsed.limit as number } : {}),
+      },
+      hostContext?.sessionId,
+      hostContext?.signal,
+    );
+  }
+  if (name === LOCODE_PROGRESS_READ_TOOL_NAME) {
+    const parsed = { ...validateLocodeToolInput(name, input) };
+    delete parsed.applicationId;
+    return service.readBusinessProgress(parsed);
+  }
+  if (name === LOCODE_PROGRESS_STAGE_TOOL_NAME) {
+    const parsed = { ...validateLocodeToolInput(name, input) };
+    delete parsed.applicationId;
+    return service.stageBusinessProgress(
+      parsed as unknown as import('./businessProgressService.js').LocodeBusinessProgressStageInput,
+    );
+  }
+  if (name === LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.readPermissionContext(parsed.roleCode as string | undefined);
+  }
+  if (name === LOCODE_PERMISSION_STAGE_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.stagePermissionChanges(
+      parsed as unknown as import('./permissionService.js').LocodePermissionStageInput,
+    );
+  }
+  if (name === LOCODE_PERMISSION_COMMIT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.commitPermissionStage(parsed.stageId as string);
+  }
   if (name === LOCODE_MENU_VALIDATE_TOOL_NAME) {
     return await service.validateMenuOperations(readMenuOperations(input));
   }
@@ -1015,10 +1163,22 @@ async function executeLocodeArtifactToolInternal(
     return await service.commitMenuStage(parsed.stageId.trim());
   }
   if (name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
-    const parsed = input as import('./artifactPublication.js').LocodeArtifactPublicationInput;
+    const validated = validateLocodeToolInput(name, input);
+    const parsed =
+      validated as unknown as import('./artifactPublication.js').LocodeArtifactPublicationInput;
     const missing = await validateArtifactPublicationSkillReadiness(input, skillProvider);
     if (missing) return missing;
-    return await service.publishArtifact(parsed);
+    if (validated.acceptancePlan)
+      return service.executeWithAcceptancePlan(
+        validated.acceptancePlan as LocodeAcceptancePlanInput,
+        (batch) =>
+          batch
+            ? service.publishArtifactWithAcceptance(parsed, batch)
+            : service.publishArtifact(parsed),
+      );
+    return hostContext?.batchProgress
+      ? await service.publishArtifactWithAcceptance(parsed, hostContext.batchProgress)
+      : await service.publishArtifact(parsed);
   }
   if (name === LOCODE_FILE_TREE_LIST_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

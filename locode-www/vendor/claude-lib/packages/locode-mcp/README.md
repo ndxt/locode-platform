@@ -1,5 +1,46 @@
 # Locode MCP
 
+`run_saved_test_cases`, `artifact_publish` and `publish_table` accept optional `acceptancePlan`:
+`planDocId`, `expectedGeneration`, `expectedNodeRevision`, `expectedContentRevision` and
+`expectedDigest`, copied from an explicit `progress_read` of the selected native plan. This only
+selects its registered requirements, dependencies and artifact versions; clients cannot supply
+evidence or replace that denominator. Both browser and stdio use the same fresh native target,
+requirement-source and dependency reads. A genuine current host receipt returns `progressStage`
+through the existing artifact stage repository, with `persisted: false`. Review and commit that
+stage explicitly; executing a test or publishing does not automatically commit this plan update.
+A stale plan or unavailable proof retains the original native result with unverified acceptance,
+never falls back to a private browser ledger, and never reruns the native operation. Publication
+previews retain the selected plan binding in their native confirmation input.
+
+Saved API runtime proof binds the actual native application/file/executor, this run's assertions,
+complete implementation and test definitions, requirement revisions, dependencies and project
+generation. Only `tests[].lastRun` execution metadata is excluded from its semantic fingerprint;
+native node/content storage revisions remain separately observed. Result metadata uses the existing
+single-artifact workspace CAS and retains a durable run receipt before dispatch. Lost result-save
+acknowledgment cannot rerun a business API. Missing native drafts fail readback instead of becoming
+ID-only documents; a diff with an unavailable baseline reports `changed: null`.
+
+Confirmed API/page/mobile/flow publication and DB publication may provide only the `published`
+layer through actual native status/readback and DB attempt identities. Save/static validation cannot
+provide runtime or published proof. The current Test Center SchemaPreview page runner is a local
+schema preview, so page application-runtime acceptance remains unverified. Approval business dual
+terminal acceptance has no independently readable native terminal contract wired to these tools;
+it remains unavailable, even when its workflow definition publishes successfully. Stored plan
+receipts are historical records after restoration and never a fresh acceptance claim.
+
+`mcp__locode_permission__read_context` discovers application roles, modules, API targets and
+existing data-scope codes, with an optional complete role/application M/A snapshot and fingerprint.
+`mcp__locode_permission__stage` reviews explicit selected grants/revocations without a backend write.
+API scope is required explicitly: native null/empty disables filtering, `all` is unrestricted,
+and named codes must belong to the application. Menu permissions carry no scope.
+`mcp__locode_permission__commit` uses the native atomic fingerprint and project-generation contract,
+preserves unselected grants, and independently rereads the complete snapshot. Both transports share
+this service; embedded commits use the runtime permission channel. Unknown writes retain their
+original stage beyond expiry and retry only reads. Readback checks the original generation before
+and after observing permissions; reset/import cannot turn equal new-epoch grants into old success.
+An explicit rejection requires a newly reviewed plan. Permission readback proves grant persistence,
+not published business authorization or an end-to-end role acceptance test.
+
 Saved workflow drafts now use `artifact_publish` with `fileType: "flow"`, the same read-only
 preview, reviewed-digest confirmation and independent readback contract as API/page/mobile.
 Native publication locks the draft and rejects stale digests. Runtime-generated IDs are normalized
@@ -303,6 +344,13 @@ server was started without the legacy `LOCODE_APPLICATION_ID`, omitting the tool
 an error. Artifact, menu, and file-operation stages remain isolated per application; a commit is
 routed back to the application that created its `stageId` and rejects a conflicting selector.
 
+`mcp__locode_db__list_resources` reads only resources already bound to the selected application.
+It does not query the tenant-wide resource catalog or capture every candidate's write state.
+Multiple bound resources still require an explicit `resourceId`; read the selected resource's
+context or run a preview before a confirmed structural write to capture its shared project baseline.
+Unbound tenant resources must be configured through the platform's resource management workflow
+before this application can use them.
+
 Database data write tools call the backend metadata data APIs under `/res/data/{tableId}`. They
 accept metadata `tableId`, or `tableName` / `tableKey` plus optional `resourceId`. Row fields may
 use metadata `propertyName` or physical `columnName`; requests are normalized to `propertyName`
@@ -475,3 +523,64 @@ The host prepares expected content from authored workspace source through the sa
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
 The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+
+## Shared business progress
+
+`mcp__locode_progress__read` lists application `plan` documents or pages the explicitly selected
+document's shared business projection. Responses bind the saved record to native application,
+generation, document, node/content revisions and a source digest. Multiple plans require explicit
+selection. Reading saved evidence never performs fresh publication or runtime acceptance.
+
+`mcp__locode_progress__stage` accepts additive planning phases/checks/dependencies and work status
+or concerns. It preserves all registered phases, targets and requirement IDs; public arguments
+cannot inject verification, target identity, evidence, or completed status. Changed checks reopen
+prior acceptance and retain historical receipts. The original baseline flows to the existing
+artifact stage/commit CAS and uncertain-write recovery; staging does not persist the plan.
+
+The single `locode-progress` block is the structured contract; its generated Markdown summary is
+the readable view, with hand-written text preserved. JSON stores the read baseline, while a fresh
+native read supplies current document versions. The runtime's session ledger remains its execution
+cache. The editor's host-only `mcp__locode_progress_host__bind_plan` selects a freshly read plan
+baseline and enables checkpoint synchronization through the same artifact stage/commit. Its
+existing session storage retains binding and uncertain stage identity across restarts. Imported
+records supply complete obligations and historical receipts, never fresh verification or frozen
+write intent. Conflicts stop synchronization; uncertain writes are recovered by receipt-only GET,
+without replay. External MCP uses canonical progress read/stage/commit for the same shared record.
+
+## Read-only approval acceptance
+
+`mcp__locode_flow__verify_approval` binds reviewed expectations and actual instance/node IDs to the
+same trusted requirement/target/dependency ledger used by saved-test acceptance. Authenticated
+native GET routes independently reread current application/tenant/generation, published flow
+version/node mapping, explicit database resource membership, complete table metadata and one
+business record by its single primitive primary key. Resource requests carry the host's fixed
+native application scope. Public input cannot provide readback, evidence, authorization or SQL;
+the output omits unrelated business columns. Composite/nonprimitive keys, missing permissions,
+unknown/nonterminal outcomes and changed native sources remain explicitly unverified.
+
+This closed loop covers normal completion `C` and immediate rejection `F`, with the approval node
+completed `C` and both outcome and business terminal state matched. Rejection additionally requires
+the published native `approve.reject: "end"` rule. Routing/return rejection policies and generic
+workflow branch/convergence reasoning are unsupported and remain unverified, not failed proof.
+Optional `acceptancePlan` binds the exact native shared-plan read baseline and produces only a
+reviewable progress stage; there is no automatic plan commit or business/approval mutation.
+Fixture coverage validates native routes, ACL/resource misbinding and external version changes;
+it does not claim that a live approval loop has been executed or accepted.
+
+## Requirement research sources
+
+`mcp__locode_research__extract/fetch/search/read` share native application/tenant/session scope,
+source hashes and bounded cursors. Node material extraction reuses the existing Word/PDF/text
+extractor; local paths require the separately configured `LOCODE_MCP_RESEARCH_ROOT`. Platform file
+metadata and downloads reuse native login and file ACLs. Fetching reuses existing `WEB_FETCH_*`
+budgets and owned binary responses; search reuses configured native search events and never treats
+ordinary model text as retrieved evidence. The optional `LOCODE_RESEARCH_RUNTIME_URL` identifies
+the existing agent research endpoint explicitly; it is not inferred from the business API URL.
+Missing services return explicit availability states.
+
+Source catalogs may use the host's existing agent metadata storage. A recreated host with the same
+trusted scope can read its original source ID/hash/cursor. A new isolated MCP connection does not
+inherit another connection's source IDs; reimport its URI and compare the recorded hash. Browser
+attachments reuse the configured server extractor; browser local paths are unavailable and
+platform files/binary web documents require trusted host readers. DNS preflight alone does not
+guarantee protection at the actual connection; the host's network policy still applies.

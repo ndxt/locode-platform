@@ -64,6 +64,36 @@ Max 默认仅发送基础工具 schema，Locode 领域工具通过公共 `ToolSe
 精确匹配不按泛词补满 8 项，未知 names 不退回宽泛搜索。未指定工具名时才按能力排名。
 每轮消息只携带当前身份、文件/选择、数据库引用和模式边界，领域配方由技能按需提供。
 
+数据库上下文分别记录数据库资源 `resourceId` 与表设计文档 `docId`。只读发现展示完整候选；
+多库时默认标记与隐藏 AI 快照均不代表开发人员选择，同库有多个设计文档时也不代选。
+真实活动设计文档及之前明确选择可以复用，只有资源与文档均唯一时才自动绑定。
+每次发送前重新发现候选，已失效的选择不会回退为首项；未选择时不提供隐式数据库写目标，
+仍允许只读发现及与数据库无关的任务继续执行。
+
+浏览器宿主与 stdio 共享 Locode 工具定义、应用选择合同和写入执行服务。数据库工具保留
+预览/确认、草稿指纹和项目代数核验；宿主不再用旧 ER 写命令覆盖同名工具。共享表草稿
+与设计文档成员/布局分别保存，后者使用显式选定的 `.db.json` 文档和 artifact stage/commit。
+未提供 canonical artifact service 的宿主不注册数据库业务工具，只读宿主选择/文档发现
+返回 unavailable 原因。宿主菜单上下文只读，生成菜单和授权分别使用 canonical
+menu stage/commit 与 permission stage/commit，不再暴露混合菜单/角色授权的 bulk 写工具。
+
+宿主额外提供数据库选择、文档候选、菜单/页面选项以及页面 writer 工作单工具；这些 UI
+能力不属于 stdio 目录的同名业务能力。编辑器 artifact 参数使用 VFS `paths`，stdio 使用
+inline artifacts 或受限 localFiles；保存用例执行复用同一工具合同，编辑器注入 Test Center
+runner，stdio 的页面行为用例仍明确返回不支持。目录元数据和合同门禁不代表所有业务
+persona、权限或实际页面行为已经等价。
+
+开发进度通过canonical progress read/stage工具读写同一平台plan。宿主额外提供
+`mcp__locode_progress_host__bind_plan`：开发人员/父代理明确选定已读取的plan及原生版本后，
+授权本会话checkpoint自动更新；绑定保存在既有会话agentMetadata，正文仍由既有artifact
+stage/commit与native CAS保存。恢复只加载完整业务义务和历史回执，不复制模型执行器或
+冻结写入正文，不把旧通过标为本轮验收。冲突停止同步；未知写入保留stage并只读核对，
+工具结果显示同步状态，status可查询阻碍，detach不删除账本或未决回执。
+
+研究工具复用同一IndexedDB/storage、附件server extractor、配置抓取代理和原模型adapter的
+真实web_search事件。附件ID仍检查会话归属，来源正文按hash/cursor分页；普通模型回答不能
+作为检索来源。浏览器无法读local路径，平台文件和网页二进制没有授权reader时明确不可用。
+
 `/clear`（含 `/reset`、`/new` 别名）与新建会话入口使用同一条宿主切换路径：
 创建新 sessionId、`resume: false`，旧会话的持久化历史保留。新会话清除待发送附件、
 结构化任务和会话权限记忆，后续请求不携带旧消息；不能只清空界面时间线。

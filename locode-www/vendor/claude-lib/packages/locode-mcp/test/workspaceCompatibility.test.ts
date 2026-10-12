@@ -89,7 +89,11 @@ function fixture() {
         if (typeof draftReadFailure === 'number') {
           return Response.json({ message: 'draft lookup failed' }, { status: draftReadFailure });
         }
-        data = drafts.get('api1') ?? null;
+        if (!drafts.has('api1'))
+          return Response.json({ message: 'Native draft not found' }, { status: 404 });
+        data = drafts.get('api1');
+      } else if (path.endsWith('/flow/define/draft/new-flow')) {
+        return Response.json({ message: 'Native draft not found' }, { status: 404 });
       } else if (path.endsWith('/contents:batch')) {
         data = {
           items: body.map((item: { remoteId: string }) => ({
@@ -526,12 +530,14 @@ function apiInput(): LocodeArtifactInput {
           id: 'start',
           kind: 'start',
           label: '开始',
+          position: { x: 0, y: 0 },
           config: { httpMethod: 'GET', path: '/test/list' },
         },
         {
           id: 'end',
           kind: 'end',
           label: '结束',
+          position: { x: 240, y: 0 },
           config: { resultType: 'data', returnData: { __type__: 'variable', value: 'start' } },
         },
       ],

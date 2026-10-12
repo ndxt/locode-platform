@@ -59,7 +59,7 @@ for (const [label, readback] of Object.entries({
 })) {
   test(`draft save rejects ${label} readback without replaying the write`, async () => {
     const { service, writes } = fixture(readback);
-    await service.listDatabaseResources();
+    await service.readDatabaseContext({ resourceId: 'db' });
     await assert.rejects(
       service.saveDatabaseDraftTableColumns({
         expectedFingerprint: 'baseline-1',
@@ -89,7 +89,7 @@ test('draft save preserves encoded metadata and accepts reordered object keys fr
     },
   };
   const { service, writes } = fixture(actual, true);
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db' });
   const result = await service.saveDatabaseDraftTableColumns({
     expectedFingerprint: 'baseline-1',
     resourceId: 'db',
@@ -135,7 +135,7 @@ test('a fresh save-time read cannot replace the Agent editing baseline fingerpri
       return Response.json({ code: 0, data });
     },
   });
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db' });
   await assert.rejects(
     service.saveDatabaseDraftTableColumns({
       resourceId: 'db',
@@ -152,7 +152,7 @@ test('a fresh save-time read cannot replace the Agent editing baseline fingerpri
 
 test('draft save without an editing fingerprint does not submit a write', async () => {
   const { service, writes } = fixture(draft);
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db' });
   await assert.rejects(
     service.saveDatabaseDraftTableColumns({
       resourceId: 'db',
@@ -168,7 +168,7 @@ test('draft save without an editing fingerprint does not submit a write', async 
 
 test('draft replacement rejects list before writing even when bypassing the tool schema', async () => {
   const { service, writes } = fixture(draft);
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db' });
   await assert.rejects(
     service.saveDatabaseDraftTableColumns({
       resourceId: 'db',
@@ -216,7 +216,7 @@ for (const operation of ['create', 'save'] as const) {
         return Response.json({ code: 0, data });
       },
     });
-    await service.listDatabaseResources();
+    await service.readDatabaseContext({ resourceId: 'db' });
     const input = {
       resourceId: 'db',
       tableId: 'draft-1',

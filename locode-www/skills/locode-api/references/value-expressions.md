@@ -19,6 +19,11 @@ For function details, read `recipes/expression-functions.md`; read
 | `filePath`   | `{ "__type__": "filePath", "value": "..." }`      | File path template resolved by file-specific backend accessor                  | Uploaded file by library/path                        |
 | `leftValue`  | `{ "__type__": "leftValue", "value": "varName" }` | Assignment target, read through `getLeftValue(...)`                            | Assignment/append targets                            |
 
+Typed values use the exact JSON keys `__type__` and `value`, including in `end.config.returnData`.
+A key such as `"__type__ "` is not recognized as the discriminator and can leave the wrapper as
+literal data. Correct the selected draft explicitly and revalidate; do not silently trim or
+normalize stored keys.
+
 Do not write `{ "__type__": "constant" }`; constants are stored directly.
 Do not write `{ "__type__": "function", "value": "currentTimestamp()" }`; the backend returns
 that object literally. Evaluate functions with `variable.value` or a `template.value` expression

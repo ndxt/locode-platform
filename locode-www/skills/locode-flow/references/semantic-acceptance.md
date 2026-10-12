@@ -12,3 +12,27 @@ permission/state rejection and recovery behavior rather than counting a saved gr
 Use `definition-workflow.md` for editing/persistence and `instance-workflow.md` for instance tools.
 Keep runtime progress out of the definition. Unavailable runtime operations leave their checks
 explicitly unverified; a simulated event or static test is separate from an actual approval loop.
+
+Use `mcp__locode_flow__verify_approval` with the saved flow `fileId`, actual `flowInstId` and
+`nodeInstId`, and the reviewed `expected` contract: `flowCode`, `flowVersion`, `nodeCode`,
+`approvalResult` (`agree`/`reject`), distinct `reviewerUserCode`/`applicantUserCode`, `recordKey`, and
+`business` (`resourceId`, `tableId`, native `keyProperty`/`stateProperty`, `terminalState`). Select
+the resource explicitly when the application has multiple databases; these arguments never grant
+resource access or replace actual native readback. Never supply proof, record values or SQL.
+
+The shared SDK, Agent and MCP verifier reread current native application/tenant, published
+definition/version, node identity, explicit application database membership, table columns and a
+single record through its actual primitive primary key. It returns only bound key/state values.
+The current closed loop covers normal completion `C` and immediate rejection `F`, with completed
+approval node `C` and matching outcome/business state. Rejection requires the published approval
+rule's explicit `reject: "end"`; route/toStart/toPrev or unknown rejection policy remain unverified.
+It does not establish every branch, parallel/multi-instance convergence or recovery behavior.
+Composite/nonprimitive keys, incomplete metadata, absent permissions, missing source bindings,
+nonterminal state or concurrent source/version changes remain unverified.
+
+Runtime acceptance must bind the existing verified requirement/target/dependency ledger. An
+external MCP caller may select the native shared plan with `acceptancePlan` carrying `planDocId`,
+`expectedGeneration`, `expectedNodeRevision`, `expectedContentRevision` and `expectedDigest` from
+`mcp__locode_progress__read`. Genuine evidence produces a reviewable `progressStage`, never an
+automatic plan commit. Without current ledger/plan binding, native diagnosis can return readback
+but cannot mark the business task accepted. The tool itself performs no approval or business write.

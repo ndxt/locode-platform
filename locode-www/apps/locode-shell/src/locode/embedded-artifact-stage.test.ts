@@ -58,22 +58,22 @@ async function fixture() {
 }
 
 describe('embedded artifact staging over the durable VFS', () => {
-  it('waits for synchronization confirmation before a fresh pull and uses VFS resource identity', async () => {
+  it('checks the selected synced draft before a read-only fresh pull and uses VFS resource identity', async () => {
     const { workspace, flush, pull } = await fixture();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    flush.mockImplementation(async () => {
+    pull.mockImplementation(async () => {
       await gate;
       return { pending: 0, syncing: 0, failed: 0, conflicts: 0 };
     });
-    const pending = workspace.prepareArtifactStage();
-    await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
-    expect(pull).not.toHaveBeenCalled();
+    const pending = workspace.prepareArtifactStage({ paths: [path] });
+    await vi.waitFor(() => expect(pull).toHaveBeenCalledOnce());
+    expect(flush).not.toHaveBeenCalled();
     release();
     await pending;
-    expect(pull).toHaveBeenCalledWith(projectId, { fresh: true });
+    expect(pull).toHaveBeenCalledWith(projectId, { fresh: true, readOnly: true });
     const source = await workspace.readTextWithMetadata(path);
     expect(await workspace.resolveArtifactReference(path, source, true)).toEqual({
       fileId: 'real-resource',
@@ -83,10 +83,142 @@ describe('embedded artifact staging over the durable VFS', () => {
     workspace.dispose();
   });
 
-  it('rejects a pending queue instead of bypassing an unresolved conflict', async () => {
-    const { workspace, flush, pull } = await fixture();
-    flush.mockResolvedValue({ pending: 118, syncing: 0, failed: 0, conflicts: 1 });
-    await expect(workspace.prepareArtifactStage()).rejects.toThrow('本地草稿尚未同步');
+  it('allows an exact new local Markdown draft to be staged without syncing or flushing it', async () => {
+    const { base, workspace, flush, pull } = await fixture();
+    await base.createFile(projectId, null, 'NewRequirement', 'md', '# New requirement', {
+      id: 'local-requirement',
+      docType: 'requirement',
+    });
+    await base.putFileSyncState(projectId, {
+      fileId: 'local-requirement',
+      fileType: 'md',
+      remoteId: 'local-requirement',
+      status: 'local-only',
+      localRevision: 1,
+      updatedAt: 5,
+    });
+    const path = '/workspace/NewRequirement.md';
+    const pending = await workspace.readTextWithMetadata(path);
+    await workspace.prepareArtifactStage({ paths: [path] });
+    expect(flush).not.toHaveBeenCalled();
+    expect(pull).toHaveBeenCalledWith(projectId, { fresh: true, readOnly: true });
+    expect(await workspace.resolveArtifactReference(path, pending, true)).toEqual({
+      fileId: 'local-requirement',
+    });
+    expect(await base.getFileSyncState(projectId, 'local-requirement')).toMatchObject({
+      status: 'local-only',
+      remoteId: 'local-requirement',
+    });
+    workspace.dispose();
+  });
+
+  it('allows one new Markdown artifact under a local-only parent without staging that directory', async () => {
+    const { base, workspace, flush, pull } = await fixture();
+    const directory = await base.createDirectory(projectId, null, 'requirements', {
+      id: 'local-requirements-directory',
+    });
+    await base.putFileSyncState(projectId, {
+      fileId: directory.id,
+      status: 'local-only',
+      pendingChange: 'metadata',
+      localRevision: 1,
+      updatedAt: 5,
+    });
+    await base.createFile(projectId, directory.id, 'NewRequirement', 'md', '# New requirement', {
+      id: 'local-nested-requirement',
+      docType: 'requirement',
+    });
+    await base.putFileSyncState(projectId, {
+      fileId: 'local-nested-requirement',
+      fileType: 'md',
+      remoteId: 'local-nested-requirement',
+      status: 'local-only',
+      localRevision: 1,
+      updatedAt: 5,
+    });
+    const nestedPath = '/workspace/requirements/NewRequirement.md';
+    const source = await workspace.readTextWithMetadata(nestedPath);
+
+    await workspace.prepareArtifactStage({ paths: [nestedPath] });
+
+    expect(flush).not.toHaveBeenCalled();
+    expect(pull).toHaveBeenCalledWith(projectId, { fresh: true, readOnly: true });
+    expect(await workspace.resolveArtifactReference(nestedPath, source, true)).toEqual({
+      fileId: 'local-nested-requirement',
+    });
+    expect(await base.getFileSyncState(projectId, directory.id)).toMatchObject({
+      status: 'local-only',
+      pendingChange: 'metadata',
+    });
+    workspace.dispose();
+  });
+
+  it('does not use a local-only parent exception for a multi-artifact stage', async () => {
+    const { base, workspace, flush, pull } = await fixture();
+    const directory = await base.createDirectory(projectId, null, 'requirements', {
+      id: 'local-requirements-directory',
+    });
+    await base.putFileSyncState(projectId, {
+      fileId: directory.id,
+      status: 'local-only',
+      pendingChange: 'metadata',
+      localRevision: 1,
+      updatedAt: 5,
+    });
+    for (const fileId of ['local-nested-requirement', 'local-nested-plan']) {
+      const docType = fileId.endsWith('plan') ? 'plan' : 'requirement';
+      const name = fileId.endsWith('plan') ? 'NewPlan' : 'NewRequirement';
+      await base.createFile(projectId, directory.id, name, 'md', `# ${name}`, {
+        id: fileId,
+        docType,
+      });
+      await base.putFileSyncState(projectId, {
+        fileId,
+        fileType: 'md',
+        remoteId: fileId,
+        status: 'local-only',
+        localRevision: 1,
+        updatedAt: 5,
+      });
+    }
+
+    await expect(
+      workspace.prepareArtifactStage({
+        paths: [
+          '/workspace/requirements/NewRequirement.md',
+          '/workspace/requirements/NewPlan.md',
+        ],
+      }),
+    ).rejects.toThrow('not synchronized');
+    expect(flush).not.toHaveBeenCalled();
+    expect(pull).not.toHaveBeenCalled();
+    workspace.dispose();
+  });
+
+  it('does not treat an unsynced edit to an existing Markdown document as a new artifact', async () => {
+    const { base, workspace, flush, pull } = await fixture();
+    await base.putFileSyncState(projectId, {
+      ...(await base.getFileSyncState(projectId, 'node'))!,
+      status: 'pending',
+    });
+    await expect(workspace.prepareArtifactStage({ paths: [path] })).rejects.toThrow(
+      'not synchronized',
+    );
+    expect(flush).not.toHaveBeenCalled();
+    expect(pull).not.toHaveBeenCalled();
+    workspace.dispose();
+  });
+
+  it('rejects an unresolved selected draft without flushing any queue', async () => {
+    const { base, workspace, flush, pull } = await fixture();
+    await base.putFileSyncState(projectId, {
+      ...(await base.getFileSyncState(projectId, 'node'))!,
+      status: 'conflict',
+    });
+    await expect(workspace.prepareArtifactStage({ paths: [path] })).rejects.toThrow(
+      'not synchronized',
+    );
+    expect(flush).not.toHaveBeenCalled();
     expect(pull).not.toHaveBeenCalled();
     workspace.dispose();
   });

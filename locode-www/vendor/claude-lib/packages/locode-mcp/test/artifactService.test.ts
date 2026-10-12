@@ -32,6 +32,15 @@ import {
   LOCODE_MENU_LIST_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
+  LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+  LOCODE_PERMISSION_STAGE_TOOL_NAME,
+  LOCODE_PERMISSION_COMMIT_TOOL_NAME,
+  LOCODE_PROGRESS_READ_TOOL_NAME,
+  LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
+  LOCODE_RESEARCH_FETCH_TOOL_NAME,
+  LOCODE_RESEARCH_SEARCH_TOOL_NAME,
+  LOCODE_RESEARCH_READ_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
@@ -109,6 +118,76 @@ function workspaceFixture(manifest = emptyFileTree()) {
       });
     }
     return undefined;
+  };
+}
+
+/** Saved executions use the same native node/content CAS as the workspace writer. */
+function withSavedTestWorkspace(fetchImpl: typeof fetch, fileId = 'api1'): typeof fetch {
+  let revision = '1';
+  let nodeRevision = '1';
+  let contentRevision = '1';
+  let persistedDraft: Record<string, unknown> | undefined;
+  const manifest = () => ({
+    version: 1,
+    applicationId: 'app1',
+    nodes: [
+      {
+        id: fileId,
+        remoteId: fileId,
+        type: 'file',
+        fileType: 'api',
+        name: `${fileId}.api.json`,
+        parentId: null,
+        remoteModuleId: 'app1_general',
+        nodeRevision,
+        contentRevision,
+      },
+    ],
+    tombstones: [],
+  });
+  return async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (path.endsWith('/app/workspace/app1/snapshot'))
+      return jsonResponse({
+        code: 0,
+        data: {
+          applicationId: 'app1',
+          mode: 'v2',
+          generation: '7',
+          revision,
+          fileTree: manifest(),
+        },
+      });
+    if (path.endsWith('/app/workspace/app1/commit')) {
+      // Existing request assertions observe the actual native commit, rather than a simulated PUT.
+      await fetchImpl(url, init);
+      const command = readRecord(body);
+      const operation = readCommitOperations(body).find((item) => item.remoteId === fileId);
+      if (operation) {
+        assert.equal(operation.expectedNodeRevision, nodeRevision);
+        assert.equal(operation.expectedContentRevision, contentRevision);
+        persistedDraft = readRecord(operation.draft);
+      } else assert.ok(readCommitOperations(body).some((item) => item.kind === 'replaceManifest'));
+      revision = String(Number(revision) + 1);
+      nodeRevision = revision;
+      contentRevision = revision;
+      return jsonResponse({
+        code: 0,
+        data: {
+          status: 'committed',
+          applicationId: 'app1',
+          generation: '7',
+          operationId: command.operationId,
+          transactionId: command.transactionId,
+          revision,
+          fileTree: manifest(),
+        },
+      });
+    }
+    if (persistedDraft && path.endsWith(`/dde/info/draft/${fileId}`))
+      return jsonResponse({ code: 0, data: persistedDraft });
+    return fetchImpl(url, init);
   };
 }
 
@@ -225,12 +304,22 @@ test('Locode MCP tool list includes menu management tools', () => {
   assert.deepEqual(
     toolNames.filter((name) => name.startsWith('mcp__')),
     [
+      LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
+      LOCODE_RESEARCH_FETCH_TOOL_NAME,
+      LOCODE_RESEARCH_SEARCH_TOOL_NAME,
+      LOCODE_RESEARCH_READ_TOOL_NAME,
+      LOCODE_PROGRESS_READ_TOOL_NAME,
+      LOCODE_PROGRESS_STAGE_TOOL_NAME,
       LOCODE_MODULE_CREATE_TOOL_NAME,
       LOCODE_DICTIONARY_LIST_TOOL_NAME,
       LOCODE_DICTIONARY_READ_TOOL_NAME,
       LOCODE_DICTIONARY_CREATE_TOOL_NAME,
       LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
       LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+      'mcp__locode_flow__verify_approval',
+      LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+      LOCODE_PERMISSION_STAGE_TOOL_NAME,
+      LOCODE_PERMISSION_COMMIT_TOOL_NAME,
     ],
   );
 });
@@ -283,21 +372,6 @@ test('Locode database tools list resources, read metadata context, and sample ro
               serviceUrl: 'jdbc:mysql://database.internal:3306/business',
               accessToken: 'database-access-token',
               nested: { secret: 'nested-secret' },
-            },
-          ],
-        },
-      });
-    }
-    if (parsed.pathname.endsWith('/res/service')) {
-      return jsonResponse({
-        code: 0,
-        data: {
-          objList: [
-            {
-              serviceId: 'db2',
-              serviceName: '备用库',
-              jdbcUrl: 'jdbc:postgresql://database.internal:5432/backup',
-              connectionString: 'Server=database.internal;Password=unsafe',
             },
           ],
         },
@@ -370,7 +444,14 @@ test('Locode database tools list resources, read metadata context, and sample ro
     {},
   )) as Awaited<ReturnType<LocodeArtifactService['listDatabaseResources']>>;
   assert.equal(resources.defaultResource?.serviceId, 'db1');
-  assert.equal(resources.referenceableResources[0]?.serviceId, 'db2');
+  assert.deepEqual(
+    resources.boundResources.map((resource) => resource.serviceId),
+    ['db1'],
+  );
+  assert.equal(
+    requests.some((request) => request.pathname.endsWith('/res/service')),
+    false,
+  );
   assert.deepEqual(resources.defaultResource?.raw, {
     serviceId: 'db1',
     serviceName: '业务库',
@@ -1797,7 +1878,7 @@ test('Locode metadata sync rejects empty and incomplete backend results', async 
       confirmWrite: true,
     });
 
-  await service.listDatabaseResources();
+  await service.readDatabaseContext({ resourceId: 'db-sync' });
 
   await assert.rejects(sync([' ', '']), /tableNames 至少需要包含一个有效表名/);
   assert.equal(syncBodies.length, 0);
@@ -1947,7 +2028,7 @@ test('metadata sync clears cached contexts before rejecting a partially failed r
     client,
     getApplicationInfo: async () => ({ applicationId: 'app-cache', raw: {} }),
   });
-  await databaseService.listResources();
+  await databaseService.syncMetadata({ resourceId: 'db-cache', tableNames: ['TODO_ITEM'] });
 
   assert.equal(
     await databaseService.findMetadataTableContext({
@@ -4542,6 +4623,21 @@ test('LocodeArtifactService validates one page against existing application arti
         data: [{ optApiId: 'api-existing', optName: '现有接口', taskType: 'G' }],
       });
     }
+    if (parsed.pathname.endsWith('/dde/info/draft/api-existing')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          applicationId: 'app1',
+          optApiId: 'api-existing',
+          optName: '现有接口',
+          taskType: 'G',
+          routeUrl: '/test/list',
+          schemaProps: {
+            gatewayEditorDocument: { ...apiDoc, id: 'api-existing', name: '现有接口' },
+          },
+        },
+      });
+    }
     if (parsed.pathname.endsWith('/flow/define/draft/query')) {
       return jsonResponse({ code: 0, data: [] });
     }
@@ -4812,6 +4908,7 @@ test('Locode API test tools save safe mutation lifecycle cases and reject raw wr
         id: 'node_start',
         kind: 'start',
         label: '开始',
+        position: { x: 0, y: 0 },
         config: { httpMethod: 'POST', path: '/oil/purchase-batch/save' },
       },
       ...apiDoc.nodes.slice(1),
@@ -5416,7 +5513,7 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl: withResourceWriteState('app1', fetchImpl),
+    fetchImpl: withSavedTestWorkspace(withResourceWriteState('app1', fetchImpl)),
   });
 
   const result = (await executeLocodeArtifactTool(
@@ -5426,6 +5523,7 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
   )) as LocodeSavedTestCasesRunResult;
 
   assert.equal(result.status, 'completed');
+  assert.ok(result.targetResults[0]?.runtimeRun, JSON.stringify(result));
   assert.deepEqual(result.totals, {
     targetFileType: 'api',
     total: 4,
@@ -5446,10 +5544,11 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
   });
 
   const apiWrite = requests.find(
-    (request) => request.method === 'PUT' && request.pathname.endsWith('/dde/info/draft'),
+    (request) =>
+      request.method === 'POST' && request.pathname.endsWith('/app/workspace/app1/commit'),
   );
   const writtenTests = (
-    apiWrite?.body as {
+    readCommitDraft(apiWrite?.body, 'api') as {
       schemaProps?: { gatewayEditorDocument?: { tests?: Array<Record<string, unknown>> } };
     }
   ).schemaProps?.gatewayEditorDocument?.tests;
@@ -5483,6 +5582,7 @@ for (const acceptancePassed of [true, false]) {
           id: 'node_start',
           kind: 'start',
           label: '开始',
+          position: { x: 0, y: 0 },
           config: { httpMethod: 'POST', path: '/test/save' },
         },
         ...apiDoc.nodes.slice(1),
@@ -5589,7 +5689,7 @@ for (const acceptancePassed of [true, false]) {
       applicationId: 'app1',
       baseUrl: 'https://locode.example',
       apiPrefix: '/apis/locode',
-      fetchImpl: withResourceWriteState('app1', fetchImpl),
+      fetchImpl: withSavedTestWorkspace(withResourceWriteState('app1', fetchImpl), 'save-api'),
     });
 
     const result = (await executeLocodeArtifactTool(
@@ -5632,7 +5732,7 @@ test('saved negative API cases cannot pass on a contract-read failure without ex
     projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
-    fetchImpl: async (url, init) => {
+    fetchImpl: withSavedTestWorkspace(async (url, init) => {
       const resourceState = resourceWriteStateResponse(url, 'app1');
       if (resourceState) return resourceState;
       const path = new URL(String(url)).pathname;
@@ -5658,7 +5758,7 @@ test('saved negative API cases cannot pass on a contract-read failure without ex
       if (path.endsWith('/dde/info/draft'))
         return jsonResponse({ code: 0, data: JSON.parse(String(init?.body)) });
       return jsonResponse({ code: 0, data: [] });
-    },
+    }),
   });
   const result = await service.runSavedTestCases({ fileId: 'api1' });
   assert.equal(executed, 0);
@@ -5789,7 +5889,7 @@ for (const scenario of [
       projectGeneration: '7',
       applicationId: 'app1',
       baseUrl: 'https://fixture.example',
-      fetchImpl: async (url, init) => {
+      fetchImpl: withSavedTestWorkspace(async (url, init) => {
         const resourceState = resourceWriteStateResponse(url, 'app1');
         if (resourceState) return resourceState;
         const path = new URL(String(url)).pathname;
@@ -5820,7 +5920,7 @@ for (const scenario of [
           return jsonResponse({ code: 0, data: body });
         }
         return jsonResponse({ code: 0, data: [] });
-      },
+      }),
     });
     await service.saveApiTestCases({
       fileId: 'api1',
@@ -6366,12 +6466,14 @@ const apiDoc = {
       id: 'node_start',
       kind: 'start',
       label: '开始',
+      position: { x: 0, y: 0 },
       config: { httpMethod: 'GET', path: '/test/list' },
     },
     {
       id: 'node_end',
       kind: 'end',
       label: '结束',
+      position: { x: 240, y: 0 },
       config: { resultType: 'data', returnData: { __type__: 'variable', value: 'node_start' } },
     },
   ],

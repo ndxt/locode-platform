@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { validateGatewayApiStaticDocument } from './static-validation';
+import {
+  validateGatewayApiPersistedShape,
+  validateGatewayApiStaticDocument,
+} from './static-validation';
 
 describe('native function parameters', () => {
   it.each([
@@ -70,6 +73,42 @@ const validDocument = {
 };
 
 describe('validateGatewayApiStaticDocument', () => {
+  it('requires the actual persisted editor node shape without interpreting backend or React Flow aliases', () => {
+    expect(validateGatewayApiPersistedShape(validDocument)).toEqual([]);
+    for (const alias of ['nodeType', 'componentType', 'type', 'data'] as const) {
+      const nodes = validDocument.nodes.map(({ kind, config, ...rest }) => ({
+        ...rest,
+        ...(alias === 'data' ? { data: { kind, config } } : { [alias]: kind, config }),
+      }));
+      const document = { ...validDocument, nodes };
+      expect(validateGatewayApiStaticDocument(document).ok).toBe(false);
+      expect(validateGatewayApiPersistedShape(document)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ruleId: 'document-persisted-shape-invalid',
+            target: 'nodes[0].kind',
+          }),
+        ]),
+      );
+      expect(document.nodes).toEqual(nodes);
+    }
+  });
+
+  it('rejects missing layout/config or edge handles instead of synthesizing editor fields', () => {
+    const document = {
+      ...validDocument,
+      nodes: [{ id: 'start', kind: 'start' }],
+      edges: [{ id: 'edge', source: 'start', target: 'end' }],
+    };
+    expect(validateGatewayApiPersistedShape(document).map((issue) => issue.target)).toEqual([
+      'nodes[0].label',
+      'nodes[0].position',
+      'nodes[0].config',
+      'edges[0].sourceHandle',
+      'edges[0].targetHandle',
+    ]);
+  });
+
   it.each([
     ["size(rows) == 1 && rows[0].nodeCode == 'review'", true],
     ["size(rows) == 1 && ${rows[0].nodeCode} == 'review'", false],

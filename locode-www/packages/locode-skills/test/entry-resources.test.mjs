@@ -37,6 +37,7 @@ test('authored usage guidance remains reachable from its generated contract as a
 
 // Representative current domain references must be bundled; obsolete paths are not a compatibility contract.
 const domainReferences = {
+  'locode-requirements': ['references/source-evidence.md', 'references/requirement-document.md'],
   'locode-mobile': [
     'references/runtime-rules.md',
     'references/list-rules.md',
@@ -66,6 +67,7 @@ const domainReferences = {
     'references/validation-security.md',
   ],
   locode: [
+    'references/business-delivery-workflow.md',
     'references/minimal-dsl.md',
     'references/artifact-identity.md',
     'references/cross-domain-acceptance.md',

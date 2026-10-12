@@ -28,6 +28,105 @@ export interface NavigationTarget extends NavigationReference {
 const record = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
+function navigationReader(
+  scope: RuntimeScope,
+  sourceHeaders: Headers,
+  options: { baseUrl: string; fetch: typeof fetch },
+) {
+  const headers = runtimeCredentialHeaders(sourceHeaders);
+  headers.set('X-Locode-Application-Id', scope.applicationId);
+  headers.set('X-Locode-Reference-Kind', 'legacy');
+  return async (path: string) => {
+    const response = await options.fetch(`${options.baseUrl}${path}`, {
+      headers,
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status >= 500) throw new RuntimeScopeError(503);
+    if (!response.ok) throw new RuntimeScopeError(403);
+    const payload = await response.json();
+    if (payload?.code !== 0) throw new RuntimeScopeError(403);
+    return payload.data;
+  };
+}
+
+/** Discover existing authorized entrances and current personal tasks, without opening
+ * pages or accepting a caller-supplied person. Loading rechecks the instance binding.
+ */
+export async function listRuntimeBusinessNavigation(
+  input: {
+    scope: RuntimeScope;
+    userId: string;
+    headers: Headers;
+    source: 'menu' | 'task';
+    pageNo: number;
+  },
+  options: { baseUrl: string; fetch: typeof fetch },
+) {
+  if (!Number.isSafeInteger(input.pageNo) || input.pageNo < 1 || input.pageNo > 20)
+    throw new RuntimeScopeError(400);
+  const read = navigationReader(input.scope, input.headers, options);
+  if (input.source === 'task') {
+    const data = await read(
+      `/flow/task/userTasks?${new URLSearchParams({
+        applicationId: input.scope.applicationId,
+        userCode: input.userId,
+        pageNo: String(input.pageNo),
+        pageSize: '50',
+      })}`,
+    );
+    if (!Array.isArray(data?.objList)) throw new RuntimeScopeError(503);
+    const entries = data.objList
+      .filter(
+        (row: any) =>
+          row?.userCode === input.userId &&
+          row.applicationId === input.scope.applicationId &&
+          row.nodeType === 'C' &&
+          typeof row.nodeInstId === 'string' &&
+          /^[A-Za-z0-9_-]{1,128}$/.test(row.nodeInstId),
+      )
+      .map((row: any) => ({
+        source: 'task' as const,
+        id: row.nodeInstId,
+        title: [row.flowOptName || row.flowName, row.nodeName].filter(Boolean).join(' / '),
+      }));
+    return { entries, nextPage: data.objList.length === 50 ? input.pageNo + 1 : null };
+  }
+  const tree = await read(`/sys/auth/modules/${encodeURIComponent(input.scope.applicationId)}`);
+  const found = new Map<
+    string,
+    { source: 'menu'; id: string; title: string; description: string }
+  >();
+  const visit = (value: unknown, depth = 0) => {
+    if (!value || typeof value !== 'object' || depth > 30) return;
+    if (
+      record(value) &&
+      value.moduleType === 'O' &&
+      (value.isInToolbar === true || value.isInToolbar === 'T') &&
+      typeof value.moduleId === 'string' &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(value.moduleId) &&
+      typeof value.pageCode === 'string' &&
+      value.pageCode &&
+      (value.applicationId === undefined || value.applicationId === input.scope.applicationId)
+    )
+      found.set(value.moduleId, {
+        source: 'menu',
+        id: value.moduleId,
+        title: String(value.moduleName ?? '').slice(0, 256),
+        description: typeof value.moduleDesc === 'string' ? value.moduleDesc.slice(0, 2000) : '',
+      });
+    for (const child of Object.values(value)) visit(child, depth + 1);
+  };
+  visit(tree);
+  const entries = [...found.values()];
+  const offset = (input.pageNo - 1) * 20;
+  return {
+    entries: entries.slice(offset, offset + 20),
+    nextPage: offset + 20 < entries.length ? input.pageNo + 1 : null,
+  };
+}
+
 export function parseNavigationReferences(value: unknown): NavigationReference[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 10) throw new RuntimeScopeError(400);
@@ -61,22 +160,7 @@ export async function resolveRuntimeNavigation(
   options: { baseUrl: string; fetch: typeof fetch },
 ): Promise<NavigationTarget> {
   const { scope, reference } = input;
-  const headers = runtimeCredentialHeaders(input.headers);
-  headers.set('X-Locode-Application-Id', scope.applicationId);
-  headers.set('X-Locode-Reference-Kind', 'legacy');
-  const read = async (path: string) => {
-    const response = await options.fetch(`${options.baseUrl}${path}`, {
-      headers,
-      cache: 'no-store',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(5000),
-    });
-    if (response.status >= 500) throw new RuntimeScopeError(503);
-    if (!response.ok) throw new RuntimeScopeError(403);
-    const payload = await response.json();
-    if (payload?.code !== 0) throw new RuntimeScopeError(403);
-    return payload.data;
-  };
+  const read = navigationReader(scope, input.headers, options);
   if (reference.source === 'page') {
     const query = new URLSearchParams({ applicationId: scope.applicationId });
     const page = await read(`/page/meta/entries/${encodeURIComponent(reference.id)}?${query}`);

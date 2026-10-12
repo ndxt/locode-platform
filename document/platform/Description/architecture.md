@@ -65,14 +65,14 @@ flowchart TB
 
 ## 2. 分层与部署边界
 
-| 层次 | 当前实现 | 主要职责 |
-| --- | --- | --- |
-| 设计与运行前端 | `locode-www` pnpm monorepo，React 19、TypeScript、Vite | 应用工作台、可视化编辑、草稿同步、页面预览、插件装配、AI 交互入口。活跃实现位于 `apps/*`、`packages/*`、`packages/editor-plugins/*`。 |
-| 主 API 进程 | `locode-background-apis` | Spring Boot 主服务，默认上下文为 `/apis`；聚合系统、应用、资源、页面、DDE、工作流、文件等控制器。 |
-| 核心领域库 | `locode-platform-core` | 领域 PO / DAO / Manager / Controller，以及资源、DDE、工作流等执行逻辑。 |
-| 适配契约库 | `locode-platform-adaptor` | DDE 图模型、业务操作接口、文件与响应等跨模块契约，避免执行模型直接耦合于具体领域实现。 |
-| 定时任务 / 作业执行进程 | `locode-timed-task-agent` | 独立 Spring Boot / Quartz 进程。除按配置筛选定时 DDE API 并调用 `RunOptApi.callApiFromAgent(...)` 外，2026-08 起承担作业执行器角色：`JobRunPoller` 轮询平台库 `F_DDE_JOB_RUN` 中的 PENDING 作业，CAS 抢占后由 `JobExecutor` 执行并回写终态。控制面（主 API 进程）与 agent 之间只共享数据库，无 HTTP/MQ。这里的 *agent* 指任务代理，不等同于 LLM Agent。 |
-| 外部依赖 | JDBC 数据库、Redis、文件系统、可选 Elasticsearch、受管数据服务 | 平台库保存身份、工件、定义、日志和运行态；资源模块还可连接应用数据源。 |
+| 层次                    | 当前实现                                                       | 主要职责                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 设计与运行前端          | `locode-www` pnpm monorepo，React 19、TypeScript、Vite         | 应用工作台、可视化编辑、草稿同步、页面预览、插件装配、AI 交互入口。活跃实现位于 `apps/*`、`packages/*`、`packages/editor-plugins/*`。                                                                                                                                                                                                                   |
+| 主 API 进程             | `locode-background-apis`                                       | Spring Boot 主服务，默认上下文为 `/apis`；聚合系统、应用、资源、页面、DDE、工作流、文件等控制器。                                                                                                                                                                                                                                                       |
+| 核心领域库              | `locode-platform-core`                                         | 领域 PO / DAO / Manager / Controller，以及资源、DDE、工作流等执行逻辑。                                                                                                                                                                                                                                                                                 |
+| 适配契约库              | `locode-platform-adaptor`                                      | DDE 图模型、业务操作接口、文件与响应等跨模块契约，避免执行模型直接耦合于具体领域实现。                                                                                                                                                                                                                                                                  |
+| 定时任务 / 作业执行进程 | `locode-timed-task-agent`                                      | 独立 Spring Boot / Quartz 进程。除按配置筛选定时 DDE API 并调用 `RunOptApi.callApiFromAgent(...)` 外，2026-08 起承担作业执行器角色：`JobRunPoller` 轮询平台库 `F_DDE_JOB_RUN` 中的 PENDING 作业，CAS 抢占后由 `JobExecutor` 执行并回写终态。控制面（主 API 进程）与 agent 之间只共享数据库，无 HTTP/MQ。这里的 _agent_ 指任务代理，不等同于 LLM Agent。 |
+| 外部依赖                | JDBC 数据库、Redis、文件系统、可选 Elasticsearch、受管数据服务 | 平台库保存身份、工件、定义、日志和运行态；资源模块还可连接应用数据源。                                                                                                                                                                                                                                                                                  |
 
 主 API 的 Springdoc 分组也反映了当前后端领域边界：系统、平台与应用、基础服务、文件、资源与元数据、页面、DDE、工作流、项目管理、IM。
 
@@ -118,12 +118,12 @@ flowchart LR
 
 四类核心低代码工件都已经具备可被 AI 消费的结构化载体，但描述格式和生命周期尚未统一为单一模型。
 
-| 工件 | 设计态 | 发布 / 运行态 | 主要描述载体 | 执行或消费者 |
-| --- | --- | --- | --- | --- |
+| 工件         | 设计态                                                          | 发布 / 运行态                                             | 主要描述载体                                                               | 执行或消费者                                        |
+| ------------ | --------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------- |
 | 数据资源与表 | `TableStruct`、`F_APPLICATION_DOCUMENT` 中的 `tableDesign` 文档 | 物理表 / 视图与 `MetaTable`、`MetaColumn`、`MetaRelation` | 表、列、关系、视图 SQL、ER 图 JSON；文档正文以 `resourceId` 关联数据库资源 | `TableStructManagerImpl`、元数据查询 / DDE 数据节点 |
-| 页面 | `PageDraft` | `PageDefine` | PC / 移动页面定义 JSON、数据结构 | 前端 `@shenbi/engine` 渲染；后端页面定义接口 |
-| 业务 API | `OptApiDraft` | `OptApiInfo` | `dataOptDescJson`（节点图）、`extProps`（请求 / 返回等）、`schemaProps` | 动态路由、`RunOptApiImpl`、`BizOptFlowImpl` |
-| 工作流 | `FlowInfo(flowVersion=0)` | `FlowInfo(flowVersion>0)` 与 `FlowInstance`、节点实例 | `flowJsonDesc`、节点、连线、角色、变量、阶段 | 工作流服务族、待办与实例运行时 |
+| 页面         | `PageDraft`                                                     | `PageDefine`                                              | PC / 移动页面定义 JSON、数据结构                                           | 前端 `@shenbi/engine` 渲染；后端页面定义接口        |
+| 业务 API     | `OptApiDraft`                                                   | `OptApiInfo`                                              | `dataOptDescJson`（节点图）、`extProps`（请求 / 返回等）、`schemaProps`    | 动态路由、`RunOptApiImpl`、`BizOptFlowImpl`         |
+| 工作流       | `FlowInfo(flowVersion=0)`                                       | `FlowInfo(flowVersion>0)` 与 `FlowInstance`、节点实例     | `flowJsonDesc`、节点、连线、角色、变量、阶段                               | 工作流服务族、待办与实例运行时                      |
 
 页面和 DDE API 的发布逻辑是把草稿内容复制到同 ID 的正式记录；DDE 发布后会刷新应用的路由元数据。工作流用版本 `0` 表示草稿、正版本表示发布定义，实例记录其使用的流程版本。表结构是其中最接近物理资源的工件：发布前生成并校验 DDL，实际执行后记录发布日志，并同步元数据。
 
@@ -247,14 +247,16 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 
 `document/mcp` 的既有分析表明，当前 AI 相关实现不应被理解为单一“内置 Agent 服务”。当前链路如下；业务助手动态目录改造的目标与现状分别说明：
 
-| 能力线 | 位置 | 作用与边界 |
-| --- | --- | --- |
-| DDE 的 MCP 工具描述 | `ApiMetaController`、`ApiMetaDataServiceImpl`、`McpToolBuilder` | `/dde/meta/mcp-tools` 按用户、租户、应用等过滤已发布 DDE API，并生成工具描述。这是“把平台业务 API 变成可发现工具”的后端能力；该控制器本身不是 MCP stdio Server。 |
-| 外部 CLI MCP Server | `locode-www/vendor/claude-lib/packages/locode-mcp` | 独立 Node 进程，通过 MCP over stdio 面向 Codex、Claude Code、OpenCode 等客户端；工具处理器以 HTTP 调用 Java 后端，支持工件读取、校验、暂存、提交、数据库、流程、菜单等能力。Shell 负责生成配置和展示连接状态，不代理模型工具流量。 |
-| 设计期浏览器 Agent Runtime | `locode-bridge`、`core`、web API | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。 |
-| 应用业务助手 | `apps/applications` 的 AgentBubble、web-api Node Runtime、Java DDE | P0/P1 原范围本地验收完成；已从固定工具集迁到动态 API、菜单/待办导航与会话。P2 正在开发参数办理；2026-09-21 新目标是页面协作的第二入口，全发布页面目录仍待接线。浏览器缓存，Node 按需重验，Java 执行鉴权。 |
+| 能力线                     | 位置                                                               | 作用与边界                                                                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DDE 的 MCP 工具描述        | `ApiMetaController`、`ApiMetaDataServiceImpl`、`McpToolBuilder`    | `/dde/meta/mcp-tools` 按用户、租户、应用等过滤已发布 DDE API，并生成工具描述。这是“把平台业务 API 变成可发现工具”的后端能力；该控制器本身不是 MCP stdio Server。                                                                   |
+| 外部 CLI MCP Server        | `locode-www/vendor/claude-lib/packages/locode-mcp`                 | 独立 Node 进程，通过 MCP over stdio 面向 Codex、Claude Code、OpenCode 等客户端；工具处理器以 HTTP 调用 Java 后端，支持工件读取、校验、暂存、提交、数据库、流程、菜单等能力。Shell 负责生成配置和展示连接状态，不代理模型工具流量。 |
+| 设计期浏览器 Agent Runtime | `locode-bridge`、`core`、web API                                   | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。                                      |
+| 应用业务助手               | `apps/applications` 的 AgentBubble、web-api Node Runtime、Java DDE | P0/P1 原范围本地验收完成；已从固定工具集迁到动态 API、菜单/待办导航与会话。P2 正在开发参数办理；2026-09-21 新目标是页面协作的第二入口，全发布页面目录仍待接线。浏览器缓存，Node 按需重验，Java 执行鉴权。                          |
 
 这些链路共同使用的关键资产是：应用 / 模块 / 工件的结构化上下文、数据库元数据、DDE API 的参数与返回描述、工作流运行态，以及明确区分只读、暂存、校验、提交和真实写入的工具语义。外部 MCP 与设计期 Runtime 的连接状态可在状态端点汇聚，但其工具调用路径不同。
+
+2026-10-12 产品范围澄清：外部 `locode-mcp` 与浏览器内 ShenBi Agent Runtime 服务于 Locode 开发助手，覆盖需求材料、平台上下文、工件设计/保存、计划进度和开发验收等能力。Agent Bubble 的问答、导航、业务查询/待办、办理和统计由应用内 AgentBubble / web-api / Java 运行时完成，不要求另设外部业务 MCP Server。Bubble 若消费 `/dde/meta/mcp-tools` 返回的 API 描述，该端点属于既有 DDE 元数据发现路径，不等于把 Bubble 业务工具暴露到外部 `locode-mcp`。
 
 应用业务助手随应用开发和发布，不提供预制助手工具集选择或独立工具集维护接口，不把业务能力目录保存在 IDE 项目文件或服务端目录缓存中。浏览器缓存是当前授权资源的可重建视图，不改变 Node 编排和 Java 鉴权职责；应用政策与组件配置仍随现有应用/页面资源管理。长期规则见[业务助手总体设计](../../im/Description/application-business-assistant.md)，迁移顺序及尚未实现项见[执行计划](../../im/process/optAgent/execution-plan.md)。
 
@@ -280,20 +282,20 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 
 ## 9. 代码与文档索引
 
-| 主题 | 首要入口 |
-| --- | --- |
-| 启动与基础设施 | `locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java`、`SystemBeanConfig.java`、`src/main/resources/application.yaml` |
-| 租户与权限 | `locode-platform-core/.../system/po/TenantInfo.java`、`framework/certification/CertificateFilterAspect.java`、`SecurityMetadata.java` |
-| 应用、模块、资源绑定 | `application/po/ApplicationInfo.java`、`ModuleInfo.java`、`ApplicationResources.java` |
-| 表结构与元数据 | `resource/service/impl/TableStructManagerImpl.java`、`resource/po/TableStruct.java`、`MetaTable.java` |
-| 页面 | `page/po/PageDraft.java`、`PageDefine.java`、`page/service/impl/PageDefineManagerImpl.java` |
-| DDE | `dde/po/OptApiDraft.java`、`OptApiInfo.java`、`dde/engine/impl/RunOptApiImpl.java`、`BizOptFlowImpl.java` |
-| 作业调度（JobRun） | `dde/po/JobRun.java`、`dde/engine/bizopt/hub/`、`dde/controller/JobController.java`、`locode-timed-task-agent/.../JobRunPoller.java`、`JobExecutor.java` |
-| 数据范围权限 | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/process/data-scope-power/08-data-scope-config-spec.md` |
-| 数据集成与治理底座 | `document/dde/process/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/dde/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成` |
-| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/Description/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
-| 前端编辑器 | `locode-www/packages/schema`、`engine`、`editor-core`、`editor-ui`、`editor-plugins` |
-| MCP / Agent | `document/mcp/README.md`、`document/mcp/Description/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
+| 主题                 | 首要入口                                                                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 启动与基础设施       | `locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java`、`SystemBeanConfig.java`、`src/main/resources/application.yaml`                                                                                                                            |
+| 租户与权限           | `locode-platform-core/.../system/po/TenantInfo.java`、`framework/certification/CertificateFilterAspect.java`、`SecurityMetadata.java`                                                                                                                                                    |
+| 应用、模块、资源绑定 | `application/po/ApplicationInfo.java`、`ModuleInfo.java`、`ApplicationResources.java`                                                                                                                                                                                                    |
+| 表结构与元数据       | `resource/service/impl/TableStructManagerImpl.java`、`resource/po/TableStruct.java`、`MetaTable.java`                                                                                                                                                                                    |
+| 页面                 | `page/po/PageDraft.java`、`PageDefine.java`、`page/service/impl/PageDefineManagerImpl.java`                                                                                                                                                                                              |
+| DDE                  | `dde/po/OptApiDraft.java`、`OptApiInfo.java`、`dde/engine/impl/RunOptApiImpl.java`、`BizOptFlowImpl.java`                                                                                                                                                                                |
+| 作业调度（JobRun）   | `dde/po/JobRun.java`、`dde/engine/bizopt/hub/`、`dde/controller/JobController.java`、`locode-timed-task-agent/.../JobRunPoller.java`、`JobExecutor.java`                                                                                                                                 |
+| 数据范围权限         | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/process/data-scope-power/08-data-scope-config-spec.md`                                                                                                 |
+| 数据集成与治理底座   | `document/dde/process/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/dde/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成`                                                                                                                            |
+| 工作流               | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/Description/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
+| 前端编辑器           | `locode-www/packages/schema`、`engine`、`editor-core`、`editor-ui`、`editor-plugins`                                                                                                                                                                                                     |
+| MCP / Agent          | `document/mcp/README.md`、`document/mcp/Description/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge`                                                                                                                                             |
 
 ## 10. 后续细化顺序
 

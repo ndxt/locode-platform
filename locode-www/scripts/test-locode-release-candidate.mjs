@@ -196,7 +196,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   assertLayoutInputSchema(listed.tools.find((tool) => tool.name === tools.layout).inputSchema);
   const skillList = await callTool(rpc, tools.skillList, {});
   assert.equal(skillList.bundleVersion, expectedSkills.version);
-  assert.equal(skillList.skills.length, 10);
+  assert.equal(skillList.skills.length, canonicalSkills.manifest.skills.length);
   assert.equal(
     skillList.skills.some((skill) => skill.name === 'locode-application-map'),
     false,

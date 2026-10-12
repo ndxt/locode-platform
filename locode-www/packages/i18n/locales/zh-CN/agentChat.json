@@ -552,6 +552,7 @@
       "consoleDescription": "将结构化 Trace 同步输出到浏览器 Console。"
     },
     "projectRequired": "请先打开 Locode 项目。",
+    "sessionOwnerUnavailable": "无法确认此历史会话属于当前登录用户，不能恢复。原数据已保留，请新建会话继续。",
     "fileCount": "{{count}} 个文件",
     "dictionary": "数据字典"
   },

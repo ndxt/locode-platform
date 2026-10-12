@@ -104,7 +104,12 @@ export class IndexedDbStageRepository implements StageRepository {
       await this.withStore('readwrite', async (store) => {
         const records = (await requestResult(store.getAll())) as LocodeStageRecord[];
         for (const record of records) {
-          if (Date.parse(record.expiresAt) <= now) await requestResult(store.delete(record.id));
+          if (
+            record.workspaceCommitPending !== true &&
+            record.permissionWritePending !== true &&
+            Date.parse(record.expiresAt) <= now
+          )
+            await requestResult(store.delete(record.id));
         }
       });
     } catch {

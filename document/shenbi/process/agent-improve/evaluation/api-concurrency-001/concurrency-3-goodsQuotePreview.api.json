@@ -1,0 +1,177 @@
+{
+  "edges": [
+    {
+      "id": "edge_start_script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge_script_end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "discountRate": {
+            "default": 0,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "productId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantity": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unitPrice": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity",
+                "unitPrice"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    "responses": [
+      {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "discount": {
+              "type": "number"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "net": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gross",
+            "discount",
+            "net",
+            "count"
+          ],
+          "type": "object"
+        },
+        "statusCode": "200"
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read"
+      }
+    }
+  },
+  "id": "goods-quote-api",
+  "meta": {
+    "exitWhenError": true,
+    "fakeData": "{\"gross\":37.0,\"discount\":3.7,\"net\":33.3,\"count\":5}",
+    "moduleId": "pilot-module",
+    "optDesc": "商品报价预览（纯计算）：POST /goods-quote-preview。items 1~20 行（productId 非空、quantity 整数≥1、unitPrice 元≥0），discountRate 0~1 缺省 0。返回 gross/discount/net/count，金额保留 2 位小数；非法输入报错。不改动商品、库存、订单数据。",
+    "requestBodyType": "obj",
+    "routeUrl": "/goods-quote-preview",
+    "taskType": "P"
+  },
+  "name": "goodsQuotePreview",
+  "nodes": [
+    {
+      "config": {
+        "description": "商品报价预览入口，接收 items 与 discountRate 请求体",
+        "exceptionAsError": true,
+        "httpMethod": "POST",
+        "logLevel": "info",
+        "name": "开始",
+        "path": "/goods-quote-preview",
+        "retryBackoff": 2,
+        "retryCount": 0,
+        "retryInterval": 1000
+      },
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 120,
+        "y": 160
+      }
+    },
+    {
+      "config": {
+        "description": "校验 items 与 discountRate，计算 gross、discount、net、count，金额保留 2 位小数；非法输入抛出错误中断流程",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "name": "计算报价",
+        "retryBackoff": 2,
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "scriptText": "function runOpt(bizModel) {\n  function err(msg) {\n    throw new Error('goods quote preview rejected: ' + msg);\n  }\n  function getVal(obj, key) {\n    if (obj == null) return null;\n    if (typeof obj.get === 'function') {\n      var v = obj.get(key);\n      if (v !== null && v !== undefined) return v;\n    }\n    if (obj[key] !== undefined) return obj[key];\n    return null;\n  }\n  function asList(value) {\n    if (value == null) return null;\n    if (Array.isArray(value)) return value;\n    if (typeof value === 'object' && typeof value.size === 'function' && typeof value.get === 'function') {\n      var arr = [];\n      var n = value.size();\n      for (var i = 0; i < n; i++) { arr.push(value.get(i)); }\n      return arr;\n    }\n    return null;\n  }\n  function asNumber(value) {\n    if (typeof value === 'number') return isFinite(value) ? value : null;\n    if (value !== null && value !== undefined && typeof value === 'object' && typeof value.doubleValue === 'function') {\n      var d = value.doubleValue();\n      return isFinite(d) ? d : null;\n    }\n    return null;\n  }\n  function round2(v) {\n    return Math.round(v * 100) / 100;\n  }\n\n  var body = bizModel.getDataSet('__request_body');\n  if (body == null) err('missing request body');\n\n  var items = asList(getVal(body, 'items'));\n  if (items == null) err('items must be a non-empty array');\n  if (items.length < 1 || items.length > 20) err('items count must be between 1 and 20');\n\n  var gross = 0;\n  var count = 0;\n  for (var i = 0; i < items.length; i++) {\n    var item = items[i];\n    if (item == null || typeof item !== 'object') err('items[' + i + '] must be an object');\n\n    var productId = getVal(item, 'productId');\n    if (typeof productId !== 'string' || productId.trim() === '') {\n      err('items[' + i + '].productId must be a non-empty string');\n    }\n\n    var quantity = asNumber(getVal(item, 'quantity'));\n    if (quantity == null || quantity < 1 || quantity !== Math.floor(quantity)) {\n      err('items[' + i + '].quantity must be an integer >= 1');\n    }\n\n    var unitPrice = asNumber(getVal(item, 'unitPrice'));\n    if (unitPrice == null || unitPrice < 0) {\n      err('items[' + i + '].unitPrice must be a number >= 0');\n    }\n\n    gross += quantity * unitPrice;\n    count += quantity;\n  }\n\n  var rawRate = getVal(body, 'discountRate');\n  var discountRate = 0;\n  if (rawRate !== null && rawRate !== undefined) {\n    discountRate = asNumber(rawRate);\n    if (discountRate == null || discountRate < 0 || discountRate > 1) {\n      err('discountRate must be a number between 0 and 1');\n    }\n  }\n\n  var grossR = round2(gross);\n  var discount = round2(grossR * discountRate);\n  var net = round2(grossR - discount);\n\n  return { gross: grossR, discount: discount, net: net, count: count };\n}",
+        "scriptType": "js"
+      },
+      "id": "node_script",
+      "kind": "script",
+      "label": "计算报价",
+      "position": {
+        "x": 360,
+        "y": 160
+      }
+    },
+    {
+      "config": {
+        "description": "返回且仅返回 gross、discount、net、count 四个字段",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "name": "返回结果",
+        "resultType": "data",
+        "retryBackoff": 2,
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_script"
+        }
+      },
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": {
+        "x": 600,
+        "y": 160
+      }
+    }
+  ],
+  "type": "api-gateway"
+}

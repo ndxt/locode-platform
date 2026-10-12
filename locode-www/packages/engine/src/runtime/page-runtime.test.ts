@@ -70,6 +70,30 @@ describe('runtime/page-runtime', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('observes actual lifecycle failures once, retains diagnostics and never retries', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const observer = vi.fn();
+    const page: PageSchema = {
+      body: { component: 'Container' },
+      lifecycle: { onLoad: [{ type: 'throw', message: 'actual lifecycle failure' }] },
+    };
+    const harness = renderPageRuntimeHook(page, { onLifecycleError: observer });
+    await harness.mount();
+    await harness.flush();
+    await harness.rerender(page);
+    await harness.flush();
+    expect(observer).toHaveBeenCalledTimes(1);
+    expect(observer).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'actual lifecycle failure' }),
+      'onLoad',
+    );
+    expect(errorLog).toHaveBeenCalledWith(
+      '[shenbi] onLoad lifecycle failed',
+      expect.objectContaining({ message: 'actual lifecycle failure' }),
+    );
+    await harness.unmount();
+  });
+
   it('params 会合并 page.params 与 options.params，且 options 优先', async () => {
     const page: PageSchema = {
       body: { component: 'Container' },

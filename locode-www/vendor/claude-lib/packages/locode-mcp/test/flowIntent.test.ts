@@ -47,6 +47,8 @@ test('host prepare uses authored projection and independent native mutation rema
     author.name,
   );
   const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app',
+    observedProjectGeneration: () => '7',
     readFile: async () => ({
       ref: { fileId: 'flow', fileType: 'flow', moduleId: 'module' },
       content: actual,

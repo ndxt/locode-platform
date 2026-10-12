@@ -1655,6 +1655,12 @@ importers:
 
   packages/editor-plugins/test-center:
     dependencies:
+      '@local/claude-code-agent-core':
+        specifier: workspace:*
+        version: link:../../../vendor/claude-lib/packages/core
+      '@shenbi/engine':
+        specifier: workspace:*
+        version: link:../../engine
       '@shenbi/editor-core':
         specifier: workspace:*
         version: link:../../editor-core
@@ -1670,6 +1676,9 @@ importers:
       '@shenbi/schema':
         specifier: workspace:*
         version: link:../../schema
+      antd:
+        specifier: ^6.3.0
+        version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.7)

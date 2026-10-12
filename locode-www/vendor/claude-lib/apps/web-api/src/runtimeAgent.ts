@@ -1,11 +1,26 @@
 import { cleanupBlockReason, workItemStatus } from './runtimeWorkItems.js';
-import { checkSelectionValues, revalidateSelections, type RuntimeParameterSelection, type RuntimeSelectionSource } from './runtimeSelections.js';
+import {
+  checkSelectionValues,
+  revalidateSelections,
+  type RuntimeParameterSelection,
+  type RuntimeSelectionSource,
+} from './runtimeSelections.js';
 import {
   parseNavigationReferences,
   type NavigationReference,
   type NavigationTarget,
 } from './runtimeNavigation.js';
 import { Buffer } from 'node:buffer';
+import {
+  admitRuntimeToolCall,
+  ToolInputAdmissionError,
+} from '@local/claude-code-agent-runtime/core';
+import {
+  createRuntimeBusinessTurn,
+  describeRuntimeBusinessTool,
+  type RuntimeBusinessTurn,
+  type PreparedRuntimeBusinessTools,
+} from './runtimeBusinessTools.js';
 import { randomUUID } from 'node:crypto';
 import type { SessionStateAdapter } from '@local/claude-code-agent-runtime';
 import type { RuntimeConversationState } from './runtimeConversation.js';
@@ -48,7 +63,9 @@ export interface RuntimeAgentKnowledgeDocument {
 
 export interface RuntimeAgentKnowledgeBase {
   id: string;
+  /** Unassigned persisted records are retained but never visible to business sessions. */
   applicationId?: string;
+  topUnit?: string;
   name: string;
   documents: RuntimeAgentKnowledgeDocument[];
   createdAt?: string;
@@ -138,7 +155,8 @@ export interface RuntimeAgentPersistedState {
 
 export interface RuntimeAgentKnowledgeFileResolverInput {
   knowledgeBaseId: string;
-  applicationId?: string | undefined;
+  applicationId: string;
+  topUnit: string;
   fileIds: string[];
   requestHeaders?: Headers | undefined;
 }
@@ -236,8 +254,25 @@ export type RuntimeAgentModelStreamer = (
   | Promise<AsyncIterable<RuntimeAgentModelStreamChunk>>;
 
 export interface RuntimeAgentRouterOptions {
+  prepareBusinessTools?: (
+    input: RuntimeAgentStreamInput,
+    turn: RuntimeBusinessTurn,
+  ) => Promise<PreparedRuntimeBusinessTools>;
+  listBusinessNavigation?: (input: {
+    scope: RuntimeScope;
+    userId: string;
+    headers: Headers;
+    source: 'menu' | 'task';
+    pageNo: number;
+  }) => Promise<{
+    entries: Array<NavigationReference & { title: string; description?: string }>;
+    nextPage: number | null;
+  }>;
   readSelection?: (input: {
-    scope: RuntimeScope; source: RuntimeSelectionSource; policyDigest: string; headers: Headers;
+    scope: RuntimeScope;
+    source: RuntimeSelectionSource;
+    policyDigest: string;
+    headers: Headers;
   }) => Promise<unknown>;
   executeForm?: (input: {
     scope: RuntimeScope;
@@ -272,12 +307,9 @@ export interface RuntimeAgentRouterOptions {
     name: string,
     mimeType?: string,
   ) => Promise<{ text: string; extracted: boolean; error?: string }>;
-  resolveKnowledgeFileDocuments?: (input: {
-    knowledgeBaseId: string;
-    applicationId?: string | undefined;
-    fileIds: string[];
-    requestHeaders?: Headers | undefined;
-  }) => Promise<RuntimeAgentKnowledgeDocument[]>;
+  resolveKnowledgeFileDocuments?: (
+    input: RuntimeAgentKnowledgeFileResolverInput,
+  ) => Promise<RuntimeAgentKnowledgeDocument[]>;
   resolveAttachmentFile?: (input: {
     fileId: string;
     applicationId?: string | undefined;
@@ -378,6 +410,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
   const now = options.now ?? (() => new Date().toISOString());
   const activeSessions = new Set<string>();
+  const businessTurns = new Map<string, RuntimeBusinessTurn>();
   const idFactory = options.idFactory ?? (() => randomUUID().replace(/-/g, ''));
   const revisions = new WeakMap<RuntimeAgentSession, string>();
   const saveConversation = async (session: RuntimeAgentSession, headers: Headers) => {
@@ -486,12 +519,29 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         throw new RuntimeScopeError(403);
       }
       if (session && session.topUnit !== scope.topUnit) throw new RuntimeScopeError(404);
+      if (resource && resource.topUnit && resource.topUnit !== scope.topUnit)
+        throw new RuntimeScopeError(404);
+      // Only an explicit management update of an already application-bound record can bind
+      // its tenant. Unknown application ownership cannot be claimed through this API.
+      const bindKnowledgeOwnership =
+        manage &&
+        context.req.method === 'POST' &&
+        routePath === '/knowledge/bases' &&
+        requested === resource?.applicationId;
+      if (resource && !resource.topUnit && !bindKnowledgeOwnership)
+        throw new RuntimeScopeError(403);
       if (!manage) {
         const policy = requireRuntimePolicy(scope.policy);
         // This projection exposes no history, form values or tool capability. Ownership and
         // current application authorization above still apply to old-policy cleanup.
-        const cleanupSummary = context.req.method === 'GET' && /^\/sessions\/[^/]+\/summary$/.test(routePath);
-        if (session && context.req.method !== 'DELETE' && !cleanupSummary && session.policyDigest !== policy.digest) {
+        const cleanupSummary =
+          context.req.method === 'GET' && /^\/sessions\/[^/]+\/summary$/.test(routePath);
+        if (
+          session &&
+          context.req.method !== 'DELETE' &&
+          !cleanupSummary &&
+          session.policyDigest !== policy.digest
+        ) {
           throw new RuntimePolicyError(
             409,
             'Assistant configuration changed; create a new session.',
@@ -542,9 +592,9 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.get('/knowledge/bases/options', (context) => {
-    const applicationId = readRuntimeScope(context).applicationId?.trim();
+    const scope = readRuntimeScope(context);
     const options = Array.from(store.knowledgeBases.values())
-      .filter((knowledgeBase) => isKnowledgeBaseVisibleForApplication(knowledgeBase, applicationId))
+      .filter((knowledgeBase) => isKnowledgeBaseVisibleForScope(knowledgeBase, scope))
       .map((knowledgeBase) => ({
         value: knowledgeBase.id,
         label: knowledgeBase.name,
@@ -572,13 +622,19 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     }
     const name = body.name?.trim() || id;
     const timestamp = now();
+    const scope = readRuntimeScope(context);
     const previous = store.knowledgeBases.get(id);
-    if (previous && previous.applicationId !== readRuntimeScope(context).applicationId) {
+    if (
+      previous &&
+      (previous.applicationId !== scope.applicationId ||
+        (previous.topUnit && previous.topUnit !== scope.topUnit))
+    ) {
       return context.json({ error: 'Knowledge base belongs to another scope.' }, 403);
     }
     const knowledgeBase: RuntimeAgentKnowledgeBase = {
       id,
-      ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
+      applicationId: scope.applicationId,
+      topUnit: scope.topUnit,
       name,
       documents: normalizeKnowledgeDocuments(body.documents ?? previous?.documents ?? []),
       createdAt: previous?.createdAt ?? timestamp,
@@ -657,7 +713,8 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         resolvedDocuments = normalizeKnowledgeDocuments(
           await options.resolveKnowledgeFileDocuments({
             knowledgeBaseId: knowledgeBase.id,
-            ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
+            applicationId: readRuntimeScope(context).applicationId,
+            topUnit: readRuntimeScope(context).topUnit,
             fileIds,
             requestHeaders: context.req.raw.headers,
           }),
@@ -788,33 +845,65 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       try {
         if (cursor.length > 200) throw Error();
         const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-        if (!Array.isArray(value) || value.length !== 2 || !Number.isSafeInteger(value[0]) ||
-            value[0] < 0 || value[0] > 8640000000000000 || typeof value[1] !== 'string' ||
-            !/^[a-zA-Z0-9_-]{1,32}$/.test(value[1])) throw Error();
+        if (
+          !Array.isArray(value) ||
+          value.length !== 2 ||
+          !Number.isSafeInteger(value[0]) ||
+          value[0] < 0 ||
+          value[0] > 8640000000000000 ||
+          typeof value[1] !== 'string' ||
+          !/^[a-zA-Z0-9_-]{1,32}$/.test(value[1])
+        )
+          throw Error();
         [beforeTime, beforeId] = value;
-      } catch { throw new RuntimeScopeError(400); }
+      } catch {
+        throw new RuntimeScopeError(400);
+      }
     }
     const page = { limit: size + 1, ...(beforeTime === undefined ? {} : { beforeTime, beforeId }) };
     const persisted = options.conversationStore
       ? await options.conversationStore(context.req.raw.headers).list(applicationId || '', page)
       : Array.from(store.sessions.values())
-          .filter((session) => session.userId === readRuntimeUserId(context) && session.topUnit === scope.topUnit &&
-            (!applicationId || session.applicationId === applicationId))
-          .map((session) => ({ ...toPublicSession(session), cursorTime: Date.parse(session.updatedAt) }))
-          .sort((a, b) => b.cursorTime - a.cursorTime || (a.sessionId < b.sessionId ? 1 : a.sessionId > b.sessionId ? -1 : 0))
-          .filter((item) => beforeTime === undefined || item.cursorTime < beforeTime ||
-            (item.cursorTime === beforeTime && item.sessionId < beforeId!))
+          .filter(
+            (session) =>
+              session.userId === readRuntimeUserId(context) &&
+              session.topUnit === scope.topUnit &&
+              (!applicationId || session.applicationId === applicationId),
+          )
+          .map((session) => ({
+            ...toPublicSession(session),
+            cursorTime: Date.parse(session.updatedAt),
+          }))
+          .sort(
+            (a, b) =>
+              b.cursorTime - a.cursorTime ||
+              (a.sessionId < b.sessionId ? 1 : a.sessionId > b.sessionId ? -1 : 0),
+          )
+          .filter(
+            (item) =>
+              beforeTime === undefined ||
+              item.cursorTime < beforeTime ||
+              (item.cursorTime === beforeTime && item.sessionId < beforeId!),
+          )
           .slice(0, page.limit);
     const items = persisted.slice(0, size);
     const last = items.at(-1);
-    const nextCursor = persisted.length > size && last
-      ? Buffer.from(JSON.stringify([last.cursorTime, last.sessionId])).toString('base64url') : undefined;
+    const nextCursor =
+      persisted.length > size && last
+        ? Buffer.from(JSON.stringify([last.cursorTime, last.sessionId])).toString('base64url')
+        : undefined;
     return context.json({
       // Filtering is page-local; even an empty profile page retains its continuation cursor.
-      sessions: items.filter((item) => !profileId || item.profileId === profileId).map((item) => ({
-        ...item,
-        workStatus: workItemStatus((item as { work?: unknown }).work, requireRuntimePolicy(scope.policy).digest, now()),
-      })),
+      sessions: items
+        .filter((item) => !profileId || item.profileId === profileId)
+        .map((item) => ({
+          ...item,
+          workStatus: workItemStatus(
+            (item as { work?: unknown }).work,
+            requireRuntimePolicy(scope.policy).digest,
+            now(),
+          ),
+        })),
       ...(nextCursor ? { nextCursor } : {}),
     });
   });
@@ -833,11 +922,18 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       headers: context.req.raw.headers,
     });
   };
-  const authorizeSelections = async (context: Context, session: RuntimeAgentSession, selections: RuntimeParameterSelection[] = []) => {
+  const authorizeSelections = async (
+    context: Context,
+    session: RuntimeAgentSession,
+    selections: RuntimeParameterSelection[] = [],
+  ) => {
     if (selections.length > 3) throw new RuntimeScopeError(400);
     const seen = new Set<string>();
     for (const selection of selections) {
-      const reference = parseFormReference({ optApiId: selection.source.optApiId, definitionDigest: selection.source.definitionDigest });
+      const reference = parseFormReference({
+        optApiId: selection.source.optApiId,
+        definitionDigest: selection.source.definitionDigest,
+      });
       const key = `${reference.optApiId}:${reference.definitionDigest}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -846,14 +942,363 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         throw new RuntimeScopeError(403);
     }
   };
-  const verifySelectionObjects = async (context: Context, session: RuntimeAgentSession,
-    selections: RuntimeParameterSelection[] | undefined, values: RuntimeFormDraft['values'], inputSchema: unknown) => {
-    await revalidateSelections(selections, values, inputSchema, async source => {
+  const verifySelectionObjects = async (
+    context: Context,
+    session: RuntimeAgentSession,
+    selections: RuntimeParameterSelection[] | undefined,
+    values: RuntimeFormDraft['values'],
+    inputSchema: unknown,
+  ) => {
+    await revalidateSelections(selections, values, inputSchema, async (source) => {
       if (!options.readSelection) throw new RuntimeScopeError(503);
-      return options.readSelection({ scope: readRuntimeScope(context), source,
-        policyDigest: session.policyDigest || '', headers: context.req.raw.headers });
+      return options.readSelection({
+        scope: readRuntimeScope(context),
+        source,
+        policyDigest: session.policyDigest || '',
+        headers: context.req.raw.headers,
+      });
     });
   };
+  const prepareSessionForm = async (
+    context: Context,
+    session: RuntimeAgentSession,
+    reference: { optApiId: string; definitionDigest: string },
+    values: unknown,
+    selections?: RuntimeParameterSelection[],
+  ) => {
+    const previous = session.formDraft;
+    const rejected = isFormRejected(previous);
+    const updating = previous && !isFormComplete(previous);
+    if (
+      updating &&
+      ((previous.execution && !rejected) ||
+        previous.optApiId !== reference.optApiId ||
+        previous.definitionDigest !== reference.definitionDigest)
+    )
+      throw new RuntimePolicyError(
+        409,
+        'Another call is pending; preserve it and ask the user to finish or cancel it.',
+      );
+    const tool = await formTool(context, session, reference);
+    if (updating) validateFormDraft(previous, now());
+    // The model supplies a patch. Unmentioned values remain intact; arrays replace as a whole.
+    checkFormValues(tool, values);
+    const merged = updating
+      ? mergeFormValues(previous.values, values as RuntimeFormDraft['values'])
+      : values;
+    const prepared = prepareFormDraft(reference, tool, merged, now());
+    if (updating) {
+      prepared.formId = previous.formId;
+      prepared.createdAt = previous.createdAt;
+      prepared.expiresAt = previous.expiresAt;
+    }
+    if (updating && previous.selections) prepared.selections = previous.selections;
+    if (selections?.length) {
+      const mergedSelections = new Map(
+        (prepared.selections ?? []).map((item) => [item.field, item]),
+      );
+      for (const selection of selections) mergedSelections.set(selection.field, selection);
+      prepared.selections = [...mergedSelections.values()];
+    }
+    await authorizeSelections(context, session, prepared.selections);
+    checkSelectionValues(prepared.selections, prepared.values);
+    session.formDraft = prepared;
+    try {
+      await saveConversation(session, context.req.raw.headers);
+    } catch (error) {
+      session.formDraft = previous;
+      throw error;
+    }
+    return { formId: prepared.formId };
+  };
+  const businessTurnFor = (context: Context, session: RuntimeAgentSession, id: unknown) => {
+    const turn = businessTurns.get(session.id);
+    if (
+      !turn ||
+      id !== turn.id ||
+      turn.expiresAt <= Date.parse(now()) ||
+      turn.userId !== readRuntimeUserId(context) ||
+      turn.applicationId !== session.applicationId ||
+      turn.topUnit !== readRuntimeScope(context).topUnit ||
+      turn.policyDigest !== session.policyDigest
+    )
+      throw new RuntimePolicyError(409, 'Business turn expired or changed; begin a new turn.');
+    if (
+      activeSessions.has(session.id) ||
+      (session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now()))
+    )
+      throw new RuntimePolicyError(409, 'Conversation is busy.');
+    return turn;
+  };
+  const prepareBusiness = async (
+    context: Context,
+    session: RuntimeAgentSession,
+    turn: RuntimeBusinessTurn,
+  ) => {
+    if (!options.prepareBusinessTools) throw new RuntimeScopeError(503);
+    const profile = getProfile(
+      store,
+      session.profileId,
+      session.applicationId,
+      options.modelOptions,
+    );
+    if (!profile) throw new RuntimeScopeError(404);
+    if (session.formDraft && (!session.formDraft.execution || isFormRejected(session.formDraft))) {
+      const draft = session.formDraft;
+      turn.formCandidates = [
+        {
+          id: draft.optApiId,
+          gatewayFileId: draft.optApiId,
+          definitionDigest: draft.definitionDigest,
+          label: '',
+          description: '',
+        },
+      ];
+    }
+    const messages = store.messages.get(session.id) ?? [];
+    return options.prepareBusinessTools(
+      {
+        profile: sanitizeRuntimeProfile(applySessionKnowledgeSelection(profile, session, store)),
+        session,
+        messages,
+        sources: [],
+        prompt: '',
+        tools: turn.tools,
+        formCandidates: turn.formCandidates,
+        navigationCandidates: turn.navigationCandidates,
+        policy: requireRuntimePolicy(readRuntimeScope(context).policy),
+        requestHeaders: context.req.raw.headers,
+        signal: context.req.raw.signal,
+        prepareForm: (reference, values, selections) =>
+          prepareSessionForm(context, session, reference, values, selections),
+        rememberCapability: (tool) => {
+          const message = messages.find((item) => item.id === turn.messageId);
+          if (!message?.capabilityReferences) return;
+          if (tool.navigation) {
+            const { source, id } = tool.navigation;
+            if (
+              !message.capabilityReferences.navigation.some(
+                (ref) => ref.source === source && ref.id === id,
+              )
+            )
+              message.capabilityReferences.navigation.push({ source, id });
+          } else if (tool.definitionDigest || tool.formReference) {
+            const ref = tool.formReference ?? {
+              optApiId: tool.gatewayFileId,
+              definitionDigest: tool.definitionDigest!,
+            };
+            const list = tool.formReference
+              ? (message.capabilityReferences.forms ??= [])
+              : message.capabilityReferences.apis;
+            if (
+              !list.some(
+                (item) =>
+                  item.optApiId === ref.optApiId && item.definitionDigest === ref.definitionDigest,
+              )
+            )
+              list.push(ref);
+          }
+        },
+      },
+      turn,
+    );
+  };
+  router.post('/sessions/:sessionId/business/turn', async (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) throw new RuntimeScopeError(404);
+    if (!options.prepareBusinessTools || !options.conversationStore)
+      throw new RuntimeScopeError(503);
+    if (
+      activeSessions.has(session.id) ||
+      (session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now()))
+    )
+      throw new RuntimePolicyError(409, 'Conversation is busy.');
+    activeSessions.add(session.id);
+    try {
+      const body = await readJsonBody<{ message?: unknown }>(context);
+      const policy = requireRuntimePolicy(readRuntimeScope(context).policy);
+      if (typeof body.message !== 'string' || !body.message.trim())
+        throw new RuntimeScopeError(400);
+      if (body.message.length > policy.limits.maxMessageChars)
+        throw new RuntimePolicyError(413, 'Assistant message limit exceeded.');
+      for (const [id, turn] of businessTurns)
+        if (turn.expiresAt <= Date.parse(now())) businessTurns.delete(id);
+      if (!businessTurns.has(session.id) && businessTurns.size >= 256)
+        throw new RuntimePolicyError(429, 'Too many active business turns.');
+      const turn = createRuntimeBusinessTurn(session, policy, Date.parse(now()));
+      const messages = store.messages.get(session.id) ?? [];
+      const message: RuntimeAgentMessage = {
+        id: idFactory('message'),
+        role: 'user',
+        content: body.message.trim(),
+        createdAt: now(),
+        capabilityReferences: { apis: [], forms: [], navigation: [] },
+      };
+      turn.messageId = message.id;
+      messages.push(message);
+      store.messages.set(session.id, messages);
+      try {
+        const prepared = await prepareBusiness(context, session, turn);
+        await saveConversation(session, context.req.raw.headers);
+        businessTurns.set(session.id, turn);
+        return context.json({
+          turnId: turn.id,
+          expiresAt: new Date(turn.expiresAt).toISOString(),
+          tools: prepared.tools.map(describeRuntimeBusinessTool),
+          formLimitations: prepared.formLimitations,
+        });
+      } catch (error) {
+        const index = messages.findIndex((item) => item.id === message.id);
+        if (index >= 0) messages.splice(index, 1);
+        throw error;
+      }
+    } finally {
+      activeSessions.delete(session.id);
+    }
+  });
+  router.post('/sessions/:sessionId/business/knowledge', async (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) throw new RuntimeScopeError(404);
+    const body = await readJsonBody<{ turnId?: unknown; query?: unknown }>(context);
+    const turn = businessTurnFor(context, session, body.turnId);
+    turn.admitTool('knowledge_search');
+    if (typeof body.query !== 'string' || !body.query.trim() || body.query.length > 1000)
+      throw new RuntimeScopeError(400);
+    const profile = getProfile(
+      store,
+      session.profileId,
+      session.applicationId,
+      options.modelOptions,
+    );
+    if (!profile) throw new RuntimeScopeError(404);
+    const scoped = applySessionKnowledgeSelection(profile, session, store);
+    const sources = searchKnowledge(scoped, body.query).map((source) => ({
+      ...toSourceEvent(source),
+      content: source.content.slice(0, 8000),
+      truncated: source.content.length > 8000,
+    }));
+    return context.json({
+      applicationId: session.applicationId,
+      sources,
+      message:
+        'Application knowledge evidence only; infer answers from these sources and cite their IDs.',
+    });
+  });
+  router.get('/sessions/:sessionId/business/knowledge/options', (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) throw new RuntimeScopeError(404);
+    return context.json({
+      knowledgeBases: [...store.knowledgeBases.values()]
+        .filter((base) => isKnowledgeBaseVisibleForScope(base, readRuntimeScope(context)))
+        .map((base) => ({ id: base.id, name: base.name, documentCount: base.documents.length })),
+      selectedKnowledgeBaseId: session.knowledgeBaseId ?? null,
+    });
+  });
+  router.post('/sessions/:sessionId/business/navigation', async (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) throw new RuntimeScopeError(404);
+    const body = await readJsonBody<{ turnId?: unknown; source?: unknown; pageNo?: unknown }>(
+      context,
+    );
+    const turn = businessTurnFor(context, session, body.turnId);
+    if (!options.listBusinessNavigation) throw new RuntimeScopeError(503);
+    if (
+      !['menu', 'task'].includes(String(body.source)) ||
+      (body.pageNo !== undefined && !Number.isSafeInteger(body.pageNo))
+    )
+      throw new RuntimeScopeError(400);
+    turn.admitTool('navigation_list');
+    const result = await options.listBusinessNavigation({
+      scope: readRuntimeScope(context),
+      userId: readRuntimeUserId(context),
+      headers: context.req.raw.headers,
+      source: body.source as 'menu' | 'task',
+      pageNo: (body.pageNo as number | undefined) ?? 1,
+    });
+    if (turn.navigationFound.size + result.entries.length > 200)
+      throw new RuntimePolicyError(429, 'Too many navigation candidates in one turn.');
+    for (const entry of result.entries)
+      turn.navigationFound.set(`${entry.source}:${entry.id}`, {
+        source: entry.source,
+        id: entry.id,
+      });
+    return context.json(result);
+  });
+  router.post('/sessions/:sessionId/business/tools/call', async (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) throw new RuntimeScopeError(404);
+    const body = await readJsonBody<{ turnId?: unknown; toolId?: unknown; input?: unknown }>(
+      context,
+    );
+    const turn = businessTurnFor(context, session, body.turnId);
+    activeSessions.add(session.id);
+    try {
+      // Menus/tasks must first come from the current person's discovery results.
+      if (body.toolId === 'load_navigation') {
+        const [ref] = parseNavigationReferences([body.input]);
+        if (!ref || !turn.navigationFound.has(`${ref.source}:${ref.id}`))
+          throw new RuntimeScopeError(403);
+        turn.admitTool('load_navigation');
+        if (
+          !turn.navigationCandidates.some(
+            (item) => item.source === ref.source && item.id === ref.id,
+          )
+        )
+          turn.navigationCandidates.push(ref);
+        const prepared = await prepareBusiness(context, session, turn);
+        return context.json({
+          tools: prepared.tools
+            .filter(
+              (tool) => tool.navigation?.source === ref.source && tool.navigation.id === ref.id,
+            )
+            .map(describeRuntimeBusinessTool),
+        });
+      }
+      const prepared = await prepareBusiness(context, session, turn);
+      const tool = prepared.tools.find((item) => item.id === body.toolId);
+      if (!tool || tool.readOnly !== true) throw new RuntimeScopeError(403);
+      try {
+        admitRuntimeToolCall({ id: turn.id, name: tool.id, input: body.input ?? {} }, [
+          {
+            name: tool.id,
+            description: tool.description,
+            inputSchema: {
+              ...(tool.inputSchema ?? { additionalProperties: false }),
+              type: 'object',
+            },
+          },
+        ]);
+      } catch (error) {
+        if (error instanceof ToolInputAdmissionError) throw new RuntimeScopeError(400);
+        throw error;
+      }
+      const result = await prepared.execute({ tool, input: body.input ?? {}, session });
+      const output = result as {
+        analysis?: AgentAnalysisView;
+        navigation?: NavigationTarget;
+        success?: boolean;
+      } | null;
+      if (output?.analysis) turn.analysisResults.remember(output.analysis);
+      const messages = store.messages.get(session.id) ?? [];
+      messages.push({
+        id: idFactory('message'),
+        role: 'assistant',
+        content: `Business tool ${tool.id} returned ${output?.success === false ? 'an unavailable result' : 'a result'}.`,
+        createdAt: now(),
+        ...(output?.analysis ? { analyses: [output.analysis] } : {}),
+        ...(output?.navigation ? { navigation: [output.navigation] } : {}),
+      });
+      await saveConversation(session, context.req.raw.headers);
+      return context.json({
+        result,
+        tools: (await prepareBusiness(context, session, turn)).tools.map(
+          describeRuntimeBusinessTool,
+        ),
+      });
+    } finally {
+      activeSessions.delete(session.id);
+    }
+  });
   router.get('/sessions/:sessionId/form', async (context) => {
     const session = getOwnedSession(store, context);
     if (!session) throw new RuntimeScopeError(404);
@@ -893,7 +1338,13 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       validateAgentFormValues(compiled.form, draft.values, 'submit').length
     )
       throw new RuntimeScopeError(400);
-    await verifySelectionObjects(context, session, draft.selections, draft.values, tool.inputSchema);
+    await verifySelectionObjects(
+      context,
+      session,
+      draft.selections,
+      draft.values,
+      tool.inputSchema,
+    );
     activeSessions.add(session.id);
     // Snapshot the authorized native execution mode; a receipt is not business completion.
     const executionMode = tool._meta?.asyncRun === true ? { asyncRun: true } : {};
@@ -1038,12 +1489,17 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if (!session) throw new RuntimeScopeError(404);
     const revision = revisions.get(session);
     if (!options.conversationStore || !revision) throw new RuntimeScopeError(503);
-    const busy = activeSessions.has(session.id) || !!(session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now()));
+    const busy =
+      activeSessions.has(session.id) ||
+      !!(session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now()));
     const reason = cleanupBlockReason(session.formDraft, busy);
     return context.json({
-      sessionId: session.id, title: session.title, revision,
+      sessionId: session.id,
+      title: session.title,
+      revision,
       ...(session.formDraft ? { formRevision: session.formDraft.revision } : {}),
-      canDelete: !reason, ...(reason ? { reason } : {}),
+      canDelete: !reason,
+      ...(reason ? { reason } : {}),
     });
   });
 
@@ -1052,30 +1508,41 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if (!session) return context.json({ error: 'Session not found.' }, 404);
     const messages = structuredClone(store.messages.get(session.id) ?? []);
     const checked = new Map<string, AgentAnalysisView['availability']>();
-    for (const message of messages) for (const analysis of message.analyses ?? []) {
-      const key = `${analysis.source.optApiId}:${analysis.source.definitionDigest}`;
-      if (!checked.has(key)) {
-        try {
-          if (!options.describeFormTool) throw new RuntimeScopeError(503);
-          const tool = await options.describeFormTool({ scope: { applicationId: session.applicationId!, topUnit: session.topUnit! },
-            toolId: analysis.source.optApiId, definitionDigest: analysis.source.definitionDigest,
-            policyDigest: session.policyDigest!, headers: context.req.raw.headers });
-          if (tool._meta?.execution?.effect !== 'read' || tool.annotations?.readOnlyHint !== true)
-            throw new RuntimeScopeError(403);
-          checked.set(key, undefined);
-        } catch (error) {
-          checked.set(key, error instanceof RuntimeScopeError && error.status === 403 ? 'denied'
-            : error instanceof RuntimePolicyError && error.status === 409 ? 'changed' : 'unavailable');
+    for (const message of messages)
+      for (const analysis of message.analyses ?? []) {
+        const key = `${analysis.source.optApiId}:${analysis.source.definitionDigest}`;
+        if (!checked.has(key)) {
+          try {
+            if (!options.describeFormTool) throw new RuntimeScopeError(503);
+            const tool = await options.describeFormTool({
+              scope: { applicationId: session.applicationId!, topUnit: session.topUnit! },
+              toolId: analysis.source.optApiId,
+              definitionDigest: analysis.source.definitionDigest,
+              policyDigest: session.policyDigest!,
+              headers: context.req.raw.headers,
+            });
+            if (tool._meta?.execution?.effect !== 'read' || tool.annotations?.readOnlyHint !== true)
+              throw new RuntimeScopeError(403);
+            checked.set(key, undefined);
+          } catch (error) {
+            checked.set(
+              key,
+              error instanceof RuntimeScopeError && error.status === 403
+                ? 'denied'
+                : error instanceof RuntimePolicyError && error.status === 409
+                  ? 'changed'
+                  : 'unavailable',
+            );
+          }
+        }
+        const availability = checked.get(key);
+        if (availability) {
+          analysis.availability = availability;
+          analysis.rows = [];
+          analysis.context = [];
+          analysis.source.query = {};
         }
       }
-      const availability = checked.get(key);
-      if (availability) {
-        analysis.availability = availability;
-        analysis.rows = [];
-        analysis.context = [];
-        analysis.source.query = {};
-      }
-    }
     return context.json({
       session: toPublicSession(session),
       messages,
@@ -1109,7 +1576,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if ('error' in modelSelection) {
       return context.json({ error: modelSelection.error }, 400);
     }
-    const knowledgeSelection = resolveRuntimeKnowledgeSelection(body, store);
+    const knowledgeSelection = resolveRuntimeKnowledgeSelection(body, store, scope);
     if ('error' in knowledgeSelection) {
       return context.json({ error: knowledgeSelection.error }, 400);
     }
@@ -1146,10 +1613,15 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     const session = getOwnedSession(store, context);
     if (!session) return context.json({ error: 'Agent session not found.' }, 404);
     const body = await readJsonBody<{ revision?: unknown; discardFormRevision?: unknown }>(context);
-    if (body.revision !== undefined && (typeof body.revision !== 'string' || body.revision !== revisions.get(session)))
+    if (
+      body.revision !== undefined &&
+      (typeof body.revision !== 'string' || body.revision !== revisions.get(session))
+    )
       throw new RuntimePolicyError(409, 'Conversation changed; reload before deleting.');
-    const discardForm = typeof body.discardFormRevision === 'string' &&
-      typeof body.revision === 'string' && body.discardFormRevision === session.formDraft?.revision;
+    const discardForm =
+      typeof body.discardFormRevision === 'string' &&
+      typeof body.revision === 'string' &&
+      body.discardFormRevision === session.formDraft?.revision;
     if (body.discardFormRevision !== undefined && !discardForm)
       throw new RuntimePolicyError(409, 'Parameters changed; reload them.');
     if (session.formDraft && !discardForm)
@@ -1163,13 +1635,17 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     )
       return context.json({ error: 'Session turn is active.' }, 409);
     if (discardForm && cleanupBlockReason(session.formDraft, false))
-      throw new RuntimePolicyError(409, 'Business result is unconfirmed; retain the conversation and verify the business record.');
+      throw new RuntimePolicyError(
+        409,
+        'Business result is unconfirmed; retain the conversation and verify the business record.',
+      );
     if (options.conversationStore)
       await options
         .conversationStore(context.req.raw.headers)
         .delete(session.id, revisions.get(session)!);
     store.sessions.delete(session.id);
     store.messages.delete(session.id);
+    businessTurns.delete(session.id);
     return context.json({ ok: true });
   });
 
@@ -1177,12 +1653,21 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     const session = getOwnedSession(store, context);
     if (!session) return context.json({ error: 'Session not found.' }, 404);
     if (!options.resolveNavigation) return context.json({ error: 'Navigation unavailable.' }, 503);
-    if (activeSessions.has(session.id) || (session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now())))
+    if (
+      activeSessions.has(session.id) ||
+      (session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now()))
+    )
       throw new RuntimePolicyError(409, 'Conversation is busy.');
     const editing = context.req.method === 'PUT';
     if (editing) activeSessions.add(session.id);
     try {
-      const body = await readJsonBody<{ reference?: unknown; definitionDigest?: unknown; params?: unknown; navigationId?: unknown; parameterRevision?: unknown }>(context);
+      const body = await readJsonBody<{
+        reference?: unknown;
+        definitionDigest?: unknown;
+        params?: unknown;
+        navigationId?: unknown;
+        parameterRevision?: unknown;
+      }>(context);
       const [reference] = parseNavigationReferences([body.reference]);
       if (
         !reference ||
@@ -1190,22 +1675,43 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         !/^[a-f0-9]{64}$/.test(body.definitionDigest)
       )
         return context.json({ error: 'Invalid navigation request.' }, 400);
-      const issued = (store.messages.get(session.id) ?? []).flatMap(message => message.navigation ?? [])
-        .reverse().find(item => item.source === reference.source && item.id === reference.id && item.definitionDigest === body.definitionDigest
-          && (body.navigationId === undefined || item.navigationId === body.navigationId));
-      if ((body.navigationId !== undefined && !issued) || (editing && (!issued?.navigationId || reference.source !== 'page')))
+      const issued = (store.messages.get(session.id) ?? [])
+        .flatMap((message) => message.navigation ?? [])
+        .reverse()
+        .find(
+          (item) =>
+            item.source === reference.source &&
+            item.id === reference.id &&
+            item.definitionDigest === body.definitionDigest &&
+            (body.navigationId === undefined || item.navigationId === body.navigationId),
+        );
+      if (
+        (body.navigationId !== undefined && !issued) ||
+        (editing && (!issued?.navigationId || reference.source !== 'page'))
+      )
         throw new RuntimeScopeError(404);
       if (issued?.parameterRevision && body.parameterRevision !== issued.parameterRevision)
         throw new RuntimePolicyError(409, 'Page parameters changed; reload the conversation.');
       const target = await options.resolveNavigation({
-        reference, scope: readRuntimeScope(context), userId: readRuntimeUserId(context),
-        headers: context.req.raw.headers, expectedDigest: body.definitionDigest,
-        params: body.params, requireComplete: !editing,
+        reference,
+        scope: readRuntimeScope(context),
+        userId: readRuntimeUserId(context),
+        headers: context.req.raw.headers,
+        expectedDigest: body.definitionDigest,
+        params: body.params,
+        requireComplete: !editing,
       });
       if (issued?.selections?.length) {
         await authorizeSelections(context, session, issued.selections);
         checkSelectionValues(issued.selections, target.parameterValues ?? target.params);
-        if (!editing) await verifySelectionObjects(context, session, issued.selections, target.parameterValues ?? target.params, target.inputSchema);
+        if (!editing)
+          await verifySelectionObjects(
+            context,
+            session,
+            issued.selections,
+            target.parameterValues ?? target.params,
+            target.inputSchema,
+          );
       }
       if (editing && issued) {
         if (!options.conversationStore) throw new RuntimeScopeError(503);
@@ -1213,8 +1719,12 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         issued.parameterValues = target.parameterValues;
         issued.params = target.params;
         issued.parameterRevision = randomUUID().replaceAll('-', '');
-        try { await saveConversation(session, context.req.raw.headers); }
-        catch (error) { Object.assign(issued, previous); throw error; }
+        try {
+          await saveConversation(session, context.req.raw.headers);
+        } catch (error) {
+          Object.assign(issued, previous);
+          throw error;
+        }
         return context.json(issued);
       }
       return context.json(target);
@@ -1373,6 +1883,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if (messages.length === 1) session.title = Array.from(message).slice(0, 80).join('');
     session.updatedAt = userMessage.createdAt;
     store.messages.set(session.id, messages);
+    businessTurns.delete(session.id);
     activeSessions.add(session.id);
     session.turnLeaseUntil = new Date(Date.now() + ASSISTANT_TURN_LEASE_MS).toISOString();
     try {
@@ -1393,7 +1904,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         const navigation: NavigationTarget[] = [];
         const analyses: AgentAnalysisView[] = [];
         let completed = false;
-        const timeout = setTimeout(() => abortController.abort('turn timed out'), ASSISTANT_TURN_TIMEOUT_MS);
+        const timeout = setTimeout(
+          () => abortController.abort('turn timed out'),
+          ASSISTANT_TURN_TIMEOUT_MS,
+        );
         let phase: 'working' | 'responding' = 'working';
         let lastContentAt = Date.now();
         const progress = () => {
@@ -1417,9 +1931,19 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
                 if (!refs.navigation.some((ref) => ref.source === source && ref.id === id))
                   refs.navigation.push({ source, id });
               } else if (tool.definitionDigest || tool.formReference) {
-                const ref = tool.formReference ?? { optApiId: tool.gatewayFileId, definitionDigest: tool.definitionDigest! };
+                const ref = tool.formReference ?? {
+                  optApiId: tool.gatewayFileId,
+                  definitionDigest: tool.definitionDigest!,
+                };
                 const list = tool.formReference ? (refs.forms ??= []) : refs.apis;
-                if (!list.some((item) => item.optApiId === ref.optApiId && item.definitionDigest === ref.definitionDigest)) list.push(ref);
+                if (
+                  !list.some(
+                    (item) =>
+                      item.optApiId === ref.optApiId &&
+                      item.definitionDigest === ref.definitionDigest,
+                  )
+                )
+                  list.push(ref);
               }
             },
             prepareForm: async (reference, values, selections) => {
@@ -1433,52 +1957,16 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
                 )
               )
                 throw new RuntimeScopeError(403);
-              const previous = session.formDraft;
-              const rejected = isFormRejected(previous);
-              const updating = previous && !isFormComplete(previous);
-              if (
-                updating &&
-                ((previous.execution && !rejected) ||
-                  previous.optApiId !== reference.optApiId ||
-                  previous.definitionDigest !== reference.definitionDigest)
-              )
-                throw new RuntimePolicyError(
-                  409,
-                  'Another call is pending; preserve it and ask the user to finish or cancel it.',
-                );
-              const tool = await formTool(context, session, reference);
-              if (updating) validateFormDraft(previous, now());
-              // The model supplies a patch. Unmentioned values remain intact; arrays replace as a whole.
-              checkFormValues(tool, values);
-              const merged = updating
-                ? mergeFormValues(previous.values, values as RuntimeFormDraft['values'])
-                : values;
-              const prepared = prepareFormDraft(reference, tool, merged, now());
-              if (updating) {
-                prepared.formId = previous.formId;
-                prepared.createdAt = previous.createdAt;
-                prepared.expiresAt = previous.expiresAt;
-              }
-              if (updating && previous.selections) prepared.selections = previous.selections;
-              if (selections?.length) {
-                const mergedSelections = new Map((prepared.selections ?? []).map(item => [item.field, item]));
-                for (const selection of selections) mergedSelections.set(selection.field, selection);
-                prepared.selections = [...mergedSelections.values()];
-              }
-              await authorizeSelections(context, session, prepared.selections);
-              checkSelectionValues(prepared.selections, prepared.values);
-              session.formDraft = prepared;
-              try {
-                await saveConversation(session, context.req.raw.headers);
-              } catch (error) {
-                session.formDraft = previous;
-                throw error;
-              }
+              const preparedResult = await prepareSessionForm(
+                context,
+                session,
+                reference,
+                values,
+                selections,
+              );
               if (!disconnected)
-                controller.enqueue(
-                  encoder.encode(formatSse('form_ready', { formId: prepared.formId })),
-                );
-              return { formId: prepared.formId };
+                controller.enqueue(encoder.encode(formatSse('form_ready', preparedResult)));
+              return preparedResult;
             },
             navigationCandidates,
             policy,
@@ -1526,7 +2014,9 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
               const target = (chunk.result as { navigation?: NavigationTarget } | undefined)
                 ?.navigation;
               if (target) navigation.push(target);
-              const analysis = chunk.success && (chunk.result as { analysis?: AgentAnalysisView } | undefined)?.analysis;
+              const analysis =
+                chunk.success &&
+                (chunk.result as { analysis?: AgentAnalysisView } | undefined)?.analysis;
               if (analysis) {
                 analyses.push(analysis);
                 controller.enqueue(encoder.encode(formatSse('analysis', analysis)));
@@ -1839,7 +2329,7 @@ export function buildRuntimeAgentSystemPrompt(
     'For statistical analysis, first execute an authorized query with explicit required dates, scope and dimension; never generate SQL. When available, call present_analysis with its result handle to show real rows as a chart and table. Only say a chart or analysis card was generated after present_analysis or rechart_analysis successfully returns that card; a query result or a Markdown table is not proof that a card exists. If presentation fails or is not called, describe the actual outcome instead of claiming the card is below. Even when rows are empty, prepare the requested analysis card: it preserves source and conditions and shows an empty state without fabricated zeroes or bars. For a presentation-only request, use rechart_analysis on the matching authorized snapshot instead of rerunning the query; preserve its original timestamp, scope and values. A new date, filter, dimension, comparison period or live status question requires a fresh authorized query; rechart_analysis cannot change any of those. Do not invent rows, units, completeness, comparisons or business progress. Missing metadata remains unknown. A chart is a historical query snapshot. Keep query conditions separate from pending business parameters.',
     'For live business progress, query authorized APIs for the identified objects and distinguish submission receipts, current workflow state, per-item outcomes and notification records. A successful batch envelope does not prove every item succeeded; never retry successful or unknown items automatically. Claim a notification was arranged only with an actual arrangement receipt or current record, and name only the channel and delivery/read state that the API proves. A stored unread flag means the system still marks the message unread; it does not prove the person has never seen it. Do not infer external delivery or human actions from a saved record, a workflow completion or a historical response.',
     'Parameter tools prepare or update the current API call; they never execute business. Reuse known values and update the SAME card for corrections. Ask only for missing or ambiguous facts, never repeat already answered questions. The parameter tool describes the current persisted card values, including edits made directly in the UI after earlier messages. Treat those current values as authoritative when describing what is filled or missing; never repeat a stale missing-field claim from conversation history. A filled card is still unsubmitted unless a real submission receipt proves otherwise. The user submits once on the card; do not ask for a second confirmation or a separate save. All-complete input needs only an editable summary and submit button. Never invent IDs, enum values, conditional rules or notification capabilities. A different operation cannot overwrite a pending call. A model statement is never a business receipt. A read tool result does not update a parameter card: after requerying changed business conditions, actually call the parameter tool with the corrected values before claiming the card was updated. Only a successful parameter-tool result in this turn supports a prepared/updated claim; otherwise explicitly state the card is unchanged.',
-    'Determine current capabilities from this turn\'s authorized tools, not from an earlier assistant claim that it could only query. For an explicit creation or save request, prefer a matching parameter tool over unrelated list or approval navigation. Preserve known line items, but never silently reinterpret incompatible measurement units or invent a conversion; leave the conflicting value unresolved and explain the contract mismatch on the same card.',
+    "Determine current capabilities from this turn's authorized tools, not from an earlier assistant claim that it could only query. For an explicit creation or save request, prefer a matching parameter tool over unrelated list or approval navigation. Preserve known line items, but never silently reinterpret incompatible measurement units or invent a conversion; leave the conflicting value unresolved and explain the contract mismatch on the same card.",
     "When an authorized operation exceeds the parameter card limits or requires unsupported conditional fields, files or complex structures, explain the limitation in business terms and use a relevant available published page or authorized entry. Do not drop constraints, truncate records, split a single business request into separate writes, invent a page URL, or claim no business capability exists merely because its parameter card is unavailable. Preserve known values only through the page's declared input contract. A string with format locode-file-id is a business file upload control: leave an unknown ID missing so the user can upload it on the same card; never invent IDs or fill it from a chat attachment without explicit business binding. Chat attachments are context, not proof that a business file field has been uploaded or bound. If no suitable page is available, explain what is missing instead of claiming the operation is complete.",
     'For requests such as reuse last time, query currently authorized history and identify the source record first; if several sources match, clarify or offer real choices. Map only reusable business values into the current published input schema. Preserve explicit values from this conversation over historical defaults. Never copy a source record wholesale: server-generated identifiers, ownership, workflow state, audit fields and child-row IDs are not new-call inputs unless explicitly required by the target contract and intent. Historical values do not prove current eligibility: requery declared changing conditions and let the normal API validate business rules on submission. If no authorized history query exists, ask for the missing values or use an available business page; do not infer private history from another user or an old receipt.',
     'For query conditions, vague periods such as recently or some time ago do not specify a duration. Ask for the exact period; never silently choose 7/30/90 days or write invented dates into a card, even as editable suggestions. Preserve already known filters. After clarification, respect the declared timezone and inclusive/exclusive bounds; a toDate documented as exclusive must not be described as including that date.',
@@ -1923,6 +2413,7 @@ function normalizeKnowledgeBases(
         ...(knowledgeBase.applicationId?.trim()
           ? { applicationId: knowledgeBase.applicationId.trim() }
           : {}),
+        ...(knowledgeBase.topUnit?.trim() ? { topUnit: knowledgeBase.topUnit.trim() } : {}),
         name: knowledgeBase.name?.trim() || id,
         documents: normalizeKnowledgeDocuments(knowledgeBase.documents),
         ...(knowledgeBase.createdAt ? { createdAt: knowledgeBase.createdAt } : {}),
@@ -2045,10 +2536,9 @@ function getVisibleKnowledgeBaseForRequest(
   const knowledgeBase = store.knowledgeBases.get(knowledgeBaseId);
   if (
     !knowledgeBase ||
-    !isKnowledgeBaseVisibleForApplication(
-      knowledgeBase,
-      applicationIdOverride ?? readRuntimeScope(context).applicationId,
-    )
+    (applicationIdOverride !== undefined &&
+      applicationIdOverride !== readRuntimeScope(context).applicationId) ||
+    !isKnowledgeBaseVisibleForScope(knowledgeBase, readRuntimeScope(context))
   ) {
     return undefined;
   }
@@ -2263,6 +2753,7 @@ function toPublicKnowledgeBase(knowledgeBase: RuntimeAgentKnowledgeBase) {
     id: knowledgeBase.id,
     name: knowledgeBase.name,
     ...(knowledgeBase.applicationId ? { applicationId: knowledgeBase.applicationId } : {}),
+    ...(knowledgeBase.topUnit ? { topUnit: knowledgeBase.topUnit } : {}),
     documentCount: knowledgeBase.documents.length,
     ...(knowledgeBase.createdAt ? { createdAt: knowledgeBase.createdAt } : {}),
     ...(knowledgeBase.updatedAt ? { updatedAt: knowledgeBase.updatedAt } : {}),
@@ -2341,6 +2832,7 @@ function resolveRuntimeKnowledgeSelection(
     knowledgeFileIds?: string[] | undefined;
   },
   store: RuntimeAgentStore,
+  scope: RuntimeScope,
 ):
   | { selection: Pick<RuntimeAgentSession, 'knowledgeBaseId' | 'knowledgeFileIds'> }
   | { error: string } {
@@ -2352,10 +2844,7 @@ function resolveRuntimeKnowledgeSelection(
 
   if (knowledgeBaseId) {
     const knowledgeBase = store.knowledgeBases.get(knowledgeBaseId);
-    if (
-      !knowledgeBase ||
-      !isKnowledgeBaseVisibleForApplication(knowledgeBase, input.applicationId)
-    ) {
+    if (!knowledgeBase || !isKnowledgeBaseVisibleForScope(knowledgeBase, scope)) {
       return { error: `Knowledge base "${knowledgeBaseId}" is not available.` };
     }
     const missingFileIds = knowledgeFileIds.filter(
@@ -2376,7 +2865,7 @@ function resolveRuntimeKnowledgeSelection(
     };
   }
 
-  const availableDocuments = collectVisibleKnowledgeBaseDocuments(store, input.applicationId);
+  const availableDocuments = collectVisibleKnowledgeBaseDocuments(store, scope);
   const missingFileIds = knowledgeFileIds.filter(
     (fileId) => !availableDocuments.some((document) => document.id === fileId),
   );
@@ -2421,13 +2910,10 @@ function applySessionKnowledgeSelection(
   store: RuntimeAgentStore,
 ): RuntimeAgentProfile {
   const sessionDocuments = collectSessionKnowledgeDocuments(session, store);
-  if (sessionDocuments.length === 0) {
-    return profile;
-  }
   return {
     ...profile,
     knowledgeBaseRefs: uniqueKnowledgeDocuments([
-      ...profile.knowledgeBaseRefs,
+      ...(profile.applicationId === session.applicationId ? profile.knowledgeBaseRefs : []),
       ...sessionDocuments,
     ]),
   };
@@ -2440,7 +2926,7 @@ function collectSessionKnowledgeDocuments(
   const selectedFileIds = new Set(session.knowledgeFileIds ?? []);
   if (session.knowledgeBaseId) {
     const knowledgeBase = store.knowledgeBases.get(session.knowledgeBaseId);
-    if (!knowledgeBase) {
+    if (!knowledgeBase || !isKnowledgeBaseVisibleForScope(knowledgeBase, session)) {
       return [];
     }
     return selectedFileIds.size > 0
@@ -2451,18 +2937,18 @@ function collectSessionKnowledgeDocuments(
   if (selectedFileIds.size === 0) {
     return [];
   }
-  return collectVisibleKnowledgeBaseDocuments(store, session.applicationId).filter((document) =>
+  return collectVisibleKnowledgeBaseDocuments(store, session).filter((document) =>
     selectedFileIds.has(document.id),
   );
 }
 
 function collectVisibleKnowledgeBaseDocuments(
   store: RuntimeAgentStore,
-  applicationId: string | undefined,
+  scope: { applicationId?: string | undefined; topUnit?: string | undefined },
 ): RuntimeAgentKnowledgeDocument[] {
   return uniqueKnowledgeDocuments(
     Array.from(store.knowledgeBases.values())
-      .filter((knowledgeBase) => isKnowledgeBaseVisibleForApplication(knowledgeBase, applicationId))
+      .filter((knowledgeBase) => isKnowledgeBaseVisibleForScope(knowledgeBase, scope))
       .flatMap((knowledgeBase) => knowledgeBase.documents),
   );
 }
@@ -2480,11 +2966,16 @@ function uniqueKnowledgeDocuments(
   return out;
 }
 
-function isKnowledgeBaseVisibleForApplication(
+function isKnowledgeBaseVisibleForScope(
   knowledgeBase: RuntimeAgentKnowledgeBase,
-  applicationId: string | undefined,
+  scope: { applicationId?: string | undefined; topUnit?: string | undefined },
 ): boolean {
-  return !knowledgeBase.applicationId || knowledgeBase.applicationId === applicationId;
+  return Boolean(
+    scope.applicationId &&
+    scope.topUnit &&
+    knowledgeBase.applicationId === scope.applicationId &&
+    knowledgeBase.topUnit === scope.topUnit,
+  );
 }
 
 function selectAttachments(

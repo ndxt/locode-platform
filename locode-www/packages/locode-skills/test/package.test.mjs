@@ -51,6 +51,8 @@ test('manifest exposes all registered Locode skills', async () => {
   }
   assert.match(readSkillFile('locode'), /^---\nname: locode\n/);
   assert.ok(manifest.skills.some((skill) => skill.name === 'locode-ontology'));
+  assert.ok(manifest.skills.some((skill) => skill.name === 'locode-requirements'));
+  assert.deepEqual(manifest.routing.requirements, ['locode-requirements']);
   assert.equal(
     manifest.skills.some((skill) => skill.name === 'locode-application-map'),
     false,

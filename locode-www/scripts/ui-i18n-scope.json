@@ -6797,186 +6797,6 @@
       "reason": "/workspace/ 是路径前缀；其它项是 host command/tool 执行诊断、模型列表/会话标题请求失败的日志及 timeline 系统正文。固定 chrome 已翻译。"
     },
     {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Business label shown in ER, usually Chinese.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Child metadata table id. Preferred when known.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Child metadata table name. Required unless childTableId is provided.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Column mapping from parent table columns to child table columns. The host saves this as relationDetail: { parentColumn: childColumn }.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Complete replacement draft column list using Locode ColumnDef/TableStruct metadata fields.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Create a Locode ER table-structure draft through the editor host. Use this in live Locode DB/ER context instead of creating local .db.json files or new directories.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Create or update a Locode metadata table relation through the editor host. Use this only for tables that have already been published or synchronized into metadata; it writes platform metadata/ER relations and does not create physical foreign keys or publish DDL.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Draft columns using Locode ColumnDef/TableStruct metadata fields such as columnName, fieldLabelName, fieldType, maxLength, scale, primaryKey, mandatory, defaultValue, columnComment, and index.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Draft table id. Preferred when known.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Existing metadata relation id. Pass it to update a known relation.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Explicit database identity, required for all DB writes and multi-database documents.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "No draft mutation was performed. Resolve a real ER or hidden DB context fileId; a database resourceId is not a fileId.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "No draft table id found for ${tableName}. Re-open or refresh the DB resource, or pass tableId explicitly.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Optional ER canvas position.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Optional relation comment.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Optional table remark/comment.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Parent metadata table id. Preferred when known.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Parent metadata table name. Required unless parentTableId is provided.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Physical table name for the draft table.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Physical table name whose draft columns should be replaced.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Physical table name. Used to resolve the draft table id from the cached schema bundle when tableId is omitted.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Physical table names to reverse-sync into platform metadata.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Preview and restore the complete table draft from formal metadata/baseline. Never executes DDL. New draft-only tables cannot be reverted.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Preview SQL for publishing a Locode table-structure draft. This is read-only and must be used before asking to publish the real physical table.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Publish a saved Locode table-structure draft to the real physical table. The tool previews SQL first, asks for confirmation, publishes, and refreshes the current table context.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Required metadata relation name.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Save complete columns and optional NORMAL/UNIQUE index definitions to an existing Locode ER table draft. Omitted indexes are preserved; publishing never drops omitted physical indexes. This writes the /res/table draft only; it does not publish the real physical table.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "Synchronize Locode database metadata for existing physical tables through the editor host. Use this for physical_only DB tables before generating metadata-backed CRUD work; it calls the ER/host metadata sync workflow, not local file creation.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "tableId or tableName is required.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
-      "text": "The server did not return a complete publication preview.",
-      "reason": "发送给模型的 DB MCP 工具说明、参数 schema 或工具执行结果正文；不改工具契约/响应正文。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
-      "text": "Optional role grants in { menuId, roleCodes } shape.",
-      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
-      "text": "PermissionMenuItem tree to upsert. Existing backend menus must reuse moduleId as id.",
-      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
-      "text": "Read the live Locode backend menu synchronization context through the editor host. Use this before creating or modifying backend menus so generated menu ids reuse existing moduleId values, page bindings use existing page ids, and role grants use existing role codes.",
-      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
-      "text": "Synchronize generated Locode menus to the live backend ModuleInfo and RolePower services through the editor host. Use this in live backend mode instead of writing a .menu.json file.",
-      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
-      "text": "Whether to open Permission Center > Menu Configuration after sync.",
-      "reason": "发送给模型的菜单 MCP 工具说明/参数 schema，不是平台 UI 标签。"
-    },
-    {
       "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageModelBasis.ts",
       "text": "Ambiguous field: ${ref}.",
       "reason": "页面生成 modelBasis 审核/作用域/字段映射校验的工具执行诊断正文；不改机器契约和日志正文。"
@@ -7215,21 +7035,6 @@
       "file": "vendor/claude-lib/packages/locode-bridge/src/locodePageWriterAgent.ts",
       "text": "Generates one complete Locode PageSchema file, then validates and diffs it; use for each independent page.",
       "reason": "提供给模型的 page writer agent 描述，不是固定界面文案。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeTestRuntimeTools.ts",
-      "text": "Convenience single target file id. Used when targetIds is omitted.",
-      "reason": "发送给模型的测试运行工具 schema/说明；测试中心 UI 固定标签另用 resources。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeTestRuntimeTools.ts",
-      "text": "Run saved Locode Test Center test cases for one or more page/API target files through the editor host, opening the Test Center tab and returning compact pass/fail details for repair loops.",
-      "reason": "发送给模型的测试运行工具 schema/说明；测试中心 UI 固定标签另用 resources。"
-    },
-    {
-      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeTestRuntimeTools.ts",
-      "text": "Target page/API file ids to run in Test Center.",
-      "reason": "发送给模型的测试运行工具 schema/说明；测试中心 UI 固定标签另用 resources。"
     },
     {
       "file": "vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
@@ -7735,6 +7540,376 @@
       "file": "vendor/claude-lib/packages/web-ui/src/workspace/InstructionsSidebar.tsx",
       "text": "AGENTS.md",
       "reason": "AGENTS.md 与 /workspace/.claude/AGENTS.md 是实际文件名/路径，不翻译。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "Read the current editor database/document selection. Database resourceId and design docId are separate identities; this UI context does not select a default, authorize a write, or attach a table. Use canonical DB tools for shared drafts and artifact stage/commit for the explicitly chosen design document.",
+      "reason": "发送给模型的只读宿主选择/菜单工具说明与参数，不是平台固定 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts",
+      "text": "List table-design documents through the current editor application. Read-only UI discovery; it does not choose a document or modify database drafts/membership/layout. Resolve multiple candidates with the developer before writing an explicitly selected document.",
+      "reason": "发送给模型的只读宿主选择/菜单工具说明与参数，不是平台固定 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeMenuMcpTools.ts",
+      "text": "Read the current editor application menu context, assignable roles, and page options. This host-only UI discovery tool does not grant permissions or write menus. Use canonical menu stage/commit and permission stage/commit with the reviewed role fingerprint for generated changes.",
+      "reason": "发送给模型的只读宿主选择/菜单工具说明与参数，不是平台固定 UI 标签。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseAutoHydrate.ts",
+      "text": "The opened database design document does not match the selected docId.",
+      "reason": "数据库候选完整性和选定 docId 核验的开发者诊断，仅由 warnAgentDatabaseAutoHydrate 写 console.warn；不是固定 UI 文案。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseAutoHydrate.ts",
+      "text": "The database design document candidate list is unavailable.",
+      "reason": "数据库候选完整性和选定 docId 核验的开发者诊断，仅由 warnAgentDatabaseAutoHydrate 写 console.warn；不是固定 UI 文案。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseAutoHydrate.ts",
+      "text": "The database design document candidate list is incomplete.",
+      "reason": "数据库候选完整性和选定 docId 核验的开发者诊断，仅由 warnAgentDatabaseAutoHydrate 写 console.warn；不是固定 UI 文案。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API native module/target/dependency context changed; review a new work order.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "Delegates one Gateway API from reviewed application/generation/module/target versions and dependency contracts, and waits for submit, successful validation and diff. Saves and publication remain parent-owned.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "Generate API ${order.target.name}",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API delegate returned an unexpected child binding.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API delegate child identity is already bound to another work order.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "Submits one complete Gateway API object only to the work-order target. Native identity/contracts are fixed. Initial submission plus two content repairs; no native saves or business execution.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API identity/name/module differs from the bound work order.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API contains an unselected node contract or has no unique start node.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API request method/path differs from the reviewed contract.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API native taskType/routeUrl differs from its request contract.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "API canonical input/output/effect contract differs from the reviewed work order.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "Exact Locode API skill references are unavailable.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "The selected node ${kind} has no unique current Locode API contract.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "Selected API reference context exceeds 16000 characters; narrow the selected node contracts.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "text": "The selected skill resource has no readable text.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeApiWriterAgent.ts",
+      "text": "Generates exactly one reviewed Locode Gateway API draft, validates and diffs it; use the typed API delegate.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Resolve the pending plan operation before changing its binding.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Plan binding requires the exact application, generation and document read baseline.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Initialize a complete batch scope before binding an empty plan.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "The shared progress document cannot verify itself as a batch target.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "An uncertain plan operation must retain its binding and recovery identity.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Plan stage was not dispatched or was explicitly rejected; read and bind a reviewed new baseline.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Native receipt proves the original plan operation was not committed; review and explicitly bind a new baseline.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Plan write receipt is unresolved; review the retained stage.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Shared progress did not produce a valid native artifact stage.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Plan confirmation requires a retained pending operation.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "The native receipt confirms the original plan commit, but the current plan differs; read and explicitly bind a reviewed new baseline.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Shared plan changed; read and explicitly bind its new baseline before resuming automatic updates.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Plan binding belongs to another application, tenant or user.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Select a previously read plan document for this editor session ledger. bind requires all exact native baselines and authorizes automatic progress updates through the existing artifact stage/commit. Imported records restore complete obligations and historical receipts, never fresh acceptance. status reads synchronization errors/pending stage; detach stops updates while retaining the ledger. Client session orchestration is host-only; external MCP uses canonical progress read/stage/commit.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Local and shared phase scopes conflict; neither denominator was discarded.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts",
+      "text": "Requirement versions differ between local and shared records; review the source before merging.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "User material",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_LOCAL_DISABLED",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Browser research cannot read local filesystem paths. Select a session attachment or authorized platform file.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_FILE_UNAVAILABLE",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "No authorized platform file reader is configured.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Authorized platform file read failed.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_FETCH_UNAVAILABLE",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "No configured browser research fetch service is available.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_FETCH_FAILED",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Configured research fetch service failed.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_FETCH_BLOCKED",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Fetcher must report cross-host redirects before following them.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Research fetch did not return a successful HTTP status.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_FETCH_UNSUPPORTED",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "The configured browser fetch proxy does not expose fetcher-owned document bytes.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Fetched binary material is not a supported document.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Invalid provider result",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "No configured browser attachment extractor is available.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_EXTRACTION_FAILED",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Attachment extractor did not return the selected material.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "No configured browser attachment reader is available.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Attachment is not available in this session.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Attachment reader does not belong to this research session.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Research material extraction failed.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_EXTRACTION_EMPTY",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "No text was extracted from the research material.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Attachment reader returned incomplete research material.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_SOURCE_LIMIT",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Research material exceeds the configured byte limit.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "Research attachments require the current native owner of this session.",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/locodeResearchSourceService.ts",
+      "text": "RESEARCH_INPUT_INVALID",
+      "reason": "Agent工具说明、模型协议或执行诊断；不属于固定界面控件文案。模型正文按调用合同返回，不使用界面词条替换。"
+    },
+    {
+      "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
+      "text": "Configure one Locode artifact service source.",
+      "reason": "宿主配置冲突诊断；不属于固定产品界面文字。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
+      "text": "page-run-cancelled",
+      "reason": "真实页面测试执行器的机器状态诊断码；固定界面运行/取消状态使用TestCenter本地化词条，原始执行诊断保留供开发验收追溯。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
+      "text": "native-gateway-executor-unavailable",
+      "reason": "真实页面测试执行器的机器能力诊断码；不是固定界面控件文案，原始执行诊断保留供开发验收追溯。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
+      "text": "native-gateway-definition-unavailable",
+      "reason": "真实页面测试执行器的机器定义绑定诊断码；不是固定界面控件文案，原始执行诊断保留供开发验收追溯。"
+    },
+    {
+      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
+      "text": "engine-settle-timeout",
+      "reason": "真实页面测试执行器的机器期限诊断码；不是固定界面控件文案，原始执行诊断保留供开发验收追溯。"
     }
   ]
 }

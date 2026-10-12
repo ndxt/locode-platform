@@ -389,7 +389,7 @@ test('embedded publication gates confirmed writes and refreshes only actual obse
   for (const request of [
     confirmed,
     { ...input, confirmPublish: 'true' },
-    { ...input, fileType: 'flow' },
+    { ...input, fileType: 'react-page' },
     null,
   ])
     assert.equal(tool.effects?.observationOnly?.(request), false);

@@ -1,11 +1,25 @@
 # @locode2/mcp
 
+The existing `run_saved_test_cases`, `artifact_publish` and `publish_table` tools can explicitly
+bind a shared native business plan with `acceptancePlan` (`planDocId`, `expectedGeneration`,
+`expectedNodeRevision`, `expectedContentRevision`, `expectedDigest`) from `progress_read`.
+Both transports use the registered plan and fresh native source/artifact/dependency reads;
+public inputs cannot provide proof. Genuine current receipts return an existing artifact
+`progressStage` for review and explicit commit, never an automatic plan write. Stale binding,
+unknown native results or changed sources preserve the original operation result with unverified
+acceptance and never replay the operation. The current simplified page preview and approval dual
+terminal business outcome remain unverified until their actual native executor/readback is wired.
+
 `artifact_publish` supports saved `flow` drafts with a fresh preview and exact reviewed digest.
 The native backend locks/checks the draft before release; readback requires the same semantic
 content and a runnable version. Uncertain publication is never replayed. Draft save is not release,
 and publication is not actor/field/dual-terminal runtime acceptance.
 
 Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP clients.
+
+The external MCP package exposes ShenBi development capabilities only. Agent Bubble business
+conversation, application knowledge, navigation, queries, parameter preparation and charts remain
+in the application runtime; they are not a separate MCP persona or CLI command.
 
 The configuration dialog uses the repository release status to disable installation and copying
 until the exact MCP/Skills pair has been verified in the registry. It does not fall back to an

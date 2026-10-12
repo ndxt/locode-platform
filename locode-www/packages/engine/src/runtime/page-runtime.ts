@@ -35,6 +35,8 @@ export interface UsePageRuntimeOptions extends RuntimeAdapters {
   routeResult?: any;
   routeResultVersion?: number;
   onRouteResultConsumed?: (version: number) => void;
+  /** Observe the actual rejected lifecycle; hosts must retain the error, never retry it. */
+  onLifecycleError?: (error: unknown, lifecycle: RuntimeLifecycleName) => void;
 }
 
 type RuntimeLifecycleName = 'onLoad' | 'onMount' | 'onShow' | 'onUnmount';
@@ -106,6 +108,8 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   const mountedPageRef = useRef(page);
   const paramsRef = useRef<Record<string, any>>(mergeRuntimeParams(page, options));
   const adaptersRef = useRef<RuntimeAdapters>(options);
+  const lifecycleErrorRef = useRef(options.onLifecycleError);
+  lifecycleErrorRef.current = options.onLifecycleError;
   const stateRef = useRef<Record<string, any>>(state);
   const computedRef = useRef<Record<string, any>>(computed);
   const refsRef = useRef<Record<string, any>>({});
@@ -300,7 +304,15 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
             label: id,
           },
         },
-      ),
+      ).catch((error: unknown) => {
+        // Lifecycle callbacks are launched without an awaiting caller. Keep failures observable.
+        console.error(`[shenbi] ${id} lifecycle failed`, error);
+        try {
+          lifecycleErrorRef.current?.(error, id);
+        } catch (observerError) {
+          console.error('[shenbi] lifecycle error observer failed', observerError);
+        }
+      }),
     [dispatch, getContext],
   );
 

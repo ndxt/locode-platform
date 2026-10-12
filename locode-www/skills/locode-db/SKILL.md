@@ -21,7 +21,7 @@ metadata sync, revert, column behavior and relation writes. A confirmed write wi
 baseline is rejected before IO. Never fetch a new map only to resend old edits. A project replacement
 or conflicting resource baselines requires retaining intent and reviewing in a new session.
 
-1. Resolve resources with `db_list_resources`. Without a bound/referenceable resource, block dependent DB work; continue independent tasks. Read `references/metadata-patterns.md` and `db_read_context`, specifying resourceId when ambiguous and the known tableId/tableName/tableKey.
+1. Resolve the current application's bound resources with `db_list_resources`. Without a bound resource, block dependent DB work; continue independent tasks. Catalog discovery does not read tenant-wide resources or establish a write baseline. Read `references/metadata-patterns.md` and `db_read_context` for the selected resource before database writes, specifying resourceId when ambiguous and the known tableId/tableName/tableKey.
 2. With a selector, `db_read_context` returns only the target and related references. Without one, follow catalog `tablePage.nextOffset` using offset/limit (default 50, max 100) for the complete scope; pages are live, so restart if the catalog changes. Raw ER graphs, screenshots and file-search absence are not authoritative metadata.
 3. Use `columns` with `columnsSource` for Page/Gateway/API fields. In the public tool, metadata columns appear once as `columns`; when a distinct draft exists, edit its complete `draftColumns`. For a draft-only table, `columnsSource=draft` and `columns` is the editable draft. If hasDraft is true but its indicated view is missing, refresh rather than overwrite. Use `verificationLayer` for independent complete draft/metadata/physical evidence.
 4. `metadata_backed` plus real `metadataTableId` permits metadata query/update. `physical_only` requires `db_sync_metadata` first or SQL nodes. Draft/physical/graph/node/API IDs, `table:<NAME>` and generated short IDs are not metadata table IDs. Samples via `db_read_table_data` are optional evidence, not metadata substitutes.
@@ -49,6 +49,13 @@ publishes DDL, saves an offline substitute, or completes verification.
 ## Design identity and batch scope
 
 V2 `tableDesign` documents use `resources[]` and a `resourceId` on every table. A database may appear in several documents: the single shared `F_TABLE_STRUCT` holds pending structure; membership, groups, layout and relation design belong to each `docId`. Live draft tools persist `F_TABLE_STRUCT`; saving a design file or returning generated JSON does not save a live shared draft. Read back its real draft ID and fingerprint. Keep canvas node ID, draftTableId and metadataTableId separate even when they happen to match. Same-name tables in different databases are different targets. Never choose an arbitrary document by database ID.
+
+DB business tools share the canonical application/resource, preview/confirmation and fingerprint
+contract across hosts. Editor-only `mcp__locode_db_host__get_selection` and
+`mcp__locode_db_host__list_design_documents` are read-only context, not DB write alternatives.
+Attach created tables to an explicitly selected design document through its versioned artifact
+stage/commit separately; preserve existing members and layout, then independently reread the doc.
+No canonical service means DB writes are unavailable; do not bypass that boundary with host commands.
 
 The ER page refreshes shared structure on opening and explicit Diff without executing DDL or discarding unsaved input. Reverse engineering updates formal metadata from physical structure and preserves draft intent; missing physical tables are marked for rebuild, not deleted from metadata. Revert restores formal structure into the draft. A never-published draft may change its code or bound database; once formal metadata exists, both identities stay read-only, including missing-table rebuilds. Same-database relation publication is separate from table publication; cross-database lines remain document-only. Use only operations exposed by the current tools; page-only group or relation actions do not imply an available Agent tool.
 

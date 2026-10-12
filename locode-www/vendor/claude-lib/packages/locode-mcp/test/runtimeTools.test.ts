@@ -513,6 +513,37 @@ for (const [toolName, method] of [
   });
 }
 
+test('artifact commit reconciles only file IDs from its native receipt before refreshing the workspace', async () => {
+  const events: string[] = [];
+  const tool = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      commitStage: async () => ({
+        stageId: 'stage-b15',
+        revision: '42',
+        status: 'completed',
+        committed: [
+          { fileId: 'b15-requirements', path: 'requirements/B15.md' },
+          { fileId: 'b15-plan', path: 'B15_plan.md' },
+        ],
+      }),
+    } as never,
+    {
+      reconcileCommittedArtifacts: async (fileIds) => {
+        events.push(`reconcile:${fileIds.join(',')}`);
+      },
+      refreshWorkspace: async () => {
+        events.push('refresh');
+      },
+    },
+  ).find((candidate) => candidate.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!;
+
+  const result = await finishRuntimeDictionaryTool(tool, { stageId: 'stage-b15' }, 'allow', () => {});
+
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(events, ['reconcile:b15-requirements,b15-plan', 'refresh']);
+});
+
 test('batch verifier reads the persisted draft and validates that content instead of the local proposal', async () => {
   const intended = {
     id: 'api-1',
@@ -530,6 +561,8 @@ test('batch verifier reads the persisted draft and validates that content instea
       reads.push(input);
       return { ref: { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' }, content: stored };
     },
+    applicationId: 'app1',
+    observedProjectGeneration: () => '7',
     validateArtifactsWithContext: async (artifacts: unknown[]) => {
       validations.push(artifacts);
       return { ok: true, issues: [] };
@@ -554,7 +587,13 @@ test('batch verifier reads the persisted draft and validates that content instea
   const evidence = await verifier.read('/workspace/api.api.json', services);
   assert.deepEqual(evidence.expected, intended);
   assert.deepEqual(evidence.actual, stored);
-  assert.deepEqual(evidence.identity, { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' });
+  assert.deepEqual(evidence.identity, {
+    applicationId: 'app1',
+    generation: '7',
+    fileId: 'api-1',
+    fileType: 'api',
+    moduleId: 'module-1',
+  });
   assert.equal(evidence.valid, true, 'Structural validity is separate from acceptance checks');
   assert.deepEqual(reads, [{ fileId: 'api-1', fileType: 'api' }]);
   assert.deepEqual((validations[0] as Array<{ content: unknown }>)[0]!.content, stored);
@@ -578,6 +617,8 @@ test('Markdown batch verification compares full local source with independently 
       reads.push(input);
       return { ref: { fileId: 'doc-checkpoint', fileType: 'md' }, source: remoteSource };
     },
+    applicationId: 'app1',
+    observedProjectGeneration: () => '7',
     validateArtifactsWithContext: async () => {
       throw new Error('Markdown must not be parsed as JSON');
     },
@@ -597,7 +638,12 @@ test('Markdown batch verification compares full local source with independently 
   assert.equal(await verifier.prepare!('/workspace/docs/plan.md', services), localSource);
   let evidence = await verifier.read('/workspace/docs/plan.md', services);
   assert.equal(evidence.expected, localSource);
-  assert.deepEqual(evidence.identity, { fileId: 'doc-checkpoint', fileType: 'md' });
+  assert.deepEqual(evidence.identity, {
+    applicationId: 'app1',
+    generation: '7',
+    fileId: 'doc-checkpoint',
+    fileType: 'md',
+  });
   assert.equal(evidence.actual, remoteSource);
   assert.notEqual(evidence.actual, evidence.expected);
   assert.deepEqual(reads, [{ path: 'docs/plan.md', fileType: 'md' }]);
@@ -663,6 +709,8 @@ for (const ref of [
         ref,
         content: { id: 'api-1', type: 'api-gateway', nodes: [], edges: [] },
       }),
+      applicationId: 'app1',
+      observedProjectGeneration: () => '7',
       validateArtifactsWithContext: async () => {
         validations++;
         return { ok: true, issues: [] };

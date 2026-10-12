@@ -1,7 +1,7 @@
 import { sha256Hex } from './sha256.js';
 import type { LocodeWorkspaceNotCommittedProof } from './types.js';
 
-export type LocodeStageKind = 'artifact' | 'menu' | 'file-operation';
+export type LocodeStageKind = 'artifact' | 'menu' | 'file-operation' | 'permission';
 export type LocodeStageState =
   | 'pending'
   | 'running'
@@ -32,6 +32,8 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   workspaceCommitPending?: true;
   /** Persist before resolver IO; retries may only read the original operation outcome. */
   workspaceResolutionPending?: true;
+  /** Permission PUT was dispatched; retries only read the original role/application state. */
+  permissionWritePending?: true;
   /** Retained proof also binds later GET readback to the exact originally observed fence. */
   workspaceNotCommittedProof?: LocodeWorkspaceNotCommittedProof;
   error?: string;
@@ -77,7 +79,11 @@ export class MemoryStageRepository implements StageRepository {
   async cleanup(now = Date.now()): Promise<void> {
     for (const [stageId, record] of this.records) {
       // Uncertain writes and fenced closures retain their original request/proof beyond normal TTL.
-      if (record.workspaceCommitPending !== true && Date.parse(record.expiresAt) <= now)
+      if (
+        record.workspaceCommitPending !== true &&
+        record.permissionWritePending !== true &&
+        Date.parse(record.expiresAt) <= now
+      )
         this.records.delete(stageId);
     }
   }

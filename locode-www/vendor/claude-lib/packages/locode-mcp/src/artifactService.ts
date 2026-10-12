@@ -1,4 +1,22 @@
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
+import { readLocodeApiWriterContext } from './apiWriterContext.js';
+import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
+import { bindBusinessAcceptanceEvidence } from './businessAcceptanceLedger.js';
+import {
+  businessProgressEvidenceBindingFromBatch,
+  businessProgressToBatch,
+  captureBusinessProgressRuntimeCase,
+  savedTestArtifactFingerprint,
+  savedTestCaseDefinitionFingerprint,
+  type BatchProgress,
+  type BusinessProgressEvidenceBinding,
+  type BusinessProgressRuntimeCase,
+  type BusinessProgressSavedTestRun,
+  type BusinessProgressArtifactPublicationReview,
+  type BusinessProgressDatabasePublication,
+} from '@local/claude-code-agent-core/browser';
+import { LocodeBusinessAcceptanceService } from './businessAcceptanceService.js';
+import { parseApprovalReadbackInput, readNativeApproval, type LocodeApprovalReadbackInput } from './approvalReadbackService.js';
 import { ProjectGenerationSession, validateProjectGeneration } from './projectGeneration.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { frozenRecoveryIdentity, readRecoveryOutcome } from './workspaceUncertainRecovery.js';
@@ -8,6 +26,7 @@ import { artifactSummary, contextPage } from './contextProjection.js';
 import {
   publishSavedArtifact,
   type LocodeArtifactPublicationInput,
+  type LocodeArtifactPublicationStatus,
 } from './artifactPublication.js';
 import { LocodeWorkspaceCommitError, workspaceCommitFailure } from './workspaceCommitFailure.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
@@ -35,6 +54,13 @@ import {
 } from '@shenbi/schema';
 import type { McpActivityEventV1 } from '@shenbi/locode-mcp-activity';
 import { inspectInstallation, listSkills, loadManifest } from '@locode2/skills';
+import type {
+  ResearchDocumentInput,
+  ResearchSearchInput,
+  ResearchSourceReadInput,
+  ResearchSourceScope,
+  ResearchSourceService,
+} from '@local/claude-code-agent-core/browser';
 import {
   LocodeBackendClient,
   LocodeBackendError,
@@ -66,12 +92,21 @@ import {
 } from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
 import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
-import type { DatabaseVerificationTarget } from './databaseVerification.js';
+import {
+  parseDatabaseVerificationTarget,
+  type DatabaseVerificationTarget,
+} from './databaseVerification.js';
 import { readOntologyVerification } from './ontologyVerification.js';
 import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
+import { LocodePermissionService, type LocodePermissionStageInput } from './permissionService.js';
+import {
+  LocodeBusinessProgressService,
+  type LocodeBusinessPlanSnapshot,
+  type LocodeBusinessProgressStageInput,
+} from './businessProgressService.js';
 import {
   createStageAuthContextHash,
   createStageRecord,
@@ -214,6 +249,8 @@ import { LocodePartialWriteError, type LocodePartialWriteDetails } from './parti
 import { LocodeArtifactsRequiredError } from './artifactInputError.js';
 
 interface StagedArtifact {
+  /** Durable current-run receipt retained before result metadata dispatch, never model history. */
+  savedTestRun?: BusinessProgressSavedTestRun;
   input: LocodeArtifactInput;
   fileId: string;
   name: string;
@@ -318,6 +355,10 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   mcpStatusScope?: string;
   mcpStatusToken?: string;
   stageRepository?: StageRepository;
+  /** Trusted host providers; native application identity is read before constructing a scoped service. */
+  researchSourceFactory?: (
+    scope: ResearchSourceScope,
+  ) => Promise<ResearchSourceService> | ResearchSourceService;
 }
 
 type LocodeApplicationContext = {
@@ -345,6 +386,9 @@ export class LocodeArtifactService {
   private readonly stageRepository: StageRepository;
   private readonly stageAuthContextHash: string;
   private readonly menuService: LocodeMenuService;
+  private readonly permissionService: LocodePermissionService;
+  private readonly businessProgressService: LocodeBusinessProgressService;
+  private readonly researchSources = new Map<string, Promise<ResearchSourceService>>();
   private readonly databaseService: LocodeDatabaseService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
@@ -390,6 +434,20 @@ export class LocodeArtifactService {
       getApplicationInfo: () => this.getApplicationInfo(),
       expectedGeneration: () => this.projectGeneration.require(),
     });
+    this.permissionService = new LocodePermissionService({
+      applicationId: options.applicationId,
+      client: this.client,
+      stageRepository: this.stageRepository,
+      authContextHash: this.stageAuthContextHash,
+      projectGeneration: this.projectGeneration,
+      getApplicationInfo: () => this.getApplicationInfo(),
+    });
+    this.businessProgressService = new LocodeBusinessProgressService({
+      applicationId: options.applicationId,
+      listPlans: () => this.readBusinessPlanHeaders(),
+      readPlan: (planDocId) => this.readBusinessPlanSnapshot(planDocId),
+      stageArtifacts: (artifacts) => this.stageArtifacts(artifacts),
+    });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
     this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
   }
@@ -402,8 +460,306 @@ export class LocodeArtifactService {
     return normalizeString(this.options.moduleId);
   }
 
+  /** Host-only API profile context; no native writes or cached application inference. */
+  readApiWriterContext(workOrder: unknown) {
+    return readLocodeApiWriterContext(this.client, this.applicationId, workOrder);
+  }
+
+  readBusinessProgress(input: Parameters<LocodeBusinessProgressService['read']>[0] = {}) {
+    return this.businessProgressService.read(input);
+  }
+
+  readBusinessProgressRecord(planDocId: string) {
+    return this.businessProgressService.readRecord(planDocId);
+  }
+
+  /** An explicit public binding selects the saved ledger; output is staged for review, never committed. */
+  async executeWithAcceptancePlan(
+    baseline: LocodeAcceptancePlanInput,
+    execute: (batch: BatchProgress | undefined) => Promise<unknown>,
+  ): Promise<unknown> {
+    let batch: BatchProgress | undefined;
+    let bindingFailure: string | undefined;
+    try {
+      const record = await this.businessProgressService.readBoundRecord(baseline);
+      batch = businessProgressToBatch(record.progress!);
+    } catch (error) {
+      bindingFailure = errorToMessage(error);
+    }
+    // A stale proof binding cannot cancel or replay the caller's authorized native operation.
+    const result = await execute(batch);
+    const output: Record<string, unknown> = isRecord(result) ? { ...result } : { result };
+    if (
+      isRecord(output.nextAction) &&
+      output.nextAction.kind === 'confirm_publish' &&
+      isRecord(output.nextAction.input)
+    )
+      output.nextAction = {
+        ...output.nextAction,
+        input: { ...output.nextAction.input, acceptancePlan: structuredClone(baseline) },
+      };
+    if (!batch)
+      return {
+        ...output,
+        acceptancePlan: {
+          state: 'unverified',
+          reason: bindingFailure,
+          automaticRetryAllowed: false,
+        },
+      };
+    let observed: BatchProgress | undefined;
+    try {
+      observed = bindBusinessAcceptanceEvidence(
+        batch,
+        result,
+        this.applicationId,
+        this.projectGeneration.require(),
+      );
+    } catch (error) {
+      return {
+        ...output,
+        acceptancePlan: {
+          state: 'unverified',
+          reason: errorToMessage(error),
+          automaticRetryAllowed: false,
+        },
+      };
+    }
+    if (!observed)
+      return {
+        ...output,
+        acceptancePlan: {
+          state: 'unverified',
+          reason: 'No current host acceptance receipt matches the selected registered plan.',
+          automaticRetryAllowed: false,
+        },
+      };
+    try {
+      const progressStage = await this.businessProgressService.stageFromBatch(baseline, observed);
+      return {
+        ...output,
+        acceptancePlan: {
+          state: 'staged',
+          planDocId: baseline.planDocId,
+          automaticRetryAllowed: false,
+        },
+        progressStage,
+      };
+    } catch (error) {
+      return {
+        ...output,
+        acceptancePlan: {
+          state: 'unverified',
+          reason: errorToMessage(error),
+          automaticRetryAllowed: false,
+        },
+      };
+    }
+  }
+
+  async extractResearchSource(
+    input: ResearchDocumentInput,
+    sessionId?: string,
+    signal?: AbortSignal,
+  ) {
+    return (await this.researchSourceService(sessionId)).extract(input, signal);
+  }
+
+  async fetchResearchSource(input: { url: string }, sessionId?: string, signal?: AbortSignal) {
+    return (await this.researchSourceService(sessionId)).fetch(input, signal);
+  }
+
+  async searchResearchSources(
+    input: ResearchSearchInput,
+    sessionId?: string,
+    signal?: AbortSignal,
+  ) {
+    return (await this.researchSourceService(sessionId)).search(input, signal);
+  }
+
+  async readResearchSource(
+    input: ResearchSourceReadInput,
+    sessionId?: string,
+    signal?: AbortSignal,
+  ) {
+    return (await this.researchSourceService(sessionId)).read(input, signal);
+  }
+
+  private async researchSourceService(
+    sessionId = this.mcpClientId,
+  ): Promise<ResearchSourceService> {
+    if (!this.options.researchSourceFactory)
+      throw new Error('Research material service is not configured by this host.');
+    if (!sessionId.trim() || sessionId !== sessionId.trim())
+      throw new Error('Research needs a trusted session identity.');
+    const application = await this.getApplicationInfo();
+    if (application.applicationId !== this.applicationId || !application.topUnit)
+      throw new Error('Research needs the authenticated native application and tenant identity.');
+    const user = await this.client.request<unknown>('/sys/auth/currentUser');
+    if (
+      !isRecord(user) ||
+      typeof user.userCode !== 'string' ||
+      !user.userCode.trim() ||
+      user.userCode === 'anonymous'
+    )
+      throw new Error('Research needs an authenticated native source owner.');
+    const ownerFingerprint = await artifactDiffDigest({ userCode: user.userCode });
+    const key = JSON.stringify([application.topUnit, ownerFingerprint, sessionId]);
+    let service = this.researchSources.get(key);
+    if (!service) {
+      service = Promise.resolve(
+        this.options.researchSourceFactory({
+          applicationId: this.applicationId,
+          topUnit: application.topUnit,
+          sessionId,
+          ownerFingerprint,
+        }),
+      );
+      this.researchSources.set(key, service);
+      service.catch(() => this.researchSources.delete(key));
+    }
+    return service;
+  }
+
+  stageBusinessProgress(input: LocodeBusinessProgressStageInput) {
+    return this.businessProgressService.stage(input);
+  }
+
+  /** Internal host integration; this method is deliberately absent from the model tool schema. */
+  stageBusinessProgressFromBatch(
+    ...input: Parameters<LocodeBusinessProgressService['stageFromBatch']>
+  ) {
+    return this.businessProgressService.stageFromBatch(...input);
+  }
+
+  private async readBusinessPlanHeaders(): Promise<
+    Array<Omit<LocodeBusinessPlanSnapshot, 'source'>>
+  > {
+    const snapshot = await this.readWorkspaceSnapshotWhenSupported();
+    if (!isRecord(snapshot) || snapshot.mode !== 'v2' || !firstString(snapshot, ['revision']))
+      throw new Error('Business progress requires a native Workspace V2 snapshot.');
+    const generation = this.projectGeneration.observe(snapshot.generation);
+    const manifest = parseOptionalJsonObject(snapshot.fileTree);
+    if (
+      !manifest ||
+      manifest.applicationId !== this.applicationId ||
+      !Array.isArray(manifest.nodes)
+    )
+      throw new Error('Plan workspace identity is invalid.');
+    const headers = manifest.nodes.flatMap(
+      (node): Array<Omit<LocodeBusinessPlanSnapshot, 'source'>> => {
+        if (
+          !isRecord(node) ||
+          node.type !== 'file' ||
+          node.fileType !== 'md' ||
+          node.docType !== 'plan'
+        )
+          return [];
+        const planDocId = firstString(node, ['remoteId']);
+        const nodeRevision = firstString(node, ['nodeRevision']);
+        const contentRevision = firstString(node, ['contentRevision']);
+        const name = firstString(node, ['name']);
+        if (
+          !planDocId ||
+          !name ||
+          !nodeRevision ||
+          !contentRevision ||
+          !/^(0|[1-9]\d*)$/.test(nodeRevision) ||
+          !/^(0|[1-9]\d*)$/.test(contentRevision)
+        )
+          throw new Error('Plan has missing or invalid native identity/version fields.');
+        return [
+          {
+            name,
+            identity: {
+              applicationId: this.applicationId,
+              planDocId,
+              generation,
+              nodeRevision,
+              contentRevision,
+            },
+          },
+        ];
+      },
+    );
+    if (new Set(headers.map((plan) => plan.identity.planDocId)).size !== headers.length)
+      throw new Error('Plan document identity is ambiguous in the workspace.');
+    return headers.sort((left, right) =>
+      left.identity.planDocId.localeCompare(right.identity.planDocId),
+    );
+  }
+
+  private async readBusinessPlanSnapshot(planDocId: string): Promise<LocodeBusinessPlanSnapshot> {
+    const before = (await this.readBusinessPlanHeaders()).find(
+      (plan) => plan.identity.planDocId === planDocId,
+    );
+    if (!before) throw new Error('Select an existing plan document in the current application.');
+    const response = await this.client.request<unknown>(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`,
+      {
+        method: 'POST',
+        body: [
+          { remoteId: planDocId, fileType: 'md', contentRevision: before.identity.contentRevision },
+        ],
+      },
+    );
+    const item =
+      isRecord(response) &&
+      response.applicationId === this.applicationId &&
+      Array.isArray(response.items)
+        ? response.items[0]
+        : undefined;
+    const draft = isRecord(item) ? item.draft : undefined;
+    if (
+      !isRecord(item) ||
+      item.status !== 'ok' ||
+      item.remoteId !== planDocId ||
+      item.fileType !== 'md' ||
+      item.nodeRevision !== before.identity.nodeRevision ||
+      item.contentRevision !== before.identity.contentRevision ||
+      !isRecord(draft) ||
+      draft.applicationId !== this.applicationId ||
+      draft.docId !== planDocId ||
+      draft.docType !== 'plan' ||
+      typeof draft.docContent !== 'string'
+    )
+      throw new Error(
+        'Plan identity or content changed during the native read. Reload before staging.',
+      );
+    const after = (await this.readBusinessPlanHeaders()).find(
+      (plan) => plan.identity.planDocId === planDocId,
+    );
+    if (!after || canonicalJson(before.identity) !== canonicalJson(after.identity))
+      throw new Error('Plan changed during readback. Reload its exact native versions.');
+    return { ...after, source: draft.docContent };
+  }
+
   async cleanupStages(): Promise<void> {
     await this.stageRepository.cleanup();
+  }
+
+  /** Host-only recovery disposition under the original stage lease/auth binding. */
+  async readArtifactStageDispatchState(stageId: string) {
+    return this.stageRepository.withLease(stageId, async () => {
+      const stage = await this.stageRepository.get(stageId);
+      if (
+        !stage ||
+        stage.kind !== 'artifact' ||
+        stage.applicationId !== this.applicationId ||
+        stage.authContextHash !== this.stageAuthContextHash
+      )
+        throw new Error('Artifact stage recovery identity is unavailable.');
+      if (stage.state === 'closed-not-committed') return 'not-committed' as const;
+      if (stage.state === 'completed' && stage.result) return 'committed' as const;
+      if (
+        stage.workspaceCommitPending === true ||
+        stage.steps.some((step) => step.state === 'completed')
+      )
+        return 'uncertain' as const;
+      if (stage.state === 'pending' || stage.state === 'failed' || stage.state === 'cancelled')
+        return 'not-dispatched-or-rejected' as const;
+      return 'uncertain' as const;
+    });
   }
 
   async readMcpArtifactStagePartialResult(
@@ -697,18 +1053,7 @@ export class LocodeArtifactService {
       modules,
       artifacts,
       defaultModuleIds: { api: this.commonModuleId(modules) },
-      skills: [
-        'locode',
-        'locode-api',
-        'locode-db',
-        'locode-flow',
-        'locode-menu',
-        'locode-mobile',
-        'locode-ontology',
-        'locode-page',
-        'locode-page-theme',
-        'locode-react-page',
-      ],
+      skills: listSkills().map((skill) => skill.name),
       skillBundle: {
         bundleVersion: manifest.bundleVersion,
         skills: listSkills().map((skill) => ({ name: skill.name, digest: skill.digest })),
@@ -1184,7 +1529,10 @@ export class LocodeArtifactService {
     return validation;
   }
 
-  async publishArtifact(input: LocodeArtifactPublicationInput) {
+  async publishArtifact(
+    input: LocodeArtifactPublicationInput,
+    onReviewedVersion?: ((status: Readonly<LocodeArtifactPublicationStatus>) => void) | undefined,
+  ) {
     if (input.confirmPublish !== true && !this.projectGeneration.hasBaseline())
       await this.getContext();
     const expectedGeneration = this.projectGeneration.require();
@@ -1207,6 +1555,7 @@ export class LocodeArtifactService {
         ]);
       },
       expectedGeneration,
+      onReviewedVersion,
     );
   }
 
@@ -1739,6 +2088,20 @@ export class LocodeArtifactService {
 
   async listMenus(): Promise<LocodeMenuTreeResult> {
     return await this.menuService.listMenus();
+  }
+
+  async readPermissionContext(roleCode?: string) {
+    return this.permissionService.readContext(roleCode);
+  }
+
+  async stagePermissionChanges(input: LocodePermissionStageInput) {
+    return this.permissionService.stage(input);
+  }
+
+  async commitPermissionStage(stageId: string) {
+    return this.permissionService
+      .commit(stageId)
+      .finally(() => this.invalidateApplicationContext());
   }
 
   async validateMenuOperations(
@@ -2777,7 +3140,7 @@ export class LocodeArtifactService {
         };
       }
       try {
-        const result = await this.runSavedTestTarget(targetId);
+        const result = await this.runSavedTestTarget(targetId, runId);
         targetResults.push(result.targetResult);
         failures.push(...result.failures);
       } catch (error) {
@@ -2802,17 +3165,527 @@ export class LocodeArtifactService {
     };
   }
 
-  private async runSavedTestTarget(targetId: string): Promise<{
+  /** Native epoch already observed by this application host; it never refreshes a reviewed write. */
+  observedProjectGeneration(): string {
+    return this.projectGeneration.require();
+  }
+
+  /** Host-only business binding; public tool arguments never contain a ledger or receipt. */
+  async runSavedTestsWithAcceptance(
+    input: LocodeSavedTestCasesRunInput,
+    batch: BatchProgress | undefined,
+    executeHost?: (() => Promise<unknown>) | undefined,
+  ): Promise<unknown> {
+    const ledger = batch ? structuredClone(batch) : undefined;
+    const bindings: BusinessProgressEvidenceBinding[] = [];
+    const missing = new Map<string, string>();
+    for (const targetId of normalizeSavedTestRunTargetIds(input)) {
+      try {
+        if (!ledger)
+          throw new Error('A registered business plan batch is required for runtime acceptance.');
+        const ref = await this.resolveSavedTestTargetRef(targetId);
+        const matches =
+          ledger?.items.filter((item) => item.verification?.identity?.fileId === ref.fileId) ?? [];
+        if (matches.length !== 1)
+          throw new Error(
+            'Select a single registered verified native target in the business plan.',
+          );
+        bindings.push(
+          businessProgressEvidenceBindingFromBatch(
+            ledger!,
+            matches[0]!.path,
+            this.applicationId,
+            this.projectGeneration.require(),
+          ),
+        );
+      } catch (error) {
+        missing.set(targetId, errorToMessage(error));
+      }
+    }
+    const acceptance = this.businessAcceptanceForBatch(ledger, bindings);
+    const observed = await acceptance.executeSavedRuntimeTestBatch(
+      bindings,
+      executeHost ?? (() => this.runSavedTestCases(input)),
+      (result, binding) => {
+        if (!isRecord(result) || !Array.isArray(result.targetResults)) return undefined;
+        const target = result.targetResults.find(
+          (item) =>
+            isRecord(item) &&
+            (item.targetFileId === binding.identity.fileId ||
+              item.nativeTargetFileId === binding.identity.fileId),
+        );
+        return isRecord(target) && isRecord(target.runtimeRun)
+          ? (target.runtimeRun as unknown as BusinessProgressSavedTestRun)
+          : undefined;
+      },
+    );
+    if (!isRecord(observed.result) || !Array.isArray(observed.result.targetResults))
+      return observed.result;
+    return {
+      ...observed.result,
+      targetResults: observed.result.targetResults.map((target) => {
+        if (!isRecord(target)) return target;
+        const binding = bindings.find(
+          (candidate) =>
+            candidate.identity.fileId === target.targetFileId ||
+            candidate.identity.fileId === target.nativeTargetFileId,
+        );
+        const proof =
+          binding &&
+          observed.targets.find((candidate) => candidate.target === binding.target)?.acceptance;
+        return {
+          ...target,
+          acceptance: proof ?? {
+            acceptance: {
+              state: 'unverified',
+              reason:
+                missing.get(String(target.targetFileId)) ??
+                'Complete registered requirement, dependency and saved target bindings are required.',
+            },
+            callbackInvoked: true,
+            automaticRetryAllowed: false,
+          },
+        };
+      }),
+    };
+  }
+
+  /** Read-only native approval proof; public expectations never replace the registered ledger. */
+  async readApprovalWithAcceptance(input: LocodeApprovalReadbackInput, batch?: BatchProgress) {
+    const parsed = parseApprovalReadbackInput(input);
+    const ledger = batch ? structuredClone(batch) : undefined;
+    const read = () =>
+      readNativeApproval(
+        {
+          client: this.client,
+          applicationId: this.applicationId,
+          expectedGeneration: () => this.projectGeneration.require(),
+          moduleId: this.moduleId,
+        },
+        parsed,
+      );
+    let binding: BusinessProgressEvidenceBinding | undefined;
+    let reason: string | undefined;
+    try {
+      if (!ledger)
+        throw new Error('An explicitly registered business plan is required for approval acceptance.');
+      const matches = ledger.items.filter(
+        (item) =>
+          item.verification?.identity?.fileId === parsed.fileId &&
+          item.verification.identity.fileType === 'flow',
+      );
+      if (matches.length !== 1)
+        throw new Error('Approval requires a unique registered current workflow target.');
+      binding = businessProgressEvidenceBindingFromBatch(
+        ledger,
+        matches[0]!.path,
+        this.applicationId,
+        this.projectGeneration.require(),
+      );
+      const header = await this.readSavedTestArtifactHeader(parsed.fileId, 'flow');
+      if (header.generation !== binding.generation)
+        throw new Error('Registered workflow application generation is stale.');
+      binding.storageRevision = {
+        nodeRevision: header.nodeRevision,
+        contentRevision: header.contentRevision,
+      };
+    } catch (error) {
+      reason = errorToMessage(error);
+      binding = undefined;
+    }
+    if (!binding) {
+      try {
+        const result = await read();
+        return {
+          fileId: parsed.fileId,
+          readback: result,
+          acceptance: {
+            acceptance: { state: 'unverified' as const, reason },
+            callbackInvoked: true,
+            automaticRetryAllowed: false,
+          },
+        };
+      } catch (error) {
+        return {
+          fileId: parsed.fileId,
+          acceptance: {
+            acceptance: { state: 'unverified' as const, reason: errorToMessage(error) },
+            callbackInvoked: true,
+            automaticRetryAllowed: false,
+          },
+        };
+      }
+    }
+    const accepted = await this.businessAcceptanceForBatch(ledger, [binding]).observeApproval(
+      binding,
+      parsed.expected,
+      read,
+    );
+    const { result, ...acceptance } = accepted;
+    if (acceptance.acceptance.state === 'unknown') acceptance.acceptance.state = 'unverified';
+    return { fileId: parsed.fileId, ...(result ? { readback: result } : {}), acceptance };
+  }
+
+  private businessAcceptanceForBatch(
+    ledger: BatchProgress | undefined,
+    bindings: BusinessProgressEvidenceBinding[],
+  ) {
+    return new LocodeBusinessAcceptanceService({
+      readFreshBinding: async (target) => {
+        const expected = bindings.find((binding) => binding.target === target);
+        if (!expected || !ledger) throw new Error('Registered acceptance binding is unavailable.');
+        const item = ledger.items.find((candidate) => candidate.path === target)!;
+        const current = await this.readBusinessAcceptanceArtifact(item);
+        const source = ledger.items.find(
+          (candidate) => candidate.path === ledger.requirements!.source,
+        )!;
+        const requirementSource = await this.readBusinessAcceptanceArtifact(source);
+        const dependencies: Record<string, string> = {};
+        const runtimeDependencyFingerprints: Record<string, string> = {};
+        for (const path of Object.keys(expected.dependencies)) {
+          const dependency = ledger.items.find((candidate) => candidate.path === path);
+          if (!dependency) throw new Error('Registered dependency is missing.');
+          const freshDependency = await this.readBusinessAcceptanceArtifact(dependency);
+          dependencies[path] = freshDependency.fingerprint;
+          if (
+            dependency.verification?.identity?.fileType === 'api' &&
+            dependency.verification.identity.fileId &&
+            freshDependency.runtimeFingerprint
+          )
+            runtimeDependencyFingerprints[dependency.verification.identity.fileId] =
+              freshDependency.runtimeFingerprint;
+        }
+        return {
+          ...expected,
+          generation: current.generation,
+          fingerprint: current.fingerprint,
+          dependencies,
+          ...(current.storageRevision ? { storageRevision: current.storageRevision } : {}),
+          ...(current.runtimeSource
+            ? {
+                runtimeSource: {
+                  ...current.runtimeSource,
+                  dependencyFingerprints: runtimeDependencyFingerprints,
+                },
+              }
+            : {}),
+          requirementSource: {
+            fileId: source.verification!.identity!.fileId!,
+            fingerprint: requirementSource.fingerprint,
+          },
+        };
+      },
+    });
+  }
+
+  /** Wrap existing native publication once; proof eligibility never substitutes for its authorization. */
+  async publishArtifactWithAcceptance(input: LocodeArtifactPublicationInput, batch: BatchProgress) {
+    const ledger = structuredClone(batch);
+    let binding: BusinessProgressEvidenceBinding | undefined;
+    try {
+      const matches = ledger.items.filter(
+        (item) =>
+          item.verification?.identity?.fileId === input.fileId &&
+          item.verification.identity.fileType === input.fileType,
+      );
+      if (matches.length !== 1)
+        throw new Error('A single registered publication target is required.');
+      binding = businessProgressEvidenceBindingFromBatch(
+        ledger,
+        matches[0]!.path,
+        this.applicationId,
+        this.projectGeneration.require(),
+      );
+    } catch {
+      /* Authorized native publication still runs when business proof is unavailable. */
+    }
+    const reviewed: BusinessProgressArtifactPublicationReview = {
+      fileId: input.fileId,
+      fileType: input.fileType,
+      confirmPublish: input.confirmPublish === true,
+      expectedDraftDigest: input.expectedDraftDigest ?? '',
+      expectedPublicationRevision: null,
+    };
+    const acceptance = await this.businessAcceptanceForBatch(
+      ledger,
+      binding ? [binding] : [],
+    ).observeAuthorizedArtifactPublication(binding, reviewed, () =>
+      this.publishArtifact(input, (status) => {
+        reviewed.expectedPublicationRevision = status.contentRevision;
+      }),
+    );
+    const { result, ...observation } = acceptance;
+    return { ...result!, acceptance: observation };
+  }
+
+  async publishDatabaseTableWithAcceptance(
+    input: LocodeDatabasePublishTableInput,
+    batch: BatchProgress,
+  ) {
+    const ledger = structuredClone(batch);
+    let binding: BusinessProgressEvidenceBinding | undefined;
+    try {
+      if (!input.resourceId || !input.tableId)
+        throw new Error('Explicit native resource and draft table identities are required.');
+      const matches = ledger.items.filter((item) => {
+        if (!item.path.startsWith('locode-db://draft/')) return false;
+        const identity = item.verification?.identity;
+        return (
+          identity?.resourceId === input.resourceId &&
+          identity?.tableId === input.tableId &&
+          identity?.layer === 'draft'
+        );
+      });
+      if (matches.length !== 1)
+        throw new Error('A single registered native DB draft target is required.');
+      binding = businessProgressEvidenceBindingFromBatch(
+        ledger,
+        matches[0]!.path,
+        this.applicationId,
+        this.projectGeneration.require(),
+      );
+    } catch {
+      /* Original native selector/confirmation/generation gates remain authoritative. */
+    }
+    const acceptance = await this.businessAcceptanceForBatch(
+      ledger,
+      binding ? [binding] : [],
+    ).observeAuthorizedDatabasePublication(
+      binding,
+      input.fingerprint ?? '',
+      async () =>
+        (await this.publishDatabaseTable(input)) as unknown as BusinessProgressDatabasePublication,
+    );
+    const { result, ...observation } = acceptance;
+    return { ...result!, acceptance: observation };
+  }
+
+  private async readBusinessAcceptanceArtifact(item: BatchProgress['items'][number]): Promise<{
+    generation: string;
+    fingerprint: string;
+    storageRevision?: BusinessProgressEvidenceBinding['storageRevision'];
+    runtimeSource?: BusinessProgressEvidenceBinding['runtimeSource'];
+    runtimeFingerprint?: string;
+  }> {
+    const identity = item.verification?.identity;
+    if (!identity) throw new Error('Native verified artifact identity is missing.');
+    if (item.path.startsWith('locode-db://')) {
+      const target = parseDatabaseVerificationTarget(item.path);
+      const actual = await this.readDatabaseVerification(target);
+      await this.readSharedFileTreeManifest();
+      return {
+        generation: this.projectGeneration.require(),
+        fingerprint: await savedTestArtifactFingerprint(actual, identity),
+      };
+    }
+    if (!identity.fileId || !identity.fileType)
+      throw new Error('Native file identity/type is missing.');
+    const before = await this.readSavedTestArtifactHeader(identity.fileId, identity.fileType);
+    if (before.generation !== identity.generation || identity.applicationId !== this.applicationId)
+      throw new Error('Registered native application generation is stale or missing.');
+    let actual: unknown;
+    if (identity.fileType === 'ontology') {
+      const read = await this.readOntologyVerification({ fileId: identity.fileId });
+      if (canonicalJson(read.identity) !== canonicalJson(identity))
+        throw new Error('Native ontology identity changed.');
+      actual = read.actual;
+    } else {
+      const read = await this.readFile({
+        fileId: identity.fileId,
+        fileType: identity.fileType as LocodeArtifactType,
+      });
+      if (
+        read.ref.fileId !== identity.fileId ||
+        read.ref.fileType !== identity.fileType ||
+        (identity.moduleId && (read.ref.moduleId ?? before.moduleId) !== identity.moduleId)
+      )
+        throw new Error('Native artifact identity changed.');
+      actual = identity.fileType === 'md' ? read.source : read.content;
+      if (actual === undefined) throw new Error('Native artifact content is unavailable.');
+    }
+    const after = await this.readSavedTestArtifactHeader(identity.fileId, identity.fileType);
+    if (canonicalJson(before) !== canonicalJson(after))
+      throw new Error('Native content or project generation changed during readback.');
+    return {
+      generation: after.generation,
+      fingerprint: await savedTestArtifactFingerprint(actual, identity),
+      storageRevision: { nodeRevision: after.nodeRevision, contentRevision: after.contentRevision },
+      ...(['api', 'page', 'mobile'].includes(identity.fileType)
+        ? { runtimeFingerprint: await savedTestArtifactFingerprint(actual, {}) }
+        : {}),
+      ...(['page', 'mobile'].includes(identity.fileType) && isRecord(actual)
+        ? {
+            runtimeSource: {
+              fingerprint: await savedTestArtifactFingerprint(actual, {}),
+              caseFingerprints: Object.fromEntries(
+                await Promise.all(
+                  (Array.isArray(actual.tests) ? actual.tests : [])
+                    .filter(
+                      (test): test is Record<string, unknown> =>
+                        isRecord(test) &&
+                        typeof test.caseId === 'string' &&
+                        test.enabled !== false &&
+                        isRecord(test.content) &&
+                        test.content.kind === 'page',
+                    )
+                    .map(async (test) => [
+                      String(test.caseId),
+                      await savedTestCaseDefinitionFingerprint({
+                        caseId: String(test.caseId),
+                        content: test.content,
+                      }),
+                    ]),
+                ),
+              ),
+            },
+          }
+        : {}),
+    };
+  }
+
+  private async readSavedTestArtifactHeader(
+    fileId: string,
+    fileType: string,
+  ): Promise<{
+    generation: string;
+    nodeRevision: string;
+    contentRevision: string;
+    moduleId?: string;
+  }> {
+    const snapshot = await this.readWorkspaceSnapshotWhenSupported();
+    const manifest = isRecord(snapshot) && parseOptionalJsonObject(snapshot.fileTree);
+    if (
+      !isRecord(snapshot) ||
+      snapshot.mode !== 'v2' ||
+      !manifest ||
+      manifest.applicationId !== this.applicationId ||
+      !Array.isArray(manifest.nodes)
+    )
+      throw new Error('A native Workspace V2 artifact snapshot is required.');
+    const generation = this.projectGeneration.observe(snapshot.generation);
+    const matches = manifest.nodes.filter(
+      (node): node is Record<string, unknown> =>
+        isRecord(node) &&
+        node.type === 'file' &&
+        node.remoteId === fileId &&
+        node.fileType === fileType,
+    );
+    if (matches.length !== 1)
+      throw new Error('A unique native Workspace V2 saved artifact is required.');
+    const node = matches[0]!;
+    const nodeRevision = firstString(node as unknown as Record<string, unknown>, ['nodeRevision']);
+    const contentRevision = firstString(node as unknown as Record<string, unknown>, [
+      'contentRevision',
+    ]);
+    if (
+      !nodeRevision ||
+      !contentRevision ||
+      !/^(0|[1-9]\d*)$/.test(nodeRevision) ||
+      !/^(0|[1-9]\d*)$/.test(contentRevision)
+    )
+      throw new Error('Native saved artifact node/content versions are unavailable.');
+    return {
+      generation,
+      nodeRevision,
+      contentRevision,
+      ...(firstString(node as unknown as Record<string, unknown>, ['remoteModuleId'])
+        ? { moduleId: firstString(node as unknown as Record<string, unknown>, ['remoteModuleId']) }
+        : {}),
+    };
+  }
+
+  private async persistSavedTestRun(
+    ref: LocodeArtifactRef,
+    content: Record<string, unknown>,
+    initial: Awaited<ReturnType<LocodeArtifactService['readSavedTestArtifactHeader']>>,
+    runtimeRun: BusinessProgressSavedTestRun,
+    nativeDraft: unknown,
+  ): Promise<NonNullable<LocodeSavedTestTargetRunResult['persistence']>> {
+    const stageId = createId('locode-saved-test-results');
+    const artifact: StagedArtifact = {
+      input: {
+        fileType: ref.fileType,
+        fileId: ref.fileId,
+        name: ref.name,
+        content,
+        expectedNodeRevision: initial.nodeRevision,
+        expectedContentRevision: initial.contentRevision,
+      },
+      fileId: ref.fileId,
+      name: ref.name,
+      moduleId: initial.moduleId ?? ref.moduleId,
+      path: ref.path,
+      operation: 'update',
+      savedTestRun: runtimeRun,
+    };
+    const record = createStageRecord({
+      id: stageId,
+      kind: 'artifact',
+      applicationId: this.applicationId,
+      authContextHash: this.stageAuthContextHash,
+      payload: [artifact],
+      stepIds: [`artifact:${ref.fileId}`],
+    });
+    try {
+      // Persist the actual executor receipt before preparing or dispatching metadata IO.
+      await this.stageRepository.put(record);
+      const application = await this.getApplicationInfo();
+      if (this.projectGeneration.require() !== initial.generation)
+        throw new Error('Native project generation changed after execution.');
+      record.preparedRequest = await this.prepareArtifactWorkspaceCommit(
+        [artifact],
+        application,
+        stageId,
+      );
+      const operation = Array.isArray(record.preparedRequest.operations)
+        ? record.preparedRequest.operations.find(
+            (value) => isRecord(value) && value.remoteId === ref.fileId,
+          )
+        : undefined;
+      if (!isRecord(operation)) throw new Error('Native result persistence operation is missing.');
+      // Observation persistence changes only canonical tests.lastRun/records. It must not
+      // re-infer contracts or rewrite unrelated draft implementation/permission metadata.
+      operation.draft = savedTestObservationDraft(
+        nativeDraft,
+        ref.fileType,
+        content.tests as Array<LocodeApiTestCaseDraft | LocodePageTestCaseDraft>,
+      );
+      // The native CAS receives the original node/content versions, never a refreshed write baseline.
+      await this.stageRepository.update(record);
+      await this.commitStage(stageId);
+      return {
+        status: 'saved',
+        stageId,
+        operationId: stageId,
+        automaticExecutionRetryAllowed: false,
+      };
+    } catch (error) {
+      const uncertain =
+        error instanceof LocodeWorkspaceCommitError && error.diagnostic.outcome !== 'rejected';
+      return {
+        status: uncertain ? 'unknown' : 'failed',
+        stageId,
+        operationId: stageId,
+        error: errorToMessage(error),
+        automaticExecutionRetryAllowed: false,
+      };
+    }
+  }
+
+  private async runSavedTestTarget(
+    targetId: string,
+    runId: number,
+  ): Promise<{
     targetResult: LocodeSavedTestTargetRunResult;
     failures: LocodeSavedTestRunFailure[];
   }> {
     this.projectGeneration.require();
     const ref = await this.resolveSavedTestTargetRef(targetId);
     if (ref.fileType === 'api') {
-      return await this.runSavedApiTestTarget(ref);
+      return await this.runSavedApiTestTarget(ref, runId);
     }
     if (ref.fileType === 'page' || ref.fileType === 'mobile') {
-      return await this.runSavedPageTestTarget(ref);
+      return await this.runSavedPageTestTarget(ref, runId);
     }
     throw new Error(`Unsupported test target file type: ${ref.fileType}`);
   }
@@ -2836,11 +3709,20 @@ export class LocodeArtifactService {
     }
   }
 
-  private async runSavedApiTestTarget(ref: LocodeArtifactRef): Promise<{
+  private async runSavedApiTestTarget(
+    ref: LocodeArtifactRef,
+    runId: number,
+  ): Promise<{
     targetResult: LocodeSavedTestTargetRunResult;
     failures: LocodeSavedTestRunFailure[];
   }> {
+    const initial = await this.readSavedTestArtifactHeader(ref.fileId, 'api');
     const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    if (
+      canonicalJson(initial) !==
+      canonicalJson(await this.readSavedTestArtifactHeader(ref.fileId, 'api'))
+    )
+      throw new Error('Native artifact changed while reading saved test definitions.');
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2853,58 +3735,109 @@ export class LocodeArtifactService {
       preserveLowValueGenerated: true,
     });
     const nextCases: LocodeApiTestCaseDraft[] = [];
+    const runtimeCases: BusinessProgressRuntimeCase[] = [];
     for (const testCase of cases) {
       if (!testCase.enabled) {
         nextCases.push(testCase);
         continue;
       }
+      const startedAt = Date.now();
+      const executedTargetFileIds: string[] = [];
+      let outcome: BusinessProgressRuntimeCase['outcome'] = 'completed';
       const lastRun = await runSavedApiTestCase(testCase, {
         document,
-        runGateway: (input) => this.runGateway(input),
+        runGateway: async (input) => {
+          const result = await this.runGateway(input);
+          if (result.executionAttempted) executedTargetFileIds.push(result.fileId);
+          if (result.failureKind === 'transport') outcome = 'unknown';
+          else if (!result.executionAttempted) outcome = 'unavailable';
+          return result;
+        },
       });
+      if (testCase.content.kind === 'api')
+        runtimeCases.push(
+          captureBusinessProgressRuntimeCase({
+            definition: testCase,
+            applicationId: this.applicationId,
+            targetFileId: ref.fileId,
+            targetFileType: 'api',
+            runId,
+            startedAt,
+            completedAt: Date.now(),
+            executor:
+              testCase.content.steps?.length || testCase.content.executionMode !== 'sandbox'
+                ? 'api-remote'
+                : 'api-sandbox',
+            outcome,
+            executedTargetFileIds,
+            result: lastRun,
+          }),
+        );
       nextCases.push({ ...testCase, lastRun });
     }
 
-    const application = await this.getApplicationInfo();
-    await this.writeArtifact(
-      {
-        input: {
-          fileType: 'api',
-          fileId: ref.fileId,
-          name: ref.name,
-          content: {
-            ...document,
-            tests: nextCases,
-          } as unknown as Record<string, unknown>,
-        },
-        fileId: ref.fileId,
-        name: ref.name,
-        moduleId: ref.moduleId ?? firstString(ref.raw, ['moduleId']),
-        path: ref.path,
-        operation: 'update',
-      },
-      application,
+    const runtimeRun: BusinessProgressSavedTestRun = {
+      status: 'completed',
+      runId,
+      requiredCaseIds: cases
+        .filter((item) => item.enabled && item.content.kind === 'api')
+        .map((item) => item.caseId),
+      cases: runtimeCases,
+    };
+    const persistence = await this.persistSavedTestRun(
+      ref,
+      { ...document, tests: nextCases } as unknown as Record<string, unknown>,
+      initial,
+      runtimeRun,
+      draft,
     );
-
     const stats = buildSavedTestStats('api', nextCases);
-    await this.writeTestCenterStats(ref, stats);
+    if (persistence.status === 'saved') {
+      try {
+        await this.writeTestCenterStats(ref, stats);
+      } catch (error) {
+        persistence.status = 'unknown';
+        persistence.error = errorToMessage(error);
+      }
+    }
     const targetResult: LocodeSavedTestTargetRunResult = {
       targetFileId: ref.fileId,
       targetName: ref.name,
       targetFileType: 'api',
       stats,
+      runtimeRun,
+      persistence,
     };
     return {
       targetResult,
-      failures: collectSavedRunFailures(targetResult, nextCases),
+      failures: [
+        ...collectSavedRunFailures(targetResult, nextCases),
+        ...(persistence.status !== 'saved'
+          ? [
+              {
+                targetFileId: ref.fileId,
+                error: `Business execution completed; result persistence ${persistence.status}: ${persistence.error}`,
+              },
+            ]
+          : []),
+      ],
     };
   }
 
-  private async runSavedPageTestTarget(ref: LocodeArtifactRef): Promise<{
+  private async runSavedPageTestTarget(
+    ref: LocodeArtifactRef,
+    runId: number,
+  ): Promise<{
     targetResult: LocodeSavedTestTargetRunResult;
     failures: LocodeSavedTestRunFailure[];
   }> {
+    const initial = await this.readSavedTestArtifactHeader(ref.fileId, ref.fileType);
     const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+    if (
+      canonicalJson(initial) !==
+      canonicalJson(await this.readSavedTestArtifactHeader(ref.fileId, ref.fileType))
+    )
+      throw new Error('Native artifact changed while reading saved test definitions.');
     const rawDraft = isRecord(draft) ? draft : {};
     const document = mergeLocodePageDraftToSchema(rawDraft);
     const cases = normalizeExistingPageTestCases(document.tests, {
@@ -2912,48 +3845,79 @@ export class LocodeArtifactService {
       ref,
     });
     const nextCases: LocodePageTestCaseDraft[] = [];
+    const runtimeCases: BusinessProgressRuntimeCase[] = [];
     for (const testCase of cases) {
       if (!testCase.enabled) {
         nextCases.push(testCase);
         continue;
       }
+      const startedAt = Date.now();
       const lastRun = await runSavedPageTestCase(testCase, document);
+      if (testCase.content.kind === 'page')
+        runtimeCases.push(
+          captureBusinessProgressRuntimeCase({
+            definition: testCase,
+            applicationId: this.applicationId,
+            targetFileId: ref.fileId,
+            targetFileType: ref.fileType === 'mobile' ? 'mobile' : 'page',
+            runId,
+            startedAt,
+            completedAt: Date.now(),
+            executor: 'unavailable',
+            outcome: 'unavailable',
+            executedTargetFileIds: [],
+            result: lastRun,
+          }),
+        );
       nextCases.push({ ...testCase, lastRun });
     }
 
-    const application = await this.getApplicationInfo();
-    await this.writeArtifact(
-      {
-        input: {
-          fileType: ref.fileType,
-          fileId: ref.fileId,
-          name: ref.name,
-          content: {
-            ...document,
-            tests: nextCases,
-          } as unknown as Record<string, unknown>,
-        },
-        fileId: ref.fileId,
-        name: ref.name,
-        moduleId: ref.moduleId ?? firstString(ref.raw, ['moduleId']),
-        path: ref.path,
-        operation: 'update',
-      },
-      application,
+    const runtimeRun: BusinessProgressSavedTestRun = {
+      status: 'completed',
+      runId,
+      requiredCaseIds: cases
+        .filter((item) => item.enabled && item.content.kind === 'page')
+        .map((item) => item.caseId),
+      cases: runtimeCases,
+    };
+    const persistence = await this.persistSavedTestRun(
+      ref,
+      { ...document, tests: nextCases } as unknown as Record<string, unknown>,
+      initial,
+      runtimeRun,
+      draft,
     );
-
     const targetFileType = ref.fileType === 'mobile' ? 'mobile' : 'page';
     const stats = buildSavedTestStats(targetFileType, nextCases);
-    await this.writeTestCenterStats(ref, stats);
+    if (persistence.status === 'saved') {
+      try {
+        await this.writeTestCenterStats(ref, stats);
+      } catch (error) {
+        persistence.status = 'unknown';
+        persistence.error = errorToMessage(error);
+      }
+    }
     const targetResult: LocodeSavedTestTargetRunResult = {
       targetFileId: ref.fileId,
       targetName: ref.name,
       targetFileType,
       stats,
+      runtimeRun,
+      persistence,
     };
     return {
       targetResult,
-      failures: collectSavedRunFailures(targetResult, nextCases),
+      failures: [
+        ...collectSavedRunFailures(targetResult, nextCases),
+        ...(persistence.status !== 'saved'
+          ? [
+              {
+                targetFileId: ref.fileId,
+                error: `Business execution completed; result persistence ${persistence.status}: ${persistence.error}`,
+              },
+            ]
+          : []),
+      ],
     };
   }
 
@@ -2968,13 +3932,21 @@ export class LocodeArtifactService {
   }
 
   async readOntologyVerification(input: { fileId?: string; path?: string }, signal?: AbortSignal) {
-    return readOntologyVerification(
+    const evidence = await readOntologyVerification(
       this.client,
       this.applicationId,
       (value) => this.readFile(value),
       input,
       signal,
     );
+    return {
+      ...evidence,
+      identity: {
+        applicationId: this.applicationId,
+        generation: this.projectGeneration.require(),
+        ...evidence.identity,
+      },
+    };
   }
 
   async readDatabaseVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {
@@ -3243,6 +4215,8 @@ export class LocodeArtifactService {
     const draft = await this.client.request<unknown>(`${endpoint}${encodeURIComponent(fileId)}`, {
       resourceScope: { applicationId: this.applicationId, kind: 'resource' },
     });
+    if (!isRecord(draft) || Object.keys(draft).length === 0)
+      throw new Error('Saved native artifact draft is unavailable.');
     const applicationId = firstString(isRecord(draft) ? draft : undefined, ['applicationId']);
     if (applicationId && applicationId !== this.applicationId) {
       throw new Error('Resource does not belong to the current application.');
@@ -5366,6 +6340,37 @@ const MAX_LOGS_PER_SAVED_TEST_FAILURE = 5;
 const MAX_REQUEST_LOGS_PER_SAVED_TEST_FAILURE = 3;
 const MAX_ASSERTIONS_PER_SAVED_TEST_FAILURE = 5;
 const DEFAULT_SAVED_TEST_RUN_TIMEOUT_MS = 120_000;
+
+function savedTestObservationDraft(
+  value: unknown,
+  fileType: string,
+  cases: Array<LocodeApiTestCaseDraft | LocodePageTestCaseDraft>,
+): Record<string, unknown> {
+  if (!isRecord(value)) throw new Error('Native saved draft is unavailable.');
+  const draft = structuredClone(value);
+  const preserveJsonColumn = (original: unknown, next: Record<string, unknown>) =>
+    typeof original === 'string' ? JSON.stringify(next) : next;
+  if (fileType === 'api') {
+    const schemaProps = parseOptionalJsonObject(draft.schemaProps);
+    const document = schemaProps && parseOptionalJsonObject(schemaProps.gatewayEditorDocument);
+    if (!schemaProps || !document)
+      throw new Error('Canonical saved Gateway test document is unavailable.');
+    schemaProps.gatewayEditorDocument = preserveJsonColumn(schemaProps.gatewayEditorDocument, {
+      ...document,
+      tests: cases,
+    });
+    draft.schemaProps = preserveJsonColumn(draft.schemaProps, schemaProps);
+  } else {
+    const structure = parseOptionalJsonObject(draft.dataStructure);
+    if (!structure) throw new Error('Canonical saved page data structure is unavailable.');
+    const nested = parseOptionalJsonObject(structure.structure);
+    if (nested)
+      structure.structure = preserveJsonColumn(structure.structure, { ...nested, tests: cases });
+    else structure.tests = cases;
+    draft.dataStructure = preserveJsonColumn(draft.dataStructure, structure);
+  }
+  return draft;
+}
 
 const EMPTY_TEST_STATS: LocodeTestCaseStats = {
   total: 0,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTestCenterStore } from '../test-center-store';
 import type { TestCaseDraft, TestRunResult, TestTargetFile } from '../types';
+import type { BusinessProgressRuntimeCase } from '@local/claude-code-agent-core/browser';
 
 function target(id: string, name: string): TestTargetFile {
   return {
@@ -36,6 +37,57 @@ function result(status: TestRunResult['status']): TestRunResult {
 }
 
 describe('test center store', () => {
+  it('keeps the current runtime denominator and rejects old, duplicate and completed-run receipts', () => {
+    const store = createTestCenterStore();
+    store.setCases('api-1', [
+      { ...draft('case-1', 'api-1'), lastRun: result('passed') },
+      { ...draft('case-2', 'api-1'), enabled: false },
+      { ...draft('static-case', 'api-1'), content: { kind: 'api-static' } },
+    ]);
+    store.startGlobalRun({ targetIds: ['api-1'], total: 2 });
+    const firstRunId = store.getState().globalRun.runId;
+    const receipt: BusinessProgressRuntimeCase = {
+      caseId: 'case-1',
+      applicationId: 'app-1',
+      targetFileId: 'native-api-1',
+      targetFileType: 'api',
+      kind: 'api',
+      executor: 'api-remote',
+      outcome: 'completed',
+      executedTargetFileIds: ['native-api-1'],
+      runId: firstRunId,
+      startedAt: 1000,
+      completedAt: 1100,
+      expectedAssertions: 1,
+      result: {
+        status: 'passed',
+        duration: 100,
+        requestLogs: [{ status: 200 }],
+        assertionResults: [{ name: 'Status', passed: true }],
+      },
+    };
+    expect(store.getState().globalRun.runtimeReceipts).toEqual({});
+    expect(store.getState().globalRun.requiredRuntimeCaseIdsByTarget['api-1']).toEqual(['case-1']);
+    store.setCases('api-1', [draft('changed-case', 'api-1')]);
+    expect(store.getState().globalRun.requiredRuntimeCaseIdsByTarget['api-1']).toEqual(['case-1']);
+    store.recordRuntimeReceipt('api-1', receipt);
+    store.recordRuntimeReceipt('api-1', receipt);
+    receipt.result.assertionResults[0]!.passed = false;
+    expect(store.getState().globalRun.runtimeReceipts['api-1']).toHaveLength(1);
+    expect(
+      store.getState().globalRun.runtimeReceipts['api-1']![0]!.result.assertionResults[0]!.passed,
+    ).toBe(true);
+    store.finishGlobalRun('completed');
+    store.recordRuntimeReceipt('api-1', { ...receipt, caseId: 'late-case' });
+    expect(store.getState().globalRun.runtimeReceipts['api-1']).toHaveLength(1);
+    store.startGlobalRun({ targetIds: ['api-1'], total: 1 });
+    store.recordRuntimeReceipt('api-1', receipt);
+    expect(store.getState().globalRun.runtimeReceipts).toEqual({});
+    expect(store.getState().globalRun.requiredRuntimeCaseIdsByTarget['api-1']).toEqual([
+      'changed-case',
+    ]);
+  });
+
   it('keeps the active case isolated per target file', () => {
     const store = createTestCenterStore();
     store.setTargets([target('api-1', '接口一'), target('page-1', '页面一')]);

@@ -1,0 +1,120 @@
+{
+  "appendedAt": "2026-10-10T06:19:22.784Z",
+  "sourceSha256": "019ee2f046480f276b3443ac7f2c77b41ec3b278271e35f4a22fcb21aa572720",
+  "source": "Current static canonical metadata assessor; generated source not executed.",
+  "reason": "Previous typed guard compared extProps.parameters while native API consumers read extProps.params; previous independent assessor did not compare complete native input/output/effect metadata.",
+  "originalFileDigests": {
+    "assessment-source-before-native-metadata-fix.mts": "bf36b78cb851547077bc9e4dadf356e4f144e0b58f135e9000e3a4a0101c0bbf",
+    "browser-concurrency-observation.json": "505ef24339c5849873c76ad13d497634e107cfadd7399961a31bcdb1142d021e",
+    "concurrency-1-goodsQuotePreview.api.json": "f2ea5fb4c7c493948e6e536b710f17dd076f33da9731cdefff9ab8d97dd60401",
+    "concurrency-1-laborQuotePreview.api.json": "9f15e5f13af19f1dc235f3be91c9bb616200cc6269b0ef699437c106c43f2d6b",
+    "concurrency-1-serviceQuotePreview.api.json": "6add109dcdbbf85ed68d242976e57e3f320defb18793adf77f7bb4e07cbdce28",
+    "concurrency-1.json": "48017745737fb83a26c346e02ec725b5b43ce616ce8a9b54b00ed4eb8d383865",
+    "concurrency-2-goodsQuotePreview.api.json": "55e7d7cf58ff5e2e382ea3532cfd0b6ec83e3461a9d9fceb0e890a768f712351",
+    "concurrency-2-serviceQuotePreview.api.json": "8dfbc867b2aa0cf774c4377ce50d7cf32d84dd63e06cc50c2d0b6bdf3832153d",
+    "concurrency-2.json": "52d8027ca242cebae2342a9f2ee3395a894cf0951d82b0b80e71ca222f3fc339",
+    "concurrency-3-goodsQuotePreview.api.json": "4ebd5e7d63e50016da9ae3cd9063de7ac455e6f2515660d82a3a4059bec28ab8",
+    "concurrency-3-laborQuotePreview.api.json": "76fe5cd4b61fbd79664ed0742f64a687a794175c3e361d615b67bf3b20b3a88b",
+    "concurrency-3-serviceQuotePreview.api.json": "482ccb8abb1342b04968d9fe8ce0edf7fcaa0470401fe87f2ed4c04edeb088d3",
+    "concurrency-3.json": "64fa34c03097371f38ad770f381d8c220fd2c99641e54debc323032c3d847df4",
+    "frozen.json": "aa19e190a45624cf6f42e81dd7329795c6deb941a976be4dd008ddff4febdd26",
+    "measurement-review-final.md": "1ad25665eed7f1d794b0978cb51a0a410ff467e765ef362057a6ac04e8729d0d",
+    "measurement-review.md": "7c18f0e178afe8673f8ea2dba2c25f1ed7d12d0a893cd5ed4a3993f38a5d508d",
+    "summary.json": "507c123c53505db66429c0d6c7c6e21ab6129bb4baf6cf41864494a98d5a71ca"
+  },
+  "results": [
+    {
+      "level": 1,
+      "target": "goodsQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 1,
+      "target": "serviceQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": true,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 1,
+      "target": "laborQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 2,
+      "target": "goodsQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 2,
+      "target": "serviceQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 2,
+      "target": "laborQuotePreview",
+      "artifactExists": false,
+      "nativeContractMatches": null
+    },
+    {
+      "level": 3,
+      "target": "goodsQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 3,
+      "target": "serviceQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    },
+    {
+      "level": 3,
+      "target": "laborQuotePreview",
+      "artifactExists": true,
+      "expectedParameterCount": 0,
+      "canonicalParamsFieldPresent": false,
+      "obsoleteParametersFieldPresent": false,
+      "nativeContractMatches": true,
+      "nativeContractDiagnostic": null
+    }
+  ],
+  "interpretation": "All frozen work orders have zero non-body parameter descriptors. Absence of params equals an empty list for that contract, so these samples cannot establish preservation of nonempty query/path/header/cookie contracts. Static metadata matches do not alter original six-check structure scores, usage, Worker results or native runtime unavailable status.",
+  "productionFix": "Writer compares native extProps.params and rejects extProps.parameters before writing. Work-order descriptors reuse shared canonical metadata validation. Nonempty parameter and alias/no-IO regressions cover the omission.",
+  "originalAssessorPreservedAt": "../api-concurrency-001/assessment-source-before-native-metadata-fix.mts",
+  "originalQuoteGoldUnchanged": true,
+  "noModelRerun": true,
+  "noArtifactRepair": true,
+  "nativeRuntimeVerified": false
+}

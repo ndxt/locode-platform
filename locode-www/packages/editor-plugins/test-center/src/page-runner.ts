@@ -13,6 +13,9 @@ export interface PageRunnerOptions {
   root?: ParentNode | undefined;
   state?: Record<string, unknown> | undefined;
   requestLogs?: TestRequestLogEntry[] | undefined;
+  readState?: (() => Record<string, unknown>) | undefined;
+  /** Host waits for actual engine actions/requests and React state before observing a step. */
+  settle?: (() => Promise<void>) | undefined;
   now?: (() => number) | undefined;
 }
 
@@ -281,7 +284,7 @@ async function runStep(
   }
   if (step.type === 'assertState') {
     const key = typeof step.value === 'string' ? step.value : '';
-    const actual = getStateValue(options.state, key);
+    const actual = getStateValue(options.readState?.() ?? options.state, key);
     const passed = JSON.stringify(actual) === JSON.stringify(step.expected);
     return passed
       ? success(step, actual, step.expected)
@@ -386,8 +389,10 @@ export async function runPageTestCase(
   const results: TestAssertionResult[] = [];
   if (options.root) {
     for (const step of steps) {
+      await options.settle?.();
       const result = await runStep(options.root, content, step, options);
       results.push(result);
+      await options.settle?.();
       if (!result.passed) break;
     }
   }

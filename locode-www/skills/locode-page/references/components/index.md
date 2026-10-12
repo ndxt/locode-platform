@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.
 
-Generated from `packages/schema/contracts/page`. Total components: 113.
+Generated from `packages/schema/contracts/page`. Total components: 118.
 
 ## chart
 
@@ -138,5 +138,10 @@ Generated from `packages/schema/contracts/page`. Total components: 113.
 - `Affix` -> `other/affix.md` - antd.Affix
 - `AgentBubble` -> `other/agent-bubble.md` - 页面添加业务助手或知识问答时，显式设置 agentProfileId 为 default，无需查找或创建 Agent Profile 文件。编辑已有组件时保留原有 Profile 标识。
 - `App` -> `other/app.md` - antd.App
+- `ApplicationImEntry` -> `other/application-im-entry.md` - 平台自定义应用登录页面或框架页面；运行能力由应用宿主提供，设计阶段显示占位内容
+- `ApplicationLoginForm` -> `other/application-login-form.md` - 平台自定义应用登录页面或框架页面；运行能力由应用宿主提供，设计阶段显示占位内容
+- `ApplicationMenu` -> `other/application-menu.md` - 平台自定义应用登录页面或框架页面；运行能力由应用宿主提供，设计阶段显示占位内容
+- `ApplicationOutlet` -> `other/application-outlet.md` - 平台自定义应用登录页面或框架页面；运行能力由应用宿主提供，设计阶段显示占位内容
+- `ApplicationUserMenu` -> `other/application-user-menu.md` - 平台自定义应用登录页面或框架页面；运行能力由应用宿主提供，设计阶段显示占位内容
 - `BackTop` -> `other/back-top.md` - antd.BackTop
 - `ConfigProvider` -> `other/config-provider.md` - antd.ConfigProvider

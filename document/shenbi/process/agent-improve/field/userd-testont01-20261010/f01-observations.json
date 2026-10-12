@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-10",
+  "scope": {
+    "applicationId": "TestOnt01",
+    "topUnit": "Toftxj8v",
+    "accountSelectedByUser": "UserD",
+    "newArtifactPrefix": "B15_20261010_UserD",
+    "oldApprovalInstancesReplayed": false
+  },
+  "currentIdentity": {
+    "status": "verified",
+    "source": "Normal workbench navigation triggered authenticated GET; only identity fields retained",
+    "path": "/apis/locode/sys/auth/currentUser",
+    "requestId": "24620.125543",
+    "httpStatus": 200,
+    "code": 0,
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt",
+    "userName": "测试开发",
+    "lastUpdatorUsedAsCurrentIdentityProof": false,
+    "credentialsRetained": false
+  },
+  "applicationRead": {
+    "status": "verified",
+    "path": "/apis/locode/app/info/TestOnt01",
+    "requestId": "24620.118882",
+    "httpStatus": 200,
+    "applicationId": "TestOnt01",
+    "appName": "库存管理系统",
+    "topUnit": "Toftxj8v",
+    "generation": "1",
+    "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+    "projectRevision": "48",
+    "gitConfigRevision": "3",
+    "versionAppliesToThisReadOnlyObservationOnly": true
+  },
+  "associatedResources": {
+    "status": "verified",
+    "path": "/apis/locode/app/info/resources/services/TestOnt01",
+    "requestId": "24620.118715",
+    "httpStatus": 200,
+    "code": 0,
+    "count": 1,
+    "resources": [
+      {
+        "serviceId": "TestOnt01:H2",
+        "serviceName": "库存管理系统【内置文件数据库】",
+        "serviceType": "D"
+      }
+    ],
+    "credentialsRetained": false
+  },
+  "designDocuments": {
+    "status": "verified",
+    "path": "/apis/locode/app/document/list/TestOnt01",
+    "requestId": "24620.118910",
+    "httpStatus": 200,
+    "count": 1,
+    "documents": [
+      {
+        "docId": "f57f68e259323e623ad0b5e256174a1f",
+        "docName": "tableDesign",
+        "docType": "tableDesign",
+        "moduleId": "TestOnt01_TestOnt01:H2",
+        "draftFileIdFromNativeHostTool": "6b3e1f22f4a65cfebb6df27c9969faeb",
+        "lastUpdateTime": "2026-10-09 08:38:11"
+      }
+    ]
+  },
+  "moduleDirectory": {
+    "status": "verified",
+    "path": "/apis/locode/app/module/list/TestOnt01",
+    "requestId": "24620.118883",
+    "httpStatus": 200,
+    "count": 32,
+    "b15ModuleCreatedDuringF01": false
+  },
+  "agentRuns": [
+    {
+      "traceId": "trace_de028111-ae2f-46e8-9b5e-4fc7233ac82b",
+      "startedAtLocal": "2026-10-10 14:29:20",
+      "endedAtLocal": "2026-10-10 14:30:43",
+      "uiElapsedSecondsApproximate": 75,
+      "model": "zhipu/glm-5.3",
+      "engine": "ShenBi Max",
+      "toolsDisplayed": 110,
+      "skillsDisplayed": 11,
+      "subagentsDisplayed": 0,
+      "result": "partial",
+      "resourceDiscovery": "tenant-wide/unbound resource write-state permission denied",
+      "selectedResourceContext": "succeeded for TestOnt01:H2; 19 tables",
+      "identityInferenceRejected": "lastUpdator is not authenticated current-user evidence"
+    },
+    {
+      "traceId": "trace_c9d4d968-5265-4863-a3e8-99da911c8576",
+      "startedAtLocal": "2026-10-10 14:39:55",
+      "endedAtLocal": "2026-10-10 14:40:37",
+      "uiElapsedSecondsApproximate": 35,
+      "model": "zhipu/glm-5.3",
+      "engine": "ShenBi Max",
+      "toolsDisplayed": 110,
+      "skillsDisplayed": 11,
+      "subagentsDisplayed": 0,
+      "result": "resource/doc discovery succeeded",
+      "callsVisibleInNativeUi": [
+        "ToolSearch",
+        "mcp__locode_db__list_resources",
+        "mcp__locode_db_host__list_design_documents"
+      ],
+      "boundResourceCount": 1,
+      "designDocumentCount": 1,
+      "uiReportedToolError": false,
+      "networkCaptureTruncated": true,
+      "networkCaptureIsCompleteAbsenceOfWritesProof": false,
+      "notAMatchedEfficiencyComparison": true
+    }
+  ],
+  "remaining": [
+    "fresh business persona authorized capability directory",
+    "Word/PDF and web research field branches",
+    "new native requirement/plan/module delivery and independent readback",
+    "database physical and page/API/workflow/permission/business behavior",
+    "different applicant/reviewer identities and two native approval terminals"
+  ],
+  "f01FullyPassed": false,
+  "b15FullyPassed": false,
+  "notes": [
+    "This file retains a whitelist of observed identities and versions; it is not the full raw network capture or a model-benefit measurement.",
+    "Original model evaluation artifacts and gold cases remain unchanged.",
+    "Normal navigation opened one temporary runtime preview; it was closed without clicking business actions.",
+    "Old unsynchronized API draft remained visibly unsynchronized after returning to the IDE; its unknown receipt was not replayed."
+  ]
+}

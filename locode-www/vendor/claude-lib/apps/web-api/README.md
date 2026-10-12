@@ -134,6 +134,29 @@ The model stream routes accept and echo these correlation headers:
 
 The trace API exposes `GET /api/agent-traces/config`, batched `POST /api/agent-traces/events`, `GET /api/agent-traces/:traceId/export`, `DELETE /api/agent-traces/:traceId`, and collection cleanup through `DELETE /api/agent-traces`. Collection cleanup only removes recognized trace JSONL/detail files beneath the configured trace root; it never accepts a client file path. Development enables the full API by default. Production always exposes same-origin config; ingestion/export/delete additionally require `AGENT_TRACE_API_ENABLED=1`. Cross-origin API callers must be local or explicitly allowlisted. Inspect local logs from the repository root with `pnpm agent:logs -- --latest` or `pnpm agent:logs -- --trace <traceId>`.
 
+## Application knowledge ownership
+
+Runtime knowledge bases belong to one application and tenant. Creation and updates derive
+`applicationId` and `topUnit` from the existing Java scope authorizer; request fields cannot
+assign another tenant. Catalogs, document management, session selection by knowledge-base or
+document ID, and retrieval on every turn require both ownership fields to match the current
+authorized scope. Uploaded source files still pass the existing Java file ACL before extraction;
+an explicit management sync binds their extracted documents to the selected application knowledge
+base. Session attachments retain their existing private-session ownership.
+
+Unassigned records remain in `AGENT_RUNTIME_STATE_FILE` and are never implicitly shared. An
+operator can explicitly set both ownership fields in that trusted configuration after confirming
+the intended application and tenant, then restart the service. A record with an existing
+application but no tenant may instead be explicitly updated through `POST /api/agent/runtime/knowledge/bases`
+by a developer authorized for that same application; the server binds its verified tenant and
+preserves omitted documents. An unassigned application cannot be claimed by guessing a knowledge-base
+ID through the API. No automatic assignment or data deletion takes place.
+
+Profile inline knowledge is an explicit binding only for an application-owned profile. Global
+profile instructions can be reused, but their inline knowledge is excluded from business turns.
+Saved conversations and historical answers are retained; the ownership check applies to fresh
+retrieval and does not rewrite past messages.
+
 ## Runtime conversation cleanup
 
 Applications without `appSetUp.optAgent` use enabled dynamic discovery by default
@@ -178,6 +201,31 @@ history revalidation. The model loop supports 12 steps instead of stopping after
 Parameter preparation returns the actual missing field paths, including nested rows. More than
 five missing fields is a page recommendation hint, not a restriction. A matching page may be offered
 below the same reply's parameter card; only its declared page inputs can carry known values.
+
+## Agent Bubble application runtime
+
+These business routes serve the Agent Bubble inside an application. They are not exposed by the
+external ShenBi MCP package, which contains development-assistant capabilities only. Each request
+is scoped to one application and verifies the current Java identity, owned conversation, tenant,
+application assistant policy and business authorization; developer configuration access does not
+grant a business operation. Development artifact tools do not enter the application runtime.
+
+`POST /sessions/:sessionId/business/turn` starts a bounded tool turn without invoking an LLM.
+The existing conversation retains the user's goal, corrections, parameter card and submission
+receipt. Turn-local search results, object selections and query handles expire after ten minutes
+or a replacement turn. A service restart requires a new turn and fresh queries; it never recreates
+or automatically submits a pending business call. Tool budgets are shared across the turn.
+
+The business knowledge/options, navigation and tools/call routes reuse application knowledge
+ownership, current authorized menus/personal tasks, dynamic published API/page discovery and the
+actual Bubble tool preparation/execution services. Parameter tools use the same durable form
+and merge semantics as Bubble; submission uses the existing form/submit CAS claim and unknown
+receipt protection. Analysis cards use real query handles, declared output fields and source
+conditions; changing chart kind preserves the original values and query timestamp.
+
+Offline HTTP integration exercises this application-runtime path. Production credentials, deployed
+business permissions, actual application data and the client rendering/opening of returned cards
+still require environment acceptance.
 
 ## Start
 

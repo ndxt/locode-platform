@@ -159,7 +159,7 @@ describe('embedded test case storage', () => {
     expect(Array.isArray(getContent().tests)).toBe(true);
   });
 
-  it('loads api tests from backend gateway editor document before local VFS', async () => {
+  it('loads API definitions through VFS with a shared native baseline', async () => {
     const backendRequest = vi.fn(async () => ({
       optApiId: 'api-1',
       schemaProps: {
@@ -168,28 +168,34 @@ describe('embedded test case storage', () => {
         },
       },
     }));
-    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+    const { context } = createContext(
+      { id: 'api-1', tests: [{ ...input, caseId: 'vfs-api-case' }] },
+      backendRequest,
+    );
 
     const loaded = await loadEmbeddedTestCases(context, target);
 
-    expect(backendRequest).toHaveBeenCalledWith('/dde/info/draft/api-1', undefined);
-    expect(context.filesystem?.readFile).not.toHaveBeenCalled();
+    expect(backendRequest).not.toHaveBeenCalled();
+    expect(context.filesystem?.readFile).toHaveBeenCalledWith('api-1');
     expect(loaded).toHaveLength(1);
-    expect(loaded[0]?.caseId).toBe('backend-api-case');
+    expect(loaded[0]?.caseId).toBe('vfs-api-case');
   });
 
-  it('deduplicates concurrent backend draft reads for the same target', async () => {
+  it('concurrent loads read VFS rather than independent backend snapshots', async () => {
     let resolveDraft: ((value: unknown) => void) | undefined;
     const draftPromise = new Promise<unknown>((resolve) => {
       resolveDraft = resolve;
     });
     const backendRequest = vi.fn(async () => draftPromise);
-    const { context } = createContext({ id: 'api-1', tests: [] }, backendRequest);
+    const { context } = createContext(
+      { id: 'api-1', tests: [{ ...input, caseId: 'vfs-shared-case' }] },
+      backendRequest,
+    );
 
     const firstLoad = loadEmbeddedTestCases(context, target);
     const secondLoad = loadEmbeddedTestCases(context, target);
 
-    expect(backendRequest).toHaveBeenCalledTimes(1);
+    expect(backendRequest).not.toHaveBeenCalled();
     resolveDraft?.({
       optApiId: 'api-1',
       schemaProps: {
@@ -200,12 +206,12 @@ describe('embedded test case storage', () => {
     });
     const [first, second] = await Promise.all([firstLoad, secondLoad]);
 
-    expect(first[0]?.caseId).toBe('backend-dedup-case');
-    expect(second[0]?.caseId).toBe('backend-dedup-case');
-    expect(context.filesystem?.readFile).not.toHaveBeenCalled();
+    expect(first[0]?.caseId).toBe('vfs-shared-case');
+    expect(second[0]?.caseId).toBe('vfs-shared-case');
+    expect(context.filesystem?.readFile).toHaveBeenCalledTimes(2);
   });
 
-  it('loads page tests from backend dataStructure before local VFS', async () => {
+  it('loads page definitions through the versioned VFS document', async () => {
     const pageTarget: TestTargetFile = {
       id: 'page-1',
       name: '查询页',
@@ -226,14 +232,28 @@ describe('embedded test case storage', () => {
         ],
       },
     }));
-    const { context } = createContext({ id: 'page-1', tests: [] }, backendRequest);
+    const { context } = createContext(
+      {
+        id: 'page-1',
+        tests: [
+          {
+            ...input,
+            caseId: 'vfs-page-case',
+            targetFileId: 'page-1',
+            targetFileType: 'page',
+            content: { kind: 'page', steps: [] },
+          },
+        ],
+      },
+      backendRequest,
+    );
 
     const loaded = await loadEmbeddedTestCases(context, pageTarget);
 
-    expect(backendRequest).toHaveBeenCalledWith('/page/info/draft/page-1', undefined);
-    expect(context.filesystem?.readFile).not.toHaveBeenCalled();
+    expect(backendRequest).not.toHaveBeenCalled();
+    expect(context.filesystem?.readFile).toHaveBeenCalledWith('page-1');
     expect(loaded).toHaveLength(1);
-    expect(loaded[0]?.caseId).toBe('backend-page-case');
+    expect(loaded[0]?.caseId).toBe('vfs-page-case');
     expect(loaded[0]?.targetFileType).toBe('page');
   });
 
@@ -360,7 +380,7 @@ describe('embedded test case storage', () => {
     expect(backendRequest.mock.calls.some(([, options]) => options !== undefined)).toBe(false);
   });
 
-  it('saves api tests to backend gateway editor document before local VFS', async () => {
+  it('saves API observations through VFS without an unconditional draft PUT', async () => {
     const backendRequest = vi.fn(async (path: string, options?: unknown) => {
       const requestOptions = options as { method?: string } | undefined;
       if (path === '/dde/info/draft/api-1' && !requestOptions) {
@@ -386,19 +406,11 @@ describe('embedded test case storage', () => {
     const saved = await saveEmbeddedTestCases(context, target, [created]);
 
     expect(saved).toHaveLength(1);
-    expect(writeFile).not.toHaveBeenCalled();
-    expect(backendRequest).toHaveBeenNthCalledWith(2, '/dde/info/draft', {
-      method: 'PUT',
-      headers: { 'X-Project-Generation': '9007199254740993' },
-      body: expect.objectContaining({
-        optApiId: 'api-1',
-        schemaProps: expect.objectContaining({
-          gatewayEditorDocument: expect.objectContaining({
-            tests: [expect.objectContaining({ caseId: created.caseId })],
-          }),
-        }),
-      }),
-    });
+    expect(writeFile).toHaveBeenCalledWith(
+      'api-1',
+      expect.objectContaining({ tests: [expect.objectContaining({ caseId: created.caseId })] }),
+    );
+    expect(backendRequest).not.toHaveBeenCalled();
   });
 
   it('merges blank cert examples without duplicating existing cases', () => {

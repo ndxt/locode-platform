@@ -1,8 +1,29 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
+import { acceptancePlanInputSchema } from './acceptancePlan.js';
+import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
+import {
+  businessProgressReadSchema,
+  businessProgressStageSchema,
+} from './businessProgressSchema.js';
+import {
+  researchExtractSchema,
+  researchFetchSchema,
+  researchSearchSchema,
+  researchReadSchema,
+} from './researchSourceSchema.js';
 
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
+export const LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME = 'mcp__locode_permission__read_context';
+export const LOCODE_PERMISSION_STAGE_TOOL_NAME = 'mcp__locode_permission__stage';
+export const LOCODE_PERMISSION_COMMIT_TOOL_NAME = 'mcp__locode_permission__commit';
+export const LOCODE_PROGRESS_READ_TOOL_NAME = 'mcp__locode_progress__read';
+export const LOCODE_PROGRESS_STAGE_TOOL_NAME = 'mcp__locode_progress__stage';
+export const LOCODE_RESEARCH_EXTRACT_TOOL_NAME = 'mcp__locode_research__extract';
+export const LOCODE_RESEARCH_FETCH_TOOL_NAME = 'mcp__locode_research__fetch';
+export const LOCODE_RESEARCH_SEARCH_TOOL_NAME = 'mcp__locode_research__search';
+export const LOCODE_RESEARCH_READ_TOOL_NAME = 'mcp__locode_research__read';
 export const LOCODE_ARTIFACT_PUBLISH_TOOL_NAME = 'mcp__locode_artifact__publish';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
@@ -64,6 +85,7 @@ export const LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME =
 export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
 export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
 export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
+export const LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME = 'mcp__locode_flow__verify_approval';
 export const LOCODE_FLOW_LIST_LOGS_TOOL_NAME = 'mcp__locode_flow__list_logs';
 export const LOCODE_FLOW_LAYOUT_TOOL_NAME = 'mcp__locode_flow__layout';
 export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
@@ -99,6 +121,42 @@ const LOCODE_BASE_TOOLS: Array<{
   description: string;
   inputSchema: ToolInputSchema;
 }> = [
+  {
+    name: LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
+    description:
+      'Import selected requirements material using the configured host extractor. Use short text, an authorized platform fileId, or a path relative to the independently configured research root. Word/PDF/text are parsed by the host; empty or unsupported extraction fails explicitly. Returns an opaque scoped sourceId, content hash and citation metadata; read long content in bounded pages. No client-supplied tenant or session scope.',
+    inputSchema: researchExtractSchema,
+  },
+  {
+    name: LOCODE_RESEARCH_FETCH_TOOL_NAME,
+    description:
+      'Fetch a selected research URL using the configured host service. Returns citation metadata and a content-bound sourceId, or an explicit redirect that requires selecting the new URL. Credentials and private-address preflight targets are rejected. Search snippets do not prove a normative claim; fetch/read the actual source and preserve its version and applicable region.',
+    inputSchema: researchFetchSchema,
+  },
+  {
+    name: LOCODE_RESEARCH_SEARCH_TOOL_NAME,
+    description:
+      'Search domain standards or competitor evidence using the host configured search provider. Reports not_configured, unsupported, empty or failed distinctly; never invents results or rebuilds model configuration. Returned snippets are discovery evidence; use fetch/read for a citable source.',
+    inputSchema: researchSearchSchema,
+  },
+  {
+    name: LOCODE_RESEARCH_READ_TOOL_NAME,
+    description:
+      'Read a bounded page from a frozen material or web source in the current authenticated application/tenant/session scope. Preserve sourceId/hash/cursor; a cursor cannot switch source or content. Continue while hasMore. Sources are currently session-memory snapshots; after process restart re-import the original citation and compare its hash.',
+    inputSchema: researchReadSchema,
+  },
+  {
+    name: LOCODE_PROGRESS_READ_TOOL_NAME,
+    description:
+      'List current application plan documents or page the selected shared business progress. Select planDocId explicitly; multiple plans are never chosen automatically. Returns native generation/node/content baselines, digest, complete denominator and bounded recorded evidence. Reading a saved record is not fresh publication or runtime acceptance.',
+    inputSchema: businessProgressReadSchema,
+  },
+  {
+    name: LOCODE_PROGRESS_STAGE_TOOL_NAME,
+    description:
+      'Stage additive planning changes in an explicitly selected plan document after progress_read. Requires its exact generation, node/content versions and digest. Retains all phases, targets, requirements and native evidence; cannot inject proof or claim completed. Add phases/checks/dependencies or update concerns/work status. Review and save using the existing artifact_commit stageId; staging itself does not save the plan.',
+    inputSchema: businessProgressStageSchema,
+  },
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
     description:
@@ -256,7 +314,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
     description:
-      'Preview or publish one saved API/PageSchema/mobile/workflow draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance. Ontology and React-source publication are not implied.',
+      'Preview or publish one saved API/PageSchema/mobile/workflow draft using its native resource ID. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance. Ontology and React-source publication are not implied. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -264,6 +322,7 @@ const LOCODE_BASE_TOOLS: Array<{
         fileType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
         confirmPublish: { type: 'boolean', default: false },
         expectedDraftDigest: { type: 'string', minLength: 1 },
+        acceptancePlan: acceptancePlanInputSchema,
       },
       required: ['fileId', 'fileType'],
       additionalProperties: false,
@@ -601,7 +660,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
     description:
-      'List Locode database resources bound to the current application and referenceable database resources for metadata-aware generation.',
+      'List database resources already bound to the current application. Catalog discovery does not read tenant-wide resources or capture write baselines. If multiple resources are available, ask the user to select resourceId; read the selected context or preview before a database write.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -896,7 +955,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
     description:
-      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. Requires confirmPublish:true to call /res/table/publish/{tableId}.',
+      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. Requires confirmPublish:true to call /res/table/publish/{tableId}. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -905,6 +964,7 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         confirmPublish: { type: 'boolean' },
+        acceptancePlan: acceptancePlanInputSchema,
         fingerprint: {
           type: 'string',
           description: 'Exact fingerprint returned by the reviewed publish preview.',
@@ -1185,7 +1245,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
     description:
-      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
+      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1194,6 +1254,7 @@ const LOCODE_BASE_TOOLS: Array<{
         activate: { type: 'boolean' },
         waitForCompletion: { type: 'boolean' },
         timeoutMs: { type: 'number' },
+        acceptancePlan: acceptancePlanInputSchema,
       },
       additionalProperties: false,
     },
@@ -1313,6 +1374,12 @@ const LOCODE_BASE_TOOLS: Array<{
     },
   },
   {
+    name: LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
+    description:
+      'Read and verify one completed approval against the exact reviewed workflow version, node instance, independent reviewer/applicant and native business primary-key record. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback. Optional acceptancePlan binds an existing native plan and returns a reviewable progressStage without committing it. This does not approve, run, publish or change a business record.',
+    inputSchema: approvalReadbackInputSchema,
+  },
+  {
     name: LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
     description: 'Read workflow runtime logs, warnings, node logs, or user logs for diagnosis.',
     inputSchema: {
@@ -1331,6 +1398,70 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read the current Locode application menu tree from /app/module/list/{applicationId}?onlyMenu=true.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+    description:
+      'Read current application roles, modules, API permission inventory, existing data scope codes, and optionally the complete M/A grant snapshot and fingerprint for one role. A menu grant does not grant API access. Includes current tenant general/application roles and the native public/anonymous roles.',
+    inputSchema: {
+      type: 'object',
+      properties: { roleCode: { type: 'string', minLength: 1 } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_PERMISSION_STAGE_TOOL_NAME,
+    description:
+      'Preview and durably stage explicit menu/API permission changes for one role, using the fingerprint from read_context. Does not grant permissions. Only selected targets change; all other grants are preserved. Granted APIs require an explicit native data scope: null/empty disables data-scope filtering, all is explicit unrestricted access, named codes use existing application data-scope definitions; revocation uses granted:false. Menu grants have no data scope. Review the stage before commit within the user-authorized permission scope.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        roleCode: { type: 'string', minLength: 1 },
+        expectedFingerprint: { type: 'string', minLength: 1 },
+        changes: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: {
+              optApiId: { type: 'string', minLength: 1 },
+              powerType: { type: 'string', enum: ['A', 'M'] },
+              granted: { type: 'boolean' },
+              optScopeCodes: { type: ['string', 'null'] },
+            },
+            required: ['optApiId', 'powerType', 'granted'],
+            additionalProperties: false,
+            allOf: [
+              {
+                if: { properties: { powerType: { const: 'A' }, granted: { const: true } } },
+                then: {
+                  required: ['optScopeCodes'],
+                  properties: { optScopeCodes: { type: ['string', 'null'] } },
+                },
+              },
+              {
+                if: { properties: { powerType: { const: 'M' } } },
+                then: { properties: { optScopeCodes: { type: 'null' } } },
+              },
+            ],
+          },
+        },
+      },
+      required: ['roleCode', 'expectedFingerprint', 'changes'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_PERMISSION_COMMIT_TOOL_NAME,
+    description:
+      'Apply one reviewed permission stage using the native atomic fingerprint/project-generation contract, then independently reread the complete role/application snapshot. Unknown results retain the stage: invoking it again only reads and never repeats PUT. A completed stage returns its original result. Status uncertain is unfinished; do not create another stage to bypass an unresolved write.',
+    inputSchema: {
+      type: 'object',
+      properties: { stageId: { type: 'string', minLength: 1 } },
+      required: ['stageId'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_MENU_VALIDATE_TOOL_NAME,
@@ -1416,7 +1547,17 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
+  LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+  LOCODE_PERMISSION_STAGE_TOOL_NAME,
+  LOCODE_PERMISSION_COMMIT_TOOL_NAME,
+  LOCODE_PROGRESS_READ_TOOL_NAME,
+  LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
+  LOCODE_RESEARCH_FETCH_TOOL_NAME,
+  LOCODE_RESEARCH_SEARCH_TOOL_NAME,
+  LOCODE_RESEARCH_READ_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,
@@ -1586,6 +1727,8 @@ function artifactBatchInputSchema(): ToolInputSchema {
               ],
             },
             fileId: { type: 'string' },
+            expectedNodeRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
+            expectedContentRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
             docType: { type: 'string' },

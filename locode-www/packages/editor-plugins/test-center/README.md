@@ -24,7 +24,14 @@
 - workbench view 展示用例列表、JSON 编辑器、执行结果和请求日志。
 - 默认接口执行使用 sandbox runner，不写真实后端。
 - 显式 `remoteDebug` 模式才会调用 `filesystem.executeFile(fileId, request, { mode: 'debug' })`。
-- 页面用例首版提供 DOM step runner 和固定步骤合同，运行容器由测试中心视图托管。
+- 显式执行页面用例才挂载 `@shenbi/engine`，使用实际选中文件及 canonical Ant Design resolver，
+  等待动作和 React 状态提交后执行 DOM、状态及原生 Gateway 请求断言。打开、预览和编辑不执行生命周期。
+- 当前桌面基础组件可以实际执行；移动、嵌套 Model、扩展组件、直接 fetch、script 和 datasource
+  缺少完整运行支持时返回明确的不可运行结果。原生 Gateway 沿用宿主的调试执行与权限。
+- 本次执行记录实际源码摘要、原生文件身份、应用代数及请求回执。共享验收入口要求私有宿主观察、
+  本轮 runId、完整用例正文、前后原生正文摘要及已注册需求/依赖全部匹配，才记录业务运行证明。
+  JSON 历史、用例中的 passed 标记、未保存源码或用例差异均不能升级为本轮验收。
+  stdio 当前没有实际页面宿主，只保留接口运行证明及明确的页面执行能力限制。
 
 工作台的用例列表和详情主区在浏览器 viewport 宽度至少 640px 时保持左右排列，低于 640px
 时上下排列并隐藏两区之间的拖动分隔条。详情内部的输入、结果和 JSON 对比区继续使用原有
@@ -44,21 +51,12 @@
 执行器按用例正文的 `kind` 区分 `api`、`api-static`、`page-static` 和页面 DOM 用例，
 平台语言和展示徽标不改写用例类型、业务名称、JSON 正文、实际响应或日志正文。
 
-## Draft API
+## Test storage
 
-提供 backend 请求能力时，用例随目标文件的草稿读写：
-
-| 目标          | 读取                                  | 保存                                     | 用例位置                                                            |
-| ------------- | ------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
-| API           | `GET /dde/info/draft/{targetFileId}`  | `PUT /dde/info/draft`，正文含 `optApiId` | `schemaProps.gatewayEditorDocument.tests`                           |
-| 页面 / Mobile | `GET /page/info/draft/{targetFileId}` | `PUT /page/info/draft`，正文含 `pageId`  | `dataStructure.tests`，嵌套结构使用 `dataStructure.structure.tests` |
-
-保存先读取原草稿，再替换其中的用例集合，保留其他草稿字段；写请求携带当前项目代数请求头。
-删除用例同样保存剩余集合，不调用单独的用例 DELETE 接口。
-
-没有 backend 请求能力时，或草稿接口读取/保存失败后，现有存储实现使用宿主 VFS 路径：
-`filesystem.readFile(targetFileId)` 读取正文及顶层 `tests`，保存通过
-`filesystem.writeFile(targetFileId, { ...原正文, tests: 用例集合 })` 保留其他字段。
+用例通过宿主 `filesystem.readFile(targetFileId)` 读取实际文件正文及顶层 `tests`，
+保存通过 `filesystem.writeFile(targetFileId, { ...原正文, tests: 用例集合 })` 保留其他字段。
+删除同样保存剩余集合。Locode 同步 VFS 持有原生版本基线并执行 CAS，避免用例或 lastRun
+覆盖并发修改；不确定的写入回执保留恢复身份，不重新执行已完成的业务请求。
 仅提供 VFS 的 Preview / 本地宿主仍可加载和保存用例。
 VFS 缺少读写能力或正文格式无效时会报告相应错误。
 
