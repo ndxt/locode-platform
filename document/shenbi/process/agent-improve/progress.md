@@ -4,7 +4,7 @@
 
 ## 2026-10-12 目标恢复与 B15/F04 接续
 
-恢复的是同一份 B00–B15 实施目标，不改变顺序，也不暂停 B15。B15 的 F02/F03 三工件样例已按其原生计划完成独立读取；该样例明文限定不建表，因此总现场验收的 F04 另建 [独立验收计划](field/f04-b15-testont01-20261012.md)，不回写或扩大已完成样例。接续后已完成 F04-A 只读预检、原生表草稿保存、单表指纹绑定发布及物理层独立回读；物理表已创建，但 `tableDesign` 文件仍显示本地修改待同步，故 F04 的设计文档远端持久化边界仍开放。B15 总闭环未暂停、也未完成；F05–F10、B10 真实 Browser/stdio 同任务原生闭环及其它现场分支继续推进。
+恢复的是同一份 B00–B15 实施目标，不改变顺序，也不暂停 B15。B15 的 F02/F03 三工件样例已按其原生计划完成独立读取；该样例明文限定不建表，因此总现场验收的 F04 另建 [独立验收计划](field/f04-b15-testont01-20261012.md)，不回写或扩大已完成样例。接续后完成 F04-A 只读预检、原生表草稿保存、单表指纹绑定发布、物理层独立回读，并将唯一 B15 表以最新远端正文合并后单件 CAS 保存回 `tableDesign`，再独立回读确认一致；F04 的设计文档持久化缺口已关闭，F04结构闭环通过。B15 总闭环未暂停、也未完成；F05–F10、B10 真实 Browser/stdio 同任务原生闭环及其它现场分支继续推进。
 
 - 本阶段实现和评测提交 `8821fd9329f297077f84ecf8e6375b95d53a0795` 已推送，`origin/master` 同步到同一提交；用户个人未跟踪文件未纳入。
 - Redis 原始 YAML 密文不能直接用于 AUTH。使用 `SecurityOptUtils.decodeSecurityString` 与 Lettuce 对配置做只读连接测试，cache DB 3 和 session DB 4 均返回 PONG；因此保留 session Redis 并将 cache Redis 显式开启。MySQL 开发库的 URL、账号和密码配置均未改。
@@ -212,4 +212,11 @@ F04核验仍受单文件远端正文读取入口限制。IDE内置Read读取的 
 
 - 随后一次新鲜 stdio `file_read` 成功取得 TestOnt01 远端 `tableDesign` 正文：修订时间 `2026-10-09 08:38:11`，19张表，不含 `B15_20261010_REQUEST`。用该正文构建目标表三处精确追加的只读差异预览时，当前已安装的 `@locode2/mcp@4.0.0` 在写入前拒绝 `fileType=db`，报错称工件类型只允许 page/mobile/api/flow/md/react-page。没有触发 stage、commit、workspace flush、物理DDL或业务数据写入。
 - 修正仓库 MCP 工具层之前对外声明支持 `db`、运行时却在 `readArtifacts` 中拒绝的契约错位：仅允许携带已有稳定 `fileId` 且显式 `docType=tableDesign` 的 `db` JSON 文档；validate/stage 要求先读取 `locode-db` Skill；schema 收紧到实际处理的工件类型，工具说明补充其仅编辑设计文档、不发布物理DDL。新增 handler 与 schema 正反例测试。
-- 验证：`pnpm --filter @local/claude-code-agent-locode-mcp test` 833项（832通过、1跳过、0失败）；`pnpm exec tsc -p packages/locode-mcp/tsconfig.json --noEmit` 通过；Locode主前端工作区 Prettier 检查及 `git diff --check` 通过。最新修复只在本地源码，尚未发布或安装到当前 `@locode2/mcp@4.0.0`，因此线上 F04 artifact_diff 仍会被旧包拒绝，不能继续远端保存。F04 与 B10 现场原生同任务读写/回读仍未通过；未触碰本地待同步草稿或物理数据库。
+- 验证：`pnpm --filter @local/claude-code-agent-locode-mcp test` 833项（832通过、1跳过、0失败）；`pnpm exec tsc -p packages/locode-mcp/tsconfig.json --noEmit` 通过；Locode主前端工作区 Prettier 检查及 `git diff --check` 通过。该修复未发布或安装到当前 `@locode2/mcp@4.0.0`，其旧运行时仍会拒绝 `db`；后续通过仓库源码 stdio 入口继续现场复验，见下节。此处验证时未触碰本地待同步草稿或物理数据库。
+
+## 2026-10-12 F04 设计文档单件 CAS 保存与原生回读
+
+- 通过仓库修复后的 stdio MCP 入口，以本机已授权 PAT 连接当前 `TestOnt01`；同一 MCP 会话先读取 `locode` 与 `locode-db` Skill。重新 `file_search` 后对稳定文档引用 `fileId=f57f68e259323e623ad0b5e256174a1f` 做新鲜 `file_read`：唯一 `tableDesign`、`docType=tableDesign`、路径 `tableDesign.db.json`、资源 `TestOnt01:H2`、version 2、19 张表，目标表不存在。workspace node id 为 `6b3e1f22f4a65cfebb6df27c9969faeb`。
+- 基于刚读出的完整服务器正文合并本地目标表对象；原生 `artifact_diff` 返回 `baseReadback=observed`、变化数 3，且仅有 `$.graph.tableIds[19]`、`$.graph.tables[19]`、`$.tables[19]` 三项 added。非目标表、关系及其它正文没有 diff。`baseDigest=f3ed58f5cf0e1c34d9592044e4ea30b9089a8b38778e98eaa9a1fd87a54bd39f`，`proposedDigest=a3cab4f7286dbe049d931bc7b448cff99fd6f564eacb31734cac0d3645b9954c`。`artifact_validate` 返回 `ok=true`、issues 为空。
+- 单工件 `artifact_stage` 后提交 `artifact_commit` 成功：stage/operation/transaction id=`locode-stage-mv4x40h5-fcc6be133aaa78`，workspace generation=`1`、projectRevision=`56`，服务器 revision、nodeRevision、contentRevision 均到 `1104`；回执 `status=completed`、`published=false`，只更新 `fileType=db` 的 `tableDesign.db.json`。该提交流程未触发 IDE 项目级 `flushPendingChanges`，未发布物理 DDL。
+- 随后重新调用原生 `file_read` 独立 GET；完整正文规范化 SHA-256 与提案一致（`a3cab4f7286dbe049d931bc7b448cff99fd6f564eacb31734cac0d3645b9954c`），`tables`、`graph.tableIds`、`graph.tables` 均为20项并包含 `B15_20261010_REQUEST`。F04 设计文档远端持久化通过；与此前物理数据库结构回读共同满足本轮结构验收。该次没有业务行读写、DDL、API/page/flow 创建、权限变更或业务办理。`@locode2/mcp@4.0.0` 尚未更新，本次现场闭环使用仓库源码 stdio 进程，不能据此宣称 npm 发布已完成。F04 未验证 REQUEST_NO 唯一索引、CHECK/trigger、运行行为或并发 DDL 隔离；B15 后续闭环仍继续。
