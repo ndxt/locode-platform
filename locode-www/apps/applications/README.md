@@ -42,6 +42,10 @@ React 页面从 `@shenbi/locode-runtime-components` 导入同一组组件及 `us
 
 登录宿主在 `params.auth` 提供提交状态、错误、验证码与目录，并在 `params.props` 注入
 `onLogin` 和 `onRefreshCaptcha`，支持 PageSchema `callProp`；其他用户 props 保留，保留名称由宿主覆盖。
+
+验证码开关由后台 `LOCODE_LOGIN_CAPTCHA_ENABLED` 控制（默认开启）；宿主读取
+`/sys/auth/loginConfig`，失败时按开启处理，通过 `captchaEnabled` 与
+`loginConfigLoading` 传给内置和平台登录页面。修改密码仍要求验证码，成功后仅清理本机登录。
 框架通过 `params.application.configuration` 或 `useApplicationPageHost().configuration` 读取
 `appSetUp`。内置模板也接收 `configuration` prop，包括 `powerLimit` 和 `heartbeat`；
 `heartbeat: true` 表示禁用心跳。模板可以自行消费这两个参数，当前默认模板尚未主动消费它们，

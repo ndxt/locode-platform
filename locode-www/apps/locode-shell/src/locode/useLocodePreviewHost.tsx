@@ -6,7 +6,6 @@ import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-acti
 import type { CodexMcpStatus } from '@shenbi/editor-ui';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ActiveProjectConfig } from '../../../preview/src/constants';
 import {
   getOrCreateLocodeMcpStatusScope,
   regenerateLocodeMcpStatusScope,
@@ -1483,6 +1482,8 @@ export function useLocodePreviewHost({
             />
           ) : (
             <LocodeLoginDialog
+              captchaEnabled={auth.captchaEnabled}
+              loginConfigLoading={auth.loginConfigLoading}
               key={`${loginDialogSession}-login`}
               open
               refreshSeed={loginCaptchaRefreshToken}
@@ -1544,6 +1545,8 @@ export function useLocodePreviewHost({
   }, [
     auth.ldapDirectories,
     auth.ldapDirectoriesLoading,
+    auth.captchaEnabled,
+    auth.loginConfigLoading,
     auth.loadCaptcha,
     auth.login,
     auth.state.status,

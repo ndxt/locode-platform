@@ -4,7 +4,7 @@ import { ApplicationsLanguageSelector } from '../../../locale';
 import { applicationsText } from '../../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, ConfigProvider, Form, Input, Radio, Select } from 'antd';
 import type { RadioChangeEvent } from 'antd';
 import { LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons';
@@ -15,7 +15,7 @@ export type LoginMode = 'password' | 'ldap';
 export interface LoginFormValues {
   username: string;
   password: string;
-  checkCode: string;
+  checkCode?: string;
   mode: LoginMode;
   directoryId?: string;
 }
@@ -35,6 +35,8 @@ export interface LoginDirectoryModeConfig {
 }
 
 export interface LoginPageProps {
+  captchaEnabled?: boolean;
+  loginConfigLoading?: boolean;
   appName?: string | undefined;
   loadCaptcha: () => Promise<string>;
   onLogin: (values: LoginFormValues) => Promise<void>;
@@ -111,6 +113,8 @@ function writeLoginMode(mode: LoginMode): void {
 }
 
 export function LoginPage({
+  captchaEnabled = true,
+  loginConfigLoading = false,
   appName,
   loadCaptcha,
   onLogin,
@@ -134,7 +138,8 @@ export function LoginPage({
   const captchaRequestIdRef = useRef(0);
   const autoSelectedDirectoryIdRef = useRef<string | undefined>(undefined);
 
-  const refreshCaptcha = async () => {
+  const refreshCaptcha = useCallback(async () => {
+    if (!captchaEnabled || loginConfigLoading) return;
     const requestId = ++captchaRequestIdRef.current;
     try {
       const url = await loadCaptcha();
@@ -144,15 +149,14 @@ export function LoginPage({
     } catch {
       // ignore captcha load failure
     }
-  };
+  }, [captchaEnabled, loginConfigLoading, loadCaptcha]);
 
   useEffect(() => {
     void refreshCaptcha();
     return () => {
       captchaRequestIdRef.current += 1;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshCaptcha]);
 
   useEffect(() => {
     writeLoginMode(mode);
@@ -204,7 +208,7 @@ export function LoginPage({
       await onLogin({
         username: values.username,
         password: values.password,
-        checkCode: values.checkCode,
+        ...(captchaEnabled && values.checkCode ? { checkCode: values.checkCode } : {}),
         mode,
         ...(mode === 'ldap' && values.directoryId ? { directoryId: values.directoryId } : {}),
       });
@@ -322,48 +326,50 @@ export function LoginPage({
               />
             </Form.Item>
 
-            <Form.Item
-              name="checkCode"
-              rules={[{ required: true, message: applicationsText('enterTheVerificationCode') }]}
-            >
-              <div className="login-captcha-row">
-                <Input
-                  autoComplete="off"
-                  placeholder={applicationsText('verificationCode')}
-                  prefix={<SafetyOutlined style={{ color: '#9ca3af' }} />}
-                />
-                {captchaUrl ? (
-                  <img
-                    alt={applicationsText('verificationCode')}
-                    className="login-captcha-img"
-                    src={captchaUrl}
-                    title={applicationsText('refreshTheVerificationCode')}
-                    onClick={() => void refreshCaptcha()}
+            {captchaEnabled && !loginConfigLoading && (
+              <Form.Item
+                name="checkCode"
+                rules={[{ required: true, message: applicationsText('enterTheVerificationCode') }]}
+              >
+                <div className="login-captcha-row">
+                  <Input
+                    autoComplete="off"
+                    placeholder={applicationsText('verificationCode')}
+                    prefix={<SafetyOutlined style={{ color: '#9ca3af' }} />}
                   />
-                ) : (
-                  <div
-                    className="login-captcha-img"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 12,
-                      color: '#9ca3af',
-                    }}
-                    onClick={() => void refreshCaptcha()}
-                  >
-                    {applicationsText('loading')}
-                  </div>
-                )}
-              </div>
-            </Form.Item>
+                  {captchaUrl ? (
+                    <img
+                      alt={applicationsText('verificationCode')}
+                      className="login-captcha-img"
+                      src={captchaUrl}
+                      title={applicationsText('refreshTheVerificationCode')}
+                      onClick={() => void refreshCaptcha()}
+                    />
+                  ) : (
+                    <div
+                      className="login-captcha-img"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 12,
+                        color: '#9ca3af',
+                      }}
+                      onClick={() => void refreshCaptcha()}
+                    >
+                      {applicationsText('loading')}
+                    </div>
+                  )}
+                </div>
+              </Form.Item>
+            )}
 
             <Form.Item style={{ marginBottom: 0 }}>
               <Button
                 block
                 className="login-submit-btn"
                 htmlType="submit"
-                loading={loading}
+                loading={loading || loginConfigLoading}
                 type="primary"
               >
                 {applicationsText('signIn')}

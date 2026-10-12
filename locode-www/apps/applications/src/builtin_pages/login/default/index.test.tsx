@@ -11,6 +11,24 @@ class ResizeObserverStub {
 }
 
 describe('LoginPage', () => {
+  it('does not load or submit captcha when the deployment disables it', async () => {
+    const { onLogin, loadCaptcha } = renderLoginPage({
+      captchaEnabled: false,
+      directoryMode: { hidden: true },
+    });
+    expect(loadCaptcha).not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText('验证码')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('账号'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByPlaceholderText('密码'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: '登 录' }));
+    await waitFor(() =>
+      expect(onLogin).toHaveBeenCalledWith({
+        username: 'alice',
+        password: 'secret',
+        mode: 'password',
+      }),
+    );
+  });
   beforeEach(() => {
     window.localStorage.clear();
     Object.defineProperty(window, 'matchMedia', {

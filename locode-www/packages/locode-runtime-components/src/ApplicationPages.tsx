@@ -14,12 +14,14 @@ import { useCurrentLocale } from '@shenbi/i18n';
 export interface ApplicationLoginValues {
   username: string;
   password: string;
-  checkCode: string;
+  checkCode?: string;
   mode: 'password' | 'ldap';
   directoryId?: string;
 }
 
 export interface ApplicationLoginState {
+  captchaEnabled?: boolean | undefined;
+  loginConfigLoading?: boolean | undefined;
   submitting: boolean;
   error?: string | undefined;
   captchaUrl?: string | undefined;
@@ -145,14 +147,23 @@ export function ApplicationLoginForm({ className, style }: PresentationProps) {
   const login = host?.login;
   const [mode, setMode] = useState<'password' | 'ldap'>('password');
   useEffect(() => {
-    if (login && !login.captchaUrl) void login.onRefreshCaptcha().catch(() => undefined);
-  }, [login?.onRefreshCaptcha]);
+    if (login && login.captchaEnabled !== false && !login.loginConfigLoading && !login.captchaUrl)
+      void login.onRefreshCaptcha().catch(() => undefined);
+  }, [login?.onRefreshCaptcha, login?.captchaEnabled, login?.loginConfigLoading]);
   return (
     <div className={className} style={style}>
       {login?.error && <Alert type="error" showIcon title={login.error} />}
       <Form
         layout="vertical"
-        onFinish={(values) => void login?.onLogin({ ...values, mode }).catch(() => undefined)}
+        onFinish={({ checkCode, ...values }) =>
+          void login
+            ?.onLogin({
+              ...values,
+              mode,
+              ...(login.captchaEnabled !== false && checkCode ? { checkCode } : {}),
+            })
+            .catch(() => undefined)
+        }
       >
         {Boolean(login?.directories?.length) && (
           <Select
@@ -189,10 +200,12 @@ export function ApplicationLoginForm({ className, style }: PresentationProps) {
             placeholder={runtimeComponentText('applicationPassword')}
           />
         </Form.Item>
-        <Form.Item name="checkCode" rules={[{ required: true }]}>
-          <Input placeholder={runtimeComponentText('applicationCaptcha')} />
-        </Form.Item>
-        {login?.captchaUrl && (
+        {login?.captchaEnabled !== false && !login?.loginConfigLoading && (
+          <Form.Item name="checkCode" rules={[{ required: true }]}>
+            <Input placeholder={runtimeComponentText('applicationCaptcha')} />
+          </Form.Item>
+        )}
+        {login?.captchaEnabled !== false && !login?.loginConfigLoading && login?.captchaUrl && (
           <Button type="text" onClick={() => void login.onRefreshCaptcha().catch(() => undefined)}>
             <img src={login.captchaUrl} alt={runtimeComponentText('applicationCaptcha')} />
           </Button>
@@ -202,7 +215,7 @@ export function ApplicationLoginForm({ className, style }: PresentationProps) {
           htmlType="submit"
           type="primary"
           loading={Boolean(login?.submitting)}
-          disabled={!login}
+          disabled={!login || Boolean(login.loginConfigLoading)}
         >
           {runtimeComponentText('applicationLogin')}
         </Button>

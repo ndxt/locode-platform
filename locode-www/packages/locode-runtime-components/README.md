@@ -16,6 +16,9 @@ page or API authorization.
 
 The shared login form catches rejected host callbacks while
 the host publishes the error, so invalid credentials do not create an unhandled promise.
+The host supplies `captchaEnabled` and `loginConfigLoading` from the backend login policy.
+While loading, submission waits; when disabled, the form neither requests nor submits a captcha.
+An absent policy defaults to requiring captcha. Password-change and registration checks remain independent.
 
 Frameworks must mount exactly one Outlet; the host claims its content slot before
 mounting business content so duplicate React Outlets cannot run the same business page

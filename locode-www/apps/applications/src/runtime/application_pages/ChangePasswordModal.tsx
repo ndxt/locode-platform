@@ -1,12 +1,13 @@
 import { applicationsText } from '../../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Form, Input, Modal, Spin, message } from 'antd';
 import { LocodeApiClient } from '../../../../locode-shell/src/locode/client';
 
 interface ChangePasswordModalProps {
   open: boolean;
   onClose: () => void;
+  onPasswordChanged: () => Promise<void>;
 }
 
 interface ChangePasswordForm {
@@ -18,17 +19,32 @@ interface ChangePasswordForm {
 
 const client = new LocodeApiClient();
 
-export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
+export function ChangePasswordModal({
+  open,
+  onClose,
+  onPasswordChanged,
+}: ChangePasswordModalProps) {
   useCurrentLocale();
   const [form] = Form.useForm<ChangePasswordForm>();
   const [loading, setLoading] = useState(false);
   const [captchaUrl, setCaptchaUrl] = useState('');
   const [captchaLoading, setCaptchaLoading] = useState(false);
+  const [captchaError, setCaptchaError] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const captchaRequestRef = useRef(0);
 
   const refreshCaptcha = useCallback(async () => {
+    if (!openRef.current) return;
+    const requestId = ++captchaRequestRef.current;
     setCaptchaLoading(true);
+    setCaptchaError(false);
     try {
       const nextUrl = await client.createObjectUrl(`/sys/auth/captcha?rand=${Math.random()}`);
+      if (!openRef.current || requestId !== captchaRequestRef.current) {
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
       setCaptchaUrl((current) => {
         if (current.startsWith('blob:')) {
           URL.revokeObjectURL(current);
@@ -36,9 +52,12 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         return nextUrl;
       });
     } catch {
-      // 验证码加载失败时保留“点击刷新”兜底
+      if (openRef.current && requestId === captchaRequestRef.current) {
+        setCaptchaUrl('');
+        setCaptchaError(true);
+      }
     } finally {
-      setCaptchaLoading(false);
+      if (requestId === captchaRequestRef.current) setCaptchaLoading(false);
     }
   }, []);
 
@@ -46,6 +65,9 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
     if (open) {
       void refreshCaptcha();
     }
+    return () => {
+      captchaRequestRef.current += 1;
+    };
   }, [open, refreshCaptcha]);
 
   useEffect(() => {
@@ -59,23 +81,35 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
   const handleOk = async () => {
     const values = await form.validateFields();
     setLoading(true);
+    let passwordChanged = false;
     try {
-      await client.request('/sys/person/changePassword', {
-        method: 'PUT',
-        body: {
-          password: values.oldPassword,
-          newPassword: values.newPassword,
-          checkCode: values.checkCode,
+      const result = await client.request<{ passwordChanged: boolean; logoutCompleted: boolean }>(
+        '/sys/person/changePassword',
+        {
+          method: 'PUT',
+          body: {
+            password: values.oldPassword,
+            newPassword: values.newPassword,
+            checkCode: values.checkCode,
+          },
         },
-      });
-      message.success(applicationsText('passwordChangedPleaseSignInAgain'));
+      );
+      passwordChanged = result.passwordChanged;
+      if (result.logoutCompleted)
+        message.success(applicationsText('passwordChangedPleaseSignInAgain'));
+      else message.warning(applicationsText('passwordChangedLogoutIncomplete'));
       form.resetFields();
       onClose();
+      await onPasswordChanged();
     } catch (err) {
+      if (passwordChanged) {
+        message.warning(applicationsText('passwordChangedLogoutIncomplete'));
+        return;
+      }
       const msg = err instanceof Error ? err.message : applicationsText('passwordChangeFailed');
       message.error(msg);
       form.setFieldValue('checkCode', '');
-      void refreshCaptcha();
+      if (openRef.current) void refreshCaptcha();
     } finally {
       setLoading(false);
     }
@@ -89,6 +123,10 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
   return (
     <Modal
       mask={{ blur: true, closable: false }}
+      closable={!loading}
+      keyboard={!loading}
+      cancelButtonProps={{ disabled: loading }}
+      okButtonProps={{ disabled: captchaLoading || !captchaUrl }}
       confirmLoading={loading}
       destroyOnHidden
       open={open}
@@ -155,6 +193,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
             placeholder={applicationsText('enterTheVerificationCode')}
             suffix={
               <button
+                aria-label={applicationsText('refreshTheVerificationCode')}
                 type="button"
                 onClick={() => void refreshCaptcha()}
                 title={applicationsText('refreshTheVerificationCode')}
@@ -183,7 +222,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
                   />
                 ) : (
                   <span style={{ fontSize: 12, color: '#1677ff' }}>
-                    {applicationsText('refresh')}
+                    {applicationsText(captchaError ? 'captchaLoadFailedRetry' : 'refresh')}
                   </span>
                 )}
               </button>

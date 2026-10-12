@@ -14,6 +14,8 @@ export interface LocodeLdapDirectoryOption {
 }
 
 export interface LocodeLoginDialogProps {
+  captchaEnabled?: boolean;
+  loginConfigLoading?: boolean;
   open: boolean;
   loading?: boolean;
   onClose?: () => void;
@@ -82,6 +84,8 @@ function writeLocodeLoginMode(mode: LoginTabKey): void {
 }
 
 export function LocodeLoginDialog({
+  captchaEnabled = true,
+  loginConfigLoading = false,
   open,
   loading = false,
   onSubmit,
@@ -105,6 +109,7 @@ export function LocodeLoginDialog({
 
   const refreshCaptcha = useMemo(
     () => async () => {
+      if (!captchaEnabled || loginConfigLoading) return;
       setCaptchaLoading(true);
       try {
         const url = await onRefreshCaptcha();
@@ -113,7 +118,7 @@ export function LocodeLoginDialog({
         setCaptchaLoading(false);
       }
     },
-    [onRefreshCaptcha],
+    [onRefreshCaptcha, captchaEnabled, loginConfigLoading],
   );
 
   useEffect(() => {
@@ -157,14 +162,14 @@ export function LocodeLoginDialog({
       await onSubmit({
         username: values.username,
         password: values.password,
-        ...(values.checkCode ? { checkCode: values.checkCode } : {}),
+        ...(captchaEnabled && values.checkCode ? { checkCode: values.checkCode } : {}),
         autoLogin: Boolean(values.autoLogin),
         mode,
         ...(mode === 'ldap' && values.directoryId ? { directoryId: values.directoryId } : {}),
       });
       form.resetFields(['password', 'checkCode']);
-    } catch (error: any) {
-      if (error?.errorFields) {
+    } catch (error: unknown) {
+      if (error && typeof error === 'object' && 'errorFields' in error) {
         return;
       }
       setSubmitError(
@@ -253,31 +258,33 @@ export function LocodeLoginDialog({
           />
         </Form.Item>
 
-        <Form.Item
-          label={buildFieldLabel(previewText('verificationCode'))}
-          name="checkCode"
-          rules={[
-            {
-              required: true,
-              get message() {
-                return previewText('locodeLoginDialogEnterTheVerificationCode');
+        {captchaEnabled && !loginConfigLoading && (
+          <Form.Item
+            label={buildFieldLabel(previewText('verificationCode'))}
+            name="checkCode"
+            rules={[
+              {
+                required: true,
+                get message() {
+                  return previewText('locodeLoginDialogEnterTheVerificationCode');
+                },
               },
-            },
-          ]}
-        >
-          <Input
-            placeholder={previewText('locodeLoginDialogEnterTheVerificationCode')}
-            autoComplete="off"
-            className="locode-login-input"
-            suffix={
-              <LocodeCaptchaPreview
-                loading={captchaLoading}
-                captchaUrl={captchaUrl}
-                onRefresh={refreshCaptcha}
-              />
-            }
-          />
-        </Form.Item>
+            ]}
+          >
+            <Input
+              placeholder={previewText('locodeLoginDialogEnterTheVerificationCode')}
+              autoComplete="off"
+              className="locode-login-input"
+              suffix={
+                <LocodeCaptchaPreview
+                  loading={captchaLoading}
+                  captchaUrl={captchaUrl}
+                  onRefresh={refreshCaptcha}
+                />
+              }
+            />
+          </Form.Item>
+        )}
 
         <Form.Item
           name="autoLogin"
@@ -293,7 +300,7 @@ export function LocodeLoginDialog({
           type="primary"
           block
           size="large"
-          loading={loading}
+          loading={loading || loginConfigLoading}
           className="locode-login-button"
         >
           {previewText('signIn')}

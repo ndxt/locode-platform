@@ -718,20 +718,24 @@ export function App() {
     };
   }, []);
   const requestLogin = useCallback(() => setLoginRequired(true), []);
-  const logout = useCallback(async () => {
-    setLoginRequired(false);
-    unauthorizedRecoveryRef.current.clear();
-    await auth.logout();
-    setSessionRevision((value) => value + 1);
-  }, [auth.logout]);
+  const logout = useCallback(
+    async (localOnly = false) => {
+      setLoginRequired(false);
+      unauthorizedRecoveryRef.current.clear();
+      await auth.logout({ localOnly: localOnly === true });
+      setSessionRevision((value) => value + 1);
+    },
+    [auth.logout],
+  );
   const [loginState, setLoginState] = useState<
     Pick<ApplicationLoginState, 'submitting' | 'error' | 'captchaUrl'>
   >({ submitting: false });
   const onRefreshCaptcha = useCallback(async () => {
+    if (!auth.captchaEnabled || auth.loginConfigLoading) return '';
     const captchaUrl = await auth.loadCaptcha();
     setLoginState((state) => ({ ...state, captchaUrl }));
     return captchaUrl;
-  }, [auth.loadCaptcha]);
+  }, [auth.captchaEnabled, auth.loginConfigLoading, auth.loadCaptcha]);
   const onApplicationLogin = useCallback(
     async (values: ApplicationLoginValues) => {
       setLoginState((state) => ({ ...state, submitting: true, error: undefined }));
@@ -1433,6 +1437,8 @@ export function App() {
         : undefined;
     const loginHostState: ApplicationLoginState = {
       ...loginState,
+      captchaEnabled: auth.captchaEnabled,
+      loginConfigLoading: auth.loginConfigLoading,
       onLogin: onApplicationLogin,
       onRefreshCaptcha,
       directories: tenantDirectoriesReady ? tenantDirectories : auth.ldapDirectories,
@@ -1449,6 +1455,8 @@ export function App() {
         {Login ? (
           <Login
             appName={runtimeShellApplicationName}
+            captchaEnabled={auth.captchaEnabled}
+            loginConfigLoading={auth.loginConfigLoading}
             ldapDirectories={loginHostState.directories ?? []}
             ldapDirectoriesLoading={Boolean(loginHostState.directoriesLoading)}
             directoryMode={

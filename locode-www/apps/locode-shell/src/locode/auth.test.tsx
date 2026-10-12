@@ -276,15 +276,24 @@ describe('useLocodeAuth', () => {
     expect(getLocodeCache().user).toMatchObject({ userCode: 'u1', loginName: 'zhang' });
     const requestsBeforeProfileChange = fetchMock.mock.calls.length;
     await act(async () => {
-      window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, {
-        detail: { userCode: 'other-user', userName: '其他用户', avatarImage: 'wrong-avatar' },
-      }));
+      window.dispatchEvent(
+        new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, {
+          detail: { userCode: 'other-user', userName: '其他用户', avatarImage: 'wrong-avatar' },
+        }),
+      );
     });
     expect(host.auth.state.user?.userCode).toBe('u1');
     await act(async () => {
-      window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, {
-        detail: { userCode: 'u1', loginName: 'zhang', userName: '张三', avatarImage: 'new-avatar' },
-      }));
+      window.dispatchEvent(
+        new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, {
+          detail: {
+            userCode: 'u1',
+            loginName: 'zhang',
+            userName: '张三',
+            avatarImage: 'new-avatar',
+          },
+        }),
+      );
     });
     expect(host.auth.state.user?.avatarUrl).toBe('new-avatar');
     expect(getLocodeCache().user).toMatchObject({ avatarUrl: 'new-avatar' });
@@ -740,11 +749,11 @@ describe('useLocodeAuth', () => {
     const body = JSON.parse(String(firstInit.body ?? '{}'));
     expect(String(firstUrl)).toContain('/sys/person/changePassword');
     expect(body).toMatchObject({
-      username: 'test',
       password: 'OldPass@123',
       newPassword: 'NewPass@123',
       checkCode: 'TPFZ',
     });
+    expect(body).not.toHaveProperty('username');
   });
 
   it('deduplicates concurrent captcha requests', async () => {

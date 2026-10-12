@@ -30,7 +30,7 @@ type MenuTheme = 'dark' | 'light';
 interface ApplicationHeaderProps {
   user?: LocodeSessionUser | undefined;
   onLogin?: (() => void) | undefined;
-  onLogout: () => Promise<void>;
+  onLogout: (localOnly?: boolean) => Promise<void>;
   onOpenAppearance?: (() => void) | undefined;
   onOpenFeedback?: (() => void) | undefined;
   title?: string | undefined;
@@ -227,7 +227,11 @@ export function ApplicationHeader({
         </div>
       </Header>
 
-      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
+      <ChangePasswordModal
+        open={changePwdOpen}
+        onClose={() => setChangePwdOpen(false)}
+        onPasswordChanged={() => onLogout(true)}
+      />
     </>
   );
 }

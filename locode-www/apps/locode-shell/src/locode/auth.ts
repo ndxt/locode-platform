@@ -1,6 +1,7 @@
 import { shellText } from './i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocodeShellContext } from './context';
+import { useLoginConfig } from './login-config';
 import {
   LocodeApiClient,
   LOCODE_USER_PROFILE_UPDATED_EVENT,
@@ -511,7 +512,11 @@ export async function invokeLoginHostAction(
     case 'changePassword':
       await client.request('/sys/person/changePassword', {
         method: 'PUT',
-        body: payload,
+        body: {
+          password: payload.password,
+          newPassword: payload.newPassword,
+          checkCode: payload.checkCode,
+        },
       });
       return { ok: true };
     default:
@@ -525,6 +530,7 @@ export function useLocodeAuth(
 ) {
   const enabled = options.enabled ?? true;
   const client = useMemo(() => new LocodeApiClient(), []);
+  const loginConfig = useLoginConfig(client, enabled);
   const [state, setState] = useState<LocodeAuthState>({ status: 'checking' });
   const [ldapDirectories, setLdapDirectories] = useState<LocodeLdapDirectory[]>([]);
   const [ldapDirectoriesLoading, setLdapDirectoriesLoading] = useState(false);
@@ -713,7 +719,9 @@ export function useLocodeAuth(
       const requestBody = {
         username: payload.username,
         password: payload.password,
-        checkCode: payload.checkCode ?? '',
+        ...(loginConfig.captchaEnabled && payload.checkCode
+          ? { checkCode: payload.checkCode }
+          : {}),
         autoLogin: true,
         loginSource,
         ...(payload.mode === 'ldap' && payload.directoryId
@@ -755,18 +763,22 @@ export function useLocodeAuth(
         return false;
       }
     },
-    [clearCaptcha, client, context],
+    [clearCaptcha, client, context, loginConfig.captchaEnabled],
   );
 
-  const logout = useCallback(async () => {
-    clearCaptcha();
-    try {
-      await client.request('/sys/auth/logout', { method: 'POST' });
-    } finally {
-      clearLocodeAutoLoginCredential();
-      markUnauthenticated();
-    }
-  }, [clearCaptcha, client, markUnauthenticated]);
+  const logout = useCallback(
+    async (options?: { localOnly?: boolean }) => {
+      clearCaptcha();
+      refreshTicketRef.current = -1;
+      try {
+        if (!options?.localOnly) await client.request('/sys/auth/logout', { method: 'POST' });
+      } finally {
+        clearLocodeAutoLoginCredential();
+        markUnauthenticated();
+      }
+    },
+    [clearCaptcha, client, markUnauthenticated],
+  );
 
   const loadCaptcha = useCallback(async () => {
     while (true) {
@@ -865,6 +877,7 @@ export function useLocodeAuth(
   }, [clearCaptcha]);
 
   return {
+    ...loginConfig,
     state,
     login,
     logout,
