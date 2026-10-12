@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+  LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
 } from '../src/toolDefinitions.js';
 import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import {
@@ -76,4 +77,30 @@ test('database draft tools accept all common field types and reject unsupported 
       LocodeToolInputValidationError,
     );
   }
+});
+
+test('confirmed physical table publication requires the reviewed SQL fingerprint', () => {
+  const preview = {
+    resourceId: 'db-1',
+    tableId: 'draft-table-1',
+    confirmPublish: false,
+  };
+  assert.equal(validateLocodeToolInput(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, preview), preview);
+
+  const confirmed = { ...preview, confirmPublish: true };
+  assert.throws(
+    () => validateLocodeToolInput(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, confirmed),
+    LocodeToolInputValidationError,
+  );
+  assert.throws(
+    () =>
+      validateLocodeToolInput(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, {
+        ...confirmed,
+        fingerprint: '',
+      }),
+    LocodeToolInputValidationError,
+  );
+
+  const reviewed = { ...confirmed, fingerprint: 'sha256-fingerprint' };
+  assert.equal(validateLocodeToolInput(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, reviewed), reviewed);
 });

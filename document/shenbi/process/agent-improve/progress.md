@@ -13,6 +13,13 @@
 - F04-D 新鲜预览 fingerprint `98910d5158bcf38226057e3aa51ec2d1e882d9eee823d586479e5adb45416b58`、`metadataBefore=null`，只含目标表 CREATE。按 MCP 合同以同一 fingerprint 进行一次确认发布，回执 `status=published`、仅 1 条 `CREATE TABLE B15_20261010_REQUEST`；随后物理层回读精确确认 `TESTONT01.PUBLIC.B15_20261010_REQUEST` 和 8 列。没有写业务行、旧表、权限或其它工件。`REQUEST_NO` 当前没有数据库唯一索引；CHECK、触发器、运行行为仍未验。
 - 当前 UI 的 tableDesign 文件仍显示“本地修改等待同步”。代码核对发现文件面板 `pushLocal` 只接收 projectId，并调用项目级 `flushPendingChanges(projectId)`；没有 fileId 级同步入口。因此不触发它，以免把无关 outbox 一并推送。物理结构与逻辑草稿已验证，但该设计文档远端持久化未通过；需后续提供安全单文件同步能力或由用户决定扩大同步范围。B10 的真实 Browser/stdio 同任务原生闭环及 B15 F05–F10/其它现场行为仍待验。
 
+## 2026-10-12 B10 MCP 发布指纹输入合同收紧
+
+F04 实际发布尝试中发现：物理表发布服务已经要求调用方传入 SQL 预览 fingerprint，并会在执行 DDL 前重新预览、拒绝缺失或变化的指纹；但 MCP 工具的输入 schema 没有把该前置条件表达为硬约束，容易让模型发出必然失败的确认调用。现已同步收紧工具描述、条件 schema 与 README：`confirmPublish=true` 时必须提供非空 fingerprint；仅预览仍可省略。补充校验测试覆盖预览、缺失/空指纹拒绝和有效指纹接受。该改进属于 ShenBi 开发 MCP 能力，不引入 Bubble MCP。
+
+- 验证：MCP 包全量测试 830 项，829 通过、0 失败、1 项因 Windows 符号链接权限跳过；包类型检查、专项输入校验测试和 Prettier 检查通过。
+- 本次改进仅提升调用合同的前置校验与模型输入准确性；不代表外部 stdio MCP 与 Browser Runtime 已完成真实同任务原生验收。B10/B15 仍按计划继续。
+
 ## 2026-10-12 B15 UserD/TestOnt01 文档与模块原生验收
 
 现场样例 B15 的 F02/F03 最小链路已完成原生保存与独立回读：
@@ -79,7 +86,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
 | B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
 | B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
-| B10  | 同任务协议夹具完成，原生现场闭环待验           | 独立business MCP server/bin/exports/tests已移除；新增 Browser Runtime 与 MCP SDK Server 的同任务夹具（来源、上下文、计划版本、Markdown暂存/提交/file_read回读逐项一致）；MCP 829项828通过/0失败/1 Windows跳过、宿主池14/14、构建CLI stdio 2/2。fixture明确freshAcceptanceVerified=false；未配对CLI同任务/公司后端，Browser与stdio测试执行宿主仍不同；授权、原生验收证据待现场。Bubble仍走应用内运行时，不要求MCP覆盖 |
+| B10  | 同任务协议夹具完成，原生现场闭环待验           | 独立business MCP server/bin/exports/tests已移除；新增 Browser Runtime 与 MCP SDK Server 的同任务夹具（来源、上下文、计划版本、Markdown暂存/提交/file_read回读逐项一致）；本轮 MCP 包全量测试 830 项829通过/0失败/1 Windows跳过，confirmed publish schema要求非空预览 fingerprint；宿主池14/14、构建CLI stdio 2/2。fixture明确freshAcceptanceVerified=false；未配对CLI同任务/公司后端，Browser与stdio测试执行宿主仍不同；授权、原生验收证据待现场。Bubble仍走应用内运行时，不要求MCP覆盖 |
 | B11  | 修复后代码与专项集成验证完成                 | typed APIprofile、fresh原生依赖、CAS、父代理接线；追加统一原生extProps.params、共享描述符验证和生成映射；当前API20、managed16、MCP metadata/context31、Skills79项通过；保留3并发/一层嵌套，修复后收益尚无新实测                                                                                                                |
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |

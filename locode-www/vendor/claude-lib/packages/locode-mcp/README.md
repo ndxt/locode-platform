@@ -365,8 +365,10 @@ by itself and does not create physical foreign keys.
 
 Database structure tools are conservative by default. Draft table creation, draft column saving,
 metadata sync, and metadata relation saving only preview unless `confirmWrite: true` is supplied.
-Physical table publishing always previews SQL first and requires `confirmPublish: true` before
-calling the publish endpoint.
+Physical table publishing previews SQL first. To execute it, pass `confirmPublish: true` together
+with the exact `fingerprint` returned by the reviewed preview. The server recomputes the preview and
+rejects a missing or changed fingerprint before DDL; after publishing, read back the native and
+physical table state independently.
 
 `commit` saves backend drafts and their workspace nodes atomically. It returns `published: false`.
 Publish a reviewed saved draft separately through `artifact_publish` and verify its native status.

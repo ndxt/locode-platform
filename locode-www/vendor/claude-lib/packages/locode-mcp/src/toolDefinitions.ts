@@ -955,7 +955,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
     description:
-      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. Requires confirmPublish:true to call /res/table/publish/{tableId}. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
+      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. To publish, set confirmPublish:true and pass fingerprint exactly as returned by the SQL preview; the server recomputes the preview and rejects missing or changed fingerprints before DDL. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -967,10 +967,17 @@ const LOCODE_BASE_TOOLS: Array<{
         acceptancePlan: acceptancePlanInputSchema,
         fingerprint: {
           type: 'string',
+          minLength: 1,
           description: 'Exact fingerprint returned by the reviewed publish preview.',
         },
       },
       additionalProperties: false,
+      allOf: [
+        {
+          if: { properties: { confirmPublish: { const: true } }, required: ['confirmPublish'] },
+          then: { required: ['fingerprint'] },
+        },
+      ],
     },
   },
   {
