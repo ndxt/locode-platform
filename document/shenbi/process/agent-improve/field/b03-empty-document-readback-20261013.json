@@ -1,0 +1,311 @@
+{
+  "applicationId": "TestOnt01",
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "stageEvidence": "b03-empty-document-stage-20261013.json",
+  "steps": [
+    {
+      "step": "commit-attempt",
+      "observed": {
+        "stageId": "locode-stage-mv5pnc2f-6a5ac63b8c2ba",
+        "selectedDocId": "f068997d8e364ed5b3e675bf0f0a1f06",
+        "resourceId": "TestOnt01:H2",
+        "scope": "One new empty tableDesign document only"
+      }
+    },
+    {
+      "step": "commit-receipt",
+      "observed": {
+        "result": {
+          "stageId": "locode-stage-mv5pnc2f-6a5ac63b8c2ba",
+          "committed": [
+            {
+              "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+              "path": "B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json",
+              "fileType": "db",
+              "name": "B03_20261013_H2_SELECTION.db.json",
+              "moduleId": "B15UserD20261010Module",
+              "operation": "create",
+              "result": {
+                "status": "committed",
+                "applicationId": "TestOnt01",
+                "operationId": "locode-stage-mv5pnc2f-6a5ac63b8c2ba",
+                "transactionId": "locode-stage-mv5pnc2f-6a5ac63b8c2ba",
+                "revision": "1136",
+                "nodes": [
+                  {
+                    "id": "f068997d8e364ed5b3e675bf0f0a1f06",
+                    "type": "file",
+                    "fileType": "db",
+                    "docType": "tableDesign",
+                    "name": "B03_20261013_H2_SELECTION",
+                    "parentId": "f2bd609224f34db79f0270488a1f47b9",
+                    "remoteId": "f068997d8e364ed5b3e675bf0f0a1f06",
+                    "createdAt": 1791837272751,
+                    "updatedAt": 1791837272751,
+                    "nodeRevision": "1136",
+                    "contentRevision": "1136"
+                  }
+                ],
+                "deletedNodeIds": [],
+                "projectRevision": "103",
+                "generation": "1"
+              },
+              "published": false,
+              "publishResult": null
+            }
+          ],
+          "status": "completed",
+          "replayed": false,
+          "expiresAt": "2026-10-13T20:34:32.535Z",
+          "revision": "1136",
+          "applicationId": "TestOnt01"
+        },
+        "activity": {
+          "schemaVersion": 1,
+          "eventId": "TestOnt01:mcp__locode_artifact__commit:locode-stage-mv5pnc2f-6a5ac63b8c2ba:succeeded",
+          "operationId": "TestOnt01:mcp__locode_artifact__commit:locode-stage-mv5pnc2f-6a5ac63b8c2ba",
+          "phase": "succeeded",
+          "occurredAt": "2026-10-12T20:39:23.700Z",
+          "toolName": "artifact_commit",
+          "workspace": {
+            "changeId": "workspace:1136",
+            "revision": "1136",
+            "updatedAt": "2026-10-12T20:39:23.700Z",
+            "reason": "file-tree-manifest-updated"
+          },
+          "targets": [],
+          "applicationId": "TestOnt01",
+          "statusScope": "6b4701c9-d681-4882-b665-4db625adf9d4",
+          "source": {
+            "clientId": "mcp-client-mv5ptgb7-0203551a743a8",
+            "clientName": "Codex",
+            "transport": "stdio"
+          }
+        }
+      }
+    },
+    {
+      "step": "independent-readback",
+      "observed": {
+        "newFile": {
+          "ref": {
+            "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+            "fileType": "db",
+            "name": "B03_20261013_H2_SELECTION",
+            "raw": {
+              "applicationId": "TestOnt01",
+              "createTime": "2026-10-13 04:39:23",
+              "creator": "Uuxbgvbt",
+              "deleted": false,
+              "docId": "f068997d8e364ed5b3e675bf0f0a1f06",
+              "docName": "B03_20261013_H2_SELECTION",
+              "docSummary": "{\"type\":\"database-er-module-table-design\",\"version\":2,\"format\":\"unified\",\"resources\":[{\"resourceId\":\"TestOnt01:H2\",\"resourceName\":\"库存管理系统【内置文件数据库】\",\"databaseType\":\"h2\"}],\"resourceId\":\"TestOnt01:H2\",\"r",
+              "docType": "tableDesign",
+              "lastUpdateTime": "2026-10-13 04:39:23",
+              "lastUpdator": "Uuxbgvbt",
+              "moduleId": "B15UserD20261010Module"
+            },
+            "moduleId": "B15UserD20261010Module"
+          },
+          "content": {
+            "type": "database-er-module-table-design",
+            "version": 2,
+            "format": "unified",
+            "resources": [
+              {
+                "resourceId": "TestOnt01:H2",
+                "resourceName": "库存管理系统【内置文件数据库】",
+                "databaseType": "h2"
+              }
+            ],
+            "resourceId": "TestOnt01:H2",
+            "resourceName": "库存管理系统【内置文件数据库】",
+            "tables": [],
+            "graph": {
+              "id": "4ab7f95d63a446428c80e030a2281a18",
+              "name": "B03_20261013_H2_SELECTION",
+              "databaseType": "h2",
+              "tableIds": [],
+              "tables": [],
+              "relations": [],
+              "groups": []
+            }
+          },
+          "applicationId": "TestOnt01"
+        },
+        "protectedOldContentDigest": "a3cab4f7286dbe049d931bc7b448cff99fd6f564eacb31734cac0d3645b9954c",
+        "nativeNewDocument": {
+          "applicationId": "TestOnt01",
+          "createTime": "2026-10-13 04:39:23",
+          "creator": "Uuxbgvbt",
+          "deleted": false,
+          "docContent": null,
+          "docId": "f068997d8e364ed5b3e675bf0f0a1f06",
+          "docName": "B03_20261013_H2_SELECTION",
+          "docSummary": "{\"type\":\"database-er-module-table-design\",\"version\":2,\"format\":\"unified\",\"resources\":[{\"resourceId\":\"TestOnt01:H2\",\"resourceName\":\"库存管理系统【内置文件数据库】\",\"databaseType\":\"h2\"}],\"resourceId\":\"TestOnt01:H2\",\"r",
+          "docType": "tableDesign",
+          "lastUpdateTime": "2026-10-13 04:39:23",
+          "lastUpdator": "Uuxbgvbt",
+          "moduleId": "B15UserD20261010Module"
+        },
+        "dbCatalog": {
+          "fileType": "db",
+          "total": 2,
+          "offset": 0,
+          "limit": 100,
+          "hasMore": false,
+          "nextOffset": null,
+          "results": [
+            {
+              "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+              "fileType": "db",
+              "name": "B03_20261013_H2_SELECTION",
+              "docType": "tableDesign",
+              "moduleId": "B15UserD20261010Module",
+              "path": "B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json"
+            },
+            {
+              "fileId": "f57f68e259323e623ad0b5e256174a1f",
+              "fileType": "db",
+              "name": "tableDesign",
+              "docType": "tableDesign",
+              "moduleId": "TestOnt01_TestOnt01:H2",
+              "path": "tableDesign.db.json"
+            }
+          ],
+          "applicationId": "TestOnt01"
+        },
+        "b15Tree": {
+          "application": {
+            "applicationId": "TestOnt01",
+            "appName": "库存管理系统",
+            "topUnit": "Toftxj8v",
+            "raw": {
+              "appName": "库存管理系统",
+              "appSetUp": {
+                "optAgent": {
+                  "schemaVersion": 2,
+                  "enabled": true,
+                  "executionMode": "read-only",
+                  "attachments": false,
+                  "limits": {
+                    "maxMessageChars": 4000
+                  }
+                },
+                "applicationId": "TestOnt01",
+                "logoFileId": "",
+                "appName": "库存管理系统",
+                "applicationDesc": "",
+                "topUnit": "Toftxj8v",
+                "im": {
+                  "enabled": true
+                },
+                "cssCode": "",
+                "heartbeat": false,
+                "i18n": "zh_CN",
+                "jsCode": "",
+                "logLevel": "0",
+                "loginPage": "",
+                "powerLimit": false,
+                "routeCode": "",
+                "useCss": false,
+                "useJs": false,
+                "useRoute": false
+              },
+              "appStatus": "T",
+              "appType": "L",
+              "applicationDesc": null,
+              "applicationId": "TestOnt01",
+              "createTime": "2026-09-11 09:45:48",
+              "creator": "Ulu2vldq",
+              "generation": "1",
+              "gitConfigRevision": "3",
+              "imGroupId": null,
+              "lastUpdateTime": "2026-10-13 04:39:24",
+              "lastUpdator": "Uuxbgvbt",
+              "logoFileId": null,
+              "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+              "projectManager": null,
+              "projectRevision": "103",
+              "topUnit": "Toftxj8v"
+            }
+          },
+          "nodes": [
+            {
+              "id": "37dc6bdc74b4d1920121d4d37e50642e",
+              "type": "file",
+              "name": "申请列表",
+              "parentId": "f2bd609224f34db79f0270488a1f47b9",
+              "path": "/B15_20261010_UserD/申请列表.page.json",
+              "fileType": "page",
+              "remoteId": "37dc6bdc74b4d1920121d4d37e50642e"
+            },
+            {
+              "id": "77a5c826bf2f0a039a12700b37ad6db8",
+              "type": "file",
+              "name": "申请表单",
+              "parentId": "f2bd609224f34db79f0270488a1f47b9",
+              "path": "/B15_20261010_UserD/申请表单.page.json",
+              "fileType": "page",
+              "remoteId": "77a5c826bf2f0a039a12700b37ad6db8"
+            },
+            {
+              "id": "8ceccd42e7909bb65543792f2257f61f",
+              "type": "file",
+              "name": "B15_20261012_REQUEST_CREATE",
+              "parentId": "f2bd609224f34db79f0270488a1f47b9",
+              "path": "/B15_20261010_UserD/B15_20261012_REQUEST_CREATE.api.json",
+              "fileType": "api",
+              "remoteId": "8ceccd42e7909bb65543792f2257f61f"
+            },
+            {
+              "id": "cb2129821714604b7189e6a95c196f91",
+              "type": "file",
+              "name": "B15_20261012_REQUEST_LIST",
+              "parentId": "f2bd609224f34db79f0270488a1f47b9",
+              "path": "/B15_20261010_UserD/B15_20261012_REQUEST_LIST.api.json",
+              "fileType": "api",
+              "remoteId": "cb2129821714604b7189e6a95c196f91"
+            },
+            {
+              "id": "f068997d8e364ed5b3e675bf0f0a1f06",
+              "type": "file",
+              "name": "B03_20261013_H2_SELECTION",
+              "parentId": "f2bd609224f34db79f0270488a1f47b9",
+              "path": "/B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json",
+              "fileType": "db",
+              "remoteId": "f068997d8e364ed5b3e675bf0f0a1f06"
+            },
+            {
+              "id": "f2bd609224f34db79f0270488a1f47b9",
+              "type": "directory",
+              "name": "B15_20261010_UserD",
+              "parentId": null,
+              "path": "/B15_20261010_UserD"
+            }
+          ],
+          "nodePage": {
+            "total": 152,
+            "matched": 6,
+            "offset": 0,
+            "limit": 100,
+            "returned": 6,
+            "hasMore": false,
+            "nextOffset": null
+          },
+          "workspaceSync": {
+            "mode": "v2",
+            "revision": "1136"
+          },
+          "applicationId": "TestOnt01"
+        }
+      }
+    }
+  ],
+  "ddlDmlAttempted": false,
+  "existingOutboxFlushed": false,
+  "b03FullyPassed": false
+}

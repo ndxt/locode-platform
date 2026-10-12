@@ -1,0 +1,377 @@
+{
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "applicationId": "TestOnt01",
+  "proposal": {
+    "artifacts": [
+      {
+        "fileType": "db",
+        "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+        "docType": "tableDesign",
+        "moduleId": "B15UserD20261010Module",
+        "name": "B03_20261013_H2_SELECTION.db.json",
+        "path": "/B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json",
+        "content": {
+          "type": "database-er-module-table-design",
+          "version": 2,
+          "format": "unified",
+          "resources": [
+            {
+              "resourceId": "TestOnt01:H2",
+              "resourceName": "库存管理系统【内置文件数据库】",
+              "databaseType": "h2"
+            }
+          ],
+          "resourceId": "TestOnt01:H2",
+          "resourceName": "库存管理系统【内置文件数据库】",
+          "tables": [],
+          "graph": {
+            "id": "4ab7f95d63a446428c80e030a2281a18",
+            "name": "B03_20261013_H2_SELECTION",
+            "databaseType": "h2",
+            "tableIds": [],
+            "tables": [],
+            "relations": [],
+            "groups": []
+          }
+        }
+      }
+    ]
+  },
+  "nativeModule": {
+    "applicationId": "TestOnt01",
+    "createTime": "2026-10-12 10:04:51",
+    "creator": "Uuxbgvbt",
+    "iconUri": null,
+    "isInToolbar": "T",
+    "lastUpdateTime": "2026-10-13 03:15:44",
+    "lastUpdator": "Uuxbgvbt",
+    "moduleConfig": null,
+    "moduleDesc": "B15 器材领用样例独立模块（仅测试数据，不接真实库存/旧VE/P2）。绑定需求文档 B15_20261010_UserD_requirements（docType=requirement，REQ-001~REQ-009），本轮仅建模块，不建表/页面/API/流程/发布/权限。",
+    "moduleId": "B15UserD20261010Module",
+    "moduleName": "B15_20261010_UserD",
+    "moduleType": "O",
+    "orderInd": null,
+    "pageCode": "37dc6bdc74b4d1920121d4d37e50642e",
+    "preModuleId": "mv1o463b",
+    "sourceId": null
+  },
+  "resources": {
+    "application": {
+      "applicationId": "TestOnt01",
+      "appName": "库存管理系统",
+      "topUnit": "Toftxj8v",
+      "raw": {
+        "appName": "库存管理系统",
+        "appSetUp": {
+          "optAgent": {
+            "schemaVersion": 2,
+            "enabled": true,
+            "executionMode": "read-only",
+            "attachments": false,
+            "limits": {
+              "maxMessageChars": 4000
+            }
+          },
+          "applicationId": "TestOnt01",
+          "logoFileId": "",
+          "appName": "库存管理系统",
+          "applicationDesc": "",
+          "topUnit": "Toftxj8v",
+          "im": {
+            "enabled": true
+          },
+          "cssCode": "",
+          "heartbeat": false,
+          "i18n": "zh_CN",
+          "jsCode": "",
+          "logLevel": "0",
+          "loginPage": "",
+          "powerLimit": false,
+          "routeCode": "",
+          "useCss": false,
+          "useJs": false,
+          "useRoute": false
+        },
+        "appStatus": "T",
+        "appType": "L",
+        "applicationDesc": null,
+        "applicationId": "TestOnt01",
+        "createTime": "2026-09-11 09:45:48",
+        "creator": "Ulu2vldq",
+        "generation": "1",
+        "gitConfigRevision": "3",
+        "imGroupId": null,
+        "lastUpdateTime": "2026-10-13 04:29:36",
+        "lastUpdator": "Uuxbgvbt",
+        "logoFileId": null,
+        "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+        "projectManager": null,
+        "projectRevision": "102",
+        "topUnit": "Toftxj8v"
+      }
+    },
+    "boundResources": [
+      {
+        "serviceId": "TestOnt01:H2",
+        "serviceName": "库存管理系统【内置文件数据库】",
+        "dbtype": "H2",
+        "raw": {
+          "serviceId": "TestOnt01:H2",
+          "serviceName": "库存管理系统【内置文件数据库】",
+          "dbtype": "H2"
+        }
+      }
+    ],
+    "defaultResource": {
+      "serviceId": "TestOnt01:H2",
+      "serviceName": "库存管理系统【内置文件数据库】",
+      "dbtype": "H2",
+      "raw": {
+        "serviceId": "TestOnt01:H2",
+        "serviceName": "库存管理系统【内置文件数据库】",
+        "dbtype": "H2"
+      }
+    },
+    "applicationId": "TestOnt01"
+  },
+  "dbCatalogBefore": {
+    "fileType": "db",
+    "total": 1,
+    "offset": 0,
+    "limit": 100,
+    "hasMore": false,
+    "nextOffset": null,
+    "results": [
+      {
+        "fileId": "f57f68e259323e623ad0b5e256174a1f",
+        "fileType": "db",
+        "name": "tableDesign",
+        "docType": "tableDesign",
+        "moduleId": "TestOnt01_TestOnt01:H2",
+        "path": "tableDesign.db.json"
+      }
+    ],
+    "applicationId": "TestOnt01"
+  },
+  "nativeDocumentIdsBefore": [
+    "280ebef092a84b48ba6b95e05e46ff0f",
+    "35283c2bb5224d248a18b49477587db5",
+    "430d5d2d0ce1188a6d85bdc8c9142ab4",
+    "63355fb4eb1e44ea8a18b109d95d6264",
+    "65ddb66874cc4e62a28f9018efb565b5",
+    "94a52276375a4f4e823013f271823e64",
+    "956d6aed790644c89204f021ad9ff538",
+    "9f7559f9e5c14a3482319e09bcab8d8a",
+    "c1f8e84d4de5d25e29c94a9b797abb0c",
+    "c7c9f24f671844f5b90eacc6637c1be2",
+    "e5f877d1feff1d3a29ea15351255e281",
+    "031ed6f822a94a4b95bd7bf8edb9e1a4",
+    "a3db79f0f83b4ae99163cb354d858302",
+    "d6967bb322804e0191a229a4d29c2c25",
+    "3a1614418e324f4f5a5ae94f719e7cbd",
+    "4fcd92f3a7c4d16327ffe480c0f02704",
+    "41101b49a3774cfaf6ee57975b2d683c",
+    "875914ecb234579bbec6dbd2e9142af9",
+    "b1a3004f6a0d4015bba87ab1e7ac7d37",
+    "f57f68e259323e623ad0b5e256174a1f"
+  ],
+  "allNativeDocumentDigestsBefore": {
+    "280ebef092a84b48ba6b95e05e46ff0f": "9f80684f4d5e60dfb92d91ba260df886cfa1268110c2c88b6e4712f78bc59553",
+    "35283c2bb5224d248a18b49477587db5": "3ad15f910fd99ebec0f2e3cc1b937797a90e29a07a11df529dc3cafc23873132",
+    "430d5d2d0ce1188a6d85bdc8c9142ab4": "b820314bd268716cec7d296deb1cab7e86a206ae9dc372abbed0a9d10dd2c485",
+    "63355fb4eb1e44ea8a18b109d95d6264": "3918aeec22e2eb1be3a942cab80c4aeae687963b78c8c22b2e8065af412a9c7c",
+    "65ddb66874cc4e62a28f9018efb565b5": "e043e0675f5290570df24c4a4d324dd82848a3e6effe4dc4952dd576d835175e",
+    "94a52276375a4f4e823013f271823e64": "22d83cc3dedba922d161917e5d5bfb6b68620a7f2fab302b8953ffbc3cc10319",
+    "956d6aed790644c89204f021ad9ff538": "b311c7e0bcf4f25ba3d5edbc28d74c71d85e4dd001b910afb75013e65ef7422e",
+    "9f7559f9e5c14a3482319e09bcab8d8a": "e632061c5a4baca6b7355ab75e6f3a77bfcb2ce3a19a16ad235f999540e9da6c",
+    "c1f8e84d4de5d25e29c94a9b797abb0c": "dbcd3b86bda6e90331d3143c35791d97a2a77beccfa5b5ba77757a2f21006fcd",
+    "c7c9f24f671844f5b90eacc6637c1be2": "84f3e732865fe6de57c57f7d51f657cb8d4b52eaf79c19d56c6325692bd3280e",
+    "e5f877d1feff1d3a29ea15351255e281": "0c63762e0f3498bd52509eebd074fd09888a5a86e7c8024ea4948f83235fb076",
+    "031ed6f822a94a4b95bd7bf8edb9e1a4": "d1b9eee6ed13c7ff1d5aa20b24fbee6b7a94643d0959e6e4d7b6d0eb9d27b08d",
+    "a3db79f0f83b4ae99163cb354d858302": "03a4e9ca1d6864b2c9944e47fe47b7d622b09f9dd4e27d00eb67400ef27310e4",
+    "d6967bb322804e0191a229a4d29c2c25": "8de04b24bccd61e7ad0598aa0d4b1b2ed061b7050a347bfaebd686a581a94bec",
+    "3a1614418e324f4f5a5ae94f719e7cbd": "5575f340b526756a63e52014abcb01cd6118f58cd300adedf961953124c529af",
+    "4fcd92f3a7c4d16327ffe480c0f02704": "0f3fb4b5560546b827ac81356e88fb5c8dab1c977627189fb766d543fbc18664",
+    "41101b49a3774cfaf6ee57975b2d683c": "f3f410ab08a6818a1d12ba17a671f9256eccabb05bc67d78785cf6ae15caf669",
+    "875914ecb234579bbec6dbd2e9142af9": "9057065332b0ed2c52cac212d5bd735700a7f733d7755ebbcf2dad7cc271ab2b",
+    "b1a3004f6a0d4015bba87ab1e7ac7d37": "8f1ac99da932f42788c643bb22ee03ce2b1aba9483a0d7512807b6273020c3bd",
+    "f57f68e259323e623ad0b5e256174a1f": "ea0f4be1c7d6a9e78e6e1394a91ce54599db8d7e8e5f99da63a35f8f8d5cdaa7"
+  },
+  "protectedOldDocumentContentDigest": "a3cab4f7286dbe049d931bc7b448cff99fd6f564eacb31734cac0d3645b9954c",
+  "b15TreeBefore": {
+    "application": {
+      "applicationId": "TestOnt01",
+      "appName": "库存管理系统",
+      "topUnit": "Toftxj8v",
+      "raw": {
+        "appName": "库存管理系统",
+        "appSetUp": {
+          "optAgent": {
+            "schemaVersion": 2,
+            "enabled": true,
+            "executionMode": "read-only",
+            "attachments": false,
+            "limits": {
+              "maxMessageChars": 4000
+            }
+          },
+          "applicationId": "TestOnt01",
+          "logoFileId": "",
+          "appName": "库存管理系统",
+          "applicationDesc": "",
+          "topUnit": "Toftxj8v",
+          "im": {
+            "enabled": true
+          },
+          "cssCode": "",
+          "heartbeat": false,
+          "i18n": "zh_CN",
+          "jsCode": "",
+          "logLevel": "0",
+          "loginPage": "",
+          "powerLimit": false,
+          "routeCode": "",
+          "useCss": false,
+          "useJs": false,
+          "useRoute": false
+        },
+        "appStatus": "T",
+        "appType": "L",
+        "applicationDesc": null,
+        "applicationId": "TestOnt01",
+        "createTime": "2026-09-11 09:45:48",
+        "creator": "Ulu2vldq",
+        "generation": "1",
+        "gitConfigRevision": "3",
+        "imGroupId": null,
+        "lastUpdateTime": "2026-10-13 04:29:36",
+        "lastUpdator": "Uuxbgvbt",
+        "logoFileId": null,
+        "projectIdentity": "1DBvOfOKQgy8pnMmUL93cg",
+        "projectManager": null,
+        "projectRevision": "102",
+        "topUnit": "Toftxj8v"
+      }
+    },
+    "nodes": [
+      {
+        "id": "37dc6bdc74b4d1920121d4d37e50642e",
+        "type": "file",
+        "name": "申请列表",
+        "parentId": "f2bd609224f34db79f0270488a1f47b9",
+        "path": "/B15_20261010_UserD/申请列表.page.json",
+        "fileType": "page",
+        "remoteId": "37dc6bdc74b4d1920121d4d37e50642e"
+      },
+      {
+        "id": "77a5c826bf2f0a039a12700b37ad6db8",
+        "type": "file",
+        "name": "申请表单",
+        "parentId": "f2bd609224f34db79f0270488a1f47b9",
+        "path": "/B15_20261010_UserD/申请表单.page.json",
+        "fileType": "page",
+        "remoteId": "77a5c826bf2f0a039a12700b37ad6db8"
+      },
+      {
+        "id": "8ceccd42e7909bb65543792f2257f61f",
+        "type": "file",
+        "name": "B15_20261012_REQUEST_CREATE",
+        "parentId": "f2bd609224f34db79f0270488a1f47b9",
+        "path": "/B15_20261010_UserD/B15_20261012_REQUEST_CREATE.api.json",
+        "fileType": "api",
+        "remoteId": "8ceccd42e7909bb65543792f2257f61f"
+      },
+      {
+        "id": "cb2129821714604b7189e6a95c196f91",
+        "type": "file",
+        "name": "B15_20261012_REQUEST_LIST",
+        "parentId": "f2bd609224f34db79f0270488a1f47b9",
+        "path": "/B15_20261010_UserD/B15_20261012_REQUEST_LIST.api.json",
+        "fileType": "api",
+        "remoteId": "cb2129821714604b7189e6a95c196f91"
+      },
+      {
+        "id": "f2bd609224f34db79f0270488a1f47b9",
+        "type": "directory",
+        "name": "B15_20261010_UserD",
+        "parentId": null,
+        "path": "/B15_20261010_UserD"
+      }
+    ],
+    "nodePage": {
+      "total": 151,
+      "matched": 5,
+      "offset": 0,
+      "limit": 100,
+      "returned": 5,
+      "hasMore": false,
+      "nextOffset": null
+    },
+    "workspaceSync": {
+      "mode": "v2",
+      "revision": "1135"
+    },
+    "applicationId": "TestOnt01"
+  },
+  "validation": {
+    "ok": true,
+    "issues": [],
+    "contractAudit": [],
+    "applicationId": "TestOnt01"
+  },
+  "diff": {
+    "applicationId": "TestOnt01",
+    "result": [
+      {
+        "artifactIndex": 0,
+        "fileType": "db",
+        "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+        "name": "B03_20261013_H2_SELECTION.db.json",
+        "path": "/B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json",
+        "operation": "unknown",
+        "changed": null,
+        "baseReadback": "unavailable",
+        "snapshot": {
+          "baseDigest": null,
+          "proposedDigest": "4eb9b3bdbcc30c40928c922b327e3d0b5409f9b7a0b74dd2f69cfda6869c02bf"
+        },
+        "readError": {
+          "name": "Error"
+        },
+        "changes": [],
+        "changePage": {
+          "total": null,
+          "offset": 0,
+          "limit": 25,
+          "returned": 0,
+          "nextOffset": null
+        }
+      }
+    ]
+  },
+  "stage": {
+    "ok": true,
+    "issues": [],
+    "stageId": "locode-stage-mv5pnc2f-6a5ac63b8c2ba",
+    "artifacts": [
+      {
+        "artifactIndex": 0,
+        "fileType": "db",
+        "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+        "name": "B03_20261013_H2_SELECTION.db.json",
+        "moduleId": "B15UserD20261010Module",
+        "operation": "create",
+        "path": "B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json"
+      }
+    ],
+    "applicationId": "TestOnt01"
+  },
+  "deploymentCommit": "2b7860412",
+  "platformCommitAttempted": false,
+  "ddlDmlAttempted": false,
+  "existingOutboxFlushed": false,
+  "b03FullyPassed": false
+}

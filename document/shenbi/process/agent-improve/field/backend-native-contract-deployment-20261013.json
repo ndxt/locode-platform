@@ -1,0 +1,68 @@
+{
+  "backendPid": 11444,
+  "deploymentTimeLocal": "2026-10-13T04:26:31.5575868+08:00",
+  "backendPort": 8080,
+  "jarSha256": "B445044CB81780C0E5AA7B093A1CE3F1B9E5359DE596B6280BEEC5EBF70A086B",
+  "applicationYamlSha256BeforeAndAfter": "2E46FF5F8F23F11092E3CE4193CBA87442624C20591A45C51E94D56AA9D1E1A7",
+  "mysqlConfigurationChanged": false,
+  "coreReactorInstallExitCode": 0,
+  "backendForcedPackageExitCode": 0,
+  "frontendFrozenInstallExitCode": 0,
+  "packageBuildsSkippedTests": true,
+  "shenbi3100Restarted": false,
+  "providerRequestSent": false,
+  "localLogDirectory": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-permission-menu-deploy-20261013-042542",
+  "loginConfig": {
+    "httpStatus": 200,
+    "businessCode": 0
+  },
+  "heartbeat": {
+    "httpStatus": 200,
+    "businessCode": 0
+  },
+  "anonymousCurrentUser": {
+    "httpStatus": 401
+  },
+  "commit": "2b7860412",
+  "jdk": "17.0.18.8",
+  "backendContextPath": "/apis",
+  "startedApplicationObserved": true,
+  "scope": "Company-config native document ownership and published developer contract deployment",
+  "failedAttemptsPreserved": [
+    "backend-native-contract-deployment-failed-20261013.json",
+    "backend-native-contract-package-failed-20261013.json"
+  ],
+  "separateAffectedJavaTestGroups": {
+    "documentOntologyStartupStage5": {
+      "total": 73,
+      "passed": 70,
+      "skipped": 3
+    },
+    "publishedIdentityPermission": {
+      "total": 78,
+      "passed": 78,
+      "skipped": 0
+    }
+  },
+  "mcpSuite": {
+    "total": 920,
+    "passed": 919,
+    "skipped": 1
+  },
+  "b15FullyPassed": false,
+  "deploymentSucceeded": true,
+  "browserAfterRefresh": {
+    "port": 5173,
+    "applicationId": "TestOnt01",
+    "visibleUser": "测试开发「组织管理员」",
+    "savedTokenRestored": true
+  },
+  "protectedProxyObserved": {
+    "currentUserStatus": 200,
+    "currentApplicationStatus": 200,
+    "userPowerStatus": 200,
+    "workspaceSnapshotStatus": 200,
+    "networkEventsTruncated": true,
+    "networkEventsHasMore": false
+  }
+}

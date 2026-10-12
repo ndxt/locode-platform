@@ -1,6 +1,6 @@
 # B03：同一资源多设计文档的独立现场方案（2026-10-13）
 
-本文件是仓库内的准备方案，尚未操作平台。对应 [完整工件提案](b03-design-document-selection-proposal-20261013.json) 采用可直接传给 artifact validate/diff/stage 的 `artifacts` 信封；JSON 中不加入工具 schema 不支持的说明字段。主代理执行前必须重新核验原生身份、目录与版本。真实创建、双候选发现、手动选定可以独立推进；Browser 未选提示、LLM 生成及 B03 全部验收均不在本次准备中记为通过。
+本文件保留当时的准备方案。后续已完成一次创建和独立回读，见 [空设计文档现场结果](b03-empty-document-result-20261013.md)；原文的“尚未操作”描述仅指准备时点。对应 [完整工件提案](b03-design-document-selection-proposal-20261013.json) 采用可直接传给 artifact validate/diff/stage 的 `artifacts` 信封；JSON 中不加入工具 schema 不支持的说明字段。Browser 未选提示、LLM 生成及 B03 全部验收仍不记为通过。
 
 ## 固定身份与边界
 
