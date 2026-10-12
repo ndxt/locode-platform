@@ -3,8 +3,16 @@ import { preparePageParameters } from './runtimePageParameters.js';
 import type { AgentFormObject } from '@shenbi/schema';
 import { createHash } from 'node:crypto';
 import { runtimeCredentialHeaders } from './runtimeIdentity.js';
-import { RuntimeScopeError, type RuntimeScope } from './runtimeScope.js';
+import {
+  createLocodeScopeAuthorizer,
+  RuntimeScopeError,
+  type RuntimeScope,
+} from './runtimeScope.js';
 import { RuntimePolicyError } from './runtimePolicy.js';
+import type {
+  PersonalTaskQueryService,
+  PersonalTaskSummary,
+} from '@local/claude-code-agent-runtime/core';
 
 export interface NavigationReference {
   source: 'page' | 'menu' | 'task';
@@ -32,6 +40,7 @@ function navigationReader(
   scope: RuntimeScope,
   sourceHeaders: Headers,
   options: { baseUrl: string; fetch: typeof fetch },
+  signal?: AbortSignal,
 ) {
   const headers = runtimeCredentialHeaders(sourceHeaders);
   headers.set('X-Locode-Application-Id', scope.applicationId);
@@ -41,13 +50,125 @@ function navigationReader(
       headers,
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.timeout(5000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
+        : AbortSignal.timeout(5000),
     });
     if (response.status >= 500) throw new RuntimeScopeError(503);
     if (!response.ok) throw new RuntimeScopeError(403);
     const payload = await response.json();
     if (payload?.code !== 0) throw new RuntimeScopeError(403);
     return payload.data;
+  };
+}
+
+const PERSONAL_TASK_PAGE_SIZE = 50;
+const PERSONAL_TASK_MAX_PAGES = 20;
+const PERSONAL_TASK_PREVIEW_LIMIT = 50;
+const PERSONAL_TASK_TYPE_LIMIT = 50;
+
+function personalTaskType(row: Record<string, any>): string {
+  const value = row.flowOptName || row.flowName;
+  return (typeof value === 'string' && value.trim() ? value.trim() : '未命名流程').slice(0, 128);
+}
+
+/** Build an application-scoped, current-person-only read service for Agent Bubble. */
+export function createLocodePersonalTaskQueryService(options: {
+  baseUrl: string;
+  fetch: typeof fetch;
+}): PersonalTaskQueryService {
+  return {
+    async list(input): Promise<PersonalTaskSummary> {
+      if (
+        !input.userId ||
+        !input.applicationId ||
+        !input.topUnit ||
+        !/^[a-f0-9]{64}$/.test(input.policyDigest)
+      )
+        throw new RuntimeScopeError(403);
+      const authorized = await createLocodeScopeAuthorizer({
+        baseUrl: () => options.baseUrl,
+        fetch: options.fetch,
+      })({
+        applicationId: input.applicationId,
+        userId: input.userId,
+        manage: false,
+        headers: input.headers,
+      });
+      if (authorized.topUnit !== input.topUnit || authorized.policy?.digest !== input.policyDigest)
+        throw new RuntimePolicyError(409, 'Assistant configuration changed; create a new session.');
+
+      const read = navigationReader(
+        { applicationId: input.applicationId, topUnit: input.topUnit },
+        input.headers,
+        options,
+        input.signal,
+      );
+      const tasks = new Map<string, { type: string; node: string }>();
+      let complete = false;
+      for (let pageNo = 1; pageNo <= PERSONAL_TASK_MAX_PAGES; pageNo++) {
+        const query = new URLSearchParams({
+          applicationId: input.applicationId,
+          userCode: input.userId,
+          pageNo: String(pageNo),
+          pageSize: String(PERSONAL_TASK_PAGE_SIZE),
+        });
+        const data = await read(`/flow/task/userTasks?${query}`);
+        if (!Array.isArray(data?.objList)) throw new RuntimeScopeError(503);
+        if (data.objList.length > PERSONAL_TASK_PAGE_SIZE) throw new RuntimeScopeError(503);
+        for (const row of data.objList as Record<string, any>[]) {
+          if (
+            row?.userCode !== input.userId ||
+            row.applicationId !== input.applicationId ||
+            row.nodeType !== 'C' ||
+            typeof row.nodeInstId !== 'string' ||
+            !/^[A-Za-z0-9_-]{1,128}$/.test(row.nodeInstId)
+          )
+            continue;
+          const type = personalTaskType(row);
+          const node = typeof row.nodeName === 'string' ? row.nodeName.trim().slice(0, 128) : '';
+          tasks.set(row.nodeInstId, { type, node });
+        }
+        const totalRows = data.pageDesc?.totalRows;
+        const hasDeclaredTotal = totalRows !== undefined;
+        if (
+          hasDeclaredTotal &&
+          (!Number.isSafeInteger(totalRows) ||
+            totalRows < 0 ||
+            totalRows < (pageNo - 1) * PERSONAL_TASK_PAGE_SIZE + data.objList.length ||
+            (totalRows > (pageNo - 1) * PERSONAL_TASK_PAGE_SIZE + data.objList.length &&
+              data.objList.length < PERSONAL_TASK_PAGE_SIZE))
+        )
+          throw new RuntimeScopeError(503);
+        const hasMore = hasDeclaredTotal
+          ? pageNo * PERSONAL_TASK_PAGE_SIZE < totalRows
+          : data.objList.length === PERSONAL_TASK_PAGE_SIZE;
+        if (!hasMore) {
+          complete = true;
+          break;
+        }
+      }
+
+      const counts = new Map<string, number>();
+      for (const task of tasks.values()) counts.set(task.type, (counts.get(task.type) ?? 0) + 1);
+      const observedTasks = tasks.size;
+      const previews = [...tasks.values()].slice(0, PERSONAL_TASK_PREVIEW_LIMIT);
+      const sortedCounts = [...counts.entries()].sort(
+        ([leftType, leftCount], [rightType, rightCount]) =>
+          rightCount - leftCount || leftType.localeCompare(rightType),
+      );
+      return {
+        totalTasks: complete ? observedTasks : null,
+        observedTasks,
+        summaryComplete: complete,
+        itemsTruncated: observedTasks > previews.length,
+        typeSummaryTruncated: sortedCounts.length > PERSONAL_TASK_TYPE_LIMIT,
+        byType: sortedCounts
+          .slice(0, PERSONAL_TASK_TYPE_LIMIT)
+          .map(([type, count]) => ({ type, count })),
+        tasks: previews,
+      };
+    },
   };
 }
 

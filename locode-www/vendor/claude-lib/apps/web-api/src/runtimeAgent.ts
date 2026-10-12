@@ -76,6 +76,7 @@ export interface RuntimeAgentGatewayTool {
   discovery?: 'search' | 'load';
   analysis?: boolean;
   rechart?: boolean;
+  personalTaskList?: boolean;
   outputSchema?: Record<string, any> | undefined;
   parameterSchema?: Record<string, unknown>;
   formReference?: { optApiId: string; definitionDigest: string };

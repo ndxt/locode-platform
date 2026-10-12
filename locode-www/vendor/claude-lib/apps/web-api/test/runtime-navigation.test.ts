@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseNavigationReferences, resolveRuntimeNavigation } from '../src/runtimeNavigation.ts';
+import {
+  createLocodePersonalTaskQueryService,
+  parseNavigationReferences,
+  resolveRuntimeNavigation,
+} from '../src/runtimeNavigation.ts';
+import { parseRuntimePolicy } from '../src/runtimePolicy.ts';
 
 function fixture() {
   const scope = { applicationId: 'app', topUnit: 'tenant' };
@@ -196,4 +201,168 @@ test('task navigation follows pagination and reports incomplete discovery separa
   await assert.rejects(resolve('task'), { status: 503 });
   assert.equal(paths.length, 20);
   assert.ok(paths.every((path) => path.includes('/userTasks?')));
+});
+
+test('personal task query is scoped to the authenticated application and sanitizes task data', async () => {
+  const policy = { schemaVersion: 2, enabled: true };
+  const expectedPolicy = parseRuntimePolicy(policy);
+  const calls: Array<{ path: string; user?: string; app?: string }> = [];
+  const service = createLocodePersonalTaskQueryService({
+    baseUrl: 'https://locode.invalid/apis',
+    fetch: async (url, init) => {
+      const parsed = new URL(String(url));
+      assert.equal(new Headers(init?.headers).get('x-user-id'), null);
+      calls.push({
+        path: parsed.pathname,
+        user: parsed.searchParams.get('userCode') ?? undefined,
+        app: parsed.searchParams.get('applicationId') ?? undefined,
+      });
+      if (parsed.pathname.endsWith('/app/info/app'))
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: policy } },
+        });
+      if (parsed.pathname.endsWith('/dde/meta/mcp-tools'))
+        return Response.json({ code: 0, data: { tools: [{ name: 'authorized' }] } });
+      if (parsed.pathname.endsWith('/flow/task/userTasks')) {
+        assert.equal(new Headers(init?.headers).get('x-auth-token'), 'session-token');
+        assert.equal(parsed.searchParams.get('pageNo'), '1');
+        assert.equal(parsed.searchParams.get('pageSize'), '50');
+        return Response.json({
+          code: 0,
+          data: {
+            objList: [
+              {
+                nodeInstId: 'private-task-id',
+                userCode: 'UserD',
+                applicationId: 'app',
+                nodeType: 'C',
+                flowOptName: '采购审批',
+                nodeName: '部门负责人审批',
+              },
+              {
+                nodeInstId: 'private-task-id',
+                userCode: 'UserD',
+                applicationId: 'app',
+                nodeType: 'C',
+                flowOptName: '采购审批',
+                nodeName: '部门负责人审批',
+              },
+              {
+                nodeInstId: 'foreign-user-task',
+                userCode: 'UserB',
+                applicationId: 'app',
+                nodeType: 'C',
+                flowOptName: '不可见流程',
+              },
+              {
+                nodeInstId: 'foreign-app-task',
+                userCode: 'UserD',
+                applicationId: 'other-app',
+                nodeType: 'C',
+                flowOptName: '其他应用流程',
+              },
+              {
+                nodeInstId: 'completed-task',
+                userCode: 'UserD',
+                applicationId: 'app',
+                nodeType: 'E',
+                flowOptName: '已完成流程',
+              },
+              {
+                nodeInstId: '../invalid',
+                userCode: 'UserD',
+                applicationId: 'app',
+                nodeType: 'C',
+                flowOptName: '无效标识流程',
+              },
+            ],
+            pageDesc: { totalRows: 6 },
+          },
+        });
+      }
+      throw new Error(`Unexpected request ${String(url)}`);
+    },
+  });
+
+  const summary = await service.list({
+    applicationId: 'app',
+    topUnit: 'tenant',
+    userId: 'UserD',
+    headers: new Headers({ 'x-auth-token': 'session-token', 'x-user-id': 'attacker' }),
+    policyDigest: expectedPolicy.digest,
+  });
+  assert.equal(summary.totalTasks, 1);
+  assert.equal(summary.observedTasks, 1);
+  assert.equal(summary.summaryComplete, true);
+  assert.equal(summary.typeSummaryTruncated, false);
+  assert.deepEqual(summary.byType, [{ type: '采购审批', count: 1 }]);
+  assert.deepEqual(summary.tasks, [{ type: '采购审批', node: '部门负责人审批' }]);
+  assert.doesNotMatch(JSON.stringify(summary), /private-task-id|UserD|UserB|foreign-app-task/);
+  const taskCall = calls.find((call) => call.path.endsWith('/flow/task/userTasks'));
+  assert.deepEqual(taskCall, {
+    path: '/apis/flow/task/userTasks',
+    user: 'UserD',
+    app: 'app',
+  });
+});
+
+test('personal task query rejects stale policy and reports capped pagination as partial', async () => {
+  const initialPolicy = { schemaVersion: 2, enabled: true };
+  const staleDigest = parseRuntimePolicy(initialPolicy).digest;
+  let currentPolicy = initialPolicy;
+  let taskCalls = 0;
+  const service = createLocodePersonalTaskQueryService({
+    baseUrl: 'https://locode.invalid/apis',
+    fetch: async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/app/info/app'))
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: currentPolicy } },
+        });
+      if (parsed.pathname.endsWith('/dde/meta/mcp-tools'))
+        return Response.json({ code: 0, data: { tools: [{ name: 'authorized' }] } });
+      if (parsed.pathname.endsWith('/flow/task/userTasks')) {
+        taskCalls++;
+        const page = Number(parsed.searchParams.get('pageNo'));
+        return Response.json({
+          code: 0,
+          data: {
+            objList: Array.from({ length: 50 }, (_, index) => ({
+              nodeInstId: `task-${page}-${index}`,
+              userCode: 'UserD',
+              applicationId: 'app',
+              nodeType: 'C',
+              flowName: `流程-${page}-${index}`,
+            })),
+            pageDesc: { totalRows: 1001 },
+          },
+        });
+      }
+      throw new Error(`Unexpected request ${String(url)}`);
+    },
+  });
+  const input = {
+    applicationId: 'app',
+    topUnit: 'tenant',
+    userId: 'UserD',
+    headers: new Headers(),
+    policyDigest: staleDigest,
+  };
+
+  currentPolicy = { schemaVersion: 2, enabled: true, attachments: true };
+  await assert.rejects(service.list(input), { status: 409 });
+  assert.equal(taskCalls, 0);
+
+  currentPolicy = initialPolicy;
+  const summary = await service.list(input);
+  assert.equal(taskCalls, 20);
+  assert.equal(summary.totalTasks, null);
+  assert.equal(summary.observedTasks, 1000);
+  assert.equal(summary.summaryComplete, false);
+  assert.equal(summary.itemsTruncated, true);
+  assert.equal(summary.typeSummaryTruncated, true);
+  assert.equal(summary.byType.length, 50);
+  assert.equal(summary.tasks.length, 50);
 });

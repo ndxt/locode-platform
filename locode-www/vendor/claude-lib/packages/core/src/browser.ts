@@ -273,7 +273,11 @@ export type {
 export * from './runtime/researchSources.js';
 export * from './runtime/researchSourceCatalog.js';
 export * from './runtime/modelResearchSearch.js';
-export type { BusinessRuntimeAdapter } from './runtime/businessRuntime.js';
+export type {
+  BusinessRuntimeAdapter,
+  PersonalTaskQueryService,
+  PersonalTaskSummary,
+} from './runtime/businessRuntime.js';
 export * from './runtime/businessProgressEvidence.js';
 export { ToolLoopGuard } from './runtime/toolLoopGuard.js';
 export type { ToolLoopDiagnostic } from './runtime/toolLoopGuard.js';

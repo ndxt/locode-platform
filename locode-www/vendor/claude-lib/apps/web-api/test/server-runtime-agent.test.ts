@@ -6,6 +6,8 @@ import {
   MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   createStructuredModelError,
+  admitRuntimeToolCall,
+  ToolInputAdmissionError,
 } from '@local/claude-code-agent-runtime/core';
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
@@ -203,6 +205,86 @@ test('actual tool preparation binds query results to API and page choices withou
     false,
   );
   assert.deepEqual(executions, ['/dde/run/lookup']);
+});
+
+test('personal task tool is query-only and derives identity and application from the session', async () => {
+  const input = runtimeAgentTestInput([]);
+  input.prompt = '我有哪些待办？';
+  input.policy = parseRuntimePolicy({ schemaVersion: 2, enabled: true });
+  input.session.applicationId = 'app-d';
+  input.session.topUnit = 'tenant-d';
+  input.session.userId = 'UserD';
+  input.requestHeaders = new Headers({ 'x-auth-token': 'session-token' });
+  const calls: unknown[] = [];
+  const service = {
+    async list(args: unknown) {
+      calls.push(args);
+      return {
+        totalTasks: 2,
+        observedTasks: 2,
+        summaryComplete: true,
+        itemsTruncated: false,
+        typeSummaryTruncated: false,
+        byType: [{ type: '审批', count: 2 }],
+        tasks: [{ type: '审批', node: '负责人审批' }],
+      };
+    },
+  };
+  const prepared = await prepareRuntimeAgentTools(
+    input,
+    { personalTaskQueryService: service },
+    false,
+  );
+  const tool = prepared.tools.find((candidate) => candidate.id === 'personal_task_list');
+  assert.ok(tool);
+  assert.equal(tool.readOnly, true);
+  assert.equal(tool.confirmationRequired, false);
+  assert.deepEqual(tool.inputSchema, {
+    type: 'object',
+    properties: {},
+    additionalProperties: false,
+  });
+  assert.throws(
+    () =>
+      admitRuntimeToolCall(
+        { id: 'turn', name: tool.id, input: { userId: 'UserB', applicationId: 'other-app' } },
+        [{ name: tool.id, description: tool.description, inputSchema: tool.inputSchema! }],
+      ),
+    ToolInputAdmissionError,
+  );
+  const result = await prepared.execute({ tool, input: {}, session: input.session });
+  assert.deepEqual((result as any).result.byType, [{ type: '审批', count: 2 }]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], {
+    applicationId: 'app-d',
+    topUnit: 'tenant-d',
+    userId: 'UserD',
+    headers: input.requestHeaders,
+    policyDigest: input.policy.digest,
+    signal: input.signal,
+  });
+
+  input.prompt = '如何办理待办审批？';
+  const nonQuery = await prepareRuntimeAgentTools(
+    input,
+    { personalTaskQueryService: service },
+    false,
+  );
+  assert.equal(
+    nonQuery.tools.some((candidate) => candidate.id === 'personal_task_list'),
+    false,
+  );
+  input.prompt = '我有哪些待办？';
+  const noIdentity = { ...input, session: { ...input.session, userId: '' } };
+  const anonymous = await prepareRuntimeAgentTools(
+    noIdentity,
+    { personalTaskQueryService: service },
+    false,
+  );
+  assert.equal(
+    anonymous.tools.some((candidate) => candidate.id === 'personal_task_list'),
+    false,
+  );
 });
 
 test('unsupported authorized forms retain diagnostics and navigate without exposing denied APIs or dispatching writes', async () => {

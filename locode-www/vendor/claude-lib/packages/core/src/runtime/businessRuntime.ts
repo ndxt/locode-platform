@@ -10,3 +10,29 @@ export interface BusinessRuntimeAdapter {
     signal?: AbortSignal;
   }): Promise<unknown>;
 }
+
+/** A read-only summary of the authenticated person's active tasks in one application. */
+export interface PersonalTaskSummary {
+  totalTasks: number | null;
+  observedTasks: number;
+  summaryComplete: boolean;
+  itemsTruncated: boolean;
+  typeSummaryTruncated: boolean;
+  byType: Array<{ type: string; count: number }>;
+  tasks: Array<{ type: string; node: string }>;
+}
+
+/**
+ * Runtime service contract for querying tasks. Implementations derive the person and
+ * application from the authenticated host session; model arguments cannot select either.
+ */
+export interface PersonalTaskQueryService {
+  list(input: {
+    applicationId: string;
+    topUnit: string;
+    userId: string;
+    headers: Headers;
+    policyDigest: string;
+    signal?: AbortSignal;
+  }): Promise<PersonalTaskSummary>;
+}
