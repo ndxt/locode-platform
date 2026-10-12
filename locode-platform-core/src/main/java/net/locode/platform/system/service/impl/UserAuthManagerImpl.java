@@ -31,6 +31,7 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.UserAuthManager;
+import net.locode.platform.system.service.PasswordChangeChallengeManager;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +72,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
     @Autowired
     private SessionDataManager sessionDataManager;
 
+    @Autowired
+    private PasswordChangeChallengeManager passwordChangeChallenges;
+
     @Override
     public UserInfo fetchLoginUser(String userId) {
         if(StringUtils.isBlank(userId)){
@@ -93,7 +97,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
-        UserInfo userInfo = validatePasswordCredential(loginUser);
+        passwordChangeChallenges.clear(request);
+        UserInfo userInfo = validatePasswordCredential(loginUser, request);
         String topUnit = StringUtils.isBlank(loginUser.getTopUnit())
                 ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit();
 
@@ -118,6 +123,10 @@ public class UserAuthManagerImpl implements UserAuthManager {
      */
     @Override
     public UserInfo validatePasswordCredential(LoginDto loginUser) {
+        return validatePasswordCredential(loginUser, null);
+    }
+
+    private UserInfo validatePasswordCredential(LoginDto loginUser, HttpServletRequest request) {
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -145,6 +154,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
         CheckFailLogs.removeCheckFail(userInfo.getUserCode());
 
         if(userInfo.getPwdExpiredTime() != null && userInfo.getPwdExpiredTime().before(DatetimeOpt.currentUtilDate())){
+            if (request != null) {
+                passwordChangeChallenges.issue(request, userInfo.getUserCode());
+            }
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                 I18nSupport.getMessage("error.611.password_expired"));
         }

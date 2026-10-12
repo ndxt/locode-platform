@@ -28,6 +28,14 @@ public class AuthProperties {
 
     public static final String PREFIX = "auth";
 
+    /** 仅控制普通账号和 LDAP 登录，不影响改密等操作的验证码。 */
+    private LoginCaptcha loginCaptcha = new LoginCaptcha();
+
+    @Data
+    public static class LoginCaptcha {
+        private boolean enabled = true;
+    }
+
     /** USBKey 认证 */
     private UsbKey usbKey = new UsbKey();
 

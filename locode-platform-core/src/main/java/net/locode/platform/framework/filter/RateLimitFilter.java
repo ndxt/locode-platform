@@ -103,6 +103,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private int resolveLimit(String path) {
         // 登录接口
         if (path.contains("/sys/auth/login") || path.contains("/sys/auth/usbkey/")
+                || path.equals("/sys/ldap/login") || path.equals("/sys/person/changePassword")
                 || path.contains("/sys/m2m/token") || path.contains("/sys/mcp/tokens")
                 || path.contains("/sys/third/")) {
             return loginLimit;

@@ -32,4 +32,11 @@ public class LoginInfoDao extends BaseDaoImpl<LoginInfo, JSONObject> {
                 "update F_LOGIN_INFO set AUTO_LOGIN= 'F' where USER_CODE = ? and  LOGIN_SOURCE = ?",
                 new Object[]{userCode, loginSource});
     }
+
+    /** 只撤销当前凭据，避免同来源的新登录记录被误关闭。 */
+    public void closeAutoLogin(String userCode, String loginSource, String accessToken) {
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_LOGIN_INFO set AUTO_LOGIN='F' where USER_CODE=? and LOGIN_SOURCE=? and ACCESS_TOKEN=?",
+                new Object[]{userCode, loginSource, accessToken});
+    }
 }

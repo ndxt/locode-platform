@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseSingleData;
@@ -33,6 +34,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Controller
 @RequestMapping("/sys/ldap")
 public class LdapUserController extends BaseController {
+
+    @Autowired
+    private AuthProperties authProperties;
 
     @Autowired
     private LdapUserManager ldapUserManager;
@@ -64,7 +68,9 @@ public class LdapUserController extends BaseController {
     @PostMapping("/login")
     @WrapUpResponseBody
     public JSONObject enterpriseLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        if (authProperties.getLoginCaptcha().isEnabled()) {
+            LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        }
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         UserInfo userInfo = ldapUserManager.enterpriseLogin(loginInfo, request);

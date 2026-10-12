@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -25,6 +26,8 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
+import net.locode.platform.system.dto.PasswordChangeResult;
+import net.locode.platform.system.service.impl.CurrentUserPasswordManager;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.*;
@@ -32,6 +35,7 @@ import net.locode.platform.system.utils.LoginUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.session.web.http.HttpSessionIdResolver;
 
 import java.util.List;
 
@@ -63,6 +67,12 @@ public class PersonalSettingController extends BaseController {
     @Autowired
     private TenantManager tenantManager;
 
+    @Autowired
+    private CurrentUserPasswordManager currentUserPasswordManager;
+
+    @Autowired
+    private HttpSessionIdResolver sessionIdResolver;
+
     //---  用户注册接口----
     @Operation(summary = "验证用户输入的关键字是否可用")
     @GetMapping(value = "/checkId/{userId}")
@@ -92,12 +102,35 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "用户修改自己登录密码", description = "修改用户密码，必须通过旧密码验证")
     @PutMapping("/changePassword")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
-    public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
+    public PasswordChangeResult changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request,
+                                              HttpServletResponse response) {
         LoginUtil.verifyCheckCode(request, loginDto.getCheckCode());
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
-        userInfoManager.changeUserPassword(loginDto, 1);
+        loginDto.setUsername(SecurityOptUtils.decodeSecurityString(loginDto.getUsername()));
+        currentUserPasswordManager.changePassword(loginDto, request);
+        // 只记录结果和授权后的身份，不序列化密码；退出后也不由日志切面创建新 Session。
+        try {
+            OperationLogCenter.log(OperationLog.create().user(loginDto.getUserCode())
+                    .module("user").method("changePassword").content("修改密码")
+                    .topUnit(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT));
+        } catch (RuntimeException failure) {
+            logger.warn("Password changed, but audit recording failed", failure);
+        }
+        boolean logoutCompleted = true;
+        try {
+            SessionDataUtils.clearSessionData(request);
+        } catch (RuntimeException failure) {
+            logoutCompleted = false;
+            logger.warn("Password changed, but current session invalidation failed", failure);
+        }
+        try {
+            sessionIdResolver.expireSession(request, response);
+        } catch (RuntimeException failure) {
+            logoutCompleted = false;
+            logger.warn("Password changed, but session cookie expiry failed", failure);
+        }
+        return new PasswordChangeResult(true, logoutCompleted);
     }
 
     @Operation(summary = "修改用户信息（只能修改自己的基本信息）", description = "修改用户名、性别、生日、头像等等")

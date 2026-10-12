@@ -21,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.config.AuthProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.certification.UserPowerInfo;
@@ -61,6 +62,19 @@ import java.util.Set;
 @Controller
 @RequestMapping("/sys/auth")
 public class AuthController extends BaseController {
+
+    @Autowired
+    private AuthProperties authProperties;
+
+    @Operation(summary = "获取公开登录配置")
+    @GetMapping("/loginConfig")
+    @WrapUpResponseBody
+    public JSONObject loginConfig(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        JSONObject config = new JSONObject();
+        config.put("captchaEnabled", authProperties.getLoginCaptcha().isEnabled());
+        return config;
+    }
 
     @Autowired
     protected UserAuthManager userAuthManager;
@@ -160,7 +174,9 @@ public class AuthController extends BaseController {
     @RequestMapping(value = "/login", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject login(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        if (authProperties.getLoginCaptcha().isEnabled()) {
+            LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        }
         // 记录日志 - 登录
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
@@ -172,11 +188,16 @@ public class AuthController extends BaseController {
     @RequestMapping(value = "/testLogin", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject loginTest(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
-        //LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        if (authProperties.getLoginCaptcha().isEnabled()) {
+            LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
+        }
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
-        assert Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr",
-                "UserA", "UserB", "UserD", "UserU", "UserM", "UserO");
+        if (!Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr",
+                "UserA", "UserB", "UserD", "UserU", "UserM", "UserO")) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                    getI18nMessage("error.403.permission_denied", request));
+        }
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }

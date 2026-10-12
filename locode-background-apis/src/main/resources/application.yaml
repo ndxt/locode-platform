@@ -227,6 +227,9 @@ framework:
 
 # 认证配置
 auth:
+  # 部署级登录验证码开关；不影响修改密码等操作的验证码。
+  login-captcha:
+    enabled: ${LOCODE_LOGIN_CAPTCHA_ENABLED:true}
   # USBKey 认证（默认关闭；开启前需先执行 F_USER_BIND_INFO 增加 PUBLIC_KEY 列的 DDL）
   usb-key:
     enabled: false

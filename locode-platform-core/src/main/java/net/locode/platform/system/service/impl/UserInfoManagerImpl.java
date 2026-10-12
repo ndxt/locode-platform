@@ -30,6 +30,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Collection;
 import java.util.List;
@@ -247,6 +249,20 @@ public class UserInfoManagerImpl implements UserInfoManager {
         }
         userInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         userInfoDao.updateObject(new String[]{"userPin","pwdExpiredTime","lastUpdateTime"}, userInfo);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        evictUserInfoByUser(userInfo.getUserCode());
+                    } catch (RuntimeException failure) {
+                        logger.warn("Password changed, but user cache eviction failed", failure);
+                    }
+                }
+            });
+        } else {
+            evictUserInfoByUser(userInfo.getUserCode());
+        }
     }
 
     @Override

@@ -24,6 +24,7 @@ class AuthPropertiesTest {
     @Test
     void bindAllAuthenticationSections() {
         Map<String, Object> values = new LinkedHashMap<>();
+        values.put("auth.login-captcha.enabled", false);
         values.put("auth.usb-key.enabled", true);
         values.put("auth.usb-key.challenge-expire-seconds", 90);
         values.put("auth.usb-key.auth-level", 4);
@@ -52,6 +53,8 @@ class AuthPropertiesTest {
         Binder binder = new Binder(
                 ConfigurationPropertySources.from(new MapPropertySource("auth-test", values)));
         AuthProperties properties = binder.bind(AuthProperties.PREFIX, Bindable.of(AuthProperties.class)).get();
+        Assertions.assertFalse(properties.getLoginCaptcha().isEnabled());
+        Assertions.assertTrue(new AuthProperties().getLoginCaptcha().isEnabled());
 
         Assertions.assertTrue(properties.getUsbKey().isEnabled());
         Assertions.assertEquals(90, properties.getUsbKey().getChallengeExpireSeconds());
