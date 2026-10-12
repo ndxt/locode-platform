@@ -1,7 +1,10 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import assert from 'node:assert/strict';
+import { dirname, resolve } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createLocodeRuntimeToolRegistry } from '../../locode-bridge/src/runtimeHost.js';
 import { createLocodeMcpServer } from '../src/server.js';
 import {
@@ -45,7 +48,10 @@ function createSameTaskService() {
   let stageId = '';
   const calls: Array<{ method: string; applicationId: string; identity: string }> = [];
   const record = (method: string, identity: string) => {
-    calls.push({ method, applicationId, identity });
+    const call = { method, applicationId, identity };
+    calls.push(call);
+    if (process.argv.includes('--b10-stdio-fixture'))
+      process.stderr.write(`[B10_FIXTURE_CALL]${JSON.stringify(call)}\n`);
   };
 
   const service = {
@@ -213,179 +219,209 @@ function resultData(result: { data?: unknown; isError?: boolean; content: string
   return result.data;
 }
 
-test('ShenBi fixed developer task parity across Browser Runtime and MCP Server protocol', async () => {
-  const browserFixture = createSameTaskService();
-  const stdioFixture = createSameTaskService();
-  const workspace = await createTempWorkspace({ [planPath]: planSource });
-  const browserService = browserFixture.service as never;
-  const stdioService = stdioFixture.service as never;
-  const browserRegistry = createLocodeRuntimeToolRegistry({
-    locodeArtifactService: browserService,
-    prepareArtifactStage: async () => undefined,
-    skillProviderForSession: () => ({
-      readSkills: new Set(['locode']),
-      list: () => [],
-      read: () => '',
-      bundleVersion: () => 'fixture-1',
-    }),
-  });
-  const browserTools = browserRegistry.createTools({ planMode: { enabled: false } } as never);
-  const container = createTestContainer({ cwd: workspace.cwd });
-  const server = createLocodeMcpServer(stdioService);
-  const client = new Client(
-    { name: 'b10-same-task-fixture', version: '1.0.0' },
-    { capabilities: {} },
-  );
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-
-  const runBrowser = async (name: string, input: unknown) => {
-    const { result } = await runTool(findTool(browserTools, name), input, container);
-    return resultData(result);
-  };
-  const runStdio = async (name: string, input: Record<string, unknown>) => {
-    const response = await client.callTool({
-      name: resolveLocodeToolWireName(name),
-      arguments: input,
+if (process.argv.includes('--b10-stdio-fixture')) {
+  const fixture = createSameTaskService();
+  await createLocodeMcpServer(fixture.service as never).connect(new StdioServerTransport());
+} else {
+  test('ShenBi fixed developer task parity across Browser Runtime and MCP Server stdio process', async () => {
+    const browserFixture = createSameTaskService();
+    const workspace = await createTempWorkspace({ [planPath]: planSource });
+    const browserService = browserFixture.service as never;
+    const browserRegistry = createLocodeRuntimeToolRegistry({
+      locodeArtifactService: browserService,
+      prepareArtifactStage: async () => undefined,
+      skillProviderForSession: () => ({
+        readSkills: new Set(['locode']),
+        list: () => [],
+        read: () => '',
+        bundleVersion: () => 'fixture-1',
+      }),
     });
-    if (response.isError)
-      throw new Error(
-        response.content.map((item) => (item.type === 'text' ? item.text : '')).join('\n'),
-      );
-    return (response.structuredContent as { result?: unknown } | undefined)?.result;
-  };
-
-  try {
-    const foreignBrowser = await runTool(
-      findTool(browserTools, LOCODE_CONTEXT_GET_TOOL_NAME),
-      { applicationId: 'other-app' },
-      container,
-    );
-    assert.equal(foreignBrowser.result.isError, true);
-    const foreignStdio = await client.callTool({
-      name: resolveLocodeToolWireName(LOCODE_CONTEXT_GET_TOOL_NAME),
-      arguments: { applicationId: 'other-app' },
-    });
-    assert.equal(foreignStdio.isError, true);
-    assert.equal(browserFixture.calls.length, 0);
-    assert.equal(stdioFixture.calls.length, 0);
-
-    // The MCP client reads the bundled Skill; the embedded host has the same Skill loaded.
-    await runStdio('mcp__locode_skill__read', { name: 'locode' });
-
-    const browserSource = await runBrowser(LOCODE_RESEARCH_READ_TOOL_NAME, {
-      sourceId,
-      expectedHash: sourceHash,
-      limit: 1000,
-    });
-    const stdioSource = await runStdio(LOCODE_RESEARCH_READ_TOOL_NAME, {
-      sourceId,
-      expectedHash: sourceHash,
-      limit: 1000,
-    });
-    assert.deepEqual(browserSource, stdioSource);
-
-    const browserContext = await runBrowser(LOCODE_CONTEXT_GET_TOOL_NAME, {
-      applicationId,
-      includeDescriptions: true,
-    });
-    const stdioContext = await runStdio(LOCODE_CONTEXT_GET_TOOL_NAME, {
-      applicationId,
-      includeDescriptions: true,
-    });
-    assert.deepEqual(browserContext, stdioContext);
-
-    const browserProgress = await runBrowser(LOCODE_PROGRESS_READ_TOOL_NAME, { planDocId });
-    const stdioProgress = await runStdio(LOCODE_PROGRESS_READ_TOOL_NAME, { planDocId });
-    assert.deepEqual(browserProgress, stdioProgress);
-    assertSubset(browserProgress, {
-      identity: {
-        applicationId,
-        fileId: planDocId,
-        docType: 'plan',
-        nodeRevision: '8',
-        contentRevision: '12',
+    const browserTools = browserRegistry.createTools({ planMode: { enabled: false } } as never);
+    const container = createTestContainer({ cwd: workspace.cwd });
+    const fixtureFile = fileURLToPath(import.meta.url);
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: ['--import', 'tsx', fixtureFile, '--b10-stdio-fixture'],
+      cwd: resolve(dirname(fixtureFile), '..'),
+      env: {
+        PATH: process.env.PATH ?? '',
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+        ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
       },
-      freshAcceptanceVerified: false,
+      stderr: 'pipe',
     });
+    const stderrOutput: string[] = [];
+    const stderr = transport.stderr;
+    if (!stderr) throw new Error('The stdio fixture must expose its diagnostic stream.');
+    stderr.on('data', (chunk: Buffer | string) => stderrOutput.push(chunk.toString()));
+    const client = new Client(
+      { name: 'b10-same-task-stdio-fixture', version: '1.0.0' },
+      { capabilities: {} },
+    );
 
-    const browserStage = await runBrowser(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
-      applicationId,
-      paths: [{ path: planPath, fileId: planDocId, docType: 'plan' }],
-    });
-    const stdioStage = await runStdio(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
-      applicationId,
-      artifacts: [
-        {
-          fileType: 'md',
+    const runBrowser = async (name: string, input: unknown) => {
+      const { result } = await runTool(findTool(browserTools, name), input, container);
+      return resultData(result);
+    };
+    const runStdio = async (name: string, input: Record<string, unknown>) => {
+      const response = await client.callTool({
+        name: resolveLocodeToolWireName(name),
+        arguments: input,
+      });
+      if (response.isError)
+        throw new Error(
+          response.content.map((item) => (item.type === 'text' ? item.text : '')).join('\n'),
+        );
+      return (response.structuredContent as { result?: unknown } | undefined)?.result;
+    };
+
+    try {
+      await client.connect(transport);
+      const foreignBrowser = await runTool(
+        findTool(browserTools, LOCODE_CONTEXT_GET_TOOL_NAME),
+        { applicationId: 'other-app' },
+        container,
+      );
+      assert.equal(foreignBrowser.result.isError, true);
+      const foreignStdio = await client.callTool({
+        name: resolveLocodeToolWireName(LOCODE_CONTEXT_GET_TOOL_NAME),
+        arguments: { applicationId: 'other-app' },
+      });
+      assert.equal(foreignStdio.isError, true);
+      assert.equal(browserFixture.calls.length, 0);
+
+      // The MCP client reads the bundled Skill; the embedded host has the same Skill loaded.
+      await runStdio('mcp__locode_skill__read', { name: 'locode' });
+
+      const browserSource = await runBrowser(LOCODE_RESEARCH_READ_TOOL_NAME, {
+        sourceId,
+        expectedHash: sourceHash,
+        limit: 1000,
+      });
+      const stdioSource = await runStdio(LOCODE_RESEARCH_READ_TOOL_NAME, {
+        sourceId,
+        expectedHash: sourceHash,
+        limit: 1000,
+      });
+      assert.deepEqual(toJsonValue(browserSource), stdioSource);
+
+      const browserContext = await runBrowser(LOCODE_CONTEXT_GET_TOOL_NAME, {
+        applicationId,
+        includeDescriptions: true,
+      });
+      const stdioContext = await runStdio(LOCODE_CONTEXT_GET_TOOL_NAME, {
+        applicationId,
+        includeDescriptions: true,
+      });
+      assert.deepEqual(toJsonValue(browserContext), stdioContext);
+
+      const browserProgress = await runBrowser(LOCODE_PROGRESS_READ_TOOL_NAME, { planDocId });
+      const stdioProgress = await runStdio(LOCODE_PROGRESS_READ_TOOL_NAME, { planDocId });
+      assert.deepEqual(toJsonValue(browserProgress), stdioProgress);
+      assertSubset(browserProgress, {
+        identity: {
+          applicationId,
           fileId: planDocId,
           docType: 'plan',
-          name: 'B10 ShenBi plan',
-          path: planPath,
-          source: planSource,
+          nodeRevision: '8',
+          contentRevision: '12',
         },
-      ],
-    });
-    assert.deepEqual(browserStage, stdioStage);
+        freshAcceptanceVerified: false,
+      });
 
-    const browserCommit = await runBrowser(LOCODE_ARTIFACT_COMMIT_TOOL_NAME, {
-      applicationId,
-      stageId: 'stage-b10-shenbi-fixture',
-    });
-    const stdioCommit = await runStdio(LOCODE_ARTIFACT_COMMIT_TOOL_NAME, {
-      applicationId,
-      stageId: 'stage-b10-shenbi-fixture',
-    });
-    assert.deepEqual(browserCommit, stdioCommit);
+      const browserStage = await runBrowser(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
+        applicationId,
+        paths: [{ path: planPath, fileId: planDocId, docType: 'plan' }],
+      });
+      const stdioStage = await runStdio(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
+        applicationId,
+        artifacts: [
+          {
+            fileType: 'md',
+            fileId: planDocId,
+            docType: 'plan',
+            name: 'B10 ShenBi plan',
+            path: planPath,
+            source: planSource,
+          },
+        ],
+      });
+      assert.deepEqual(toJsonValue(browserStage), stdioStage);
 
-    const browserReadback = await runBrowser(LOCODE_FILE_READ_TOOL_NAME, {
-      applicationId,
-      fileId: planDocId,
-      fileType: 'md',
-    });
-    const stdioReadback = await runStdio(LOCODE_FILE_READ_TOOL_NAME, {
-      applicationId,
-      fileId: planDocId,
-      fileType: 'md',
-    });
-    assert.deepEqual(browserReadback, stdioReadback);
-    assertSubset(browserReadback, {
-      ref: {
+      const browserCommit = await runBrowser(LOCODE_ARTIFACT_COMMIT_TOOL_NAME, {
+        applicationId,
+        stageId: 'stage-b10-shenbi-fixture',
+      });
+      const stdioCommit = await runStdio(LOCODE_ARTIFACT_COMMIT_TOOL_NAME, {
+        applicationId,
+        stageId: 'stage-b10-shenbi-fixture',
+      });
+      assert.deepEqual(toJsonValue(browserCommit), stdioCommit);
+
+      const browserReadback = await runBrowser(LOCODE_FILE_READ_TOOL_NAME, {
+        applicationId,
         fileId: planDocId,
         fileType: 'md',
-        moduleId,
-        raw: { applicationId, docType: 'plan', nodeRevision: '9', contentRevision: '13' },
-      },
-      source: planSource,
-    });
+      });
+      const stdioReadback = await runStdio(LOCODE_FILE_READ_TOOL_NAME, {
+        applicationId,
+        fileId: planDocId,
+        fileType: 'md',
+      });
+      assert.deepEqual(toJsonValue(browserReadback), stdioReadback);
+      assertSubset(browserReadback, {
+        ref: {
+          fileId: planDocId,
+          fileType: 'md',
+          moduleId,
+          raw: { applicationId, docType: 'plan', nodeRevision: '9', contentRevision: '13' },
+        },
+        source: planSource,
+      });
 
-    for (const { calls } of [browserFixture, stdioFixture]) {
-      assert.deepEqual(
-        calls.map((call) => call.method),
-        [
-          'research_read',
-          'context_get',
-          'progress_read',
-          'artifact_stage',
-          'artifact_commit',
-          'file_read',
-        ],
-      );
-      assert.equal(
-        calls.every((call) => call.applicationId === applicationId),
-        true,
-      );
-      assert.deepEqual(
-        calls.map((call) => call.identity),
-        [sourceId, applicationId, planDocId, planDocId, planDocId, planDocId],
-      );
+      await client.close();
+      const stdioCalls = stderrOutput
+        .join('')
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith('[B10_FIXTURE_CALL]'))
+        .map(
+          (line) =>
+            JSON.parse(line.slice('[B10_FIXTURE_CALL]'.length)) as {
+              method: string;
+              applicationId: string;
+              identity: string;
+            },
+        );
+
+      for (const calls of [browserFixture.calls, stdioCalls]) {
+        assert.deepEqual(
+          calls.map((call) => call.method),
+          [
+            'research_read',
+            'context_get',
+            'progress_read',
+            'artifact_stage',
+            'artifact_commit',
+            'file_read',
+          ],
+        );
+        assert.equal(
+          calls.every((call) => call.applicationId === applicationId),
+          true,
+        );
+        assert.deepEqual(
+          calls.map((call) => call.identity),
+          [sourceId, applicationId, planDocId, planDocId, planDocId, planDocId],
+        );
+      }
+    } finally {
+      await client.close();
+      await workspace.cleanup();
     }
-  } finally {
-    await client.close();
-    await server.close();
-    await workspace.cleanup();
-  }
-});
+  });
+}
 
 function assertSubset(actual: unknown, expected: unknown): void {
   if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
@@ -396,4 +432,10 @@ function assertSubset(actual: unknown, expected: unknown): void {
     return;
   }
   assert.equal(actual, expected);
+}
+
+function toJsonValue<T>(value: T): T {
+  const serialized = JSON.stringify(value);
+  assert.notEqual(serialized, undefined, 'The Browser Runtime result must be JSON-serializable.');
+  return JSON.parse(serialized) as T;
 }
