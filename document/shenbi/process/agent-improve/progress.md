@@ -181,3 +181,11 @@ B14三个固定并发组全部完成，保留原始模型请求、父子usage、
 DB资源发现已改为应用关联资源目录；第二轮ShenBi UI发现一个绑定资源和一个设计文档成功。完整MCP839项为838通过、0失败、1 Windows symlink跳过；Skills分发专项16/16、11技能4.0.0分发校验、MCP类型/编译及受影响格式通过。新候选`b15-application-db-20261010`仓库外stdio2/2、综合1/1、2548文件source/dist/manifest/lock与冻结一致，旧候选另存为历史；详见 [验证记录](verification-2026-10-10.md)。
 
 业务persona的当前授权目录尚未取得，F01整体仍未通过。当前独立需求、计划与模块生成仍在执行，未完成本轮原生对象独立回读，F02/F03不记完成；Word/PDF/网络资料、物理数据库及页面/API/流程/权限/业务行为、双账号审批与跨入口接续仍按 [现场准备](field-acceptance.md) 验证。UI两轮耗时仅为近似观察，不是匹配的效率比较；B15整体仍未通过。
+
+## 2026-10-12 恢复B15主线与图表空数据提示
+
+按用户要求继续执行原实施计划，B15保持主线，不因恢复/更新总目标而暂停。B10目标已限定为 ShenBi 开发助手的 Browser Runtime 与外部 stdio MCP 对齐；Bubble业务不纳入外部MCP。`implementation-plan.md`、能力矩阵与现场清单均保持此边界。
+
+F08图表空状态补充“有查询记录但分类/数值字段无法组成可绘制数据点”的提示，并保留下方同一结果表格；零行结果继续显示未绘图提示。`AgentAnalysisCard.test.tsx` 定向测试3项全部通过，代码已提交并推送（`7ee28f0e1`）。这只证明UI分支行为，不代表非空图表、Bubble整体验收或业务数据查询通过。
+
+F04核验仍受单文件远端正文读取入口限制。IDE内置Read读取的 `/tableDesign.db.json` 明确是本地草稿：V2 unified，资源 `TestOnt01:H2`，扫描时间 `2026-10-12T04:44:42.041Z`，含20张表并包含 `B15_20261010_REQUEST`；该文件不含docId、fileId或revision，且不是远端原生回读。远端文档目录此前GET只证明docId `f57f68e259323e623ad0b5e256174a1f`、fileId `6b3e1f22f4a65cfebb6df27c9969faeb` 与 `lastUpdateTime=2026-10-09 08:38:11`；只读文件工具未在当前IDE工具池激活，数据库 `read_context` 返回资源catalog而非正文。未保存、同步或发布该20表本地草稿，继续寻找可信远端单文件读取/差异与CAS路径；不做全项目flush。
