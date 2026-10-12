@@ -42,6 +42,7 @@ F04 实际发布尝试中发现：物理表发布服务已经要求调用方传�
 - 通过 IDE 的“查看 JSON”读取当前可见本地 `tableDesign` 内容（未读取 IndexedDB、未点击复制/保存/发布）：`resourceId=TestOnt01:H2`，`scannedAt=2026-10-12T04:44:42.041Z`；其中图结构包含原有19表及 `B15_20261010_REQUEST`，目标图节点 id 为 `f6fe4012-e98c-48d7-b0e9-196a0739cf0a`、草稿 id 为 `GqoLZqlqSbmX4pKIMx6Ygg`、8列，草稿发布状态 `N`。
 - 与同一 tableDesign 的本轮原生 GET 对照：后台 `docId=f57f68e259323e623ad0b5e256174a1f`、`docType=tableDesign`、`applicationId=TestOnt01`，服务器文档修订时间为 2026-10-09；其完整图表清单为19张且不含任何 B15 表，7条关系也不涉及该表。故本地草稿与后台文档存在明确差异，F04 远端设计文档持久化仍未通过。
 - 代码审查确认 MCP artifact stage/commit 会生成仅包含所选工件的 workspace commit，并携带 baseRevision/projectGeneration；该路径不调用 IDE `flushPendingChanges`。但这会用完整 `tableDesign` 文档正文更新远端，不能只凭“单工件提交”推断不会覆盖已有设计。提交前仍须比较当前服务器文档的非目标表/关系与本地快照，或从最新服务器内容做受版本保护的合并。本轮没有 stage、commit、flush 或同步，也没有更改物理数据库。
+- 后续尝试按精确 docId 通过 IDE Agent 只读回读后台正文；工具搜索没有形成 fileId/docId 级读取调用，误路由到 `mcp__locode_db__read_context({resourceId:"TestOnt01:H2"})`，只返回 `scope=catalog-page`、`catalogTableCount=20`。该结果不是指定 `tableDesign` 正文，也不证明19个非目标表内容一致。没有读取业务行或写入；Agent 返回资源级结果后立即中断后续分析。F04 继续等待精确文档读取与受 CAS 保护的合并路径。
 
 ## 2026-10-12 B15 UserD/TestOnt01 文档与模块原生验收
 
