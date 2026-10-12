@@ -20,6 +20,21 @@ F04 实际发布尝试中发现：物理表发布服务已经要求调用方传�
 - 验证：MCP 包全量测试 830 项，829 通过、0 失败、1 项因 Windows 符号链接权限跳过；包类型检查、专项输入校验测试和 Prettier 检查通过。
 - 本次改进仅提升调用合同的前置校验与模型输入准确性；不代表外部 stdio MCP 与 Browser Runtime 已完成真实同任务原生验收。B10/B15 仍按计划继续。
 
+## 2026-10-12 B15 F05/F08 继续准备
+
+- 新增 [F05 独立验收计划](field/f05-b15-testont01-20261012.md)，将页面/API 闭环与原 F02/F03 三工件样例分开，不改写其范围。只读回读确认需求 revision 1102 包含可复用的 REQ-001/003/004/005/007；计划文档的既有范围止于原三工件。ShenBi 宿主已按精确 `skill://` URI 读取 API authoring/test 与页面 schema/patterns。目标表主键专项核验误路由为资源级 `read_context`，返回20表目录页后立即中断后续分析；没有查询业务行或写入。API/页面 delegate 及普通创建入口仍未确认，ID 安全生成也未通过；未创建 F05 工件。
+- Agent Bubble 另开新会话后，基于当前配置回答了库存、入库、出库、操作日志查询及图表等功能；随后给出只读“库存查询列表”入口，点击后实际导航至 TestOnt01 页面 `07dd55f77e7ace52c29472`。本轮没有执行查询或写入。该结果是 F08 问答/导航部分通过，不代表本人查询、待办、参数补齐、办理或图表数据源已验。
+- 随后在业务助手请求 UserD 授权范围内的库存状态汇总与饼图。实际查询来源为只读 DDE `GET /dde/run/71d44e8c091c`（别名 `/dde/gateway/TestOnt01/inventory/item/list`，`inventory_item`，metadata tableId `CSF2JzKiTsSVqDf0kLkr4w`），无筛选、pageNo=1/pageSize=200，返回 total=0；Agent 未展示明细，也未调用写接口。该空结果不能验证统计覆盖完整性。
+- Bubble 将请求的饼图改为柱状图，称“图表卡片已生成”；但页面实际可访问结果只有来源/条件说明和空表格，截图没有可见柱状图或饼图，AX 结构也未暴露图形数据点/ChartSpec。因此图表要求未通过，且功能介绍声称支持饼图与这次运行中的“当前不支持饼图”存在冲突。未补造状态数值。
+- 随后查询当前UserD本人待办的汇总，Bubble 明确回复当前应用没有可验证的待办查询能力；按请求未改查出库单、历史记录或其他用户数据，也未办理。
+- B15 仍在进行：F04 的物理建表通过但原生 GET 明确确认远端 tableDesign 缺目标表；F05 仅完成资料/边界准备，API/page 仍未创建且 POST 主键生成未证实；F06 仍缺不同于 UserD 的审批账号；F08 问答/导航通过、查询返回0条，图表未通过，待办/参数补齐/办理仍待验；F09 的 Browser/stdio MCP 同计划原生回读待验；F10 尚未完成。
+
+## 2026-10-12 F04 本地与服务端设计文档差异复核
+
+- 通过 IDE 的“查看 JSON”读取当前可见本地 `tableDesign` 内容（未读取 IndexedDB、未点击复制/保存/发布）：`resourceId=TestOnt01:H2`，`scannedAt=2026-10-12T04:44:42.041Z`；其中图结构包含原有19表及 `B15_20261010_REQUEST`，目标图节点 id 为 `f6fe4012-e98c-48d7-b0e9-196a0739cf0a`、草稿 id 为 `GqoLZqlqSbmX4pKIMx6Ygg`、8列，草稿发布状态 `N`。
+- 与同一 tableDesign 的本轮原生 GET 对照：后台 `docId=f57f68e259323e623ad0b5e256174a1f`、`docType=tableDesign`、`applicationId=TestOnt01`，服务器文档修订时间为 2026-10-09；其完整图表清单为19张且不含任何 B15 表，7条关系也不涉及该表。故本地草稿与后台文档存在明确差异，F04 远端设计文档持久化仍未通过。
+- 代码审查确认 MCP artifact stage/commit 会生成仅包含所选工件的 workspace commit，并携带 baseRevision/projectGeneration；该路径不调用 IDE `flushPendingChanges`。但这会用完整 `tableDesign` 文档正文更新远端，不能只凭“单工件提交”推断不会覆盖已有设计。提交前仍须比较当前服务器文档的非目标表/关系与本地快照，或从最新服务器内容做受版本保护的合并。本轮没有 stage、commit、flush 或同步，也没有更改物理数据库。
+
 ## 2026-10-12 B15 UserD/TestOnt01 文档与模块原生验收
 
 现场样例 B15 的 F02/F03 最小链路已完成原生保存与独立回读：
@@ -91,7 +106,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
 | B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
-| B15  | F02/F03 核心工件与 F04 物理结构已验，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块和 docType=plan 计划已原生保存/读取（需求 revision 1102、计划 revision 1103、正文及来源指纹匹配）；F04 另建的 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布成功，fingerprint 与 SQL 预览绑定，物理回读确认 8 列且无业务行。tableDesign 文件仍待安全单文件同步；REQUEST_NO 唯一索引、CHECK、业务运行、页面/API/流程/权限、Bubble 应用内行为、Browser/stdio 同任务原生闭环、权限/版本/恢复正反例和 F05–F10 均未全部验收。保持不做全项目 flush、不重放旧审批实例 |
+| B15  | F02/F03 核心工件与 F04 物理结构已验，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块和 docType=plan 计划已原生保存/读取（需求 revision 1102、计划 revision 1103、正文及来源指纹匹配）；F04 另建的 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布成功，fingerprint 与 SQL 预览绑定，物理回读确认 8 列且无业务行。F05 独立计划已形成，API/页面生成工具未激活、未生成；F08 Bubble 功能问答和库存查询导航已现场通过，个人数据查询/待办、参数补齐、办理和统计来源仍待验。tableDesign 文件仍待安全单文件同步；REQUEST_NO 唯一索引、CHECK、流程/权限、Browser/stdio 同任务原生闭环、权限/版本/恢复正反例和 F05–F10 均未全部验收。保持不做全项目 flush、不重放旧审批实例 |
 
 ## 2026-10-10 启动
 
