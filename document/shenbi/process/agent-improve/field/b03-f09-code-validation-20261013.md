@@ -32,4 +32,6 @@
 
 ## 现场边界
 
+首次部署实际暴露循环依赖，构建成功不是启动成功。现只在文档管理器注入 `ProjectWriteTargetResolver` 处加 `@Lazy`，不改全局 Spring 循环开关。新增 `WorkspaceDocumentDependencyStartupTest` 用真实三服务、`allowCircularReferences=false`、实际事务代理和 H2 DAO，两种注册次序 **2/2** 通过；该启动链实际创建正确模块文档，并拒绝 foreign/missing 模块且零写。与上述文档/本体/Stage5 11 类联合重验 **73 总计、70 通过、3 MySQL 跳过、零失败**，日志 `locode-b03-startup-tests-20261013.log`。这是重新运行的相关组，不能与此前 69/Stage5 结果重复累加。实际重新部署另记。
+
 UserD 申请人角色加入与刷新后本人列表读取已经独立记录。B03 空设计文档尚未创建，F09 修复后的四用例尚未重跑；后台部署与保护接口验证另记。没有 provider 请求、3100 重启、成功 CREATE 写入、DDL 或 Bubble MCP 扩展。独立 UserB 登录和真实模型分支仍待原外部条件。

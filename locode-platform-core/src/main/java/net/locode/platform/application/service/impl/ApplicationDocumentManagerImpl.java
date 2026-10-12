@@ -12,6 +12,7 @@ import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Autowired
     private ProjectWriteGateManager projectWriteGate;
     @Autowired
+    @Lazy
     private ProjectWriteTargetResolver projectWriteTargetResolver;
 
     private String guardContent(ApplicationDocument document, String content, String userCode) {

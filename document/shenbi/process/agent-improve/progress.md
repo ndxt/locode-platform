@@ -4,6 +4,8 @@
 
 ## 2026-10-13 F09 保存用例与 B03 模块归属接续
 
+修复阶段提交 `4e9bdd21f` 已推送，fetch 后与 origin/master 0/0。依规完成 core/reactor 强制 install、后台强制 package、前端 frozen install，但现场启动暴露 `ApplicationDocumentManager → ProjectWriteTargetResolver → ResourceIdentityManager → ApplicationDocumentManager` 循环依赖，8080 未成功提供服务；构建成功不记为部署成功。现已仅在文档管理器的统一校验器注入点增加 `@Lazy`，未开放全局循环开关或重复校验。真实 bean 容器/事务代理启动回归 **2/2**，相关 11 类 **73 总计、70 通过、3 MySQL 跳过**；正在准备重新部署。[失败部署证据](field/backend-native-contract-deployment-failed-20261013.json) 保留；未重跑 F09、未创建 B03 文档。
+
 阶段提交 `abfda11dc` 已推送并同步 origin/master；仅测试和证据变更，没有因此重启服务。F09 两接口四条用例已保存，LIST 原生名称和 workspace 完整路径已分别恢复并独立比对，所有非测试定义保持。首次真实执行为 **2 通过、2 失败**：LIST 被实际业务角色拒绝，CREATE 在合同读取前置被开发 PAT 路径拒绝，未发送业务 POST。原始失败和恢复步骤全部保留，见 [F09 记录](field/f09-b15-testont01-20261013.md)。
 
 当前源码已经修复稀疏身份水合和测试保存原生正文保留，并增加精确单 ID 的 `/dde/info/published/{id}` 开发读取。published 默认和业务角色校验保持；没有开放 Bubble 的业务能力目录。独立审查进一步补齐原生 ID/应用缺失时拒绝的门禁。最终 MCP 全量 **920 项、919 通过、1 跳过**，后端发布合同/身份/PAT/角色定向 **78/78**，类型检查和本地 MCP 构建通过，等待本轮阶段提交与后台部署后重验。UserD 已经通过原生角色管理加入现有申请人角色；刷新后 UserA 保留，原角色 21 项授权快照未改变，运行菜单能打开 B15 本人列表并显示已有一条草稿。该结果不替代独立普通账号权限矩阵或完整计划验收。
