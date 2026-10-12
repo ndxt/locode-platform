@@ -162,11 +162,19 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
 | B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
-| B15  | F02/F03 核心工件与 F04 结构闭环已验，最终闭环仍进行中 | UserD/TestOnt01 的需求、模块、F02/F03原生计划和 F04 结构闭环已验；目标表 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布，tableDesign 也已单件 CAS 保存并独立回读。用户另授权按独立 F05 计划继续页面/API，原三工件计划保持不改。F05-A 已精确回读 metadata/draft/physical；ID 配置 W/N、REQUEST_NO 配置 U/N 均由预览、单次写入和独立 metadata 回读确认，ID 为 Snowflake long、编号为 32 位 UUID。尚未创建 API/page，也未读写业务行；运行时生成未验。API/page 路由、隔离目录和目标名已确认；应用级 generation 不公开，后续由原生 stage 快照/CAS 管理。F08问答/导航与零行图表空状态已验；非空图形、本人查询/待办、参数补齐和办理仍待验。REQUEST_NO唯一索引、CHECK、流程/权限、B10 Browser/stdio 同任务原生闭环及权限/版本/恢复正反例仍未全部验收。不做全项目 flush、不重放旧审批实例 |
+| B15  | F02/F03 核心工件与 F04 结构闭环已验；F05 LIST API 草稿已保存，最终闭环仍进行中 | UserD/TestOnt01 的需求、模块、F02/F03 原生计划和 F04 结构闭环已验；目标表 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布，`tableDesign` 已单件 CAS 保存并独立回读。独立 F05 计划不扩大原三工件计划。F05-A 已确认 ID=W/N Snowflake long、REQUEST_NO=U/N 32 位 UUID，均有单次元数据写入和独立回读证据。2026-10-12 使用官方 `@locode2/mcp@4.1.0` stdio 普通 API authoring 路由创建 LIST API 草稿：fileId `cb2129821714604b7189e6a95c196f91`，模块 `B15UserD20261010Module`，workspace revision `1117→1118`、projectRevision `71→72`，commit `completed`、`replayed=false`、`published=false`；validate 无问题/合同警告，stage 明确 `create`，独立树和正文回读一致。未发布、未执行 API、未读写业务行、未触碰全局同步队列。CREATE API、页面、API运行与页面验收、唯一 POST 尚未完成；F05 总体仍进行中。F08 问答/导航与零行图表空状态已验；非空图形、本人查询/待办、参数补齐和办理仍待验。REQUEST_NO 唯一索引、CHECK、审批/权限、B10 Browser/stdio 同任务权限矩阵仍待验；不做全项目 flush，不重放旧审批实例 |
 
 ## 2026-10-10 启动
 
 用户批准本地详细计划和逐批持续实施。依据当前代码将需求分析/总入口、多数据库选择和应用知识库归属分配到不重叠文件范围并行实施；主代理负责计划、MCP权限服务和集成检查。
+
+## 2026-10-12 F05-B LIST API 草稿保存与独立回读
+
+- 在 UserD / `TestOnt01` / `Toftxj8v` 使用当前配置的官方 `@locode2/mcp@4.1.0` stdio。现场 `doctor` 确认认证、租户与 Workspace V2 有效；新鲜原生应用记录 generation `1`、projectIdentity `1DBvOfOKQgy8pnMmUL93cg`、projectRevision `71`，Workspace revision `1117`。唯一测试资源为 `TestOnt01:H2`；精确 metadata 回读确认表 `B15_20261010_REQUEST`、metadataTableId `oJ5INmeMaK-q_IwkS2fN-g`、八列及 ID=W/N、REQUEST_NO=U/N；模块为 `B15UserD20261010Module`。
+- API typed delegate 此前只调用一次并返回平台内部错误，按其合同没有重试或改写原 pilot 结论；随后依据 `locode-api` 普通 authoring workflow 通过 MCP `artifacts` transport 继续。新鲜目录与精确 file search 确认目标 ID/path 为空闲。首轮 `artifact_diff` 返回 `operation=unknown`、`changed=null`、`baseReadback=unavailable`；未将其误判为 create，先用精确 ID 检索和目录树独立确认不存在该 ID/路径，且父目录在 revision 1117 下只有目录节点。
+- `artifact_validate` 返回 `ok=true`、issues 为空、合同审查 findings 为空。单件 `artifact_stage` 明确 operation=`create`，stageId `locode-stage-mv58pdv3-8b0449ccc9a83`，只包含 LIST API `cb2129821714604b7189e6a95c196f91`、path `/B15_20261010_UserD/B15_20261012_REQUEST_LIST.api.json`、module `B15UserD20261010Module`。`artifact_commit` 返回 `completed`、`replayed=false`、revision `1118`、projectRevision `72`、generation `1`、`published=false`。
+- 独立 `file_tree_list` 回读 nodeId/remoteId 均为该 API ID、父节点为隔离目录，Workspace revision `1118`；原生 `file_read` 回读 module、GET route、metadataTableId、只读 effect 和三节点图。回读正文与提交提案在剥离后端补入的默认字段后语义 JSON 完全一致，规范化正文 SHA-256 `5977eab93d5ab6eca4b6dfd3da3a486dd28109065187a8e928b941625218da8`。
+- 本次没有调用 `artifact_publish`、`gateway_run`、业务数据读取/写入或 IDE 项目级 outbox flush。浏览器里同一 API 仍有本地待同步副本；未触碰其余待同步操作、失败项或 `/tableDesign.db.json` 冲突。运行验收仍待后续 F05-D。下一步依赖已确认的服务器生成规则创建 CREATE API，并以其实际 ID 接入列表/新建页面。
 
 已有能力不重复开发；旧五域评测中的15目标/R01～R12及其未验边界属于既有证据，不移作本计划的完成分母，不自动重放业务样本。当前未做业务数据修改、角色授权或发布操作。
 
