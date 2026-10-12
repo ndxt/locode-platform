@@ -1,3 +1,13 @@
+# 未发布的源码变更
+
+- 新增 `mcp__locode_progress__review` / `mcp__locode_progress__verify`，将原生计划的规划记录接入
+  共享的保存与静态验证服务。明确选择 1–3 个目标，完整读取需求、依赖与目标身份/版本/正文摘要；
+  客户端不能传入 proof、替换正文或检查项。验证结果只生成可审阅 stage，保存仍需显式 commit。
+- 保存/静态观察记录 checkedAt，计划提交仅保护计划基线；发布、真实业务执行及未分配需求继续
+  独立验收。这些变更尚未重新发布，已发布的 npm 4.1.0 状态保持。
+
+---
+
 # @locode2/mcp 4.1.0
 
 本版与 `@locode2/skills@4.1.0` 配套发布，包含 `locode-requirements` 需求分析 Skill，并修正 MCP 数据库设计文档读取契约。

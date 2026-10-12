@@ -93,7 +93,9 @@ function renderWorkspaceHost(options: Parameters<typeof useWorkspaceHost>[0]) {
   return renderHook(() => useWorkspaceHost(options));
 }
 
-async function renderNativeReloadHost() {
+async function renderNativeReloadHost(
+  getSyncDetails?: (projectId: string) => Promise<WorkspaceSyncDetails>,
+) {
   Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
   useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
   const fileId = 'native-api-node';
@@ -126,6 +128,7 @@ async function renderNativeReloadHost() {
   );
   const vfs = {
     ...createVfs(),
+    ...(getSyncDetails ? { getSyncDetails } : {}),
     getNode: vi.fn(async () => node),
     listTree: vi.fn(async () => [node]),
     readFile: vi.fn(async () => body),
@@ -455,6 +458,82 @@ describe('native single-file reload bridge', () => {
       expect(host.readBody()).toEqual(host.oldBody);
       expect(host.vfs.writeFile).not.toHaveBeenCalled();
       if (change !== 'unmount') host.unmount();
+      host.editor.destroy();
+    },
+  );
+
+  it.each(['success', 'failure'] as const)(
+    'waits for the new application bootstrap when the previous application finishes with %s',
+    async (previousResult) => {
+      let finishA!: (details: WorkspaceSyncDetails) => void;
+      let failA!: (error: Error) => void;
+      let finishB!: (details: WorkspaceSyncDetails) => void;
+      const bootstrapA = new Promise<WorkspaceSyncDetails>((resolve, reject) => {
+        finishA = resolve;
+        failA = reject;
+      });
+      const bootstrapB = new Promise<WorkspaceSyncDetails>((resolve) => (finishB = resolve));
+      const getSyncDetails = vi.fn((projectId: string) =>
+        projectId === 'project-1' ? bootstrapA : bootstrapB,
+      );
+      const host = await renderNativeReloadHost(getSyncDetails);
+      const oldReads = Promise.allSettled([
+        host.result.current.filesystemService!.listTree(),
+        host.result.current.filesystemService!.reloadFile!(host.fileId),
+      ]);
+      const fileIdB = 'native-api-node-b';
+      const nodeB: FSNodeMetadata = {
+        id: fileIdB,
+        name: 'Native B',
+        type: 'file',
+        fileType: 'api',
+        parentId: null,
+        path: '/Native B.api.json',
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const bodyB = { ...host.freshBody, id: 'native-artifact-b' };
+      let readyB = false;
+      host.vfs.getNode.mockImplementation(async () => nodeB);
+      host.vfs.listTree.mockImplementation(async () => (readyB ? [nodeB] : []));
+      host.vfs.reloadRemoteFile.mockImplementation(async (projectId, fileId, options) => {
+        expect(projectId).toBe('project-2');
+        expect(fileId).toBe(fileIdB);
+        if (!readyB) throw new Error('The new application bootstrap is still pending.');
+        options?.beforeApply?.();
+        return bodyB;
+      });
+      host.rerender({ options: { ...host.options, activeProjectId: 'project-2' } });
+      await waitFor(() => expect(host.vfs.initialize).toHaveBeenCalledWith('project-2'));
+      await waitFor(() => expect(host.result.current.vfsInitialized).toBe(true));
+      let newReadsSettled = false;
+      const newReads = Promise.allSettled([
+        host.result.current.filesystemService!.listTree(),
+        host.result.current.filesystemService!.reloadFile!(fileIdB),
+      ]).then((results) => {
+        newReadsSettled = true;
+        return results;
+      });
+      await act(async () => {
+        if (previousResult === 'success') finishA(cleanSyncDetails());
+        else failA(new Error('Previous application bootstrap failed.'));
+        expect((await oldReads).every((result) => result.status === 'rejected')).toBe(true);
+      });
+      expect(newReadsSettled).toBe(false);
+      expect(host.vfs.reloadRemoteFile).not.toHaveBeenCalled();
+      expect(getSyncDetails).toHaveBeenCalledWith('project-2');
+      await act(async () => {
+        readyB = true;
+        finishB(cleanSyncDetails());
+        const results = await newReads;
+        expect(results[0]).toMatchObject({ status: 'fulfilled', value: [{ id: fileIdB }] });
+        expect(results[1]).toEqual({ status: 'fulfilled', value: bodyB });
+      });
+      expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+      expect(host.vfs.writeFile).not.toHaveBeenCalled();
+      expect(host.execute.mock.calls.some(([name]) => name === 'tab.save')).toBe(false);
+      expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(host.oldBody);
+      host.unmount();
       host.editor.destroy();
     },
   );

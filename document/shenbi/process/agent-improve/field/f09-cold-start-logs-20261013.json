@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-12T22:59:59.217657+00:00",
+  "archive": "f09-cold-start-logs-20261013.zip",
+  "archiveSHA256": "775e8748dd45ede53800b2cb3f68828b6e5dbd6af8f126d43ab51584ed878c8d",
+  "rawLogsPreservedWithoutWhitespaceChanges": true,
+  "reason": "Preserve exact Vitest failure DOM whitespace and blank lines in immutable binary archive; raw local .log files remain intact.",
+  "members": [
+    {
+      "name": "f09-cold-start-editor-ui-full-20261013.log",
+      "bytes": 394147,
+      "sha256": "f29851949b8472e79bb27daf0038dee89c039e6169ce841959c6a08b0b364fdf"
+    },
+    {
+      "name": "f09-cold-start-readiness-20261013-appshell.log",
+      "bytes": 302597,
+      "sha256": "d8e97d40d99aaea6299ea50567d112dd578c5a31a0129207a7222ec0c81e45ef"
+    },
+    {
+      "name": "f09-cold-start-readiness-20261013-editor-ui-typecheck.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa"
+    },
+    {
+      "name": "f09-cold-start-readiness-20261013-native-host.log",
+      "bytes": 374,
+      "sha256": "ec85cf05e10a7eb7b5ce55d118b541eb5b1adb8ecb0b579aa47ebd3f6e56d3d5"
+    },
+    {
+      "name": "f09-cold-start-readiness-20261013-shell-typecheck.log",
+      "bytes": 75743,
+      "sha256": "eede2e711c1dcd1478def3580cbe1caabcf5c8f0e2b94c9fa7f923d7c53e8b92"
+    },
+    {
+      "name": "f09-cold-start-readiness-20261013-workspace-host.log",
+      "bytes": 366,
+      "sha256": "e812904a09ad57a7e1f2808c0ad18ae1138071f7c37f97c76e1af324e7a5db63"
+    }
+  ]
+}

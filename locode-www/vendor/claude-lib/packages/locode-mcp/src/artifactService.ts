@@ -1,6 +1,12 @@
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
 import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
+import {
+  LocodeBusinessProgressVerificationService,
+  type LocodeBusinessProgressReviewInput,
+  type LocodeBusinessProgressReviewResult,
+  type LocodeBusinessProgressVerifyInput,
+} from './businessProgressVerificationService.js';
 import { bindBusinessAcceptanceEvidence } from './businessAcceptanceLedger.js';
 import {
   businessProgressEvidenceBindingFromBatch,
@@ -627,6 +633,45 @@ export class LocodeArtifactService {
 
   stageBusinessProgress(input: LocodeBusinessProgressStageInput) {
     return this.businessProgressService.stage(input);
+  }
+
+  reviewBusinessProgress(
+    input: LocodeBusinessProgressReviewInput,
+    signal?: AbortSignal,
+  ): Promise<LocodeBusinessProgressReviewResult> {
+    return this.businessProgressVerification().review(input, signal);
+  }
+
+  verifyBusinessProgress(input: LocodeBusinessProgressVerifyInput, signal?: AbortSignal) {
+    return this.businessProgressVerification().verify(input, signal);
+  }
+
+  private businessProgressVerification() {
+    return new LocodeBusinessProgressVerificationService({
+      applicationId: this.applicationId,
+      plans: this.businessProgressService,
+      artifacts: this,
+      readManifest: async () => {
+        const snapshot = await this.readWorkspaceSnapshotWhenSupported();
+        const manifest = isRecord(snapshot) && parseOptionalJsonObject(snapshot.fileTree);
+        if (
+          !isRecord(snapshot) ||
+          snapshot.mode !== 'v2' ||
+          !manifest ||
+          manifest.applicationId !== this.applicationId ||
+          !Array.isArray(manifest.nodes) ||
+          !manifest.nodes.every(isRecord)
+        )
+          throw new Error(
+            'Business verification requires a complete native Workspace V2 manifest.',
+          );
+        return {
+          applicationId: this.applicationId,
+          generation: this.projectGeneration.observe(snapshot.generation),
+          nodes: manifest.nodes as Record<string, unknown>[],
+        };
+      },
+    });
   }
 
   /** Internal host integration; this method is deliberately absent from the model tool schema. */

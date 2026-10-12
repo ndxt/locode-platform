@@ -1,5 +1,15 @@
 # @locode2/mcp
 
+The current repository source adds `mcp__locode_progress__review` and
+`mcp__locode_progress__verify` for an initialized native plan. Review selects 1–3 registered
+targets and reads their complete requirements/dependency closure, returning identities,
+versions and full-content digests. Verify accepts those exact baselines, independently rereads
+the native content, evaluates registered checks and returns a stage for explicit review and
+commit. It accepts no client proof or replacement content, and runs no publication or business
+tests. The saved/static observation retains checkedAt; commit protects the plan baseline only.
+Unallocated requirements remain unresolved. These source changes are not evidence that the
+already published npm 4.1.0 package contains them.
+
 The existing `run_saved_test_cases`, `artifact_publish` and `publish_table` tools can explicitly
 bind a shared native business plan with `acceptancePlan` (`planDocId`, `expectedGeneration`,
 `expectedNodeRevision`, `expectedContentRevision`, `expectedDigest`) from `progress_read`.

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-12T22:22:36.1450785Z",
+  "scope": "local repository Skills build, tests and authorized Codex managed installation",
+  "sourceBundleVersion": "4.1.0",
+  "commands": [
+    {
+      "command": "pnpm --filter @locode2/skills test",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 0,
+      "tests": 85,
+      "passed": 85,
+      "failed": 0
+    },
+    {
+      "command": "node locode-www/packages/locode-skills/dist/cli.mjs update --client codex",
+      "cwd": "D:/projects/centit/locode-platform",
+      "exitCode": 0
+    },
+    {
+      "command": "node locode-www/packages/locode-skills/dist/cli.mjs doctor --client codex --json",
+      "cwd": "D:/projects/centit/locode-platform",
+      "exitCode": 0
+    }
+  ],
+  "installed": [
+    {
+      "name": "locode",
+      "present": true,
+      "digest": "f8f6e40479d1c1df036bed8788228d2426f5214992dea421b3be58d43749f8bc",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode"
+    },
+    {
+      "name": "locode-requirements",
+      "present": true,
+      "digest": "d3af84dc37c3c0764a588734bfee7ab9f92e5a2322b9e1b1ab22de06d3c41b35",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-requirements"
+    },
+    {
+      "name": "locode-api",
+      "present": true,
+      "digest": "43e59382a59577aede09c5a63d38f0a27829e6aee49381ed5c0bc9f947e31701",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-api"
+    },
+    {
+      "name": "locode-db",
+      "present": true,
+      "digest": "0094114bfc1a3516113efe3790d09e7b1cb772be86cd52b95689fde28bdfe584",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-db"
+    },
+    {
+      "name": "locode-flow",
+      "present": true,
+      "digest": "6a1711073945ce749b4cf71c241d68d634c570c6c3e10cd9c93bca58cdfa3b88",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-flow"
+    },
+    {
+      "name": "locode-menu",
+      "present": true,
+      "digest": "5ed3c355e3b145bdd60b217ae15bad90b98c0f44ce7fb72f259f97582ce0e755",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-menu"
+    },
+    {
+      "name": "locode-mobile",
+      "present": true,
+      "digest": "92c6676f2fe1d3a9ffa802627fccc0721de123b0b6f3b731176e0cc054e993b2",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-mobile"
+    },
+    {
+      "name": "locode-ontology",
+      "present": true,
+      "digest": "d6da21ce2ca5cb01d2c019a82dfacde0e70b7e5f9595980bc0441be2f9dc39a6",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-ontology"
+    },
+    {
+      "name": "locode-page",
+      "present": true,
+      "digest": "9c03b769448d9e184bb00b575397f96fc60391a8c8b4eef9cab12fb598459db8",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-page"
+    },
+    {
+      "name": "locode-page-theme",
+      "present": true,
+      "digest": "1ae47d1d5f555e0fcc3a844d6916e7a42a4cde1ddec01cac74960d9567937df0",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-page-theme"
+    },
+    {
+      "name": "locode-react-page",
+      "present": true,
+      "digest": "953570f85b99236703a28aac2cf790a810723d62e8cd4a3c4a4d54de57dd67a1",
+      "current": true,
+      "path": "C:\\Users\\codef\\.agents\\skills\\locode-react-page"
+    }
+  ],
+  "conflicts": [],
+  "currentCount": 11,
+  "logs": [
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-progress-verifier-skills-tests-20261013.log",
+      "sha256": "afabbfd3ef39423ff9ac496bbf627de733c79003667f1386a0d904dee90ada91",
+      "bytes": 6731
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-progress-verifier-skills-update-20261013.json",
+      "sha256": "fe39135dbb9d1140bea81c1e27c7cbc34e178116efe47cd5892617beb0720b5f",
+      "bytes": 2819
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-progress-verifier-skills-doctor-20261013.json",
+      "sha256": "cf2eb158c4adc44be2db11ec889f88877fde5795bc4d8c9e5e9a9102bf50097a",
+      "bytes": 2862
+    }
+  ],
+  "npmPublishedThisPhase": false,
+  "runtimeAcceptanceVerified": false,
+  "B15Complete": false
+}

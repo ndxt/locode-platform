@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "evidenceType": "full_package_code_regression_not_live_platform_acceptance",
+  "owner": "refresh_final_review",
+  "recordedAt": "2026-10-13T06:50:23.6129250+08:00",
+  "command": "pnpm --filter @shenbi/editor-ui test *> '..\\document\\shenbi\\process\\agent-improve\\field\\f09-cold-start-editor-ui-full-20261013.log'; exit $LASTEXITCODE",
+  "workingDirectory": "D:/projects/centit/locode-platform/locode-www",
+  "exitCode": 1,
+  "current": {
+    "total": 782,
+    "passed": 755,
+    "failed": 27,
+    "testFiles": 74,
+    "passedTestFiles": 70,
+    "failedTestFiles": 4,
+    "fullyPassed": false,
+    "log": {
+      "bytes": 394147,
+      "absolutePath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f09-cold-start-editor-ui-full-20261013.log",
+      "path": "document/shenbi/process/agent-improve/field/f09-cold-start-editor-ui-full-20261013.log",
+      "sha256": "F29851949B8472E79BB27DAF0038DEE89C039E6169CE841959C6A08B0B364FDF"
+    }
+  },
+  "formalBaseline": {
+    "evidence": {
+      "sha256": "A0D78973FA98B682AA773730368BB545BF1ADECF54675AEC24B7E0ABF3A6498D",
+      "path": "document/shenbi/process/agent-improve/field/f09-native-refresh-checks-20261013.json"
+    },
+    "total": 780,
+    "passed": 753,
+    "failed": 27,
+    "log": {
+      "expectedSHA256": "13229087d41f2a6a4cd1ec33e89dccc5f20cefe2d050896a53e7049afc944ca8",
+      "observedSHA256": "13229087D41F2A6A4CD1EC33E89DCCC5F20CEFE2D050896A53E7049AFC944CA8",
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-native-reload-ui-final-full-tests-20261013.log"
+    },
+    "baselineLogHashMatches": true,
+    "headBaselineFailureCount": 27
+  },
+  "comparison": {
+    "method": "Parse each full log line beginning ' FAIL ', remove source filename, join suite/test segments, compare sorted complete failure identities. Baseline full log SHA-256 checked against its formal F09 evidence.",
+    "exactFailureNamesEqual": true,
+    "newRegressionFailures": 0,
+    "newFailureIdentities": [],
+    "resolvedFailureIdentities": [],
+    "newPassingTests": 2,
+    "currentFailureIdentities": [
+      "AppShell 插件激活抛错时会通知错误且不影响其他插件",
+      "AppShell 插件异步激活失败时会通知错误",
+      "AppShell 会渲染画布浮动工具栏和缩放 HUD",
+      "AppShell 会在缩放 HUD 中展示固定缩放选项，并在没有选中节点时禁用聚焦按钮",
+      "AppShell 会在选中框外层渲染通用 Action 条，并且点击不会误触发取消选中",
+      "AppShell 内部 reveal 命令会在主页与 Dialog 范围间切换并选中 schema 节点",
+      "AppShell 上下文菜单会按 group 渲染分隔线",
+      "AppShell 手型模式下画布会切换为抓手光标语义",
+      "AppShell 宿主上下文菜单会显示在画布区域中",
+      "AppShell 页面诊断继续生成但不会显示，手动打开 Console 仍可调试",
+      "AppShell 远端冲突条提供比较、保留本地与接受远端操作",
+      "AppShell allows toggling the sidebar off for grouped admin workbench tabs",
+      "AppShell iframe canvas mode iframe 模式下点击交互控件会选中节点但不会触发控件业务",
+      "AppShell iframe canvas mode iframe 模式下点击节点选中，点击空白取消选中",
+      "AppShell keeps grouped admin workbench tabs maximized after hiding the sidebar",
+      "AppShell keeps the primary panel visible for workbench mode activity items with panel targets",
+      "AppShell renderer 返回 not-found 后会消费目标，切换标签不会再次意外聚焦",
+      "AppShell renders all main shell regions",
+      "AppShell shows the workbench toolbar only for workbench views that opt in",
+      "files-host-adapter uses the current application backend for model creation and discards creation on application switch",
+      "GatewayDebugRequestForm 根据接口类型只展示对应参数区",
+      "GatewayDebugRequestForm 历史下拉支持选择、单条删除、清空，并按接口分组",
+      "GatewayDebugRequestForm 默认使用 Key-Value，并支持键盘连续录入",
+      "GatewayDebugRequestForm 执行输出左侧直接展示参数输入，结果区移到右侧",
+      "GatewayDebugRequestForm JSON 和 Key-Value 模式可以互转编辑",
+      "GatewayDebugRequestForm Key-Value 键名未显式失焦时运行也会使用最新参数",
+      "GatewayDebugRequestForm POST 和 PUT 支持 Request Body 与 FormData 切换"
+    ],
+    "fullyPassed": false
+  },
+  "sourceHashAlgorithm": "SHA-256",
+  "sourceHashChecks": [
+    {
+      "matches": true,
+      "expectedSHA256": "4592AE6BCAA2EC864DF5DA96D6560CA5ECFF6F6722BF5F5DC3FB040E0160797A",
+      "observedSHA256": "4592AE6BCAA2EC864DF5DA96D6560CA5ECFF6F6722BF5F5DC3FB040E0160797A",
+      "path": "locode-www/packages/editor-ui/src/hooks/useWorkspaceHost.ts"
+    },
+    {
+      "matches": true,
+      "expectedSHA256": "126E94797934CF9EC4F650C543AF7B33E8E5F0C62408DECE30027B28D2CDF984",
+      "observedSHA256": "126E94797934CF9EC4F650C543AF7B33E8E5F0C62408DECE30027B28D2CDF984",
+      "path": "locode-www/packages/editor-ui/src/hooks/useWorkspaceHost.test.tsx"
+    },
+    {
+      "matches": true,
+      "expectedSHA256": "D37D0FE0829AED1BB27F67353EFD9210AFB41CE9CE8373F39601F27400190117",
+      "observedSHA256": "D37D0FE0829AED1BB27F67353EFD9210AFB41CE9CE8373F39601F27400190117",
+      "path": "locode-www/apps/locode-shell/src/locode/test-center-native-refresh.test.tsx"
+    }
+  ],
+  "allFrozenSourceHashesUnchanged": true,
+  "boundaries": {
+    "productionSourceChanged": false,
+    "frontendSourceChanged": false,
+    "uiInteractionPerformed": false,
+    "platformOperationPerformed": false,
+    "modelRequestSent": false,
+    "existingFailuresExpandedOrFixed": false,
+    "runtimeAcceptanceVerified": false,
+    "B15Complete": false,
+    "limitation": "No new failing identity was observed in this full-package run. The package still has 27 existing failures; passing code regression does not establish current 5173/native platform acceptance."
+  }
+}

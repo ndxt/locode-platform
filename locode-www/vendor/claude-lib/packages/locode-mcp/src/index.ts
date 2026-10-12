@@ -1,4 +1,9 @@
 export type { LocodeModuleCreateInput } from './moduleService.js';
+export type {
+  LocodeBusinessProgressReviewInput,
+  LocodeBusinessProgressVerifyInput,
+  LocodeBusinessProgressReviewedTarget,
+} from './businessProgressVerificationService.js';
 export {
   LOCODE_CAPABILITY_METADATA,
   getLocodeCapabilityMetadata,
@@ -80,6 +85,8 @@ export {
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_PROGRESS_READ_TOOL_NAME,
   LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_PROGRESS_REVIEW_TOOL_NAME,
+  LOCODE_PROGRESS_VERIFY_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,

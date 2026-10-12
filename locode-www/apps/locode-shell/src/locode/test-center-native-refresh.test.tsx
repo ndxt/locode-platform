@@ -127,7 +127,11 @@ async function settleHostQueue() {
 
 async function createMountedHost(
   fileType: 'api' | 'page',
-  options: { strictMode?: boolean; holdNativeRead?: boolean } = {},
+  options: {
+    strictMode?: boolean;
+    holdNativeRead?: boolean;
+    holdNativeBootstrap?: boolean;
+  } = {},
 ) {
   const projectId = `native-refresh-${fileType}`;
   const target: TestTargetFile = {
@@ -209,6 +213,23 @@ async function createMountedHost(
     throw new Error(`Refresh must not mutate backend data: ${path}`);
   });
   let completeNativeRead: () => void = () => undefined;
+  let nativeReady = !options.holdNativeBootstrap;
+  let nativeBootstrapError: string | undefined;
+  let completeNativeBootstrap: () => void = () => undefined;
+  let failNativeBootstrap: (error: Error) => void = () => undefined;
+  const nativeBootstrapGate = options.holdNativeBootstrap
+    ? new Promise<void>((resolve) => {
+        completeNativeBootstrap = () => {
+          nativeReady = true;
+          resolve();
+          emit();
+        };
+        failNativeBootstrap = (error) => {
+          nativeBootstrapError = error.message;
+          resolve();
+        };
+      })
+    : Promise.resolve();
   const nativeReadGate = options.holdNativeRead
     ? new Promise<void>((resolve) => {
         completeNativeRead = resolve;
@@ -223,6 +244,7 @@ async function createMountedHost(
       expect(observedProject).toBe(projectId);
       expect(observedFile).toBe(target.id);
       expect(options?.beforeApply).toBeTypeOf('function');
+      if (!nativeReady) throw new Error('Native workspace bootstrap has not completed.');
       // Bound a production context feedback loop instead of letting the suite hang.
       if (reloadRemoteFile.mock.calls.length > 5) throw new Error('Native reload loop detected');
       await nativeReadGate;
@@ -250,7 +272,7 @@ async function createMountedHost(
   };
   const vfs = {
     initialize: vi.fn(async () => undefined),
-    listTree: vi.fn(async () => [{ ...node }]),
+    listTree: vi.fn(async () => (nativeReady ? [{ ...node }] : [])),
     getNode: vi.fn(async (_project: string, id: string) =>
       id === target.id ? { ...node } : undefined,
     ),
@@ -268,7 +290,21 @@ async function createMountedHost(
     createDirectory: vi.fn(async () => {
       throw new Error('Refresh must not create a directory');
     }),
-    getSyncDetails: vi.fn(async () => ({ ...details })),
+    getSyncDetails: vi.fn(async () => {
+      await nativeBootstrapGate;
+      return {
+        ...details,
+        summary: {
+          ...details.summary,
+          ...(nativeBootstrapError
+            ? {
+                lastError: nativeBootstrapError,
+                blocked: { code: 'WORKSPACE_BOOTSTRAP_FAILED', message: nativeBootstrapError },
+              }
+            : {}),
+        },
+      };
+    }),
     subscribeWorkspace: vi.fn(
       (_project: string, listener: (notification?: WorkspaceChangeNotification) => void) => {
         listeners.add(listener);
@@ -452,6 +488,12 @@ async function createMountedHost(
     currentHost: () => currentHost!,
     emit,
     completeNativeRead,
+    completeNativeBootstrap,
+    failNativeBootstrap,
+    unmount: () => {
+      roots.splice(roots.indexOf(root), 1);
+      root.unmount();
+    },
     updateBackendMetadata: (mode: 'service-object' | 'capture-capability') =>
       updateBackendMetadata(mode),
     captureProjectGeneration,
@@ -459,6 +501,81 @@ async function createMountedHost(
 }
 
 describe('test center through the production workspace host', () => {
+  it.each([
+    ['api', false],
+    ['page', false],
+    ['api', true],
+  ] as const)(
+    'restores the active Test Center after delayed native %s bootstrap (StrictMode %s) without manual refresh or zero-stat writes',
+    async (fileType, strictMode) => {
+      const f = await createMountedHost(fileType, { holdNativeBootstrap: true, strictMode });
+      // The production host has opened its filesystem after local initialization,
+      // while the native bootstrap still owns a separate shared in-flight promise.
+      expect(f.currentHost().vfsInitialized).toBe(true);
+      expect(f.store.getState().caseLoadStateByTarget[f.target.id]).toBe('loading');
+      expect(f.store.getState().loadingTargets).toBe(true);
+      expect(f.vfs.reloadRemoteFile).not.toHaveBeenCalled();
+      expect(f.container.textContent).not.toContain('加载用例失败');
+      await act(async () => {
+        f.completeNativeBootstrap();
+        await Promise.resolve();
+      });
+      await settleHostQueue();
+      expect(f.store.getState().caseLoadStateByTarget[f.target.id]).toBe('loaded');
+      expect(f.store.getState().targets.map((target) => target.id)).toEqual([f.target.id]);
+      expect(
+        f.store.getState().casesByTarget[f.target.id]?.map((testCase) => testCase.caseId),
+      ).toEqual(f.nativeCases.map((testCase) => testCase.caseId));
+      expect(f.container.textContent).toContain('Native case 1');
+      expect(f.container.textContent).not.toContain('没有可测试的页面或接口文件');
+      expect(f.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+      expect(f.publicReloadCalls()).toEqual(
+        Array.from({ length: strictMode ? 2 : 1 }, () => [f.target.id]),
+      );
+      expect(f.contexts.size).toBe(1);
+      expect(f.resolvedContexts.size).toBe(1);
+      await settleHostQueue();
+      expect(f.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+      expect(f.backendRequest).toHaveBeenCalledTimes(strictMode ? 2 : 1);
+      expect(f.backendRequest.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+      expect(f.vfs.writeFile).not.toHaveBeenCalled();
+      expect(f.vfs.executeFile).not.toHaveBeenCalled();
+      expect(f.vfs.createFile).not.toHaveBeenCalled();
+      expect(f.vfs.deleteFile).not.toHaveBeenCalled();
+      expect(f.executeCommand.mock.calls.some(([command]) => command === 'tab.save')).toBe(false);
+    },
+  );
+
+  it('retains the native bootstrap failure diagnosis without reading stale cases or writing statistics', async () => {
+    const f = await createMountedHost('api', { holdNativeBootstrap: true });
+    await act(async () => {
+      f.failNativeBootstrap(new Error('Native bootstrap denied by the server.'));
+      await Promise.resolve();
+    });
+    await settleHostQueue();
+    expect(f.store.getState().caseLoadStateByTarget[f.target.id]).toBe('failed');
+    expect(f.container.textContent).toContain('Native bootstrap denied by the server.');
+    expect(f.vfs.reloadRemoteFile).not.toHaveBeenCalled();
+    expect(f.body()).toEqual(f.cachedBody);
+    expect(f.backendRequest.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+    expect(f.vfs.writeFile).not.toHaveBeenCalled();
+    expect(f.vfs.executeFile).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch a delayed native read after the real host unmounts', async () => {
+    const f = await createMountedHost('api', { holdNativeBootstrap: true });
+    await act(async () => {
+      f.unmount();
+      f.completeNativeBootstrap();
+      await Promise.resolve();
+    });
+    await settleHostQueue();
+    expect(f.vfs.reloadRemoteFile).not.toHaveBeenCalled();
+    expect(f.body()).toEqual(f.cachedBody);
+    expect(f.vfs.writeFile).not.toHaveBeenCalled();
+    expect(f.vfs.executeFile).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['api', 'service-object'],
     ['page', 'service-object'],

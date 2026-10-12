@@ -31,9 +31,12 @@ function fixture() {
       reads += 1;
       return localContent.get(fileId);
     },
-    requestRemotePull: async (projectId: string, options?: { fresh?: boolean }) => {
+    requestRemotePull: async (
+      projectId: string,
+      options?: { fresh?: boolean; readOnly?: boolean },
+    ) => {
       assert.equal(projectId, 'app');
-      assert.deepEqual(options, { fresh: true });
+      assert.deepEqual(options, { fresh: true, readOnly: true });
       pulls += 1;
       await waitForPull;
       local = remote.slice();

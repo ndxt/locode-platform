@@ -612,6 +612,7 @@ export function useWorkspaceHost({
     projectId: activeProjectId,
     vfs,
     mounted: false,
+    readiness: undefined as Promise<void> | undefined,
     reads: new Map<
       string,
       { promise: Promise<Record<string, unknown> | string>; assertSafe: () => void }
@@ -630,6 +631,7 @@ export function useWorkspaceHost({
       projectId: activeProjectId,
       vfs,
       mounted: false,
+      readiness: undefined,
       reads: new Map(),
     };
   }
@@ -1401,8 +1403,50 @@ export function useWorkspaceHost({
     if (!vfsInitialized) {
       return undefined;
     }
+    const assertReadScope = (scope: typeof nativeReloadScopeRef.current, fileId?: string) => {
+      if (
+        nativeReloadScopeRef.current !== scope ||
+        !scope.mounted ||
+        scope.projectId !== activeProjectId ||
+        scope.vfs !== vfs
+      )
+        throw createEditorCoreDisplayError(
+          'The local file changed during reload; its working content was preserved.',
+          'fs.remoteLoadingLocalChanged',
+          { fileId },
+        );
+    };
+    const awaitReadiness = async (scope: typeof nativeReloadScopeRef.current, fileId?: string) => {
+      assertReadScope(scope, fileId);
+      if (!scope.readiness) {
+        // Local initialize finishes before the native bootstrap. Join the
+        // adapter's existing read-only readiness work once per mounted scope.
+        const pending = Promise.resolve().then(async () => {
+          assertReadScope(scope, fileId);
+          const details = await vfs.getSyncDetails?.(activeProjectId);
+          if (details?.summary.blocked?.code === 'WORKSPACE_BOOTSTRAP_FAILED')
+            throw new Error(details.summary.blocked.message);
+        });
+        scope.readiness = pending;
+        void pending.catch(() => {
+          if (scope.readiness === pending) scope.readiness = undefined;
+        });
+      }
+      await scope.readiness;
+      assertReadScope(scope, fileId);
+    };
     return {
-      listTree: async () => cloneFsTree(fsTreeRef.current),
+      listTree: async () => {
+        const scope = nativeReloadScopeRef.current;
+        await awaitReadiness(scope);
+        // The debounced explorer snapshot may still be empty on the first
+        // plugin read. Read the initialized VFS without recreating its context.
+        const nodes = await vfs.listTree(activeProjectId);
+        assertReadScope(scope);
+        return cloneFsTree(
+          buildFSTree(nodes.filter((node) => !shouldSuppressFileTreeRefreshForNode(node))),
+        );
+      },
       createFile: async (
         name: string,
         fileType: string,
@@ -1442,24 +1486,13 @@ export function useWorkspaceHost({
         ? {
             reloadFile: async (fileId: string) => {
               const reloadScope = nativeReloadScopeRef.current;
+              await awaitReadiness(reloadScope, fileId);
               const identity = await resolveFileIdentity(vfs, activeProjectId, {
                 kind: 'legacy',
                 id: fileId,
               });
               const nodeId = identity.nodeId;
-              const assertScope = () => {
-                if (
-                  nativeReloadScopeRef.current !== reloadScope ||
-                  !reloadScope.mounted ||
-                  reloadScope.projectId !== activeProjectId ||
-                  reloadScope.vfs !== vfs
-                )
-                  throw createEditorCoreDisplayError(
-                    'The local file changed during reload; its working content was preserved.',
-                    'fs.remoteLoadingLocalChanged',
-                    { fileId: nodeId },
-                  );
-              };
+              const assertScope = () => assertReadScope(reloadScope, nodeId);
               assertScope();
               const pendingRead = reloadScope.reads.get(nodeId);
               if (pendingRead) {

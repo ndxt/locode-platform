@@ -1,5 +1,19 @@
 # Locode MCP
 
+`mcp__locode_progress__review` reads an initialized plan's explicitly selected 1–3 targets and
+their entire registered requirement/dependency/reference closure (maximum 100, never truncated).
+Exact `progress_read` plan baselines select the record. The response contains native identities,
+versions, complete-content digests and registered checks, not another dump of all bodies; use
+`file_read` for selected source inspection. `mcp__locode_progress__verify` accepts the same plan
+baselines, target paths and exact `reviewedTargets`. It freezes intent only after current complete
+content matches those reviewed baselines, independently rereads it through the existing host
+verifier and returns a reviewable artifact stage. Public arguments cannot supply verification,
+proof, replacement content or checks. Neither tool commits, publishes or runs business tests.
+The resulting saved/static record is an observation at checkedAt. Commit provides plan CAS only,
+not an atomic transaction over the entire closure. Stored observations remain records; subsequent
+runtime acceptance independently checks current source, target and dependency bindings. Missing
+or unallocated requirements remain unresolved and the complete denominator is retained.
+
 `run_saved_test_cases`, `artifact_publish` and `publish_table` accept optional `acceptancePlan`:
 `planDocId`, `expectedGeneration`, `expectedNodeRevision`, `expectedContentRevision` and
 `expectedDigest`, copied from an explicit `progress_read` of the selected native plan. This only

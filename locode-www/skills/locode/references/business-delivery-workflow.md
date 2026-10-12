@@ -24,6 +24,17 @@ Agent Bubble uses current-user/current-application business capabilities, not th
    targets and checks retain the original denominator. Public planning updates cannot inject
    verification or claim completed; host readback records populate those layers. A persisted
    plan receipt remains a record of its earlier check, not a fresh acceptance run.
+   For an initialized plan needing saved/static verification, discover
+   `mcp__locode_progress__review` and select 1–3 registered target paths with those exact plan
+   baselines. It reads the complete requirement/dependency/reference closure (maximum 100)
+   and returns compact native identities, versions, digests and registered checks; inspect
+   any needed complete bodies with `file_read`. After reviewing, pass the same target paths,
+   plan baselines and exact `reviewedTargets` to `mcp__locode_progress__verify`. The host
+   independently reads and validates the complete saved content and returns an artifact stage;
+   review and commit it explicitly. Clients cannot supply proof or replacement checks/content.
+   This records a checkedAt saved/static observation. Plan commit protects the plan only;
+   later publication/runtime acceptance must freshly check source, targets and dependencies.
+   Unallocated requirements and unsupported evidence layers remain unresolved.
 4. Resolve the actual owning business module before creating dependent tables, pages, APIs or
    workflows. Reuse a suitable confirmed module; when a new module is in scope, follow
    `skill://locode/references/live-mcp-progressive-workflow.md` for module preview/create/readback.

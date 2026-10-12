@@ -2,7 +2,19 @@
 
 更新日期：2026-10-13。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
-前一阶段成果提交 `441e76500` 已推送，随后 fetch 与 origin/master 为 0/0。本轮单件原生刷新/统计修复及 F10 单账号撤权恢复已完成下述检查和现场分支，准备作为阶段成果提交；下一步建立独立 F05/F09 需求与计划，并补齐正式原生验证入口，不改变 B00–B15 原目标。完整 editor-ui 回归仍有与 HEAD 基线相同的27项失败，不以定向检查通过宣称整包通过。
+阶段成果提交 `0a96f9249` 已推送，随后 fetch 与 origin/master 为 0/0；当前接续修改尚未提交，用户文档 `document/clean-doc.md` 仍不纳入。正在建立独立 F05/F09 需求与计划，并补齐正式原生验证入口，不改变 B00–B15 原目标。完整 editor-ui 先前回归仍有与 HEAD 基线相同的27项失败，不以定向检查通过宣称整包通过。
+
+### 新计划的原生验证接续
+
+现有公共 `progress_stage` 只允许规划状态，不能输入 verification 或完成证明；保存用例的 `acceptancePlan` 又要求已经由真实宿主验证的原生目标、需求来源和依赖。浏览器 Agent 的 `bind_plan` 与 `TodoWrite verify` 可以通过正式宿主读取形成这些证据，但当前普通 UI 没有无模型的等价入口。新建计划后直接执行四条用例不能关闭此门槛，不能注入 QueryEngine 私有账本或借用旧样例计划的证明。
+
+接续工作复用现有原生工件读取、校验和批量验证合同，增加可审阅的计划验证 stage，客户端只选择当前计划与明确的目标基线，不提供 proof；保存仍走已有 artifact stage/commit。验证只覆盖实际读取和登记检查的层次，发布、业务执行、审批终态及无法表达的要求保持独立未验。旧 F02/F03 三工件计划原样保留，新的独立需求与计划保留 F05/F09 完整义务。
+
+公共 `mcp__locode_progress__review/verify` 已实现并通过当前源码检查。review 冻结计划五项版本条件及选定目标、来源、依赖的完整原生基线；verify 重新独立读取并生成可审阅的计划 stage，不接受客户端证明。提交保护明确为 `plan-only-cas`，静态检查时刻不冒充工件全闭包的原子保存或新鲜业务验收。MCP 全包 **970 项、969 通过、1 跳过、0 失败**；公共包 **14/14**、真实打包 CLI stdio **2/2**、bridge **21/21**、两处 MCP 类型检查与修改文件格式检查通过。SDK 方向配对使用原生 IO 夹具，现场部分另行记录；原工具目录期望、bridge 读取 fixture 与首次空文件选择的检查失败均保留。见 [代码检查](field/f09-public-progress-verification-checks-20261013.json)。本机 Skills 正式更新成功，包 **85/85**、doctor **11 current/0 conflicts**；见 [安装回读](field/f09-public-progress-skills-install-20261013.json)。本轮新源码未重新发布 npm，不改变用户已发布的 4.1.0 信息。
+
+新独立需求/计划使用两个预审 UUID 和 B15 模块，原四目标、旧需求/两旧计划及数据库三层均完整保护。首次只读预检误走普通文档 GET，PAT 返回403，随后改用正式 native contents:batch；修正预检 **76/76**、零写入。首次创建预览误解 artifact_diff 内层应用封装，在任何 stage/commit 前停止；保留原记录后，v2 只读预览 **104/104**、52 次读取、零 stage/commit/测试/模型调用。见 [修正预检](field/f09-scoped-plan-preflight-v2-20261013.json)、[原预览失败](field/f09-scoped-plan-create-prepare-20261013.json) 与 [v2 预览](field/f09-scoped-plan-create-prepare-v2-20261013.json)。实际创建与 pending 初始化 **434/434**，三个 commit 各一次 completed、revision 1137/1138/1139、零重放，旧正文/用例/lastRun/DB及未选范围保持。浏览器普通编辑器完整8713字符与stdio最终正文相等；16项来源已声明，首次规划knownIds/rows仍空，正式验证待载入。见 [本轮完整记录](field/f09-public-progress-native-plan-20261013.md)。
+
+新的普通浏览器刷新暴露 Test Center 首次挂载时读取早于 native bootstrap，导致目录为空、恢复用例报初始化失败；原失败 DOM 与截图保留于 [现场记录](field/f09-public-progress-ui-hmr-after-reload-20261013.json)。已修复当前应用/VFS的只读 readiness 及首次实际树读取，Test Center **13/13**、宿主 **76/76**、editor-ui类型检查通过；全包 **755/782，27失败** 与正式旧基线逐条相同，新增失败零、新增两项通过。Shell仍148条跨包类型诊断，AppShell仍17项失败，见 [定向检查](field/f09-cold-start-readiness-code-check-20261013.json) 与 [全包对照](field/f09-cold-start-editor-ui-full-check-20261013.json)。当前现场目录和两条历史用例恢复，单次普通刷新1个目标contents:batch/0统计PUT；首次reload请求缓冲截断不作为完整零写证明，见 [本轮现场](field/f09-cold-start-readiness-ui-20261013.json)。正式验证预检因误用不含版本的文件树摘要而在写入前停止，正在改用原生contents单件版本；不引用上一阶段成功替代本轮计划验收。
 
 F10 首次真实撤权/恢复已执行，原生全量 **21→20→21**，各一次 completed commit，无自动重试。撤权后 published GET 仍成功，拒绝断言失败；优先补回 grant 后，角色/菜单、API/四条用例及 lastRun、本人数据全部与基线相等。现行后台在 API 无角色配置时允许应用 developer 调用，UserD 的身份可能使原负例不适用，正在核对完整授权，未修改这个现行合同。见 [实际结果](field/f10-list-permission-revocation-result-20261013.md)。F10/B15 不记通过。
 

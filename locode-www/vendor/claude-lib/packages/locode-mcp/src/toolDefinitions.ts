@@ -7,6 +7,10 @@ import {
   businessProgressStageSchema,
 } from './businessProgressSchema.js';
 import {
+  businessProgressReviewSchema,
+  businessProgressVerifySchema,
+} from './businessProgressVerificationSchema.js';
+import {
   researchExtractSchema,
   researchFetchSchema,
   researchSearchSchema,
@@ -20,6 +24,8 @@ export const LOCODE_PERMISSION_STAGE_TOOL_NAME = 'mcp__locode_permission__stage'
 export const LOCODE_PERMISSION_COMMIT_TOOL_NAME = 'mcp__locode_permission__commit';
 export const LOCODE_PROGRESS_READ_TOOL_NAME = 'mcp__locode_progress__read';
 export const LOCODE_PROGRESS_STAGE_TOOL_NAME = 'mcp__locode_progress__stage';
+export const LOCODE_PROGRESS_REVIEW_TOOL_NAME = 'mcp__locode_progress__review';
+export const LOCODE_PROGRESS_VERIFY_TOOL_NAME = 'mcp__locode_progress__verify';
 export const LOCODE_RESEARCH_EXTRACT_TOOL_NAME = 'mcp__locode_research__extract';
 export const LOCODE_RESEARCH_FETCH_TOOL_NAME = 'mcp__locode_research__fetch';
 export const LOCODE_RESEARCH_SEARCH_TOOL_NAME = 'mcp__locode_research__search';
@@ -156,6 +162,18 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Stage additive planning changes in an explicitly selected plan document after progress_read. Requires its exact generation, node/content versions and digest. Retains all phases, targets, requirements and native evidence; cannot inject proof or claim completed. Add phases/checks/dependencies or update concerns/work status. Review and save using the existing artifact_commit stageId; staging itself does not save the plan.',
     inputSchema: businessProgressStageSchema,
+  },
+  {
+    name: LOCODE_PROGRESS_REVIEW_TOOL_NAME,
+    description:
+      'Read current native identities, versions and complete-content digests for 1–3 explicitly selected registered plan targets and their entire requirement/dependency/reference closure (maximum 100). Requires exact progress_read plan baselines. Returns compact reviewedTargets and registered targetReviews without bodies or writes; inspect bodies with file_read when needed. No implicit target selection, completion, publication or runtime proof.',
+    inputSchema: businessProgressReviewSchema,
+  },
+  {
+    name: LOCODE_PROGRESS_VERIFY_TOOL_NAME,
+    description:
+      'After progress_review, verify the same selected targets against its exact reviewedTargets baselines and registered checks using independent complete native reads. Requirement/dependency closure must match exactly; clients cannot supply proof, checks or replacement content. Returns a saved/static observation and a reviewable artifact stage, never commits or runs business tests. Commit protects the plan only; observations retain checkedAt and do not promise an atomic closure snapshot or current runtime acceptance.',
+    inputSchema: businessProgressVerifySchema,
   },
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
@@ -1567,6 +1585,8 @@ const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_PROGRESS_READ_TOOL_NAME,
   LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_PROGRESS_REVIEW_TOOL_NAME,
+  LOCODE_PROGRESS_VERIFY_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,

@@ -111,7 +111,9 @@ export interface LocodeArtifactRuntimeToolOptions {
   allowReactPageFiles?: boolean | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
   /** Reconcile only the file IDs returned by a confirmed artifact commit. */
-  reconcileCommittedArtifacts?: ((fileIds: readonly string[]) => Promise<unknown> | unknown) | undefined;
+  reconcileCommittedArtifacts?:
+    | ((fileIds: readonly string[]) => Promise<unknown> | unknown)
+    | undefined;
   /** Check only selected drafts and their directory dependencies; never flush unrelated writes. */
   prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?:
@@ -293,7 +295,16 @@ export function createLocodeArtifactRuntimeTools(
                 }
                 if (/\.md$/i.test(path)) {
                   const expected = await readWorkspaceDocumentSource(path, services);
-                  const saved = await service.readFile({ path: expected.path, fileType: 'md' });
+                  const resolved =
+                    options.resolveArtifactReference &&
+                    (await options.resolveArtifactReference(expected.resolvedPath, {
+                      content: expected.source,
+                      version: expected.version,
+                    }));
+                  const saved = await service.readFile({
+                    ...(resolved ? { fileId: resolved.fileId } : { path: expected.path }),
+                    fileType: 'md',
+                  });
                   services.abortSignal.throwIfAborted();
                   if (typeof saved.source !== 'string')
                     throw new Error('Saved Markdown source is unavailable.');
@@ -305,6 +316,7 @@ export function createLocodeArtifactRuntimeTools(
                       'md',
                       service.applicationId,
                       service.observedProjectGeneration(),
+                      resolved?.fileId,
                     ),
                     valid: true,
                     details: [

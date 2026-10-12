@@ -238,7 +238,9 @@ export class LocodeBusinessProgressService {
     >,
     batch: BatchProgress,
     evidence?: BusinessProgressEvidence[],
+    signal?: AbortSignal,
   ) {
+    signal?.throwIfAborted();
     const snapshot = await this.snapshot(baseline.planDocId);
     await assertBaseline(snapshot, baseline);
     const progress = projectBusinessProgress(batch, {
@@ -247,6 +249,7 @@ export class LocodeBusinessProgressService {
     });
     const previous = parseBusinessPlan(snapshot);
     if (previous) await assertRetainedScope(previous, progress);
+    signal?.throwIfAborted();
     return this.stageProjection(snapshot, progress);
   }
 

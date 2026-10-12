@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-12T22:41:41.121537+00:00",
+  "phase": "F09 public native progress review/verification",
+  "baseCommit": "0a96f9249",
+  "scope": "local source checks; SDK transport uses native IO fixtures, not actual platform acceptance",
+  "checks": [
+    {
+      "name": "private MCP build",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp",
+      "expandedCommand": "tsc -p tsconfig.json",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-final-build-20261013.log",
+      "logSHA256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "exitCode": 0
+    },
+    {
+      "name": "private MCP full tests",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp",
+      "expandedCommand": "node --import tsx --test test/*.test.ts",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-final-full-mcp-tests-20261013.log",
+      "logSHA256": "39c7491833b63dca33d236351209cffbea0550f5bd64ea366c2232c567c39077",
+      "exitCode": 0,
+      "counts": {
+        "total": 970,
+        "passed": 969,
+        "failed": 0,
+        "skipped": 1
+      }
+    },
+    {
+      "name": "public package tests",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\locode-mcp",
+      "expandedCommand": "node scripts/prepare-package.mjs && node --import tsx --test test/*.test.ts",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-package-tests-20261013.log",
+      "logSHA256": "f2714fd730a6cbfc0bf8cbcebec59f478335cf04537340a92d2a74860a6f069f",
+      "exitCode": 0,
+      "counts": {
+        "total": 14,
+        "passed": 14,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "public built stdio tests",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\locode-mcp",
+      "expandedCommand": "pnpm run build && node --test test/stdio-built.test.mjs",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-built-stdio-tests-20261013.log",
+      "logSHA256": "4df44c9d7de0323a2f70ba3c298ffa739d6911ea9a5c958bf3ad527904f06478",
+      "exitCode": 0,
+      "counts": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "private/public MCP typechecks",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www",
+      "expandedCommand": "private and public MCP: tsc -p tsconfig.json --noEmit",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-final-typechecks-20261013.log",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exitCode": 0
+    },
+    {
+      "name": "bridge full tests",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-bridge",
+      "expandedCommand": "node --import tsx --test test/*.test.ts",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-final-bridge-tests-20261013.log",
+      "logSHA256": "f6324102a55a6f79b9cc82f7fcc2b5f2c9f3b029d7a010edc816399106489413",
+      "exitCode": 0,
+      "counts": {
+        "total": 21,
+        "passed": 21,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "name": "changed MCP/bridge fixture/skills formatting",
+      "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www",
+      "expandedCommand": "pnpm exec prettier --check <exact changed and untracked scoped source files from git -C root; minimum20 guard>",
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-combined-format-v2-20261013.log",
+      "logSHA256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "exitCode": 0
+    }
+  ],
+  "sourceHashes": {
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts": "e2c6a1da16a2f854ed9e9a86fae7e273edbf854416c7ffd158346064fcd621a9",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/browser.ts": "5ca077c497f68d71cdd4576735fbff39983204b7a44d4f22c59748d26ba58861",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts": "9f1df1b218878efe400a3d2448f4b0ea7996aa0d3f52add2c202a98b97ea63f0",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressVerificationSchema.ts": "7ac24dce7a3d43e72f9bbb178c8fb3d28bcdf4cae8011d95f77de30830a8b194",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressVerificationService.ts": "7f504392d4a197235f4ded0411a563d4dd50f408ee8c22c55be0db2f58a03cfe",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/index.ts": "2045a2c6af8b491a0302fd7c1dc881843d0a4bf6ffa820867bb55d3b360b1af7",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/locodeCapabilityMetadata.ts": "0be691ad06857d13dfb33f29bcb649057aa6f2474327392bfa8eccca7e19d19d",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts": "0853a02fccccc0bf5c19dc6c24440e2fa7957aca1226163690ceb6c656997a78",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts": "51747cad436b5b3fbbc89b32219def3bc146a498392f60ac8f28a07b910ad311",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolHandlers.ts": "dfd4a2a5de99aa368e229be54b24ffb488da4495d2cedb5822f2b3ed4e382b9c"
+  },
+  "priorFailures": [
+    {
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-full-mcp-tests-20261013.log",
+      "logSHA256": "30b85f2ab9468a0b2fb21c9a9b54fe6f67e6309a33a7ed64cbd7a975b20d9543",
+      "counts": {
+        "total": 962,
+        "passed": 960,
+        "failed": 1,
+        "skipped": 1
+      },
+      "reason": "Old tool-list expectation omitted two new public tools; active expectation updated and final full run passed."
+    },
+    {
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-bridge-tests-20261013.log",
+      "logSHA256": "b5d5a0b325294927a80c0c1d426cd5eca0a5d10a3362bdc08a16e73818f2fa6e",
+      "counts": {
+        "total": 21,
+        "passed": 18,
+        "failed": 3,
+        "skipped": 0
+      },
+      "reason": "Test fixture omitted already-required readOnly:true in fresh native reads; fixture aligned, production adapter unchanged, final run passed."
+    },
+    {
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-final-format-20261013.log",
+      "logSHA256": "d4fdd6343d44d5f05259aee7c7c4974183d8df38a0d0ca5f50e7feeb397fd459",
+      "counts": null,
+      "reason": "Changed bridge fixture needed formatting; formatted the fixture and combined scoped check passed."
+    },
+    {
+      "logPath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-public-progress-verifier-combined-format-20261013.log",
+      "logSHA256": "9f4ce317a8d9794bc270fd547c7aface5da7827de500a62086c86b3271e23d1d",
+      "counts": null,
+      "reason": "Root-relative git paths were run inside locode-www and produced an empty selection; this is not counted as validation. Corrected root selection and nonempty guard passed."
+    }
+  ],
+  "f09FullyPassed": false,
+  "b15FullyPassed": false,
+  "npmPublishedVersionReportedByUser": "4.1.0",
+  "currentNewSourceRepublished": false,
+  "modelCalls": 0,
+  "backendRestart": false,
+  "agent3100Restart": false,
+  "verificationLimits": [
+    "saved-static-review scope only; full native closure checked at checkedAt",
+    "commitProtection plan-only-cas; native closure is not atomically committed",
+    "whole requirement denominator preserved; unallocated semantic requirements remain unresolved",
+    "old editor-ui full package baseline has27 failures; new cold-start checks tracked separately",
+    "Browser-origin plan verification, real business cases with current acceptancePlan and whole B15 not yet established"
+  ]
+}

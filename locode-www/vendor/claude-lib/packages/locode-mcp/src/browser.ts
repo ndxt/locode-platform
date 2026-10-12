@@ -1,4 +1,9 @@
 export { LocodeArtifactService, type LocodeArtifactServiceOptions } from './artifactService.js';
+export type {
+  LocodeBusinessProgressReviewInput,
+  LocodeBusinessProgressVerifyInput,
+  LocodeBusinessProgressReviewedTarget,
+} from './businessProgressVerificationService.js';
 export { LocodePermissionService } from './permissionService.js';
 export * from './apiWriterWorkOrder.js';
 export * from './apiWriterContext.js';

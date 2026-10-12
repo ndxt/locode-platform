@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 1,
+  "evidenceType": "code_regression_not_live_platform_acceptance",
+  "recordedAt": "2026-10-13T06:46:29.9451750+08:00",
+  "task": "F09 Test Center cold startup: read-only native readiness and current VFS tree",
+  "ownership": "refresh_final_review",
+  "sourceFiles": [
+    {
+      "sha256": "4592AE6BCAA2EC864DF5DA96D6560CA5ECFF6F6722BF5F5DC3FB040E0160797A",
+      "absolutePath": "D:/projects/centit/locode-platform/locode-www/packages/editor-ui/src/hooks/useWorkspaceHost.ts",
+      "path": "locode-www/packages/editor-ui/src/hooks/useWorkspaceHost.ts",
+      "bytes": 105730
+    },
+    {
+      "sha256": "126E94797934CF9EC4F650C543AF7B33E8E5F0C62408DECE30027B28D2CDF984",
+      "absolutePath": "D:/projects/centit/locode-platform/locode-www/packages/editor-ui/src/hooks/useWorkspaceHost.test.tsx",
+      "path": "locode-www/packages/editor-ui/src/hooks/useWorkspaceHost.test.tsx",
+      "bytes": 118772
+    },
+    {
+      "sha256": "D37D0FE0829AED1BB27F67353EFD9210AFB41CE9CE8373F39601F27400190117",
+      "absolutePath": "D:/projects/centit/locode-platform/locode-www/apps/locode-shell/src/locode/test-center-native-refresh.test.tsx",
+      "path": "locode-www/apps/locode-shell/src/locode/test-center-native-refresh.test.tsx",
+      "bytes": 28971
+    }
+  ],
+  "change": {
+    "diagnosis": [
+      "Local VFS initialize returns while native bootstrap still runs; the plugin reload bridge used to call native reload before readiness.",
+      "The initial plugin listTree used a debounced explorer snapshot that could remain empty in the stable Test Center context.",
+      "The first patch incorrectly reused an unscoped workspaceSyncInFlightRef. Pending application A could settle readiness for application B; both success and failure reproduced."
+    ],
+    "implementation": [
+      "The native reload scope caches one readiness Promise bound to its own VFS and applicationId; it awaits that adapter's getSyncDetails, whose native bootstrap is already shared per application.",
+      "listTree waits for readiness and reads the current VFS tree instead of the debounced UI snapshot.",
+      "reloadFile waits before resolving native identity; existing clean-session, revision, dirty, recovery, saving, generation and adoption guards remain.",
+      "WORKSPACE_BOOTSTRAP_FAILED keeps the existing native diagnosis. Invalidated scope/unmount blocks later native body reads."
+    ],
+    "unchangedContracts": [
+      "No plugin subscription or context identity changes.",
+      "No global flush, implicit push, save, business execution, model request, service restart or platform mutation."
+    ]
+  },
+  "beforeFix": {
+    "coldBootstrap": {
+      "command": "pnpm --filter @shenbi/locode-shell test src/locode/test-center-native-refresh.test.tsx",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 1,
+      "total": 12,
+      "passed": 9,
+      "failed": 3,
+      "failures": [
+        "Delayed API bootstrap: actual caseLoadState 'failed', expected 'loading'.",
+        "Delayed page bootstrap: actual caseLoadState 'failed', expected 'loading'.",
+        "Native bootstrap denial diagnosis was absent; generic resource-not-synchronized error was shown."
+      ],
+      "fullLogSaved": false,
+      "observation": "Captured original tool output; no retroactive baseline execution or invented full log."
+    },
+    "unscopedPromise": {
+      "command": "pnpm --filter @shenbi/editor-ui test src/hooks/useWorkspaceHost.test.tsx -t 'waits for the new application bootstrap'",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 1,
+      "total": 76,
+      "failed": 2,
+      "skipped": 74,
+      "failures": [
+        "A success settled B reads before B bootstrap completed.",
+        "A failure settled B reads before B bootstrap completed."
+      ],
+      "fullLogSaved": false,
+      "observation": "Both branches observed newReadsSettled=true while B remained pending; corrected by scope-bound getSyncDetails."
+    }
+  },
+  "interimHostRegression": {
+    "command": "pnpm --filter @shenbi/editor-ui test src/hooks/useWorkspaceHost.test.tsx src/hooks/use-plugin-context.test.tsx src/AppShell.test.tsx",
+    "cwd": "D:/projects/centit/locode-platform/locode-www",
+    "exitCode": 0,
+    "testFiles": 1,
+    "passed": 74,
+    "total": 74,
+    "fullLogSaved": false,
+    "limitation": "Only the real useWorkspaceHost.test.tsx path matched. The other two filters were incorrect paths, so this result is not AppShell or use-plugin-context coverage. The final explicit four-file run below uses the correct paths."
+  },
+  "checks": [
+    {
+      "name": "Mounted Test Center native bootstrap regression",
+      "command": "pnpm --filter @shenbi/locode-shell test src/locode/test-center-native-refresh.test.tsx *> '..\\document\\shenbi\\process\\agent-improve\\field\\f09-cold-start-readiness-20261013-native-host.log'; exit $LASTEXITCODE",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 0,
+      "passed": 13,
+      "total": 13,
+      "log": {
+        "sha256": "EC85CF05E10A7EB7B5CE55D118B541EB5B1ADB8ECB0B579AA47EBD3F6E56D3D5",
+        "absolutePath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-native-host.log",
+        "path": "document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-native-host.log",
+        "bytes": 374
+      },
+      "coverage": [
+        "Delayed API native bootstrap restores both native cases with no manual refresh or zero-stat write.",
+        "Delayed page native bootstrap restores its native case.",
+        "StrictMode delayed bootstrap shares one actual native read.",
+        "Actual mounted host bootstrap failure retains diagnosis and preserves cached content.",
+        "Actual host unmount blocks delayed native body dispatch.",
+        "Existing context identity and concurrent native reload regressions."
+      ],
+      "ioBoundary": "Production useWorkspaceHost, usePluginContext, AppShell and Test Center contribution; VFS/bootstrap/native I/O and Monaco are test doubles."
+    },
+    {
+      "name": "Workspace host regression",
+      "command": "pnpm --filter @shenbi/editor-ui test src/hooks/useWorkspaceHost.test.tsx *> '..\\document\\shenbi\\process\\agent-improve\\field\\f09-cold-start-readiness-20261013-workspace-host.log'; exit $LASTEXITCODE",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 0,
+      "passed": 76,
+      "total": 76,
+      "log": {
+        "sha256": "E812904A09AD57A7E1F2808C0AD18AE1138071F7C37F97C76E1AF324E7A5DB63",
+        "absolutePath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-workspace-host.log",
+        "path": "document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-workspace-host.log",
+        "bytes": 366
+      },
+      "coverage": [
+        "Prior 74 host regressions.",
+        "Application A pending then B switch: A success and A failure never settle B readiness; only B completion permits one B native read. Old application reads reject."
+      ]
+    },
+    {
+      "name": "editor-ui type-check",
+      "command": "pnpm --filter @shenbi/editor-ui type-check *> '..\\document\\shenbi\\process\\agent-improve\\field\\f09-cold-start-readiness-20261013-editor-ui-typecheck.log'; exit $LASTEXITCODE",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 0,
+      "log": {
+        "sha256": "D66548006C5C7C54F315F252A8864713F539323F6C6187C23BB7DB83274361FA",
+        "absolutePath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-editor-ui-typecheck.log",
+        "path": "document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-editor-ui-typecheck.log",
+        "bytes": 33
+      }
+    },
+    {
+      "name": "locode-shell type-check",
+      "command": "pnpm --filter @shenbi/locode-shell type-check *> '..\\document\\shenbi\\process\\agent-improve\\field\\f09-cold-start-readiness-20261013-shell-typecheck.log'; exit $LASTEXITCODE",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 2,
+      "compilerExitCode": 2,
+      "passed": false,
+      "compilerDiagnosticCount": 148,
+      "errorFiles": [
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/adapters/modelErrors.ts",
+          "diagnosticCount": 2
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/adapters/toolCallAccumulator.ts",
+          "diagnosticCount": 4
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/protocol/subagents.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/protocol/trace.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/runtime/batchDatabaseAllocation.ts",
+          "diagnosticCount": 2
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/runtime/batchDependencies.ts",
+          "diagnosticCount": 2
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+          "diagnosticCount": 3
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/runtime/batchRequirements.ts",
+          "diagnosticCount": 3
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/runtime/businessProgress.ts",
+          "diagnosticCount": 3
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/core/src/tools/types.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/activity.ts",
+          "diagnosticCount": 3
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/approvalReadbackService.ts",
+          "diagnosticCount": 25
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+          "diagnosticCount": 64
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts",
+          "diagnosticCount": 3
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/client.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/databaseComparison.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/databaseService.ts",
+          "diagnosticCount": 12
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/flowRuntimeService.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/gatewayContractInference.ts",
+          "diagnosticCount": 2
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/gatewayDraft.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/menuService.ts",
+          "diagnosticCount": 5
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/permissionService.ts",
+          "diagnosticCount": 2
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+          "diagnosticCount": 4
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts",
+          "diagnosticCount": 1
+        },
+        {
+          "file": "../../vendor/claude-lib/packages/locode-mcp/src/toolHandlers.ts",
+          "diagnosticCount": 1
+        }
+      ],
+      "log": {
+        "sha256": "EEDE2E711C1DCD1478DEF3580CBE1CAABCF5C8F0E2B94C9FA7F923D7C53E8B92",
+        "absolutePath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-shell-typecheck.log",
+        "path": "document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-shell-typecheck.log",
+        "bytes": 75743
+      },
+      "newVerificationFileDiagnosticCount": 0,
+      "changedHostFileDiagnosticCount": 0,
+      "readOnlyMcpDiffAudit": [
+        "No diagnostics name businessProgressVerificationService.ts or businessProgressVerificationSchema.ts, their new review/verify integration blocks, or the new transport fixture/test.",
+        "artifactService.ts(3384) moduleId:this.moduleId is the existing approval-readback call, already present in HEAD.",
+        "businessProgressService.ts(207,212,213) undefined assignments are present in HEAD; this pending change only adds the optional signal to stageFromBatch after line238.",
+        "runtimeTools.ts(337,350,411,517), toolDefinitions.ts(1819), toolHandlers.ts(888) are outside the pending added review/verify/Markdown-reference blocks."
+      ],
+      "limitation": "Read-only pending-diff/source comparison, not a full compiler run of a restored HEAD checkout. The full shell check remains failed and is not expanded into this F09 fix."
+    },
+    {
+      "name": "use-plugin-context and AppShell regression",
+      "command": "pnpm --filter @shenbi/editor-ui test src/plugins/use-plugin-context.test.tsx src/ui/AppShell.test.tsx src/ui/AppShell.primary-panels.test.tsx src/ui/AppShell.persistence.test.tsx *> '..\\document\\shenbi\\process\\agent-improve\\field\\f09-cold-start-readiness-20261013-appshell.log'; exit $LASTEXITCODE",
+      "cwd": "D:/projects/centit/locode-platform/locode-www",
+      "exitCode": 1,
+      "testFiles": 4,
+      "passedTestFiles": 3,
+      "failedTestFiles": 1,
+      "total": 193,
+      "passed": 176,
+      "failed": 17,
+      "log": {
+        "sha256": "D8E97D40D99AAEA6299EA50567D112DD578C5A31A0129207A7222EC0C81E45EF",
+        "absolutePath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-appshell.log",
+        "path": "document/shenbi/process/agent-improve/field/f09-cold-start-readiness-20261013-appshell.log",
+        "bytes": 302597
+      },
+      "failures": [
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 内部 reveal 命令会在主页与 Dialog 范围间切换并选中 schema 节点",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > renderer 返回 not-found 后会消费目标，切换标签不会再次意外聚焦",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 远端冲突条提供比较、保留本地与接受远端操作",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > renders all main shell regions",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 页面诊断继续生成但不会显示，手动打开 Console 仍可调试",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > shows the workbench toolbar only for workbench views that opt in",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > keeps the primary panel visible for workbench mode activity items with panel targets",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > allows toggling the sidebar off for grouped admin workbench tabs",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > keeps grouped admin workbench tabs maximized after hiding the sidebar",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 插件激活抛错时会通知错误且不影响其他插件",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 插件异步激活失败时会通知错误",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 宿主上下文菜单会显示在画布区域中",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 上下文菜单会按 group 渲染分隔线",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 会在选中框外层渲染通用 Action 条，并且点击不会误触发取消选中",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 会渲染画布浮动工具栏和缩放 HUD",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 手型模式下画布会切换为抓手光标语义",
+        " FAIL  src/ui/AppShell.test.tsx > AppShell > 会在缩放 HUD 中展示固定缩放选项，并在没有选中节点时禁用聚焦按钮"
+      ],
+      "limitation": "All 17 failures are in AppShell.test.tsx. AppShell only type-imports WorkspaceTreeNodeOpenInfo from useWorkspaceHost; these tests do not call the modified hook. Example: expected 'Canvas Zoom Presets', observed 'Zoom presets'. No full baseline checkout run was performed, and this suite is not reported as green."
+    }
+  ],
+  "boundaries": {
+    "actualBrowserTestPerformed": false,
+    "nativePlatformCaseReadAccepted": false,
+    "runtimeAcceptanceVerified": false,
+    "B15Complete": false,
+    "modelCalls": 0,
+    "platformWrites": 0,
+    "browserOrStorageOperations": 0,
+    "progressMarkdownChanged": false,
+    "remaining": "Root must perform current 5173 ordinary-reload/public Test Center validation. Previous F09 field success cannot establish acceptance for this startup change."
+  }
+}
