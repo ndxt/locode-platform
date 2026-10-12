@@ -4021,7 +4021,7 @@ function optionalBooleanEnv(name: string): boolean | undefined {
 function resolveWebSearchConfig(prefix: string):
   | {
       enabled: boolean;
-      mode?: 'auto' | 'chat_enable_search' | 'responses_web_search';
+      mode?: 'auto' | 'chat_enable_search' | 'chat_zhipu_web_search' | 'responses_web_search';
       forcedSearch?: boolean;
       searchOptions?: Record<string, unknown>;
     }
@@ -4132,19 +4132,20 @@ function parseThinkingEffort(
 
 function parseWebSearchMode(
   value: string,
-): 'auto' | 'chat_enable_search' | 'responses_web_search' | undefined {
+): 'auto' | 'chat_enable_search' | 'chat_zhipu_web_search' | 'responses_web_search' | undefined {
   const normalized = value.trim().toLowerCase();
   if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on')
     return 'auto';
   if (
     normalized === 'auto' ||
     normalized === 'chat_enable_search' ||
+    normalized === 'chat_zhipu_web_search' ||
     normalized === 'responses_web_search'
   ) {
     return normalized;
   }
   throw new Error(
-    'MODEL_WEB_SEARCH must be off, auto, chat_enable_search, or responses_web_search.',
+    'MODEL_WEB_SEARCH must be off, auto, chat_enable_search, chat_zhipu_web_search, or responses_web_search.',
   );
 }
 

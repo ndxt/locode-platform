@@ -5,6 +5,7 @@ import {
 } from '../packages/core/src/adapters/anthropicModel.js';
 import { createModelAdapter } from '../packages/core/src/adapters/modelFactory.js';
 import { createOpenAICompatibleModelAdapter } from '../packages/core/src/adapters/model.js';
+import { extractWebSearchQuery } from '../packages/core/src/adapters/modelWebSearch.js';
 import {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
@@ -24,6 +25,113 @@ import {
 } from '../packages/core/src/adapters/modelRetry.js';
 
 describe('OpenAI-compatible model adapter', () => {
+  it('uses the Zhipu native search tool and emits its structured citations', async () => {
+    const searchToolCall = {
+      type: 'web_search',
+      search_query: 'GB 15603-2022',
+      search_result: [
+        {
+          title: '国家标准|GB 15603-2022',
+          link: 'https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=test',
+          content: '危险化学品仓库储存通则。',
+        },
+      ],
+    };
+    const webSearchResult = {
+      choices: [
+        {
+          delta: { tool_calls: [searchToolCall] },
+        },
+      ],
+    };
+    expect(
+      extractWebSearchQuery({ choices: [{ message: { tool_calls: [searchToolCall] } }] }),
+    ).toBe('GB 15603-2022');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(webSearchResult)}\n\n`));
+        controller.enqueue(
+          encoder.encode(
+            'data: {"choices":[{"delta":{"content":"已找到官方标准页。"},"finish_reason":"stop"}]}\n\n',
+          ),
+        );
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'zhipu',
+      baseURL: 'https://open.bigmodel.cn/api/paas/v4',
+      apiKey: 'key',
+      model: 'glm-5.3',
+      webSearch: { enabled: true, mode: 'chat_zhipu_web_search' },
+    });
+    const events = [];
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [{ id: 'q', role: 'user', content: 'Search GB 15603-2022' }],
+      tools: [],
+      metadata: { researchQuery: 'GB 15603-2022' },
+    })) {
+      events.push(event);
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(requestBody.tools).toContainEqual({
+      type: 'web_search',
+      web_search: {
+        search_query: 'GB 15603-2022',
+        search_result: true,
+      },
+    });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'web_search_end',
+        query: 'GB 15603-2022',
+        sources: [
+          {
+            url: 'https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=test',
+            title: '国家标准|GB 15603-2022',
+            snippet: '危险化学品仓库储存通则。',
+          },
+        ],
+      }),
+    );
+
+    vi.unstubAllGlobals();
+  });
+
+  it('does not send the Zhipu native search tool through another provider profile', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        controller.enqueue(
+          encoder.encode(
+            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+          ),
+        );
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'openai',
+      baseURL: 'https://api.openai.com/v1',
+      model: 'gpt-test',
+      webSearch: { enabled: true, mode: 'chat_zhipu_web_search' },
+    });
+    for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] }))
+      void event;
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).tools).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   it('maps text, reasoning, and chunked tool_calls deltas', async () => {
     const frames = [
       {

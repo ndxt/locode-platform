@@ -225,7 +225,12 @@ export function createOpenAICompatibleModelAdapter(
         const messageId = `msg_${cryptoRandom()}`;
         modelOutput.messageId = messageId;
         yield { type: 'message_start', messageId };
-        const chatWebSearchState = createChatWebSearchState(options.provider ?? profile.id);
+        const chatWebSearchState = createChatWebSearchState(
+          options.provider ?? profile.id,
+          typeof request.metadata?.researchQuery === 'string'
+            ? request.metadata.researchQuery
+            : undefined,
+        );
         let sawStop = false;
         let sawFirstEvent = false;
         let terminalRaw: unknown;
@@ -265,7 +270,10 @@ export function createOpenAICompatibleModelAdapter(
               durationMs: Math.max(0, Date.now() - startedAt),
             });
           }
-          if (webSearch?.mode === 'chat_enable_search') {
+          if (
+            webSearch?.mode === 'chat_enable_search' ||
+            webSearch?.mode === 'chat_zhipu_web_search'
+          ) {
             for (const webSearchEvent of chatWebSearchEvents(json, chatWebSearchState)) {
               yield webSearchEvent;
             }
@@ -586,12 +594,13 @@ type ResponsesStreamChunk = Record<string, unknown> & {
   message?: unknown;
 };
 
-function createChatWebSearchState(provider?: string): WebSearchRuntimeState {
+function createChatWebSearchState(provider?: string, query?: string): WebSearchRuntimeState {
   return {
     provider,
     webSearchId: `websearch_${cryptoRandom()}`,
     started: false,
     ended: false,
+    query,
     sources: [],
   };
 }

@@ -2,9 +2,10 @@ import { deepSeekProfile } from './deepseek.js'
 import { mimoProfile } from './mimo.js'
 import { openAICompatibleProfile } from './openai.js'
 import { qwenProfile } from './qwen.js'
+import { zhipuProfile } from './zhipu.js'
 import type { ModelProviderProfile, ModelProviderProfileInput } from './types.js'
 
-const BUILT_IN_PROFILES = [deepSeekProfile, qwenProfile, mimoProfile]
+const BUILT_IN_PROFILES = [deepSeekProfile, qwenProfile, zhipuProfile, mimoProfile]
 
 export function resolveModelProviderProfile(input: ModelProviderProfileInput): ModelProviderProfile {
   const explicit = resolveExplicitProfile(input.profile)

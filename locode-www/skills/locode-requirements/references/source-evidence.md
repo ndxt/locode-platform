@@ -38,6 +38,11 @@ competitor's feature. Identify the standard number/title, edition/version, issui
 jurisdiction/business scope, publication/effective dates when available, URL and access date. An
 old document can remain valid; a newer result alone does not prove that it supersedes it.
 
+Open each candidate result and verify that the page title, issuing body or product owner, edition,
+and the text actually support the specific claim. A matching query term or domain alone is not
+enough. Reject unrelated pages and do not substitute a guessed URL when search returns no usable
+result. If the returned page does not expose the relevant clause or feature, retain that source gap.
+
 Check whether the cited clause is actually available and applies to the proposed application.
 Distinguish mandatory rules, recommendations and internal policies. Conflicting applicability or
 unavailable full text remains a developer decision/source gap, not a fabricated compliance claim.

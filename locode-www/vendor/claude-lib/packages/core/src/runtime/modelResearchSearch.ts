@@ -83,6 +83,7 @@ export function createModelResearchSearchProvider(
           signal: controller.signal,
           metadata: {
             querySource: 'locode_research_search',
+            researchQuery: query,
             applicationId: scope.applicationId,
             topUnit: scope.topUnit,
             sessionId: scope.sessionId,

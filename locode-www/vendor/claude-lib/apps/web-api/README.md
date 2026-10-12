@@ -82,7 +82,7 @@ Provider-specific variables use the uppercased provider prefix. For `AI_PROVIDER
 
 Provider-specific API format variables use the same prefix, for example `ANTHROPIC_API_FORMAT=anthropic`. If omitted, providers use OpenAI-compatible format.
 
-Provider-specific web search variables use the same prefix, for example `QWEN_WEB_SEARCH=responses_web_search` or `DEEPSEEK_WEB_SEARCH=chat_enable_search`. `MODEL_WEB_SEARCH_FORCE=1` maps to provider `forced_search` when supported.
+Provider-specific web search variables use the same prefix, for example `QWEN_WEB_SEARCH=responses_web_search`, `DEEPSEEK_WEB_SEARCH=chat_enable_search`, or `ZHIPU_WEB_SEARCH=chat_zhipu_web_search`. Zhipu search uses its native Chat Completions `web_search` tool and returns structured source links. `MODEL_WEB_SEARCH_FORCE=1` maps to provider `forced_search` when supported.
 
 Provider-native thinking controls also use the same prefix. Set `MODEL_THINKING=auto|enabled|off`, `MODEL_THINKING_EFFORT=low|medium|high|max`, or provider-prefixed overrides; `CLAUDE_CODE_EFFORT_LEVEL` is accepted as a compatibility alias. Anthropic sends `output_config.effort`; Qwen Chat/DashScope sends `enable_thinking` plus optional `thinking_budget`; Qwen Responses sends `reasoning.effort`; DeepSeek V4 official OpenAI format sends `thinking.type` plus `reasoning_effort`. `MAX_THINKING_TOKENS`, `MODEL_MAX_THINKING_TOKENS`, or `<PROVIDER>_MAX_THINKING_TOKENS` only apply on providers that support explicit thinking budgets, and `0` disables provider thinking.
 

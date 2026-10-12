@@ -1,6 +1,16 @@
 # Agent 能力完善执行进度
 
-更新日期：2026-10-12。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
+更新日期：2026-10-13。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
+
+## 2026-10-13 B07 智谱原生联网搜索适配
+
+`locode-requirements` 已在 UserD/TestOnt01 的现场会话中正确加载；明确要求检索 GB 15603-2022 时，运行时返回 `unsupported`，说明当前 GLM-5.3 服务未执行原生联网搜索。第一次宽泛搜索曾返回不相关页面且伴有网络错误，已停止，不将该页面记为来源。独立官方资料确认智谱 Chat Completions 支持 `tools:[{type:"web_search",web_search:{search_query,search_result:true}}]`，响应来源位于 `choices[].message.tool_calls[].search_result`；已据此增加 Zhipu 专用模式、查询透传与来源解析，并在来源 Skill 增加打开候选页面后核对标题、发布方/产品方、版本和正文是否支撑具体主张的规则。实现依据：[智谱官方 SDK 示例](https://github.com/MetaGLM/zhipuai-sdk-python-v4/blob/main/README_CN.md)、[智谱官方联网搜索示例](https://docs.bigmodel.cn/cn/best-practice/case/ai-search-engine)。SDK 示例模型是 GLM-4；本机配置的 GLM-5.3 是否支持该接口参数，仍需真实请求确认。
+
+代码级验证：模型/研究搜索 66 项通过，Web API 与 cwd TypeScript 检查通过，Skills 4.1.0 校验 11 项技能且测试 79 项通过，browser 边界检查和 package exports smoke 通过。vendor 全量测试 1,320 项中 1,319 项通过；唯一失败是未改动的 `locode-host-capability-parity.test.ts` 对 `mcp__locode_db__preview_publish_table_sql` 的 schema description 比对差异。该差异与本次搜索改动无关，保持单独记录，未通过改期望值掩盖。
+
+真实联网验收尚未完成。筛选本地模型环境变量时曾意外将一个 provider key 输出到工具结果；用户已被告知需在本机轮换凭据。此后未发起智谱模型请求，也未重启 3100。`locode-www/.env.local` 的非密钥设置已切换到官方 Chat Completions 地址与专用搜索模式；文件为 ignored、未纳入提交。轮换后的 key 仅由用户在本机更新，完成后再重启并验证模型实际检索、返回官方来源及 trace/usage。
+
+详细现场与代码证据：[B07 智谱联网搜索现场记录](field/b07-zhipu-native-search-20261013.md)。
 
 ## 2026-10-12 4.1.0 发布包验收
 
@@ -160,7 +170,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B04  | 代码与专项验证完成                           | 应用+租户知识库作用域、创建/更新绑定、直接ID与续轮过滤；web-api 222项回归通过，真实部署验收归B15                                                                                                                                                                                                                               |
 | B05  | 代码与集成验证完成                           | 共用原生角色权限读取/暂存/提交和3个工具已接线；原生null/空/all/命名scope、CAS及未知写入恢复通过；角色实际发布访问验收留在B15                                                                                                                                                                                                   |
 | B06  | 代码与专项验证完成                           | 共享registry/schema/effects；移除1377行重复DB桥写入、重复测试工具和无CAS菜单权限桥写入；真实工具池门禁14项通过；新增研究/开发计划/权限能力继续纳入集成检查；Browser/stdio 对齐只针对 ShenBi 开发助手                                                                                                                           |
-| B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
+| B07  | 本地代码与专项验证完成，真实模型搜索待凭据轮换后验收 | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、trace/usage接线完成；本轮发现 GLM-5.3 现场未执行原生联网搜索，已增加 Zhipu Chat Completions 适配及来源解析；搜索/模型66项、Web API/cwd 类型检查、Skills 79项和browser边界通过；真实搜索与来源验收留待本机凭据轮换后                                                                                     |
 | B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
 | B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
 | B10  | 4.1.0 双向工件/进度读取、应用范围、过期 CAS 负例、checkpoint 读取基线及未知回执恢复通过；有效用户权限仍待验 | 官方 tarball 综合验收 1/1、CLI stdio 2/2、Preview 配置向导 35/35。TestOnt01 中 stdio/Browser 双向工件正文一致；Browser Runtime 最新确认计划 progress revision 1116、digest `51aa3574244bf9149485436116bdaed2a3825541ea46cfd2552a23bbea1b5768`，内嵌 checkpoint 1114 是 stage 前 read baseline，专项测试 15/15。两个目标仍 `in_progress`、证据层未验证。错误应用与旧基线写前拒绝，已成功 commit 的重放幂等且节点唯一；未知提交响应经原 operation receipt GET 恢复、未重发 commit；不同有效用户授权矩阵未验。MCP 只覆盖 ShenBi 开发能力，不含 Bubble persona |

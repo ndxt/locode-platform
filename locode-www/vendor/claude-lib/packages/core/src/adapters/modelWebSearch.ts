@@ -4,6 +4,7 @@ import type { ModelProviderProfile, ProviderWebSearchMode } from './modelProfile
 export type OpenAICompatibleWebSearchMode =
   | 'auto'
   | 'chat_enable_search'
+  | 'chat_zhipu_web_search'
   | 'responses_web_search'
 
 export interface ModelNativeWebSearchOptions {
@@ -37,6 +38,7 @@ export function resolveWebSearchConfig(input: {
       ? resolveAutoWebSearchMode(input.profile, input.model, input.baseURL)
       : requestedMode
   if (!resolvedMode) return undefined
+  if (resolvedMode === 'chat_zhipu_web_search' && input.profile.id !== 'zhipu') return undefined
 
   return {
     mode: resolvedMode,
@@ -48,7 +50,24 @@ export function resolveWebSearchConfig(input: {
 export function applyChatWebSearchOptions(
   body: Record<string, unknown>,
   config: ResolvedWebSearchConfig | undefined,
+  researchQuery?: string,
 ): Record<string, unknown> {
+  if (config?.mode === 'chat_zhipu_web_search') {
+    return {
+      ...body,
+      tools: [
+        ...(Array.isArray(body.tools) ? body.tools : []),
+        {
+          type: 'web_search',
+          web_search: {
+            ...(config.searchOptions ?? {}),
+            ...(researchQuery ? { search_query: researchQuery } : {}),
+            search_result: true,
+          },
+        },
+      ],
+    }
+  }
   if (config?.mode !== 'chat_enable_search') return body
   const searchOptions = {
     ...(config.searchOptions ?? {}),
@@ -99,8 +118,38 @@ export function extractWebSearchQuery(value: unknown): string | undefined {
   return stringValue(record.query) ??
     stringValue(record.search_query) ??
     stringValue(record.searchQuery) ??
+    nestedSearchQuery(record.web_search) ??
+    nestedSearchQuery(record.tool_calls) ??
+    queryFromChoices(record.choices) ??
     stringValue(objectValue(record.action)?.query) ??
     stringValue(objectValue(record.input)?.query)
+}
+
+function queryFromChoices(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return undefined
+  for (const choice of value) {
+    const record = objectValue(choice)
+    if (!record) continue
+    const query =
+      nestedSearchQuery(objectValue(record.delta)?.tool_calls) ??
+      nestedSearchQuery(objectValue(record.message)?.tool_calls) ??
+      nestedSearchQuery(objectValue(record.delta)?.web_search) ??
+      nestedSearchQuery(objectValue(record.message)?.web_search)
+    if (query) return query
+  }
+  return undefined
+}
+
+function nestedSearchQuery(value: unknown): string | undefined {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const query = nestedSearchQuery(item)
+      if (query) return query
+    }
+    return undefined
+  }
+  const record = objectValue(value)
+  return record ? stringValue(record.search_query) ?? stringValue(record.query) : undefined
 }
 
 function resolveAutoWebSearchMode(
@@ -131,12 +180,15 @@ function sourceCandidates(value: unknown): unknown[] {
   const record = objectValue(value)
   if (!record) return []
   const out: unknown[] = []
+  collectNestedSearchResults(out, record.web_search)
+  collectNestedSearchResults(out, record.web_search_results)
   collectArray(out, record.search_results)
   collectArray(out, record.searchResults)
   collectArray(out, objectValue(record.search_info)?.search_results)
   collectArray(out, objectValue(record.searchInfo)?.searchResults)
   collectArray(out, objectValue(record.output)?.search_results)
   collectArray(out, objectValue(objectValue(record.output)?.search_info)?.search_results)
+  collectNestedSearchResults(out, record.tool_calls)
   const response = objectValue(record.response)
   collectArray(out, response?.search_results)
   collectArray(out, objectValue(response?.search_info)?.search_results)
@@ -154,6 +206,10 @@ function sourceCandidates(value: unknown): unknown[] {
     collectArray(out, objectValue(objectValue(choiceRecord.message)?.search_info)?.search_results)
     collectArray(out, objectValue(choiceRecord.delta)?.annotations)
     collectArray(out, objectValue(choiceRecord.message)?.annotations)
+    collectNestedSearchResults(out, objectValue(choiceRecord.delta)?.web_search)
+    collectNestedSearchResults(out, objectValue(choiceRecord.message)?.web_search)
+    collectNestedSearchResults(out, objectValue(choiceRecord.delta)?.tool_calls)
+    collectNestedSearchResults(out, objectValue(choiceRecord.message)?.tool_calls)
   }
 
   const output = Array.isArray(record.output) ? record.output : []
@@ -180,6 +236,23 @@ function sourceCandidates(value: unknown): unknown[] {
   return out
 }
 
+function collectNestedSearchResults(out: unknown[], value: unknown, depth = 0): void {
+  if (depth > 3) return
+  if (Array.isArray(value)) {
+    for (const item of value) collectNestedSearchResults(out, item, depth + 1)
+    return
+  }
+  const record = objectValue(value)
+  if (!record) return
+  for (const key of ['search_result', 'search_results', 'results']) {
+    const nested = record[key]
+    if (Array.isArray(nested)) out.push(...nested)
+    else if (nested && typeof nested === 'object')
+      collectNestedSearchResults(out, nested, depth + 1)
+  }
+  if (stringValue(record.link) || stringValue(record.url) || stringValue(record.uri)) out.push(record)
+}
+
 function collectContentSourceCandidates(out: unknown[], content: unknown): void {
   if (!Array.isArray(content)) return
   for (const item of content) {
@@ -199,6 +272,7 @@ function normalizeSource(value: unknown): WebSearchSource | undefined {
   const record = objectValue(value)
   if (!record) return undefined
   const url = stringValue(record.url) ??
+    stringValue(record.link) ??
     stringValue(record.uri) ??
     stringValue(objectValue(record.url_citation)?.url)
   if (!url) return undefined
@@ -208,7 +282,11 @@ function normalizeSource(value: unknown): WebSearchSource | undefined {
       stringValue(record.title) ??
       stringValue(record.name) ??
       stringValue(objectValue(record.url_citation)?.title),
-    snippet: stringValue(record.snippet) ?? stringValue(record.summary) ?? stringValue(record.text),
+    snippet:
+      stringValue(record.snippet) ??
+      stringValue(record.summary) ??
+      stringValue(record.text) ??
+      stringValue(record.content),
     siteName: stringValue(record.site_name) ?? stringValue(record.siteName),
     index: numberValue(record.index),
   }

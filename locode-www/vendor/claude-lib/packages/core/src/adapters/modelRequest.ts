@@ -46,6 +46,9 @@ export function buildRequestBody(
       model,
       baseURL: options.baseURL,
     }),
+    typeof request.metadata?.researchQuery === 'string'
+      ? request.metadata.researchQuery
+      : undefined,
   );
   return applyChatThinkingOptions(withWebSearch, {
     profile,

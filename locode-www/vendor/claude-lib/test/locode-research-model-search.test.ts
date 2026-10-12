@@ -50,7 +50,11 @@ describe('research native model search collector', () => {
       expect.objectContaining({
         model: 'existing-host-model',
         tools: [],
-        metadata: { querySource: 'locode_research_search', ...scope },
+        metadata: {
+          querySource: 'locode_research_search',
+          researchQuery: input.query,
+          ...scope,
+        },
       }),
     );
   });

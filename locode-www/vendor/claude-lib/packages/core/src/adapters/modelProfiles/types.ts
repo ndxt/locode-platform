@@ -2,7 +2,10 @@ export type MaxTokensField = 'max_tokens' | 'max_completion_tokens'
 
 export type ReasoningReplayMode = 'never' | 'always' | 'assistant_tool_calls'
 
-export type ProviderWebSearchMode = 'chat_enable_search' | 'responses_web_search'
+export type ProviderWebSearchMode =
+  | 'chat_enable_search'
+  | 'chat_zhipu_web_search'
+  | 'responses_web_search'
 
 export type ProviderChatThinkingMode = 'enable_thinking' | 'deepseek_thinking'
 export type ProviderResponsesThinkingMode = 'reasoning_effort'
