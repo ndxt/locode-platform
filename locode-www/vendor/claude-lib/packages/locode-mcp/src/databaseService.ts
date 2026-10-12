@@ -1226,7 +1226,9 @@ export class LocodeDatabaseService {
       typeof payload.fingerprint !== 'string' ||
       !Array.isArray(payload.sql)
     ) {
-      throw new Error('Incomplete publication preview; update the server before publishing.');
+      throw new Error(
+        'Incomplete publication preview. tableId must be the draft table ID (draftTableId), not the metadataTableId; if the draft ID is correct, update the server before publishing.',
+      );
     }
     if (payload.resourceId !== resource.serviceId || payload.draftTableId !== draftTable.tableId)
       throw new Error('Publication preview identity does not match the selected database/table.');

@@ -940,12 +940,15 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
     description:
-      'Preview SQL for publishing a Locode table-structure draft. This tool is read-only.',
+      'Preview SQL for publishing a Locode table-structure draft. This tool is read-only. When using tableId, pass the draft table ID (draftTableId) from db_read_context, not the metadataTableId; tableName may also select the draft.',
     inputSchema: {
       type: 'object',
       properties: {
         resourceId: { type: 'string' },
-        tableId: { type: 'string' },
+        tableId: {
+          type: 'string',
+          description: 'Draft table ID (draftTableId) from db_read_context; not metadataTableId.',
+        },
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
       },
@@ -955,12 +958,15 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
     description:
-      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. To publish, set confirmPublish:true and pass fingerprint exactly as returned by the SQL preview; the server recomputes the preview and rejects missing or changed fingerprints before DDL. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
+      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. When using tableId, pass the draft table ID (draftTableId) from db_read_context, not the metadataTableId; tableName may also select the draft. To publish, set confirmPublish:true and pass fingerprint exactly as returned by the SQL preview; the server recomputes the preview and rejects missing or changed fingerprints before DDL. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
     inputSchema: {
       type: 'object',
       properties: {
         resourceId: { type: 'string' },
-        tableId: { type: 'string' },
+        tableId: {
+          type: 'string',
+          description: 'Draft table ID (draftTableId) from db_read_context; not metadataTableId.',
+        },
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         confirmPublish: { type: 'boolean' },

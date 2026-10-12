@@ -55,6 +55,21 @@ import {
 } from '../src/index.js';
 import { LocodeDatabaseService } from '../src/databaseService.js';
 
+test('database publish tools distinguish draft table IDs from metadata table IDs', () => {
+  for (const name of [
+    LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
+    LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+  ]) {
+    const wireName = name.replace('mcp__locode_', '').replace('__', '_');
+    const definition = LOCODE_ARTIFACT_TOOLS.find((tool) => tool.name === wireName);
+    assert.match(definition?.description ?? '', /draftTableId.*not the metadataTableId/);
+    const tableId = definition?.inputSchema.properties?.tableId as
+      | { description?: unknown }
+      | undefined;
+    assert.match(String(tableId?.description ?? ''), /draftTableId.*not metadataTableId/);
+  }
+});
+
 function readRecord(value: unknown): Record<string, unknown> {
   assert.ok(isRecord(value));
   return value;
@@ -1764,6 +1779,13 @@ test('Locode database structure tools require confirmation before mutating table
     { tableName: 'users' },
   )) as Awaited<ReturnType<LocodeArtifactService['previewDatabasePublishTableSql']>>;
   assert.equal(sqlPreview.sql, 'alter table users add user_name varchar(64);');
+
+  await assert.rejects(
+    executeLocodeArtifactTool(service, LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME, {
+      tableId: 'metadata-users',
+    }),
+    /tableId must be the draft table ID \(draftTableId\), not the metadataTableId/,
+  );
 
   const publishPreview = (await executeLocodeArtifactTool(
     service,

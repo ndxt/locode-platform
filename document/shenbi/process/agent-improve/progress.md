@@ -63,6 +63,12 @@ B10 仍未完成：4.1.0 真实双向工件读写、同一开发计划进度跨 
 
 F04 实际发布尝试中发现：物理表发布服务已经要求调用方传入 SQL 预览 fingerprint，并会在执行 DDL 前重新预览、拒绝缺失或变化的指纹；但 MCP 工具的输入 schema 没有把该前置条件表达为硬约束，容易让模型发出必然失败的确认调用。现已同步收紧工具描述、条件 schema 与 README：`confirmPublish=true` 时必须提供非空 fingerprint；仅预览仍可省略。补充校验测试覆盖预览、缺失/空指纹拒绝和有效指纹接受。该改进属于 ShenBi 开发 MCP 能力，不引入 Bubble MCP。
 
+## 2026-10-12 F04 REQUEST_NO 唯一索引现场验收
+
+依照 [F04 独立验收记录](field/f04-b15-testont01-20261012.md)，已通过 MCP 官方发布版对 `B15_20261010_REQUEST` 单独预览并发布 REQUEST_NO 唯一索引，再从 H2 物理层独立回读确认索引名、唯一标志和列均正确。没有额外业务行写入。现场还揭示发布工具此前未区分草稿 `tableId` 与 metadata `tableId`，误传 metadata ID 会得到空预览；现已在 MCP 源码工具说明、输入字段描述和错误提示中明确该边界，并通过回归测试。该修正尚未进入 npm 新版本。
+
+本轮本地 MCP 专项全测 835 项（834 通过、1 跳过）、type-check、Prettier 检查通过。后台构建先因终端选用 JDK 8 失败，显式切换本次 PowerShell 构建环境至 JDK 17 后 core/reactor install、后台 package 成功并重启 8080；无源代码或 `application.yaml` 的数据库连接配置改动。5173、3100、8890 与 8080 均保持监听，4.1.0 MCP 对 TestOnt01 上下文与数据库资源读取成功。
+
 - 验证：MCP 包全量测试 830 项，829 通过、0 失败、1 项因 Windows 符号链接权限跳过；包类型检查、专项输入校验测试和 Prettier 检查通过。
 - 本次改进仅提升调用合同的前置校验与模型输入准确性；不代表外部 stdio MCP 与 Browser Runtime 已完成真实同任务原生验收。B10/B15 仍按计划继续。
 
@@ -162,7 +168,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
 | B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
-| B15  | F02/F03 核心工件、F04 结构闭环及 F05 页面/API 小闭环现场验收通过；B15 最终仍进行中 | F05 LIST `cb2129821714604b7189e6a95c196f91`、CREATE `8ceccd42e7909bb65543792f2257f61f`、表单页 `77a5c826bf2f0a039a12700b37ad6db8`、列表页 `37dc6bdc74b4d1920121d4d37e50642e` 均绑定 `B15UserD20261010Module`，远端内容分别在 workspace revision 1118–1121 保存并原生回读；四件均发布，draftDigest 与 publishedDigest 相同，应用 generation 1 / projectIdentity `1DBvOfOKQgy8pnMmUL93cg` / projectRevision 81。API 静态检查 2/2、PageSchema 静态检查 2/2通过；本人列表 GET 返回唯一测试记录，伪造 `applicantId` 参数不能改变服务端会话归属。输入负例拒绝且回查没有部分写入；仅一次唯一 POST 生成 W/N Snowflake ID、U/N 32位申请号，UserD 与“草稿”由服务端补齐，GET 回查 totalRows=1。8890 页面实载该记录，状态筛选/清空、空表单必填校验和填写后取消通过。未加菜单、权限、流程、全项目 flush 或第二条业务记录。F04 REQUEST_NO 唯一索引/ CHECK/业务规则、F06 审批账号、F08 图表/待办/办理、B10 有效用户授权矩阵及其他 B15 子范围仍待验 |
+| B15  | F02/F03 核心工件、F04 结构闭环（REQUEST_NO 唯一索引已物理回读）及 F05 页面/API 小闭环现场验收通过；B15 最终仍进行中 | F05 LIST `cb2129821714604b7189e6a95c196f91`、CREATE `8ceccd42e7909bb65543792f2257f61f`、表单页 `77a5c826bf2f0a039a12700b37ad6db8`、列表页 `37dc6bdc74b4d1920121d4d37e50642e` 均绑定 `B15UserD20261010Module`，远端内容分别在 workspace revision 1118–1121 保存并原生回读；四件均发布，draftDigest 与 publishedDigest 相同，应用 generation 1 / projectIdentity `1DBvOfOKQgy8pnMmUL93cg` / projectRevision 81。API 静态检查 2/2、PageSchema 静态检查 2/2通过；本人列表 GET 返回唯一测试记录，伪造 `applicantId` 参数不能改变服务端会话归属。输入负例拒绝且回查没有部分写入；仅一次唯一 POST 生成 W/N Snowflake ID、U/N 32位申请号，UserD 与“草稿”由服务端补齐，GET 回查 totalRows=1。8890 页面实载该记录，状态筛选/清空、空表单必填校验和填写后取消通过。未加菜单、权限、流程、全项目 flush 或第二条业务记录。F04 CHECK/trigger/唯一索引重复值拒绝行为/业务规则、F06 审批账号、F08 图表/待办/办理、B10 有效用户授权矩阵及其他 B15 子范围仍待验 |
 
 ## 2026-10-10 启动
 
