@@ -1,5 +1,59 @@
 # CHANGELOG
 
+## cloud-v0.1.65 - 2026-10-12
+
+- Version: 0.1.65
+- Previous tag: cloud-v0.1.64
+- Source commit: 5dc7cfc342f1348a6aca9b597ce6d8fef69ea8a4
+
+### Notes
+
+- 回补登录验证码环境策略和安全自助改密；统一 Applications、平台登录页面及 IDE，默认开启验证码，改密仅退出本机并保留 Redis 会话。
+
+### Changes
+
+- 5dc7cfc34 fix(applications): 统一登录验证码策略并完善改密退出
+- 210fa198e fix(auth): 回补登录验证码策略与安全自助改密
+- 5de117275 feat(page): share query condition layout across runtime and templates
+- 1a446cf4d docs(dev): raise local backend heap default to 6 GiB
+- 8fd95ad3f feat(confirm): support vertical centering across runtime adapters
+- 847f03383 fix(workflow): resolve node operator names within instance tenant
+- d825f0d32 docs(dev): set local backend heap limit to 3 GiB
+- 1d154f42b style(permission): compact grant rows and align group descriptions
+- 96a9da973 fix(dde): release JavaScript contexts after detaching script data
+- 4d141ee9c fix: 符号链接防逃逸校验限定在存储根目录内部，不再向上遍历到文件系统根
+- fa871133e fix(permission): separate menu grants and refine role list layout
+- 99f7d3679 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 390f95d2a docs(shenbi): 完成当前计划逐项验收与阻碍收束
+- 6d5cadf13 fix: 异常处理器在响应不可写时不再补写错误响应
+- 56ba4a1cb fix(applications): 切页等待期间保持已加载页面身份
+- f8bcaf8ee Merge remote-tracking branch 'origin/master'
+- 899ee92e7 fix: 模块 preModuleId 改为宽松父指针，不再参与写入门禁目标解析
+- ede56b4e4 docs(shenbi): 登记公司续验和有界 CREATE 抽验终态
+- 2bcc1cac1 fix(agent): 透传 GLM Coding 原生思考强度
+- cfbcb118a fix(workflow): fit design canvas when opening flow files
+- 3fa0e8286 fix(workflow): use translucent instance minimap viewport fill
+- ad18820b0 fix(workflow): fit version previews and default to pan
+- 27b36ccfd refactor(workflow): unify embedded instance views with designer rendering
+- baa193e65 refactor(editor-ui): share standalone canvas controls and styles
+- 2c44734c2 fix(runtime): correct workflow instance graph loading and execution evidence
+- f74c01bf4 docs(shenbi): record origin merge and delivery receipt
+- 41d06693d Merge remote-tracking branch 'origin/master'
+- e80885e2e test(shenbi): record bounded create probe and native token stop
+- 953126767 fix(workflow): preserve instance routes and round diagram edges
+- d62d249ca Merge remote-tracking branch 'origin/master'
+- 8e94b3087 docs(shenbi): record company recovery and live form validation
+- 606840658 feat(sql): support explicit CLOB parameter bindings
+- c7655da00 fix: Git Token 使用框架统一的 aescbc 加密
+- 5e847aa12 docs: 更新当前未完成报告及环境接续顺序
+- f6a033a3e fix: 合并表单必填简写与既有校验规则
+- 515e9f9ee test: 核验许可取消并登记公司验收差量
+- 065d481ad chore: 合并发布期间的主分支更新
+- 4bb2a4b82 Merge remote-tracking branch 'origin/master'
+- 749e6d5c5 fix(agent): 为单次执行增加可证明无变化的停止门
+- 591a12502 docs(shenbi): 登记正式表单必填和小数验收反例
+- 0eec8411e fix(sql): preserve non-paged Oracle row locks and record approval verification
+
 ## cloud-v0.1.64 - 2026-10-09
 
 - Version: 0.1.64
