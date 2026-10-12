@@ -46,6 +46,7 @@ function navigationReader(
   headers.set('X-Locode-Application-Id', scope.applicationId);
   headers.set('X-Locode-Reference-Kind', 'legacy');
   return async (path: string) => {
+    signal?.throwIfAborted();
     const response = await options.fetch(`${options.baseUrl}${path}`, {
       headers,
       cache: 'no-store',
@@ -54,9 +55,11 @@ function navigationReader(
         ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
         : AbortSignal.timeout(5000),
     });
+    signal?.throwIfAborted();
     if (response.status >= 500) throw new RuntimeScopeError(503);
     if (!response.ok) throw new RuntimeScopeError(403);
     const payload = await response.json();
+    signal?.throwIfAborted();
     if (payload?.code !== 0) throw new RuntimeScopeError(403);
     return payload.data;
   };
@@ -79,6 +82,7 @@ export function createLocodePersonalTaskQueryService(options: {
 }): PersonalTaskQueryService {
   return {
     async list(input): Promise<PersonalTaskSummary> {
+      input.signal?.throwIfAborted();
       if (
         !input.userId ||
         !input.applicationId ||
@@ -94,6 +98,7 @@ export function createLocodePersonalTaskQueryService(options: {
         userId: input.userId,
         manage: false,
         headers: input.headers,
+        signal: input.signal,
       });
       if (authorized.topUnit !== input.topUnit || authorized.policy?.digest !== input.policyDigest)
         throw new RuntimePolicyError(409, 'Assistant configuration changed; create a new session.');
@@ -106,12 +111,14 @@ export function createLocodePersonalTaskQueryService(options: {
       );
       const tasks = new Map<string, { type: string; node: string }>();
       let complete = false;
+      let expectedTotalRows: number | undefined;
       for (let pageNo = 1; pageNo <= PERSONAL_TASK_MAX_PAGES; pageNo++) {
         const query = new URLSearchParams({
           applicationId: input.applicationId,
           userCode: input.userId,
           pageNo: String(pageNo),
           pageSize: String(PERSONAL_TASK_PAGE_SIZE),
+          orderBy: 'createTime desc,nodeInstId asc',
         });
         const data = await read(`/flow/task/userTasks?${query}`);
         if (!Array.isArray(data?.objList)) throw new RuntimeScopeError(503);
@@ -121,10 +128,11 @@ export function createLocodePersonalTaskQueryService(options: {
             row?.userCode !== input.userId ||
             row.applicationId !== input.applicationId ||
             row.nodeType !== 'C' ||
-            typeof row.nodeInstId !== 'string' ||
-            !/^[A-Za-z0-9_-]{1,128}$/.test(row.nodeInstId)
+            (row.instState !== undefined && row.instState !== 'N')
           )
             continue;
+          if (typeof row.nodeInstId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(row.nodeInstId))
+            throw new RuntimeScopeError(503);
           const type = personalTaskType(row);
           const node = typeof row.nodeName === 'string' ? row.nodeName.trim().slice(0, 128) : '';
           tasks.set(row.nodeInstId, { type, node });
@@ -140,6 +148,8 @@ export function createLocodePersonalTaskQueryService(options: {
               data.objList.length < PERSONAL_TASK_PAGE_SIZE))
         )
           throw new RuntimeScopeError(503);
+        if (pageNo === 1) expectedTotalRows = totalRows;
+        else if (totalRows !== expectedTotalRows) throw new RuntimeScopeError(503);
         const hasMore = hasDeclaredTotal
           ? pageNo * PERSONAL_TASK_PAGE_SIZE < totalRows
           : data.objList.length === PERSONAL_TASK_PAGE_SIZE;

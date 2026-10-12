@@ -1,20 +1,23 @@
 package net.locode.platform.workflow.integration;
 
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.dao.UserTaskListDao;
 import net.locode.platform.workflow.dto.UserTask;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,8 +36,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  * </p>
  */
-@SpringBootTest(classes = IdePlatformApplication.class)
-@ActiveProfiles("test")
 class UserTaskListDaoIntegrationTest {
 
     private static final String TOP_UNIT = "tu1";
@@ -43,21 +44,25 @@ class UserTaskListDaoIntegrationTest {
     private static final String FLOW_CODE = "FC1";
     private static final int FLOW_VERSION = 1;
 
-    @Autowired
     private UserTaskListDao userTaskListDao;
 
-    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void setUp() {
-        // 干净起见清空相关表（H2 无外键约束，顺序无关）
-        jdbcTemplate.update("delete from f_role_relegate");
-        jdbcTemplate.update("delete from f_flow_node_instance");
-        jdbcTemplate.update("delete from f_flow_node_info");
-        jdbcTemplate.update("delete from f_flow_instance");
-        jdbcTemplate.update("delete from f_flow_define");
+        DriverManagerDataSource database = new DriverManagerDataSource(
+            "jdbc:h2:mem:user_task_" + UUID.randomUUID()
+                + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(database);
+        userTaskListDao = new UserTaskListDao();
+        userTaskListDao.setDataSource(database);
+        jdbcTemplate = new JdbcTemplate(database);
         seed();
+    }
+
+    @AfterEach
+    void closeDatabase() {
+        if (jdbcTemplate != null) jdbcTemplate.execute("shutdown");
     }
 
     private void seed() {
@@ -124,6 +129,23 @@ class UserTaskListDaoIntegrationTest {
         return tasks.stream().map(UserTask::getNodeInstId).collect(Collectors.toSet());
     }
 
+    private static Map<String, Object> personalTaskFilter(String userCode) {
+        Map<String, Object> filter = new HashMap<>();
+        filter.put("userCode", userCode);
+        filter.put("topUnit", TOP_UNIT);
+        filter.put("applicationId", APPLICATION_ID);
+        return filter;
+    }
+
+    private static UserUnit membership(String userCode, String unitCode, String station) {
+        UserUnit userUnit = new UserUnit();
+        userUnit.setUserCode(userCode);
+        userUnit.setTopUnit(TOP_UNIT);
+        userUnit.setUnitCode(unitCode);
+        userUnit.setUserStation(station);
+        return userUnit;
+    }
+
     // ---- listUserStaticTask：投影 + userCode 过滤 ----
 
     @Test
@@ -185,6 +207,10 @@ class UserTaskListDaoIntegrationTest {
             java.util.Collections.singletonMap("userCode", "grantee1"), null);
         assertEquals(Set.of("ninst3"), nodeInstIds(byGrantee));
 
+        List<UserTask> byOtherUser = userTaskListDao.listUserGrantorTask(
+            personalTaskFilter("other-user"), null);
+        assertTrue(byOtherUser == null || byOtherUser.isEmpty());
+
         // 不存在的 grantor 过滤
         List<UserTask> none = userTaskListDao.listUserGrantorTask(
             java.util.Collections.singletonMap("grantor", "nobody"), null);
@@ -195,12 +221,10 @@ class UserTaskListDaoIntegrationTest {
 
     @Test
     void listUserDynamicTask_matchesByUnitAndStation() {
-        UserUnit uu = new UserUnit();
-        uu.setUnitCode("unitDyn");
-        uu.setUserStation("roleDyn");
+        UserUnit uu = membership("dynamic-user", "unitDyn", "roleDyn");
 
         List<UserTask> tasks = userTaskListDao.listUserDynamicTask(
-            java.util.List.of(uu), java.util.Collections.emptyMap(), null);
+            List.of(uu), personalTaskFilter("dynamic-user"), null);
 
         assertEquals(Set.of("ninst4"), nodeInstIds(tasks));
         UserTask t = tasks.get(0);
@@ -208,18 +232,61 @@ class UserTaskListDaoIntegrationTest {
         assertEquals("引擎分配", t.getAuthDesc());
         assertEquals("unitDyn", t.getUnitCode());
         assertEquals("roleDyn", t.getRoleCode());
-        assertNull(t.getUserCode());
+        assertEquals("dynamic-user", t.getUserCode());
+        assertNull(jdbcTemplate.queryForObject(
+            "select USER_CODE from f_flow_node_instance where NODE_INST_ID = 'ninst4'", String.class));
     }
 
     @Test
     void listUserDynamicTask_returnsEmptyWhenStationMismatch() {
-        UserUnit uu = new UserUnit();
-        uu.setUnitCode("unitDyn");
-        uu.setUserStation("nonexistent-station");
+        UserUnit uu = membership("other-user", "unitDyn", "nonexistent-station");
 
         List<UserTask> tasks = userTaskListDao.listUserDynamicTask(
-            java.util.List.of(uu), java.util.Collections.emptyMap(), null);
+            List.of(uu), personalTaskFilter("other-user"), null);
         assertTrue(tasks == null || tasks.isEmpty());
+    }
+
+    @Test
+    void listUserDynamicTask_returnsEmptyWithoutMembershipOrMatchingUnit() {
+        Map<String, Object> filter = personalTaskFilter("other-user");
+        assertTrue(userTaskListDao.listUserDynamicTask(List.of(), filter, null).isEmpty());
+        assertTrue(userTaskListDao.listUserDynamicTask(
+            List.of(membership("other-user", "other-unit", "roleDyn")), filter, null).isEmpty());
+    }
+
+    @Test
+    void listUserDynamicTask_requiresAQueryUserAndRetainsApplicationAndTenantScope() {
+        UserUnit uu = membership("dynamic-user", "unitDyn", "roleDyn");
+        assertTrue(userTaskListDao.listUserDynamicTask(List.of(uu), Map.of(), null).isEmpty());
+        assertTrue(userTaskListDao.listUserAllTask(List.of(uu), Map.of(), null).isEmpty());
+
+        insertInstance("other-app-flow", "N", "creator2", "Other application", "other", "2026-07-02 09:00:00");
+        jdbcTemplate.update("update f_flow_instance set APPLICATION_ID = 'other-app' where FLOW_INST_ID = 'other-app-flow'");
+        insertNodeInstance("other-app-task", "other-app-flow", "ni2", "N", "D", null,
+            "unitDyn", "roleDyn", null, null, "2026-07-13 10:00:00");
+        insertInstance("other-tenant-flow", "N", "creator2", "Other tenant", "other", "2026-07-02 09:00:00");
+        jdbcTemplate.update("update f_flow_instance set TOP_UNIT = 'other-tenant' where FLOW_INST_ID = 'other-tenant-flow'");
+        insertNodeInstance("other-tenant-task", "other-tenant-flow", "ni2", "N", "D", null,
+            "unitDyn", "roleDyn", null, null, "2026-07-13 10:00:00");
+
+        List<UserTask> tasks = userTaskListDao.listUserDynamicTask(
+            List.of(uu), personalTaskFilter("dynamic-user"), null);
+        assertEquals(Set.of("ninst4"), nodeInstIds(tasks));
+        assertEquals("dynamic-user", tasks.get(0).getUserCode());
+    }
+
+    @Test
+    void listUserDynamicTask_matchesOneOfMultipleMembershipsAndAllowsUnboundUnit() {
+        insertNodeInstance("global-dynamic-task", "fi2", "ni2", "N", "D", null,
+            null, "roleDyn", null, null, "2026-07-13 11:00:00");
+        List<UserUnit> userUnits = List.of(
+            membership("dynamic-user", "other-unit", "other-station"),
+            membership("dynamic-user", "unitDyn", "roleDyn"));
+
+        List<UserTask> tasks = userTaskListDao.listUserDynamicTask(
+            userUnits, personalTaskFilter("dynamic-user"), null);
+        assertEquals(Set.of("ninst4", "global-dynamic-task"), nodeInstIds(tasks));
+        assertTrue(tasks.stream().allMatch(task -> "dynamic-user".equals(task.getUserCode())));
     }
 
     // ---- listUnitTask：unitCode(splitforin) 过滤 ----
@@ -255,21 +322,40 @@ class UserTaskListDaoIntegrationTest {
 
     @Test
     void listUserAllTask_unionsStaticGrantorAndDynamic() {
-        UserUnit uu = new UserUnit();
-        uu.setUnitCode("unitDyn");
-        uu.setUserStation("roleDyn");
-
-        // 注意：listUserAllTask 不像 listUserDynamicTask 那样内部调 appendDynamicQueryParams，
-        // 动态分支的 userUnitCode/userStation 参数须由调用方注入（既有行为，与本次重构无关）。
-        java.util.Map<String, Object> filter = new java.util.HashMap<>();
-        filter.put("userUnitCode0", "unitDyn");
-        filter.put("userStation0", "roleDyn");
+        UserUnit uu = membership("grantee1", "unitDyn", "roleDyn");
+        jdbcTemplate.update("update f_flow_node_instance set USER_CODE = 'grantee1' where NODE_INST_ID = 'ninst1'");
+        Map<String, Object> filter = personalTaskFilter("grantee1");
+        // 查询参数不能覆盖由可信用户机构列表派生的岗位匹配。
+        filter.put("userUnitCode0", "unit2");
+        filter.put("userStation0", "role1");
+        PageDesc page = new PageDesc();
 
         List<UserTask> tasks = userTaskListDao.listUserAllTask(
-            java.util.List.of(uu), filter, new PageDesc());
+            List.of(uu), filter, page);
 
-        // static(2) + grantor(1) + dynamic(1)
-        assertEquals(Set.of("ninst1", "ninst2", "ninst3", "ninst4"), nodeInstIds(tasks));
+        assertEquals(Set.of("ninst1", "ninst3", "ninst4"), nodeInstIds(tasks));
+        assertTrue(tasks.stream().allMatch(task -> "grantee1".equals(task.getUserCode())));
+        assertEquals("grantor1", find(tasks, "ninst3").getGrantor());
+        assertEquals("权限委托", find(tasks, "ninst3").getAuthDesc());
+        assertEquals(3, page.getTotalRows());
+    }
+
+    @Test
+    void listUserAllTask_withoutMembershipCannotSeeOtherUsersOrDynamicTasks() {
+        List<UserTask> tasks = userTaskListDao.listUserAllTask(
+            List.of(), personalTaskFilter("uStatic2"), new PageDesc());
+        assertEquals(Set.of("ninst2"), nodeInstIds(tasks));
+        assertEquals("uStatic2", tasks.get(0).getUserCode());
+    }
+
+    @Test
+    void listUserAllTask_doesNotReturnExpiredDelegation() {
+        jdbcTemplate.update("update f_role_relegate set EXPIRE_TIME = '2020-01-02 00:00:00' where RELEGATE_ID = 'rel1'");
+        List<UserTask> tasks = userTaskListDao.listUserAllTask(
+            List.of(membership("grantee1", "unitDyn", "roleDyn")),
+            personalTaskFilter("grantee1"), new PageDesc());
+        assertEquals(Set.of("ninst4"), nodeInstIds(tasks));
+        assertEquals("grantee1", tasks.get(0).getUserCode());
     }
 
     // ---- listUserCompletedTask：default 分支走 V_FLOW_INST_STATE 视图 ----

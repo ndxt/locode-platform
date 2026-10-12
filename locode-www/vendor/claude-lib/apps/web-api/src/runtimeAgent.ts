@@ -1057,13 +1057,15 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       ];
     }
     const messages = store.messages.get(session.id) ?? [];
+    const userMessage = messages.find((item) => item.id === turn.messageId && item.role === 'user');
+    if (!userMessage) throw new RuntimeScopeError(404);
     return options.prepareBusinessTools(
       {
         profile: sanitizeRuntimeProfile(applySessionKnowledgeSelection(profile, session, store)),
         session,
         messages,
         sources: [],
-        prompt: '',
+        prompt: userMessage.content,
         tools: turn.tools,
         formCandidates: turn.formCandidates,
         navigationCandidates: turn.navigationCandidates,

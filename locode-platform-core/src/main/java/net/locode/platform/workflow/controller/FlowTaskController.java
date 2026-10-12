@@ -80,6 +80,8 @@ public class FlowTaskController extends BaseController {
             applicationManager, applicationId, request, false);
         Map<String, Object> searchColumn = collectRequestParameters(request);
         searchColumn.put("topUnit", applicationInfo.getTopUnit());
+        searchColumn.put("applicationId", applicationInfo.getApplicationId());
+        searchColumn.put("userCode", SessionDataUtils.assertGetSessionUserCode(request));
         List<UserTask> userTasks = flowTaskQueryService.listUserAllTask(searchColumn, pageDesc);
         return PageQueryResult.createResultMapDict(applicationInfo.getTopUnit(), userTasks, pageDesc);
     }

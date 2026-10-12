@@ -151,7 +151,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             "[ :notNodeCode| and c.NODE_CODE <> :notNodeCode]" +
             "[ :(splitforin)notNodeCode_in| and c.NODE_CODE not in (:notNodeCode_in)]";
 
-    /** USER_CODE 取执行人、AUTH_DESC='引擎分配'、GRANTOR 取 b.GRANTOR 的投影（static/dynamic/unit 共用）。 */
+    /** USER_CODE 取执行人、AUTH_DESC='引擎分配'、GRANTOR 取 b.GRANTOR 的投影（static/unit 共用）。 */
     private final static String TASK_SELECT_ASSIGNED =
         taskSelectColumns("b.USER_CODE", "'引擎分配' as AUTH_DESC", "b.GRANTOR");
 
@@ -186,8 +186,10 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         UNIT_CODE_NULL_OR_EQUALS_FILTER +
         COMMON_TASK_FILTERS;
 
+    // 动态任务的节点执行人可以为空；USER_CODE 返回经机构/岗位匹配后的查询用户，不修改节点分配。
     // part1：投影 + from/join + where 头（task_assigned='D'）；buildDynamicTaskSql 在其后追加动态用户机构/角色匹配，再接 part2
-    private final static String userDynamicTaskSqlPart1 = TASK_SELECT_ASSIGNED + TASK_FROM_JOIN +
+    private final static String userDynamicTaskSqlPart1 =
+        taskSelectColumns(":userCode as USER_CODE", "'引擎分配' as AUTH_DESC", "b.GRANTOR") + TASK_FROM_JOIN +
         "where b.node_state = 'N' and a.inst_state = 'N' and b.task_assigned = 'D' ";
     // " and c.role_type='GW' 目前只有这个
 
@@ -368,9 +370,11 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
 
     public static String buildDynamicTaskSql(List<UserUnit> userUnits){
         StringBuilder sqlBuilder = new StringBuilder(3072);
-        int uuCount = userUnits.size();
+        int uuCount = userUnits == null ? 0 : userUnits.size();
         sqlBuilder.append(userDynamicTaskSqlPart1);
-        if(uuCount == 1) {
+        if(uuCount == 0) {
+            sqlBuilder.append(" and 1 = 0");
+        } else if(uuCount == 1) {
             sqlBuilder.append(" and (b.unit_code is null or b.unit_code =:userUnitCode0) and b.role_code = :userStation0");
         } else if(uuCount > 1) {
             sqlBuilder.append(" and (");
@@ -388,6 +392,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
     }
 
     public static void appendDynamicQueryParams( Map<String, Object> queryMap, List<UserUnit> userUnits){
+        if (userUnits == null) return;
         int i=0;
         for(UserUnit uu : userUnits){
             queryMap.put("userUnitCode"+i, uu.getUnitCode());
@@ -398,6 +403,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
 
     @Transactional
     public List<UserTask> listUserDynamicTask(List<UserUnit> userUnits, Map<String, Object> filter, PageDesc pageDesc) {
+        if (StringUtils.isBlank(StringBaseOpt.castObjectToString(filter.get("userCode")))) return List.of();
         String querySql = buildDynamicTaskSql(userUnits);
         QueryAndNamedParams queryAndNamedParams = ParamsDrivenSQL.translateQuery(
             querySql + " order by " + buildSortSql(filter, true), filter);
@@ -411,6 +417,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
 
     @Transactional
     public List<UserTask> listUserAllTask(List<UserUnit> userUnits, Map<String, Object> filter, PageDesc pageDesc) {
+        if (StringUtils.isBlank(StringBaseOpt.castObjectToString(filter.get("userCode")))) return List.of();
 
         QueryAndNamedParams staticQuery = ParamsDrivenSQL.translateQuery(userStaticTaskBaseSql , filter);
         String staticSql = staticQuery.getQuery();
@@ -426,6 +433,7 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         queryParamMap.putAll(dynamicQuery.getParams());
         queryParamMap.putAll(staticQuery.getParams());
         queryParamMap.put("today", DatetimeOpt.currentUtilDate());
+        appendDynamicQueryParams(queryParamMap, userUnits);
 
         JSONArray dataList = DatabaseOptUtils.listObjectsByNamedSqlAsJson(this,
             "select * from (" + staticSql +" union all " + grantorSql +" union all " + dynamicSql + ") t order by "

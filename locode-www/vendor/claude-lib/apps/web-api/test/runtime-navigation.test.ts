@@ -228,6 +228,7 @@ test('personal task query is scoped to the authenticated application and sanitiz
         assert.equal(new Headers(init?.headers).get('x-auth-token'), 'session-token');
         assert.equal(parsed.searchParams.get('pageNo'), '1');
         assert.equal(parsed.searchParams.get('pageSize'), '50');
+        assert.equal(parsed.searchParams.get('orderBy'), 'createTime desc,nodeInstId asc');
         return Response.json({
           code: 0,
           data: {
@@ -271,13 +272,21 @@ test('personal task query is scoped to the authenticated application and sanitiz
               },
               {
                 nodeInstId: '../invalid',
-                userCode: 'UserD',
+                userCode: 'UserB',
                 applicationId: 'app',
                 nodeType: 'C',
                 flowOptName: '无效标识流程',
               },
+              {
+                nodeInstId: '../completed',
+                userCode: 'UserD',
+                applicationId: 'app',
+                nodeType: 'C',
+                instState: 'C',
+                flowOptName: '已结束交互节点',
+              },
             ],
-            pageDesc: { totalRows: 6 },
+            pageDesc: { totalRows: 7 },
           },
         });
       }
@@ -305,6 +314,178 @@ test('personal task query is scoped to the authenticated application and sanitiz
     user: 'UserD',
     app: 'app',
   });
+});
+
+function personalTaskQueryFixture(pageData: (pageNo: number) => unknown) {
+  const policy = { schemaVersion: 2, enabled: true };
+  const requestedPages: number[] = [];
+  const service = createLocodePersonalTaskQueryService({
+    baseUrl: 'https://locode.invalid',
+    fetch: async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname === '/app/info/app')
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: policy } },
+        });
+      if (parsed.pathname === '/dde/meta/mcp-tools')
+        return Response.json({ code: 0, data: { tools: [{}] } });
+      assert.equal(parsed.pathname, '/flow/task/userTasks');
+      assert.equal(parsed.searchParams.get('userCode'), 'UserD');
+      assert.equal(parsed.searchParams.get('applicationId'), 'app');
+      assert.equal(parsed.searchParams.get('orderBy'), 'createTime desc,nodeInstId asc');
+      const pageNo = Number(parsed.searchParams.get('pageNo'));
+      requestedPages.push(pageNo);
+      return Response.json({ code: 0, data: pageData(pageNo) });
+    },
+  });
+  return {
+    service,
+    requestedPages,
+    input: {
+      applicationId: 'app',
+      topUnit: 'tenant',
+      userId: 'UserD',
+      headers: new Headers(),
+      policyDigest: parseRuntimePolicy(policy).digest,
+    },
+  };
+}
+
+const personalTaskRow = (nodeInstId: unknown) => ({
+  nodeInstId,
+  userCode: 'UserD',
+  applicationId: 'app',
+  nodeType: 'C',
+  flowOptName: 'Review',
+});
+
+test('personal task query rejects malformed own active task identifiers instead of reporting a precise count', async () => {
+  for (const nodeInstId of [undefined, null, '', '../invalid', 123, 'x'.repeat(129)]) {
+    const { service, input } = personalTaskQueryFixture(() => ({
+      objList: [personalTaskRow('valid'), personalTaskRow(nodeInstId)],
+      pageDesc: { totalRows: 2 },
+    }));
+    await assert.rejects(service.list(input), { status: 503 });
+  }
+});
+
+test('personal task query rejects changed or newly missing pagination totals', async () => {
+  for (const totals of [
+    [100, 101],
+    [101, 100],
+    [100, undefined],
+    [undefined, 100],
+  ]) {
+    const { service, input, requestedPages } = personalTaskQueryFixture((pageNo) => ({
+      objList: Array.from({ length: 50 }, (_, index) => personalTaskRow(`task-${pageNo}-${index}`)),
+      pageDesc: { totalRows: totals[pageNo - 1] },
+    }));
+    await assert.rejects(service.list(input), { status: 503 });
+    assert.deepEqual(requestedPages, [1, 2]);
+  }
+});
+
+test('personal task query counts distinct tasks across coherent declared or undeclared pages', async () => {
+  for (const totalRows of [51, undefined]) {
+    const { service, input, requestedPages } = personalTaskQueryFixture((pageNo) => ({
+      objList:
+        pageNo === 1
+          ? Array.from({ length: 50 }, (_, index) => personalTaskRow(`task-${index}`))
+          : [personalTaskRow('task-0')],
+      pageDesc: { totalRows },
+    }));
+    const summary = await service.list(input);
+    assert.deepEqual(requestedPages, [1, 2]);
+    assert.equal(summary.summaryComplete, true);
+    assert.equal(summary.totalTasks, 50);
+    assert.equal(summary.observedTasks, 50);
+    assert.deepEqual(summary.byType, [{ type: 'Review', count: 50 }]);
+  }
+});
+
+test('personal task query stops an already cancelled request before any authorization read', async () => {
+  let calls = 0;
+  const service = createLocodePersonalTaskQueryService({
+    baseUrl: 'https://locode.invalid',
+    fetch: async () => {
+      calls++;
+      throw new Error('Cancelled query must not perform any request');
+    },
+  });
+  const cancellation = new AbortController();
+  cancellation.abort();
+  await assert.rejects(
+    service.list({
+      applicationId: 'app',
+      topUnit: 'tenant',
+      userId: 'UserD',
+      headers: new Headers(),
+      policyDigest: parseRuntimePolicy(undefined).digest,
+      signal: cancellation.signal,
+    }),
+    { name: 'AbortError' },
+  );
+  assert.equal(calls, 0);
+});
+
+test('personal task cancellation aborts authorization and task reads without dispatching further requests', async () => {
+  for (const abortPath of [
+    '/app/info/app',
+    '/dde/meta/mcp-tools',
+    '/sys/auth/modules/app',
+    '/flow/task/userTasks',
+  ]) {
+    const policy = { schemaVersion: 2, enabled: true };
+    const cancellation = new AbortController();
+    const requests: string[] = [];
+    let entered!: () => void;
+    const pendingRead = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const service = createLocodePersonalTaskQueryService({
+      baseUrl: 'https://locode.invalid',
+      fetch: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        requests.push(path);
+        assert.ok(init?.signal);
+        assert.equal(init.signal.aborted, false);
+        if (path === abortPath) {
+          entered();
+          await new Promise<void>((_resolve, reject) => {
+            init.signal!.addEventListener('abort', () => reject(init.signal!.reason), {
+              once: true,
+            });
+          });
+          throw new Error('Cancelled read must reject');
+        }
+        if (path === '/app/info/app')
+          return Response.json({
+            code: 0,
+            data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: policy } },
+          });
+        if (path === '/dde/meta/mcp-tools')
+          return Response.json({
+            code: 0,
+            data: { tools: abortPath === '/sys/auth/modules/app' ? [] : [{}] },
+          });
+        throw new Error(`Unexpected request ${path}`);
+      },
+    });
+    const query = service.list({
+      applicationId: 'app',
+      topUnit: 'tenant',
+      userId: 'UserD',
+      headers: new Headers(),
+      policyDigest: parseRuntimePolicy(policy).digest,
+      signal: cancellation.signal,
+    });
+    await pendingRead;
+    cancellation.abort();
+    await assert.rejects(query, { name: 'AbortError' });
+    assert.equal(requests.at(-1), abortPath);
+    assert.ok(requests.length <= 3);
+  }
 });
 
 test('personal task query rejects stale policy and reports capped pagination as partial', async () => {

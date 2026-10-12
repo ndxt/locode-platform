@@ -515,18 +515,7 @@ app.post('/api/agent/mcp/status', async (context) => {
 app.route(
   '/api/agent/runtime',
   createRuntimeAgentRouter({
-    prepareBusinessTools: (input, turn) =>
-      prepareRuntimeAgentTools(
-        input,
-        {
-          personalTaskQueryService: createLocodePersonalTaskQueryService({
-            baseUrl: normalizeLocodeApiBaseUrl(resolveLocodeApiBaseUrlFromEnv()),
-            fetch,
-          }),
-        },
-        true,
-        turn,
-      ),
+    prepareBusinessTools: (input, turn) => prepareRuntimeAgentTools(input, {}, true, turn),
     listBusinessNavigation: (input) =>
       listRuntimeBusinessNavigation(input, {
         baseUrl: normalizeLocodeApiBaseUrl(resolveLocodeApiBaseUrlFromEnv()),
@@ -2278,15 +2267,15 @@ export async function prepareRuntimeAgentTools(
     Boolean(input.session.applicationId) &&
     Boolean(input.session.topUnit) &&
     Boolean(input.session.userId) &&
-    Boolean(options.personalTaskQueryService) &&
-    /待办|待处理|待审批|待审核|我的任务|本人任务|任务列表|我的审批|本人审批/.test(input.prompt) &&
-    /查|看|有|多少|列表|情况|显示|列出|查询|统计|哪些|当前/.test(input.prompt);
+    hasPersonalTaskQueryIntent(input, businessTurn);
   const navigationOptions = {
     baseUrl: normalizeLocodeApiBaseUrl(
       options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv(),
     ),
     fetch: options.fetcher ?? fetch,
   };
+  const personalTaskQueryService =
+    options.personalTaskQueryService ?? createLocodePersonalTaskQueryService(navigationOptions);
   const scope = {
     applicationId: input.session.applicationId || '',
     topUnit: input.session.topUnit || '',
@@ -2453,7 +2442,9 @@ export async function prepareRuntimeAgentTools(
   }
   if (
     input.policy?.schemaVersion === 2 &&
-    tools.some((tool) => !tool.formReference && !tool.navigation && !tool.rechart)
+    tools.some(
+      (tool) => !tool.formReference && !tool.navigation && !tool.rechart && !tool.personalTaskList,
+    )
   )
     tools.push({
       id: 'present_analysis',
@@ -2537,8 +2528,7 @@ export async function prepareRuntimeAgentTools(
       }
       input.rememberCapability?.(toolInput.tool);
       if (toolInput.tool.personalTaskList) {
-        if (!options.personalTaskQueryService) throw new RuntimeScopeError(503);
-        const result = await options.personalTaskQueryService.list({
+        const result = await personalTaskQueryService.list({
           applicationId: scope.applicationId,
           topUnit: scope.topUnit,
           userId: input.session.userId,
@@ -2871,6 +2861,39 @@ function resolvePendingRuntimeToolDecision(
     return 'cancel';
   }
   return 'continue';
+}
+
+function hasPersonalTaskQueryIntent(
+  input: RuntimeAgentStreamInput,
+  businessTurn?: RuntimeBusinessTurn,
+): boolean {
+  const userMessages = (input.messages ?? []).filter((message) => message.role === 'user');
+  const currentIndex = businessTurn
+    ? userMessages.findIndex((message) => message.id === businessTurn.messageId)
+    : userMessages.length - 1;
+  const question =
+    currentIndex >= 0
+      ? userMessages[currentIndex]!.content
+      : extractRuntimeUserQuestion(input.prompt ?? '');
+  const directQuery = (text: string): boolean =>
+    /待办|待处理|待审批|待审核|我的任务|本人任务|任务列表|我的审批|本人审批/.test(text) &&
+    (/查|看|有|多少|列表|情况|显示|列出|查询|统计|哪些|当前/.test(text) ||
+      /^(?:请显示)?(?:我的|本人|当前)?(?:待办|待处理|待审批|待审核|任务列表|审批)[。？！?!\s]*$/.test(
+        text.trim(),
+      ));
+  if (directQuery(question)) return true;
+  const continuation = (text: string): boolean =>
+    /^(?:请|帮我)?(?:再(?:查|查询|看)(?:一次|一下)?|重新查询|刷新(?:一下)?|继续查询|按(?:流程|类型)(?:分组|统计))(?:显示|看看)?[。？！?!\s]*$/.test(
+      text.trim(),
+    );
+  if (!continuation(question) || currentIndex < 0) return false;
+  // Only raw user turns establish this intent; profiles, retrieved sources and model text cannot.
+  for (let index = currentIndex - 1; index >= Math.max(0, currentIndex - 8); index--) {
+    const previous = userMessages[index]!.content;
+    if (directQuery(previous)) return true;
+    if (!continuation(previous)) return false;
+  }
+  return false;
 }
 
 function extractRuntimeUserQuestion(prompt: string): string {

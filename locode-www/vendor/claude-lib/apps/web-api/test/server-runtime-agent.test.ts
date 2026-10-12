@@ -1,4 +1,4 @@
-import { parseRuntimePolicy } from '../src/runtimePolicy.ts';
+import { parseRuntimePolicy, RuntimePolicyError } from '../src/runtimePolicy.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -22,7 +22,14 @@ import {
   resolveAuthorizedRuntimeTools,
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
-import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
+import {
+  createRuntimeAgentRouter,
+  type RuntimeAgentRouterOptions,
+  type RuntimeAgentGatewayTool,
+  type RuntimeAgentStreamInput,
+} from '../src/runtimeAgent.ts';
+import type { RuntimeConversationState } from '../src/runtimeConversation.ts';
+import { RuntimeScopeError } from '../src/runtimeScope.ts';
 
 test('page alternative advice counts actual missing nested fields without imposing a submission limit', () => {
   const schema = {
@@ -285,6 +292,211 @@ test('personal task tool is query-only and derives identity and application from
     anonymous.tools.some((candidate) => candidate.id === 'personal_task_list'),
     false,
   );
+});
+
+function personalTaskRouterFixture() {
+  const config = { schemaVersion: 2, enabled: true };
+  const saved = new Map<string, { state: RuntimeConversationState; revision: string }>();
+  let revision = 0;
+  let taskReads = 0;
+  let modelRequests = 0;
+  const fetcher: typeof fetch = async (url, init) => {
+    const target = new URL(String(url));
+    assert.equal(init?.method ?? 'GET', 'GET', 'Task query must never dispatch a write');
+    if (target.pathname === '/app/info/app')
+      return Response.json({
+        code: 0,
+        data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } },
+      });
+    if (target.pathname === '/dde/meta/mcp-tools')
+      return Response.json({ code: 0, data: { tools: [{}] } });
+    assert.equal(target.pathname, '/flow/task/userTasks');
+    assert.equal(target.searchParams.get('userCode'), 'UserD');
+    assert.equal(target.searchParams.get('applicationId'), 'app');
+    assert.equal(new Headers(init?.headers).get('x-auth-token'), 'test-session');
+    taskReads++;
+    return Response.json({
+      code: 0,
+      data: {
+        objList: [
+          {
+            userCode: 'UserD',
+            applicationId: 'app',
+            nodeType: 'C',
+            nodeInstId: 'N1',
+            flowOptName: '审批',
+            nodeName: '负责人审批',
+          },
+        ],
+        pageDesc: { totalRows: 1 },
+      },
+    });
+  };
+  const adapter: ModelAdapter = {
+    async *stream(request) {
+      assert.ok(request.tools?.some((tool) => tool.name === 'personal_task_list'));
+      assert.ok(!request.tools?.some((tool) => tool.name === 'present_analysis'));
+      if (modelRequests++ === 0) {
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'tasks',
+          name: 'personal_task_list',
+          inputDelta: '{}',
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+      } else {
+        const resultMessage = request.messages.find((message) => message.role === 'tool');
+        assert.ok(resultMessage);
+        assert.equal(JSON.parse(resultMessage.content).result.totalTasks, 1);
+        yield { type: 'text_delta', text: '当前有1项待办。' };
+        yield { type: 'message_stop', stopReason: 'end_turn' };
+      }
+    },
+  };
+  const toolOptions = { locodeApiBaseUrl: 'https://locode.invalid', fetcher };
+  const options: RuntimeAgentRouterOptions = {
+    authenticate: async () => ({ userId: 'UserD' }),
+    authorizeScope: async () => ({
+      applicationId: 'app',
+      topUnit: 'tenant',
+      policy: parseRuntimePolicy(config),
+    }),
+    // Same default-service composition as both production entry points; no service injection.
+    prepareBusinessTools: (input, turn) => prepareRuntimeAgentTools(input, toolOptions, true, turn),
+    streamModel: async function* (input) {
+      const prepared = await prepareRuntimeAgentTools(input, toolOptions);
+      yield* streamRuntimeAgentModelWithAdapter(
+        { ...input, tools: prepared.tools },
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        prepared.execute,
+      );
+    },
+    conversationStore: () => ({
+      async list() {
+        return [];
+      },
+      async load(id) {
+        const value = saved.get(id);
+        if (!value) throw new RuntimeScopeError(404);
+        return structuredClone(value);
+      },
+      async save(id, _app, state, previous) {
+        if (saved.get(id)?.revision !== previous) throw new RuntimePolicyError(409, 'changed');
+        const next = String(++revision);
+        saved.set(id, structuredClone({ state, revision: next }));
+        return next;
+      },
+      async delete(id) {
+        saved.delete(id);
+      },
+    }),
+  };
+  return {
+    router: createRuntimeAgentRouter(options),
+    reads: () => taskReads,
+    modelRequests: () => modelRequests,
+  };
+}
+
+const taskPost = (body: unknown) => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-auth-token': 'test-session' },
+  body: JSON.stringify(body),
+});
+
+test('personal tasks reach the actual session SSE route through the default platform service', async () => {
+  const { router, reads, modelRequests } = personalTaskRouterFixture();
+  const created = await (
+    await router.request('/sessions', taskPost({ applicationId: 'app' }))
+  ).json();
+  const response = await router.request(
+    `/sessions/${created.sessionId}/messages/stream`,
+    taskPost({ message: '我有哪些待办？' }),
+  );
+  assert.equal(response.status, 200);
+  const events = await response.text();
+  assert.match(events, /"toolId":"personal_task_list"/);
+  assert.match(events, /"totalTasks":1/);
+  assert.match(events, /当前有1项待办/);
+  assert.doesNotMatch(events, /event: error/);
+  assert.equal(reads(), 1);
+  assert.equal(modelRequests(), 2);
+});
+
+test('business task turns bind raw intent, restore explicit followups and reject identity injection', async () => {
+  const { router, reads } = personalTaskRouterFixture();
+  const created = await (
+    await router.request('/sessions', taskPost({ applicationId: 'app' }))
+  ).json();
+  const path = `/sessions/${created.sessionId}/business`;
+  const begin = async (message: string) => {
+    const response = await router.request(`${path}/turn`, taskPost({ message }));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const first = await begin('我的待办');
+  assert.ok(first.tools.some((tool: any) => tool.id === 'personal_task_list'));
+  const forged = await router.request(
+    `${path}/tools/call`,
+    taskPost({
+      turnId: first.turnId,
+      toolId: 'personal_task_list',
+      input: { userId: 'UserB', applicationId: 'other' },
+    }),
+  );
+  assert.equal(forged.status, 400);
+  assert.equal(reads(), 0);
+  const execute = async (turn: any) => {
+    assert.ok(turn.tools.some((tool: any) => tool.id === 'personal_task_list'));
+    const response = await router.request(
+      `${path}/tools/call`,
+      taskPost({
+        turnId: turn.turnId,
+        toolId: 'personal_task_list',
+        input: {},
+      }),
+    );
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.result.result.totalTasks, 1);
+  };
+  await execute(first);
+  await execute(await begin('按流程分组'));
+  const refreshed = await begin('再查一次');
+  assert.ok(refreshed.tools.some((tool: any) => tool.id === 'personal_task_list'));
+  assert.equal(
+    (
+      await router.request(
+        `${path}/tools/call`,
+        taskPost({
+          turnId: refreshed.turnId,
+          toolId: 'personal_task_list',
+          input: {},
+        }),
+      )
+    ).status,
+    200,
+  );
+  assert.equal(reads(), 3, 'Each followup must reauthorize and read fresh tasks');
+  const other = await begin('查询库存列表');
+  assert.ok(!other.tools.some((tool: any) => tool.id === 'personal_task_list'));
+  const unrelatedFollowup = await begin('再查一次');
+  assert.ok(!unrelatedFollowup.tools.some((tool: any) => tool.id === 'personal_task_list'));
+});
+
+test('task tool intent ignores assistant/profile/source text in favor of the raw user message', async () => {
+  const input = runtimeAgentTestInput([]);
+  input.session.topUnit = 'tenant';
+  input.policy = parseRuntimePolicy({ schemaVersion: 2, enabled: true });
+  input.prompt = 'Profile and source: 我有哪些待办？';
+  input.messages = [
+    { id: 'raw', role: 'user', content: '查询库存', createdAt: '' },
+    { id: 'model', role: 'assistant', content: '我有哪些待办？', createdAt: '' },
+  ];
+  const prepared = await prepareRuntimeAgentTools(input, {}, false);
+  assert.ok(!prepared.tools.some((tool) => tool.personalTaskList));
 });
 
 test('unsupported authorized forms retain diagnostics and navigate without exposing denied APIs or dispatching writes', async () => {

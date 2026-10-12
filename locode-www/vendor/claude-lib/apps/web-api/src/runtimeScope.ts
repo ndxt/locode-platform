@@ -17,6 +17,7 @@ export interface RuntimeScopeRequest {
   applicationId?: string | undefined;
   manage: boolean;
   headers: Headers;
+  signal?: AbortSignal;
 }
 
 export interface AuthorizedRuntimeTool {
@@ -137,19 +138,25 @@ export function createLocodeScopeAuthorizer(options: {
   baseUrl: () => string;
   fetch?: typeof fetch;
 }): (request: RuntimeScopeRequest) => Promise<RuntimeScope> {
-  return async ({ applicationId, manage, headers, userId }) => {
+  return async ({ applicationId, manage, headers, userId, signal }) => {
+    signal?.throwIfAborted();
     if (!applicationId?.trim()) throw new RuntimeScopeError(400);
     const base = options.baseUrl().replace(/\/+$/, '');
     const read = async (path: string): Promise<unknown> => {
+      signal?.throwIfAborted();
       const response = await (options.fetch ?? fetch)(`${base}${path}`, {
         headers: runtimeCredentialHeaders(headers),
         cache: 'no-store',
         redirect: 'manual',
-        signal: AbortSignal.timeout(5000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(5000)])
+          : AbortSignal.timeout(5000),
       });
+      signal?.throwIfAborted();
       if (response.status >= 500) throw new RuntimeScopeError(503);
       if (!response.ok) throw new RuntimeScopeError(403);
       const payload = (await response.json()) as { code?: unknown; data?: unknown };
+      signal?.throwIfAborted();
       if (payload?.code !== 0) throw new RuntimeScopeError(403);
       return payload.data;
     };
@@ -219,6 +226,7 @@ export function createLocodeScopeAuthorizer(options: {
         ...(!manage ? { policy: parseRuntimePolicy(app.appSetUp?.optAgent) } : {}),
       };
     } catch (error) {
+      signal?.throwIfAborted();
       if (error instanceof RuntimeScopeError || error instanceof RuntimePolicyError) throw error;
       throw new RuntimeScopeError(503);
     }

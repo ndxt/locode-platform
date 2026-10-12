@@ -113,7 +113,7 @@ try {
   report.taskOwnerProbe = { requester: 'UserA', requestedOwner: 'UserB', ...status(spoof),
     returnedOwners: [...new Set((spoof.data?.objList ?? []).map(row => row.userCode))],
     rowCount: spoof.data?.objList?.length ?? null,
-    interpretation: 'Existing generic endpoint accepts a userCode filter; assistant must supply verified session user, not model/browser input. No authorization changes.' };
+    interpretation: 'Personal task endpoint binds the authenticated session owner and authorized application/tenant; a requested other userCode must not return that user\'s tasks. Compare returnedOwners with the independently authenticated requester.' };
   report.navigationTargets = [];
   const targetIds = new Set([
     ...Object.values(report.moduleCatalogs).flatMap(catalog => catalog.modules.map(menu => menu.pageCode)),
