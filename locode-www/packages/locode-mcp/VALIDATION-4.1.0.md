@@ -85,6 +85,26 @@ generation 1、node/content revision 1103、digest
 Browser Runtime 随后以同一 UserD/TestOnt01 上下文只读读取相同 fileId，返回相同 path、
 docType 与完整 source。浏览器中 source 文本带一个展示用末尾换行：去掉后为 477 字符，
 SHA-256 与 stdio 完全相同。助手另行声称 source 长度为 528，与可见 source 不符；该数值
-不作为验收证据，内容摘要仍匹配。截图与逐项检查显示此前未同步的 `tableDesign` 编辑草稿
-未触碰。该结果证明本轮“stdio 写、Browser 读”的真实跨入口检查通过，但未证明 Browser
-Runtime 写入路径、计划进度写入、验收证据及权限/版本/恢复反例，B10 仍未完成。
+不作为验收证据，内容摘要仍匹配。逐项检查显示此前未同步的 `tableDesign` 编辑草稿未触碰。
+当时只证明“stdio 写、Browser 读”；后续双向读写结果见下节。
+
+### Browser Runtime 写入与双向 stdio 回读
+
+2026-10-12 17:39（UserD / TestOnt01）：Browser Runtime 使用发布包同源的嵌入式工具合同，先以
+`paths:[{path,fileId,docType}]` 对 `/workspace/B10_20261012_BrowserWrite_4_1_0.md` 执行
+`artifact_validate`（`ok=true`、issues 为空）和 `artifact_diff`，再 stage 为 `create` 并
+commit。VFS 将临时输入 ID 替换为其新建 Markdown 文件的真实 ID
+`35283c2bb5224d248a18b49477587db5`。同一 stage 的重复 commit 返回 `replayed:true`；最终
+远端只有一个精确路径节点。没有调用 `publish`、IDE `pushLocal` 或项目级 outbox flush。
+
+Browser Runtime 的 `file_tree_list` 精确路径查询返回 `matched=1`，nodeId 和 remoteId 一致，
+Workspace V2 revision 为 1106；应用 projectRevision 为 58。随后 Browser Runtime 与官方
+`@locode2/mcp@4.1.0` stdio 分别按实际 fileId 执行只读 `file_read`，都返回
+`docType=requirement` 和相同完整 source。source 长度为 128 个 JavaScript 字符，UTF-8
+SHA-256 为
+`746ad18ac14d678b8c04b6b1fb02a4d5ae557bffce32c684a70a313b142a0633`。读取响应没有文档级
+revision 或 `published` 字段，因此不把这两个字段伪报为回读实测值；本操作只提交草稿且未调用发布工具。
+
+这与前述 stdio 写、Browser 读共同证明了实际跨入口双向工件保存与正文回读一致。`tableDesign`
+仍显示本地等待同步，本轮针对 B10 的工件提交没有同步它。B10 仍缺计划进度写入及应用/权限、
+版本冲突和恢复负例，不能标为完成。
