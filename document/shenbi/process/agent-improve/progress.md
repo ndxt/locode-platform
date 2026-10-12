@@ -8,6 +8,14 @@
 
 B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网关，超出本次 MCP 范围；此前 12/12 的 business MCP 夹具结果保留为历史测试记录，不计入修订后的 B10 完成标准。当前修订目标为 Browser ShenBi Runtime 与外部 stdio MCP 对同一开发任务的端到端等价。standalone business MCP 没有产品内调用方，已移除其 server/bin/exports/tests，保留 Bubble 的应用内 web-api 运行时。locode-mcp 827 项回归为826通过、0失败、1 Windows符号链接权限跳过；package exports smoke 通过。B10 仍待新的开发能力端到端夹具及现场验收。
 
+## 2026-10-12 远端同步与公司环境恢复
+
+- 将 ShenBi/Bubble 与 MCP 的范围澄清提交为 `bbb946255` 并推送到 `origin/master`；推送前将本地 `master` 重放到当时远端的10个新提交之上，随后恢复其余未提交实施工作，没有纳入本阶段提交。
+- 同步后按仓库要求使用 JDK 17 安装 core/adaptor、打包 API，并执行 `pnpm install --frozen-lockfile`；构建和安装成功，Maven 参数跳过测试，不计作测试通过。
+- `application.yaml` 未修改，MySQL 开发库连接成功。该文件的 cache Redis 明确关闭、session Redis 开启；配置中的 Redis TCP 端点可达，因此本地启动参数显式打开 cache Redis，满足新版认证服务的 Bean 依赖。没有关闭 session Redis。
+- 8080 后端和 5173 IDE、3100 ShenBi Agent、8890 应用运行平台已启动；IDE 刷新后自动恢复 UserD/TestOnt01 会话，工作台目录加载正常。HTTP 检查：Agent health、IDE 和运行平台均返回 200；后端以 TestOnt01 工作台的已登录请求完成复核。此记录不代表 B10/B15 业务验收完成。
+- 下一步继续核对 B15 本轮需求来源与原生文件身份、补全开发计划文档并独立回读；B10 仍需 Browser Runtime 与 stdio MCP 的同任务端到端验收。避免刷新全部待同步工件或重放旧审批实例。
+
 ## 2026-10-12 复工与现场接续
 
 用户已于2026-10-12明确恢复持续实施，并确认直接使用 `locode-background-apis/src/main/resources/application.yaml` 指向的公司环境数据库。
