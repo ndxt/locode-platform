@@ -1254,6 +1254,7 @@ async function validateSkillReadiness(
     } else if (artifact.fileType === 'api') {
       required.add('locode-api');
     } else if (artifact.fileType === 'flow') required.add('locode-flow');
+    else if (artifact.fileType === 'db') required.add('locode-db');
     else if (artifact.fileType === 'react-page') {
       required.add('locode-react-page');
     }
@@ -1340,6 +1341,17 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
           `artifacts[${artifactIndex}].docType must be plan or requirement for md.`,
         );
       }
+    } else if (artifact.fileType === 'db' && artifact.docType !== 'tableDesign') {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].docType must be tableDesign for db.`,
+      );
+    } else if (
+      artifact.fileType === 'db' &&
+      (typeof artifact.fileId !== 'string' || artifact.fileId.trim().length === 0)
+    ) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].fileId is required for an existing tableDesign document.`,
+      );
     } else if (!isRecord(artifact.content)) {
       throw new LocodeArtifactsRequiredError(
         `artifacts[${artifactIndex}].content must be an object for ${artifact.fileType}.`,
@@ -1365,7 +1377,8 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
       ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
       ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
-      ...(artifact.fileType === 'md' && typeof artifact.docType === 'string'
+      ...((artifact.fileType === 'md' || artifact.fileType === 'db') &&
+      typeof artifact.docType === 'string'
         ? { docType: artifact.docType }
         : {}),
       ...(typeof artifact.deviationReason === 'string'
@@ -1483,6 +1496,7 @@ function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'
     value === 'api' ||
     value === 'flow' ||
     value === 'md' ||
+    value === 'db' ||
     value === 'react-page'
   );
 }

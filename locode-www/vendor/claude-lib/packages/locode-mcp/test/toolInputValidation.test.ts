@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
@@ -73,6 +76,50 @@ test('database draft tools accept all common field types and reject unsupported 
         validateLocodeToolInput(LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME, {
           ...input,
           columns: [{ columnName: 'VALUE', fieldType }],
+        }),
+      LocodeToolInputValidationError,
+    );
+  }
+});
+
+test('artifact batch schemas accept tableDesign JSON only with its explicit document type', () => {
+  const input = {
+    artifacts: [
+      {
+        fileType: 'db',
+        fileId: 'table-design-doc',
+        name: 'tableDesign',
+        path: 'tableDesign.db.json',
+        docType: 'tableDesign',
+        content: { type: 'database-er-module-table-design', version: 2 },
+      },
+    ],
+  };
+
+  for (const name of [
+    LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+    LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  ]) {
+    assert.equal(validateLocodeToolInput(name, input), input);
+    assert.throws(
+      () =>
+        validateLocodeToolInput(name, {
+          artifacts: [{ ...input.artifacts[0], docType: 'ontology' }],
+        }),
+      LocodeToolInputValidationError,
+    );
+    assert.throws(
+      () =>
+        validateLocodeToolInput(name, {
+          artifacts: [{ ...input.artifacts[0], docType: undefined }],
+        }),
+      LocodeToolInputValidationError,
+    );
+    assert.throws(
+      () =>
+        validateLocodeToolInput(name, {
+          artifacts: [{ ...input.artifacts[0], fileId: undefined }],
         }),
       LocodeToolInputValidationError,
     );

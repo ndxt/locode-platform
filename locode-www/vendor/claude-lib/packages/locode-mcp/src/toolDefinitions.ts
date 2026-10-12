@@ -1269,7 +1269,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Compare proposed artifacts with fresh backend drafts without writing. Returns complete change counts, a bounded page of paths and typed value previews, and base/proposed SHA-256 comparison digests. Previews never contain full nested documents. Read needed source with file_read. An unavailable base returns changed:null, not a create decision. To continue a page, use nextOffset and all returned snapshot digests in artifact order; changed content requires restarting at offset 0. Comparison digests do not prove publication or runtime acceptance.',
+      'Compare proposed page/api/flow JSON, Markdown plan/requirement files, or database tableDesign documents with fresh backend drafts without writing. Returns complete change counts, a bounded page of paths and typed value previews, and base/proposed SHA-256 comparison digests. Previews never contain full nested documents. Read needed source with file_read. An unavailable base returns changed:null, not a create decision. To continue a page, use nextOffset and all returned snapshot digests in artifact order; changed content requires restarting at offset 0. Comparison digests do not prove publication or runtime acceptance.',
     inputSchema: {
       ...artifactBatchInputSchema(),
       properties: {
@@ -1294,13 +1294,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate a batch of Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, literal fakeData/response schema disagreement, unresolved transformed examples, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill, formats or business semantics. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
+      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; tableDesign validation checks the document identity and payload envelope, not physical database state. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), or explicitly confirmed react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
@@ -1320,7 +1320,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode artifact batch, including Markdown plans/notes, within the user-authorized scope. This saves backend drafts/documents and workspace files; it does not publish runtime versions. On read-before-retry errors retain the frozen stage and read the original native operation receipt and file identity first. Reinvoking an uncertain stage reads its receipt without replaying a write; unknown or mismatched receipts stay blocked. On read-diff-restage errors preserve both versions, read and compare the latest draft, then stage the chosen content with the original fileId. Read back saved content with file_read (source for Markdown). Use gateway_run with mode: draft to test an API draft.',
+      'Commit a previously staged Locode artifact batch, including Markdown plans/notes and database tableDesign documents, within the user-authorized scope. This saves backend drafts/documents and workspace files; it does not publish runtime versions. On read-before-retry errors retain the frozen stage and read the original native operation receipt and file identity first. Reinvoking an uncertain stage reads its receipt without replaying a write; unknown or mismatched receipts stay blocked. On read-diff-restage errors preserve both versions, read and compare the latest draft, then stage the chosen content with the original fileId. Read back saved content with file_read (source for Markdown). Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1721,17 +1721,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
           properties: {
             fileType: {
               type: 'string',
-              enum: [
-                'page',
-                'mobile',
-                'api',
-                'flow',
-                'react-page',
-                'md',
-                'db',
-                'ontology',
-                'document',
-              ],
+              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db'],
             },
             fileId: { type: 'string' },
             expectedNodeRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
@@ -1771,6 +1761,16 @@ function artifactBatchInputSchema(): ToolInputSchema {
                 required: ['fileType'],
               },
               then: { required: ['source'] },
+            },
+            {
+              if: {
+                properties: { fileType: { type: 'string', enum: ['db'] } },
+                required: ['fileType'],
+              },
+              then: {
+                required: ['content', 'docType', 'fileId'],
+                properties: { docType: { type: 'string', const: 'tableDesign' } },
+              },
             },
           ],
         },

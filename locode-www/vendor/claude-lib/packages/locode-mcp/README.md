@@ -326,6 +326,7 @@ The server runs over stdio and provides these tools:
 - `mcp__locode_db__sync_metadata`
 - `mcp__locode_db__save_metadata_relation`
 - `mcp__locode_file__read`
+- `mcp__locode_artifact__diff`
 - `mcp__locode_artifact__validate`
 - `mcp__locode_artifact__stage`
 - `mcp__locode_artifact__commit`
@@ -438,7 +439,11 @@ are application-wide. No `_files` or `_flow` modules are created or used as file
 Markdown files use `source` with `docType: requirement` or `docType: plan`. New Markdown defaults
 to `requirement`; updating an existing file without `docType` preserves its stored type, including
 when context inventory is unavailable. Copy and rename retain the text and document type. JSON
-documents continue to use `content`; this does not add Markdown support to `localFiles`.
+documents continue to use `content`; table design documents require `fileType: db`,
+`docType: tableDesign`, and a stable existing `fileId`. They also require the `locode-db` Skill
+before validation or staging. `artifact_diff` compares a table design against a fresh native read
+without writing; stage/commit saves the reviewed document and does not publish physical DDL.
+This does not add Markdown or table-design support to `localFiles`.
 
 The embedded runtime also accepts Markdown checkpoints through the workspace-only artifact tools:
 `paths: [{ path: "/workspace/plan.md", fileId: "<stable remote document id>", docType: "plan" }]`.
@@ -447,7 +452,8 @@ is required because Markdown has no JSON identity field; never allocate a new ID
 uncertain save. Omit `docType` to preserve an existing type, and use `plan` for a new plan.
 The adapter reads exact workspace text into `source`. Validate, diff, stage, commit, then independently
 `file_read` the returned ID and compare `source`. Local `Write`/`Edit` does not satisfy this checkpoint.
-JSON identity still comes from its content; Markdown identity overrides cannot be used for JSON/TSX.
+Page/API/flow JSON identity still comes from its content. Table-design documents use the stable
+remote `fileId` and explicit `docType`; Markdown identity overrides cannot be used for JSON/TSX.
 
 Artifact, file and menu commits invalidate application context, including completed
 stage replays and uncertain responses. Concurrent context loads from an older generation cannot

@@ -207,3 +207,9 @@ F04核验仍受单文件远端正文读取入口限制。IDE内置Read读取的 
 - 将固定 ShenBi 开发任务测试从 SDK `InMemoryTransport` 改为真实 `StdioClientTransport` 子进程，子进程运行 `createLocodeMcpServer` + `StdioServerTransport`；Browser Runtime 与 stdio 仍使用相同来源、应用上下文、计划版本及单一 Markdown 草稿夹具。首次运行发现内存对象中的 `undefined` 属性经 MCP JSON 传输后会被省略；测试现按真实 JSON 可观察结果比较，来源、上下文、计划、stage、commit、read-back 六项相同。专项命令 `pnpm exec node --import tsx --test packages/locode-mcp/test/locodeShenbiTaskParity.test.ts`：1/1 通过。该夹具使用隔离模拟服务，只补传输层证据，不证明公司环境真实文档保存或验收。
 - 使用已安装的外部 stdio MCP 完成 JSON-RPC 握手并列出66项工具；`file_search` 对 TestOnt01 的 `tableDesign` 返回唯一文件 `f57f68e259323e623ad0b5e256174a1f`。后续正文调用遇到应用目录刷新超时（`Unable to verify application TestOnt01 ... directory could not be refreshed`），未能取得可用于合并的最新完整正文；本轮没有触发 `artifact_diff`、stage、commit、同步或发布。
 - F04 远端设计文档保存仍未通过。续接条件依旧是稳定回读最新 server 正文、严格验证差异只包含目标表的 `tables`/`graph.tableIds`/`graph.tables` 三项追加，并由 workspace generation/revision CAS 约束；未满足前不写入。B10 真实公司任务的原生保存/回读、跨入口版本/权限反例仍未通过；不把 stdio 模拟夹具或认证连通标成现场闭环。
+
+## 2026-10-12 修复 MCP tableDesign 工件输入契约
+
+- 随后一次新鲜 stdio `file_read` 成功取得 TestOnt01 远端 `tableDesign` 正文：修订时间 `2026-10-09 08:38:11`，19张表，不含 `B15_20261010_REQUEST`。用该正文构建目标表三处精确追加的只读差异预览时，当前已安装的 `@locode2/mcp@4.0.0` 在写入前拒绝 `fileType=db`，报错称工件类型只允许 page/mobile/api/flow/md/react-page。没有触发 stage、commit、workspace flush、物理DDL或业务数据写入。
+- 修正仓库 MCP 工具层之前对外声明支持 `db`、运行时却在 `readArtifacts` 中拒绝的契约错位：仅允许携带已有稳定 `fileId` 且显式 `docType=tableDesign` 的 `db` JSON 文档；validate/stage 要求先读取 `locode-db` Skill；schema 收紧到实际处理的工件类型，工具说明补充其仅编辑设计文档、不发布物理DDL。新增 handler 与 schema 正反例测试。
+- 验证：`pnpm --filter @local/claude-code-agent-locode-mcp test` 833项（832通过、1跳过、0失败）；`pnpm exec tsc -p packages/locode-mcp/tsconfig.json --noEmit` 通过；Locode主前端工作区 Prettier 检查及 `git diff --check` 通过。最新修复只在本地源码，尚未发布或安装到当前 `@locode2/mcp@4.0.0`，因此线上 F04 artifact_diff 仍会被旧包拒绝，不能继续远端保存。F04 与 B10 现场原生同任务读写/回读仍未通过；未触碰本地待同步草稿或物理数据库。

@@ -44,6 +44,34 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
     name: 'Markdown cannot save a system document',
     input: { artifacts: [{ fileType: 'md', source: '# x', docType: 'workspace' }] },
   },
+  {
+    name: 'database documents require the tableDesign docType',
+    input: {
+      artifacts: [
+        {
+          fileType: 'db',
+          name: 'tableDesign',
+          path: 'tableDesign.db.json',
+          fileId: 'table-design-doc',
+          content: { type: 'database-er-module-table-design', version: 2 },
+        },
+      ],
+    },
+  },
+  {
+    name: 'tableDesign updates require the stable existing fileId',
+    input: {
+      artifacts: [
+        {
+          fileType: 'db',
+          name: 'tableDesign',
+          path: 'tableDesign.db.json',
+          docType: 'tableDesign',
+          content: { type: 'database-er-module-table-design', version: 2 },
+        },
+      ],
+    },
+  },
   { name: 'items that would previously all be filtered', input: { artifacts: [null, 'bad'] } },
   {
     name: 'a mixed batch containing a discarded item',
@@ -106,6 +134,94 @@ test('artifact diff/validate/stage reject malformed or empty artifact batches', 
     }
   }
 
+  assert.equal(serviceCalls, 0);
+});
+
+test('artifact diff/validate/stage accept only explicitly typed tableDesign documents', async () => {
+  const calls: Array<{ method: string; artifacts: unknown }> = [];
+  const service = {
+    diffArtifacts: async ({ artifacts }: { artifacts: unknown }) => {
+      calls.push({ method: 'diff', artifacts });
+      return [];
+    },
+    validateArtifactsWithContext: async (artifacts: unknown) => {
+      calls.push({ method: 'validate', artifacts });
+      return { ok: true, issues: [] };
+    },
+    stageArtifacts: async (artifacts: unknown) => {
+      calls.push({ method: 'stage', artifacts });
+      return { ok: true, issues: [], artifacts: [], stageId: 'table-design-stage' };
+    },
+  };
+  const artifact = {
+    fileType: 'db',
+    fileId: 'table-design-doc',
+    name: 'tableDesign',
+    path: 'tableDesign.db.json',
+    docType: 'tableDesign',
+    content: {
+      type: 'database-er-module-table-design',
+      version: 2,
+      resourceId: 'app1:H2',
+      graph: { tableIds: [], tables: [] },
+      tables: [],
+    },
+  };
+
+  for (const toolName of artifactBatchTools) {
+    await executeLocodeArtifactTool(service as never, toolName, { artifacts: [artifact] });
+  }
+
+  assert.deepEqual(
+    calls.map((call) => call.method),
+    ['diff', 'validate', 'stage'],
+  );
+  for (const call of calls) assert.deepEqual(call.artifacts, [artifact]);
+});
+
+test('tableDesign validation and staging require the locode-db Skill', async () => {
+  let serviceCalls = 0;
+  const service = {
+    validateArtifactsWithContext: async () => {
+      serviceCalls++;
+      return { ok: true, issues: [] };
+    },
+    stageArtifacts: async () => {
+      serviceCalls++;
+      return { ok: true, issues: [], artifacts: [], stageId: 'must-not-exist' };
+    },
+  };
+  const skillProvider = {
+    list: () => [],
+    read: () => '',
+    readSkills: new Set(['locode']),
+  };
+  const input = {
+    artifacts: [
+      {
+        fileType: 'db',
+        fileId: 'table-design-doc',
+        name: 'tableDesign',
+        path: 'tableDesign.db.json',
+        docType: 'tableDesign',
+        content: { type: 'database-er-module-table-design', version: 2 },
+      },
+    ],
+  };
+
+  for (const toolName of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_STAGE_TOOL_NAME]) {
+    const result = await executeLocodeArtifactTool(
+      service as never,
+      toolName,
+      input,
+      skillProvider,
+    );
+    assert.equal((result as { ok: boolean }).ok, false);
+    assert.deepEqual(
+      (result as { issues: Array<{ requiredSkills: string[] }> }).issues[0]?.requiredSkills,
+      ['locode-db'],
+    );
+  }
   assert.equal(serviceCalls, 0);
 });
 
