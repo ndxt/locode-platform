@@ -29,6 +29,7 @@ F04 实际发布尝试中发现：物理表发布服务已经要求调用方传�
 - 为避免把“无库存”误解为整个应用无可分析数据，另测试只读产品列表统计：来源为 `product`（tableId `O0zeZz8BS32YaNwmy5Lomw`）、DDE `GET /dde/run/cba90b96f6cb`，别名 `/dde/gateway/TestOnt01/basic/product/list`，无筛选、page 1/200；接口 `totalRows=0`，没有截断。助手仍只显示空表格并声称柱状图卡片已生成，未出现可见图表或可回读 ChartSpec。该次不查询记录明细，不涉及写入；F08 图表仍未通过。
 - 随后查询当前UserD本人待办的汇总，Bubble 明确回复当前应用没有可验证的待办查询能力；按请求未改查出库单、历史记录或其他用户数据，也未办理。
 - B15 仍在进行：F04 的物理建表通过但原生 GET 明确确认远端 tableDesign 缺目标表；F05 仅完成资料/边界准备，API/page 仍未创建且 POST 主键生成未证实；F06 仍缺不同于 UserD 的审批账号；F08 问答/导航通过、查询返回0条，图表未通过，待办/参数补齐/办理仍待验；F09 的 Browser/stdio MCP 同计划原生回读待验；F10 尚未完成。
+- F05 新一轮只读工具搜索仍没有确认 API/page 草稿创建入口：API草稿创建搜索命中 `read_contract_context`，PageSchema草稿创建搜索命中已保存工件 `publish`，定义回读/分页验收搜索分别命中 permission.stage/flow.verify_approval。没有调用命中工具；没有创建草稿。搜索不是完整工具池清单，F05保持未创建状态。
 
 ## 2026-10-12 F08 零结果图表呈现与回复一致性
 
