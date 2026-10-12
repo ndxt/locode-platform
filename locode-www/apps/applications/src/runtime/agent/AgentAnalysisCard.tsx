@@ -4,6 +4,15 @@ import { Alert, Table } from 'antd';
 import { useTranslation } from '@shenbi/i18n';
 import type { AgentAnalysisView } from '@shenbi/schema';
 
+function getChartRows(view: AgentAnalysisView): AgentAnalysisView['rows'] {
+  return view.rows.filter(
+    (row) =>
+      row[view.chart.category] !== null &&
+      row[view.chart.category] !== undefined &&
+      typeof row[view.chart.value] === 'number',
+  );
+}
+
 const Chart = lazy(async () => {
   const { Column, Bar, Line } = await import('@ant-design/charts');
   return {
@@ -11,12 +20,7 @@ const Chart = lazy(async () => {
       const Renderer = view.chart.kind === 'line' ? Line : view.chart.kind === 'bar' ? Bar : Column;
       return (
         <Renderer
-          data={view.rows.filter(
-            (row) =>
-              row[view.chart.category] !== null &&
-              row[view.chart.category] !== undefined &&
-              typeof row[view.chart.value] === 'number',
-          )}
+          data={getChartRows(view)}
           xField={view.chart.category}
           yField={view.chart.value}
           height={240}
@@ -44,6 +48,7 @@ class ChartFallback extends Component<
 export function AgentAnalysisCard({ view }: { view: AgentAnalysisView }) {
   useCurrentLocale();
   const { t } = useTranslation('agentChat');
+  const chartRows = getChartRows(view);
   return (
     <section aria-label={t('analysis.title')} style={{ maxWidth: '100%', minWidth: 280 }}>
       <h4>{view.source.title}</h4>
@@ -86,7 +91,7 @@ export function AgentAnalysisCard({ view }: { view: AgentAnalysisView }) {
             <Alert type="warning" title={t('analysis.truncated', { count: view.returnedRows })} />
           )}
           {view.chart.kind !== 'table' &&
-            (view.rows.length > 0 ? (
+            (chartRows.length > 0 ? (
               <ChartFallback
                 key={view.id}
                 fallback={<Alert type="info" title={t('analysis.chartFallback')} />}
@@ -96,7 +101,10 @@ export function AgentAnalysisCard({ view }: { view: AgentAnalysisView }) {
                 </Suspense>
               </ChartFallback>
             ) : (
-              <Alert type="info" title={t('analysis.chartEmpty')} />
+              <Alert
+                type="info"
+                title={t(view.rows.length === 0 ? 'analysis.chartEmpty' : 'analysis.chartNoValues')}
+              />
             ))}
           <Table
             size="small"

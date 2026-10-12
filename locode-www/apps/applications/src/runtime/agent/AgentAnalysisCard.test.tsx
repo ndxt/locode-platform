@@ -100,6 +100,19 @@ describe('analysis cards', () => {
       screen.getByText('查询未返回记录，未绘制图表；下方保留同一查询的空结果。'),
     ).toBeVisible();
     expect(screen.getByText('本次查询没有数据，不补零或推断业务状态。')).toBeInTheDocument();
+    rerender(
+      <AgentAnalysisCard
+        view={{
+          ...view,
+          chart: { ...view.chart, kind: 'column' },
+          rows: [{ group: 'A', amount: null }],
+        }}
+      />,
+    );
+    expect(
+      screen.getByText('查询有记录，但分类或数值字段没有可绘制的数据点；未绘制图表。'),
+    ).toBeVisible();
+    expect(screen.queryByText('Chart')).not.toBeInTheDocument();
     rerender(<AgentAnalysisCard view={{ ...view, availability: 'denied' }} />);
     expect(screen.queryByText('7.5')).not.toBeInTheDocument();
     expect(screen.queryByText('小时')).not.toBeInTheDocument();
