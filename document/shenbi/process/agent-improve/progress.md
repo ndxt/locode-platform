@@ -11,7 +11,8 @@
 - 按仓库重启流程用 JDK 17 安装 core/adaptor、打包后台并运行 `pnpm install --frozen-lockfile`；构建命令跳过测试，不作为测试通过证据。后台已在 8080 启动，IDE/编辑器 5173、ShenBi Agent 3100、应用运行平台 8890 均可访问；当前工作台仍显示 UserD/TestOnt01，页面没有跳转到登录页。
 - F04-A 只读快照确认应用 generation 1 / projectRevision 51、唯一关联内置文件库 `TestOnt01:H2`、唯一 `tableDesign` 文档；建表前目标不在完整 19 表逻辑目录，查询无元数据映射。随后在已选中的 tableDesign 编辑器创建并保存 8 列目标草稿。设计阶段曾提出 REQUEST_NO 唯一索引及 `STATUS=草稿` 的数据库默认值；发布前核对后去掉了 DB default，唯一索引也未在原生保存草稿中形成，不能把设计推导当成已实现约束。
 - F04-D 新鲜预览 fingerprint `98910d5158bcf38226057e3aa51ec2d1e882d9eee823d586479e5adb45416b58`、`metadataBefore=null`，只含目标表 CREATE。按 MCP 合同以同一 fingerprint 进行一次确认发布，回执 `status=published`、仅 1 条 `CREATE TABLE B15_20261010_REQUEST`；随后物理层回读精确确认 `TESTONT01.PUBLIC.B15_20261010_REQUEST` 和 8 列。没有写业务行、旧表、权限或其它工件。`REQUEST_NO` 当前没有数据库唯一索引；CHECK、触发器、运行行为仍未验。
-- 当前 UI 的 tableDesign 文件仍显示“本地修改等待同步”。代码核对发现文件面板 `pushLocal` 只接收 projectId，并调用项目级 `flushPendingChanges(projectId)`；没有 fileId 级同步入口。因此不触发它，以免把无关 outbox 一并推送。物理结构与逻辑草稿已验证，但该设计文档远端持久化未通过；需后续提供安全单文件同步能力或由用户决定扩大同步范围。B10 的真实 Browser/stdio 同任务原生闭环及 B15 F05–F10/其它现场行为仍待验。
+- UI 曾显示 `tableDesign`“本地修改等待同步”；由于文件面板 `pushLocal` 会对整个项目调用 `flushPendingChanges(projectId)`，没有触发它。随后已按独立 F04 方案用最新远端正文经单文件 stage/commit 保存目标表，并通过远端 `file_read` 独立确认文档内容一致（见 F04 追加记录）。编辑器当前本地提示是否已刷新尚未复验，不能用该提示覆盖服务器回读证据。B10 的真实 Browser/stdio 同任务原生闭环及 B15 F05–F10/其它现场行为仍待验。
+- 本轮阶段提交 `936592891`（MCP tableDesign 输入契约修复）及 `652df3243`（F04 原生闭环进度）已推送，`master` 与 `origin/master` 一致；远端并行提交 `57b7abde5` 已整合。未跟踪文件 `document/clean-doc.md` 未纳入提交。
 
 ## 2026-10-12 B10 MCP 发布指纹输入合同收紧
 
