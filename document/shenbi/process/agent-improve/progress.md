@@ -2,9 +2,15 @@
 
 更新日期：2026-10-12。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
-## 2026-10-12 4.1.0 候选验证与发布排期
+## 2026-10-12 4.1.0 发布包验收
 
-`@locode2/skills@4.1.0` 与 `@locode2/mcp@4.1.0` 已使用标准 `pnpm pack` 生成候选包；仓库外离线安装及候选综合测试、安装后 stdio 测试通过，摘要见 [4.1.0 验证记录](../../../../locode-www/packages/locode-mcp/VALIDATION-4.1.0.md)。用户没有 npm 账号，要求研发结束后由实施人员发布；两个包保持未发布，`release.json` 保持 `candidate`，`latest`/`next` dist-tag 不变。按实施计划，发布不阻塞当前本地代码、技能与公司环境验收。候选包证据修订已提交 `e01eed6607316bfb3884126f058c341a83962655` 并推送，`master` 与 `origin/master` 一致。
+同事已发布 `@locode2/mcp@4.1.0` 与 `@locode2/skills@4.1.0`。官方 registry 回读确认两个包的 `latest`/`next` 均为 4.1.0；包内容、精确依赖、tarball integrity 和隔离安装证据见 [4.1.0 验证记录](../../../../locode-www/packages/locode-mcp/VALIDATION-4.1.0.md)。`release.json` 已标记 `published`，表示 npm 包已通过实际发布包验收，不代表宿主客户端和 B10 已全部完成。
+
+同事负责 npm 发布；本轮未运行 `npm publish`、未改 dist-tag。官方 tarball 在仓库外精确安装通过综合 Workspace V2 验收 1/1、built stdio 回归 2/2；向导门禁测试 35/35 通过。Codex 本机配置现指向 `npx --yes @locode2/mcp@4.1.0 serve`，保留原有认证环境，未签发新令牌。 官方 `@locode2/skills@4.1.0` Codex 安装完成，doctor 确认 11/11 项 current。
+
+使用已配置认证环境运行发布版 CLI 的 `doctor --application-id TestOnt01`，当前身份、租户及 Workspace V2 检查通过（revision 1104）。随后以发布版 stdio 在 TestOnt01 创建 Markdown 验收说明并独立回读：fileId `430d5d2d0ce1188a6d85bdc8c9142ab4`，path `/B10_20261012_MCP_4_1_0_配对验收.md`，docType `requirement`；commit revision 1105、projectRevision 57、`published:false`。Browser Runtime 使用同一 UserD/TestOnt01 上下文读取了同一 fileId/path/docType，source 经末尾换行规范化后的 SHA-256 与 stdio 一致：`b00a111d996d76afb192764dce237e26901bc5624a94593b7b871af0d01d9859`。Browser Runtime 回复声明的 528 字符与其页面中实际 source 文本不符；实际可见正文含一个末尾换行，共 478 字符，去掉该展示换行后为 477 字符，摘要与 stdio 完全相同。此处记录为模型长度报告偏差，不把错误长度当成内容不一致。
+
+B10 仍未完成：当前真实跨入口闭环是 stdio 创建/暂存/提交、Browser Runtime 同文件读取；尚需 Browser Runtime 侧写入路径、计划进度写入及验收证据，还有权限/版本冲突/恢复负例。此前 Browser/stdio 对 B15 计划正文和进度的只读配对也已通过。候选包证据此前已提交 `e01eed6607316bfb3884126f058c341a83962655` 并推送；本阶段发布包与真实配对证据待提交。
 
 ## 2026-10-12 目标恢复与 B15/F04 接续
 
@@ -116,7 +122,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
 | B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
 | B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
-| B10  | MCP 安装与认证连通通过；4.1.0 候选验证通过；Browser/stdio 同任务原生闭环仍待验 | 独立business MCP server/bin/exports/tests已移除；同任务夹具通过真实 MCP stdio 子进程验证来源、上下文、计划版本、Markdown暂存/提交/file_read回读；JSON边界规范化后逐项一致，专项1/1通过。MCP包此前全量测试833项832通过/0失败/1 Windows跳过；确认发布schema要求非空预览fingerprint；宿主池14/14、构建CLI stdio 2/2。替代90天凭据已安装，`codex mcp list` 显示 locode enabled，MCP doctor 已验证用户认证、租户及TestOnt01工作区访问（mode=v2、revision 1103）。4.1.0 Skills/MCP 标准 pnpm tarball 离线安装及综合验收1/1、已安装CLI stdio 2/2通过，摘要见验证记录；用户无 npm 账号，明确要求研发结束后由实施人员发布，因此候选保持未发布且不改dist-tag，此项不阻塞计划。实时远端跨入口同任务、权限/版本反例仍待验。Bubble仍走应用内运行时，不要求MCP覆盖 |
+| B10  | 4.1.0 npm 发布包与一侧写入/另一侧回读已通过；完整配对仍待完成 | 同事已发布 MCP/Skills 4.1.0，registry latest/next 均确认；官方 tarball 综合验收 1/1、CLI stdio 2/2、Preview 配置向导 35/35。Codex 配置已切到 4.1.0，doctor 身份/租户/Workspace V2 检查通过。发布版 stdio 对 TestOnt01 创建并提交 Markdown 验收说明（revision 1105、published:false），Browser Runtime 对同 fileId/docType/path 只读回读，规范化 source SHA-256 一致；助手长度字段报告有误，实测文本摘要匹配。仍需 Browser Runtime 写入、计划进度与验收证据写入，以及权限/版本/恢复负例。MCP 只覆盖 ShenBi 开发能力，不含 Bubble persona |
 | B11  | 修复后代码与专项集成验证完成                 | typed APIprofile、fresh原生依赖、CAS、父代理接线；追加统一原生extProps.params、共享描述符验证和生成映射；当前API20、managed16、MCP metadata/context31、Skills79项通过；保留3并发/一层嵌套，修复后收益尚无新实测                                                                                                                |
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |

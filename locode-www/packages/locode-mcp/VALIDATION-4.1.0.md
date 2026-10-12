@@ -1,27 +1,9 @@
-# Locode MCP 4.1.0 / Skills 4.1.0 发布验收
+# Locode MCP 4.1.0 / Skills 4.1.0 发布包验收
 
-## 2026-10-12 官方 npm 发布
-
-用户授权发布后，基于 `34e1dec36` 重新构建依赖和两个公开包，以标准 pnpm pack
-生成最终 tarball。下表为实际发布产物；后面的候选摘要仅保留为历史记录。
-
-| 包                      |  字节数 | SHA-1                                      | npm integrity                                                                                     |
-| ----------------------- | ------: | ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `@locode2/skills@4.1.0` |  585574 | `c4a709c27aad819662877d6c1205d72c95ac922b` | `sha512-fBQPBHxHe5FXOa3qDICkZ+81h6OTVOAB8mvUDCXgtb30IO+CaB+pDB/oUMJqHBlD143K8Bn+Zcmz++C8UgyyMw==` |
-| `@locode2/mcp@4.1.0`    | 3456891 | `7a3548c1dddadbd5c6f78f42d3140c5b0e8278b7` | `sha512-PGzY3S9GOuhfnT0xh7Tusd9vckFweBPonXzvb7l4BjwhRdsYYE20PEEICuyCgumW8rUf2lR7WugU4pPB1NOYLA==` |
-
-- Skills 先发布到 next，官方 registry 摘要匹配后再发布 MCP 到 next。
-- MCP 官方元数据的 Skills 依赖精确为 `4.1.0`，两个包的 registry integrity 与本地 tarball 一致。
-- 两个本地 tarball 在仓库外安装验收通过；随后在另一个空目录仅从官方 registry 安装精确版本，重复综合验收与 built stdio 测试全部通过。
-- 综合验收包含 doctor offline、11 个 Skills 真源及原生安装摘要、160 KB 工件、Workspace V2 原子提交、布局保护、显式发布与未知结果处理；自动发布请求数为 0。
-- Skills 79/79、公开 MCP 14/14、共享 MCP 832 通过 / 1 跳过 / 0 失败、Preview 配置向导 35/35；公开包类型检查、依赖构建通过。
-- registry 安装验收后将 `release.json` 切为 `published`。此记录不代表后端、Cloud 前端部署或本机客户端配置已更新。
-- 两个包的 `latest` 与 `next` 均已提升并从官方 registry 回读确认为 `4.1.0`。
-
-## 历史候选验收（发布前）
-
-候选源码：`1561d8b69`（MCP 与 Skills 的版本/文档/向导合同）。两个 npm 包尚未发布，
-`release.json` 保持 `candidate`；官方 registry 安装和 `next` dist-tag 尚未验收。
+同事已将 `@locode2/mcp@4.1.0` 与 `@locode2/skills@4.1.0` 发布到 npm。2026-10-12
+回读官方 registry 确认两个包的 `latest` 与 `next` 均为 `4.1.0`。本记录覆盖本地候选与
+实际发布 tarball 的对比、隔离安装及发布包本身的回归；发布状态只表示 npm 包完成验收，
+不表示宿主客户端已升级或 B10 已完成。
 
 ## 本地候选证据
 
@@ -41,19 +23,68 @@ stdio 回归也通过。
 
 ## 检查结果
 
-| 检查                          | 结果                                                      |
-| ----------------------------- | --------------------------------------------------------- |
-| Skills 内容校验               | 11 个 Skill，bundle 4.1.0，通过                           |
-| Skills 测试                   | 79/79 通过                                                |
-| MCP 类型检查                  | 通过                                                      |
-| MCP package 测试              | 14/14 通过                                                |
-| MCP built stdio               | 2/2 通过                                                  |
-| 仓库外安装 tarball 综合验收   | 1/1 通过，MCP/Skills 均为 4.1.0                           |
-| 仓库外安装 CLI built stdio    | 2/2 通过                                                  |
-| Preview MCP 配置向导          | 35/35 通过；候选门禁继续关闭令牌创建与配置复制            |
-| Prettier / `git diff --check` | 通过                                                      |
-| 共享 MCP 完整套件             | 833 项；832 通过、1 项因 Windows 符号链接权限跳过、0 失败 |
+| 检查                          | 结果                                                       |
+| ----------------------------- | ---------------------------------------------------------- |
+| Skills 内容校验               | 11 个 Skill，bundle 4.1.0，通过                            |
+| Skills 测试                   | 79/79 通过                                                 |
+| MCP 类型检查                  | 通过                                                       |
+| MCP package 测试              | 14/14 通过                                                 |
+| MCP built stdio               | 2/2 通过                                                   |
+| 仓库外安装 tarball 综合验收   | 1/1 通过，MCP/Skills 均为 4.1.0                            |
+| 仓库外安装 CLI built stdio    | 2/2 通过                                                   |
+| Preview MCP 配置向导          | 35/35 通过；覆盖 candidate 禁用与 published 4.1.0 版本门禁 |
+| Prettier / `git diff --check` | 通过                                                       |
+| 共享 MCP 完整套件             | 833 项；832 通过、1 项因 Windows 符号链接权限跳过、0 失败  |
 
-官方 registry 上的 4.1.0 精确版本、发布后 tarball integrity、安装后验收及 `next` 标签尚未验证。依照发布
-清单，在用户明确授权发布两个包之前，不得执行 npm publish 或修改 dist-tag；门禁不能改成
-`published`。因此 5173 配置向导暂不签发替代 PAT，也不复制安装配置。
+## 官方 registry 发布包验证
+
+通过官方 registry 下载 tarball，随后在仓库外空目录以本地 tarball 精确安装；验证期间
+不执行 `npm publish`、不改 dist-tag，也不读取或输出认证令牌。
+
+| 包                      | tarball 字节数 | npm shasum                                 | npm integrity                                                                                     |
+| ----------------------- | -------------: | ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `@locode2/mcp@4.1.0`    |        3456891 | `7a3548c1dddadbd5c6f78f42d3140c5b0e8278b7` | `sha512-PGzY3S9GOuhfnT0xh7Tusd9vckFweBPonXzvb7l4BjwhRdsYYE20PEEICuyCgumW8rUf2lR7WugU4pPB1NOYLA==` |
+| `@locode2/skills@4.1.0` |         585574 | `c4a709c27aad819662877d6c1205d72c95ac922b` | `sha512-fBQPBHxHe5FXOa3qDICkZ+81h6OTVOAB8mvUDCXgtb30IO+CaB+pDB/oUMJqHBlD143K8Bn+Zcmz++C8UgyyMw==` |
+
+MCP 包含 9 个文件，Skills 包含 729 个文件。官方 MCP CLI 构建文件与本地 `pnpm pack`
+候选逐字节相同；Skills 的 11 个规范 Skill 摘要与仓库源一致。其余少量包文件差异是
+换行规范化、`package.json` 开发依赖键顺序及许可证文件换行差异，不改变运行依赖或发布
+代码；官方 MCP 精确依赖 Skills `4.1.0`。
+
+实际发布 tarball 在外部安装目录通过候选综合测试 1/1，内置 CLI stdio 回归 2/2。综合
+测试覆盖 11 个规范 Skills 与原生安装摘要、大文件 Workspace V2 Validate/Diff/Stage/
+Commit、显式发布预览和提交回读，并确认自动发布请求为 0、没有 Bubble persona。
+
+## 公司环境与 Browser/stdio 实际配对
+
+Codex 本机 MCP 配置现指向 `npx --yes @locode2/mcp@4.1.0 serve`，其既有认证环境未变且
+没有新签发令牌。使用官方 registry 的 4.1.0 CLI 和现有授权环境运行
+`doctor --application-id TestOnt01`：Node、Skills bundle、认证、租户及 Workspace V2 检查
+通过，应用 revision 1104。随后运行官方 `@locode2/skills@4.1.0` 的 Codex 安装与 doctor：11 项原生 Skills
+均已安装且标记为 current，没有缺失或过期项。
+
+Browser Runtime 与发布版 stdio 此前分别只读回读同一服务端计划
+`B15_20261010_UserD_plan`，均指向 `fileId/docId=280ebef092a84b48ba6b95e05e46ff0f`，
+`docType=plan`、更新时间 `2026-10-12 11:41:46`、标题和 `freshAcceptanceVerified`
+字段状态一致；计划自身元数据未返回 `contentRevision`。stdio 正文 2592 字符，SHA-256
+`e7fbd91ec5fe2ab7878d7d64c36b745439b92ab05f56fcf288924f55b7cbea68`。计划进度回读得到
+generation 1、node/content revision 1103、digest
+`5899f58a667132d7c3cc5c26b43b4974025f0bc8b2df57d847b5dada65c48d73`；响应未包含
+`selectionRequired` 或 `total`。
+
+随后发布版 stdio 在同一 TestOnt01 上为新的唯一路径
+`/B10_20261012_MCP_4_1_0_配对验收.md` 生成 ID
+`430d5d2d0ce1188a6d85bdc8c9142ab4`，确认路径及 ID 均不存在，执行
+`artifact_validate`（无问题）→ `artifact_stage` → `artifact_commit`，回执为
+`status=completed`、revision 1105、projectRevision 57、`published=false`、operation
+`create`。新文件为 `docType=requirement`，没有业务行、DDL、权限或 runtime 发布变更。
+提交后 file tree 与 `file_read` 独立回读均返回相同 fileId/path/docType；完整 source
+477 字符，SHA-256
+`b00a111d996d76afb192764dce237e26901bc5624a94593b7b871af0d01d9859`。
+
+Browser Runtime 随后以同一 UserD/TestOnt01 上下文只读读取相同 fileId，返回相同 path、
+docType 与完整 source。浏览器中 source 文本带一个展示用末尾换行：去掉后为 477 字符，
+SHA-256 与 stdio 完全相同。助手另行声称 source 长度为 528，与可见 source 不符；该数值
+不作为验收证据，内容摘要仍匹配。截图与逐项检查显示此前未同步的 `tableDesign` 编辑草稿
+未触碰。该结果证明本轮“stdio 写、Browser 读”的真实跨入口检查通过，但未证明 Browser
+Runtime 写入路径、计划进度写入、验收证据及权限/版本/恢复反例，B10 仍未完成。

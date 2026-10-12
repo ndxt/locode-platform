@@ -1,4 +1,8 @@
-# Locode MCP 4.1.0 / Skills 4.1.0 候选发布清单
+# Locode MCP 4.1.0 / Skills 4.1.0 发布清单
+
+同事已发布两个精确版本。2026-10-12 官方 registry 回读确认 MCP/Skills 的 latest 与 next
+均为 4.1.0；发布 tarball 已从 registry 下载、在仓库外隔离安装并完成候选与 stdio 回归。
+发布包证据、shasum 和 integrity 见 [4.1.0 验收记录](VALIDATION-4.1.0.md)。
 
 本次将 MCP 与 Skills 作为一对发布：`@locode2/mcp@4.1.0` 精确依赖
 `@locode2/skills@4.1.0`。4.1.0 新增需求分析 Skill，并修复数据库 `tableDesign` 工件的
@@ -18,9 +22,11 @@ MCP 输入契约。Agent Bubble 的业务能力不属于 MCP。
   并要求 `locode` 与 `locode-db`；提交只保存 Workspace 草稿，不执行 DDL 或发布结构。
 - 记录最终 tarball SHA-512、integrity、字节数、候选提交和本地/安装后验收结果。
 
-## 外部发布门禁
+## 外部发布核验
 
-- `release.json` 保持 `candidate`，直到用户明确授权向 npm `next` 发布 Skills 与 MCP 两个
-  精确 tarball，并完成官方 registry 安装验收。新的 npm 发布和 dist-tag 改动需要单独授权。
-- registry 验证未通过前，不得把状态改为 `published`，MCP 配置向导应继续禁用新建令牌和配置复制。
-- 正式发布、后端/前端部署、Codex 本机配置与令牌签发各自独立记录，不互相冒充完成证据。
+- 同事已完成 npm 发布和 dist-tag 更新；本轮仅回读 registry、下载并验收已发布 tarball，
+  未执行 `npm publish` 或修改 dist-tag。
+- 官方 tarball 隔离安装与 1/1 Workspace V2 综合验收、2/2 CLI stdio 回归通过后，
+  `release.json` 更新为 `published`，配置向导的版本门禁可开放。
+- Codex 本机 MCP 配置已指向 4.1.0，使用原有认证环境通过 `doctor`；未签发新令牌。
+- npm 发布、后端/前端部署、本机配置与令牌管理分别记录；任一结果不代替其它验收。
