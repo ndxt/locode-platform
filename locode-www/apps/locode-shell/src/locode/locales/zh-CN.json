@@ -1,5 +1,10 @@
 {
   "messages": {
+    "nativeReloadLinkIncomplete": "本地正文和版本基线已刷新，但关联元数据未保存。请重试此文件的刷新以完成恢复；此次未写入统计。",
+    "nativeReloadUnavailable": "工作区初始化完成前，无法单件重载原生正文。",
+    "nativeReloadProtected": "当前文件仍有本地修改或未完成同步：{{reason}}。请先处理该文件，本地正文已保留。",
+    "nativeReloadChanged": "重载期间原生文件元数据或项目代数发生变化。请刷新并核对工作区，本地正文已保留。",
+    "nativeReloadIdentity": "原生正文的身份或修订与所选目标不一致，本地正文已保留。",
     "theDatabaseDialectCouldNotBeDetermined": "无法确定数据库方言，请刷新资源配置",
     "theCreateTableDdlResponseIsInvalid": "后台未返回有效的完整建表 DDL",
     "readingCreateTableDdlIsNotSupportedInThisEnvironment": "当前宿主不支持读取完整建表 DDL",

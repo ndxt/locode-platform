@@ -163,6 +163,8 @@ export interface PluginFileSystemService {
     options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
   ): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown> | string>;
+  /** Reload one clean native file and its version baseline; unresolved local changes reject. */
+  reloadFile?(fileId: string): Promise<Record<string, unknown> | string>;
   writeFile(fileId: string, content: Record<string, unknown> | string): Promise<void>;
   deleteFile(
     fileId: string,

@@ -1,0 +1,65 @@
+{
+  "state": "initial-load-failed-busy-after-single-file-recovery",
+  "ui": [
+    "- generic: 页面与接口用例管理",
+    "  - button \"全部执行测试用例\":",
+    "- generic: B15_20261012_REQUEST_LIST · 用例",
+    "- generic: /B15_20261010_UserD/B15_20261012_REQUEST_LIST.api.json · 0 个用例 · 0 启用 · 0 通过 · 0 失败 · 0 未执行",
+    "- button \"新增用例\":",
+    "- button \"重新生成预置用例\":",
+    "- button \"批量执行启用用例\" [disabled]:",
+    "- button \"刷新用例\":",
+    "- button \"更新统计\":",
+    "- generic: 加载用例失败：The file is busy.",
+    "- separator \"调整用例目录宽度\"",
+    "- generic: 当前文件暂无用例，可以新增或生成启发用例。"
+  ],
+  "cursorStart": 515394,
+  "cursorEnd": 515443,
+  "truncated": false,
+  "hasMore": false,
+  "requests": [
+    {
+      "sequence": 515400,
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 515401,
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 515402,
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 515408,
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch",
+      "body": [
+        {
+          "remoteId": "cb2129821714604b7189e6a95c196f91",
+          "fileType": "api",
+          "contentRevision": "1134"
+        }
+      ]
+    },
+    {
+      "sequence": 515418,
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 515428,
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 515429,
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    }
+  ]
+}

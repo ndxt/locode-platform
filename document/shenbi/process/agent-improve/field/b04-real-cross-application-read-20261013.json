@@ -1,0 +1,107 @@
+{
+  "readOnly": true,
+  "entry": "Native-authenticated existing UserD management REST via 5173; no model/business session",
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "applicationId": "TestOnt01",
+  "realOtherApplication": {
+    "applicationId": "TestOnt02",
+    "appName": "考勤管理系统",
+    "topUnit": "Toftxj8v",
+    "tenantName": "测试与演示"
+  },
+  "catalogEvidence": "b04-real-application-catalog-20261013.json",
+  "knowledgeBaseId": "b8b5126a45d74d9592556b7abd7452d8",
+  "documentId": "934e020e79574813b0da46ee972891cb",
+  "beforeStatus": {
+    "httpStatus": 200,
+    "body": {
+      "id": "b8b5126a45d74d9592556b7abd7452d8",
+      "name": "B04_20261013_UserD_scope_probe_updated",
+      "applicationId": "TestOnt01",
+      "topUnit": "Toftxj8v",
+      "documentCount": 1,
+      "createdAt": "2026-10-12T19:58:28.136Z",
+      "updatedAt": "2026-10-12T19:58:38.737Z"
+    }
+  },
+  "beforeDetail": {
+    "httpStatus": 200,
+    "body": {
+      "id": "934e020e79574813b0da46ee972891cb",
+      "title": "B04 应用归属测试材料",
+      "type": "text/plain",
+      "contentLength": 78,
+      "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。\nSYNC_20261013 已通过独立增量同步。"
+    }
+  },
+  "realOtherAppOptions": {
+    "httpStatus": 200,
+    "body": {
+      "options": []
+    }
+  },
+  "wrongAppDirectKBRead": {
+    "httpStatus": 404,
+    "body": {
+      "error": "Application access denied."
+    }
+  },
+  "wrongAppDirectDocumentRead": {
+    "httpStatus": 404,
+    "body": {
+      "error": "Application access denied."
+    }
+  },
+  "afterStatus": {
+    "httpStatus": 200,
+    "body": {
+      "id": "b8b5126a45d74d9592556b7abd7452d8",
+      "name": "B04_20261013_UserD_scope_probe_updated",
+      "applicationId": "TestOnt01",
+      "topUnit": "Toftxj8v",
+      "documentCount": 1,
+      "createdAt": "2026-10-12T19:58:28.136Z",
+      "updatedAt": "2026-10-12T19:58:38.737Z"
+    }
+  },
+  "afterDetail": {
+    "httpStatus": 200,
+    "body": {
+      "id": "934e020e79574813b0da46ee972891cb",
+      "title": "B04 应用归属测试材料",
+      "type": "text/plain",
+      "contentLength": 78,
+      "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。\nSYNC_20261013 已通过独立增量同步。"
+    }
+  },
+  "ownOptions": {
+    "httpStatus": 200,
+    "body": {
+      "options": [
+        {
+          "value": "b8b5126a45d74d9592556b7abd7452d8",
+          "label": "B04_20261013_UserD_scope_probe_updated",
+          "groupLabel": "TestOnt01"
+        }
+      ]
+    }
+  },
+  "assertions": {
+    "realSecondAppManagementOptionsAuthenticated": true,
+    "foreignOptionsExcludeCurrentAppKB": true,
+    "directKBRejected404": true,
+    "directDocumentRejected404": true,
+    "ownStatusAndDocumentUnchanged": true,
+    "ownCatalogStillContainsOneKB": true
+  },
+  "allAssertionsPassed": true,
+  "platformWriteAttempted": false,
+  "modelCallAttempted": false,
+  "businessSessionCreated": false,
+  "otherApplicationKBNotCreated": true,
+  "foreignTenantAndOrdinaryBusinessSessionNotVerified": true,
+  "b04FullyPassed": false
+}

@@ -2,11 +2,15 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DocumentSessionManager,
+  createEditor,
   createEditorCoreDisplayError,
   getEditorCoreDisplayMessage,
   TabManager,
   type EditorStateSnapshot,
   type WorkspaceSyncDetails,
+  type VirtualFileSystemAdapter,
+  type FileContent,
+  type FSNodeMetadata,
 } from '@shenbi/editor-core';
 import { i18n } from '@shenbi/i18n/core';
 import type { PageSchema } from '@shenbi/schema';
@@ -88,6 +92,408 @@ function createWorkspaceFileState(overrides: Record<string, unknown> = {}) {
 function renderWorkspaceHost(options: Parameters<typeof useWorkspaceHost>[0]) {
   return renderHook(() => useWorkspaceHost(options));
 }
+
+async function renderNativeReloadHost() {
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+  useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+  const fileId = 'native-api-node';
+  const node: FSNodeMetadata = {
+    id: fileId,
+    name: 'Native API',
+    type: 'file',
+    fileType: 'api',
+    parentId: null,
+    path: '/Native API.api.json',
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const oldBody = {
+    id: 'native-artifact',
+    name: 'Native API',
+    type: 'api-gateway',
+    nodes: [],
+    edges: [],
+    tests: [],
+  };
+  const freshBody = { ...oldBody, tests: [{ caseId: 'native-1' }, { caseId: 'native-2' }] };
+  let body: FileContent = oldBody;
+  const reloadRemoteFile = vi.fn(
+    async (_project: string, _file: string, options?: { beforeApply?: () => void }) => {
+      options?.beforeApply?.();
+      body = freshBody;
+      return freshBody;
+    },
+  );
+  const vfs = {
+    ...createVfs(),
+    getNode: vi.fn(async () => node),
+    listTree: vi.fn(async () => [node]),
+    readFile: vi.fn(async () => body),
+    reloadRemoteFile,
+  };
+  const tabManager = new TabManager();
+  const editor = createEditor({
+    tabManager,
+    vfs: vfs as unknown as VirtualFileSystemAdapter,
+    projectId: 'project-1',
+  });
+  await editor.commands.execute('tab.open', { fileId, preview: false });
+  const actualExecute = editor.commands.execute.bind(editor.commands);
+  const execute = vi.spyOn(editor.commands, 'execute');
+  const options: Parameters<typeof useWorkspaceHost>[0] = {
+    appMode: 'shell',
+    activeProjectId: 'project-1',
+    activeScenarioSnapshot: createSnapshot('scenario'),
+    fileEditor: editor,
+    shellSnapshot: {
+      schema: createSchema('shell'),
+      currentFileId: fileId,
+      isDirty: false,
+      canUndo: false,
+      canRedo: false,
+    },
+    tabManager,
+    vfs,
+    createEmptySchema: () => createSchema('empty'),
+    messages: createMessages(),
+    notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+  };
+  const hook = renderHook(({ options }) => useWorkspaceHost(options), {
+    initialProps: { options },
+  });
+  await waitFor(() => expect(hook.result.current.filesystemService?.reloadFile).toBeDefined());
+  return {
+    ...hook,
+    options,
+    editor,
+    actualExecute,
+    execute,
+    tabManager,
+    vfs,
+    fileId,
+    oldBody,
+    freshBody,
+    readBody: () => body,
+  };
+}
+
+describe('native single-file reload bridge', () => {
+  it('uses the production host and core reload command to update a clean tab without force or save', async () => {
+    const host = await renderNativeReloadHost();
+    const beforeRevision = host.editor.sessions!.getSession(host.fileId)!.revision;
+    let content: unknown;
+    await act(async () => {
+      content = await host.result.current.filesystemService!.reloadFile!(host.fileId);
+    });
+    expect(content).toEqual(host.freshBody);
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledExactlyOnceWith('project-1', host.fileId, {
+      beforeApply: expect.any(Function),
+    });
+    expect(host.execute).toHaveBeenCalledWith('tab.reloadFromVfs', {
+      fileId: host.fileId,
+      content: host.freshBody,
+      source: 'external',
+      expectedSessionRevision: beforeRevision,
+      expectedSessionDirty: false,
+    });
+    expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(host.freshBody);
+    expect(host.tabManager.getTab(host.fileId)?.isDirty).toBe(false);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    expect(host.execute.mock.calls.some(([name]) => name.includes('save'))).toBe(false);
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('rejects an already dirty native session without calling reload or overwriting its working body', async () => {
+    const host = await renderNativeReloadHost();
+    const edited = { ...host.oldBody, name: 'Unsaved user edit' };
+    act(() => {
+      host.editor.sessions!.updateWorkingContent(host.fileId, edited, true);
+    });
+    await expect(host.result.current.filesystemService!.reloadFile!(host.fileId)).rejects.toThrow();
+    expect(host.vfs.reloadRemoteFile).not.toHaveBeenCalled();
+    expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(edited);
+    expect(host.readBody()).toEqual(host.oldBody);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('rechecks the real session revision immediately before native cache adoption', async () => {
+    const host = await renderNativeReloadHost();
+    let entered!: () => void;
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    host.vfs.reloadRemoteFile.mockImplementationOnce(async (_project, _file, options) => {
+      entered();
+      await release;
+      options?.beforeApply?.();
+      return host.freshBody;
+    });
+    const pending = host.result.current.filesystemService!.reloadFile!(host.fileId);
+    const rejected = expect(pending).rejects.toThrow();
+    await waiting;
+    const edited = { ...host.oldBody, name: 'Typing during native read' };
+    act(() => {
+      host.editor.sessions!.updateWorkingContent(host.fileId, edited, true);
+    });
+    finish();
+    await rejected;
+    expect(host.execute.mock.calls.some(([name]) => name === 'tab.reloadFromVfs')).toBe(false);
+    expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(edited);
+    expect(host.readBody()).toEqual(host.oldBody);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('shares a pending native read and core adoption, then makes a new read after settlement', async () => {
+    const host = await renderNativeReloadHost();
+    let entered!: () => void;
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => (entered = resolve));
+    const release = new Promise<void>((resolve) => (finish = resolve));
+    host.vfs.reloadRemoteFile.mockImplementationOnce(async (_project, _file, options) => {
+      entered();
+      await release;
+      options?.beforeApply?.();
+      return host.freshBody;
+    });
+    const reload = host.result.current.filesystemService!.reloadFile!;
+    const first = reload(host.fileId);
+    const second = reload(host.fileId);
+    await waiting;
+    await act(async () => {
+      finish();
+      expect(await Promise.all([first, second])).toEqual([host.freshBody, host.freshBody]);
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+    expect(host.execute.mock.calls.filter(([name]) => name === 'tab.reloadFromVfs')).toHaveLength(
+      1,
+    );
+    await act(async () => {
+      expect(await reload(host.fileId)).toEqual(host.freshBody);
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(2);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('rejects all shared readers when the session becomes dirty before adoption', async () => {
+    const host = await renderNativeReloadHost();
+    let entered!: () => void;
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => (entered = resolve));
+    const release = new Promise<void>((resolve) => (finish = resolve));
+    host.vfs.reloadRemoteFile.mockImplementationOnce(async (_project, _file, options) => {
+      entered();
+      await release;
+      options?.beforeApply?.();
+      return host.freshBody;
+    });
+    const reload = host.result.current.filesystemService!.reloadFile!;
+    const rejected = Promise.all([
+      expect(reload(host.fileId)).rejects.toThrow(),
+      expect(reload(host.fileId)).rejects.toThrow(),
+    ]);
+    await waiting;
+    const edited = { ...host.oldBody, name: 'Edit while both readers wait' };
+    act(() => host.editor.sessions!.updateWorkingContent(host.fileId, edited, true));
+    await act(async () => {
+      finish();
+      await rejected;
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+    expect(host.execute.mock.calls.some(([name]) => name === 'tab.reloadFromVfs')).toBe(false);
+    expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(edited);
+    expect(host.readBody()).toEqual(host.oldBody);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('shares the result during core adoption instead of treating its own revision advance as a local edit', async () => {
+    const host = await renderNativeReloadHost();
+    let applied!: () => void;
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => (applied = resolve));
+    const release = new Promise<void>((resolve) => (finish = resolve));
+    host.execute.mockImplementation(async (command, args) => {
+      const result = await host.actualExecute(command, args);
+      if (command === 'tab.reloadFromVfs') {
+        applied();
+        await release;
+      }
+      return result;
+    });
+    const reload = host.result.current.filesystemService!.reloadFile!;
+    let first!: ReturnType<typeof reload>;
+    await act(async () => {
+      first = reload(host.fileId);
+      await waiting;
+    });
+    expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(host.freshBody);
+    const second = reload(host.fileId);
+    await act(async () => {
+      // Let the new reader finish resolving its identity while core is still pending.
+      await Promise.resolve();
+      await Promise.resolve();
+      finish();
+      expect(await Promise.all([first, second])).toEqual([host.freshBody, host.freshBody]);
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+    expect(host.execute.mock.calls.filter(([name]) => name === 'tab.reloadFromVfs')).toHaveLength(
+      1,
+    );
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('preserves a new dirty edit and rejects the pending result after core adoption', async () => {
+    const host = await renderNativeReloadHost();
+    let applied!: () => void;
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => (applied = resolve));
+    const release = new Promise<void>((resolve) => (finish = resolve));
+    host.execute.mockImplementation(async (command, args) => {
+      const result = await host.actualExecute(command, args);
+      if (command === 'tab.reloadFromVfs') {
+        applied();
+        await release;
+      }
+      return result;
+    });
+    let rejected!: Promise<void>;
+    await act(async () => {
+      rejected = expect(
+        host.result.current.filesystemService!.reloadFile!(host.fileId),
+      ).rejects.toThrow();
+      await waiting;
+    });
+    const edited = { ...host.freshBody, name: 'Edit after the clean baseline was adopted' };
+    act(() => host.editor.sessions!.updateWorkingContent(host.fileId, edited, true));
+    await expect(host.result.current.filesystemService!.reloadFile!(host.fileId)).rejects.toThrow();
+    await act(async () => {
+      finish();
+      await rejected;
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+    expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(edited);
+    expect(host.editor.sessions!.getSession(host.fileId)?.dirty).toBe(true);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it('shares a failed read without retrying it and releases the gate for a later explicit read', async () => {
+    const host = await renderNativeReloadHost();
+    const failure = new Error('Native transport unavailable');
+    host.vfs.reloadRemoteFile.mockRejectedValueOnce(failure);
+    const reload = host.result.current.filesystemService!.reloadFile!;
+    await act(async () => {
+      const results = await Promise.allSettled([reload(host.fileId), reload(host.fileId)]);
+      expect(results).toEqual([
+        { status: 'rejected', reason: failure },
+        { status: 'rejected', reason: failure },
+      ]);
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+    expect(host.execute.mock.calls.some(([name]) => name === 'tab.reloadFromVfs')).toBe(false);
+    expect(host.readBody()).toEqual(host.oldBody);
+    await act(async () => {
+      expect(await reload(host.fileId)).toEqual(host.freshBody);
+    });
+    expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(2);
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+
+  it.each(['unmount', 'application', 'vfs'] as const)(
+    'rejects pending readers after actual %s replacement without adopting content',
+    async (change) => {
+      const host = await renderNativeReloadHost();
+      let entered!: () => void;
+      let finish!: () => void;
+      const waiting = new Promise<void>((resolve) => (entered = resolve));
+      const release = new Promise<void>((resolve) => (finish = resolve));
+      host.vfs.reloadRemoteFile.mockImplementationOnce(async (_project, _file, options) => {
+        entered();
+        await release;
+        options?.beforeApply?.();
+        return host.freshBody;
+      });
+      const rejected = Promise.all([
+        expect(host.result.current.filesystemService!.reloadFile!(host.fileId)).rejects.toThrow(),
+        expect(host.result.current.filesystemService!.reloadFile!(host.fileId)).rejects.toThrow(),
+      ]);
+      await waiting;
+      if (change === 'unmount') host.unmount();
+      else
+        host.rerender({
+          options: {
+            ...host.options,
+            ...(change === 'application'
+              ? { activeProjectId: 'project-2' }
+              : { vfs: { ...host.vfs } }),
+          },
+        });
+      await act(async () => {
+        finish();
+        await rejected;
+      });
+      expect(host.vfs.reloadRemoteFile).toHaveBeenCalledTimes(1);
+      expect(host.execute.mock.calls.some(([name]) => name === 'tab.reloadFromVfs')).toBe(false);
+      expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(host.oldBody);
+      expect(host.readBody()).toEqual(host.oldBody);
+      expect(host.vfs.writeFile).not.toHaveBeenCalled();
+      if (change !== 'unmount') host.unmount();
+      host.editor.destroy();
+    },
+  );
+
+  it('does not join or bypass an in-flight explicit conflict recovery', async () => {
+    const host = await renderNativeReloadHost();
+    let entered!: () => void;
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => (entered = resolve));
+    const release = new Promise<void>((resolve) => (finish = resolve));
+    Object.assign(host.vfs, {
+      inspectSyncRecovery: vi.fn(async () => ({
+        fileId: host.fileId,
+        affectedFileIds: [host.fileId],
+        expectedLocalRevisions: { [host.fileId]: 1 },
+        conflicts: [],
+        unknownOperationIds: [],
+      })),
+      resolveFileConflict: vi.fn(async () => {
+        entered();
+        await release;
+      }),
+    });
+    host.rerender({
+      options: { ...host.options, dialogs: { confirmClose: vi.fn(async () => true) } },
+    });
+    const recovery = host.result.current.handleResolveFileConflict(host.fileId, 'accept-remote');
+    await waiting;
+    await expect(host.result.current.filesystemService!.reloadFile!(host.fileId)).rejects.toThrow();
+    expect(host.vfs.reloadRemoteFile).not.toHaveBeenCalled();
+    await act(async () => {
+      finish();
+      expect(await recovery).toBe(true);
+    });
+    expect(host.vfs.writeFile).not.toHaveBeenCalled();
+    host.unmount();
+    host.editor.destroy();
+  });
+});
 
 function cleanSyncDetails(): WorkspaceSyncDetails {
   return {

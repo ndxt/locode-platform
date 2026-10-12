@@ -159,6 +159,8 @@ async function renderWorkbench(options: {
   testCases?: TestCaseDraft[] | undefined;
   result?: TestRunResult | undefined;
   fileContent?: Record<string, unknown> | undefined;
+  reloadFile?: ((fileId: string) => Promise<Record<string, unknown> | string>) | undefined;
+  backendRequest?: ((path: string, options?: unknown) => Promise<unknown>) | undefined;
 }) {
   const { target, testCase, testCases, result, fileContent } = options;
   const initialCases = testCases ?? [testCase];
@@ -174,7 +176,11 @@ async function renderWorkbench(options: {
     filesystem: {
       readFile,
       writeFile,
+      ...(options.reloadFile ? { reloadFile: options.reloadFile } : {}),
     },
+    ...(options.backendRequest
+      ? { backend: { applicationId: 'app1', request: options.backendRequest } }
+      : {}),
   } as unknown as PluginContext;
 
   const container = document.createElement('div');
@@ -213,6 +219,191 @@ async function flushWorkbenchEffects(count = 8) {
 }
 
 describe('TestCenterWorkbenchView result panel', () => {
+  it.each([
+    { applicationId: 'foreign-application' },
+    { targetFileId: 'foreign-target' },
+    { targetFileType: 'page' },
+    { content: { kind: 'page', steps: [] } },
+  ])(
+    'rejects native case scope %j and disables execution without replacing known cases or writing zero stats',
+    async (patch) => {
+      const target: TestTargetFile = { id: 'scoped-api', name: 'Scoped API', fileType: 'api' };
+      const testCase = createCase(target, { kind: 'api-static', checks: ['graph'] });
+      const reloadFile = vi.fn(async () => ({ tests: [testCase] }));
+      const request = vi.fn(async () => ({}));
+      const container = await renderWorkbench({
+        target,
+        testCase,
+        reloadFile,
+        backendRequest: request,
+      });
+      await flushWorkbenchEffects();
+      reloadFile.mockImplementation(async () => ({ tests: [{ ...testCase, ...patch }] }) as never);
+      await clickElement(container, 'button[aria-label="刷新用例"]');
+      await flushWorkbenchEffects();
+      expect(container.store.getState().caseLoadStateByTarget[target.id]).toBe('failed');
+      expect(
+        container.store.getState().casesByTarget[target.id]?.map((item) => item.caseId),
+      ).toEqual([testCase.caseId]);
+      const runCase = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="执行当前用例"]',
+      );
+      const runAll = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="批量执行启用用例"]',
+      );
+      expect(runCase?.disabled).toBe(true);
+      expect(runAll?.disabled).toBe(true);
+      await clickElement(container, 'button[aria-label="更新统计"]');
+      await flushWorkbenchEffects();
+      expect(request).not.toHaveBeenCalled();
+      expect(container.writeFile).not.toHaveBeenCalled();
+      expect(executeTestCaseMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('updates only native saved statistics through the explicit action and ignores old runner results', async () => {
+    const target: TestTargetFile = { id: 'saved-stats-api', name: 'Saved API', fileType: 'api' };
+    const testCase = {
+      ...createCase(target, { kind: 'api-static', checks: ['graph'] }),
+      lastRun: createRunResult('passed'),
+    };
+    const native = { id: target.id, nodes: [], edges: [], tests: [testCase] };
+    let summary: unknown = { total: 0 };
+    const request = vi.fn(async (_path: string, options?: unknown) => {
+      const opt = options as { method?: string; body?: unknown } | undefined;
+      if (opt?.method === 'PUT') {
+        summary = opt.body;
+        return undefined;
+      }
+      return { statsByTargetId: { [target.id]: summary } };
+    });
+    const reloadFile = vi.fn(async () => native);
+    const container = await renderWorkbench({
+      target,
+      testCase,
+      result: createRunResult('failed'),
+      reloadFile,
+      backendRequest: request,
+    });
+    await flushWorkbenchEffects();
+    expect(request).not.toHaveBeenCalled();
+    expect(container.store.getState().resultsByCaseId[testCase.caseId]).toBeUndefined();
+    expect(container.store.getState().caseStatsByTarget[target.id]).toMatchObject({
+      total: 1,
+      passed: 1,
+      failed: 0,
+    });
+    await clickElement(container, 'button[aria-label="更新统计"]');
+    await flushWorkbenchEffects();
+    const puts = request.mock.calls.filter(
+      ([, options]) => (options as { method?: string })?.method === 'PUT',
+    );
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).toEqual([
+      '/app/document/test-stats/app1/saved-stats-api',
+      {
+        method: 'PUT',
+        body: {
+          targetFileType: 'api',
+          total: 1,
+          enabled: 1,
+          passed: 1,
+          failed: 0,
+          skipped: 0,
+          notRun: 0,
+          lastStatus: 'passed',
+        },
+      },
+    ]);
+    expect(reloadFile).toHaveBeenCalledTimes(3);
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(container.readFile).not.toHaveBeenCalled();
+    expect(executeTestCaseMock).not.toHaveBeenCalled();
+    reloadFile.mockRejectedValueOnce(new Error('dirty target'));
+    await clickElement(container, 'button[aria-label="更新统计"]');
+    await flushWorkbenchEffects();
+    expect(container.textContent).toContain('dirty target');
+    expect(
+      request.mock.calls.filter(
+        ([, options]) => (options as { method?: string })?.method === 'PUT',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('opens and refreshes native cases without cached reads, execution, saves or statistics PUT', async () => {
+    const target: TestTargetFile = { id: 'api-native', name: 'Native API', fileType: 'api' };
+    const first = createCase(target, { kind: 'api-static', checks: ['graph'] });
+    const second = {
+      ...first,
+      caseId: 'native-runtime',
+      name: 'Native runtime',
+      content: { kind: 'api' as const },
+    };
+    const native = {
+      id: target.id,
+      type: 'api-gateway',
+      nodes: [{ id: 'fresh' }],
+      edges: [],
+      tests: [first, second],
+    };
+    const reloadFile = vi.fn(async () => native);
+    const backendRequest = vi.fn(async () => ({}));
+    const container = await renderWorkbench({
+      target,
+      testCase: first,
+      fileContent: { tests: [] },
+      reloadFile,
+      backendRequest,
+    });
+    await flushWorkbenchEffects();
+    expect(container.store.getState().casesByTarget[target.id]?.map((item) => item.caseId)).toEqual(
+      [first.caseId, second.caseId],
+    );
+    expect(reloadFile).toHaveBeenCalledExactlyOnceWith(target.id);
+    expect(container.readFile).not.toHaveBeenCalled();
+    await clickElement(container, 'button[aria-label="刷新用例"]');
+    await flushWorkbenchEffects();
+    expect(reloadFile.mock.calls).toEqual([[target.id], [target.id]]);
+    expect(container.store.getState().caseStatsByTarget[target.id]?.total).toBe(2);
+    expect(backendRequest).not.toHaveBeenCalled();
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(executeTestCaseMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves loaded cases and stats when native refresh fails or returns malformed tests', async () => {
+    const target: TestTargetFile = { id: 'api-protected', name: 'Protected API', fileType: 'api' };
+    const testCase = createCase(target, { kind: 'api-static', checks: ['graph'] });
+    const reloadFile = vi.fn(async () => ({ tests: [testCase] }));
+    const backendRequest = vi.fn(async () => ({}));
+    const container = await renderWorkbench({
+      target,
+      testCase,
+      fileContent: { tests: [] },
+      reloadFile,
+      backendRequest,
+    });
+    await flushWorkbenchEffects();
+    reloadFile.mockRejectedValueOnce(new Error('Pending local content was preserved.'));
+    await clickElement(container, 'button[aria-label="刷新用例"]');
+    await flushWorkbenchEffects();
+    expect(container.store.getState().caseLoadStateByTarget[target.id]).toBe('failed');
+    expect(container.store.getState().casesByTarget[target.id]?.map((item) => item.caseId)).toEqual(
+      [testCase.caseId],
+    );
+    expect(container.store.getState().caseStatsByTarget[target.id]?.total).toBe(1);
+    expect(container.textContent).toContain('Pending local content was preserved.');
+    reloadFile.mockResolvedValueOnce({ tests: { malformed: true } } as never);
+    await clickElement(container, 'button[aria-label="刷新用例"]');
+    await flushWorkbenchEffects();
+    expect(container.store.getState().caseLoadStateByTarget[target.id]).toBe('failed');
+    expect(container.store.getState().casesByTarget[target.id]).toHaveLength(1);
+    expect(container.store.getState().caseStatsByTarget[target.id]?.total).toBe(1);
+    expect(backendRequest).not.toHaveBeenCalled();
+    expect(container.readFile).not.toHaveBeenCalled();
+    expect(container.writeFile).not.toHaveBeenCalled();
+    expect(executeTestCaseMock).not.toHaveBeenCalled();
+  });
+
   it('opening a page and editing its case never executes page lifecycle or a test', async () => {
     const target: TestTargetFile = { id: 'idle-page', name: 'Idle page', fileType: 'page' };
     const testCase = createCase(target, {

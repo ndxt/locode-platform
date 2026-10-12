@@ -1,5 +1,10 @@
 {
   "messages": {
+    "nativeReloadLinkIncomplete": "The local body and version baseline were refreshed, but draft-link metadata could not be saved. Retry this file's refresh to complete it; no statistics were written.",
+    "nativeReloadUnavailable": "Native single-file reload is unavailable until workspace initialization completes.",
+    "nativeReloadProtected": "Cannot reload this file while local changes or synchronization remain: {{reason}}. Resolve that file first; its content was preserved.",
+    "nativeReloadChanged": "The native file metadata or project generation changed during reload. Refresh and inspect the workspace; local content was preserved.",
+    "nativeReloadIdentity": "Native file content, identity or revision does not match the selected target. Local content was preserved.",
     "theDatabaseDialectCouldNotBeDetermined": "Unable to determine the database dialect. Refresh the resource configuration.",
     "theCreateTableDdlResponseIsInvalid": "The backend did not return valid complete CREATE DDL.",
     "readingCreateTableDdlIsNotSupportedInThisEnvironment": "Reading complete CREATE DDL is not supported in this environment.",

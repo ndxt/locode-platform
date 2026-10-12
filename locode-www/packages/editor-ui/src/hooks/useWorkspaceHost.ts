@@ -304,6 +304,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   | 'listTree'
   | 'createFile'
   | 'readFile'
+  | 'reloadRemoteFile'
   | 'writeFile'
   | 'deleteFile'
   | 'deleteNodes'
@@ -607,6 +608,15 @@ export function useWorkspaceHost({
     vfs,
     recoveringFileIds: new Set<string>(),
   });
+  const nativeReloadScopeRef = useRef({
+    projectId: activeProjectId,
+    vfs,
+    mounted: false,
+    reads: new Map<
+      string,
+      { promise: Promise<Record<string, unknown> | string>; assertSafe: () => void }
+    >(),
+  });
   if (
     recoveryScopeRef.current.projectId !== activeProjectId ||
     recoveryScopeRef.current.vfs !== vfs
@@ -616,10 +626,21 @@ export function useWorkspaceHost({
       vfs,
       recoveringFileIds: new Set<string>(),
     };
+    nativeReloadScopeRef.current = {
+      projectId: activeProjectId,
+      vfs,
+      mounted: false,
+      reads: new Map(),
+    };
   }
   useEffect(() => {
     const scope = recoveryScopeRef.current;
+    const reloadScope = nativeReloadScopeRef.current;
+    // StrictMode replays effects without changing the mounted workspace. Read
+    // callers may share its pending result; real unmounts and scope changes fail.
+    reloadScope.mounted = true;
     return () => {
+      reloadScope.mounted = false;
       if (recoveryScopeRef.current === scope) recoveryScopeRef.current = { ...scope };
     };
   }, [activeProjectId, vfs]);
@@ -681,10 +702,14 @@ export function useWorkspaceHost({
   const projectReplacementBusyRef = useRef(false);
   const [workspaceReloadBusy, setWorkspaceReloadBusy] = useState(false);
   const workspaceReloadStateRef = useRef({
+    currentFileId: shellSnapshot.currentFileId,
+    documentFileId: activeDocument?.fileId,
     shellDirty: shellSnapshot.isDirty,
     documentDirty: activeDocument?.state.isDirty === true,
   });
   workspaceReloadStateRef.current = {
+    currentFileId: shellSnapshot.currentFileId,
+    documentFileId: activeDocument?.fileId,
     shellDirty: shellSnapshot.isDirty,
     documentDirty: activeDocument?.state.isDirty === true,
   };
@@ -1413,6 +1438,109 @@ export function useWorkspaceHost({
           | Record<string, unknown>
           | string;
       },
+      ...(vfs.reloadRemoteFile
+        ? {
+            reloadFile: async (fileId: string) => {
+              const reloadScope = nativeReloadScopeRef.current;
+              const identity = await resolveFileIdentity(vfs, activeProjectId, {
+                kind: 'legacy',
+                id: fileId,
+              });
+              const nodeId = identity.nodeId;
+              const assertScope = () => {
+                if (
+                  nativeReloadScopeRef.current !== reloadScope ||
+                  !reloadScope.mounted ||
+                  reloadScope.projectId !== activeProjectId ||
+                  reloadScope.vfs !== vfs
+                )
+                  throw createEditorCoreDisplayError(
+                    'The local file changed during reload; its working content was preserved.',
+                    'fs.remoteLoadingLocalChanged',
+                    { fileId: nodeId },
+                  );
+              };
+              assertScope();
+              const pendingRead = reloadScope.reads.get(nodeId);
+              if (pendingRead) {
+                pendingRead.assertSafe();
+                const content = await pendingRead.promise;
+                pendingRead.assertSafe();
+                return content;
+              }
+              const scope = recoveryScopeRef.current;
+              const initialSession = fileEditor.sessions?.getSession(nodeId);
+              const expectedSessionRevision = initialSession?.revision;
+              const initiallyOpen = tabManager.getTab(nodeId);
+              const assertSafe = (checkCapturedRevision = true) => {
+                assertScope();
+                const tab = tabManager.getTab(nodeId);
+                const session = fileEditor.sessions?.getSession(nodeId);
+                const state = workspaceReloadStateRef.current;
+                if (
+                  savingFileIdsRef.current.has(nodeId) ||
+                  projectReplacementBusyRef.current ||
+                  Boolean(initiallyOpen) !== Boolean(tab) ||
+                  tab?.isDirty ||
+                  tab?.isGenerating ||
+                  (tab?.kind === 'file' && tab.loadState === 'loading') ||
+                  session !== initialSession ||
+                  (checkCapturedRevision && session?.revision !== expectedSessionRevision) ||
+                  session?.dirty ||
+                  (state.currentFileId === nodeId && state.shellDirty) ||
+                  (state.documentFileId === nodeId && state.documentDirty)
+                )
+                  throw createEditorCoreDisplayError(
+                    'The local file changed during reload; its working content was preserved.',
+                    'fs.remoteLoadingLocalChanged',
+                    { fileId: nodeId },
+                  );
+              };
+              if (scope.recoveringFileIds.has(nodeId))
+                throw createEditorCoreDisplayError('The file is busy.', 'maintenance.fileBusy', {});
+              assertSafe();
+              scope.recoveringFileIds.add(nodeId);
+              const promise = Promise.resolve().then(async () => {
+                try {
+                  assertSafe();
+                  const content = await vfs.reloadRemoteFile!(activeProjectId, nodeId, {
+                    beforeApply: assertSafe,
+                  });
+                  assertSafe();
+                  if (initiallyOpen?.kind === 'file') {
+                    const result = await fileEditor.commands.execute('tab.reloadFromVfs', {
+                      fileId: nodeId,
+                      content,
+                      source: 'external',
+                      ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
+                      expectedSessionDirty: false,
+                    });
+                    if (!isRecord(result) || result.reloaded !== true)
+                      throw createEditorCoreDisplayError(
+                        'The open file changed during reload; its working content was preserved.',
+                        'fs.remoteLoadingLocalChanged',
+                        { fileId: nodeId },
+                      );
+                  }
+                  // Core adoption advances the captured session revision itself.
+                  // Scope and dirty checks still apply until all readers receive it.
+                  assertSafe(false);
+                  return content as Record<string, unknown> | string;
+                } finally {
+                  reloadScope.reads.delete(nodeId);
+                  scope.recoveringFileIds.delete(nodeId);
+                }
+              });
+              // Joining readers do not adopt independently. The first read owns
+              // the captured-revision check and the core command's revision CAS.
+              reloadScope.reads.set(nodeId, {
+                promise,
+                assertSafe: () => assertSafe(false),
+              });
+              return promise;
+            },
+          }
+        : {}),
       writeFile: async (fileId: string, content: Record<string, unknown> | string) => {
         await vfs.writeFile(activeProjectId, fileId, content);
         await fileEditor.commands.execute('tab.reloadFromVfs', {
@@ -1578,9 +1706,11 @@ export function useWorkspaceHost({
   }, [
     activeProjectId,
     fileEditor.commands,
+    fileEditor.sessions,
     fsTree,
     refreshFsTree,
     setFsTreeSnapshot,
+    tabManager,
     vfs,
     vfsInitialized,
   ]);

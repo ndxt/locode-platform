@@ -65,6 +65,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const hasDialogs = Boolean(options.dialogs);
   const hasFilesystem = Boolean(options.filesystem);
   const hasFilesystemListTree = Boolean(options.filesystem?.listTree);
+  const hasFilesystemReloadFile = Boolean(options.filesystem?.reloadFile);
   const hasFilesystemExecuteFile = Boolean(options.filesystem?.executeFile);
   const hasFilesystemStartDebugSession = Boolean(options.filesystem?.startDebugSession);
   const hasFilesystemSendDebugCommand = Boolean(options.filesystem?.sendDebugCommand);
@@ -146,6 +147,9 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
         createFile: (name, fileType, content, parentId, createOptions) =>
           filesystemRef.current!.createFile(name, fileType, content, parentId, createOptions),
         readFile: (fileId) => filesystemRef.current!.readFile(fileId),
+        ...(hasFilesystemReloadFile
+          ? { reloadFile: (fileId: string) => filesystemRef.current!.reloadFile!(fileId) }
+          : {}),
         writeFile: (fileId, content) => filesystemRef.current!.writeFile(fileId, content),
         deleteFile: (fileId, deleteOptions) =>
           filesystemRef.current!.deleteFile(fileId, deleteOptions),
@@ -206,6 +210,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     hasDialogs,
     hasFilesystem,
     hasFilesystemListTree,
+    hasFilesystemReloadFile,
     hasFilesystemExecuteFile,
     hasFilesystemStartDebugSession,
     hasFilesystemSendDebugCommand,

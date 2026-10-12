@@ -42,7 +42,12 @@
 用例列表头部保留新增、重新生成预置、批量执行启用用例和刷新入口，均有实际处理逻辑。
 新增入口打开模板/名称/标签表单，确认后保存用例；取消不写入。
 重新生成预置会替换当前目标的 `source: 'preset'` 用例，并保留非预置用例。
-刷新重新读取当前目标的用例；这些入口不是占位按钮。
+在线宿主打开或刷新用例时，单件重载当前干净目标的原生正文；用例和页面 schema 来自同一次读取。
+脏正文、未知同步回执、身份或修订变化会明确拒绝，并保留已有用例；打开和刷新均不写回统计。
+在线宿主另提供“更新统计”：重新读取该目标，以正文内保存的用例和 `lastRun` 重算统计，只写该目标的统计。
+该动作不执行用例、不保存或修改目标正文，也不使用 store 中旧的运行结果。写入回执未知时只进行独立新鲜读取核对，
+当前插件 context 内未确认的原回执会阻止下一次重复写入；不会自动重放 PUT。
+该记录仅在内存 WeakMap 中保留，页面重建或重启后不会持久恢复。
 
 用例列表用于选择用例，删除位于当前用例的详情工具栏。删除通过 `window.confirm` 确认，
 取消不写入；确认后保存移除当前用例的集合，成功才更新 store、统计和活动选择。
@@ -53,12 +58,16 @@
 
 ## Test storage
 
-用例通过宿主 `filesystem.readFile(targetFileId)` 读取实际文件正文及顶层 `tests`，
+在线用例加载通过可选 `filesystem.reloadFile(targetFileId)` 读取原生正文和顶层 `tests`，
+本地宿主通过 `filesystem.readFile(targetFileId)` 读取自己的正文。
 保存通过 `filesystem.writeFile(targetFileId, { ...原正文, tests: 用例集合 })` 保留其他字段。
 删除同样保存剩余集合。Locode 同步 VFS 持有原生版本基线并执行 CAS，避免用例或 lastRun
 覆盖并发修改；不确定的写入回执保留恢复身份，不重新执行已完成的业务请求。
 仅提供 VFS 的 Preview / 本地宿主仍可加载和保存用例。
 VFS 缺少读写能力或正文格式无效时会报告相应错误。
+加载和保存前整批校验用例对象、caseId、目标 id/type、领域 content.kind 及显式 applicationId。
+格式无效或显式跨应用、跨目标、跨类型均拒绝，不过滤或纠正归属，也不将它们折算为零用例。
+读取失败时不能执行旧集合；已知本地用例仍保留供检查，统计写回保持零次。
 
 执行能力按用例和宿主决定：默认接口 sandbox、静态检查和有运行容器的页面 DOM 测试可在本地执行；
 `remoteDebug` 依赖宿主的 `filesystem.executeFile`，缺少该能力时无法远端执行。
@@ -69,3 +78,6 @@ Read the application statistics singleton through `GET /app/document/{applicatio
 Save one target through `PUT /app/document/test-stats/{applicationId}/{targetId}` with the target
 statistics as the request body. The server locks and merges the target; clients must not replace the
 entire statistics document or store statistics in a business module's table design.
+The explicit saved-statistics action rechecks the clean target after the statistics GET to detect
+local edits and observed remote changes. This endpoint has no target-body CAS, so the summary is
+not a server-atomic acceptance proof. Ordinary loads and case refreshes do not write summaries.

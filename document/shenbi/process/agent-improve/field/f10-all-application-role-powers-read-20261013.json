@@ -1,0 +1,638 @@
+{
+  "readOnly": true,
+  "applicationId": "TestOnt01",
+  "source": "All five current application role snapshots from normal signed-in Browser permission state",
+  "notGlobalRoleDatabaseScan": true,
+  "roles": [
+    {
+      "roleCode": "public",
+      "requestId": "21912.292771",
+      "httpStatus": 200,
+      "response": {
+        "code": 0,
+        "data": {
+          "applicationId": "TestOnt01",
+          "fingerprint": "ce1499907763c70f5258857594b862449c456ba82f272d41db804de2abb0b080",
+          "powers": [
+            {
+              "optApiId": "menu-im-entry",
+              "optScopeCodes": null,
+              "powerType": "M"
+            }
+          ],
+          "roleCode": "public"
+        },
+        "message": "OK"
+      }
+    },
+    {
+      "roleCode": "anonymous",
+      "requestId": "21912.292772",
+      "httpStatus": 200,
+      "response": {
+        "code": 0,
+        "data": {
+          "applicationId": "TestOnt01",
+          "fingerprint": "3d01d641dadc0f429c7fc6f49cf0e4ea81683ebf76261ed9f14579a36006deb4",
+          "powers": [],
+          "roleCode": "anonymous"
+        },
+        "message": "OK"
+      }
+    },
+    {
+      "roleCode": "Rm43txdi43",
+      "requestId": "21912.292773",
+      "httpStatus": 200,
+      "response": {
+        "code": 0,
+        "data": {
+          "applicationId": "TestOnt01",
+          "fingerprint": "6433cb0a78f4c56d8460590f373a9695ee90b51f1e3b4b0bbf9529af5c6efcfc",
+          "powers": [
+            {
+              "optApiId": "322857e86c216686fdae36",
+              "optScopeCodes": null,
+              "powerType": "A"
+            },
+            {
+              "optApiId": "a611b540138b4fd0e3676e",
+              "optScopeCodes": null,
+              "powerType": "A"
+            },
+            {
+              "optApiId": "adba441d42e44a31fbc274",
+              "optScopeCodes": null,
+              "powerType": "A"
+            }
+          ],
+          "roleCode": "Rm43txdi43"
+        },
+        "message": "OK"
+      }
+    },
+    {
+      "roleCode": "Rpw57xz326",
+      "requestId": "21912.292774",
+      "httpStatus": 200,
+      "response": {
+        "code": 0,
+        "data": {
+          "applicationId": "TestOnt01",
+          "fingerprint": "4f960a8dd38a34a28b9c7d207d3c5d59152951052b6dda2742c4f2689a914c44",
+          "powers": [
+            {
+              "optApiId": "06b88fefb02d",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "09c48934889a",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "0e51439e0045",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "0e7b1d6fd0044ce350890b",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "0fd4e9531df6",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "18fae7ecfe14",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "2fead78e3379",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "348e108cbcd9",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "3847c98604cb5232857a99",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "3878002189f5083830200d",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "3c538358769d",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "485026723e02",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "56efbc810574",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "578242b917cd",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "5a307d4df228",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "5c1d3d73f4b7",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "5fbf4f7d6c9d",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "60a4b0599c6342388055b6888923fde3",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "672ccf67d63b",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "6f039c5175c0f1682d54cb",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "71d44e8c091c",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "77d4ab11d98e",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "8624b89bc439",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "8d2629bbf46e",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "90c6265502ae",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "9655fd3fe0d1",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "999deb3aa432c154d53884",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "a41d259b1d7f",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "a9079625d46f992f9cd2de",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "aed033b10dfc",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "b1a109e628c7",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "b6309c758708b8997f6a57",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "b6c4478b9eb4",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "b6da0550be37",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ba1315d64e57",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "bcb7f108eb30",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "c57cd80278618b4a733eb3",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "c81de2a59ade",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "c87e3c1aed8f",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "cba90b96f6cb",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "d97c4838b843",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "dcf63a4c652c",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "e34f31e101f0",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "e7c5fbba5d4d",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "e9adca56bcf4",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ea22e97566e0",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "eb82db24a42b",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ebf3ed7f0296",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "f008f90e690a",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "f047ddfb0e9b",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "f5690b6fcdc9",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "fb9a0c137bda9408f5cc0a",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "menu-inventory",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "mu22i38s",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "mu22ihyl",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "mu3orcmccnumde",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "mu4wn98v",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic-batch",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic-location",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic-product",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic-rfid",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic-shelf",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-basic-warehouse",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-count",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-count-list",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-count-review",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-inbound",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-inbound-list",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-inbound-review",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-inventory",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-inventory-item",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-inventory-movement",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-log",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-log-list",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-transfer",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-transfer-list",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "oilrd-transfer-review",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "ontOilApproveV1",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ontOilQueryV1",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ontOilRejectV1",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ontOilSaveV1",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ontOilSubmitV1",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            }
+          ],
+          "roleCode": "Rpw57xz326"
+        },
+        "message": "OK"
+      }
+    },
+    {
+      "roleCode": "Rt1nu6k7tu",
+      "requestId": "21912.292775",
+      "httpStatus": 200,
+      "response": {
+        "code": 0,
+        "data": {
+          "applicationId": "TestOnt01",
+          "fingerprint": "8d9b63cedc145ad08545615bec542f50411f1bea7c1a8de51c27cbdf1f7b260c",
+          "powers": [
+            {
+              "optApiId": "22d3b27f0db265df9ea2ed",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "56efbc810574",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "60a4b0599c6342388055b6888923fde3",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "6367092985e478d8bb1ac7",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "6ee970ec815ef310114b71",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "6f039c5175c0f1682d54cb",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "8ceccd42e7909bb65543792f2257f61f",
+              "optScopeCodes": null,
+              "powerType": "A"
+            },
+            {
+              "optApiId": "B15UserD20261010Module",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "a9079625d46f992f9cd2de",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "b1a109e628c7",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "cb2129821714604b7189e6a95c196f91",
+              "optScopeCodes": null,
+              "powerType": "A"
+            },
+            {
+              "optApiId": "d6f05a9de92ef7e83de493",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "f047ddfb0e9b",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "fb9a0c137bda9408f5cc0a",
+              "optScopeCodes": "all",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "mu22i38s",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "mu22ihyl",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "mu4wn98v",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "mv1o463b",
+              "optScopeCodes": null,
+              "powerType": "M"
+            },
+            {
+              "optApiId": "ontOilQueryV1",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ontOilSaveV1",
+              "optScopeCodes": "",
+              "powerType": "A"
+            },
+            {
+              "optApiId": "ontOilSubmitV1",
+              "optScopeCodes": "",
+              "powerType": "A"
+            }
+          ],
+          "roleCode": "Rt1nu6k7tu"
+        },
+        "message": "OK"
+      }
+    }
+  ],
+  "knownListGrants": [
+    {
+      "roleCode": "Rt1nu6k7tu",
+      "optApiId": "cb2129821714604b7189e6a95c196f91",
+      "optScopeCodes": null,
+      "powerType": "A"
+    }
+  ],
+  "knownListGrantRoles": [
+    "Rt1nu6k7tu"
+  ]
+}

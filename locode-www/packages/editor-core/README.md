@@ -2,6 +2,11 @@
 
 `@shenbi/editor-core` 是编辑器域模型层。它负责编辑器状态、历史、命令总线、文件持久化和纯 schema patch 工具，不依赖 React 宿主。
 
+`WorkspaceSyncPersistence.replaceCleanRemoteFileAtomic` 仅替换一个当前干净或尚未下载的文件基线。
+IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列和冲突，更新正文、节点修订、同步状态、检索正文和 base。
+提交前可同步执行宿主编辑状态守卫；新 localRevision 使旧读者的 CAS 失效。
+调用方的独立关联数据库无法参加该事务时，可随基线记录修复标记，显式完成关联元数据后再清除。
+
 ## 这个包负责什么
 
 - `EditorState` / `EditorStateSnapshot`

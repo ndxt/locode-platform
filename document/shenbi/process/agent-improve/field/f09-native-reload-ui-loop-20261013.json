@@ -1,0 +1,506 @@
+{
+  "phase": "first-clean-create-ui-load",
+  "cursorStart": 377105,
+  "cursorEnd": 377349,
+  "truncated": false,
+  "hasMore": false,
+  "uiCases": 2,
+  "uiLoadingStuck": true,
+  "requests": [
+    {
+      "sequence": 377109,
+      "requestId": "21912.242974",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377110,
+      "requestId": "21912.242975",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377111,
+      "requestId": "21912.242976",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377114,
+      "requestId": "21912.242977",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377118,
+      "requestId": "21912.242978",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377132,
+      "requestId": "21912.242979",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377142,
+      "requestId": "21912.242980",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377148,
+      "requestId": "21912.242981",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377149,
+      "requestId": "21912.242982",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377153,
+      "requestId": "21912.242983",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377154,
+      "requestId": "21912.242984",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377164,
+      "requestId": "21912.242985",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377178,
+      "requestId": "21912.242986",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377184,
+      "requestId": "21912.242987",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377185,
+      "requestId": "21912.242988",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377189,
+      "requestId": "21912.242989",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377190,
+      "requestId": "21912.242990",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377200,
+      "requestId": "21912.242991",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377214,
+      "requestId": "21912.242992",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377220,
+      "requestId": "21912.242993",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377221,
+      "requestId": "21912.242994",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377225,
+      "requestId": "21912.242995",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377226,
+      "requestId": "21912.242996",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377240,
+      "requestId": "21912.242997",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377250,
+      "requestId": "21912.242998",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377256,
+      "requestId": "21912.242999",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377257,
+      "requestId": "21912.243000",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377261,
+      "requestId": "21912.243001",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377262,
+      "requestId": "21912.243002",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377276,
+      "requestId": "21912.243003",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377286,
+      "requestId": "21912.243004",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377292,
+      "requestId": "21912.243005",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377293,
+      "requestId": "21912.243006",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377297,
+      "requestId": "21912.243007",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377298,
+      "requestId": "21912.243008",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377308,
+      "requestId": "21912.243009",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377314,
+      "requestId": "21912.243010",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377328,
+      "requestId": "21912.243011",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377329,
+      "requestId": "21912.243012",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377333,
+      "requestId": "21912.243013",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377334,
+      "requestId": "21912.243014",
+      "method": "GET",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377344,
+      "requestId": "21912.243015",
+      "method": "POST",
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    }
+  ],
+  "responses": [
+    {
+      "sequence": 377115,
+      "requestId": "21912.242974",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377121,
+      "requestId": "21912.242977",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377125,
+      "requestId": "21912.242975",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377129,
+      "requestId": "21912.242978",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377135,
+      "requestId": "21912.242976",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377139,
+      "requestId": "21912.242979",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377145,
+      "requestId": "21912.242980",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377157,
+      "requestId": "21912.242983",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377161,
+      "requestId": "21912.242984",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377167,
+      "requestId": "21912.242981",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377171,
+      "requestId": "21912.242982",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377175,
+      "requestId": "21912.242985",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377181,
+      "requestId": "21912.242986",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377193,
+      "requestId": "21912.242989",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377197,
+      "requestId": "21912.242990",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377203,
+      "requestId": "21912.242987",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377207,
+      "requestId": "21912.242988",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377211,
+      "requestId": "21912.242991",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377217,
+      "requestId": "21912.242992",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377229,
+      "requestId": "21912.242995",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377233,
+      "requestId": "21912.242993",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377237,
+      "requestId": "21912.242996",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377243,
+      "requestId": "21912.242994",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377247,
+      "requestId": "21912.242997",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377253,
+      "requestId": "21912.242998",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377265,
+      "requestId": "21912.243001",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377269,
+      "requestId": "21912.242999",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377273,
+      "requestId": "21912.243002",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377279,
+      "requestId": "21912.243000",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377283,
+      "requestId": "21912.243003",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377289,
+      "requestId": "21912.243004",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377301,
+      "requestId": "21912.243007",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377305,
+      "requestId": "21912.243008",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377311,
+      "requestId": "21912.243009",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/contents:batch"
+    },
+    {
+      "sequence": 377317,
+      "requestId": "21912.243006",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/dde/info/publication-status"
+    },
+    {
+      "sequence": 377321,
+      "requestId": "21912.243005",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    },
+    {
+      "sequence": 377325,
+      "requestId": "21912.243010",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377337,
+      "requestId": "21912.243013",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/document/TestOnt01/testStats"
+    },
+    {
+      "sequence": 377341,
+      "requestId": "21912.243014",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/app/workspace/TestOnt01/snapshot"
+    },
+    {
+      "sequence": 377347,
+      "requestId": "21912.243011",
+      "status": 200,
+      "url": "http://localhost:5173/apis/locode/page/info/publication-status"
+    }
+  ],
+  "mutationRequestsObserved": 0
+}

@@ -210,6 +210,41 @@ describe('usePluginContext', () => {
     expect(caught).toBe(error);
   });
 
+  it('exposes native reload only when the host provides it and forwards the exact target', async () => {
+    const filesystem = {
+      createFile: vi.fn(async () => 'file-1'),
+      readFile: vi.fn(async () => ({})),
+      writeFile: vi.fn(async () => undefined),
+      deleteFile: vi.fn(async () => undefined),
+    };
+    const options = {
+      schema: createSchema('initial'),
+      selectedNode: undefined,
+      selectedNodeId: undefined,
+      replaceSchema: vi.fn(),
+      patchSelectedNode: {},
+      executeCommand: vi.fn(),
+    };
+    const { result, rerender } = renderHook(
+      ({ fs }) => usePluginContext({ ...options, filesystem: fs }),
+      {
+        initialProps: {
+          fs: filesystem as typeof filesystem & {
+            reloadFile?: (id: string) => Promise<Record<string, unknown>>;
+          },
+        },
+      },
+    );
+    expect(result.current.filesystem?.reloadFile).toBeUndefined();
+    const body = { id: 'native-file', tests: [{ caseId: 'one' }] };
+    const reloadFile = vi.fn(async () => body);
+    rerender({ fs: { ...filesystem, reloadFile } });
+    await expect(result.current.filesystem!.reloadFile!('node-id')).resolves.toBe(body);
+    expect(reloadFile).toHaveBeenCalledExactlyOnceWith('node-id');
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+  });
+
   it('filesystem create/delete options 会透传到宿主实现', async () => {
     const createFile = vi.fn(async () => 'file-1');
     const deleteFile = vi.fn(async () => undefined);

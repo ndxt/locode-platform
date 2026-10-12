@@ -15,12 +15,14 @@ import type {
   TestTargetFile,
   TestTargetFileType,
 } from './types';
+import { buildCaseStats } from './file-tree';
 
 type EmbeddedTestFileContent = Record<string, unknown> & {
   tests?: unknown;
 };
 
 let embeddedCaseSeq = 0;
+const uncertainStatsWrites = new WeakMap<PluginContext, Map<string, Record<string, unknown>>>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -373,11 +375,150 @@ export async function loadEmbeddedTestCases(
   context: PluginContext,
   target: TestTargetFile,
 ): Promise<TestCaseDraft[]> {
-  const content = await readEmbeddedFileContent(context, target);
+  return (await loadEmbeddedTestTarget(context, target)).cases;
+}
+
+function validateEmbeddedTestCase(
+  context: PluginContext,
+  target: TestTargetFile,
+  value: unknown,
+): void {
+  const applicationId = getApplicationId(context);
+  if (
+    !isRecord(value) ||
+    typeof value.caseId !== 'string' ||
+    !value.caseId.trim() ||
+    value.targetFileId !== target.id ||
+    value.targetFileType !== target.fileType ||
+    (value.applicationId !== undefined &&
+      (typeof value.applicationId !== 'string' ||
+        !value.applicationId.trim() ||
+        (applicationId !== undefined && value.applicationId !== applicationId))) ||
+    !isRecord(value.content) ||
+    !(target.fileType === 'api'
+      ? value.content.kind === 'api' || value.content.kind === 'api-static'
+      : value.content.kind === 'page' || value.content.kind === 'page-static')
+  )
+    throw createDisplayError(() =>
+      i18n.t('storage.invalidCaseIdentity', { ns: 'pluginTestCenter' }),
+    );
+}
+
+/** Cases and schema share one body. Native hosts refresh only this clean target. */
+export async function loadEmbeddedTestTarget(
+  context: PluginContext,
+  target: TestTargetFile,
+): Promise<{ content: EmbeddedTestFileContent; cases: TestCaseDraft[] }> {
+  const filesystem = getPluginStorageAccess(context).filesystem;
+  const body = filesystem?.reloadFile
+    ? await filesystem.reloadFile(target.id)
+    : await readEmbeddedFileContent(context, target);
+  if (!isRecord(body))
+    throw createDisplayError(() => i18n.t('storage.invalidTarget', { ns: 'pluginTestCenter' }));
+  const content = body as EmbeddedTestFileContent;
+  if (content.tests !== undefined && !Array.isArray(content.tests))
+    throw createDisplayError(() => i18n.t('storage.invalidTarget', { ns: 'pluginTestCenter' }));
   const tests = Array.isArray(content.tests) ? content.tests : [];
-  return tests.map((item, index) =>
-    normalizeTestCaseDraft(item, createFallbackInput(context, target, index)),
-  );
+  tests.forEach((item) => validateEmbeddedTestCase(context, target, item));
+  return {
+    content,
+    cases: tests.map((item, index) =>
+      normalizeTestCaseDraft(item, createFallbackInput(context, target, index)),
+    ),
+  };
+}
+
+/** Explicitly repair one target's summary from saved native cases, never transient runner state. */
+export async function refreshSavedTestCaseStats(
+  context: PluginContext,
+  target: TestTargetFile,
+): Promise<{
+  content: EmbeddedTestFileContent;
+  cases: TestCaseDraft[];
+  stats: TestCaseStats;
+}> {
+  const filesystem = getPluginStorageAccess(context).filesystem;
+  if (!filesystem?.reloadFile)
+    throw createDisplayError(() =>
+      i18n.t('storage.nativeReloadRequired', { ns: 'pluginTestCenter' }),
+    );
+  const loaded = await loadEmbeddedTestTarget(context, target);
+  const stats = buildCaseStats(loaded.cases)[target.id] ?? {
+    total: 0,
+    enabled: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    notRun: 0,
+  };
+  const expected = serializeTestCaseStats(target, stats);
+  const sameStats = (value: unknown, expectedStats = expected) => {
+    const record = parseJsonRecord(value);
+    return (
+      Object.entries(expectedStats).every(([key, value]) => record[key] === value) &&
+      (record.lastStatus ?? undefined) === (expectedStats.lastStatus ?? undefined)
+    );
+  };
+  const readCurrent = async () => {
+    const doc = await readTestStats(context);
+    if (doc === undefined)
+      throw createDisplayError(() =>
+        i18n.t('storage.statsUnavailable', { ns: 'pluginTestCenter' }),
+      );
+    return parseJsonRecord(parseJsonRecord(doc).statsByTargetId)[target.id];
+  };
+  const pending = uncertainStatsWrites.get(context);
+  const previous = pending?.get(target.id);
+  const current = await readCurrent();
+  if (previous) {
+    if (!sameStats(current, previous))
+      throw createDisplayError(() =>
+        i18n.t('storage.statsOutcomeUnknown', { ns: 'pluginTestCenter' }),
+      );
+    pending!.delete(target.id);
+  }
+  // This catches host edits and remote target changes while the summary GET was in flight.
+  // The native stats endpoint has no body CAS; this does not claim a server-side atomic snapshot.
+  const checked = await loadEmbeddedTestTarget(context, target);
+  if (JSON.stringify(checked.content) !== JSON.stringify(loaded.content))
+    throw createDisplayError(() => i18n.t('storage.targetChanged', { ns: 'pluginTestCenter' }));
+  if (sameStats(current)) return { ...checked, stats };
+  const receipts = pending ?? new Map<string, Record<string, unknown>>();
+  uncertainStatsWrites.set(context, receipts);
+  receipts.set(target.id, expected);
+  try {
+    const written = await writeTestStats(context, target.id, {
+      ...parseJsonRecord(current),
+      ...expected,
+      // Clear a previous lastStatus when the saved target has no completed runs.
+      lastStatus: expected.lastStatus ?? null,
+    });
+    if (!written)
+      throw createDisplayError(() =>
+        i18n.t('storage.statsUnavailable', { ns: 'pluginTestCenter' }),
+      );
+    if (!sameStats(await readCurrent()))
+      throw createDisplayError(() =>
+        i18n.t('storage.statsOutcomeUnknown', { ns: 'pluginTestCenter' }),
+      );
+    receipts.delete(target.id);
+    return { ...checked, stats };
+  } catch {
+    // An unknown write receipt is reconciled with independent reads, never another PUT.
+    try {
+      const observed = await readCurrent();
+      const fresh = await loadEmbeddedTestTarget(context, target);
+      if (sameStats(observed) && JSON.stringify(fresh.content) === JSON.stringify(loaded.content)) {
+        receipts.delete(target.id);
+        return { ...fresh, stats };
+      }
+    } catch {
+      /* Retain the original uncertain receipt for this target. */
+    }
+    throw createDisplayError(() =>
+      i18n.t('storage.statsOutcomeUnknown', { ns: 'pluginTestCenter' }),
+    );
+  }
 }
 
 export async function saveEmbeddedTestCases(
@@ -385,6 +526,7 @@ export async function saveEmbeddedTestCases(
   target: TestTargetFile,
   testCases: TestCaseDraft[],
 ): Promise<TestCaseDraft[]> {
+  testCases.forEach((item) => validateEmbeddedTestCase(context, target, item));
   const normalized = testCases.map((testCase, index) =>
     normalizeTestCaseDraft(testCase, createFallbackInput(context, target, index)),
   );

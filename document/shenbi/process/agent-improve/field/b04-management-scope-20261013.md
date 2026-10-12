@@ -11,3 +11,11 @@
 - 对已绑定 KB 显式 null/空 applicationId 更新均为 400；独立回读原归属、名称、文档未变。最终目录只含一次该测试 KB。
 
 测试 KB 与哨兵文档保留用于后续真正的 Bubble 知识检索。管理保存通过不代替普通业务身份的检索、直接 ID 选择和续会话复验。当前 UI 普通聊天会进入模型，未连接无模型 `/business/knowledge` 按钮；没有通过私有状态或浏览器 token 读取绕过正常入口。真实 foreign-app/foreign-tenant KB、历史未归属材料、普通业务检索和真实回答引用仍未验，B04/B15 不记整体完成。
+
+## 真实第二应用的只读隔离接续
+
+上述不存在应用的探针保留为历史结果。随后通过当前源码公开 `mcp__locode_application__list` 取得真实 UserD 的 6 个参与应用，issues 为空，包含 TestOnt01 与 TestOnt02 / Toftxj8v；[真实应用目录](b04-real-application-catalog-20261013.json) 保留应用标识白名单。
+
+使用真实 TestOnt02 上下文的新鲜知识管理 options 返回 HTTP200，目录为空；对已存在的 TestOnt01 测试知识库和文档直接按 ID 读取均为 HTTP404。回到 TestOnt01 后，知识库状态与全文前后完全一致，目录仍含该 KB 恰好一次，见 [实际跨应用读取](b04-real-cross-application-read-20261013.json)。本轮全部只读，无模型请求、业务会话、新建第二应用/知识库或凭据变更。
+
+此结果证明同一真实开发身份在两个可访问应用间的管理目录和直接 ID 隔离；仍不代替真实跨租户资源、历史未归属记录、独立普通业务身份或实际模型检索引用，B04 总体保持未完成。

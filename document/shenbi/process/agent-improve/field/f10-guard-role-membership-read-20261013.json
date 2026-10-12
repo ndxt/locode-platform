@@ -1,0 +1,134 @@
+{
+  "readOnly": true,
+  "applicationId": "TestOnt01",
+  "tenant": "Toftxj8v",
+  "userCode": "Uuxbgvbt",
+  "source": "Normal signed-in Browser role management requests; no PAT scope changes",
+  "truncated": false,
+  "hasMore": false,
+  "roles": [
+    {
+      "roleCode": "Rpw57xz326",
+      "requestId": "21912.292769",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "completeMemberUserCodes": [
+        "Ulu2vldq",
+        "Uscubjwi",
+        "Uuxbgvbt"
+      ],
+      "currentUserIncluded": true,
+      "response": {
+        "code": 0,
+        "data": [
+          {
+            "userCode": "Ulu2vldq",
+            "roleCode": "Rpw57xz326",
+            "changeDesc": "",
+            "createTime": "2026-09-20 16:54:17",
+            "creator": "Ulu2vldq",
+            "roleName": "本体验收审批人",
+            "topUnit": "Toftxj8v",
+            "applicationId": "TestOnt01",
+            "userName": "杨淮生",
+            "loginName": "codefan"
+          },
+          {
+            "userCode": "Uscubjwi",
+            "roleCode": "Rpw57xz326",
+            "changeDesc": "本体联合验收：独立申请/审批角色，不授予平台管理权或接口执行权限",
+            "createTime": "2026-09-11 10:47:07",
+            "creator": "Ulu2vldq",
+            "roleName": "本体验收审批人",
+            "topUnit": "Toftxj8v",
+            "applicationId": "TestOnt01",
+            "userName": "测试审批人",
+            "loginName": "UserB"
+          },
+          {
+            "userCode": "Uuxbgvbt",
+            "roleCode": "Rpw57xz326",
+            "changeDesc": "",
+            "createTime": "2026-09-16 11:10:10",
+            "creator": "Ulu2vldq",
+            "roleName": "本体验收审批人",
+            "topUnit": "Toftxj8v",
+            "applicationId": "TestOnt01",
+            "userName": "测试开发",
+            "loginName": "UserD"
+          }
+        ],
+        "message": "OK"
+      }
+    },
+    {
+      "roleCode": "Rm43txdi43",
+      "requestId": "21912.292768",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "completeMemberUserCodes": [
+        "Uscubjwi"
+      ],
+      "currentUserIncluded": false,
+      "response": {
+        "code": 0,
+        "data": [
+          {
+            "userCode": "Uscubjwi",
+            "roleCode": "Rm43txdi43",
+            "changeDesc": "经用户批准的 VE_20260928 最小审批评测授权",
+            "createTime": "2026-09-30 13:51:17",
+            "creator": "Ulu2vldq",
+            "roleName": "VE_20260928_审批评测",
+            "topUnit": "Toftxj8v",
+            "applicationId": "TestOnt01",
+            "userName": "测试审批人",
+            "loginName": "UserB"
+          }
+        ],
+        "message": "OK"
+      }
+    },
+    {
+      "roleCode": "Rt1nu6k7tu",
+      "requestId": "21912.292770",
+      "httpStatus": 200,
+      "businessCode": 0,
+      "completeMemberUserCodes": [
+        "Urlk7ejo",
+        "Uuxbgvbt"
+      ],
+      "currentUserIncluded": true,
+      "response": {
+        "code": 0,
+        "data": [
+          {
+            "userCode": "Urlk7ejo",
+            "roleCode": "Rt1nu6k7tu",
+            "changeDesc": "本体联合验收：独立申请/审批角色，不授予平台管理权或接口执行权限",
+            "createTime": "2026-09-11 10:47:06",
+            "creator": "Ulu2vldq",
+            "roleName": "本体验收申请人",
+            "topUnit": "Toftxj8v",
+            "applicationId": "TestOnt01",
+            "userName": "测试申请人",
+            "loginName": "UserA"
+          },
+          {
+            "userCode": "Uuxbgvbt",
+            "roleCode": "Rt1nu6k7tu",
+            "changeDesc": "B15/F09 测试账号成员分配；仅操作隔离 B15 工件",
+            "createTime": "2026-10-13 04:02:33",
+            "creator": "Uuxbgvbt",
+            "roleName": "本体验收申请人",
+            "topUnit": "Toftxj8v",
+            "applicationId": "TestOnt01",
+            "userName": "测试开发",
+            "loginName": "UserD"
+          }
+        ],
+        "message": "OK"
+      }
+    }
+  ]
+}

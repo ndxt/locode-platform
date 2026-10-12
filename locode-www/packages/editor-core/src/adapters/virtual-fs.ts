@@ -213,6 +213,12 @@ export interface VirtualFileSystemAdapter {
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata>;
   readFile(projectId: string, fileId: string): Promise<FileContent>;
+  /** Reload one clean native API/page, adopting its current content baseline without a save. */
+  reloadRemoteFile?(
+    projectId: string,
+    fileId: string,
+    options?: { beforeApply?: () => void },
+  ): Promise<FileContent>;
   /** Read the authoritative remote value without mutating local working content. */
   readRemoteFile?(
     projectId: string,

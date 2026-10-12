@@ -51,6 +51,18 @@ export interface WorkspaceAtomicWriteOptions {
   trackSync?: boolean | undefined;
 }
 
+/** A single clean cache replacement; it never settles or modifies the sync queue. */
+export interface WorkspaceCleanRemoteFileReplacement {
+  expectedState: WorkspaceFileSyncState;
+  expectedGeneration: string;
+  remoteNodeRevision: string;
+  remoteContentRevision: string;
+  lastSyncedDigest: string;
+  beforeApply?: () => void;
+  /** Durable follow-up metadata to repair when an external store cannot share this transaction. */
+  repairMarker?: WorkspaceMetaRecord;
+}
+
 export interface WorkspaceSyncSummary {
   mode: 'v2';
   revision: string;
@@ -377,6 +389,12 @@ export interface WorkspaceSyncPersistenceCapability {
     content: FileContent,
     state: WorkspaceFileSyncState,
     baseContent?: FileContent,
+  ): Promise<VersionedFileContent>;
+  replaceCleanRemoteFileAtomic?(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    replacement: WorkspaceCleanRemoteFileReplacement,
   ): Promise<VersionedFileContent>;
   applyRemoteMetadataSnapshot(
     projectId: string,

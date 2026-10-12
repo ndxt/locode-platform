@@ -7,11 +7,7 @@ import {
   TEST_CENTER_RUN_TARGETS_COMMAND_ID,
   buildTestCenterOpenViewPayload,
 } from './constants';
-import {
-  loadEmbeddedTestCases,
-  loadTestCaseStatsIndex,
-  saveTestCaseStatsForTarget,
-} from './storage';
+import { loadEmbeddedTestCases, loadTestCaseStatsIndex } from './storage';
 import type { TestCenterGlobalRunStatus, TestCenterStore } from './test-center-store';
 import type { TestAssertionResult, TestCaseStats, TestRunResult, TestTargetFile } from './types';
 
@@ -130,7 +126,6 @@ export async function runTestCenterTargets(
       };
       store.setCaseStats(target.id, stats);
       targetEnabledCounts[target.id] = cases.filter((testCase) => testCase.enabled).length;
-      void saveTestCaseStatsForTarget(context, target, stats).catch(() => undefined);
     } catch (error) {
       store.setCaseLoadState(target.id, 'failed');
       setupFailures.push({

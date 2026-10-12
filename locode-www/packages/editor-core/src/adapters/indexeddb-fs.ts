@@ -8,6 +8,7 @@ import type {
   WorkspaceArchivedAliasMarker,
   WorkspaceConflictRecord,
   WorkspaceFileSyncState,
+  WorkspaceCleanRemoteFileReplacement,
   WorkspaceMetaRecord,
   WorkspaceMetadataAliasArchiveRequest,
   WorkspaceOutboxRecord,
@@ -1830,6 +1831,122 @@ export class IndexedDBFileSystemAdapter
       content,
       localRevision: currentState!.localRevision,
     };
+  }
+
+  async replaceCleanRemoteFileAtomic(
+    projectId: string,
+    fileId: string,
+    content: FileContent,
+    replacement: WorkspaceCleanRemoteFileReplacement,
+  ): Promise<VersionedFileContent> {
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(
+      [
+        'fs_nodes',
+        'fs_content',
+        SYNC_STATE_STORE,
+        SEARCH_INDEX_STORE,
+        WORKSPACE_META_STORE,
+        OUTBOX_STORE,
+        CONFLICT_STORE,
+      ],
+      'readwrite',
+    );
+    const completed = waitForTransaction(transaction, 'IndexedDB clean remote reload failed');
+    void completed.catch(() => undefined);
+    try {
+      const [node, current, generation, queued, conflicts] = await Promise.all([
+        getByKey<FSNodeMetadata>(transaction.objectStore('fs_nodes'), fileId),
+        getByKey<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE), fileId),
+        getByKey<WorkspaceMetaRecord>(
+          transaction.objectStore(WORKSPACE_META_STORE),
+          'workspace-sync:generation',
+        ),
+        getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
+        getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
+      ]);
+      const expected = replacement.expectedState;
+      const identities = new Set([fileId, expected.remoteId]);
+      if (
+        !node ||
+        node.type !== 'file' ||
+        !current ||
+        current.fileId !== fileId ||
+        expected.fileId !== fileId ||
+        node.fileType !== current.fileType ||
+        !current.remoteId ||
+        !['clean', 'metadata-only'].includes(current.status) ||
+        current.pendingChange ||
+        JSON.stringify(current) !== JSON.stringify(expected) ||
+        generation?.value !== replacement.expectedGeneration ||
+        !replacement.remoteNodeRevision ||
+        !replacement.remoteContentRevision ||
+        queued.some((record) =>
+          [...record.aggregateIds, ...(record.blockedFileIds ?? [])].some(
+            (id) => id === '*' || identities.has(id),
+          ),
+        ) ||
+        conflicts.some(
+          (record) => identities.has(record.fileId) || identities.has(record.remoteFileId),
+        )
+      ) {
+        throw Object.assign(
+          createEditorCoreDisplayError(
+            'The local file changed or has unresolved synchronization; its content was preserved.',
+            'fs.remoteLoadingLocalChanged',
+            { fileId },
+          ),
+          { code: 'WORKSPACE_RELOAD_LOCAL_CHANGED' },
+        );
+      }
+      replacement.beforeApply?.();
+      const now = Date.now();
+      const nextState: WorkspaceFileSyncState = {
+        ...current,
+        status: 'clean',
+        pendingChange: undefined,
+        lastError: undefined,
+        localRevision: current.localRevision + 1,
+        remoteNodeRevision: replacement.remoteNodeRevision,
+        remoteContentRevision: replacement.remoteContentRevision,
+        lastSyncedDigest: replacement.lastSyncedDigest,
+        updatedAt: now,
+      };
+      const updatedNode: FSNodeMetadata = {
+        ...node,
+        ...contentDerivedMetadata(node.fileType, content),
+        contentCached: true,
+        remoteNodeRevision: replacement.remoteNodeRevision,
+        remoteContentRevision: replacement.remoteContentRevision,
+        updatedAt: Math.max(node.updatedAt, now),
+        size: JSON.stringify(content).length,
+      };
+      transaction.objectStore('fs_nodes').put(updatedNode);
+      transaction.objectStore('fs_content').put({ fileId, content, updatedAt: now });
+      transaction.objectStore(SYNC_STATE_STORE).put(nextState);
+      transaction.objectStore(SEARCH_INDEX_STORE).put({
+        fileId,
+        text: fileContentToSearchText(content),
+        updatedAt: now,
+      });
+      transaction.objectStore(WORKSPACE_META_STORE).put({
+        key: `workspace-sync:base:${fileId}`,
+        value: content,
+        updatedAt: now,
+      });
+      if (replacement.repairMarker)
+        transaction.objectStore(WORKSPACE_META_STORE).put(replacement.repairMarker);
+      await completed;
+      return { node: updatedNode, content, localRevision: nextState.localRevision };
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* Preserve the original failure. */
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
   }
 
   async applyRemoteMetadataSnapshot(

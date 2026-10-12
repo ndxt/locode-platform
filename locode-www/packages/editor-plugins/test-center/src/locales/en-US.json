@@ -1,4 +1,10 @@
 {
+  "storage.invalidCaseIdentity": "The saved test case is malformed or belongs to another application, target or file type. No test or statistics were changed.",
+  "actions.updateSavedStats": "Update saved statistics",
+  "storage.nativeReloadRequired": "This action requires a clean native file refresh.",
+  "storage.statsUnavailable": "The saved statistics service is unavailable.",
+  "storage.statsOutcomeUnknown": "The statistics write outcome is unknown. Fresh reads have not confirmed it; no write was repeated.",
+  "storage.targetChanged": "The saved target changed while reading its statistics. Refresh the target before updating statistics.",
   "execution.debug": "Execution mode: Remote debug",
   "execution.sandbox": "Execution mode: Local sandbox",
   "status.passed": "Passed",

@@ -2557,26 +2557,41 @@ export function AppShell({
       ...recentCommandIdsRef.current.filter((item) => item !== commandId),
     ].slice(0, MAX_RECENT_COMMANDS);
   }, []);
+  // Command availability and tab callbacks change during ordinary host notifications.
+  // Keep their current dispatchers in a ref rather than changing every plugin's context identity.
+  const pluginCommandDispatchRef = React.useRef({
+    enqueueCanvasRevealTarget,
+    hostCommandMap,
+    pluginCommands: pluginContributes.commands,
+    workbenchViews,
+  });
+  pluginCommandDispatchRef.current = {
+    enqueueCanvasRevealTarget,
+    hostCommandMap,
+    pluginCommands: pluginContributes.commands,
+    workbenchViews,
+  };
   const resolvedPluginContext = React.useMemo<PluginContext>(() => {
     let context!: PluginContext;
     const execute = (commandId: string, payload?: unknown) => {
+      const current = pluginCommandDispatchRef.current;
       if (commandId === 'layout.toggleConsole' && !canToggleConsoleRef.current) return;
       if (
         commandId === 'workbench.openView' &&
         isRecord(payload) &&
         payload.activate !== false &&
-        workbenchViews.find((view) => view.id === payload.viewId)?.consolePolicy
+        current.workbenchViews.find((view) => view.id === payload.viewId)?.consolePolicy
       ) {
         setConsoleVisible(false);
       }
       if (commandId === 'canvas.revealTarget') {
-        return enqueueCanvasRevealTarget(payload);
+        return current.enqueueCanvasRevealTarget(payload);
       }
-      const hostCommand = hostCommandMap.get(commandId);
+      const hostCommand = current.hostCommandMap.get(commandId);
       if (hostCommand) {
         return hostCommand.execute(payload);
       }
-      const pluginCommand = pluginContributes.commands.find((item) => item.id === commandId);
+      const pluginCommand = current.pluginCommands.find((item) => item.id === commandId);
       if (pluginCommand) {
         return pluginCommand.execute(context, payload);
       }
@@ -2593,16 +2608,7 @@ export function AppShell({
       },
     };
     return context;
-  }, [
-    enqueueCanvasRevealTarget,
-    hostCommandMap,
-    persistence,
-    pluginContext,
-    pluginContributes.commands,
-    setConsoleVisible,
-    workbenchViews,
-    workspaceId,
-  ]);
+  }, [persistence, pluginContext, setConsoleVisible, workspaceId]);
   React.useEffect(() => {
     if (!initialWorkbenchView) {
       return;

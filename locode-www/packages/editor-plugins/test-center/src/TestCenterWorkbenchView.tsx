@@ -39,7 +39,8 @@ import { buildCaseStats } from './file-tree';
 import { buildPresetTestCasesForTarget } from './presets';
 import {
   createEmbeddedTestCaseDraft,
-  loadEmbeddedTestCases,
+  loadEmbeddedTestTarget,
+  refreshSavedTestCaseStats,
   saveTestCaseStatsForTarget,
   saveEmbeddedTestCases,
 } from './storage';
@@ -486,17 +487,6 @@ function buildDefaultCase(
   };
 }
 
-async function loadSchema(context: PluginContext, target: TestTargetFile) {
-  if (target.fileType === 'api') return undefined;
-  const storage = getPluginStorageAccess(context);
-  try {
-    const content = await storage.filesystem?.readFile(target.id);
-    return isPageSchema(content) ? content : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function renderNode(node: SchemaNode | SchemaNode[] | unknown): React.ReactNode {
   if (Array.isArray(node))
     return node.map((item, index) => (
@@ -940,6 +930,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
   const compareCardRef = React.useRef<HTMLElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
+  const schemaTargetIdRef = React.useRef<string | undefined>(undefined);
   const globalRunCaseRef = React.useRef<string | undefined>(undefined);
   const globalRunClearedTargetRef = React.useRef<string | undefined>(undefined);
   const globalRunPreparingTargetRef = React.useRef<string | undefined>(undefined);
@@ -1172,21 +1163,27 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   }, [state.selectedTargetId, store, tabTargetFileId]);
 
   React.useEffect(() => {
-    if (!targetSnapshot) return;
+    if (!targetSnapshot) {
+      setSchema(undefined);
+      schemaTargetIdRef.current = undefined;
+      return;
+    }
     const targetId = targetSnapshot.id;
+    if (schemaTargetIdRef.current !== targetId) setSchema(undefined);
     const requestSeq = (loadCasesRequestSeqRef.current += 1);
     let disposed = false;
     setWorkbenchError('');
     store.setCaseLoadState(targetId, 'loading');
-    void loadEmbeddedTestCases(context, targetSnapshot)
-      .then((items) => {
+    void loadEmbeddedTestTarget(context, targetSnapshot)
+      .then(({ cases: items, content }) => {
         if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
-        store.setCases(targetId, items);
-        const nextStats =
-          buildCaseStats(items, store.getState().resultsByCaseId)[targetId] ??
-          createEmptyCaseStats();
+        schemaTargetIdRef.current = targetId;
+        setSchema(targetSnapshot.fileType !== 'api' && isPageSchema(content) ? content : undefined);
+        store.setCases(targetId, items, {
+          useSavedResults: Boolean(getPluginStorageAccess(context).filesystem?.reloadFile),
+        });
+        const nextStats = buildCaseStats(items)[targetId] ?? createEmptyCaseStats();
         store.setCaseStats(targetId, nextStats);
-        void saveTestCaseStatsForTarget(context, targetSnapshot, nextStats).catch(() => undefined);
       })
       .catch((error) => {
         if (disposed || requestSeq !== loadCasesRequestSeqRef.current) return;
@@ -1199,20 +1196,6 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       disposed = true;
     };
   }, [context, reloadCasesEpoch, store, targetSnapshot]);
-
-  React.useEffect(() => {
-    if (!targetSnapshot) {
-      setSchema(undefined);
-      return;
-    }
-    let disposed = false;
-    void loadSchema(context, targetSnapshot).then((value) => {
-      if (!disposed) setSchema(value);
-    });
-    return () => {
-      disposed = true;
-    };
-  }, [context, targetSnapshot]);
 
   React.useEffect(() => {
     if (!activeCase) {
@@ -1267,7 +1250,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
 
   const clearCurrentTargetRunResults = React.useCallback(async () => {
-    if (!target) return [];
+    if (!target || store.getState().caseLoadStateByTarget[target.id] !== 'loaded') return [];
     const clearedCases = store.clearTargetRunResults(target.id);
     if (clearedCases.length === 0) return [];
     return persistCases(clearedCases);
@@ -1431,7 +1414,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
-      if (!target) return undefined;
+      if (!target || store.getState().caseLoadStateByTarget[target.id] !== 'loaded')
+        return undefined;
       setBusy(true);
       let nativeResult: TestRunResult | undefined;
       const pageRunAbort = new AbortController();
@@ -1551,6 +1535,25 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     setWorkbenchError('');
     setReloadCasesEpoch((value) => value + 1);
   }, [store, target]);
+
+  const updateSavedStats = React.useCallback(async () => {
+    if (!target) return;
+    setBusy(true);
+    setWorkbenchError('');
+    try {
+      const loaded = await refreshSavedTestCaseStats(context, target);
+      store.setCases(target.id, loaded.cases, { useSavedResults: true });
+      store.setCaseStats(target.id, loaded.stats);
+      store.setCaseLoadState(target.id, 'loaded');
+      setSchema(
+        target.fileType !== 'api' && isPageSchema(loaded.content) ? loaded.content : undefined,
+      );
+    } catch (error) {
+      setWorkbenchError(formatError(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [context, store, target]);
 
   const stats = React.useMemo(
     () =>
@@ -1732,7 +1735,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               className="test-center-icon-action"
               title={i18n.t('actions.runEnabled', { ns: 'pluginTestCenter' })}
               aria-label={i18n.t('actions.runEnabled', { ns: 'pluginTestCenter' })}
-              disabled={busy || fileBatchRunning}
+              disabled={busy || fileBatchRunning || caseLoadState !== 'loaded'}
               onClick={() => void runEnabled()}
             >
               {fileBatchRunning ? (
@@ -1751,6 +1754,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
             >
               <RefreshCw size={14} />
             </button>
+            {getPluginStorageAccess(context).filesystem?.reloadFile ? (
+              <button
+                type="button"
+                className="test-center-icon-action"
+                title={i18n.t('actions.updateSavedStats', { ns: 'pluginTestCenter' })}
+                aria-label={i18n.t('actions.updateSavedStats', { ns: 'pluginTestCenter' })}
+                disabled={busy || fileBatchRunning || isLoadingCases}
+                onClick={() => void updateSavedStats()}
+              >
+                <CheckCircle2 size={14} />
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -1918,7 +1933,7 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                 className="test-center-icon-action"
                 title={i18n.t('actions.runCase', { ns: 'pluginTestCenter' })}
                 aria-label={i18n.t('actions.runCase', { ns: 'pluginTestCenter' })}
-                disabled={busy}
+                disabled={busy || caseLoadState !== 'loaded'}
                 onClick={() => void runOne(activeCase)}
               >
                 <Play size={14} />

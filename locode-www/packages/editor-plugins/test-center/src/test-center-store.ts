@@ -63,7 +63,11 @@ export interface TestCenterStore {
   setCaseLoadState(targetFileId: string, loadState: TestCaseLoadState): void;
   setCaseStats(targetFileId: string, stats: TestCaseStats | undefined): void;
   mergeCaseStats(statsByTarget: Record<string, TestCaseStats>): void;
-  setCases(targetFileId: string, cases: TestCaseDraft[]): void;
+  setCases(
+    targetFileId: string,
+    cases: TestCaseDraft[],
+    options?: { useSavedResults?: boolean },
+  ): void;
   upsertCase(testCase: TestCaseDraft): void;
   removeCase(targetFileId: string, caseId: string): void;
   setResult(caseId: string, result: TestRunResult): void;
@@ -185,9 +189,15 @@ export function createTestCenterStore(): TestCenterStore {
         },
       });
     },
-    setCases(targetFileId, cases) {
+    setCases(targetFileId, cases, options) {
       const activeCaseId = state.activeCaseIdByTarget[targetFileId];
+      const results = { ...state.resultsByCaseId };
+      if (options?.useSavedResults) {
+        for (const item of [...(state.casesByTarget[targetFileId] ?? []), ...cases])
+          delete results[item.caseId];
+      }
       patch({
+        ...(options?.useSavedResults ? { resultsByCaseId: results } : {}),
         caseLoadStateByTarget: {
           ...state.caseLoadStateByTarget,
           [targetFileId]: 'loaded',

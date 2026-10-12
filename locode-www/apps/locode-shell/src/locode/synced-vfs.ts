@@ -4114,7 +4114,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const { eligible, aliases, reasons } = planEquivalentCopies({
           local: scopedLocalIds ? local.filter((node) => scopedLocalIds.has(node.id)) : local,
           remote: scopedLocalIds ? remote.filter((node) => scopedLocalIds.has(node.id)) : remote,
-          states: scopedLocalIds ? states.filter((state) => scopedLocalIds.has(state.fileId)) : states,
+          states: scopedLocalIds
+            ? states.filter((state) => scopedLocalIds.has(state.fileId))
+            : states,
           records,
           conflicts: scopedLocalIds
             ? conflicts.filter((conflict) => scopedLocalIds.has(conflict.fileId))
@@ -5503,6 +5505,165 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return await this.loadRemoteWorkspaceFile(projectId, fileId, { localError });
     }
   }
+  async reloadRemoteFile(
+    projectId: string,
+    fileId: string,
+    options?: { beforeApply?: () => void },
+  ): Promise<FileContent> {
+    if (
+      this.disposed ||
+      !this.workspaceSyncReadyProjects.has(projectId) ||
+      !this.workspaceSyncInitializedProjects.has(projectId) ||
+      !this.syncPersistence.replaceCleanRemoteFileAtomic
+    )
+      throw shellError(() => shellText('messages.nativeReloadUnavailable'));
+    await this.assertMetadataAliasRemoteReadable(projectId, fileId);
+    const initial = await this.syncPersistence.getFileSyncState(projectId, fileId);
+    if (!initial?.remoteId) throw shellError(() => shellText('messages.nativeReloadUnavailable'));
+    return withWorkspaceMaintenance(
+      this.maintenanceScope(projectId),
+      [fileId, initial.remoteId],
+      async () => {
+        const protection = await this.reconciliationProtection(projectId);
+        const reason = protection['*'] ?? protection[fileId] ?? protection[initial.remoteId!];
+        if (reason) throw shellError(() => shellText('messages.nativeReloadProtected', { reason }));
+        options?.beforeApply?.();
+        const [node, state, link] = await Promise.all([
+          this.baseVfs.getNode(projectId, fileId),
+          this.syncPersistence.getFileSyncState(projectId, fileId),
+          this.loadDraftLink(projectId, fileId),
+        ]);
+        if (
+          !node ||
+          node.type !== 'file' ||
+          !['api', 'page', 'mobile'].includes(node.fileType ?? '') ||
+          !state?.remoteId ||
+          !['clean', 'metadata-only'].includes(state.status) ||
+          state.pendingChange ||
+          state.remoteId !== initial.remoteId
+        )
+          throw shellError(() => shellText('messages.nativeReloadProtected', { reason: fileId }));
+        const fileType = node.fileType as 'api' | 'page' | 'mobile';
+        const generation = this.workspaceProjectGenerationByProject.get(projectId);
+        if (!generation) throw shellError(() => shellText('messages.nativeReloadUnavailable'));
+        const snapshot = await this.workspaceSyncClient.getSnapshot();
+        const remote = snapshot.fileTree.nodes.find((entry) => entry.id === fileId);
+        const assertSnapshot = (value: WorkspaceSyncSnapshotResponse) => {
+          requireProjectVersion(value);
+          const current = value.fileTree.nodes.find((entry) => entry.id === fileId);
+          if (
+            value.applicationId !== this.options.applicationId ||
+            value.fileTree.applicationId !== this.options.applicationId ||
+            value.generation !== generation ||
+            !remote ||
+            !current ||
+            current.type !== 'file' ||
+            current.remoteId !== state.remoteId ||
+            current.fileType !== node.fileType ||
+            current.name !== node.name ||
+            current.parentId !== node.parentId ||
+            current.sortOrder !== node.sortOrder ||
+            current.docType !== node.docType ||
+            !current.nodeRevision ||
+            !current.contentRevision ||
+            current.nodeRevision !== remote.nodeRevision ||
+            current.contentRevision !== remote.contentRevision
+          )
+            throw shellError(() => shellText('messages.nativeReloadChanged'));
+        };
+        assertSnapshot(snapshot);
+        const response = await this.workspaceSyncClient.getContents([
+          {
+            remoteId: state.remoteId,
+            fileType,
+            contentRevision: remote!.contentRevision,
+          },
+        ]);
+        const item = response.items[0];
+        const nativeIdField = node.fileType === 'api' ? 'optApiId' : 'pageId';
+        if (
+          response.applicationId !== this.options.applicationId ||
+          response.items.length !== 1 ||
+          item?.status !== 'ok' ||
+          item.remoteId !== state.remoteId ||
+          item.fileType !== node.fileType ||
+          item.nodeId !== fileId ||
+          item.nodeRevision !== remote!.nodeRevision ||
+          item.contentRevision !== remote!.contentRevision ||
+          !isRecord(item.draft) ||
+          item.draft[nativeIdField] !== state.remoteId ||
+          item.draft.applicationId !== this.options.applicationId
+        )
+          throw shellError(() => shellText('messages.nativeReloadIdentity'));
+        const loaded = this.decodeSharedFileContent(
+          {
+            id: fileId,
+            type: 'file',
+            fileType,
+            name: node.name,
+            parentId: node.parentId,
+            remoteId: state.remoteId,
+            createdAt: node.createdAt,
+            updatedAt: node.updatedAt,
+          },
+          item.draft,
+        );
+        if (!loaded) throw shellError(() => shellText('messages.nativeReloadIdentity'));
+        assertSnapshot(await this.workspaceSyncClient.getSnapshot());
+        const lastSyncedDigest = getDraftDigest(node, loaded.content);
+        const repairKey = `workspace-sync:reload-link:${fileId}`;
+        const nextLink: LocodeDraftLink = {
+          ...(link ?? {}),
+          projectId,
+          fileId,
+          fileType: loaded.fileType,
+          remoteId: state.remoteId,
+          syncStatus: 'synced',
+          visibility: 'workspace',
+          lastSyncedDigest,
+          ...(loaded.lastUpdateTime ? { lastRemoteUpdateTime: loaded.lastUpdateTime } : {}),
+          ...(loaded.remoteUpdatedAt !== undefined
+            ? { lastRemoteUpdatedAt: loaded.remoteUpdatedAt }
+            : {}),
+          createdAt: link?.createdAt ?? new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        await this.syncPersistence.replaceCleanRemoteFileAtomic!(
+          projectId,
+          fileId,
+          loaded.content,
+          {
+            expectedState: state,
+            expectedGeneration: generation,
+            remoteNodeRevision: item.nodeRevision!,
+            remoteContentRevision: item.contentRevision!,
+            lastSyncedDigest,
+            ...(options?.beforeApply ? { beforeApply: options.beforeApply } : {}),
+            repairMarker: {
+              key: repairKey,
+              value: { status: 'pending', link: nextLink },
+              updatedAt: Date.now(),
+            },
+          },
+        );
+        try {
+          await this.saveDraftLink(nextLink);
+          await this.syncPersistence.putWorkspaceMeta(projectId, {
+            key: repairKey,
+            value: null,
+            updatedAt: Date.now(),
+          });
+        } catch (cause) {
+          throw Object.assign(
+            shellError(() => shellText('messages.nativeReloadLinkIncomplete')),
+            { code: 'WORKSPACE_RELOAD_LINK_UPDATE_FAILED', bodyReloaded: true, fileId, cause },
+          );
+        }
+        this.notifyWorkspace(projectId, { changedFileIds: [fileId] });
+        return loaded.content;
+      },
+    );
+  }
   async readRemoteFile(
     projectId: string,
     fileId: string,
@@ -5680,6 +5841,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     atomicOptions?: WorkspaceAtomicWriteOptions,
   ): Promise<void> {
     assertWorkspaceWritable(this.maintenanceScope(projectId), fileId);
+    const reloadRepair = await this.syncPersistence.getWorkspaceMeta<{ status: string }>(
+      projectId,
+      `workspace-sync:reload-link:${fileId}`,
+    );
+    if (reloadRepair?.status === 'pending')
+      throw Object.assign(
+        shellError(() => shellText('messages.nativeReloadLinkIncomplete')),
+        {
+          code: 'WORKSPACE_RELOAD_LINK_UPDATE_FAILED',
+          bodyReloaded: true,
+          fileId,
+        },
+      );
     const unavailable = await this.syncPersistence.getWorkspaceMeta<Record<string, string>>(
       projectId,
       'workspace-reconciliation:unavailable',

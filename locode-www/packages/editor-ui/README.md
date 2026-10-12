@@ -2,6 +2,18 @@
 
 `@shenbi/editor-ui` 是编辑器宿主层。它负责壳层 UI、扩展点容器、宿主桥接和可复用的 host hooks，不应该再承载 Files / Setter / AI 的主业务实现。
 
+`useWorkspaceHost` 只在 VFS 提供 `reloadRemoteFile` 时兑现插件的单件 `filesystem.reloadFile`。
+它在读取前及基线提交前检查目标编辑 session、版本、dirty、保存、生成和工作区归属，
+原生通知期间抑制该件自动重载，完成后以 `expectedSessionRevision` 和 `expectedSessionDirty: false`
+调用 `tab.reloadFromVfs`。该桥不使用 `force`，不提交其他同步项，也不丢弃脏工作副本。
+同一挂载工作区/VFS 的同一目标并发读取共用在途原生读取与基线采用；请求结束后再次读取会重新加载。
+React effect 重播不将第二个只读请求误判为恢复写入，真正卸载或切换应用/VFS 时旧请求仍拒绝采用正文。
+恢复和写入操作不参与合并，原 dirty、session 版本及维护门禁继续生效。
+
+AppShell 的二次插件上下文包装保持同一工作区及服务身份下的对象稳定。
+树和标签通知造成命令表或回调变化时，命令分发从 ref 读取最新值，不重建插件上下文，
+防止读取型 workbench effect 形成“重载→通知→新上下文→再重载”的循环。
+
 `@shenbi/editor-ui/canvas-controls` 是可独立加载的画布控件入口，导出工具栏、缩放面板、浮动提示和工具模式类型，并自带 `canvas-controls.css`。应用内只读画布不必加载整个编辑器壳或 `preview-ide.css`；样式使用相同规则与主题变量，缺少 IDE 主题变量时使用内置颜色。工作台的 `preview-ide.css` 导入同一份控件样式，避免两套样式实现。
 
 `@shenbi/editor-ui/json-document-editor` 提供 JSON 文档生命周期，可通过 `renderForm` 接入插件自己的表单。表单和 JSON 共用内容及 `editor-core` 的 History，保存/撤销/重做使用 `CanvasRendererDocumentContext`；插件不另建一份正文。可递增 `formActivation` 请求切入表单以定位诊断，不改变正文或撤销历史。无效 JSON 保留为宿主工作副本，但保存回调抛错。JSON 和 Markdown 编辑器通过 `registerWorkingDocumentHandlers` 提供实时正文读取和可撤销替换，供控制台单文件导入/历史恢复使用；宿主内容回显保留这次编辑的历史，独立远端替换仍重置历史。领域 Schema、业务规则及审批仍由插件和原有后台负责。

@@ -1,4 +1,10 @@
 {
+  "storage.invalidCaseIdentity": "已保存用例格式无效，或归属其他应用、目标或文件类型；此次未更改用例和统计。",
+  "actions.updateSavedStats": "更新统计",
+  "storage.nativeReloadRequired": "此操作需要先安全刷新原生文件。",
+  "storage.statsUnavailable": "已保存统计服务暂不可用。",
+  "storage.statsOutcomeUnknown": "统计写入结果未知，新鲜读取尚未确认结果；没有重复写入。",
+  "storage.targetChanged": "读取统计期间已保存目标发生变化，请刷新目标后再更新统计。",
   "execution.debug": "执行模式：真实 Debug",
   "execution.sandbox": "执行模式：Sandbox 本地模拟",
   "status.passed": "通过",

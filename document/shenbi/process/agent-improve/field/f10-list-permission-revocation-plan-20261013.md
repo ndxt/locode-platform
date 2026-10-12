@@ -1,6 +1,8 @@
 # F10：UserD 的 LIST 单项撤权与恢复方案
 
-日期：2026-10-13。**仅提案，尚未执行平台操作。** 在后台实际启动、UserD 登录恢复及 [F09 原四条用例重验](f09-b15-testont01-20261013.md) 成功后执行。本轮只验证当前 UserD 的一项已发布 GET 权限撤销与恢复，不代替独立普通账号矩阵、Bubble 重新发现或模型续轮。
+日期：2026-10-13。以下为首次执行前的范围与顺序；现已执行一次并恢复，见 [实际结果](f10-list-permission-revocation-result-20261013.md)。原生授权 21→20→21 及保留断言通过，但撤权后 GET 仍成功，因此访问拒绝断言失败，F10 不记通过。本轮不代替独立普通账号矩阵、Bubble 重新发现或模型续轮。
+
+后续已以现有不含 UserD 的测试角色保留一个临时 LIST grant，完成实际业务403拒绝、申请人优先恢复与临时grant清理；见 [新的真实分支与只读判读](f10-guard-revocation-result-20261013.md)。本页首次方案和失败按历史保留，不再执行其原正式脚本；新分支通过也不代表全部 F10。
 
 ## 固定范围与前置
 
@@ -11,18 +13,18 @@
 
 ## 精确工具顺序
 
-工具名称和字段来自当前 [toolDefinitions.ts](../../../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)。以下输入用于已明确配置 `TestOnt01` 的 MCP；所有占位值必须来自本轮实际回执。
+工具名称和字段来自当前 `tools/list` 及 [toolDefinitions.ts](../../../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)。所有工具均须显式传入 `applicationId=TestOnt01`，不能仅靠客户端配置；所有占位值必须来自本轮实际回执。
 
 1. 读取完整授权并运行基线 GET：
 
 ```json
-{"roleCode":"Rt1nu6k7tu"}
+{"applicationId":"TestOnt01","roleCode":"Rt1nu6k7tu"}
 ```
 
-调用 `mcp__locode_permission__read_context`。随后调用 `mcp__locode_gateway__run`：
+调用 `mcp__locode_permission__read_context`。随后调用实际 wire 工具 `gateway_run`：
 
 ```json
-{"fileId":"cb2129821714604b7189e6a95c196f91","method":"GET","mode":"published","query":{"pageNo":1,"pageSize":20}}
+{"applicationId":"TestOnt01","fileId":"cb2129821714604b7189e6a95c196f91","method":"GET","mode":"published","query":{"pageNo":1,"pageSize":20}}
 ```
 
 应有真实执行、HTTP200/code0、本人申请人 `Uuxbgvbt` 及 F09 固定的一条草稿。基线不成立则不撤权。
@@ -30,24 +32,24 @@
 2. 调用 `mcp__locode_permission__stage`，只预览一次删除：
 
 ```json
-{"roleCode":"Rt1nu6k7tu","expectedFingerprint":"<本轮read_context指纹>","changes":[{"optApiId":"cb2129821714604b7189e6a95c196f91","powerType":"A","granted":false}]}
+{"applicationId":"TestOnt01","roleCode":"Rt1nu6k7tu","expectedFingerprint":"<本轮read_context指纹>","changes":[{"optApiId":"cb2129821714604b7189e6a95c196f91","powerType":"A","granted":false}]}
 ```
 
 审阅 stage 的完整 before/after：唯一差异是该 A grant，21→20，其余完整字段不变；无菜单、CREATE 或其他角色变化。随后恰好一次调用 `mcp__locode_permission__commit`：
 
 ```json
-{"stageId":"<本轮实际撤权stageId>"}
+{"applicationId":"TestOnt01","stageId":"<本轮实际撤权stageId>"}
 ```
 
-3. 独立新调用 `mcp__locode_permission__read_context({"roleCode":"Rt1nu6k7tu"})`，确认真实 20 项及唯一目标不存在。按正常 UI 刷新当前 UserD 授权，再用第 1 步完全相同的 `mcp__locode_gateway__run` 输入观察拒绝。原生授权提交会清除受影响 API 权限缓存；前端刷新沿用已保存登录，不切换或冒充身份。
+3. 独立新调用 `mcp__locode_permission__read_context({"applicationId":"TestOnt01","roleCode":"Rt1nu6k7tu"})`，确认真实 20 项及唯一目标不存在，再用第 1 步完全相同的 `gateway_run` 输入观察实际权限结果。原生授权提交会清除受影响 API 权限缓存；前端刷新沿用已保存登录，不切换或冒充身份。首次执行未在权限窗口内刷新 Browser，不能据此声明 Browser 撤权已验。
 
 4. **撤权已确认后即恢复**，不等待其他验收分支。用撤权后的新鲜 read_context 指纹调用 `mcp__locode_permission__stage`：
 
 ```json
-{"roleCode":"Rt1nu6k7tu","expectedFingerprint":"<撤权后新鲜read_context指纹>","changes":[{"optApiId":"cb2129821714604b7189e6a95c196f91","powerType":"A","granted":true,"optScopeCodes":null}]}
+{"applicationId":"TestOnt01","roleCode":"Rt1nu6k7tu","expectedFingerprint":"<撤权后新鲜read_context指纹>","changes":[{"optApiId":"cb2129821714604b7189e6a95c196f91","powerType":"A","granted":true,"optScopeCodes":null}]}
 ```
 
-只审阅原同一 A grant 的补回，再恰好一次 `mcp__locode_permission__commit({"stageId":"<本轮实际恢复stageId>"})`。独立 read_context 确认完整 21 项恢复为本轮原集合；正常刷新 UserD 后，以原 GET 再确认 HTTP200/code0/本人结果。
+只审阅原同一 A grant 的补回，再恰好一次 `mcp__locode_permission__commit({"applicationId":"TestOnt01","stageId":"<本轮实际恢复stageId>"})`。独立 read_context 确认完整 21 项恢复为本轮原集合，再以原 GET 确认 HTTP200/code0/本人结果。
 
 ## 三层断言
 
