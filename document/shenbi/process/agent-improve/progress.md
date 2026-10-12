@@ -2,6 +2,16 @@
 
 更新日期：2026-10-12。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
+## 2026-10-12 B15 UserD/TestOnt01 文档与模块原生验收
+
+现场样例 B15 的 F02/F03 最小链路已完成原生保存与独立回读：
+
+- 需求文档 `requirements/B15_20261010_UserD_requirements.md`，应用 `TestOnt01`，`docType=requirement`，`fileId/docId=c7c9f24f671844f5b90eacc6637c1be2`，`contentRevision/nodeRevision=1102`。完整正文与来源一致，sourceId 为 `research_2df339f7-a099-4a2c-9504-0dd4aee75007`，内嵌 SHA-256 `0463f7a2f36d89393c41a11c03047f69310febcc431c213c5cb011707c11f9bd` 精确匹配。
+- 独立模块 `B15UserD20261010Module` 已原生读取确认，应用 `TestOnt01`、`moduleType=O`、父模块 `mv1o463b`。
+- 开发计划 `/B15_20261010_UserD_plan.md`，`docType=plan`，`fileId/docId=280ebef092a84b48ba6b95e05e46ff0f`，`contentRevision/nodeRevision=1103`；应用、路径、类型和完整正文通过独立 GET 回读。commit revision 为 1103，`published=false`。
+- 需求和计划各自单件 stage/commit；计划 stageId 为 `locode-stage-mv4pfs7f-38c35a05adca4`。没有触发全局 flush、Manifest 刷新或提交其它 outbox。
+- 本轮只验证需求、模块和计划身份/正文，不涉及建表、页面、API、流程、权限、发布或办理；F03 本体分支跳过。审批人、Word/PDF/互联网材料和统计口径仍未验。上述现场样例完成不代表 B15 最终闭环或整个计划完成。
+
 ## 2026-10-12 B10 范围澄清
 
 用户澄清：MCP 是 ShenBi Agent（Locode 开发助手）的外部能力接入；不要求 Agent Bubble 的业务问答、导航、查询、待办、办理或统计能力拥有对应 MCP 工具目录。Bubble 继续由应用内 AgentBubble / web-api / Java 运行链路提供服务。若 Bubble 继续消费 DDE 的 MCP 格式业务 API 描述，该 HTTP 描述仍是内部运行时发现依赖，不等于对外 MCP Server。
@@ -14,7 +24,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 - 同步后按仓库要求使用 JDK 17 安装 core/adaptor、打包 API，并执行 `pnpm install --frozen-lockfile`；构建和安装成功，Maven 参数跳过测试，不计作测试通过。
 - `application.yaml` 未修改，MySQL 开发库连接成功。该文件的 cache Redis 明确关闭、session Redis 开启；配置中的 Redis TCP 端点可达，因此本地启动参数显式打开 cache Redis，满足新版认证服务的 Bean 依赖。没有关闭 session Redis。
 - 8080 后端和 5173 IDE、3100 ShenBi Agent、8890 应用运行平台已启动；IDE 刷新后自动恢复 UserD/TestOnt01 会话，工作台目录加载正常。HTTP 检查：Agent health、IDE 和运行平台均返回 200；后端以 TestOnt01 工作台的已登录请求完成复核。此记录不代表 B10/B15 业务验收完成。
-- 下一步继续核对 B15 本轮需求来源与原生文件身份、补全开发计划文档并独立回读；B10 仍需 Browser Runtime 与 stdio MCP 的同任务端到端验收。避免刷新全部待同步工件或重放旧审批实例。
+- 当时的下一步是核对 B15 需求和计划原生身份；该现场样例已于本文件上方记录为完成。B10 仍需 Browser Runtime 与 stdio MCP 的同任务端到端验收。避免刷新全部待同步工件或重放旧审批实例。
 
 ## 2026-10-12 复工与现场接续
 
@@ -56,7 +66,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
 | B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
-| B15  | 现场验收与暴露问题修复中                     | 历史F01身份/应用关联资源及58业务接口/11导航证据保留；本轮登录刷新后UserD已恢复。需求文件当前仅见本地待同步状态，后端完整回读/source hash尚缺；模块与docType=plan计划仍待创建及独立读回。目标隔离stage 8/8、旧Bubble会话409新会话入口19/19通过；不触发全项目flush，不重放旧实例。此前838/1跳过与候选安装是历史证据，B15不记完成 |
+| B15  | 现场样例核心工件原生验收完成，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块与 docType=plan 计划已分别原生保存/读取；需求 revision 1102、计划 revision 1103，正文与来源指纹通过。仅验身份、归属和文档正文，不含 DB/页面/API/流程/权限/发布/办理；F03跳过。历史F01目录及58业务接口/11导航证据保留；目标隔离stage 8/8、旧Bubble会话409新会话入口19/19通过。B15最终 Browser/stdio 开发任务闭环、Bubble应用内行为、权限/版本/恢复正反例和其余未验分支仍待验；不触发全项目flush，不重放旧实例 |
 
 ## 2026-10-10 启动
 
