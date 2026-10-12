@@ -243,6 +243,12 @@ function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
   const record: FlowInstanceNodeRecord = { ...value };
   const nodeId = readString(value, ['nodeId', 'NODE_ID', 'node_id']);
   const nodeInstId = readString(value, ['nodeInstId', 'NODE_INST_ID', 'node_inst_id']);
+  const prevNodeInstId = readString(value, [
+    'prevNodeInstId',
+    'PREV_NODE_INST_ID',
+    'prev_node_inst_id',
+  ]);
+  const transPath = readString(value, ['transPath', 'TRANS_PATH', 'trans_path']);
   const flowInstId = readString(value, ['flowInstId', 'FLOW_INST_ID', 'flow_inst_id']);
   const nodeCode =
     readString(value, ['nodeCode', 'NODE_CODE', 'node_code']) ??
@@ -307,6 +313,8 @@ function normalizeRecord(value: unknown): FlowInstanceNodeRecord | undefined {
     ...record,
     ...(flowInstId ? { flowInstId } : {}),
     ...(nodeInstId ? { nodeInstId } : {}),
+    ...(prevNodeInstId ? { prevNodeInstId } : {}),
+    ...(transPath ? { transPath } : {}),
     ...(nodeId ? { nodeId } : {}),
     ...(nodeCode ? { nodeCode } : {}),
     ...(nodeName ? { nodeName } : {}),
@@ -464,6 +472,53 @@ function buildRecordsByNodeId(
   return map;
 }
 
+function addBranchExecutionRecords(
+  recordsByNodeId: Map<string, FlowInstanceNodeRecord[]>,
+  nodes: FlowCanvasNode[],
+  edges: FlowCanvasEdge[],
+) {
+  const nodesById = new Map(nodes.map((node) => [node.id, node]));
+  const edgesById = new Map(edges.map((edge) => [edge.id, edge]));
+  const records = [...recordsByNodeId.values()].flat();
+  const recordsByInstanceId = new Map(
+    records.filter((record) => record.nodeInstId).map((record) => [record.nodeInstId!, record]),
+  );
+  const derived = new Map<string, FlowInstanceNodeRecord[]>();
+  for (const record of records) {
+    if (!record.transPath) continue;
+    const sourceRecord = record.prevNodeInstId
+      ? recordsByInstanceId.get(record.prevNodeInstId)
+      : undefined;
+    for (const transitionId of record.transPath.split(',').map((id) => id.trim())) {
+      const edge = edgesById.get(transitionId);
+      const branch = edge ? nodesById.get(edge.source) : undefined;
+      if (!edge || branch?.data.nodeType !== 'branch' || recordsByNodeId.has(branch.id)) continue;
+      const target = nodesById.get(edge.target);
+      const list = derived.get(branch.id) ?? [];
+      list.push({
+        flowInstId: record.flowInstId,
+        nodeId: branch.id,
+        nodeState: 'C',
+        createTime: record.createTime,
+        userName: sourceRecord?.lastUpdateUserName ?? sourceRecord?.userName,
+        userCode:
+          sourceRecord?.lastUpdator ?? sourceRecord?.lastUpdateUser ?? sourceRecord?.userCode,
+        nodeOptDesc: sourceRecord?.nodeOptDesc,
+        branchExecution: {
+          transitionName: typeof edge.label === 'string' ? edge.label : '-',
+          targetNodeName: String(
+            target?.data.properties.nodeName ?? target?.data.label ?? edge.target,
+          ),
+          sourceNodeName: sourceRecord?.nodeName,
+          relatedNodeInstId: record.nodeInstId,
+        },
+      });
+      derived.set(branch.id, list);
+    }
+  }
+  for (const [nodeId, records] of derived) recordsByNodeId.set(nodeId, records);
+}
+
 function resolveNodeStateFromRecords(records: FlowInstanceNodeRecord[]): FlowInstanceNodeState {
   if (records.some((record) => normalizeFlowInstanceNodeState(record.nodeState) === 'waiting')) {
     return 'waiting';
@@ -493,7 +548,8 @@ function isProgressNode(node: FlowCanvasNode): boolean {
   }
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.data.nodeType];
   return (
-    node.data.nodeType !== 'start' && node.data.nodeType !== 'end' && definition.group !== 'route'
+    node.data.nodeType === 'branch' ||
+    (node.data.nodeType !== 'start' && node.data.nodeType !== 'end' && definition.group !== 'route')
   );
 }
 
@@ -505,6 +561,7 @@ export function applyInstanceRuntimeToGraph(
   const nodeStateMap = buildNodeStateMap(result);
   const edgeStateMap = buildEdgeStateMap(result);
   const recordsByNodeId = buildRecordsByNodeId(result);
+  addBranchExecutionRecords(recordsByNodeId, nodes, edges);
   const nextNodes = nodes.map((node) => {
     const state = nodeStateMap.get(node.id);
     const records = recordsByNodeId.get(node.id) ?? [];
@@ -581,6 +638,7 @@ export function buildInstanceGraphView(
   const nodeStateMap = buildNodeStateMap({ ...result, ...(flowCode ? { flowCode } : {}) });
   const edgeStateMap = buildEdgeStateMap(result);
   const recordsByNodeId = buildRecordsByNodeId(result);
+  addBranchExecutionRecords(recordsByNodeId, graph.nodes, graph.edges);
   const nodes = graph.nodes.map((node) => {
     const state = nodeStateMap.get(node.id);
     const records = recordsByNodeId.get(node.id) ?? [];

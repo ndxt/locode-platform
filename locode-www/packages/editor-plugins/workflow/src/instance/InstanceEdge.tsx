@@ -4,12 +4,14 @@ import {
   getPolylineLabelPosition,
   FLOW_EDGE_CORNER_RADIUS,
 } from '../flow-edge-path';
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useNodesData } from '@xyflow/react';
 import { buildFlowEdgeArrowPath } from '../flow-edge-arrow';
-import type { InstanceEdgeProps } from '../types';
+import type { FlowCanvasNode, InstanceEdgeProps } from '../types';
 
 export function InstanceEdge({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -22,6 +24,7 @@ export function InstanceEdge({
   data,
 }: InstanceEdgeProps) {
   const locale = useCurrentLocale();
+  const endpointNodes = useNodesData<FlowCanvasNode>([source, target]);
   const [smoothPath, smoothLabelX, smoothLabelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -42,7 +45,17 @@ export function InstanceEdge({
       : [smoothLabelX, smoothLabelY];
   const hasLabel = typeof label === 'string' && label.trim();
   const executed = data?.instance?.state === 'executed';
-  const edgeStroke = selected ? 'var(--color-primary, #2563eb)' : executed ? '#2563eb' : '#cbd5e1';
+  const repeated =
+    executed &&
+    endpointNodes.length === 2 &&
+    endpointNodes.every((node) => (node.data.instance?.count ?? 0) > 1);
+  const edgeStroke = repeated
+    ? '#f97316'
+    : selected
+      ? 'var(--color-primary, #2563eb)'
+      : executed
+        ? '#2563eb'
+        : '#cbd5e1';
   const edgeArrowPath = buildFlowEdgeArrowPath({
     targetX,
     targetY,
@@ -56,7 +69,7 @@ export function InstanceEdge({
       <BaseEdge
         id={id}
         path={edgePath}
-        className={`flow-edge__path${executed ? ' flow-edge__path--executed' : ''}`}
+        className={`flow-edge__path${executed ? ' flow-edge__path--executed' : ''}${repeated ? ' flow-edge__path--repeated' : ''}`}
         style={{
           ...style,
           stroke: edgeStroke,

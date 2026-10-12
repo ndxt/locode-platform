@@ -227,7 +227,8 @@ describe('FlowInstanceView isolated designer rendering', () => {
       fireEvent.click(node);
       const progress = screen.getByRole('complementary', { name: '进度' });
       expect(within(progress).getByText('甲办理人')).toBeTruthy();
-      expect(within(progress).getByText('case-a-review')).toBeTruthy();
+      expect(within(progress).queryByText('case-a-review')).toBeNull();
+      expect(within(progress).queryByRole('heading', { name: '第 1 次办理' })).toBeNull();
       expect(within(progress).getByText('2026-10-09 08:00:00')).toBeTruthy();
       expect(fetch).not.toHaveBeenCalled();
       expect(getFlowInspectorState()).toBe(inspectorBefore);

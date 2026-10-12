@@ -14,7 +14,7 @@ import {
   TimerReset,
   UserRoundCheck,
 } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { useMemo, type ComponentType } from 'react';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import type { FlowCanvasNode, FlowInstanceNodeRecord, FlowNodeType } from '../types';
 import {
@@ -39,6 +39,19 @@ const NODE_ICONS: Record<FlowNodeType, ComponentType<{ size?: number }>> = {
 
 function isFlowNodeType(type: unknown): type is FlowNodeType {
   return typeof type === 'string' && type in FLOW_NODE_DEFINITION_BY_TYPE;
+}
+
+function getRecordCreateTime(record: FlowInstanceNodeRecord): number {
+  const value = record.createTime;
+  const time =
+    value instanceof Date
+      ? value.getTime()
+      : typeof value === 'number'
+        ? value
+        : typeof value === 'string'
+          ? Date.parse(value)
+          : NaN;
+  return Number.isFinite(time) ? time : Infinity;
 }
 
 function formatDate(value: unknown): string {
@@ -141,6 +154,15 @@ export function InstanceProgressContent({
   flowInstId,
 }: InstanceProgressContentProps) {
   useCurrentLocale();
+  const sortedRecords = useMemo(
+    () =>
+      [...records].sort((left, right) => {
+        const leftTime = getRecordCreateTime(left);
+        const rightTime = getRecordCreateTime(right);
+        return leftTime === rightTime ? 0 : leftTime - rightTime;
+      }),
+    [records],
+  );
   const nodeType = node && isFlowNodeType(node.data.nodeType) ? node.data.nodeType : undefined;
   const definition = nodeType ? FLOW_NODE_DEFINITION_BY_TYPE[nodeType] : undefined;
   const Icon = nodeType ? NODE_ICONS[nodeType] : undefined;
@@ -194,24 +216,66 @@ export function InstanceProgressContent({
           </div>
         ) : null}
         {!loading && !error
-          ? records.map((record, index) => (
+          ? sortedRecords.map((record, index) => (
               <div
                 key={record.nodeInstId ?? `${record.nodeId}-${index}`}
                 className="flow-progress-panel__record"
               >
+                {sortedRecords.length > 1 ? (
+                  <h3 className="flow-progress-panel__record-title">
+                    {workflowText(
+                      record.branchExecution
+                        ? 'instanceProgressPanel.executionNumber'
+                        : 'instanceProgressPanel.handlingNumber',
+                      { count: index + 1 },
+                    )}
+                  </h3>
+                ) : null}
                 <dl>
-                  <dt>
-                    {workflowText('instanceProgressPanel.InstanceProgressPanel.nodeInstanceId')}
-                  </dt>
-                  <dd>{record.nodeInstId ?? '-'}</dd>
                   <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.nodeState')}</dt>
                   <dd>{renderNodeStateTag(getNodeState(record))}</dd>
-                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.createdAt')}</dt>
+                  {record.branchExecution ? (
+                    <>
+                      <dt>{workflowText('instanceProgressPanel.branchResult')}</dt>
+                      <dd>{record.branchExecution.transitionName}</dd>
+                      <dt>{workflowText('instanceProgressPanel.branchTarget')}</dt>
+                      <dd>{record.branchExecution.targetNodeName}</dd>
+                    </>
+                  ) : null}
+                  <dt>
+                    {workflowText(
+                      record.branchExecution
+                        ? 'instanceProgressPanel.executionTime'
+                        : 'instanceProgressPanel.InstanceProgressPanel.createdAt',
+                    )}
+                  </dt>
                   <dd>{formatDate(record.createTime)}</dd>
-                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.operator')}</dt>
-                  <dd>{getHandler(record)}</dd>
-                  <dt>{workflowText('instanceProgressPanel.InstanceProgressPanel.processedAt')}</dt>
-                  <dd>{formatDate(record.lastUpdateTime)}</dd>
+                  {!record.branchExecution ? (
+                    <>
+                      <dt>
+                        {workflowText('instanceProgressPanel.InstanceProgressPanel.operator')}
+                      </dt>
+                      <dd>{getHandler(record)}</dd>
+                      <dt>
+                        {workflowText('instanceProgressPanel.InstanceProgressPanel.processedAt')}
+                      </dt>
+                      <dd>{formatDate(record.lastUpdateTime)}</dd>
+                    </>
+                  ) : null}
+                  {record.nodeOptDesc?.trim() ? (
+                    <>
+                      <dt>
+                        {workflowText(
+                          record.branchExecution
+                            ? 'instanceProgressPanel.executionDescription'
+                            : 'instanceProgressPanel.handlingDescription',
+                        )}
+                      </dt>
+                      <dd className="flow-progress-panel__record-description">
+                        {record.nodeOptDesc.trim()}
+                      </dd>
+                    </>
+                  ) : null}
                 </dl>
               </div>
             ))

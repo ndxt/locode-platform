@@ -48,6 +48,13 @@ already authorized `{ flow, flowInstId, nodeRecords, viewFlowInst, ... }` snapsh
 expose instance operations. Missing definitions remain empty; no flow is inferred from task rows.
 Selecting a node shows the snapshot's existing progress records. Replacing the snapshot resets
 local selection and viewport so records from another instance cannot remain visible.
+Branch progress is derived only from saved node-instance `transPath` transitions. Each occurrence
+shows the matched exit and next node, with execution time taken from the destination's creation time.
+The previous instance supplies execution notes when its identity is available; branch progress
+does not display a handler because branches run automatically.
+These are read-only execution projections, not native branch task instances or node operation IDs;
+aggregate edge state alone never creates a history record. Both initial loads and runtime refreshes
+use the same projection and progress renderer.
 
 The view supports `height`, `fitView`, `showMinimap`, `showLegend`, `emptyText`, `loading`,
 `error`, `style` and `className`. Pan/zoom/fit controls use the same designer canvas; keyboard

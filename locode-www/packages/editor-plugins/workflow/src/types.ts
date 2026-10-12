@@ -510,6 +510,16 @@ export interface FlowViewport {
 }
 
 export interface FlowInstanceNodeRecord extends Record<string, unknown> {
+  prevNodeInstId?: string | undefined;
+  transPath?: string | undefined;
+  branchExecution?:
+    | {
+        transitionName: string;
+        targetNodeName: string;
+        sourceNodeName?: string | undefined;
+        relatedNodeInstId?: string | undefined;
+      }
+    | undefined;
   flowInstId?: string | undefined;
   nodeInstId?: string | undefined;
   nodeId?: string | undefined;

@@ -1,4 +1,5 @@
 import { useCurrentLocale } from '@shenbi/i18n';
+import { workflowText } from '../i18n';
 import { getFlowVisualBounds } from '../flow-visual-bounds';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -519,6 +520,21 @@ function InstanceCanvasInner({
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
       ></ReactFlow>
+      <div
+        className="flow-instance-edge-legend"
+        role="list"
+        aria-label={workflowText('instance.edgeLegend.title')}
+      >
+        {(['executed', 'repeated', 'pending'] as const).map((state) => (
+          <div key={state} className="flow-instance-edge-legend__item" role="listitem">
+            <span
+              className={`flow-instance-edge-legend__line flow-instance-edge-legend__line--${state}`}
+              aria-hidden="true"
+            />
+            <span>{workflowText(`instance.edgeLegend.${state}`)}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

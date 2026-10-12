@@ -71,6 +71,77 @@ function createRuntimeResult(state: '0' | '1'): FlowInstanceGraphResult {
 }
 
 describe('instance graph design layout', () => {
+  it('derives each branch occurrence from saved paths, including runtime refresh, without native task IDs', () => {
+    const document = createDocument();
+    const result: FlowInstanceGraphResult = {
+      flowInstId: 'instance-1',
+      flow: document,
+      nodeRecords: [
+        {
+          nodeId: 'submit',
+          nodeInstId: 'source-1',
+          nodeName: '市局上报',
+          lastUpdateUserName: '甲',
+          nodeOptDesc: '首次上报',
+        },
+        {
+          nodeId: 'submit',
+          nodeInstId: 'source-2',
+          nodeName: '市局上报',
+          lastUpdateUserName: '乙',
+          nodeOptDesc: '退回重办',
+        },
+        {
+          nodeId: 'review',
+          nodeInstId: 'review-1',
+          prevNodeInstId: 'source-1',
+          transPath: 'incoming,approved',
+          createTime: '2026-10-12 15:42:26',
+        },
+        {
+          nodeId: 'review',
+          nodeInstId: 'review-2',
+          prevNodeInstId: 'source-2',
+          transPath: 'incoming,approved',
+          createTime: '2026-10-12 16:08:35',
+        },
+      ],
+    };
+    const before = structuredClone(result);
+    const graph = buildInstanceGraphView(result, document);
+    const records = graph.progressRecordsByNodeId.get('branch')!;
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      nodeId: 'branch',
+      nodeState: 'C',
+      userName: '甲',
+      nodeOptDesc: '首次上报',
+      createTime: '2026-10-12 15:42:26',
+      branchExecution: {
+        transitionName: '是',
+        targetNodeName: '窗口初审',
+        relatedNodeInstId: 'review-1',
+      },
+    });
+    expect(records[1]).toMatchObject({ userName: '乙', nodeOptDesc: '退回重办' });
+    expect(records.every((record) => !record.nodeInstId)).toBe(true);
+    expect(graph.nodes.find((node) => node.id === 'branch')!.data.instance!.progressEnabled).toBe(
+      true,
+    );
+    const refreshed = applyInstanceRuntimeToGraph(graph.nodes, graph.edges, result);
+    expect(refreshed.progressRecordsByNodeId.get('branch')).toEqual(records);
+    expect(result).toEqual(before);
+  });
+
+  it('does not invent branch history from aggregate edge state or unknown paths', () => {
+    const result = createRuntimeResult('1');
+    result.nodeRecords = [
+      { nodeId: 'review', nodeInstId: 'review-1', transPath: 'missing-transition' },
+    ];
+    const graph = buildInstanceGraphView(result, createDocument());
+    expect(graph.progressRecordsByNodeId.has('branch')).toBe(false);
+  });
+
   it.each(['document', 'canonical flow', 'published flow'] as const)(
     'retains the designed edge route, label and handles when loading a %s',
     (source) => {
