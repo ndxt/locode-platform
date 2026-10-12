@@ -1,0 +1,22 @@
+{
+  "scope": "Only two reviewed managed DB Skill files; directory rename remains blocked by Windows",
+  "formalCliResultBeforeRecovery": "API updated and its per-item digest persisted; DB directory rename EPERM, no DB changes made by CLI",
+  "unchangedManagedDirectoryVerified": true,
+  "beforeDigest": "efe607628339a8623e26fa4aa2274407c4acf1d7ac7ef20e7dcc5272324dae1e",
+  "expectedDigest": "0094114bfc1a3516113efe3790d09e7b1cb772be86cd52b95689fde28bdfe584",
+  "fullDirectoryReadbackDigest": "0094114bfc1a3516113efe3790d09e7b1cb772be86cd52b95689fde28bdfe584",
+  "changedPaths": [
+    "SKILL.md",
+    "references/metadata-patterns.md"
+  ],
+  "selectedFileCount": 13,
+  "obsoleteOrUnknownFilesRemoved": false,
+  "currentDirectoryMoved": false,
+  "actualUserEditsOverwritten": false,
+  "otherStateEntriesPreserved": true,
+  "existingSkillFileReplacement": "Per-file atomic rename after complete managed-digest and reviewed-change checks; unchanged directory preserved",
+  "backupsOutsideRepository": true,
+  "productionInstallerForceOrFallbackAdded": false,
+  "finalDoctorPending": true,
+  "npmPublished": false
+}

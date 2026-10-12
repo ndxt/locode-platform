@@ -17,6 +17,8 @@ export interface LocodeArtifactPublicationStatus {
   draftDigest: string;
   publishedDigest: string | null;
   contentRevision: string | null;
+  /** Native published workflow version; present only for flow, null when unpublished. */
+  flowVersion?: number | null;
 }
 
 export interface LocodeArtifactPublicationResult {
@@ -89,7 +91,11 @@ export async function publishSavedArtifact(
         ? typeof row.publishedDigest !== 'string' || !row.publishedDigest
         : row.publishedDigest != null) ||
       (row.status === 'unpublished') !== !row.hasPublishedVersion ||
-      (row.contentRevision != null && typeof row.contentRevision !== 'string')
+      (row.contentRevision != null && typeof row.contentRevision !== 'string') ||
+      (input.fileType === 'flow' &&
+        (row.hasPublishedVersion
+          ? !Number.isSafeInteger(row.flowVersion) || (row.flowVersion as number) < 1
+          : row.flowVersion != null))
     )
       throw new Error('Publication status has incomplete identity/version evidence.');
     return {
@@ -99,6 +105,9 @@ export async function publishSavedArtifact(
       // Fastjson omits null DTO fields on the current native wire contract.
       publishedDigest: typeof row.publishedDigest === 'string' ? row.publishedDigest : null,
       contentRevision: row.contentRevision ?? null,
+      ...(input.fileType === 'flow'
+        ? { flowVersion: (row.flowVersion as number | null) ?? null }
+        : {}),
     };
   };
   const before = await readStatus();
@@ -118,13 +127,14 @@ export async function publishSavedArtifact(
   const current = await readStatus();
   if (
     before.draftDigest !== current.draftDigest ||
-    before.contentRevision !== current.contentRevision
+    before.contentRevision !== current.contentRevision ||
+    before.flowVersion !== current.flowVersion
   )
     return {
       ...base,
       status: current,
       validation,
-      error: 'Draft changed during validation; preview again.',
+      error: 'Draft or workflow publication changed during validation; preview again.',
     };
   if (!validation.ok)
     return { ...base, validation, error: 'Saved draft validation failed; nothing was published.' };
@@ -161,6 +171,7 @@ export async function publishSavedArtifact(
     return { ...base, ok: true, status: current, validation, nextAction: { kind: 'none' } };
 
   let acknowledgment: LocodeArtifactPublicationResult['acknowledgment'] = 'unknown';
+  let acknowledgedFlowVersion: number | undefined;
   let failure: string | undefined;
   try {
     const receipt = await client.request<unknown>(
@@ -177,6 +188,12 @@ export async function publishSavedArtifact(
     acknowledgment = isRecord(receipt) && receipt[idKey] === input.fileId ? 'observed' : 'invalid';
     if (acknowledgment === 'invalid')
       failure = 'Publish acknowledgment has a different or missing native identity.';
+    else if (input.fileType === 'flow' && isRecord(receipt)) {
+      if (!Number.isSafeInteger(receipt.flowVersion) || (receipt.flowVersion as number) < 1) {
+        acknowledgment = 'invalid';
+        failure = 'Publish acknowledgment has a missing or invalid native workflow version.';
+      } else acknowledgedFlowVersion = receipt.flowVersion as number;
+    }
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
   }
@@ -190,7 +207,10 @@ export async function publishSavedArtifact(
   try {
     const after = await readStatus();
     // Lost responses can be reconciled only with a fresh matching native publication, never a replay.
-    const ok = acknowledgment !== 'invalid' && matchesDesired(after);
+    const ok =
+      acknowledgment !== 'invalid' &&
+      matchesDesired(after) &&
+      (acknowledgedFlowVersion === undefined || after.flowVersion === acknowledgedFlowVersion);
     return {
       ...attempted,
       ok,

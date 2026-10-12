@@ -50,6 +50,7 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
+import { isMetadataIntegerType, readExactInteger } from './exactInteger.js';
 import { validateProjectGenerations } from './projectGeneration.js';
 import { assertDatabaseDraftReadback } from '@shenbi/schema';
 import { readDatabaseLayerComparison, type DatabaseComparisonInput } from './databaseComparison.js';
@@ -809,15 +810,19 @@ export class LocodeDatabaseService {
   async readTableData(
     input: LocodeDatabaseReadTableDataInput,
   ): Promise<LocodeDatabaseReadTableDataResult> {
-    const { table } = await this.resolveDatabaseTable(input);
+    const resolved = await this.resolveDatabaseTable(input);
+    const { table } = resolved;
     const pageNo = positiveInteger(input.pageNo, 1);
     const pageSize = positiveInteger(input.pageSize, 20);
+    const query = isRecord(input.query) ? input.query : {};
+    validateTableIntegerQueryValues(query, resolved);
     const payload = await this.options.client.request<unknown>(`/res/data/${table.tableId}/list`, {
-      query: { ...(isRecord(input.query) ? input.query : {}), pageNo, pageSize },
+      query: { ...query, pageNo, pageSize },
     });
     const rows = extractList<unknown>(payload)
       .filter(isRecord)
       .map((row) => ({ ...row }));
+    for (const row of rows) validateTableIntegerValues(row, resolved);
     const pageDesc = isRecord(payload) && isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
     const total = firstNumber(pageDesc, [
       'totalRows',
@@ -959,6 +964,8 @@ export class LocodeDatabaseService {
     );
 
     applySeedRelationRefs(groups, relationResult.relations);
+    for (const group of groups)
+      for (const row of group.rows) validateTableIntegerValues(row, group.resolved);
     const orderedGroups = orderSeedGroups(groups, relationResult.relations);
     const preview = orderedGroups.map((group) => createWritePreview(group.resolved, group.rows));
     if (input.confirmWrite !== true)
@@ -2021,6 +2028,7 @@ function parseMetadataReferenceObject(
 interface ResolvedColumn {
   propertyName: string;
   columnName?: string;
+  fieldType?: string;
   aliases: Set<string>;
 }
 
@@ -2068,6 +2076,7 @@ function normalizeResolvedColumn(value: Record<string, unknown>): ResolvedColumn
     firstString(value, ['columnName', 'columnCode']);
   if (!propertyName) return [];
   const columnName = firstString(value, ['columnName', 'columnCode']);
+  const fieldType = firstString(value, ['fieldType']);
   const aliases = new Set<string>();
   for (const alias of [propertyName, columnName]) {
     const normalized = normalizeColumnAlias(alias);
@@ -2077,6 +2086,7 @@ function normalizeResolvedColumn(value: Record<string, unknown>): ResolvedColumn
     {
       propertyName,
       ...(columnName ? { columnName } : {}),
+      ...(fieldType ? { fieldType } : {}),
       aliases,
     },
   ];
@@ -2107,6 +2117,7 @@ function normalizeRowForTable(
       unknownKeys.push(rawKey);
       continue;
     }
+    validateColumnIntegerValue(value, column, resolved);
     const previousValue = normalizedRow[column.propertyName];
     if (previousValue !== undefined && previousValue !== value) {
       throw new Error(
@@ -2122,6 +2133,71 @@ function normalizeRowForTable(
     throw new Error(`表 ${resolved.table.tableName} 的行数据不能为空。`);
   }
   return normalizedRow;
+}
+
+function validateTableIntegerValues(
+  values: Record<string, unknown>,
+  resolved: ResolvedDatabaseTable,
+): void {
+  for (const [key, value] of Object.entries(values)) {
+    const alias = normalizeColumnAlias(key);
+    const column = alias ? resolved.columnByAlias.get(alias) : undefined;
+    if (column) validateColumnIntegerValue(value, column, resolved);
+  }
+}
+
+function validateTableIntegerQueryValues(
+  query: Record<string, unknown>,
+  resolved: ResolvedDatabaseTable,
+): void {
+  for (const [key, value] of Object.entries(query)) {
+    if (value == null) continue;
+    const { propertyName, suffix } = parseMetadataQueryField(key);
+    const alias = normalizeColumnAlias(propertyName);
+    const column = alias ? resolved.columnByAlias.get(alias) : undefined;
+    if (!column || !isMetadataIntegerType(column.fieldType)) continue;
+    if (['_nv', '_nn', '_bk'].includes(suffix)) continue;
+    // These native operators bind text patterns, not integer values. Preserve pattern strings.
+    if (['_lk', '_nk', '_ft'].includes(suffix)) {
+      const items = Array.isArray(value) ? value : [value];
+      for (const item of items)
+        if (
+          typeof item === 'number' &&
+          (!Number.isFinite(item) || Math.abs(item) > Number.MAX_SAFE_INTEGER)
+        )
+          validateColumnIntegerValue(item, column, resolved);
+    } else validateColumnIntegerValue(value, column, resolved, true);
+  }
+}
+
+/** Match GeneralJsonObjectDao.buildFilterSqlPieces, including unknown _xx equality suffixes. */
+function parseMetadataQueryField(key: string): { propertyName: string; suffix: string } {
+  if (key.length <= 3) return { propertyName: key, suffix: 'none' };
+  const grouped =
+    (key[0] === 'g' || key[0] === 'G') &&
+    key[1]! >= '0' &&
+    key[1]! <= '9' &&
+    (key[2] === '_' || key[3] === '_');
+  const start = grouped ? (key[3] === '_' ? 4 : 3) : 0;
+  const suffix = key.slice(-3).toLowerCase();
+  return {
+    propertyName: key.slice(start, suffix[0] === '_' ? -3 : undefined),
+    suffix,
+  };
+}
+
+function validateColumnIntegerValue(
+  value: unknown,
+  column: ResolvedColumn,
+  resolved: ResolvedDatabaseTable,
+  allowArrays = false,
+): void {
+  if (value == null || !isMetadataIntegerType(column.fieldType)) return;
+  if (allowArrays && Array.isArray(value)) {
+    for (const item of value) validateColumnIntegerValue(item, column, resolved);
+    return;
+  }
+  readExactInteger(value, column.fieldType, `${resolved.table.tableName}.${column.propertyName}`);
 }
 
 function createWritePreview(

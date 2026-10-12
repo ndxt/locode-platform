@@ -1,0 +1,5 @@
+# Preserve raw extraction and frozen observation bytes, including original final newlines.
+field/f02-material-read-20261013/*.json -text
+field/f02-material-read-20261013/*.txt -text whitespace=-blank-at-eof
+field/f02-material-read-20261013/observe.mjs -text
+evaluation/native-script*-20261013.json -text

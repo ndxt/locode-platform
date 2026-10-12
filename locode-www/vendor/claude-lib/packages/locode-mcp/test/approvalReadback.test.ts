@@ -568,15 +568,55 @@ test('native primitive numeric/boolean PKs include zero and false without accept
     valueInput.expected.recordKey = String(value);
     assert.equal((await f.read(valueInput)).business.record.orderId, value);
   }
-  for (const key of ['01', '9007199254740993', 'NaN']) {
+  for (const key of ['01', '-0', 'NaN', '9223372036854775808', '-9223372036854775809']) {
     const f = fixture(),
       valueInput = input();
     f.state.table.columns[0]!.fieldType = 'long';
     f.state.instance.flowOptId = key;
     valueInput.expected.recordKey = key;
-    await assert.rejects(f.read(valueInput), /primitive column/);
+    await assert.rejects(f.read(valueInput), /signed 64-bit range/);
     assert.equal(f.counts.get('/res/data/orders'), undefined);
+    assert.equal(f.counts.get('/flow/manager/instance/instance1'), undefined);
   }
+});
+
+test('approval readback preserves exact long/identity primary-key text in both native data URLs', async () => {
+  for (const type of ['long', 'identity']) {
+    for (const key of ['2109701955474575360', '9223372036854775807', '-9223372036854775808']) {
+      const f = fixture();
+      const valueInput = input();
+      f.state.table.columns[0]!.fieldType = type;
+      f.state.record.orderId = key;
+      f.state.instance.flowOptId = key;
+      valueInput.expected.recordKey = key;
+      assert.equal((await f.read(valueInput)).business.record.orderId, key);
+      const nativeReads = f.requests.filter((request) => request.path === '/res/data/orders');
+      assert.equal(nativeReads.length, 2);
+      assert.deepEqual(
+        nativeReads.map((request) => request.query.get('orderId')),
+        [key, key],
+      );
+    }
+  }
+});
+
+test('approval rejects integer32 overflow and already rounded native long keys', async () => {
+  const overflow = fixture();
+  const overflowInput = input();
+  overflow.state.table.columns[0]!.fieldType = 'integer';
+  overflowInput.expected.recordKey = '2147483648';
+  await assert.rejects(overflow.read(overflowInput), /signed 32-bit range/);
+  assert.equal(overflow.counts.get('/flow/manager/instance/instance1'), undefined);
+  assert.equal(overflow.counts.get('/res/data/orders'), undefined);
+
+  const rounded = fixture();
+  const roundedInput = input();
+  rounded.state.table.columns[0]!.fieldType = 'long';
+  rounded.state.record.orderId = Number('2109701955474575360');
+  roundedInput.expected.recordKey = String(rounded.state.record.orderId);
+  rounded.state.instance.flowOptId = roundedInput.expected.recordKey;
+  await assert.rejects(rounded.read(roundedInput), /Unsafe JavaScript numbers/);
+  assert.equal(rounded.counts.get('/res/data/orders'), 1);
 });
 
 test('application membership paginates native D resources completely and rejects empty/inconsistent pages', async () => {

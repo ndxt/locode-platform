@@ -13,6 +13,10 @@ Use this for metadata query response shaping, map/append derivation, and Swagger
   runtime-compatible read-only `${propertyName}Desc` property.
 - Derived properties are response-only: Swagger marks them `readOnly: true`; request schemas,
   insert-required fields, metadata update data, and page save bodies contain the code only.
+- Keep primary-key text exact. Long HTTP fields can be safe JSON numbers or canonical decimal
+  strings; do not coerce a returned string to `Number` or infer an integer-only HTTP response
+  schema from metadata `long`. Follow [the canonical contract](api-contract-metadata.md) for
+  wire representation and typed bounds.
 
 ## Explicit Map/Append Translation
 

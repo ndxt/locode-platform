@@ -1,0 +1,163 @@
+{
+  "readOnly": true,
+  "applicationId": "TestOnt01",
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt",
+    "userName": "测试开发"
+  },
+  "flowReference": {
+    "result": {
+      "query": "de59e0c34e0e",
+      "fileType": "flow",
+      "total": 1,
+      "offset": 0,
+      "limit": 50,
+      "hasMore": false,
+      "nextOffset": null,
+      "results": [
+        {
+          "fileId": "de59e0c34e0e",
+          "fileType": "flow",
+          "name": "出库申请用途审批流程（用途验收）",
+          "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+          "path": "出库申请/GF-05-06需求变更/出库申请用途审批流程（用途验收）.flow.json"
+        }
+      ],
+      "applicationId": "TestOnt01"
+    }
+  },
+  "flowPublicationPreview": {
+    "result": {
+      "ok": true,
+      "fileId": "de59e0c34e0e",
+      "fileType": "flow",
+      "writeAttempted": false,
+      "requiresConfirmation": false,
+      "readback": "observed",
+      "status": {
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+        "publishedDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+        "contentRevision": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd"
+      },
+      "runtimeAcceptance": "unverified",
+      "validation": {
+        "ok": true,
+        "issues": [
+          {
+            "artifactIndex": 0,
+            "code": "FLOW_LAYOUT_UNROUTED_EDGE",
+            "severity": "warning",
+            "target": "edges.16138c2ba7db4efdbc88a71f8a64741f",
+            "message": "连线尚无可检查的折线路径，请先计算布局。 已有草稿保留当前位置；可显式执行自动布局。"
+          },
+          {
+            "artifactIndex": 0,
+            "code": "FLOW_LAYOUT_UNROUTED_EDGE",
+            "severity": "warning",
+            "target": "edges.91316de9bef74c9aa225dab761f15b60",
+            "message": "连线尚无可检查的折线路径，请先计算布局。 已有草稿保留当前位置；可显式执行自动布局。"
+          }
+        ],
+        "contractAudit": []
+      },
+      "nextAction": {
+        "kind": "none"
+      },
+      "applicationId": "TestOnt01"
+    }
+  },
+  "nativePublicationStatus": {
+    "flowCode": "de59e0c34e0e",
+    "applicationId": "TestOnt01",
+    "fileType": "flow",
+    "draftDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+    "publishedDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+    "hasPublishedVersion": true,
+    "contentRevision": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+    "status": "published",
+    "flowVersion": 2
+  },
+  "nativeLatestDefinition": {
+    "flowCode": "de59e0c34e0e",
+    "flowVersion": 2,
+    "applicationId": "TestOnt01",
+    "topUnit": "Toftxj8v",
+    "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+    "flowName": "出库申请用途审批流程（用途验收）",
+    "flowJsonDesc": {
+      "nodeList": [
+        {
+          "nodeId": "af458b70f0954005b5d277db6f3c23be",
+          "nodeName": "开始",
+          "nodeCode": "start",
+          "nodeType": "A",
+          "iconPos": {
+            "x": 100,
+            "y": 160
+          }
+        },
+        {
+          "nodeId": "eb7ceefa93bb4accbc7067d58978f82d",
+          "nodeName": "用途单据审核（固定UserB）",
+          "nodeCode": "review",
+          "nodeType": "C",
+          "iconPos": {
+            "x": 360,
+            "y": 160
+          },
+          "optType": "A",
+          "optCode": "8828ec67f847",
+          "optParam": {
+            "mode": "form",
+            "params": [
+              {
+                "name": "objectKey",
+                "from": "flow",
+                "expr": "flowOptId"
+              }
+            ],
+            "approve": {
+              "mode": "S",
+              "dedup": false,
+              "reject": "end"
+            }
+          },
+          "roleType": "BJ",
+          "roleCode": "oilReviewer",
+          "limitType": "N",
+          "expireOpt": "O",
+          "noticeType": "N",
+          "nodeDesc": "创建实例时由受信任DDE提交API设置 oilReviewer=UserB（Uscubjwi）；禁止申请人自审由提交/通过/驳回API验证；审批身份来自当前会话，不信任客户端字段；审核通过仅代表单据审核通过，不扣库存、不做FIFO或二次校验。"
+        },
+        {
+          "nodeId": "64011584fc4d4f4e9b08c5cd87cfd6d1",
+          "nodeName": "审核结束（未出库）",
+          "nodeCode": "end",
+          "nodeType": "F",
+          "iconPos": {
+            "x": 620,
+            "y": 160
+          }
+        }
+      ],
+      "transList": [
+        {
+          "transId": "16138c2ba7db4efdbc88a71f8a64741f",
+          "transName": "提交审核",
+          "startNodeId": "af458b70f0954005b5d277db6f3c23be",
+          "endNodeId": "eb7ceefa93bb4accbc7067d58978f82d"
+        },
+        {
+          "transId": "91316de9bef74c9aa225dab761f15b60",
+          "transName": "审核完成",
+          "startNodeId": "eb7ceefa93bb4accbc7067d58978f82d",
+          "endNodeId": "64011584fc4d4f4e9b08c5cd87cfd6d1",
+          "transCondition": "_approveResult_review == 'agree'"
+        }
+      ]
+    }
+  }
+}

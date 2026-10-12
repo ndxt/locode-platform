@@ -1,7 +1,5 @@
 package net.locode.platform.framework.common;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.filter.PropertyPreFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -287,10 +285,10 @@ public interface ResponseData {
         if(getData() !=null) {
             param.put(ResponseData.RES_DATA_FILED, getData());
             if (simplePropertyPreFilter != null) {
-                return JSON.toJSONString(param, simplePropertyPreFilter, JSONWriter.Feature.WriteMapNullValue);
+                return HttpJsonSerializer.toJSONString(param, simplePropertyPreFilter);
             }
         }
-        return JSON.toJSONString(param, JSONWriter.Feature.WriteMapNullValue);
+        return HttpJsonSerializer.toJSONString(param, null);
     }
 
     default String toJSONString(){

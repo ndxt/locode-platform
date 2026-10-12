@@ -1,0 +1,61 @@
+{
+  "readOnly": true,
+  "entry": "Current source local stdio MCP; installed npm 4.1.0 remains unchanged",
+  "applicationId": "TestOnt01",
+  "preview": {
+    "result": {
+      "ok": true,
+      "fileId": "de59e0c34e0e",
+      "fileType": "flow",
+      "writeAttempted": false,
+      "requiresConfirmation": false,
+      "readback": "observed",
+      "status": {
+        "status": "published",
+        "hasPublishedVersion": true,
+        "draftDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+        "publishedDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+        "contentRevision": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+        "flowVersion": 2
+      },
+      "runtimeAcceptance": "unverified",
+      "validation": {
+        "ok": true,
+        "issues": [
+          {
+            "artifactIndex": 0,
+            "code": "FLOW_LAYOUT_UNROUTED_EDGE",
+            "severity": "warning",
+            "target": "edges.16138c2ba7db4efdbc88a71f8a64741f",
+            "message": "连线尚无可检查的折线路径，请先计算布局。 已有草稿保留当前位置；可显式执行自动布局。"
+          },
+          {
+            "artifactIndex": 0,
+            "code": "FLOW_LAYOUT_UNROUTED_EDGE",
+            "severity": "warning",
+            "target": "edges.91316de9bef74c9aa225dab761f15b60",
+            "message": "连线尚无可检查的折线路径，请先计算布局。 已有草稿保留当前位置；可显式执行自动布局。"
+          }
+        ],
+        "contractAudit": []
+      },
+      "nextAction": {
+        "kind": "none"
+      },
+      "applicationId": "TestOnt01"
+    }
+  },
+  "nativePublicationStatus": {
+    "flowCode": "de59e0c34e0e",
+    "applicationId": "TestOnt01",
+    "fileType": "flow",
+    "draftDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+    "publishedDigest": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+    "hasPublishedVersion": true,
+    "contentRevision": "eecc84a9ff305dc96cd6b2e4380960bfd2ff49cae7c5c874078f62eb3f905ccd",
+    "status": "published",
+    "flowVersion": 2
+  },
+  "nativeVersionMatches": true,
+  "businessAcceptance": false
+}

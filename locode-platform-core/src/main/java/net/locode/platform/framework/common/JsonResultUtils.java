@@ -1,7 +1,6 @@
 package net.locode.platform.framework.common;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.filter.PropertyPreFilter;
 import com.alibaba.fastjson2.filter.SimplePropertyPreFilter;
 import com.centit.support.algorithm.ReflectionOpt;
@@ -242,7 +241,7 @@ public class JsonResultUtils {
      * @param response HttpServletResponse
      */
     public static void writeOriginalJson(Object json, HttpServletResponse response) {
-        String objectString = JSON.toJSONString(json, JSONWriter.Feature.WriteMapNullValue);
+        String objectString = HttpJsonSerializer.toJSONString(json, null);
         writeOriginalResponse("application/json; charset=utf-8",
             objectString , response);
     }
@@ -354,7 +353,7 @@ public class JsonResultUtils {
     public static void writeOriginalObject(Object objValue, HttpServletResponse response) {
         if(ReflectionOpt.isScalarType(objValue.getClass())){
             writeOriginalResponse("text/plain; charset=utf-8",
-                    JSON.toJSONString(objValue), response);
+                    HttpJsonSerializer.toJSONString(objValue, null), response);
         }else {
             writeOriginalJson(objValue, response);
         }
@@ -389,8 +388,7 @@ public class JsonResultUtils {
         if(objValue!=null) {
             param.put(ResponseData.RES_DATA_FILED, objValue);
         }
-        writeOriginalJsonString(JSON.toJSONString(param, simplePropertyPreFilter,
-                JSONWriter.Feature.WriteMapNullValue), response);
+        writeOriginalJsonString(HttpJsonSerializer.toJSONString(param, simplePropertyPreFilter), response);
     }
 
 

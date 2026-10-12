@@ -7,7 +7,10 @@ import {
 } from '../src/artifactPublication.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
-import { executeLocodeArtifactToolWithActivity } from '../src/toolHandlers.js';
+import {
+  executeLocodeArtifactTool,
+  executeLocodeArtifactToolWithActivity,
+} from '../src/toolHandlers.js';
 import { LOCODE_ARTIFACT_PUBLISH_TOOL_NAME } from '../src/toolDefinitions.js';
 import { isMcpPersistentWriteToolCall } from '../src/activity.js';
 
@@ -26,6 +29,23 @@ const published = {
   status: 'published',
   hasPublishedVersion: true,
   publishedDigest: 'digest-1',
+};
+const workflowDraft = {
+  flowCode: input.fileId,
+  fileType: 'flow',
+  applicationId: 'app-1',
+  status: 'unpublished',
+  hasPublishedVersion: false,
+  draftDigest: 'digest-1',
+  publishedDigest: null,
+  contentRevision: 'digest-1',
+};
+const workflowPublished = {
+  ...workflowDraft,
+  status: 'published',
+  hasPublishedVersion: true,
+  publishedDigest: 'digest-1',
+  flowVersion: 2,
 };
 function fixture(
   options: {
@@ -80,16 +100,7 @@ function fixture(
 }
 
 test('workflow publication uses native identity, reviewed digest and fresh runnable status', async () => {
-  const flow = {
-    flowCode: input.fileId,
-    fileType: 'flow',
-    applicationId: 'app-1',
-    status: 'unpublished',
-    hasPublishedVersion: false,
-    draftDigest: 'digest-1',
-    publishedDigest: null,
-    contentRevision: 'digest-1',
-  };
+  const flow = workflowDraft;
   const done = {
     ...flow,
     status: 'published',
@@ -103,13 +114,16 @@ test('workflow publication uses native identity, reviewed digest and fresh runna
   });
   const result = await f.run({ ...confirmed, fileType: 'flow' });
   assert.equal(result.ok, true);
+  assert.equal(result.status?.flowVersion, 1);
   assert.equal(result.runtimeAcceptance, 'unverified');
   assert.equal(f.calls.filter((call) => call.method === 'POST').length, 1);
   assert.ok(f.calls[0]!.url.pathname.endsWith('/flow/define/publication-status/native%2Fone'));
   assert.ok(f.calls[2]!.url.pathname.endsWith('/flow/define/publish/native%2Fone'));
   assert.deepEqual(f.calls[2]!.body, { expectedDraftDigest: 'digest-1' });
   const lost = fixture({ statuses: [flow, flow, done], postError: true });
-  assert.equal((await lost.run({ ...confirmed, fileType: 'flow' })).ok, true);
+  const reconciled = await lost.run({ ...confirmed, fileType: 'flow' });
+  assert.equal(reconciled.ok, true);
+  assert.equal(reconciled.status?.flowVersion, 1);
   assert.equal(lost.calls.filter((call) => call.method === 'POST').length, 1);
   const unknown = fixture({ statuses: [flow, flow, new Error('read failed')], postError: true });
   const uncertain = await unknown.run({ ...confirmed, fileType: 'flow' });
@@ -120,6 +134,115 @@ test('workflow publication uses native identity, reviewed digest and fresh runna
   const wrongApp = fixture({ statuses: [{ ...flow, applicationId: 'other-app' }] });
   await assert.rejects(wrongApp.run({ ...confirmed, fileType: 'flow' }), /identity\/version/);
   assert.equal(wrongApp.calls.filter((call) => call.method === 'POST').length, 0);
+});
+
+test('workflow previews preserve positive native versions and normalize only unpublished null or omitted versions', async () => {
+  const current = fixture({ statuses: [workflowPublished, workflowPublished] });
+  const preview = await current.run({ ...input, fileType: 'flow' });
+  assert.equal(preview.ok, true);
+  assert.equal(preview.status?.flowVersion, 2);
+  assert.deepEqual(preview.nextAction, { kind: 'none' });
+  assert.equal(
+    current.calls.some((call) => call.method === 'POST'),
+    false,
+  );
+
+  for (const flowVersion of [undefined, null]) {
+    const native = { ...workflowDraft, flowVersion };
+    const f = fixture({ statuses: [native, native] });
+    const result = await f.run({ ...input, fileType: 'flow' });
+    assert.equal(result.ok, true);
+    assert.equal(result.status?.flowVersion, null);
+    assert.equal(
+      f.calls.some((call) => call.method === 'POST'),
+      false,
+    );
+  }
+});
+
+test('workflow publication rejects missing, noninteger, unsafe and fictitious native versions before any write', async () => {
+  for (const flowVersion of [undefined, null, 0, -1, 1.5, '2', Number.MAX_SAFE_INTEGER + 1]) {
+    const f = fixture({ statuses: [{ ...workflowPublished, flowVersion }] });
+    await assert.rejects(f.run({ ...confirmed, fileType: 'flow' }), /identity\/version/);
+    assert.equal(
+      f.calls.some((call) => call.method === 'POST'),
+      false,
+    );
+  }
+  for (const flowVersion of [0, '0', 1]) {
+    const f = fixture({ statuses: [{ ...workflowDraft, flowVersion }] });
+    await assert.rejects(f.run({ ...input, fileType: 'flow' }), /identity\/version/);
+    assert.equal(
+      f.calls.some((call) => call.method === 'POST'),
+      false,
+    );
+  }
+});
+
+test('workflow publication version changes during validation cannot become stable preview evidence', async () => {
+  const f = fixture({
+    statuses: [workflowPublished, { ...workflowPublished, flowVersion: 3 }],
+  });
+  const result = await f.run({ ...input, fileType: 'flow' });
+  assert.equal(result.ok, false);
+  assert.equal(result.nextAction, undefined);
+  assert.equal(result.requiresConfirmation, false);
+  assert.equal(result.status?.flowVersion, 3);
+  assert.match(result.error ?? '', /changed during validation/);
+  assert.equal(
+    f.calls.some((call) => call.method === 'POST'),
+    false,
+  );
+});
+
+test('workflow publish readback must match an observed receipt version and never replays malformed or uncertain outcomes', async () => {
+  const changed = fixture({
+    statuses: [workflowDraft, workflowDraft, { ...workflowPublished, flowVersion: 3 }],
+    receipt: { flowCode: input.fileId, flowVersion: 2 },
+  });
+  const mismatch = await changed.run({ ...confirmed, fileType: 'flow' });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.acknowledgment, 'observed');
+  assert.equal(mismatch.status?.flowVersion, 3);
+  assert.equal(mismatch.nextAction, undefined);
+  assert.equal(changed.calls.filter((call) => call.method === 'POST').length, 1);
+
+  for (const flowVersion of [undefined, 0, '2']) {
+    const f = fixture({
+      statuses: [workflowDraft, workflowDraft, workflowPublished],
+      receipt: { flowCode: input.fileId, flowVersion },
+    });
+    const result = await f.run({ ...confirmed, fileType: 'flow' });
+    assert.equal(result.ok, false);
+    assert.equal(result.acknowledgment, 'invalid');
+    assert.equal(result.nextAction, undefined);
+    assert.equal(f.calls.filter((call) => call.method === 'POST').length, 1);
+  }
+
+  const invalidReadback = fixture({
+    statuses: [workflowDraft, workflowDraft, { ...workflowPublished, flowVersion: undefined }],
+    postError: true,
+  });
+  const failed = await invalidReadback.run({ ...confirmed, fileType: 'flow' });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.readback, 'unknown');
+  assert.equal(failed.status, undefined);
+  assert.equal(failed.nextAction, undefined);
+  assert.equal(invalidReadback.calls.filter((call) => call.method === 'POST').length, 1);
+});
+
+test('API and page publication statuses do not expose a fictitious workflow version', async () => {
+  for (const fileType of ['api', 'page', 'mobile'] as const) {
+    const row = {
+      ...published,
+      ...(fileType === 'api' ? {} : { pageId: input.fileId, fileType }),
+      flowVersion: 2,
+    };
+    const f = fixture({ statuses: [[row], [row]] });
+    const result = await f.run({ ...input, fileType });
+    assert.equal(result.ok, true);
+    assert.equal(Object.hasOwn(result.status!, 'flowVersion'), false);
+  }
 });
 
 test('publication preview validates saved native version without POST; confirmation uses scoped atomic digest and independent readback', async () => {
@@ -356,6 +479,36 @@ async function executeRuntime(
   while (!step.done) step = await iterator.next();
   return step.value;
 }
+
+test('Browser runtime and MCP return the same observed workflow publication version', async () => {
+  const calls: string[] = [];
+  const service = new LocodeArtifactService({
+    projectGeneration: '7',
+    applicationId: 'app-1',
+    fetchImpl: async (_url, init) => {
+      calls.push(init?.method ?? 'GET');
+      return Response.json({ code: 0, data: workflowPublished });
+    },
+  });
+  service.readFile = async () =>
+    ({
+      ref: { fileId: input.fileId, fileType: 'flow', name: 'Workflow', moduleId: 'module' },
+      content: {},
+    }) as never;
+  service.validateArtifactsWithContext = async () => ({ ok: true, issues: [] });
+  const request = { ...input, fileType: 'flow' as const };
+  const tool = createLocodeArtifactRuntimeTools(service).find(
+    (entry) => entry.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  )!;
+  let permissionRequests = 0;
+  const browser = await executeRuntime(tool, request, 'allow', () => permissionRequests++);
+  const mcp = await executeLocodeArtifactTool(service, LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, request);
+  assert.deepEqual(browser.data, mcp);
+  assert.equal(browser.isError, undefined);
+  assert.equal((mcp as { status: { flowVersion: number } }).status.flowVersion, 2);
+  assert.equal(permissionRequests, 0);
+  assert.deepEqual(calls, ['GET', 'GET', 'GET', 'GET']);
+});
 
 test('embedded publication gates confirmed writes and refreshes only actual observed success; diagnostic failure isError', async () => {
   let calls = 0,

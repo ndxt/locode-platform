@@ -230,7 +230,7 @@ return map
 
 ### 6.3 Locode 平台标准响应包装
 
-平台统一返回 `{ code, message, data }`（列表时 `data` 为 `{ objList, pageDesc }`）。建议预置命名 schema 片段：`#LocodeEnvelope`、`#LocodePageData`，展示时复用，避免每接口重复。
+`responses[].schema` 描述实际 HTTP 响应正文。普通 DDE `resultType: data` 将结束节点的业务结果包装为 `{ code, message, data }`（业务分页结果在 `data` 中为 `{ objList, pageDesc }`）；`resultType: raw` 则按原值返回，文件输出按实际媒体类型描述。应核对当前输出方式与确认的响应，不能仅根据结束节点推断的业务结构剥离 `data`，也不能给 RAW 或原生 fake 输出臆造包装。动态文档及 MCP 原样投影已保存的响应 schema，不自动补包装或解包。可在展示层复用 `#LocodeEnvelope`、`#LocodePageData` 片段，避免每接口重复。
 
 动态文档中的响应已声明 `schema` 或显式 `example`、但未填写 `contentType` 时，
 默认显示 `application/json`，沿用普通 DDE JSON 响应约定；显式类型优先。

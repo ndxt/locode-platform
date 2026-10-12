@@ -54,6 +54,19 @@ Do not inspect ER raw graph JSON, module `table-design`, old `__db` / `__meta` s
 
 If the index or target context is unavailable, say the DB AI context is unavailable and ask the user to open/refresh/sync the DB resource. Do not infer that a table is missing or physical-only.
 
+## Exact Integer Data
+
+For metadata-backed queries, primary keys and row values, `integer` is signed 32-bit;
+`long` and `identity` are signed 64-bit. JavaScript numbers must be safe integers within the
+column's range. Preserve an exact canonical decimal string unchanged, including in URLs and JSON
+write bodies; use no spaces, plus sign, exponent, fraction, leading zero or `-0`.
+HTTP Long values outside JavaScript's safe integer range are returned as decimal strings; safe
+values can remain numbers. Keep that wire text for subsequent reads, updates, deletes and approval
+verification. Never use `Number`, `parseInt` or another numeric coercion to reconstruct a key.
+An already unsafe JavaScript number has lost its original digits: reject it and reread exact
+source evidence rather than stringify or guess. Do not infer an integer column from a numeric-looking
+string; resolve the native metadata type first.
+
 ## Classification Rules
 
 Classification comes from the index plus target table context:

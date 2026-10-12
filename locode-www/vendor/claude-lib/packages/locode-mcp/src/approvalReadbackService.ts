@@ -7,6 +7,7 @@ import { artifactDiffDigest } from './artifactDiff.js';
 import type { LocodeBackendClient } from './client.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
 import { canonicalJson, isRecord } from './utils.js';
+import { isMetadataIntegerType, readExactInteger } from './exactInteger.js';
 
 export interface LocodeApprovalReadbackInput {
   fileId: string;
@@ -184,6 +185,7 @@ export async function readNativeApproval(
     };
   };
   const before = await readFence();
+  const key = primitiveKey(expected.recordKey, String(before.keyType));
   const instanceResponse = await options.client.request<unknown>(
     `/flow/manager/instance/${enc(input.flowInstId)}`,
   );
@@ -221,7 +223,6 @@ export async function readNativeApproval(
     throw new Error(
       'Actual approval node, actor or published node identity is mismatched or ambiguous.',
     );
-  const key = primitiveKey(expected.recordKey, String(before.keyType));
   const record = await options.client.request<unknown>(
     `/res/data/${enc(expected.business.tableId)}`,
     {
@@ -229,6 +230,12 @@ export async function readNativeApproval(
       query: { [expected.business.keyProperty]: key },
     },
   );
+  if (isRecord(record) && isMetadataIntegerType(before.keyType))
+    readExactInteger(
+      record[expected.business.keyProperty],
+      before.keyType,
+      'Actual business primary key',
+    );
   if (
     !isRecord(record) ||
     !primitive(record[expected.business.keyProperty]) ||
@@ -354,19 +361,17 @@ function parseNativeNodeParam(value: unknown): Record<string, unknown> | undefin
   }
   return isRecord(value) ? value : undefined;
 }
-function primitiveKey(value: string, type: string): string | number | boolean {
+function primitiveKey(value: unknown, type: string): string | number | boolean {
+  if (isMetadataIntegerType(type)) return readExactInteger(value, type, 'Reviewed primary key');
+  if (typeof value !== 'string')
+    throw new Error('Reviewed primary key does not match the native primitive column type.');
   if (['string', 'text'].includes(type)) return value;
   if (type === 'boolean') {
     if (value === 'true') return true;
     if (value === 'false') return false;
   } else {
     const numeric = Number(value);
-    if (
-      Number.isFinite(numeric) &&
-      String(numeric) === value &&
-      (!['integer', 'long', 'identity'].includes(type) || Number.isSafeInteger(numeric))
-    )
-      return numeric;
+    if (Number.isFinite(numeric) && String(numeric) === value) return numeric;
   }
   throw new Error('Reviewed primary key does not match the native primitive column type.');
 }

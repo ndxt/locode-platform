@@ -190,7 +190,7 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 ## 6. `outputSchema` 生成（**新增重点**）
 
-输入源：`extProps.responses`。取**第一个 2xx 响应**的 schema 作为 `outputSchema`：
+输入源：`extProps.responses`。取**第一个 2xx 响应**的 schema 原样作为 `outputSchema`，不自动包裹或剥离 `data`。schema 应描述当前接口的实际 HTTP 响应：普通 `resultType: data` 包含平台的 `{ code, message, data }`，`raw` 按原值描述；先核对输出方式，不能仅把结束节点业务结果当作完整 HTTP 合同。普通包装响应示例：
 
 ```jsonc
 "outputSchema": {

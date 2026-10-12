@@ -20,6 +20,12 @@ Use `mcp__locode_flow__verify_approval` with the saved flow `fileId`, actual `fl
 the resource explicitly when the application has multiple databases; these arguments never grant
 resource access or replace actual native readback. Never supply proof, record values or SQL.
 
+Obtain the current published `flowVersion` from a successful read-only `artifact_publish`
+preview (`fileType: "flow"`); its status exposes a positive native version, or null when
+unpublished. Freeze that observed version in reviewed `expected`; draft version0 and a version
+from an older instance do not establish the current published definition. A changed version or
+failed preview requires fresh review before acceptance, never a guessed version or publish replay.
+
 The shared SDK, Agent and MCP verifier reread current native application/tenant, published
 definition/version, node identity, explicit application database membership, table columns and a
 single record through its actual primitive primary key. It returns only bound key/state values.

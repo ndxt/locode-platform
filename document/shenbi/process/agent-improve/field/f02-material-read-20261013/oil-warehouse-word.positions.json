@@ -1,0 +1,342 @@
+{
+  "structuralMetadataFromEndpoint": "unavailable: endpoint returns text/extracted/error only",
+  "docxPhysicalPages": "unavailable",
+  "ooxmlParagraphIds": "unavailable",
+  "extractedBlocksAreDerived": true,
+  "blockDelimiter": "blank lines in returned text; no claim of original document paragraph IDs",
+  "blocks": [
+    {
+      "extractedBlock": 1,
+      "startOffsetUtf16": 0,
+      "endOffsetUtf16": 15,
+      "textUtf8Sha256": "bb526b9cc35c5a8c311c88a612d6f82c76068bd14e037086f3f1274205cda9e5",
+      "excerpt": "油料仓库管理系统软件需求说明书"
+    },
+    {
+      "extractedBlock": 2,
+      "startOffsetUtf16": 17,
+      "endOffsetUtf16": 23,
+      "textUtf8Sha256": "59e75ee90be20234326f3d4d4d522bf4cc0541aa4d0ac7221232e24e883c743a",
+      "excerpt": "一、系统概述"
+    },
+    {
+      "extractedBlock": 3,
+      "startOffsetUtf16": 25,
+      "endOffsetUtf16": 173,
+      "textUtf8Sha256": "3c5f254fafcefe32253d4f5975eab0a150e6e7e10018810cce7586facd2d8eea",
+      "excerpt": "本油料仓库管理系统旨在解决当前仓库采用纸质单记录库存信息的低效、易出错问题，实现油料仓库数字化、智能化转型。系统核心目标是规范仓库日常运营流程，精准管理各类核心信息，优化入库、出库操作流程，提升库存管理效率，降低人为操作误差，保障油料库存信息的实时性、准确性和安全性，为仓库管理决策提供数据支撑。"
+    },
+    {
+      "extractedBlock": 4,
+      "startOffsetUtf16": 175,
+      "endOffsetUtf16": 181,
+      "textUtf8Sha256": "6019e9c9ce8f1808cb8a739faf84da19f0a23a6966039bf6ce28fbd2d10eb02b",
+      "excerpt": "二、应用需求"
+    },
+    {
+      "extractedBlock": 5,
+      "startOffsetUtf16": 183,
+      "endOffsetUtf16": 238,
+      "textUtf8Sha256": "fff7f91b76202b2ba1dbd77b38a52138e3d0a0040fc4e7a27c46f86a4382e539",
+      "excerpt": "结合油料仓库运营实际场景，系统需实现以下应用需求，全面覆盖仓库各类运营环节，支撑数字化、智能化管理，具体如下："
+    },
+    {
+      "extractedBlock": 6,
+      "startOffsetUtf16": 240,
+      "endOffsetUtf16": 330,
+      "textUtf8Sha256": "0c7d2df1ee2cb0c627f7e91b7ea6d22aa077430ba302cd69ea51a725861bf115",
+      "excerpt": "仓库信息管理：维护仓库基础信息，包括仓库编号、名称、位置、占地面积、存储容量、负责人、联系方式等，支持仓库信息的新增、编辑、删除、查询，明确各仓库的功能分区（如不同油品存储区域）。"
+    },
+    {
+      "extractedBlock": 7,
+      "startOffsetUtf16": 332,
+      "endOffsetUtf16": 420,
+      "textUtf8Sha256": "e1558f6fa6529889dd4f18902299b2b24107a90bfec2b69ba27215db358bdd6c",
+      "excerpt": "货架信息管理：管理仓库内所有货架的详细信息，包括货架编号、所属仓库、所在区域、层数、层位编号、可存储油品类型、最大存储量等，支持货架信息的全生命周期管理，便于精准定位货品位置。"
+    },
+    {
+      "extractedBlock": 8,
+      "startOffsetUtf16": 422,
+      "endOffsetUtf16": 522,
+      "textUtf8Sha256": "c4c323c8d5b10e17800388b20017da69f10feba89dd1eb3289c9d6d7cc6d5a98",
+      "excerpt": "采购批次信息管理：记录每一批油料的采购相关信息，包括批次编号、采购单号、供应商信息、采购日期、油料类型、规格、采购数量、单价、保质期、验收状态等，支持按批次查询、追溯，为出库“先进先出”提供数据依据。"
+    },
+    {
+      "extractedBlock": 9,
+      "startOffsetUtf16": 524,
+      "endOffsetUtf16": 628,
+      "textUtf8Sha256": "2b2f49a42e02bd53dedd57f9cab6043ee274866f2687336f19949c6ebcc6a4f1",
+      "excerpt": "产品信息管理：维护所有入库油料的产品基础信息，包括产品编号、产品名称、规格型号、油品类型（如润滑油、液压油等）、密度、闪点、危险品等级、保质期、生产厂家等，支持产品信息的新增、编辑、查询，确保产品信息标准化。"
+    },
+    {
+      "extractedBlock": 10,
+      "startOffsetUtf16": 630,
+      "endOffsetUtf16": 716,
+      "textUtf8Sha256": "6a296bfdb05c1428b509980c26e23dd929d897f9fb63da297c6663686afa1b28",
+      "excerpt": "货架终端管理（待定）：管理货架配套终端设备，包括终端编号、所属货架、设备状态（在线/离线）、IP地址、绑定位置等，确保终端设备正常运行，能够实时展示相关信息并接收系统指令。"
+    },
+    {
+      "extractedBlock": 11,
+      "startOffsetUtf16": 718,
+      "endOffsetUtf16": 808,
+      "textUtf8Sha256": "3cd3a0ca23255598c7b7a692cdc505c35bfc9c33b7c2bf65e0f0c5c634490b4b",
+      "excerpt": "货架指示灯管理（待定）：管理货架配套指示灯设备，包括指示灯编号、所属货架、对应层位、设备状态（正常/故障）、控制方式等，支持系统远程控制指示灯的亮起、熄灭，为取货人员提供精准指引。"
+    },
+    {
+      "extractedBlock": 12,
+      "startOffsetUtf16": 810,
+      "endOffsetUtf16": 899,
+      "textUtf8Sha256": "8c7fa642779766fff73b5c2ee3795ecb04817cb576f710628d6edf4ea92de614",
+      "excerpt": "RFID标签管理：关联RFID标签与货品、货架信息，记录标签编号、绑定的产品信息、批次信息、货架号、具体层位、绑定时间等，支持标签的绑定、解绑、查询，确保标签信息与实际货品一致。"
+    },
+    {
+      "extractedBlock": 13,
+      "startOffsetUtf16": 901,
+      "endOffsetUtf16": 994,
+      "textUtf8Sha256": "d5e2ee8ac5f149866c9ea5b1a0650bf01798f9bffa8090ee0fb39ca01a29fb74",
+      "excerpt": "出库管理：统筹出库全流程管理，包括出库单审核、批次指派、取货指引、二次校验、库存更新、出库记录归档等，支持出库单的查询、修改、作废（需权限验证），确保出库操作规范、可追溯，杜绝违规出库。"
+    },
+    {
+      "extractedBlock": 14,
+      "startOffsetUtf16": 996,
+      "endOffsetUtf16": 1089,
+      "textUtf8Sha256": "782d997d1f9fdaa7e5b04a7b1bafd0cc2e1f7dec4fb875f3101cb00c655f1404",
+      "excerpt": "入库管理：负责入库全流程管控，涵盖入库单审核、货品验收、RFID标签绑定、信息同步、库存更新、入库台账生成等，支持入库单的查询、核对，确保入库货品信息准确、流程合规，避免不合格货品入库。"
+    },
+    {
+      "extractedBlock": 15,
+      "startOffsetUtf16": 1091,
+      "endOffsetUtf16": 1212,
+      "textUtf8Sha256": "a129f9bab5929960ad27c37abab6db912770c6908b08c1d204741e2457623a6f",
+      "excerpt": "库存调拨管理：管理不同仓库、不同货架之间的油料调拨操作，包括调拨申请、调拨单创建、调拨货品确认、调拨过程跟踪、调拨后库存更新等，记录调拨相关信息（调拨单号、调拨方向、货品信息、数量、操作人员、调拨时间），确保调拨过程可追溯，库存数据同步准确。"
+    },
+    {
+      "extractedBlock": 16,
+      "startOffsetUtf16": 1214,
+      "endOffsetUtf16": 1328,
+      "textUtf8Sha256": "f720d3832446d5c3d02fb667f2c6b4b9fd51a18668a652d2e1f3159641c25d37",
+      "excerpt": "库存盘点管理：支持定期或临时库存盘点操作，可选择全盘、抽盘等盘点方式，录入实际盘点数量，系统自动对比实际库存与系统库存，生成盘点差异报表，支持差异原因录入、审核，审核通过后更新系统库存，形成盘点台账，保障库存数据与实际货品一致。"
+    },
+    {
+      "extractedBlock": 17,
+      "startOffsetUtf16": 1330,
+      "endOffsetUtf16": 1340,
+      "textUtf8Sha256": "0b3635af5674a82c31ffd67d4a3b1988d89f04b40d480c33118da9bd67f64d94",
+      "excerpt": "三、核心业务流程需求"
+    },
+    {
+      "extractedBlock": 18,
+      "startOffsetUtf16": 1342,
+      "endOffsetUtf16": 1351,
+      "textUtf8Sha256": "71c4971dc0c12666e57619e6c789ce14332379225588362ebf065d9648101648",
+      "excerpt": "（一）出库操作流程"
+    },
+    {
+      "extractedBlock": 19,
+      "startOffsetUtf16": 1353,
+      "endOffsetUtf16": 1382,
+      "textUtf8Sha256": "f844033c8764d4b3927121c9269a5ec8ded096127b2b14cb008be5b31b185c6a",
+      "excerpt": "出库操作需遵循“先进先出”原则，确保出库准确性，流程如下："
+    },
+    {
+      "extractedBlock": 20,
+      "startOffsetUtf16": 1384,
+      "endOffsetUtf16": 1472,
+      "textUtf8Sha256": "ea8f5116cc45a11ae4b0aae31da5d0aa1ab7c6c0c434e8ae13801b9b7359b2ea",
+      "excerpt": "出库申请：用户到仓库取货时，需向仓库管理人员提供合法有效的出库单（可支持电子出库单上传或纸质出库单扫描录入），出库单需明确出库产品名称、规格、数量、取货人、领用部门等关键信息。"
+    },
+    {
+      "extractedBlock": 21,
+      "startOffsetUtf16": 1474,
+      "endOffsetUtf16": 1544,
+      "textUtf8Sha256": "0802dfe6cec1846848b1c3b62fa2915dbe0a1d38a4cf0b37689aa7462981c6bd",
+      "excerpt": "批次指派：系统接收出库单信息后，自动检索对应产品的库存，优先指派入库时间最早的采购批次（先进先出），确定该批次货品所在的货架编号、层位位置。"
+    },
+    {
+      "extractedBlock": 22,
+      "startOffsetUtf16": 1546,
+      "endOffsetUtf16": 1705,
+      "textUtf8Sha256": "39bf194fc09ce709c8570cbe81bbccbfe0aa0f005fa8e80a3ca67413ad6f71c7",
+      "excerpt": "取货指引（待定，目前人工自己找对应位置）：系统自动发送指令，点亮对应货架的指示灯（精准对应货品所在层位），同时货架终端同步展示相关信息，包括货架基础信息（货架编号、所属区域）、货架库存信息（该货架当前存储的产品、批次、剩余数量）、本次提取信息（出库单号、提取产品、规格、数量、对应批次），引导取货人员快速找到目标货品。"
+    },
+    {
+      "extractedBlock": 23,
+      "startOffsetUtf16": 1707,
+      "endOffsetUtf16": 1756,
+      "textUtf8Sha256": "e8b9e2a69037a44c934f6177635b42de0f855c6a03d588ad10bbf8bcd18dfb61",
+      "excerpt": "货品提取：取货人员根据指引完成货品提取，提取过程中需核对货品信息与终端展示信息一致，确保提取无误。"
+    },
+    {
+      "extractedBlock": 24,
+      "startOffsetUtf16": 1758,
+      "endOffsetUtf16": 1874,
+      "textUtf8Sha256": "3df184ef1a7430a8d1fccb939eb04df2b6b95acd7f4f1a2e58ae1d0961deedb8",
+      "excerpt": "二次校验：取货完成后，取货人员携带货品及出库单到仓库门口，管理人员使用扫描枪扫描货品的RFID标签（或出库单二维码/条形码），系统自动校验扫描信息与出库单信息、指派批次信息是否一致，实现二次校验，防止出库错误（如错拿、多拿、少拿）。"
+    },
+    {
+      "extractedBlock": 25,
+      "startOffsetUtf16": 1876,
+      "endOffsetUtf16": 1953,
+      "textUtf8Sha256": "150c7d191b310ca748492e4028aea83654b3cd96a5fab7848d65f1205f50608f",
+      "excerpt": "库存更新：二次校验通过后，系统自动扣减对应批次、对应货架的库存数量，更新库存信息（实时显示剩余库存），同时发送指令关闭对应货架的指示灯，完成整个出库流程。"
+    },
+    {
+      "extractedBlock": 26,
+      "startOffsetUtf16": 1955,
+      "endOffsetUtf16": 2038,
+      "textUtf8Sha256": "b49d6225345924790799dd39dcfd3ffee86d1a646f06326009cbbb7240949c32",
+      "excerpt": "出库记录：系统自动记录出库全流程信息，包括出库单号、取货人、领用部门、出库时间、产品信息、批次信息、提取数量、校验结果、操作人员等，形成出库台账，便于后续查询、追溯。"
+    },
+    {
+      "extractedBlock": 27,
+      "startOffsetUtf16": 2040,
+      "endOffsetUtf16": 2049,
+      "textUtf8Sha256": "2e038f3c83a7c98a2eb4b57a2d8e876fc1e2ccd67b9f463891a8cd7a54f46e56",
+      "excerpt": "（二）入库操作流程"
+    },
+    {
+      "extractedBlock": 28,
+      "startOffsetUtf16": 2051,
+      "endOffsetUtf16": 2096,
+      "textUtf8Sha256": "ee494588334e7bfe5d7a4f299d41f6fd589cd4f6a09a416e50a57bc8d63a30d2",
+      "excerpt": "入库操作需实现RFID标签绑定与系统信息同步，确保入库货品可追溯、库存信息准确，流程如下："
+    },
+    {
+      "extractedBlock": 29,
+      "startOffsetUtf16": 2098,
+      "endOffsetUtf16": 2170,
+      "textUtf8Sha256": "d679231f21634e384ec5e4a50d3e45c5e4bb13a17637d6bf3addb9014500bd33",
+      "excerpt": "入库申请：货物到库后，仓库管理人员需获取对应的入库单（电子或纸质），入库单需明确入库产品名称、规格、数量、采购批次、供应商、到货时间等关键信息。"
+    },
+    {
+      "extractedBlock": 30,
+      "startOffsetUtf16": 2172,
+      "endOffsetUtf16": 2241,
+      "textUtf8Sha256": "0ede0957f956650d5d2d9bd12509b42c17ae84d1ad38ddb49fa4b2da0c8d5a8b",
+      "excerpt": "货品验收：管理人员核对到库货品与入库单信息是否一致，包括产品名称、规格、数量、批次等，同时检查货品外观、包装是否完好，确认无误后完成验收。"
+    },
+    {
+      "extractedBlock": 31,
+      "startOffsetUtf16": 2243,
+      "endOffsetUtf16": 2370,
+      "textUtf8Sha256": "af25f6ee5408f1586f678b70e6ebd92fa4af5d59b0b8b9051969e208f0b67ae6",
+      "excerpt": "RFID标签粘贴与绑定：验收通过后，为每一件（或每一批）货品粘贴唯一的RFID标签，标签需关联完整信息，具体包括：产品信息（产品编号、名称、规格）、采购批次信息（批次编号、采购单号、供应商）、存储信息（货架号、具体层位）、入库信息（入库日期、验收人员）。"
+    },
+    {
+      "extractedBlock": 32,
+      "startOffsetUtf16": 2372,
+      "endOffsetUtf16": 2452,
+      "textUtf8Sha256": "b284dd8b672b387c30de9bdb9ad4b62f2d5ee23ad95f7c8dc08d618819ce85bb",
+      "excerpt": "信息同步：使用RFID读写设备扫描标签，将标签内的所有信息同步至系统中，系统自动关联对应产品、批次、货架信息，更新库存数量（增加对应批次的库存），生成入库记录。"
+    },
+    {
+      "extractedBlock": 33,
+      "startOffsetUtf16": 2454,
+      "endOffsetUtf16": 2513,
+      "textUtf8Sha256": "e88380c0f227b07c0e5d4ac00d4e54f825be34530ff7dfbed5254d7d544a9875",
+      "excerpt": "货架终端更新：系统同步更新对应货架终端的库存信息，展示该货架新增货品的相关详情，确保终端信息与系统库存、实际货品一致。"
+    },
+    {
+      "extractedBlock": 34,
+      "startOffsetUtf16": 2515,
+      "endOffsetUtf16": 2598,
+      "textUtf8Sha256": "c0f0698e52adb4f3c3dd6b3861991cbbd2a076de59e40d3d7cb47d31727ff3f4",
+      "excerpt": "入库台账：系统自动记录入库全流程信息，包括入库单号、供应商、入库时间、产品信息、批次信息、入库数量、标签编号、操作人员、验收结果等，形成入库台账，便于后续查询、追溯。"
+    },
+    {
+      "extractedBlock": 35,
+      "startOffsetUtf16": 2600,
+      "endOffsetUtf16": 2610,
+      "textUtf8Sha256": "dca051bd442ea3939e3f3b447d749ef9efbf7d0c676877770cecf052b16d01b7",
+      "excerpt": "四、基础功能补充需求"
+    },
+    {
+      "extractedBlock": 36,
+      "startOffsetUtf16": 2612,
+      "endOffsetUtf16": 2706,
+      "textUtf8Sha256": "9ceb37263199da408644c0709414273bc2a79e94f3df5d739d893633d9aeb3a1",
+      "excerpt": "数据查询功能：支持按多种条件查询各类信息，包括库存信息（按产品、批次、货架查询）、出入库记录（按单号、时间、人员查询）、设备状态（货架终端、指示灯、RFID标签）等，查询结果可导出、打印。"
+    },
+    {
+      "extractedBlock": 37,
+      "startOffsetUtf16": 2708,
+      "endOffsetUtf16": 2789,
+      "textUtf8Sha256": "b0db5c0b8d99979b1e839849d079cc32065ec32733dbdbd5e383d6f59dd5f27d",
+      "excerpt": "权限管理功能：划分不同用户角色（如管理员、仓库操作员、取货人员），分配不同操作权限（如管理员拥有全权限，操作员仅拥有出入库操作、信息查询权限），确保系统操作安全。"
+    },
+    {
+      "extractedBlock": 38,
+      "startOffsetUtf16": 2791,
+      "endOffsetUtf16": 2866,
+      "textUtf8Sha256": "ddd1c8707b89b73e48bf59ad49067580998af3a0001202d41ca3613497673a22",
+      "excerpt": "异常提醒功能：当出现库存不足、指示灯故障、终端离线、RFID标签绑定异常、出库校验失败等情况时，系统自动发出提醒（弹窗、声音），通知管理人员及时处理。"
+    },
+    {
+      "extractedBlock": 39,
+      "startOffsetUtf16": 2868,
+      "endOffsetUtf16": 2939,
+      "textUtf8Sha256": "fe11cb04e1bf34c2affe6248e821089784f1490e0f6a71085002f7ae456377d9",
+      "excerpt": "数据备份与恢复功能：定期自动备份系统内所有数据（库存、出入库记录、设备信息等），支持手动备份，当系统出现故障时，可快速恢复数据，防止数据丢失。"
+    },
+    {
+      "extractedBlock": 40,
+      "startOffsetUtf16": 2941,
+      "endOffsetUtf16": 2999,
+      "textUtf8Sha256": "08e0d5f8a7c7731456a839babd44cc8ee2f36ad665b71292bfb0be7bd9c0c612",
+      "excerpt": "日志管理功能：记录系统所有操作日志，包括用户登录、信息新增/编辑/删除、出入库操作、设备控制等，便于后续审计、追溯。"
+    },
+    {
+      "extractedBlock": 41,
+      "startOffsetUtf16": 3001,
+      "endOffsetUtf16": 3008,
+      "textUtf8Sha256": "aefabee9ba32cf9d41d11046eb7caf2f32944376634269663035d29abadf4286",
+      "excerpt": "五、非功能需求"
+    },
+    {
+      "extractedBlock": 42,
+      "startOffsetUtf16": 3010,
+      "endOffsetUtf16": 3057,
+      "textUtf8Sha256": "ae128c9cadc0f45e7aecf4266e96fe198eb2f8d2b583a42e684f6b99985b1a36",
+      "excerpt": "实时性：出入库操作完成后，系统库存信息、货架终端信息、指示灯状态需实时更新，延迟不超过10秒。"
+    },
+    {
+      "extractedBlock": 43,
+      "startOffsetUtf16": 3059,
+      "endOffsetUtf16": 3102,
+      "textUtf8Sha256": "bef418568200f2bf1e172d01453bda3db2cc2037e853ec928fc68e26b06e6153",
+      "excerpt": "准确性：数据同步、校验过程需确保无误，库存信息与实际货品一致，操作误差率低于0.1%。"
+    },
+    {
+      "extractedBlock": 44,
+      "startOffsetUtf16": 3104,
+      "endOffsetUtf16": 3154,
+      "textUtf8Sha256": "57383b547e02ddaa49d42b61950dfb96e56d32c3c4e712245ff276e44981fa16",
+      "excerpt": "稳定性：系统需支持7×24小时稳定运行，全年 downtime 不超过8小时，出现故障时可快速恢复。"
+    },
+    {
+      "extractedBlock": 45,
+      "startOffsetUtf16": 3156,
+      "endOffsetUtf16": 3199,
+      "textUtf8Sha256": "5068bc7deec575f4b271f4d9c887c6054bb27aa3fb4535e130ac8dbf5b12dfa8",
+      "excerpt": "易用性：操作界面简洁直观，流程清晰，便于仓库管理人员、取货人员快速上手，无需复杂培训。"
+    },
+    {
+      "extractedBlock": 46,
+      "startOffsetUtf16": 3201,
+      "endOffsetUtf16": 3245,
+      "textUtf8Sha256": "68e7e68ddfc4cb2bed0bc04b90d8b3c53c5380a5b30c9b332b95bcd798901ee6",
+      "excerpt": "安全性：数据传输、存储过程加密，防止数据泄露、篡改；支持用户密码加密存储，防止非法登录。"
+    },
+    {
+      "extractedBlock": 47,
+      "startOffsetUtf16": 3247,
+      "endOffsetUtf16": 3267,
+      "textUtf8Sha256": "f620ebffcf862bbbc544524ebd26bdc7e160521bc10b53efd43f7da4453591c8",
+      "excerpt": "|（注：文档部分内容可能由 AI 生成）"
+    }
+  ],
+  "pageMarkers": [],
+  "pdfTextRanges": [],
+  "pdfPagesWithEmptyExtractedText": [],
+  "pdfPageMapping": "unavailable: no literal page markers"
+}

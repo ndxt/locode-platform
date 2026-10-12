@@ -1,0 +1,98 @@
+{
+  "applicationId": "TestOnt01",
+  "authorization": "User-authorized test-project plan operations",
+  "reviewBasis": [
+    "Frozen file_read snapshots and API contract context",
+    "Current input Gate, SQL parameter construction and successful End nodes",
+    "DoApiController HTTP result wrapping; McpToolBuilder/ApiDocAssembler consume canonical wire response schema"
+  ],
+  "businessExecution": false,
+  "targets": [
+    {
+      "fileId": "f047ddfb0e9b",
+      "path": "/p2-purpose/outbound/submit",
+      "expectedOriginalDocumentSha256": "f370a95028eb263dc1f4f8e15ba0fc883e4fffcb3b4c43e313d61ff96c5fa0cd",
+      "reviewedMetadata": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "申请人本人草稿的业务主键"
+              }
+            },
+            "required": [
+              "requestId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "fileId": "ba1315d64e57",
+      "path": "/p2-purpose/outbound/approve",
+      "expectedOriginalDocumentSha256": "9800363d3a0a924ffea48ce137d11299b0e90127609a2f303b9d1a22c19c855e",
+      "reviewedMetadata": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "objectKey": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前平台待办绑定的申请主键 requestId"
+              },
+              "nodeInstId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前审批人本人平台待办的节点实例 ID"
+              }
+            },
+            "required": [
+              "objectKey",
+              "nodeInstId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "fileId": "5fbf4f7d6c9d",
+      "path": "/p2-purpose/outbound/reject",
+      "expectedOriginalDocumentSha256": "d7e44c51c7addd9b57f76a5bb00f0900755aa783e6b36edf1dc093a7f4820f0a",
+      "reviewedMetadata": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "objectKey": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前平台待办绑定的申请主键 requestId"
+              },
+              "nodeInstId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前审批人本人平台待办的节点实例 ID"
+              }
+            },
+            "required": [
+              "objectKey",
+              "nodeInstId"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "responseMetadataPreserved": true,
+  "responseReview": "The existing responses describe the current code/message/data HTTP payload; resultType=data is wrapped by DoApiController. Payload-only Skill wording conflicts with active consumers and is being corrected separately."
+}

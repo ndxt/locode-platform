@@ -38,5 +38,10 @@ on a 404; list the matching resource directory only when a route does not identi
 
 Preserve existing IDs, permissions, unrelated metadata and verified behavior. Inference is a
 candidate, not a confirmed business rule. Follow the selected workflow's save/readback and runtime
-boundaries. Reuse scoped authorization and obey tool gates; requested read-only inspection needs
+boundaries. Response contracts describe the actual HTTP payload, including its existing platform
+envelope; confirm the active output mode through the canonical metadata reference.
+Preserve exact Long primary-key strings end to end. Confirm the real wire representation before
+declaring integer-only response schemas; see the canonical metadata reference for safe-number and
+decimal-string rules.
+Reuse scoped authorization and obey tool gates; requested read-only inspection needs
 no invented extra confirmation. Never execute business writes merely to explain documentation.

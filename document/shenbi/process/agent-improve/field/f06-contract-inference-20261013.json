@@ -1,0 +1,969 @@
+{
+  "readOnly": true,
+  "applicationId": "TestOnt01",
+  "contexts": [
+    {
+      "result": {
+        "ref": {
+          "fileId": "f047ddfb0e9b",
+          "fileType": "api",
+          "name": "f047ddfb0e9b",
+          "raw": {}
+        },
+        "api": {
+          "fileId": "f047ddfb0e9b",
+          "name": "f047ddfb0e9b",
+          "method": "POST",
+          "path": "/p2-purpose/outbound/submit",
+          "taskType": "P",
+          "requestBodyType": "json"
+        },
+        "requestRoot": "body",
+        "requestParams": {},
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "applicantId": {
+              "type": "string"
+            },
+            "reviewer": {
+              "type": "string"
+            }
+          }
+        },
+        "responseSchema": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "canonicalMetadata": {
+          "params": [
+            {
+              "name": "requestId",
+              "label": "单据主键",
+              "required": true,
+              "type": "string",
+              "note": "申请人本人的草稿单据 requestId",
+              "paramName": "requestId",
+              "paramIn": "body",
+              "description": "单据主键；申请人本人的草稿单据 requestId",
+              "minLength": 1
+            }
+          ],
+          "responses": [
+            {
+              "statusCode": "200",
+              "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "const": 0
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string"
+                      },
+                      "flowInstId": {
+                        "type": "string"
+                      },
+                      "flowCode": {
+                        "type": "string",
+                        "const": "de59e0c34e0e"
+                      },
+                      "reviewState": {
+                        "type": "string",
+                        "const": "pending"
+                      }
+                    },
+                    "required": [
+                      "requestId",
+                      "flowInstId",
+                      "flowCode",
+                      "reviewState"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "data"
+                ]
+              }
+            }
+          ],
+          "optDesc": "P2用途变更隔离验收：仅本人草稿可提交；提交前从数据库读取用途非空白及有效明细；固定UserB（Uscubjwi）为审批人；重试不重复创建流程；不扣库存。契约结构复用 ontOilSubmitV1，绑定切换为本隔离表与新流程。",
+          "fakeData": null
+        },
+        "warnings": [
+          "未能从 Gateway 返回节点推导 response 结构，响应推断使用通用 object schema，尚非已审核契约。",
+          "节点 claimRequest（sql-run）：动态写入节点结果未声明静态结构。",
+          "节点 inputError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 requestError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 ownerError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 linesError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 claimError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 reviewConflict（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recovered（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 createError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 end（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "Response schema could not be inferred reliably; the generic object is advisory, not an approved contract."
+        ],
+        "nodeSchemas": {
+          "inputGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadRequest": {
+            "type": "object",
+            "description": "出库申请单（P2用途验收）",
+            "properties": {
+              "applicantId": {
+                "type": "string",
+                "description": "申请人身份"
+              },
+              "collector": {
+                "type": "string",
+                "description": "取货人"
+              },
+              "department": {
+                "type": "string",
+                "description": "领用部门"
+              },
+              "purpose": {
+                "type": "string",
+                "description": "领用用途"
+              },
+              "requestId": {
+                "type": "string",
+                "description": "单据主键"
+              },
+              "requestNo": {
+                "type": "string",
+                "description": "出库单号"
+              },
+              "requestedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "申请时间"
+              },
+              "reviewState": {
+                "type": "string",
+                "description": "单据审核状态",
+                "default": "'draft'"
+              }
+            },
+            "required": [
+              "collector",
+              "department",
+              "purpose",
+              "requestId",
+              "requestNo",
+              "reviewState"
+            ]
+          },
+          "existsGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "ownerGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "lineCheck": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "totalCount": {
+                  "type": "integer"
+                },
+                "validCount": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "linesGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "claimRequest": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "claimGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "findReview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "newReviewGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createReview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "reuseReviewGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "createdGate": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "schemaSources": [
+          {
+            "nodeId": "loadRequest",
+            "kind": "query",
+            "source": "database-metadata",
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "tableName": "P2_PURPOSE_REQUEST"
+          },
+          {
+            "nodeId": "lineCheck",
+            "kind": "sql-query",
+            "source": "database-metadata",
+            "tableId": "yOVQt4cRSQuvM3beooBGqQ",
+            "tableName": "P2_PURPOSE_LINE"
+          }
+        ],
+        "unresolvedNodes": [
+          {
+            "nodeId": "claimRequest",
+            "kind": "sql-run",
+            "reason": "动态写入节点结果未声明静态结构。"
+          },
+          {
+            "nodeId": "inputError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "requestError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "ownerError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "linesError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "claimError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "reviewConflict",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recovered",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "createError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "end",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          }
+        ],
+        "applicationId": "TestOnt01"
+      }
+    },
+    {
+      "result": {
+        "ref": {
+          "fileId": "ba1315d64e57",
+          "fileType": "api",
+          "name": "ba1315d64e57",
+          "raw": {}
+        },
+        "api": {
+          "fileId": "ba1315d64e57",
+          "name": "ba1315d64e57",
+          "method": "POST",
+          "path": "/p2-purpose/outbound/approve",
+          "taskType": "P",
+          "requestBodyType": "json"
+        },
+        "requestRoot": "body",
+        "requestParams": {},
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "objectKey": {
+              "type": "string"
+            },
+            "nodeInstId": {
+              "type": "string"
+            },
+            "targetState": {
+              "type": "string"
+            },
+            "sourceState0": {
+              "type": "string"
+            },
+            "expectedApplicant": {
+              "type": "string"
+            }
+          }
+        },
+        "responseSchema": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "canonicalMetadata": {
+          "params": [
+            {
+              "name": "objectKey",
+              "label": "单据主键",
+              "required": true,
+              "type": "string",
+              "note": "平台任务绑定的业务主键 requestId",
+              "paramName": "objectKey",
+              "paramIn": "body",
+              "description": "单据主键；平台任务绑定的业务主键 requestId",
+              "minLength": 1
+            },
+            {
+              "name": "nodeInstId",
+              "label": "待办节点实例",
+              "required": true,
+              "type": "string",
+              "note": "来自平台待办任务，不得客户端伪造",
+              "paramName": "nodeInstId",
+              "paramIn": "body",
+              "description": "待办节点实例；来自平台待办任务，不得客户端伪造",
+              "minLength": 1
+            }
+          ],
+          "responses": [
+            {
+              "statusCode": "200",
+              "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "const": 0
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "objectKey": {
+                        "type": "string"
+                      },
+                      "flowInstId": {
+                        "type": "string"
+                      },
+                      "nodeInstId": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "const": "approved"
+                      },
+                      "approvalResult": {
+                        "type": "string",
+                        "const": "agree"
+                      }
+                    },
+                    "required": [
+                      "objectKey",
+                      "flowInstId",
+                      "nodeInstId",
+                      "state",
+                      "approvalResult"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "data"
+                ]
+              }
+            }
+          ],
+          "optDesc": "P2用途变更隔离验收：仅固定审批人UserB（Uscubjwi）可办理；禁止自审；审批身份来自当前会话及平台任务，不信任客户端字段；核实流程终态后状态条件更新并检查affectedRows；通过仅表示单据通过，不扣库存、不做FIFO。契约结构复用 ontOilApproveV1，绑定切换为本隔离表与新流程。",
+          "fakeData": null
+        },
+        "warnings": [
+          "未能从 Gateway 返回节点推导 response 结构，响应推断使用通用 object schema，尚非已审核契约。",
+          "节点 recoverState（sql-run）：动态写入节点结果未声明静态结构。",
+          "节点 writeState（sql-run）：动态写入节点结果未声明静态结构。",
+          "节点 inputGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recordGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 nodeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 bindingGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 activeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 outcomeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 writeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recoverGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 end（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 alreadyEnd（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recoveryEnd（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "Response schema could not be inferred reliably; the generic object is advisory, not an approved contract."
+        ],
+        "nodeSchemas": {
+          "inputGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadRecord": {
+            "type": "object",
+            "description": "出库申请单（P2用途验收）",
+            "properties": {
+              "applicantId": {
+                "type": "string",
+                "description": "申请人身份"
+              },
+              "collector": {
+                "type": "string",
+                "description": "取货人"
+              },
+              "department": {
+                "type": "string",
+                "description": "领用部门"
+              },
+              "purpose": {
+                "type": "string",
+                "description": "领用用途"
+              },
+              "requestId": {
+                "type": "string",
+                "description": "单据主键"
+              },
+              "requestNo": {
+                "type": "string",
+                "description": "出库单号"
+              },
+              "requestedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "申请时间"
+              },
+              "reviewState": {
+                "type": "string",
+                "description": "单据审核状态",
+                "default": "'draft'"
+              }
+            },
+            "required": [
+              "collector",
+              "department",
+              "purpose",
+              "requestId",
+              "requestNo",
+              "reviewState"
+            ]
+          },
+          "recordGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadNode": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "nodeGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadFlow": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "bindingGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "completedGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "alreadyWritten": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "activeGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "recoverState": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "submitReview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "recoverGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "readNode": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "readFlow": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "outcomeGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "writeState": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "writeGate": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "schemaSources": [
+          {
+            "nodeId": "loadRecord",
+            "kind": "query",
+            "source": "database-metadata",
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "tableName": "P2_PURPOSE_REQUEST"
+          }
+        ],
+        "unresolvedNodes": [
+          {
+            "nodeId": "recoverState",
+            "kind": "sql-run",
+            "reason": "动态写入节点结果未声明静态结构。"
+          },
+          {
+            "nodeId": "writeState",
+            "kind": "sql-run",
+            "reason": "动态写入节点结果未声明静态结构。"
+          },
+          {
+            "nodeId": "inputGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recordGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "nodeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "bindingGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "activeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "outcomeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "writeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recoverGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "end",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "alreadyEnd",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recoveryEnd",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          }
+        ],
+        "applicationId": "TestOnt01"
+      }
+    },
+    {
+      "result": {
+        "ref": {
+          "fileId": "5fbf4f7d6c9d",
+          "fileType": "api",
+          "name": "5fbf4f7d6c9d",
+          "raw": {}
+        },
+        "api": {
+          "fileId": "5fbf4f7d6c9d",
+          "name": "5fbf4f7d6c9d",
+          "method": "POST",
+          "path": "/p2-purpose/outbound/reject",
+          "taskType": "P",
+          "requestBodyType": "json"
+        },
+        "requestRoot": "body",
+        "requestParams": {},
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "objectKey": {
+              "type": "string"
+            },
+            "nodeInstId": {
+              "type": "string"
+            },
+            "targetState": {
+              "type": "string"
+            },
+            "sourceState0": {
+              "type": "string"
+            },
+            "expectedApplicant": {
+              "type": "string"
+            }
+          }
+        },
+        "responseSchema": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "canonicalMetadata": {
+          "params": [
+            {
+              "name": "objectKey",
+              "label": "单据主键",
+              "required": true,
+              "type": "string",
+              "note": "平台任务绑定的业务主键 requestId",
+              "paramName": "objectKey",
+              "paramIn": "body",
+              "description": "单据主键；平台任务绑定的业务主键 requestId",
+              "minLength": 1
+            },
+            {
+              "name": "nodeInstId",
+              "label": "待办节点实例",
+              "required": true,
+              "type": "string",
+              "note": "来自平台待办任务，不得客户端伪造",
+              "paramName": "nodeInstId",
+              "paramIn": "body",
+              "description": "待办节点实例；来自平台待办任务，不得客户端伪造",
+              "minLength": 1
+            }
+          ],
+          "responses": [
+            {
+              "statusCode": "200",
+              "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "integer",
+                    "const": 0
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "objectKey": {
+                        "type": "string"
+                      },
+                      "flowInstId": {
+                        "type": "string"
+                      },
+                      "nodeInstId": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "const": "rejected"
+                      },
+                      "approvalResult": {
+                        "type": "string",
+                        "const": "reject"
+                      }
+                    },
+                    "required": [
+                      "objectKey",
+                      "flowInstId",
+                      "nodeInstId",
+                      "state",
+                      "approvalResult"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "data"
+                ]
+              }
+            }
+          ],
+          "optDesc": "P2用途变更隔离验收：仅固定审批人UserB（Uscubjwi）可办理；禁止自审；审批身份来自当前会话及平台任务，不信任客户端字段；核实流程终态后状态条件更新并检查affectedRows；驳回终止，不允许再修改/作废/重新提交。契约结构复用 ontOilRejectV1，绑定切换为本隔离表与新流程。",
+          "fakeData": null
+        },
+        "warnings": [
+          "未能从 Gateway 返回节点推导 response 结构，响应推断使用通用 object schema，尚非已审核契约。",
+          "节点 recoverState（sql-run）：动态写入节点结果未声明静态结构。",
+          "节点 writeState（sql-run）：动态写入节点结果未声明静态结构。",
+          "节点 inputGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recordGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 nodeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 bindingGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 activeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 outcomeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 writeGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recoverGateError（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 end（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 alreadyEnd（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "节点 recoveryEnd（end）：无法从 returnData 定位返回节点，响应结构未能可靠推导。",
+          "Response schema could not be inferred reliably; the generic object is advisory, not an approved contract."
+        ],
+        "nodeSchemas": {
+          "inputGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadRecord": {
+            "type": "object",
+            "description": "出库申请单（P2用途验收）",
+            "properties": {
+              "applicantId": {
+                "type": "string",
+                "description": "申请人身份"
+              },
+              "collector": {
+                "type": "string",
+                "description": "取货人"
+              },
+              "department": {
+                "type": "string",
+                "description": "领用部门"
+              },
+              "purpose": {
+                "type": "string",
+                "description": "领用用途"
+              },
+              "requestId": {
+                "type": "string",
+                "description": "单据主键"
+              },
+              "requestNo": {
+                "type": "string",
+                "description": "出库单号"
+              },
+              "requestedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "申请时间"
+              },
+              "reviewState": {
+                "type": "string",
+                "description": "单据审核状态",
+                "default": "'draft'"
+              }
+            },
+            "required": [
+              "collector",
+              "department",
+              "purpose",
+              "requestId",
+              "requestNo",
+              "reviewState"
+            ]
+          },
+          "recordGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadNode": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "nodeGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "loadFlow": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "bindingGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "completedGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "alreadyWritten": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "activeGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "recoverState": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "submitReview": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "recoverGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "readNode": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "readFlow": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "outcomeGate": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "writeState": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "writeGate": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "schemaSources": [
+          {
+            "nodeId": "loadRecord",
+            "kind": "query",
+            "source": "database-metadata",
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "tableName": "P2_PURPOSE_REQUEST"
+          }
+        ],
+        "unresolvedNodes": [
+          {
+            "nodeId": "recoverState",
+            "kind": "sql-run",
+            "reason": "动态写入节点结果未声明静态结构。"
+          },
+          {
+            "nodeId": "writeState",
+            "kind": "sql-run",
+            "reason": "动态写入节点结果未声明静态结构。"
+          },
+          {
+            "nodeId": "inputGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recordGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "nodeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "bindingGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "activeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "outcomeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "writeGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recoverGateError",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "end",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "alreadyEnd",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          },
+          {
+            "nodeId": "recoveryEnd",
+            "kind": "end",
+            "reason": "无法从 returnData 定位返回节点，响应结构未能可靠推导。"
+          }
+        ],
+        "applicationId": "TestOnt01"
+      }
+    }
+  ]
+}

@@ -13,7 +13,9 @@ For a requested batch also read [batch-contract-audit.md](batch-contract-audit.m
    `propertyName`, documented types, descriptions and confirmed constraints. An object schema with
    empty `properties` is not a completed metadata-backed contract; resolve missing evidence or
    retain an explicit unresolved item. Scripts, dynamic SQL and remote calls may remain uncertain.
-4. Reconcile candidates with actual request reads, validation, consumer payloads and end-node output.
+4. Reconcile candidates with actual request reads, validation, consumer payloads and HTTP output.
+   Check the active end-node output mode and platform wrapping as defined in the canonical metadata
+   reference; an inferred business-result schema alone does not describe the complete HTTP response.
    Query/path/cookie/header descriptors go in `params`; JSON body properties go in `requestBody.schema`.
    Authentication headers remain platform-owned, not business input fields.
    Preserve real pagination (`objList`, `pageDesc`), detail shapes, SQL aliases and binary returns.

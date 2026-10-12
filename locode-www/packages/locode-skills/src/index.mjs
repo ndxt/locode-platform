@@ -142,6 +142,7 @@ export async function installSkills({
   const stateRoot = join(home, '.locode2', 'skills');
   const previousState = readInstallState(stateRoot);
   const managedInstallation = findManagedInstallation(previousState, target);
+  const installedDigests = new Map();
   const conflicts = (await inspectInstallation({ client, home, cwd })).conflicts;
   if (conflicts.length > 0) {
     throw new Error(
@@ -161,59 +162,78 @@ export async function installSkills({
       throw new Error(`发现用户修改过或来源未知的 Locode Skill，拒绝覆盖：${path}。请先手工处理。`);
     }
     assertNoUnmanagedFiles(path);
+    installedDigests.set(name, digest);
   }
   const sourceRoot = resolveBundledSkillsRoot();
   const sourceBundle = isPackagedBuild ? createSkillsBundle(sourceRoot) : loadSourceBundle();
   const stageSession = `.stage-${process.pid}-${Date.now()}`;
   const stageRoot = join(stateRoot, stageSession, client);
-  if (!dryRun) await mkdir(stageRoot, { recursive: true });
   const actions = [];
-  for (const name of SKILL_NAMES) {
-    const source = join(sourceRoot, name);
-    const destination = join(target, name);
-    actions.push({ name, source, destination });
-    if (dryRun) continue;
-    const files = sourceBundle.filesBySkill.get(name);
-    if (!files) throw new Error(`Locode skill bundle is incomplete: ${name}`);
-    writeSkillFiles(files, join(stageRoot, name));
-  }
-  if (!dryRun) {
-    await mkdir(target, { recursive: true });
-    for (const action of actions) {
-      const staged = join(stageRoot, action.name);
-      const previous = `${action.destination}.locode2-old-${process.pid}-${stageSession}`;
-      let movedPrevious = false;
-      try {
-        if (existsSync(action.destination)) {
-          await rename(action.destination, previous);
-          movedPrevious = true;
-        }
-        await rename(staged, action.destination);
-      } catch (error) {
-        if (movedPrevious && existsSync(previous))
-          await rename(previous, action.destination).catch(() => undefined);
-        throw error;
-      }
-      if (movedPrevious) await rm(previous, { recursive: true, force: true });
+  let installState = previousState;
+  let preserveStage = false;
+  try {
+    if (!dryRun) await mkdir(stageRoot, { recursive: true });
+    for (const name of SKILL_NAMES) {
+      const source = join(sourceRoot, name);
+      const destination = join(target, name);
+      actions.push({ name, source, destination });
+      if (dryRun) continue;
+      const files = sourceBundle.filesBySkill.get(name);
+      if (!files) throw new Error(`Locode skill bundle is incomplete: ${name}`);
+      writeSkillFiles(files, join(stageRoot, name));
     }
-    const installations = Array.isArray(previousState.installations)
-      ? previousState.installations.filter(
-          (item) => item && resolve(item.target) !== resolve(target),
-        )
-      : [];
-    installations.push({
-      client,
-      target,
-      bundleVersion: manifest.bundleVersion,
-      skills: manifest.skills.map((skill) => ({ name: skill.name, digest: skill.digest })),
-    });
-    await writeFile(
-      join(stateRoot, 'state.json'),
-      JSON.stringify({ schemaVersion: 1, installations }, null, 2) + '\n',
-    );
-    await rm(join(stateRoot, stageSession), { recursive: true, force: true }).catch(
-      () => undefined,
-    );
+    if (!dryRun) {
+      await mkdir(target, { recursive: true });
+      for (const action of actions) {
+        const digest = manifest.skills.find((skill) => skill.name === action.name).digest;
+        const nextState = stateWithManagedSkill(installState, {
+          client,
+          target,
+          bundleVersion: manifest.bundleVersion,
+          name: action.name,
+          digest,
+        });
+        // Register current content without moving a directory that may be in use.
+        if (installedDigests.get(action.name) === digest) {
+          await writeInstallState(stateRoot, stageRoot, nextState);
+          installState = nextState;
+          continue;
+        }
+        const staged = join(stageRoot, action.name);
+        const previous = `${action.destination}.locode2-old-${process.pid}-${stageSession}`;
+        let movedPrevious = false;
+        let movedReplacement = false;
+        try {
+          if (existsSync(action.destination)) {
+            await rename(action.destination, previous);
+            movedPrevious = true;
+          }
+          await rename(staged, action.destination);
+          movedReplacement = true;
+          // Keep the old directory until its replacement's ownership is durable.
+          await writeInstallState(stateRoot, stageRoot, nextState);
+          installState = nextState;
+        } catch (error) {
+          try {
+            if (movedReplacement) await rename(action.destination, staged);
+            if (movedPrevious) await rename(previous, action.destination);
+          } catch (rollbackError) {
+            preserveStage = true;
+            throw new AggregateError(
+              [error, rollbackError],
+              `Skill installation and rollback failed; retained recovery files: ${previous}, ${stageRoot}`,
+            );
+          }
+          throw error;
+        }
+        if (movedPrevious) await rm(previous, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    if (!dryRun && !preserveStage)
+      await rm(join(stateRoot, stageSession), { recursive: true, force: true }).catch(
+        () => undefined,
+      );
   }
   return { client, target, bundleVersion: manifest.bundleVersion, actions, dryRun };
 }
@@ -310,6 +330,31 @@ function findManagedInstallation(state, target) {
         (skill) => SKILL_NAMES.includes(skill?.name) && typeof skill.digest === 'string',
       ),
   );
+}
+
+function stateWithManagedSkill(state, { client, target, bundleVersion, name, digest }) {
+  const managed = findManagedInstallation(state, target);
+  const skills = new Map(managed?.skills.map((skill) => [skill.name, skill.digest]));
+  skills.set(name, digest);
+  const installations = Array.isArray(state.installations)
+    ? state.installations.filter((item) => item && resolve(item.target) !== resolve(target))
+    : [];
+  installations.push({
+    client,
+    target,
+    bundleVersion,
+    skills: SKILL_NAMES.filter((skillName) => skills.has(skillName)).map((skillName) => ({
+      name: skillName,
+      digest: skills.get(skillName),
+    })),
+  });
+  return { schemaVersion: 1, installations };
+}
+
+async function writeInstallState(stateRoot, stageRoot, state) {
+  const stagedState = join(stageRoot, 'state.json');
+  await writeFile(stagedState, JSON.stringify(state, null, 2) + '\n', { flush: true });
+  await rename(stagedState, join(stateRoot, 'state.json'));
 }
 
 function loadSourceBundle() {

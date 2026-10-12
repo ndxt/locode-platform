@@ -7,7 +7,7 @@ sufficient for a conceptual explanation; read graph or save recipes only when do
 | ---------------------------------------- | ---------------------- | ---------------------- |
 | Query/path/cookie/header descriptors     | `extProps.params`      | `extProps.params`      |
 | JSON body contract                       | `extProps.requestBody` | `extProps.requestBody` |
-| Actual end-node business payload         | `extProps.responses`   | `extProps.responses`   |
+| Actual HTTP response payload            | `extProps.responses`   | `extProps.responses`   |
 | Purpose, limitations, supported synonyms | `meta.optDesc`         | root `optDesc`         |
 | Mock/example text                        | `meta.fakeData`        | root `fakeData`        |
 
@@ -24,8 +24,20 @@ debug/default values, not descriptors. `requestBody` is `{ required, schema }`; 
 belong in that schema. MCP exposes it as `inputSchema.properties.body`, with no second body wrapper.
 `responses` is an array, for example `[{"statusCode":"200","schema":{"type":"string"}}]`,
 not an OpenAPI map keyed by status. Each descriptor uses a string `statusCode` and the actual
-business payload `schema`; preserve record IDs, enums,
-units, pagination, binary results and errors, without inventing a transport envelope.
+HTTP response payload `schema`; preserve record IDs, enums, units, pagination, binary results and errors.
+For ordinary `resultType: data`, the platform wraps the end-node business result in
+`{ code, message, data }`; describe that complete HTTP payload, with the business fields inside
+`data`. `resultType: raw` returns the value as-is. Check the active output mode and confirmed
+response rather than blindly stripping `data` or adding an envelope. An inferred end-node schema
+does not by itself establish the HTTP response contract. Documentation and MCP project the saved
+response schema without automatically wrapping or unwrapping it.
+The HTTP serializer returns Long values outside JavaScript's safe integer range as exact canonical
+decimal strings; safe Long values can remain JSON numbers. Preserve those strings in primary-key
+parameters, request bodies, examples and readbacks, without `Number`/`parseInt` coercion. A new
+response contract for a Long field must admit its actual number/string wire forms; metadata
+`fieldType=long` alone does not justify an integer-only HTTP schema. Use confirmed output evidence
+and native signed 64-bit bounds; do not change every numeric field to string or invent a schema
+from one example. An already unsafe JavaScript number cannot recover the original key's digits.
 Use evidence for requiredness, bounds and execution effects, never names or example values.
 Optional means the field may be absent; it does not establish a default, locale fallback or other
 missing-value behavior. Describe only confirmed behavior, leaving unspecified rules unresolved.
