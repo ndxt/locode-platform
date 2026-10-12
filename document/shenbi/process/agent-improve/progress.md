@@ -2,6 +2,10 @@
 
 更新日期：2026-10-12。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
+## 2026-10-12 4.1.0 候选验证与发布排期
+
+`@locode2/skills@4.1.0` 与 `@locode2/mcp@4.1.0` 已使用标准 `pnpm pack` 生成候选包；仓库外离线安装及候选综合测试、安装后 stdio 测试通过，摘要见 [4.1.0 验证记录](../../../../locode-www/packages/locode-mcp/VALIDATION-4.1.0.md)。用户没有 npm 账号，要求研发结束后由实施人员发布；两个包保持未发布，`release.json` 保持 `candidate`，`latest`/`next` dist-tag 不变。按实施计划，发布不阻塞当前本地代码、技能与公司环境验收。候选包证据修订已提交 `e01eed6607316bfb3884126f058c341a83962655` 并推送，`master` 与 `origin/master` 一致。
+
 ## 2026-10-12 目标恢复与 B15/F04 接续
 
 恢复的是同一份 B00–B15 实施目标，不改变顺序，也不暂停 B15。B15 的 F02/F03 三工件样例已按其原生计划完成独立读取；该样例明文限定不建表，因此总现场验收的 F04 另建 [独立验收计划](field/f04-b15-testont01-20261012.md)，不回写或扩大已完成样例。接续后完成 F04-A 只读预检、原生表草稿保存、单表指纹绑定发布、物理层独立回读，并将唯一 B15 表以最新远端正文合并后单件 CAS 保存回 `tableDesign`，再独立回读确认一致；F04 的设计文档持久化缺口已关闭，F04结构闭环通过。B15 总闭环未暂停、也未完成；F05–F10、B10 真实 Browser/stdio 同任务原生闭环及其它现场分支继续推进。
@@ -112,12 +116,12 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
 | B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
 | B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
-| B10  | MCP 安装与认证连通通过；Browser/stdio 同任务原生闭环仍待验 | 独立business MCP server/bin/exports/tests已移除；同任务夹具现通过真实 MCP stdio 子进程验证来源、上下文、计划版本、Markdown暂存/提交/file_read回读；JSON边界规范化后逐项一致，专项1/1通过。MCP包此前全量测试830项829通过/0失败/1 Windows跳过，confirmed publish schema要求非空预览 fingerprint；宿主池14/14、构建CLI stdio 2/2。替代90天凭据已写入用户级Codex配置；`codex mcp list` 显示 locode enabled，MCP doctor 已验证当前用户认证、租户及TestOnt01工作区访问（mode=v2、revision 1103）。本轮stdio工具清单66项，唯一tableDesign搜索通过；实时远端原生保存回读、跨入口版本/权限反例仍待验。Bubble仍走应用内运行时，不要求MCP覆盖 |
+| B10  | MCP 安装与认证连通通过；4.1.0 候选验证通过；Browser/stdio 同任务原生闭环仍待验 | 独立business MCP server/bin/exports/tests已移除；同任务夹具通过真实 MCP stdio 子进程验证来源、上下文、计划版本、Markdown暂存/提交/file_read回读；JSON边界规范化后逐项一致，专项1/1通过。MCP包此前全量测试833项832通过/0失败/1 Windows跳过；确认发布schema要求非空预览fingerprint；宿主池14/14、构建CLI stdio 2/2。替代90天凭据已安装，`codex mcp list` 显示 locode enabled，MCP doctor 已验证用户认证、租户及TestOnt01工作区访问（mode=v2、revision 1103）。4.1.0 Skills/MCP 标准 pnpm tarball 离线安装及综合验收1/1、已安装CLI stdio 2/2通过，摘要见验证记录；用户无 npm 账号，明确要求研发结束后由实施人员发布，因此候选保持未发布且不改dist-tag，此项不阻塞计划。实时远端跨入口同任务、权限/版本反例仍待验。Bubble仍走应用内运行时，不要求MCP覆盖 |
 | B11  | 修复后代码与专项集成验证完成                 | typed APIprofile、fresh原生依赖、CAS、父代理接线；追加统一原生extProps.params、共享描述符验证和生成映射；当前API20、managed16、MCP metadata/context31、Skills79项通过；保留3并发/一层嵌套，修复后收益尚无新实测                                                                                                                |
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
 | B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
-| B15  | F02/F03 核心工件与 F04 物理结构已验，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块和 docType=plan 计划已原生保存/读取（需求 revision 1102、计划 revision 1103、正文及来源指纹匹配）；F04 另建的 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布成功，fingerprint 与 SQL 预览绑定，物理回读确认 8 列且无业务行。F05 独立计划已形成；当前样例计划明确本轮不创建页面、API、流程，后续工件另按分支办理；本地表草稿未记录 ID 主键生成机制，不执行 POST。F08 功能问答和库存查询导航通过，零行统计已增加明确的未绘图空状态，非空图形、本人查询/待办、参数补齐和办理仍待验。tableDesign 文件仍待安全单文件同步；REQUEST_NO 唯一索引、CHECK、流程/权限、Browser/stdio 同任务原生闭环、权限/版本/恢复正反例和 F05–F10 均未全部验收。保持不做全项目 flush、不重放旧审批实例 |
+| B15  | F02/F03 核心工件与 F04 结构闭环已验，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块和 docType=plan 计划已原生保存/读取（需求 revision 1102、计划 revision 1103、正文及来源指纹匹配）；F04 另建的 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布成功，fingerprint 与 SQL 预览绑定，物理回读确认8列且无业务行；目标表也已从最新远端 `tableDesign` 正文合并后单件CAS保存并独立回读一致。F05独立计划已形成；当前样例计划明确本轮不创建页面、API、流程，后续工件另按分支办理；本地表草稿未记录ID主键生成机制，不执行POST。F08功能问答和库存查询导航通过，零行统计已增加明确的未绘图空状态，非空图形、本人查询/待办、参数补齐和办理仍待验。REQUEST_NO唯一索引、CHECK、流程/权限、Browser/stdio同任务原生闭环、权限/版本/恢复正反例和F05–F10均未全部验收。保持不做全项目flush、不重放旧审批实例 |
 
 ## 2026-10-10 启动
 
