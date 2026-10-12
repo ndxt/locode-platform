@@ -22,6 +22,7 @@
     "sourceTruncated": "The API truncated the query result. The chart and table contain only partial data, not the full result. Narrow the query.",
     "empty": "This query returned no data. No zero values or business state are inferred.",
     "loading": "Loading chart…",
+    "chartEmpty": "The query returned no rows, so no chart was drawn. The empty result is shown below.",
     "chartFallback": "The chart is unavailable. The table below contains the same result.",
     "denied": "Access to this source has been revoked. Analysis data is hidden.",
     "changed": "The API definition changed. Run the query again.",

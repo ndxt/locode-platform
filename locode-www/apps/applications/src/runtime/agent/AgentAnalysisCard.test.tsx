@@ -93,7 +93,12 @@ describe('analysis cards', () => {
     );
     await screen.findByText('Chart');
     expect(screen.getByText('7.5')).toBeInTheDocument();
-    rerender(<AgentAnalysisCard view={{ ...view, rows: [] }} />);
+    rerender(
+      <AgentAnalysisCard view={{ ...view, chart: { ...view.chart, kind: 'column' }, rows: [] }} />,
+    );
+    expect(
+      screen.getByText('查询未返回记录，未绘制图表；下方保留同一查询的空结果。'),
+    ).toBeVisible();
     expect(screen.getByText('本次查询没有数据，不补零或推断业务状态。')).toBeInTheDocument();
     rerender(<AgentAnalysisCard view={{ ...view, availability: 'denied' }} />);
     expect(screen.queryByText('7.5')).not.toBeInTheDocument();

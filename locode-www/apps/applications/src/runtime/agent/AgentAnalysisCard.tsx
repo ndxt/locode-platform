@@ -85,16 +85,19 @@ export function AgentAnalysisCard({ view }: { view: AgentAnalysisView }) {
           {view.displayTruncated && (
             <Alert type="warning" title={t('analysis.truncated', { count: view.returnedRows })} />
           )}
-          {view.rows.length > 0 && view.chart.kind !== 'table' && (
-            <ChartFallback
-              key={view.id}
-              fallback={<Alert type="info" title={t('analysis.chartFallback')} />}
-            >
-              <Suspense fallback={<div role="status">{t('analysis.loading')}</div>}>
-                <Chart view={view} />
-              </Suspense>
-            </ChartFallback>
-          )}
+          {view.chart.kind !== 'table' &&
+            (view.rows.length > 0 ? (
+              <ChartFallback
+                key={view.id}
+                fallback={<Alert type="info" title={t('analysis.chartFallback')} />}
+              >
+                <Suspense fallback={<div role="status">{t('analysis.loading')}</div>}>
+                  <Chart view={view} />
+                </Suspense>
+              </ChartFallback>
+            ) : (
+              <Alert type="info" title={t('analysis.chartEmpty')} />
+            ))}
           <Table
             size="small"
             dataSource={view.rows.map((values, index) => ({ key: index, values }))}
