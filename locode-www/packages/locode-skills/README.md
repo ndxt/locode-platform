@@ -8,11 +8,11 @@ DB/API/页面/流程、菜单与请求的角色/接口权限、验收。数据�
 单工件编辑只加载相关领域。需求路由独立加载需求 Skill，不强制本体或全部生成资料。
 这些 Skills 服务设计期 ShenBi，Agent Bubble 仍使用当前用户/应用的业务能力目录。
 
-安装并校验 4.0.0：
+安装并校验 4.1.0：
 
 ```powershell
-npx --yes @locode2/skills@4.0.0 install --client codex
-npx --yes @locode2/skills@4.0.0 doctor --client codex
+npx --yes @locode2/skills@4.1.0 install --client codex
+npx --yes @locode2/skills@4.1.0 doctor --client codex
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器按实际目标目录、技能名称及当前摘要记录所有权，只更新未被修改的受管副本。其他目录的重复副本、未知或用户修改过的目录会报告冲突，不再自动迁移；缺少 SKILL.md 的同名目录也受保护。`serve` 不会自动修改本地文件。
@@ -20,6 +20,7 @@ Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/ski
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
 
 **4.0.0 与配套 MCP 一起升级：文件树、差异、数据库草稿保存和未知提交恢复存在契约变更。**
+4.1.0 增加独立需求分析 Skill，仍需与配套 MCP 一起升级以保证版本与资源清单一致。
 
 - `file_tree_list` 使用平铺 `nodes` 与 `nodePage`，不再返回 `flatNodes`/嵌套 `children`。
   按 `nextOffset` 与首次读取的 `expectedRevision` 完整翻页，版本变化重新枚举。
@@ -56,7 +57,7 @@ Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/ski
 独立工作流布局与拓扑规则影响。
 
 升级后重启 MCP、刷新内置 Agent 并重新读取 Skill。核对 MCP initialize 版本与
-`skill_list.bundleVersion` 均为 4.0.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
+`skill_list.bundleVersion` 均为 4.1.0，同时核对内容摘要；连接绿灯或旧会话的 Skill 内容
 不能证明新版本已加载。
 
 历史 2.0.1 与 `@locode2/mcp@2.0.1` 配套，曾采用原 Stage、操作 ID 和冻结请求精确重试；

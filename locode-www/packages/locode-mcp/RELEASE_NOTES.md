@@ -1,3 +1,21 @@
+# @locode2/mcp 4.1.0
+
+本版与 `@locode2/skills@4.1.0` 配套发布，包含 `locode-requirements` 需求分析 Skill，并修正 MCP 数据库设计文档读取契约。
+
+- 现有 `tableDesign` 可经 `artifact_diff` 只读比较，并经 `artifact_validate`、`artifact_stage`
+  与 `artifact_commit` 保存到 Workspace；输入必须显式绑定 `docType: tableDesign` 和稳定的
+  现有 `fileId`，拒绝意外创建新设计文档。
+- Validate/Stage 前要求当前会话读取基础 `locode` 和领域 `locode-db` Skill。
+- Workspace commit 仅保存设计文档草稿，不执行物理 DDL，不自动发布数据库结构。
+- 通用 artifact 工具 schema 只列出 handler 实际支持的文件类型，避免向模型暴露会被拒绝的
+  `ontology` / `document` 别名。
+- MCP 仍只提供 ShenBi 开发能力；Agent Bubble 的应用知识问答、页面导航、业务查询、业务提交与统计图表不属于 MCP persona。
+
+外置 stdio 与内置 Agent 共用同一套工件校验和保存服务。升级后重新连接 MCP 并读取使用到的
+Skills；npm 发布不部署后端或浏览器编辑器，也不代表真实业务行为已验收。
+
+---
+
 # @locode2/mcp 4.0.0
 
 本版精确依赖 `@locode2/skills@4.0.0`。文件树、差异比较、数据库草稿输入和未知提交恢复有破坏性变更；外置 MCP 与内置 Agent 同步升级。

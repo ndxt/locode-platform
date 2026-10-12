@@ -26,11 +26,18 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
-The 4.0.0 MCP/Skills pair adds bounded file-tree and diff results, guarded database draft saves,
-explicit saved-artifact publication and native resolution of uncertain creates. Workflow layout
-protection remains available, and authored workflow intent survives draft/runtime conversions.
-Publishing these npm packages does not deploy the backend or browser editor; verify those
-components separately against the target environment.
+The 4.1.0 MCP package is paired with `@locode2/skills@4.1.0` and adds the `locode-requirements`
+Skill for traceable Locode requirement drafting. It fixes the artifact contract
+for existing database `tableDesign` documents: `artifact_diff`, `artifact_validate`,
+`artifact_stage` and `artifact_commit` accept only `fileType: db`, explicit `docType: tableDesign`,
+and a stable existing `fileId`. Validation and staging require the `locode` and `locode-db` Skills.
+Committing saves the design document as a draft and does not publish physical DDL.
+
+The 4.0.0 pair adds bounded file-tree and diff results, guarded database draft saves, explicit
+saved-artifact publication and native resolution of uncertain creates. Workflow layout protection
+remains available, and authored workflow intent survives draft/runtime conversions. Publishing
+these npm packages does not deploy the backend or browser editor; verify those components
+separately against the target environment.
 
 ## Breaking changes: migrate from 3.0.0
 
@@ -103,7 +110,7 @@ consumers before upgrading. External MCP and embedded Agent tools follow the sam
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@4.0.0 serve
+npx --yes @locode2/mcp@4.1.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -138,7 +145,7 @@ between Redis and H2.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@4.0.0 doctor
+npx --yes @locode2/mcp@4.1.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -186,7 +193,7 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@4.0.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@4.1.0 doctor --offline
 ```
 
 ## Portable skills
@@ -206,7 +213,7 @@ does not authorize a save or batch rewrite. Root/per-transition `editorLayout` p
 and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
 New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
 warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
-after upgrading. Verify MCP initialize version 4.0.0, skill_list bundleVersion 4.0.0, current
+after upgrading. Verify MCP initialize version 4.1.0, skill_list bundleVersion 4.1.0, current
 Skill digests, tool options and result shape; a green connection indicator alone does not prove
 that the active process loaded the new package. Re-read locode and locode-flow in the new session.
 
@@ -218,14 +225,14 @@ Set new workflows' actual business owner in `attrs.moduleId` and preserve it on 
 `moduleId`, directory or stage argument is not a substitute. Validation, staging and unfinished
 commits check the submitted topology, while completed commits keep their idempotent receipts.
 
-The 10 Locode Skills are published independently as `@locode2/skills@4.0.0`.
+The 11 Locode Skills are published independently as `@locode2/skills@4.1.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@4.0.0 install --client codex
-npx --yes @locode2/skills@4.0.0 doctor --client codex
+npx --yes @locode2/skills@4.1.0 install --client codex
+npx --yes @locode2/skills@4.1.0 doctor --client codex
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
