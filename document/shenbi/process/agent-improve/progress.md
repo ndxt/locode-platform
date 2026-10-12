@@ -26,6 +26,7 @@ F04 实际发布尝试中发现：物理表发布服务已经要求调用方传�
 - Agent Bubble 另开新会话后，基于当前配置回答了库存、入库、出库、操作日志查询及图表等功能；随后给出只读“库存查询列表”入口，点击后实际导航至 TestOnt01 页面 `07dd55f77e7ace52c29472`。本轮没有执行查询或写入。该结果是 F08 问答/导航部分通过，不代表本人查询、待办、参数补齐、办理或图表数据源已验。
 - 随后在业务助手请求 UserD 授权范围内的库存状态汇总与饼图。实际查询来源为只读 DDE `GET /dde/run/71d44e8c091c`（别名 `/dde/gateway/TestOnt01/inventory/item/list`，`inventory_item`，metadata tableId `CSF2JzKiTsSVqDf0kLkr4w`），无筛选、pageNo=1/pageSize=200，返回 total=0；Agent 未展示明细，也未调用写接口。该空结果不能验证统计覆盖完整性。
 - Bubble 将请求的饼图改为柱状图，称“图表卡片已生成”；但页面实际可访问结果只有来源/条件说明和空表格，截图没有可见柱状图或饼图，AX 结构也未暴露图形数据点/ChartSpec。因此图表要求未通过，且功能介绍声称支持饼图与这次运行中的“当前不支持饼图”存在冲突。未补造状态数值。
+- 为避免把“无库存”误解为整个应用无可分析数据，另测试只读产品列表统计：来源为 `product`（tableId `O0zeZz8BS32YaNwmy5Lomw`）、DDE `GET /dde/run/cba90b96f6cb`，别名 `/dde/gateway/TestOnt01/basic/product/list`，无筛选、page 1/200；接口 `totalRows=0`，没有截断。助手仍只显示空表格并声称柱状图卡片已生成，未出现可见图表或可回读 ChartSpec。该次不查询记录明细，不涉及写入；F08 图表仍未通过。
 - 随后查询当前UserD本人待办的汇总，Bubble 明确回复当前应用没有可验证的待办查询能力；按请求未改查出库单、历史记录或其他用户数据，也未办理。
 - B15 仍在进行：F04 的物理建表通过但原生 GET 明确确认远端 tableDesign 缺目标表；F05 仅完成资料/边界准备，API/page 仍未创建且 POST 主键生成未证实；F06 仍缺不同于 UserD 的审批账号；F08 问答/导航通过、查询返回0条，图表未通过，待办/参数补齐/办理仍待验；F09 的 Browser/stdio MCP 同计划原生回读待验；F10 尚未完成。
 
