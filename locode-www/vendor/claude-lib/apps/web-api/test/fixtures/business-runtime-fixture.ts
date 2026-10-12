@@ -15,9 +15,24 @@ import { prepareRuntimeAgentTools, executeRuntimeForm } from '../../src/server.j
 import type { RuntimeConversationState } from '../../src/runtimeConversation.js';
 
 export const businessDigest = 'a'.repeat(64);
+type BusinessMetadataOverride = {
+  applicationId?: string;
+  optApiId?: string;
+  httpMethod?: string;
+  inputBindings?: Record<string, { in: string; name?: string; wholeBody?: boolean }>;
+};
+
 export function createBusinessRuntimeFixture() {
-  const requests: Array<{ path: string; method: string; person: string | null }> = [];
+  const requests: Array<{
+    path: string;
+    method: string;
+    person: string | null;
+    body: unknown;
+    contentType: string | null;
+    redirect: RequestRedirect | undefined;
+  }> = [];
   const records = new Map<string, { state: RuntimeConversationState; revision: string }>();
+  const metadataOverrides = new Map<string, BusinessMetadataOverride>();
   let denied = false;
   let changed = false;
   let apiDenied = false;
@@ -64,6 +79,7 @@ export function createBusinessRuntimeFixture() {
       httpMethod:
         id === 'query' ? 'GET' : id === 'put' ? 'PUT' : id === 'delete' ? 'DELETE' : 'POST',
       execution: { effect: id === 'query' ? 'read' : 'write' },
+      ...metadataOverrides.get(id),
     },
   });
   const backendFetch: typeof fetch = async (url, options) => {
@@ -71,7 +87,14 @@ export function createBusinessRuntimeFixture() {
     const path = parsed.pathname;
     const headers = new Headers(options?.headers);
     const person = headers.get('x-auth-token');
-    requests.push({ path: `${path}${parsed.search}`, method: options?.method ?? 'GET', person });
+    requests.push({
+      path: `${path}${parsed.search}`,
+      method: options?.method ?? 'GET',
+      person,
+      body: typeof options?.body === 'string' ? JSON.parse(options.body) : options?.body,
+      contentType: headers.get('content-type'),
+      redirect: options?.redirect,
+    });
     if (path === '/sys/auth/currentUser')
       return ['token-A', 'token-B'].includes(person || '')
         ? Response.json({ code: 0, data: { userCode: person === 'token-B' ? 'B' : 'A' } })
@@ -105,6 +128,7 @@ export function createBusinessRuntimeFixture() {
       });
     }
     if (/^\/dde\/run\/(post|put|delete)$/.test(path)) {
+      assert.equal(options?.method, path.split('/').at(-1)!.toUpperCase());
       writes++;
       if (lostReceipt) throw Error('Disconnected after dispatch');
       return Response.json({ code: 0, message: 'accepted', data: { id: 'real-receipt' } });
@@ -201,101 +225,103 @@ export function createBusinessRuntimeFixture() {
     throw Error(`Unexpected offline request: ${path}`);
   };
   const backendOptions = { baseUrl: 'http://backend', fetch: backendFetch };
-  const router = createRuntimeAgentRouter({
-    now: () => clock,
-    authenticate: createLocodeIdentityVerifier({
-      baseUrl: () => backendOptions.baseUrl,
-      fetch: backendFetch,
-    }),
-    authorizeScope: createLocodeScopeAuthorizer({
-      baseUrl: () => backendOptions.baseUrl,
-      fetch: backendFetch,
-    }),
-    describeFormTool: (input) =>
-      assertLocodeToolScope({ ...input, purpose: 'prepare-form' }, backendOptions),
-    executeForm: (input) =>
-      executeRuntimeForm(input, {
-        locodeApiBaseUrl: backendOptions.baseUrl,
-        fetcher: backendFetch,
+  const buildRouter = () =>
+    createRuntimeAgentRouter({
+      now: () => clock,
+      authenticate: createLocodeIdentityVerifier({
+        baseUrl: () => backendOptions.baseUrl,
+        fetch: backendFetch,
       }),
-    prepareBusinessTools: async (input, turn) => {
-      const barrier = preparationBarrier;
-      preparationBarrier = undefined;
-      if (barrier) {
-        barrier.entered();
-        await barrier.wait;
-      }
-      return prepareRuntimeAgentTools(
-        input,
-        { locodeApiBaseUrl: backendOptions.baseUrl, fetcher: backendFetch },
-        true,
-        turn,
-      );
-    },
-    listBusinessNavigation: (input) => listRuntimeBusinessNavigation(input, backendOptions),
-    resolveNavigation: (input) => resolveRuntimeNavigation(input, backendOptions),
-    knowledgeBases: [
-      {
-        id: 'own',
-        applicationId: 'app',
-        topUnit: 'tenant',
-        name: 'Own knowledge',
-        documents: [
-          {
-            id: 'own-doc',
-            title: 'Application rules',
-            content: 'Application amount must match the published policy.',
-          },
-        ],
+      authorizeScope: createLocodeScopeAuthorizer({
+        baseUrl: () => backendOptions.baseUrl,
+        fetch: backendFetch,
+      }),
+      describeFormTool: (input) =>
+        assertLocodeToolScope({ ...input, purpose: 'prepare-form' }, backendOptions),
+      executeForm: (input) =>
+        executeRuntimeForm(input, {
+          locodeApiBaseUrl: backendOptions.baseUrl,
+          fetcher: backendFetch,
+        }),
+      prepareBusinessTools: async (input, turn) => {
+        const barrier = preparationBarrier;
+        preparationBarrier = undefined;
+        if (barrier) {
+          barrier.entered();
+          await barrier.wait;
+        }
+        return prepareRuntimeAgentTools(
+          input,
+          { locodeApiBaseUrl: backendOptions.baseUrl, fetcher: backendFetch },
+          true,
+          turn,
+        );
       },
-      {
-        id: 'foreign',
-        applicationId: 'other',
-        topUnit: 'tenant',
-        name: 'Other knowledge',
-        documents: [
-          {
-            id: 'foreign-doc',
-            title: 'Application secrets',
-            content: 'Application foreign secret',
-          },
-        ],
+      listBusinessNavigation: (input) => listRuntimeBusinessNavigation(input, backendOptions),
+      resolveNavigation: (input) => resolveRuntimeNavigation(input, backendOptions),
+      knowledgeBases: [
+        {
+          id: 'own',
+          applicationId: 'app',
+          topUnit: 'tenant',
+          name: 'Own knowledge',
+          documents: [
+            {
+              id: 'own-doc',
+              title: 'Application rules',
+              content: 'Application amount must match the published policy.',
+            },
+          ],
+        },
+        {
+          id: 'foreign',
+          applicationId: 'other',
+          topUnit: 'tenant',
+          name: 'Other knowledge',
+          documents: [
+            {
+              id: 'foreign-doc',
+              title: 'Application secrets',
+              content: 'Application foreign secret',
+            },
+          ],
+        },
+        {
+          id: 'unassigned',
+          name: 'Unassigned knowledge',
+          documents: [
+            {
+              id: 'legacy-doc',
+              title: 'Application old secret',
+              content: 'Application unassigned secret',
+            },
+          ],
+        },
+      ],
+      conversationStore: (headers) => ({
+        list: async () => [],
+        load: async (id) => {
+          const value = records.get(id);
+          const person = headers.get('x-auth-token') === 'token-B' ? 'B' : 'A';
+          if (!value || value.state.session.userId !== person) throw new RuntimeScopeError(404);
+          return structuredClone(value);
+        },
+        save: async (id, _app, state, expected) => {
+          if (records.get(id)?.revision !== expected)
+            throw new RuntimePolicyError(409, 'Conversation changed.');
+          const revision = String(++revisionCounter);
+          records.set(id, structuredClone({ state, revision }));
+          return revision;
+        },
+        delete: async () => {
+          throw Error('Unexpected deletion');
+        },
+      }),
+      streamModel: () => {
+        throw Error('Agent Bubble runtime must not invoke the model executor');
       },
-      {
-        id: 'unassigned',
-        name: 'Unassigned knowledge',
-        documents: [
-          {
-            id: 'legacy-doc',
-            title: 'Application old secret',
-            content: 'Application unassigned secret',
-          },
-        ],
-      },
-    ],
-    conversationStore: (headers) => ({
-      list: async () => [],
-      load: async (id) => {
-        const value = records.get(id);
-        const person = headers.get('x-auth-token') === 'token-B' ? 'B' : 'A';
-        if (!value || value.state.session.userId !== person) throw new RuntimeScopeError(404);
-        return structuredClone(value);
-      },
-      save: async (id, _app, state, expected) => {
-        if (records.get(id)?.revision !== expected)
-          throw new RuntimePolicyError(409, 'Conversation changed.');
-        const revision = String(++revisionCounter);
-        records.set(id, structuredClone({ state, revision }));
-        return revision;
-      },
-      delete: async () => {
-        throw Error('Unexpected deletion');
-      },
-    }),
-    streamModel: () => {
-      throw Error('Agent Bubble runtime must not invoke the model executor');
-    },
-  });
+    });
+  let router = buildRouter();
   const request = async (path: string, method = 'GET', body?: unknown, token = 'token-A') =>
     router.request(path, {
       method,
@@ -303,7 +329,9 @@ export function createBusinessRuntimeFixture() {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   return {
-    router,
+    get router() {
+      return router;
+    },
     requests,
     records,
     request,
@@ -321,6 +349,12 @@ export function createBusinessRuntimeFixture() {
     },
     denyApi: () => {
       apiDenied = true;
+    },
+    overrideMetadata: (id: string, value: BusinessMetadataOverride) => {
+      metadataOverrides.set(id, value);
+    },
+    restartRouter: () => {
+      router = buildRouter();
     },
     pauseNextPreparation: () => {
       let entered!: () => void;

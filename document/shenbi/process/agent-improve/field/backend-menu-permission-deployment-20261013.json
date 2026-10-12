@@ -1,0 +1,44 @@
+{
+  "backendPid": 31056,
+  "deploymentTimeLocal": "2026-10-13T03:03:25.0757467+08:00",
+  "backendPort": 8080,
+  "jarSha256": "5F76C49528FC359B04788B12F92C6D9B348EC8F73AC82C8668D9431AB60F63C5",
+  "applicationYamlSha256BeforeAndAfter": "2E46FF5F8F23F11092E3CE4193CBA87442624C20591A45C51E94D56AA9D1E1A7",
+  "mysqlConfigurationChanged": false,
+  "coreReactorInstallExitCode": 0,
+  "backendForcedPackageExitCode": 0,
+  "frontendFrozenInstallExitCode": 0,
+  "packageBuildsSkippedTests": true,
+  "shenbi3100Restarted": false,
+  "providerRequestSent": false,
+  "scope": "Company-config menu CAS and application permission deployment with protected IDE proxy verification",
+  "commit": "f7a487b5f",
+  "jdk": "17.0.18.8",
+  "frontendWorkspaceCount": 57,
+  "startedApplicationObserved": true,
+  "loginConfig": {
+    "httpStatus": 200,
+    "businessCode": 0
+  },
+  "heartbeat": {
+    "httpStatus": 200,
+    "businessCode": 0
+  },
+  "anonymousCurrentUserHttpStatus": 401,
+  "browserAfterRefresh": {
+    "port": 5173,
+    "applicationId": "TestOnt01",
+    "visibleUser": "测试开发「组织管理员」",
+    "savedTokenRestored": true
+  },
+  "protectedProxyObserved": {
+    "path": "/apis/locode/app/info/resources/services/TestOnt01",
+    "httpStatus": 200,
+    "networkEventsTruncated": false,
+    "networkEventsHasMore": false
+  },
+  "freshNativeIdentityEvidence": "f07-permissions-preflight-20261013.json",
+  "separateAffectedJavaCasesPassed": 82,
+  "f07FullyPassed": false,
+  "b15FullyPassed": false
+}

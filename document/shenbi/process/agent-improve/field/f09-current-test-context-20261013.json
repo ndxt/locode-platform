@@ -1,0 +1,408 @@
+{
+  "readOnly": true,
+  "applicationId": "TestOnt01",
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "apiTestContexts": {
+    "cb2129821714604b7189e6a95c196f91": {
+      "result": {
+        "ref": {
+          "fileId": "cb2129821714604b7189e6a95c196f91",
+          "fileType": "api",
+          "name": "cb2129821714604b7189e6a95c196f91",
+          "raw": {}
+        },
+        "api": {
+          "fileId": "cb2129821714604b7189e6a95c196f91",
+          "name": "cb2129821714604b7189e6a95c196f91",
+          "method": "GET",
+          "path": "/api/testont01/b15-f05-20261012/requests",
+          "taskType": "G"
+        },
+        "requestRoot": "query",
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "开始",
+            "config": {
+              "httpMethod": "GET",
+              "path": "/api/testont01/b15-f05-20261012/requests",
+              "name": "开始",
+              "description": "API入口，接收分页/状态/排序请求参数。"
+            },
+            "inputKeys": [],
+            "outputKeys": []
+          },
+          {
+            "id": "node_query",
+            "kind": "query",
+            "label": "查询本人申请列表",
+            "config": {
+              "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+              "queryType": "list",
+              "queryParams": {
+                "applicantId_eq": {
+                  "__type__": "template",
+                  "value": "${__session_user.userCode}"
+                },
+                "status_eq": {
+                  "__type__": "template",
+                  "value": "${__request_params.status}"
+                }
+              },
+              "isAppendRequestParams": false,
+              "pageNo": {
+                "__type__": "template",
+                "value": "=if(isempty(__request_params.pageNo) || toNumber(__request_params.pageNo) < 1, 1, toNumber(__request_params.pageNo))"
+              },
+              "pageSize": {
+                "__type__": "template",
+                "value": "=if(isempty(__request_params.pageSize) || toNumber(__request_params.pageSize) < 1, 20, if(toNumber(__request_params.pageSize) > 100, 100, toNumber(__request_params.pageSize)))"
+              },
+              "sort": {
+                "__type__": "template",
+                "value": "=if(isempty(__request_params.sort), 'createdAt', if(__request_params.sort == 'id' || __request_params.sort == 'requestNo' || __request_params.sort == 'itemName' || __request_params.sort == 'quantity' || __request_params.sort == 'purpose' || __request_params.sort == 'applicantId' || __request_params.sort == 'createdAt' || __request_params.sort == 'status', __request_params.sort, 'createdAt'))"
+              },
+              "order": {
+                "__type__": "template",
+                "value": "=if(__request_params.order == 'asc', 'asc', 'desc')"
+              },
+              "isReturnPageInfo": true,
+              "name": "查询本人申请列表",
+              "description": "仅查询 B15_20261010_REQUEST；申请人绑定服务端会话用户，不接受请求参数覆盖。"
+            },
+            "inputKeys": [],
+            "outputKeys": []
+          },
+          {
+            "id": "node_end",
+            "kind": "end",
+            "label": "返回结果",
+            "config": {
+              "resultType": "data",
+              "returnData": {
+                "__type__": "variable",
+                "value": "node_query"
+              },
+              "name": "返回结果",
+              "description": "返回 objList 与 pageDesc 分页结果。"
+            },
+            "inputKeys": [],
+            "outputKeys": [
+              "__type__",
+              "value"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "edge_start_query",
+            "source": "start",
+            "sourceHandle": "request",
+            "target": "node_query",
+            "targetHandle": "params"
+          },
+          {
+            "id": "edge_query_end",
+            "source": "node_query",
+            "sourceHandle": "result",
+            "target": "node_end",
+            "targetHandle": "result"
+          }
+        ],
+        "requestParams": {},
+        "returnNode": {
+          "id": "node_end",
+          "kind": "end",
+          "label": "返回结果",
+          "config": {
+            "resultType": "data",
+            "returnData": {
+              "__type__": "variable",
+              "value": "node_query"
+            },
+            "name": "返回结果",
+            "description": "返回 objList 与 pageDesc 分页结果。"
+          },
+          "inputKeys": [],
+          "outputKeys": [
+            "__type__",
+            "value"
+          ]
+        },
+        "existingTests": [],
+        "applicationId": "TestOnt01"
+      }
+    },
+    "8ceccd42e7909bb65543792f2257f61f": {
+      "result": {
+        "ref": {
+          "fileId": "8ceccd42e7909bb65543792f2257f61f",
+          "fileType": "api",
+          "name": "8ceccd42e7909bb65543792f2257f61f",
+          "raw": {}
+        },
+        "api": {
+          "fileId": "8ceccd42e7909bb65543792f2257f61f",
+          "name": "8ceccd42e7909bb65543792f2257f61f",
+          "method": "POST",
+          "path": "/api/testont01/b15-f05-20261012/requests",
+          "taskType": "P",
+          "requestBodyType": "obj"
+        },
+        "requestRoot": "body",
+        "nodes": [
+          {
+            "id": "start",
+            "kind": "start",
+            "label": "开始",
+            "config": {
+              "httpMethod": "POST",
+              "path": "/api/testont01/b15-f05-20261012/requests",
+              "name": "开始",
+              "description": "接收 JSON 创建申请请求；业务字段由后续节点白名单校验。"
+            },
+            "inputKeys": [],
+            "outputKeys": []
+          },
+          {
+            "id": "node_validate",
+            "kind": "script",
+            "label": "校验并清洗请求字段",
+            "config": {
+              "scriptType": "js",
+              "scriptText": "function runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body');\n  if (body == null) throw new Error('请求体不能为空');\n  var JavaString = Java.type('java.lang.String');\n  var JavaNumber = Java.type('java.lang.Number');\n  function field(name) {\n    return typeof body.get === 'function' ? body.get(name) : body[name];\n  }\n  function isString(value) {\n    return typeof value === 'string' || JavaString.class.isInstance(value);\n  }\n  var rawItemName = field('itemName');\n  var rawPurpose = field('purpose');\n  var rawQuantity = field('quantity');\n  if (!isString(rawItemName)) throw new Error('itemName 必须为字符串');\n  if (!isString(rawPurpose)) throw new Error('purpose 必须为字符串');\n  var itemName = String(rawItemName).trim();\n  var purpose = String(rawPurpose).trim();\n  if (itemName.length < 1 || itemName.length > 100) throw new Error('itemName 去除首尾空格后长度必须为 1–100');\n  if (purpose.length < 1 || purpose.length > 200) throw new Error('purpose 去除首尾空格后长度必须为 1–200');\n  var isNumeric = typeof rawQuantity === 'number' || JavaNumber.class.isInstance(rawQuantity);\n  if (!isNumeric) throw new Error('quantity 必须为 JSON 数字整数');\n  var quantity = typeof rawQuantity === 'number' ? rawQuantity : rawQuantity.doubleValue();\n  if (!Number.isFinite(quantity) || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new Error('quantity 必须为 1–999 的整数');\n  return { itemName: itemName, quantity: rawQuantity, purpose: purpose };\n}\n",
+              "name": "校验并清洗请求字段",
+              "description": "严格检查名称/用途字符串与去空格长度、数量真实数值类型和整数范围。只返回三个允许字段；客户端额外提供的主键、申请号、申请人、时间、状态等字段不会进入写入对象。",
+              "exceptionAsError": true,
+              "retryCount": 0
+            },
+            "inputKeys": [],
+            "outputKeys": []
+          },
+          {
+            "id": "node_update",
+            "kind": "update",
+            "label": "新建本人测试申请",
+            "config": {
+              "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+              "updateType": "new",
+              "data": {
+                "itemName": {
+                  "__type__": "template",
+                  "value": "=node_validate.itemName"
+                },
+                "quantity": {
+                  "__type__": "template",
+                  "value": "=node_validate.quantity"
+                },
+                "purpose": {
+                  "__type__": "template",
+                  "value": "=node_validate.purpose"
+                },
+                "applicantId": {
+                  "__type__": "template",
+                  "value": "=__session_user.userCode"
+                },
+                "createdAt": {
+                  "__type__": "template",
+                  "value": "=currentTimestamp()"
+                },
+                "status": "草稿"
+              },
+              "withChildrenDeep": 0,
+              "name": "新建本人测试申请",
+              "description": "只向元数据表 oJ5INmeMaK-q_IwkS2fN-g 插入一条白名单申请；不接受客户端主键/编号/归属/时间/状态。缺省主键与申请编号由已验证的 W/N、U/N 规则生成。",
+              "exceptionAsError": true,
+              "retryCount": 0
+            },
+            "inputKeys": [],
+            "outputKeys": [
+              "__type__",
+              "status",
+              "value"
+            ]
+          },
+          {
+            "id": "node_end",
+            "kind": "end",
+            "label": "返回创建结果",
+            "config": {
+              "resultType": "data",
+              "returnData": {
+                "__type__": "variable",
+                "value": "node_update"
+              },
+              "name": "返回创建结果",
+              "description": "返回新建记录及服务端生成/补齐的字段。"
+            },
+            "inputKeys": [],
+            "outputKeys": [
+              "__type__",
+              "value"
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "edge_start_validate",
+            "source": "start",
+            "sourceHandle": "request",
+            "target": "node_validate",
+            "targetHandle": "input"
+          },
+          {
+            "id": "edge_validate_update",
+            "source": "node_validate",
+            "sourceHandle": "output",
+            "target": "node_update",
+            "targetHandle": "data"
+          },
+          {
+            "id": "edge_update_end",
+            "source": "node_update",
+            "sourceHandle": "result",
+            "target": "node_end",
+            "targetHandle": "result"
+          }
+        ],
+        "requestParams": {},
+        "returnNode": {
+          "id": "node_end",
+          "kind": "end",
+          "label": "返回创建结果",
+          "config": {
+            "resultType": "data",
+            "returnData": {
+              "__type__": "variable",
+              "value": "node_update"
+            },
+            "name": "返回创建结果",
+            "description": "返回新建记录及服务端生成/补齐的字段。"
+          },
+          "inputKeys": [],
+          "outputKeys": [
+            "__type__",
+            "value"
+          ]
+        },
+        "existingTests": [],
+        "applicationId": "TestOnt01"
+      }
+    }
+  },
+  "planCatalog": {
+    "result": {
+      "applicationId": "TestOnt01",
+      "selectionRequired": true,
+      "total": 2,
+      "offset": 0,
+      "limit": 25,
+      "hasMore": false,
+      "nextOffset": null,
+      "plans": [
+        {
+          "name": "B15_20261010_UserD_plan",
+          "identity": {
+            "applicationId": "TestOnt01",
+            "planDocId": "280ebef092a84b48ba6b95e05e46ff0f",
+            "generation": "1",
+            "nodeRevision": "1103",
+            "contentRevision": "1103"
+          }
+        },
+        {
+          "name": "B10_20261012_MCP_双向配对进度计划",
+          "identity": {
+            "applicationId": "TestOnt01",
+            "planDocId": "94a52276375a4f4e823013f271823e64",
+            "generation": "1",
+            "nodeRevision": "1116",
+            "contentRevision": "1116"
+          }
+        }
+      ]
+    }
+  },
+  "requirementsSource": {
+    "result": {
+      "ref": {
+        "fileId": "c7c9f24f671844f5b90eacc6637c1be2",
+        "fileType": "md",
+        "name": "c7c9f24f671844f5b90eacc6637c1be2",
+        "raw": {
+          "applicationId": "TestOnt01",
+          "createTime": "2026-10-12 11:37:50",
+          "creator": "Uuxbgvbt",
+          "deleted": false,
+          "docId": "c7c9f24f671844f5b90eacc6637c1be2",
+          "docName": "B15_20261010_UserD_requirements",
+          "docSummary": "B15 器材领用样例需求文档（B15_20261010_UserD）",
+          "docType": "requirement",
+          "lastUpdateTime": "2026-10-12 11:37:50",
+          "lastUpdator": "Uuxbgvbt"
+        }
+      },
+      "source": "# B15 器材领用样例需求文档（B15_20261010_UserD）\n\n- 应用：TestOnt01「库存管理系统」（topUnit: Toftxj8v）\n- 分支：B15 / F02 文本材料分支（本文件）；F03 本体分支本轮明确跳过\n- 文档状态：**草稿待开发者评审**（非已验收）\n- 创建日期：2026-10-10；创建人上下文：UserD（UserD/TestOnt01 已由原生 currentUser 确认）\n\n## 1. 业务目标与边界\n\n- 本业务为**仅含测试数据的独立器材领用样例**，不接入真实库存，也不接入旧 VE/P2 数据（REQ-001）。\n- UserD 同时承担开发者与申请人两种身份；审批人尚未指定，必须为**不同于申请人的账号**（REQ-002，待决项 Q1）。\n- 数据库仅使用当前唯一关联资源 `TestOnt01:H2` 与唯一设计文档 `f57f68e259323e623ad0b5e256174a1f`；后续创建独立表 `B15_20261010_REQUEST`，不修改旧表（REQ-007）。\n- 本轮范围仅交付：需求文档、独立模块 B15_20261010_UserD、独立开发计划三个新工件。**禁止**建表、创建页面/API/流程、发布、授权、办理或重放旧实例。\n- 产品边界（2026-10-12 澄清）：Agent Bubble 的业务问答、导航、查询/待办、办理与统计由应用内 AgentBubble/web-api/Java 提供；外部 MCP 仅承担 ShenBi 开发助手能力，不建立 Bubble 业务 MCP persona。\n- 模块归属（2026-10-12 本轮原生创建并回读确认）：`B15UserD20261010Module`（moduleType `O`，preModuleId `mv1o463b` 器材领用，applicationId `TestOnt01`）。\n\n## 2. 参与者与用例\n\n| 参与者 | 用例 |\n|---|---|\n| 申请人（UserD 本人） | 新建草稿、修改自己的草稿、提交待审、查询本人申请列表与详情 |\n| 审批人（账号待指定，≠申请人） | 待办查询、单级审批（同意 / 终止拒绝） |\n| 开发者（UserD） | Bubble 业务问答、导航与统计图由应用内 AgentBubble 运行时提供；ShenBi 开发计划进度通过 Browser Runtime 与外部 stdio MCP 跨入口查看（均为规划能力，待验） |\n\n## 3. 需求条款（稳定编号）\n\n### REQ-001 数据边界（已确认：文本材料）\n- 独立测试样例；禁止读写真实库存与旧 VE/P2 数据。\n- **验收**：任何数据操作仅落在 `B15_20261010_REQUEST` 独立表；尝试触碰旧表/旧数据的实现视为不通过。\n\n### REQ-002 参与角色（已确认部分 + 待决 Q1）\n- UserD 为开发者与申请人；审批人必须是不同于申请人的账号，不得让 UserD 同时充当两人冒充通过。\n- **验收**：同一账号同时作为申请人与审批人的实现被拒绝；审批人身份字段待开发者指定后落入 REQ-002 补充记录。\n\n### REQ-003 申请字段校验（已确认：文本材料）\n- 物品名称：非空，最多 100 字符。\n- 数量：number 类型正整数，1 至 999；**拒绝数值字符串**（如 `\"3\"`）。\n- 用途：非空，最多 200 字符。\n- **验收**：合法输入保存成功；空名称/空用途/超长/数量为 0、负数、>999、非整数、字符串类型均被拒绝且不产生部分保存。\n\n### REQ-004 服务端生成字段（已确认：文本材料）\n- 编号、申请人、申请时间由服务端生成；不接受客户端伪造身份或状态。\n- **验收**：客户端传入的申请人/状态/时间/编号字段被忽略或拒绝；落库值以服务端生成结果为准。\n\n### REQ-005 草稿与本人操作（已确认：文本材料）\n- 新建申请状态为「草稿」。\n- 允许本人查询列表与详情、修改**自己的**草稿并提交为「待审」。\n- **验收**：非本人或非草稿状态的修改被拒绝；提交后状态变为待审且不可再按草稿修改。\n\n### REQ-006 单级审批（已确认：文本材料）\n- 规划单级审批；「同意」与「终止拒绝」分别验收。\n- 审批人必须 ≠ 申请人（呼应 REQ-002）。\n- **验收**：同意路径与终止拒绝路径各自有独立可观察结果（状态、时间、操作人）；未经审批人真实操作的状态变化不成立。\n\n### REQ-007 数据库约束（已确认：文本材料 + 本轮只读复验）\n- 仅使用资源 `TestOnt01:H2`（本轮真实 list_resources 单一候选）与设计文档 `f57f68e259323e623ad0b5e256174a1f`（draftFileId `6b3e1f22f4a65cfebb6df27c9969faeb`）。\n- 后续创建独立表 `B15_20261010_REQUEST`，不改旧表。\n- **验收**：建表仅发生在本约束范围内（本轮不执行）。\n\n### REQ-008 菜单与角色权限（规划，未授权＝待验）\n- 规划菜单与角色权限配置；未授权状态保留待验。\n- **验收**：仅在真实授权与运行证据出现后判通过。\n\n### REQ-009 交互与进度能力（规划，未运行＝待验）\n- Bubble 问答、导航、本人查询/待办、参数补齐与办理、统计图由应用内 AgentBubble 运行时提供；ShenBi 开发计划进度由 Browser Runtime 与外部 stdio MCP 共享。\n- **验收**：Bubble 业务能力只通过应用内运行时验收；ShenBi 开发进度只在 Browser Runtime 与外部 stdio MCP 的同一计划工件回读一致后判通过；本轮不因文本提取宣称通过。\n\n## 4. 待决问题\n\n| 编号 | 问题 | 影响 |\n|---|---|---|\n| Q1 | 审批人账号尚未指定 | REQ-002/REQ-006 审批路径验收前置 |\n| Q2 | ~~来源 SHA-256 无法本地计算~~ 已解决（2026-10-12）：经 `mcp__locode_research__extract` 原生导入原始用户文本，contentHash `sha256:0463f7a2f36d89393c41a11c03047f69310febcc431c213c5cb011707c11f9bd`；`mcp__locode_research__read` 完整分页回读 0–436/436 字符，无 hasMore | 来源版本可追溯性已闭环 |\n| Q3 | Word/PDF 及互联网资料分支未读取验证，其能力覆盖未知 | 材料覆盖度：不得据文本提取宣称全部材料能力通过 |\n| Q4 | 统计图的指标口径与图表类型未指定 | REQ-009 细化前置 |\n\n## 5. 验收条款汇总\n\n见各 REQ 内「验收」小节；通过判据一律以真实运行证据为准，任何规划性条款（REQ-008/REQ-009）在未授权/未运行前保留待验状态。\n\n## 6. 来源与证据\n\n- 来源类型：文本材料（用户消息内嵌，2026-10-10，B15 F02 分支）。\n- 来源指纹：原生 research 证据——sourceId `research_2df339f7-a099-4a2c-9504-0dd4aee75007`，contentHash `sha256:0463f7a2f36d89393c41a11c03047f69310febcc431c213c5cb011707c11f9bd`（CRLF→LF 规范化后 436 字符），2026-10-12T02:05:35.835Z 导入并完整回读（hasMore=false）。逐字原文另见附录 A。\n- 数据库目录证据：本轮真实调用 `mcp__locode_db__list_resources`（单候选 `TestOnt01:H2`）与 `mcp__locode_db_host__list_design_documents`（单文档 `f57f68e259323e623ad0b5e256174a1f`，draftFileId `6b3e1f22f4a65cfebb6df27c9969faeb`，无错误）。\n- 本体：F03 分支本轮明确跳过，未生成任何本体工件。\n\n## 附录 A：原始材料逐字保留\n\n> 这是一个仅含测试数据的独立器材领用样例，不接真实库存或旧VE/P2数据。UserD为开发者与申请人。申请包含物品名称（非空，最多100字符）、数量（number正整数1至999，拒绝数值字符串）、用途（非空，最多200字符）。服务端生成编号、申请人和时间，不接受客户端伪造身份或状态；新建为草稿，允许本人查询列表与详情、修改自己的草稿并提交待审。规划单级审批，同意和终止拒绝分别验收；审批人尚未指定，必须是不同于申请人的账号，不得让UserD同时充当两人冒充通过。数据库只使用当前唯一关联 TestOnt01:H2 和唯一设计文档 f57f68e259323e623ad0b5e256174a1f，后续创建独立 B15_20261010_REQUEST 表而不改旧表。规划菜单/角色权限、Bubble问答导航/本人查询待办/一次办理/统计图及MCP跨入口进度，未授权或未运行都保留待验。需求可提出建议但不擅自扩大本轮范围。完成本轮三个工件后停止并报告ID/版本与未验边界。\n",
+      "applicationId": "TestOnt01"
+    }
+  },
+  "selectedToolSchemas": [
+    {
+      "name": "mcp__locode_progress__read",
+      "description": "List current application plan documents or page the selected shared business progress. Select planDocId explicitly; multiple plans are never chosen automatically. Returns native generation/node/content baselines, digest, complete denominator and bounded recorded evidence. Reading a saved record is not fresh publication or runtime acceptance. Pass applicationId explicitly when the MCP server has no legacy default application.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "description": "Target Locode application id. Required unless LOCODE_APPLICATION_ID supplies a legacy default."
+          },
+          "planDocId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "targets",
+              "scopes",
+              "requirements"
+            ]
+          },
+          "scopeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "_meta": {
+        "locode/capability": {
+          "logicalId": "progress.read",
+          "scope": "application",
+          "effects": {
+            "workspace": "none",
+            "external": "read",
+            "observationMode": "always"
+          }
+        }
+      }
+    }
+  ],
+  "businessWriteAttempted": false,
+  "savedTestsWriteAttempted": false,
+  "f09FullyPassed": false
+}

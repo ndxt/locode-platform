@@ -1,0 +1,55 @@
+{
+  "scope": "Offline production Hono business runtime and executeRuntimeForm transport contract",
+  "date": "2026-10-13",
+  "nodeVersion": "v24.14.0",
+  "workingDirectory": "locode-www/vendor/claude-lib",
+  "commands": {
+    "focused": "node --import tsx --test apps/web-api/test/business-runtime-transport.test.ts apps/web-api/test/server-runtime-agent.test.ts",
+    "registeredPackage": "pnpm --filter @local/claude-code-agent-web-api test",
+    "sourceTypecheck": "pnpm --filter @local/claude-code-agent-web-api exec tsc -p tsconfig.json --noEmit"
+  },
+  "results": {
+    "newTransport": {
+      "passed": 15,
+      "failed": 0
+    },
+    "focusedCombined": {
+      "passed": 52,
+      "failed": 0
+    },
+    "registeredPackage": {
+      "passed": 263,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "sourceTypecheckExitCode": 0,
+    "formatAndDiffCheckPassed": true
+  },
+  "executionRecord": {
+    "registeredPackageSession": 44031,
+    "registeredPackageFinalChunk": "5f2a39",
+    "focusedChunk": "0953cb",
+    "separateLogFileSaved": false
+  },
+  "independentReview": "No blocking issue; actual production executeRuntimeForm with backend fetch observer; real metadata reauthorization before dispatch, zero dispatch negatives, unknown POST/PUT/DELETE durable router reconstruction preserves single dispatch.",
+  "files": [
+    {
+      "path": "locode-www/vendor/claude-lib/apps/web-api/package.json",
+      "sha256": "3511a3ba7c7c2a9e2609923a4a784abdf234467cd08e77766e4aed04fd5f612d"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/apps/web-api/test/business-runtime-transport.test.ts",
+      "sha256": "724d841795c364f280faadaf8198da519d08cb8638c91d5f74b3f8fae75f8fe3"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/apps/web-api/test/fixtures/business-runtime-fixture.ts",
+      "sha256": "069492eb8bfeb61439a6de005e020edda699bef9c72f2657803c66f577461840"
+    }
+  ],
+  "productionLogicChanged": false,
+  "providerRequestSent": false,
+  "actualBusinessPutDeleteVerified": false,
+  "realModelContinuationVerified": false,
+  "f08FullyPassed": false
+}
