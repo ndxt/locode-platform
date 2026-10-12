@@ -2,6 +2,17 @@
 
 更新日期：2026-10-12。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
+## 2026-10-12 目标恢复与 B15/F04 接续
+
+恢复的是同一份 B00–B15 实施目标，不改变顺序，也不暂停 B15。B15 的 F02/F03 三工件样例已按其原生计划完成独立读取；该样例明文限定不建表，因此总现场验收的 F04 另建 [独立验收计划](field/f04-b15-testont01-20261012.md)，不回写或扩大已完成样例。F04-A 只读预检通过，F04-B 最小结构提案已形成；均无数据库写入。B15 总闭环仍未完成，F04-C/D 及 F05–F10 继续待推进。
+
+- 本阶段实现和评测提交 `8821fd9329f297077f84ecf8e6375b95d53a0795` 已推送，`origin/master` 同步到同一提交；用户个人未跟踪文件未纳入。
+- Redis 原始 YAML 密文不能直接用于 AUTH。使用 `SecurityOptUtils.decodeSecurityString` 与 Lettuce 对配置做只读连接测试，cache DB 3 和 session DB 4 均返回 PONG；因此保留 session Redis 并将 cache Redis 显式开启。MySQL 开发库的 URL、账号和密码配置均未改。
+- 按仓库重启流程用 JDK 17 安装 core/adaptor、打包后台并运行 `pnpm install --frozen-lockfile`；构建命令跳过测试，不作为测试通过证据。后台已在 8080 启动，IDE/编辑器 5173、ShenBi Agent 3100、应用运行平台 8890 均可访问；当前工作台仍显示 UserD/TestOnt01，页面没有跳转到登录页。
+- F04 新鲜读取确认当前应用 generation 1 / projectRevision 51、唯一关联内置文件库 `TestOnt01:H2`、唯一 `tableDesign` 文档；目标 `B15_20261010_REQUEST` 不在完整 19 表逻辑目录、指定读取 total=0，`read_table_data` 因无元数据映射而拒绝。平台没有独立物理目录枚举接口；不把未匹配误记作物理目录完整枚举。设计文档没有独立 revision 字段，写入前仍须使用新鲜目标 fingerprint/CAS。
+- 按 REQ-003/004/005/007 与同库表结构先例形成 8 列最小提案（ID、REQUEST_NO、ITEM_NAME、QUANTITY、PURPOSE、APPLICANT_ID、CREATED_AT、STATUS），并把类型/长度/唯一索引等假设单列。未增加审批/审计字段。F04-B 尚未保存文档或 draft，`CHECK`、唯一索引和状态默认值在 draft/metadata/physical 三层仍待真实验证；该提案不等于结构通过。
+- 本轮没有同步业务草稿、刷新 Manifest、建表、改权限、发布或办理业务。F04-C 的单表 draft save 与 F04-D 的三层独立回读仍待执行；B10 的真实 Browser/stdio 同任务原生闭环也仍待验。
+
 ## 2026-10-12 B15 UserD/TestOnt01 文档与模块原生验收
 
 现场样例 B15 的 F02/F03 最小链路已完成原生保存与独立回读：
