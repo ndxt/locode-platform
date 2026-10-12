@@ -16,7 +16,11 @@ import {
   type BusinessProgressDatabasePublication,
 } from '@local/claude-code-agent-core/browser';
 import { LocodeBusinessAcceptanceService } from './businessAcceptanceService.js';
-import { parseApprovalReadbackInput, readNativeApproval, type LocodeApprovalReadbackInput } from './approvalReadbackService.js';
+import {
+  parseApprovalReadbackInput,
+  readNativeApproval,
+  type LocodeApprovalReadbackInput,
+} from './approvalReadbackService.js';
 import { ProjectGenerationSession, validateProjectGeneration } from './projectGeneration.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { frozenRecoveryIdentity, readRecoveryOutcome } from './workspaceUncertainRecovery.js';
@@ -1095,6 +1099,7 @@ export class LocodeArtifactService {
           'Document identity, application scope or type differs from the requested artifact.',
         );
       ref.raw = { ...ref.raw, ...draft };
+      ref.name = firstString(draft, ['docName']) ?? ref.name;
       ref.moduleId = firstString(draft, ['moduleId']);
       return ref.fileType === 'md'
         ? { ref, source: String(draft.docContent ?? '') }
@@ -1108,7 +1113,7 @@ export class LocodeArtifactService {
     }
 
     if (ref.fileType === REACT_PAGE_FILE_TYPE) {
-      const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+      const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
       const source = isRecord(draft) ? extractReactPageSourceFromDraft(draft) : undefined;
       return {
         ref,
@@ -1121,7 +1126,7 @@ export class LocodeArtifactService {
       };
     }
     if (ref.fileType === 'page' || ref.fileType === 'mobile') {
-      const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+      const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
       return {
         ref,
         content: mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {}) as unknown as Record<
@@ -1131,7 +1136,7 @@ export class LocodeArtifactService {
       };
     }
     if (ref.fileType === 'api') {
-      const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+      const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
       ref.moduleId = firstString(isRecord(draft) ? draft : undefined, ['moduleId']) ?? ref.moduleId;
       return {
         ref,
@@ -1141,7 +1146,7 @@ export class LocodeArtifactService {
         }) as unknown as Record<string, unknown>,
       };
     }
-    const draft = await this.readArtifactDraft('/flow/define/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/flow/define/draft/', ref);
     const raw = isRecord(draft) ? draft : {};
     ref.moduleId = firstString(raw, ['moduleId']) ?? ref.moduleId;
     return {
@@ -1191,7 +1196,8 @@ export class LocodeArtifactService {
     if (
       artifact.fileType === 'page' ||
       artifact.fileType === 'mobile' ||
-      artifact.fileType === REACT_PAGE_FILE_TYPE
+      artifact.fileType === REACT_PAGE_FILE_TYPE ||
+      isDocumentArtifact(artifact.fileType)
     ) {
       return normalizeString(artifact.moduleId) ?? existing?.moduleId;
     }
@@ -1485,6 +1491,78 @@ export class LocodeArtifactService {
     });
   }
 
+  private async validateDocumentArtifactModules(
+    artifacts: LocodeArtifactInput[],
+  ): Promise<LocodeArtifactValidationIssue[]> {
+    if (this.applicationId === '__validation__') return [];
+    const candidates = artifacts.flatMap((artifact, artifactIndex) => {
+      const moduleId = normalizeString(artifact.moduleId);
+      return isDocumentArtifact(artifact.fileType) && moduleId
+        ? [{ moduleId, artifactIndex, artifact }]
+        : [];
+    });
+    const manifest = candidates.some(({ artifact }) => artifact.fileId)
+      ? (await this.readSharedFileTreeManifest()).manifest
+      : undefined;
+    const modules = new Map<string, Promise<boolean>>();
+    return (
+      await Promise.all(
+        candidates.map(async ({ moduleId, artifactIndex, artifact }) => {
+          if (!modules.has(moduleId)) {
+            modules.set(
+              moduleId,
+              this.isRetiredArtifactModule(moduleId)
+                ? Promise.resolve(false)
+                : this.client
+                    .request<unknown>(`/app/module/${encodeURIComponent(moduleId)}`)
+                    .then(
+                      (module) =>
+                        isRecord(module) &&
+                        module.moduleId === moduleId &&
+                        module.applicationId === this.applicationId,
+                    )
+                    .catch(() => false),
+            );
+          }
+          if (await modules.get(moduleId)) {
+            const fileId =
+              artifact.fileId && manifest
+                ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.fileType)
+                : undefined;
+            const existing =
+              fileId &&
+              manifest?.nodes.find((node) => node.type === 'file' && node.remoteId === fileId);
+            if (existing) {
+              const read = await this.readFile({ fileId, fileType: artifact.fileType });
+              if (read.ref.moduleId !== moduleId)
+                return [
+                  {
+                    artifactIndex,
+                    severity: 'error' as const,
+                    code: 'DOCUMENT_MODULE_IMMUTABLE',
+                    target: 'moduleId',
+                    message:
+                      'An existing document retains its native module; changing its module is not supported.',
+                  },
+                ];
+            }
+            return [];
+          }
+          return [
+            {
+              artifactIndex,
+              severity: 'error' as const,
+              code: 'ARTIFACT_MODULE_INVALID',
+              target: 'moduleId',
+              message:
+                'Document module must be an accessible existing module in the current application; reread the module before staging.',
+            },
+          ];
+        }),
+      )
+    ).flat();
+  }
+
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
@@ -1496,6 +1574,7 @@ export class LocodeArtifactService {
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
       issues.push(...(await this.validateExistingArtifactModules(artifacts)));
       if (artifacts.some((artifact) => artifact.fileType === 'flow')) {
@@ -1573,6 +1652,7 @@ export class LocodeArtifactService {
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
     }
     if (
@@ -2583,7 +2663,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API test context only supports api drafts.');
     }
-    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2617,7 +2697,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API contract context only supports api drafts.');
     }
-    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2666,7 +2746,7 @@ export class LocodeArtifactService {
     // Capture CAS before reading the draft: a concurrent workspace save during the
     // read/review sequence must reject this transaction rather than overwrite it.
     const state = await this.readSharedFileTreeManifest();
-    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
     if (
       !isRecord(draft) ||
       draft.optApiId !== ref.fileId ||
@@ -2751,7 +2831,7 @@ export class LocodeArtifactService {
     }
     let readback: unknown;
     try {
-      readback = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+      readback = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
       verifyApiMetadataReadback(updatedDraft, readback);
     } catch (error) {
       throw new LocodePartialWriteError(
@@ -2842,7 +2922,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API static validation only supports api drafts.');
     }
-    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2883,7 +2963,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API test cases can only be saved to api drafts.');
     }
-    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2938,7 +3018,7 @@ export class LocodeArtifactService {
       path: ref.path,
       operation: 'update',
     };
-    const writeResult = await this.writeArtifact(artifact, application);
+    const writeResult = await this.writeTestCaseDraft(artifact, draft, nextCases);
 
     const stats = buildApiTestStats(nextCases);
     const persistedResult: LocodeApiTestCasesSaveResult = {
@@ -2980,7 +3060,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
       throw new Error('Page test context only supports page/mobile drafts.');
     }
-    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
     const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
     return {
       ref,
@@ -3008,7 +3088,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
       throw new Error('Page static validation only supports page/mobile drafts.');
     }
-    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
     const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
     const validation = validatePageStaticDocument(document);
     return {
@@ -3043,7 +3123,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
       throw new Error('Page test cases can only be saved to page/mobile drafts.');
     }
-    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
     const rawDraft = isRecord(draft) ? draft : {};
     const document = mergeLocodePageDraftToSchema(rawDraft);
     const existing = normalizeExistingPageTestCases(document.tests, {
@@ -3086,7 +3166,7 @@ export class LocodeArtifactService {
       path: ref.path,
       operation: 'update',
     };
-    const writeResult = await this.writeArtifact(artifact, application);
+    const writeResult = await this.writeTestCaseDraft(artifact, draft, nextCases);
 
     const stats = buildPageTestStats(ref, nextCases);
     const persistedResult: LocodePageTestCasesSaveResult = {
@@ -3268,7 +3348,9 @@ export class LocodeArtifactService {
     let reason: string | undefined;
     try {
       if (!ledger)
-        throw new Error('An explicitly registered business plan is required for approval acceptance.');
+        throw new Error(
+          'An explicitly registered business plan is required for approval acceptance.',
+        );
       const matches = ledger.items.filter(
         (item) =>
           item.verification?.identity?.fileId === parsed.fileId &&
@@ -3717,7 +3799,7 @@ export class LocodeArtifactService {
     failures: LocodeSavedTestRunFailure[];
   }> {
     const initial = await this.readSavedTestArtifactHeader(ref.fileId, 'api');
-    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/dde/info/draft/', ref);
     if (
       canonicalJson(initial) !==
       canonicalJson(await this.readSavedTestArtifactHeader(ref.fileId, 'api'))
@@ -3832,7 +3914,7 @@ export class LocodeArtifactService {
     failures: LocodeSavedTestRunFailure[];
   }> {
     const initial = await this.readSavedTestArtifactHeader(ref.fileId, ref.fileType);
-    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
+    const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
     if (
       canonicalJson(initial) !==
       canonicalJson(await this.readSavedTestArtifactHeader(ref.fileId, ref.fileType))
@@ -4175,6 +4257,7 @@ export class LocodeArtifactService {
           fileId,
           fileType,
           name,
+          moduleId: firstString(row, ['moduleId']),
           raw: row,
           path:
             displayPathMap.get(artifactKey(fileType, fileId)) ??
@@ -4220,6 +4303,30 @@ export class LocodeArtifactService {
     const applicationId = firstString(isRecord(draft) ? draft : undefined, ['applicationId']);
     if (applicationId && applicationId !== this.applicationId) {
       throw new Error('Resource does not belong to the current application.');
+    }
+    return draft;
+  }
+
+  private async readNativeArtifactDraft(
+    endpoint: string,
+    ref: LocodeArtifactRef,
+  ): Promise<unknown> {
+    const draft = await this.readArtifactDraft(endpoint, ref.fileId);
+    const raw = isRecord(draft) ? draft : {};
+    const idField =
+      ref.fileType === 'api' ? 'optApiId' : ref.fileType === 'flow' ? 'flowCode' : 'pageId';
+    const nativeId = raw[idField];
+    if (nativeId !== ref.fileId || raw.applicationId !== this.applicationId)
+      throw new Error(
+        'Native artifact identity or application differs from the requested artifact.',
+      );
+    ref.raw = { ...ref.raw, ...raw };
+    ref.moduleId = firstString(raw, ['moduleId']);
+    if (ref.fileType === 'api') {
+      const document = backendDraftToGatewayDocument(draft, { id: ref.fileId, name: ref.name });
+      ref.name = firstString(raw, ['optName']) ?? document.name;
+    } else {
+      ref.name = firstString(raw, [ref.fileType === 'flow' ? 'flowName' : 'pageName']) ?? ref.name;
     }
     return draft;
   }
@@ -4387,6 +4494,7 @@ export class LocodeArtifactService {
       return {
         docId: artifact.fileId,
         applicationId: this.applicationId,
+        ...(artifact.moduleId ? { moduleId: artifact.moduleId } : {}),
         docType: artifact.input.docType ?? defaultDocumentType(artifact.input.fileType),
         docName: artifact.name,
         docContent:
@@ -4446,26 +4554,17 @@ export class LocodeArtifactService {
     };
   }
 
-  private async writeArtifact(
+  private async writeTestCaseDraft(
     artifact: StagedArtifact,
-    application: LocodeApplicationInfo,
+    nativeDraft: unknown,
+    cases: Array<LocodeApiTestCaseDraft | LocodePageTestCaseDraft>,
   ): Promise<unknown> {
-    let previousApiFlow: unknown;
-    if (artifact.input.fileType === 'api' && artifact.operation === 'update') {
-      const previous = await this.readArtifactDraft('/dde/info/draft/', artifact.fileId);
-      previousApiFlow = isRecord(previous) ? previous.dataOptDescJson : undefined;
-    }
-    const path =
-      artifact.input.fileType === 'api'
-        ? '/dde/info/draft'
-        : artifact.input.fileType === 'flow'
-          ? '/flow/define/draft'
-          : '/page/info/draft';
+    const path = artifact.input.fileType === 'api' ? '/dde/info/draft' : '/page/info/draft';
     return await this.client
       .request(path, {
-        method: artifact.operation === 'update' ? 'PUT' : 'POST',
+        method: 'PUT',
         expectedGeneration: this.projectGeneration.require(),
-        body: this.buildArtifactDraft(artifact, application, previousApiFlow),
+        body: savedTestObservationDraft(nativeDraft, artifact.input.fileType, cases),
       })
       .finally(() => this.invalidateApplicationContext());
   }
@@ -4555,10 +4654,7 @@ export class LocodeArtifactService {
       },
       fileId: remoteId,
       name,
-      moduleId: firstString(
-        parseOptionalJsonObject(copiedInput.content?.meta ?? copiedInput.content?.attrs),
-        ['moduleId'],
-      ),
+      moduleId: read.ref.moduleId,
       operation,
     };
     return this.buildArtifactDraft(staged, application);
@@ -7249,6 +7345,18 @@ function validateArtifactInput(
     });
   }
   if (isDocumentArtifact(artifact.fileType)) {
+    if (
+      artifact.moduleId !== undefined &&
+      (typeof artifact.moduleId !== 'string' || !normalizeString(artifact.moduleId))
+    ) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        code: 'ARTIFACT_MODULE_INVALID',
+        target: 'moduleId',
+        message: 'Document moduleId must be a non-blank string when supplied.',
+      });
+    }
     const docType = artifact.docType ?? defaultDocumentType(artifact.fileType);
     if (
       !docType ||

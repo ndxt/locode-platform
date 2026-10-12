@@ -1,0 +1,156 @@
+{
+  "applicationId": "TestOnt01",
+  "moduleId": "B15UserD20261010Module",
+  "resourceId": "TestOnt01:H2",
+  "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+  "source": "F05 reviewed independent LIST/CREATE behavior; runtime evidence is draft remoteDebug and does not accept the whole F09 plan.",
+  "sourceCorrection": "Original source wording above is retained for audit. Actual saved API runner omitted mode and used published by default; subsequent retest keeps that published default. Saved tests do not accept the whole F09 plan.",
+  "existingTestsAtRead": {
+    "LIST": 0,
+    "CREATE": 0
+  },
+  "replaceAiGenerated": false,
+  "targets": [
+    {
+      "fileId": "cb2129821714604b7189e6a95c196f91",
+      "cases": [
+        {
+          "caseId": "b15-f09-20261013-list-static",
+          "name": "B15 F09 LIST 静态图合同",
+          "enabled": true,
+          "tags": [
+            "B15",
+            "F09",
+            "static"
+          ],
+          "content": {
+            "kind": "api-static",
+            "validatorVersion": 1,
+            "checks": [
+              "graph",
+              "ports",
+              "control-flow",
+              "node-config",
+              "expressions"
+            ]
+          }
+        },
+        {
+          "caseId": "b15-f09-20261013-list-runtime",
+          "name": "B15 F09 当前本人草稿 GET 和真实分页响应",
+          "enabled": true,
+          "tags": [
+            "B15",
+            "F09",
+            "read-only"
+          ],
+          "content": {
+            "kind": "api",
+            "executionMode": "remoteDebug",
+            "method": "GET",
+            "path": "/api/testont01/b15-f05-20261012/requests",
+            "query": {
+              "pageNo": 1,
+              "pageSize": 20
+            },
+            "assertions": [
+              {
+                "target": "status",
+                "operator": "equals",
+                "expected": 200
+              },
+              {
+                "target": "$.code",
+                "operator": "equals",
+                "expected": 0
+              },
+              {
+                "target": "$.data.objList",
+                "operator": "typeOf",
+                "expected": "array"
+              },
+              {
+                "target": "$.data.pageDesc.totalRows",
+                "operator": "equals",
+                "expected": 1
+              },
+              {
+                "target": "$.data.objList.0.applicantId",
+                "operator": "equals",
+                "expected": "Uuxbgvbt"
+              },
+              {
+                "target": "$.data.objList.0.status",
+                "operator": "equals",
+                "expected": "草稿"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "fileId": "8ceccd42e7909bb65543792f2257f61f",
+      "cases": [
+        {
+          "caseId": "b15-f09-20261013-create-static",
+          "name": "B15 F09 CREATE 静态图合同",
+          "enabled": true,
+          "tags": [
+            "B15",
+            "F09",
+            "static"
+          ],
+          "content": {
+            "kind": "api-static",
+            "validatorVersion": 1,
+            "checks": [
+              "graph",
+              "ports",
+              "control-flow",
+              "node-config",
+              "expressions"
+            ]
+          }
+        },
+        {
+          "caseId": "b15-f09-20261013-create-negative",
+          "name": "B15 F09 quantity=0 negative 请求拒绝",
+          "enabled": true,
+          "tags": [
+            "B15",
+            "F09",
+            "negative"
+          ],
+          "content": {
+            "kind": "api",
+            "executionMode": "remoteDebug",
+            "method": "POST",
+            "path": "/api/testont01/b15-f05-20261012/requests",
+            "body": {
+              "itemName": "AI_TEST_B15_F09_REJECT_20261013",
+              "quantity": 0,
+              "purpose": "AI_TEST_B15_F09 negative validation; no record may be created"
+            },
+            "assertions": [
+              {
+                "target": "$.code",
+                "operator": "exists"
+              },
+              {
+                "target": "$.code",
+                "operator": "notEquals",
+                "expected": 0
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "businessSuccessPostPlanned": false,
+  "publicationPlanned": false,
+  "globalOutboxFlushPlanned": false,
+  "nativePlanChanged": false,
+  "f09FullyPassed": false
+}

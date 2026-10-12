@@ -1,0 +1,36 @@
+{
+  "artifacts": [
+    {
+      "fileType": "db",
+      "fileId": "f068997d8e364ed5b3e675bf0f0a1f06",
+      "docType": "tableDesign",
+      "moduleId": "B15UserD20261010Module",
+      "name": "B03_20261013_H2_SELECTION.db.json",
+      "path": "/B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json",
+      "content": {
+        "type": "database-er-module-table-design",
+        "version": 2,
+        "format": "unified",
+        "resources": [
+          {
+            "resourceId": "TestOnt01:H2",
+            "resourceName": "库存管理系统【内置文件数据库】",
+            "databaseType": "h2"
+          }
+        ],
+        "resourceId": "TestOnt01:H2",
+        "resourceName": "库存管理系统【内置文件数据库】",
+        "tables": [],
+        "graph": {
+          "id": "4ab7f95d63a446428c80e030a2281a18",
+          "name": "B03_20261013_H2_SELECTION",
+          "databaseType": "h2",
+          "tableIds": [],
+          "tables": [],
+          "relations": [],
+          "groups": []
+        }
+      }
+    }
+  ]
+}

@@ -260,6 +260,7 @@ class ProjectImportApplyManagerH2Test {
             jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION,APP_SET_UP,GIT_CONFIG) values('B','tenant','T',?,7,2,?,?)", TARGET,
                     "{\"loginPage\":{\"source\":\"builtin\",\"id\":\"login-default\"},\"im\":{\"groupId\":\"target-group\"}}", "{\"tokenCiphertext\":\"target-private\"}");
             jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('unselected-module','B','Keep target','O')");
+            jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('B','B','Candidate module','O')");
             applications = new ApplicationInfoDao(); applications.setDataSource(data);
             ModuleInfoDao modules = new ModuleInfoDao(); modules.setDataSource(data); ApplicationDocumentDao documentDao = new ApplicationDocumentDao(); documentDao.setDataSource(data);
             ApplicationImportMappingDao mappingDao = new ApplicationImportMappingDao(); mappingDao.setDataSource(data);
@@ -267,6 +268,9 @@ class ProjectImportApplyManagerH2Test {
             ReflectionTestUtils.setField(mapping, "applicationInfoDao", applications); ReflectionTestUtils.setField(mapping, "mappingDao", mappingDao);
             ReflectionTestUtils.setField(gate, "applicationInfoDao", applications);
             ReflectionTestUtils.setField(documentManager, "applicationDocumentDao", documentDao); ReflectionTestUtils.setField(documentManager, "projectWriteGate", gate);
+            ProjectWriteTargetResolver resolver = new ProjectWriteTargetResolver();
+            ReflectionTestUtils.setField(resolver, "applicationInfoDao", applications);
+            ReflectionTestUtils.setField(documentManager, "projectWriteTargetResolver", resolver);
             DefaultListableBeanFactory guards = new DefaultListableBeanFactory(); guards.registerSingleton("candidateGuard", new OntologyCandidateWriteGuard());
             ReflectionTestUtils.setField(documentManager, "writeGuards", guards.getBeanProvider(ApplicationDocumentWriteGuard.class));
             WorkspaceSyncManagerImpl workspace = new WorkspaceSyncManagerImpl(); ReflectionTestUtils.setField(workspace, "applicationDocumentManager", documentManager); ReflectionTestUtils.setField(workspace, "applicationInfoDao", applications); ReflectionTestUtils.setField(workspace, "projectWriteGateManager", gate);

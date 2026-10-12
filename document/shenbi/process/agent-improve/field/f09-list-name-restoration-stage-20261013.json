@@ -1,0 +1,1384 @@
+{
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "purpose": "Only restore original LIST name; retain current saved tests and all other definitions",
+  "currentFileRead": {
+    "ref": {
+      "fileId": "cb2129821714604b7189e6a95c196f91",
+      "fileType": "api",
+      "name": "cb2129821714604b7189e6a95c196f91",
+      "raw": {
+        "apiDefaultParams": {
+          "pageNo": 1,
+          "pageSize": 20
+        },
+        "apiTag": null,
+        "applicationId": "TestOnt01",
+        "asyncRun": false,
+        "bufferFreshPeriod": 0,
+        "bufferFreshPeriodType": -1,
+        "createTime": "2026-10-12 20:40:39",
+        "creator": "Uuxbgvbt",
+        "dataOptDescJson": {
+          "description": "B15_20261012_REQUEST_LIST",
+          "nodes": [
+            {
+              "id": "start",
+              "type": "start",
+              "name": "开始",
+              "description": "API入口，接收分页/状态/排序请求参数。",
+              "callParams": {},
+              "position": {
+                "x": 80,
+                "y": 200
+              }
+            },
+            {
+              "id": "node_query",
+              "type": "query",
+              "name": "查询本人申请列表",
+              "description": "仅查询 B15_20261010_REQUEST；申请人绑定服务端会话用户，不接受请求参数覆盖。",
+              "callParams": {
+                "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+                "queryType": "list",
+                "queryParams": {
+                  "applicantId_eq": {
+                    "__type__": "template",
+                    "value": "${__session_user.userCode}"
+                  },
+                  "status_eq": {
+                    "__type__": "template",
+                    "value": "${__request_params.status}"
+                  }
+                },
+                "isAppendRequestParams": false,
+                "pageNo": {
+                  "__type__": "template",
+                  "value": "=if(isempty(__request_params.pageNo) || toNumber(__request_params.pageNo) < 1, 1, toNumber(__request_params.pageNo))"
+                },
+                "pageSize": {
+                  "__type__": "template",
+                  "value": "=if(isempty(__request_params.pageSize) || toNumber(__request_params.pageSize) < 1, 20, if(toNumber(__request_params.pageSize) > 100, 100, toNumber(__request_params.pageSize)))"
+                },
+                "sort": {
+                  "__type__": "template",
+                  "value": "=if(isempty(__request_params.sort), 'createdAt', if(__request_params.sort == 'id' || __request_params.sort == 'requestNo' || __request_params.sort == 'itemName' || __request_params.sort == 'quantity' || __request_params.sort == 'purpose' || __request_params.sort == 'applicantId' || __request_params.sort == 'createdAt' || __request_params.sort == 'status', __request_params.sort, 'createdAt'))"
+                },
+                "order": {
+                  "__type__": "template",
+                  "value": "=if(__request_params.order == 'asc', 'asc', 'desc')"
+                },
+                "isReturnPageInfo": true
+              },
+              "position": {
+                "x": 360,
+                "y": 200
+              }
+            },
+            {
+              "id": "node_end",
+              "type": "results",
+              "name": "返回结果",
+              "description": "返回 objList 与 pageDesc 分页结果。",
+              "callParams": {
+                "resultType": "data",
+                "returnData": {
+                  "__type__": "variable",
+                  "value": "node_query"
+                }
+              },
+              "position": {
+                "x": 640,
+                "y": 200
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "edge_start_query",
+              "sourceNodeId": "start",
+              "targetNodeId": "node_query",
+              "stepOrder": "1",
+              "edgeType": "T",
+              "layout": {
+                "labelPoint": {
+                  "x": 220,
+                  "y": 200
+                },
+                "pointsList": [
+                  {
+                    "x": 80,
+                    "y": 200
+                  },
+                  {
+                    "x": 360,
+                    "y": 200
+                  }
+                ]
+              }
+            },
+            {
+              "id": "edge_query_end",
+              "sourceNodeId": "node_query",
+              "targetNodeId": "node_end",
+              "stepOrder": "2",
+              "edgeType": "T",
+              "layout": {
+                "labelPoint": {
+                  "x": 500,
+                  "y": 200
+                },
+                "pointsList": [
+                  {
+                    "x": 360,
+                    "y": 200
+                  },
+                  {
+                    "x": 640,
+                    "y": 200
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "deleted": false,
+        "exitWhenError": null,
+        "extProps": {
+          "params": [
+            {
+              "paramName": "pageNo",
+              "paramIn": "query",
+              "type": "integer",
+              "required": false,
+              "defaultValue": 1,
+              "description": "正整数页码，默认1。"
+            },
+            {
+              "paramName": "pageSize",
+              "paramIn": "query",
+              "type": "integer",
+              "required": false,
+              "defaultValue": 20,
+              "description": "每页条数，默认20，范围1..100。"
+            },
+            {
+              "paramName": "status",
+              "paramIn": "query",
+              "type": "string",
+              "required": false,
+              "description": "可选精确状态过滤；空值不添加过滤。"
+            },
+            {
+              "paramName": "sort",
+              "paramIn": "query",
+              "type": "string",
+              "required": false,
+              "description": "排序字段仅允许 id、requestNo、itemName、quantity、purpose、applicantId、createdAt、status。"
+            },
+            {
+              "paramName": "order",
+              "paramIn": "query",
+              "type": "string",
+              "required": false,
+              "description": "排序方向 asc/desc，默认 desc。"
+            }
+          ],
+          "responses": [
+            {
+              "statusCode": "200",
+              "contentType": "application/json",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "objList": {
+                    "description": "当前登录用户自己的申请记录列表，按服务端会话用户过滤。",
+                    "type": "array",
+                    "items": {
+                      "description": "一条申请记录，字段名对应数据库元数据 propertyName。",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "申请记录主键；元数据使用缺省时生成的平台 Snowflake long。"
+                        },
+                        "requestNo": {
+                          "type": "string",
+                          "description": "申请编号；元数据使用缺省时生成的 32 位 UUID 字符串。"
+                        },
+                        "itemName": {
+                          "type": "string",
+                          "description": "申请物品名称；需求限制最多 100 个字符。"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "description": "申请数量；元数据为 DECIMAL(10,0)，新建需求限制 1–999 的整数。"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "description": "申请用途；需求限制最多 200 个字符。"
+                        },
+                        "applicantId": {
+                          "type": "string",
+                          "description": "申请人用户代码；由服务端会话确定，本查询不接受客户端覆盖。"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "申请创建时间；由服务端写入。"
+                        },
+                        "status": {
+                          "type": "string",
+                          "description": "申请状态；新建需求规定初始状态为草稿，其他状态流转由后续接口负责。"
+                        }
+                      }
+                    }
+                  },
+                  "pageDesc": {
+                    "description": "列表分页信息。",
+                    "type": "object",
+                    "properties": {
+                      "pageNo": {
+                        "type": "integer",
+                        "description": "当前页码，默认 1。"
+                      },
+                      "pageSize": {
+                        "type": "integer",
+                        "description": "当前每页条数，默认 20，最大 100。"
+                      },
+                      "totalRows": {
+                        "type": "integer",
+                        "description": "符合当前用户及可选状态条件的记录总数。"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "x-agent": {
+            "execution": {
+              "effect": "read"
+            }
+          },
+          "type": "api-gateway",
+          "name": "B15_20261012_REQUEST_LIST"
+        },
+        "fakeData": null,
+        "fallBackLevel": null,
+        "lastRunTime": null,
+        "lastUpdateTime": "2026-10-13 03:38:01",
+        "lastUpdator": "Uuxbgvbt",
+        "logLevel": 1,
+        "moduleId": "B15UserD20261010Module",
+        "nextRunTime": null,
+        "optApiId": "cb2129821714604b7189e6a95c196f91",
+        "optDesc": "F05隔离申请列表查询：分页返回当前登录用户本人的测试申请，申请人由服务端会话过滤，仅读取 TestOnt01:H2 的 B15_20261010_REQUEST 表。",
+        "optName": "cb2129821714604b7189e6a95c196f91",
+        "optOrder": null,
+        "optStatus": "N",
+        "publishTime": "2026-10-12 21:45:10",
+        "requestBodyType": null,
+        "routeUrl": "/api/testont01/b15-f05-20261012/requests",
+        "schemaProps": {
+          "gatewayEditorDocument": {
+            "id": "cb2129821714604b7189e6a95c196f91",
+            "name": "B15_20261012_REQUEST_LIST",
+            "type": "api-gateway",
+            "meta": {
+              "moduleId": "B15UserD20261010Module",
+              "taskType": "G",
+              "routeUrl": "/api/testont01/b15-f05-20261012/requests",
+              "optDesc": "F05隔离申请列表查询：分页返回当前登录用户本人的测试申请，申请人由服务端会话过滤，仅读取 TestOnt01:H2 的 B15_20261010_REQUEST 表。",
+              "taskCron": null,
+              "requestBodyType": null,
+              "exitWhenError": null,
+              "logLevel": 1,
+              "apiTag": null,
+              "fakeData": null
+            },
+            "params": {},
+            "extProps": {
+              "params": [
+                {
+                  "paramName": "pageNo",
+                  "paramIn": "query",
+                  "type": "integer",
+                  "required": false,
+                  "defaultValue": 1,
+                  "description": "正整数页码，默认1。"
+                },
+                {
+                  "paramName": "pageSize",
+                  "paramIn": "query",
+                  "type": "integer",
+                  "required": false,
+                  "defaultValue": 20,
+                  "description": "每页条数，默认20，范围1..100。"
+                },
+                {
+                  "paramName": "status",
+                  "paramIn": "query",
+                  "type": "string",
+                  "required": false,
+                  "description": "可选精确状态过滤；空值不添加过滤。"
+                },
+                {
+                  "paramName": "sort",
+                  "paramIn": "query",
+                  "type": "string",
+                  "required": false,
+                  "description": "排序字段仅允许 id、requestNo、itemName、quantity、purpose、applicantId、createdAt、status。"
+                },
+                {
+                  "paramName": "order",
+                  "paramIn": "query",
+                  "type": "string",
+                  "required": false,
+                  "description": "排序方向 asc/desc，默认 desc。"
+                }
+              ],
+              "responses": [
+                {
+                  "statusCode": "200",
+                  "contentType": "application/json",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "objList": {
+                        "description": "当前登录用户自己的申请记录列表，按服务端会话用户过滤。",
+                        "type": "array",
+                        "items": {
+                          "description": "一条申请记录，字段名对应数据库元数据 propertyName。",
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer",
+                              "format": "int64",
+                              "description": "申请记录主键；元数据使用缺省时生成的平台 Snowflake long。"
+                            },
+                            "requestNo": {
+                              "type": "string",
+                              "description": "申请编号；元数据使用缺省时生成的 32 位 UUID 字符串。"
+                            },
+                            "itemName": {
+                              "type": "string",
+                              "description": "申请物品名称；需求限制最多 100 个字符。"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "description": "申请数量；元数据为 DECIMAL(10,0)，新建需求限制 1–999 的整数。"
+                            },
+                            "purpose": {
+                              "type": "string",
+                              "description": "申请用途；需求限制最多 200 个字符。"
+                            },
+                            "applicantId": {
+                              "type": "string",
+                              "description": "申请人用户代码；由服务端会话确定，本查询不接受客户端覆盖。"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "description": "申请创建时间；由服务端写入。"
+                            },
+                            "status": {
+                              "type": "string",
+                              "description": "申请状态；新建需求规定初始状态为草稿，其他状态流转由后续接口负责。"
+                            }
+                          }
+                        }
+                      },
+                      "pageDesc": {
+                        "description": "列表分页信息。",
+                        "type": "object",
+                        "properties": {
+                          "pageNo": {
+                            "type": "integer",
+                            "description": "当前页码，默认 1。"
+                          },
+                          "pageSize": {
+                            "type": "integer",
+                            "description": "当前每页条数，默认 20，最大 100。"
+                          },
+                          "totalRows": {
+                            "type": "integer",
+                            "description": "符合当前用户及可选状态条件的记录总数。"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "x-agent": {
+                "execution": {
+                  "effect": "read"
+                }
+              },
+              "type": "api-gateway",
+              "name": "B15_20261012_REQUEST_LIST"
+            },
+            "nodes": [
+              {
+                "id": "start",
+                "kind": "start",
+                "label": "开始",
+                "position": {
+                  "x": 80,
+                  "y": 200
+                },
+                "config": {
+                  "httpMethod": "GET",
+                  "path": "/api/testont01/b15-f05-20261012/requests",
+                  "name": "开始",
+                  "description": "API入口，接收分页/状态/排序请求参数。"
+                }
+              },
+              {
+                "id": "node_query",
+                "kind": "query",
+                "label": "查询本人申请列表",
+                "position": {
+                  "x": 360,
+                  "y": 200
+                },
+                "config": {
+                  "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+                  "queryType": "list",
+                  "queryParams": {
+                    "applicantId_eq": {
+                      "__type__": "template",
+                      "value": "${__session_user.userCode}"
+                    },
+                    "status_eq": {
+                      "__type__": "template",
+                      "value": "${__request_params.status}"
+                    }
+                  },
+                  "isAppendRequestParams": false,
+                  "pageNo": {
+                    "__type__": "template",
+                    "value": "=if(isempty(__request_params.pageNo) || toNumber(__request_params.pageNo) < 1, 1, toNumber(__request_params.pageNo))"
+                  },
+                  "pageSize": {
+                    "__type__": "template",
+                    "value": "=if(isempty(__request_params.pageSize) || toNumber(__request_params.pageSize) < 1, 20, if(toNumber(__request_params.pageSize) > 100, 100, toNumber(__request_params.pageSize)))"
+                  },
+                  "sort": {
+                    "__type__": "template",
+                    "value": "=if(isempty(__request_params.sort), 'createdAt', if(__request_params.sort == 'id' || __request_params.sort == 'requestNo' || __request_params.sort == 'itemName' || __request_params.sort == 'quantity' || __request_params.sort == 'purpose' || __request_params.sort == 'applicantId' || __request_params.sort == 'createdAt' || __request_params.sort == 'status', __request_params.sort, 'createdAt'))"
+                  },
+                  "order": {
+                    "__type__": "template",
+                    "value": "=if(__request_params.order == 'asc', 'asc', 'desc')"
+                  },
+                  "isReturnPageInfo": true,
+                  "name": "查询本人申请列表",
+                  "description": "仅查询 B15_20261010_REQUEST；申请人绑定服务端会话用户，不接受请求参数覆盖。"
+                }
+              },
+              {
+                "id": "node_end",
+                "kind": "end",
+                "label": "返回结果",
+                "position": {
+                  "x": 640,
+                  "y": 200
+                },
+                "config": {
+                  "resultType": "data",
+                  "returnData": {
+                    "__type__": "variable",
+                    "value": "node_query"
+                  },
+                  "name": "返回结果",
+                  "description": "返回 objList 与 pageDesc 分页结果。"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "edge_start_query",
+                "source": "start",
+                "sourceHandle": "request",
+                "target": "node_query",
+                "targetHandle": "params"
+              },
+              {
+                "id": "edge_query_end",
+                "source": "node_query",
+                "sourceHandle": "result",
+                "target": "node_end",
+                "targetHandle": "result"
+              }
+            ],
+            "tests": [
+              {
+                "caseId": "b15-f09-20261013-list-static",
+                "applicationId": "TestOnt01",
+                "targetFileId": "cb2129821714604b7189e6a95c196f91",
+                "targetFileType": "api",
+                "name": "B15 F09 LIST 静态图合同",
+                "enabled": true,
+                "source": "ai",
+                "tags": [
+                  "B15",
+                  "F09",
+                  "static",
+                  "ai",
+                  "node-derived",
+                  "gateway-graph"
+                ],
+                "content": {
+                  "kind": "api-static",
+                  "validatorVersion": 1,
+                  "checks": [
+                    "graph",
+                    "ports",
+                    "control-flow",
+                    "node-config",
+                    "expressions"
+                  ]
+                },
+                "createdAt": "2026-10-12T19:37:59.985Z",
+                "updatedAt": "2026-10-12T19:37:59.985Z"
+              },
+              {
+                "caseId": "b15-f09-20261013-list-runtime",
+                "applicationId": "TestOnt01",
+                "targetFileId": "cb2129821714604b7189e6a95c196f91",
+                "targetFileType": "api",
+                "name": "B15 F09 当前本人草稿 GET 和真实分页响应",
+                "enabled": true,
+                "source": "ai",
+                "tags": [
+                  "B15",
+                  "F09",
+                  "read-only",
+                  "ai",
+                  "node-derived"
+                ],
+                "content": {
+                  "kind": "api",
+                  "executionMode": "remoteDebug",
+                  "method": "GET",
+                  "path": "/api/testont01/b15-f05-20261012/requests",
+                  "query": {
+                    "pageNo": 1,
+                    "pageSize": 20
+                  },
+                  "assertions": [
+                    {
+                      "target": "status",
+                      "operator": "equals",
+                      "expected": 200
+                    },
+                    {
+                      "target": "$.code",
+                      "operator": "equals",
+                      "expected": 0
+                    },
+                    {
+                      "target": "$.data.objList",
+                      "operator": "typeOf",
+                      "expected": "array"
+                    },
+                    {
+                      "target": "$.data.pageDesc.totalRows",
+                      "operator": "equals",
+                      "expected": 1
+                    },
+                    {
+                      "target": "$.data.objList.0.applicantId",
+                      "operator": "equals",
+                      "expected": "Uuxbgvbt"
+                    },
+                    {
+                      "target": "$.data.objList.0.status",
+                      "operator": "equals",
+                      "expected": "草稿"
+                    }
+                  ],
+                  "expected": {
+                    "status": 200
+                  }
+                },
+                "createdAt": "2026-10-12T19:37:59.986Z",
+                "updatedAt": "2026-10-12T19:37:59.986Z"
+              }
+            ]
+          },
+          "params": {},
+          "meta": {
+            "moduleId": "B15UserD20261010Module",
+            "taskType": "G",
+            "routeUrl": "/api/testont01/b15-f05-20261012/requests",
+            "optDesc": "F05隔离申请列表查询：分页返回当前登录用户本人的测试申请，申请人由服务端会话过滤，仅读取 TestOnt01:H2 的 B15_20261010_REQUEST 表。",
+            "taskCron": null,
+            "requestBodyType": null,
+            "exitWhenError": null,
+            "logLevel": 1,
+            "apiTag": null,
+            "fakeData": null
+          }
+        },
+        "sourceId": null,
+        "taskCron": null,
+        "taskType": "G",
+        "topUnit": "Toftxj8v",
+        "transactionErrorPolicy": null
+      },
+      "moduleId": "B15UserD20261010Module"
+    },
+    "content": {
+      "id": "cb2129821714604b7189e6a95c196f91",
+      "name": "cb2129821714604b7189e6a95c196f91",
+      "type": "api-gateway",
+      "meta": {
+        "moduleId": "B15UserD20261010Module",
+        "taskType": "G",
+        "routeUrl": "/api/testont01/b15-f05-20261012/requests",
+        "optDesc": "F05隔离申请列表查询：分页返回当前登录用户本人的测试申请，申请人由服务端会话过滤，仅读取 TestOnt01:H2 的 B15_20261010_REQUEST 表。",
+        "taskCron": null,
+        "requestBodyType": null,
+        "exitWhenError": null,
+        "logLevel": 1,
+        "apiTag": null,
+        "fakeData": null
+      },
+      "params": {},
+      "extProps": {
+        "params": [
+          {
+            "paramName": "pageNo",
+            "paramIn": "query",
+            "type": "integer",
+            "required": false,
+            "defaultValue": 1,
+            "description": "正整数页码，默认1。"
+          },
+          {
+            "paramName": "pageSize",
+            "paramIn": "query",
+            "type": "integer",
+            "required": false,
+            "defaultValue": 20,
+            "description": "每页条数，默认20，范围1..100。"
+          },
+          {
+            "paramName": "status",
+            "paramIn": "query",
+            "type": "string",
+            "required": false,
+            "description": "可选精确状态过滤；空值不添加过滤。"
+          },
+          {
+            "paramName": "sort",
+            "paramIn": "query",
+            "type": "string",
+            "required": false,
+            "description": "排序字段仅允许 id、requestNo、itemName、quantity、purpose、applicantId、createdAt、status。"
+          },
+          {
+            "paramName": "order",
+            "paramIn": "query",
+            "type": "string",
+            "required": false,
+            "description": "排序方向 asc/desc，默认 desc。"
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "contentType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "objList": {
+                  "description": "当前登录用户自己的申请记录列表，按服务端会话用户过滤。",
+                  "type": "array",
+                  "items": {
+                    "description": "一条申请记录，字段名对应数据库元数据 propertyName。",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "申请记录主键；元数据使用缺省时生成的平台 Snowflake long。"
+                      },
+                      "requestNo": {
+                        "type": "string",
+                        "description": "申请编号；元数据使用缺省时生成的 32 位 UUID 字符串。"
+                      },
+                      "itemName": {
+                        "type": "string",
+                        "description": "申请物品名称；需求限制最多 100 个字符。"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "description": "申请数量；元数据为 DECIMAL(10,0)，新建需求限制 1–999 的整数。"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "description": "申请用途；需求限制最多 200 个字符。"
+                      },
+                      "applicantId": {
+                        "type": "string",
+                        "description": "申请人用户代码；由服务端会话确定，本查询不接受客户端覆盖。"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "申请创建时间；由服务端写入。"
+                      },
+                      "status": {
+                        "type": "string",
+                        "description": "申请状态；新建需求规定初始状态为草稿，其他状态流转由后续接口负责。"
+                      }
+                    }
+                  }
+                },
+                "pageDesc": {
+                  "description": "列表分页信息。",
+                  "type": "object",
+                  "properties": {
+                    "pageNo": {
+                      "type": "integer",
+                      "description": "当前页码，默认 1。"
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "description": "当前每页条数，默认 20，最大 100。"
+                    },
+                    "totalRows": {
+                      "type": "integer",
+                      "description": "符合当前用户及可选状态条件的记录总数。"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read"
+          }
+        },
+        "type": "api-gateway",
+        "name": "B15_20261012_REQUEST_LIST"
+      },
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "start",
+          "label": "开始",
+          "position": {
+            "x": 80,
+            "y": 200
+          },
+          "config": {
+            "httpMethod": "GET",
+            "path": "/api/testont01/b15-f05-20261012/requests",
+            "name": "开始",
+            "description": "API入口，接收分页/状态/排序请求参数。"
+          }
+        },
+        {
+          "id": "node_query",
+          "kind": "query",
+          "label": "查询本人申请列表",
+          "position": {
+            "x": 360,
+            "y": 200
+          },
+          "config": {
+            "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+            "queryType": "list",
+            "queryParams": {
+              "applicantId_eq": {
+                "__type__": "template",
+                "value": "${__session_user.userCode}"
+              },
+              "status_eq": {
+                "__type__": "template",
+                "value": "${__request_params.status}"
+              }
+            },
+            "isAppendRequestParams": false,
+            "pageNo": {
+              "__type__": "template",
+              "value": "=if(isempty(__request_params.pageNo) || toNumber(__request_params.pageNo) < 1, 1, toNumber(__request_params.pageNo))"
+            },
+            "pageSize": {
+              "__type__": "template",
+              "value": "=if(isempty(__request_params.pageSize) || toNumber(__request_params.pageSize) < 1, 20, if(toNumber(__request_params.pageSize) > 100, 100, toNumber(__request_params.pageSize)))"
+            },
+            "sort": {
+              "__type__": "template",
+              "value": "=if(isempty(__request_params.sort), 'createdAt', if(__request_params.sort == 'id' || __request_params.sort == 'requestNo' || __request_params.sort == 'itemName' || __request_params.sort == 'quantity' || __request_params.sort == 'purpose' || __request_params.sort == 'applicantId' || __request_params.sort == 'createdAt' || __request_params.sort == 'status', __request_params.sort, 'createdAt'))"
+            },
+            "order": {
+              "__type__": "template",
+              "value": "=if(__request_params.order == 'asc', 'asc', 'desc')"
+            },
+            "isReturnPageInfo": true,
+            "name": "查询本人申请列表",
+            "description": "仅查询 B15_20261010_REQUEST；申请人绑定服务端会话用户，不接受请求参数覆盖。"
+          }
+        },
+        {
+          "id": "node_end",
+          "kind": "end",
+          "label": "返回结果",
+          "position": {
+            "x": 640,
+            "y": 200
+          },
+          "config": {
+            "resultType": "data",
+            "returnData": {
+              "__type__": "variable",
+              "value": "node_query"
+            },
+            "name": "返回结果",
+            "description": "返回 objList 与 pageDesc 分页结果。"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "edge_start_query",
+          "source": "start",
+          "sourceHandle": "request",
+          "target": "node_query",
+          "targetHandle": "params"
+        },
+        {
+          "id": "edge_query_end",
+          "source": "node_query",
+          "sourceHandle": "result",
+          "target": "node_end",
+          "targetHandle": "result"
+        }
+      ],
+      "tests": [
+        {
+          "caseId": "b15-f09-20261013-list-static",
+          "applicationId": "TestOnt01",
+          "targetFileId": "cb2129821714604b7189e6a95c196f91",
+          "targetFileType": "api",
+          "name": "B15 F09 LIST 静态图合同",
+          "enabled": true,
+          "source": "ai",
+          "tags": [
+            "B15",
+            "F09",
+            "static",
+            "ai",
+            "node-derived",
+            "gateway-graph"
+          ],
+          "content": {
+            "kind": "api-static",
+            "validatorVersion": 1,
+            "checks": [
+              "graph",
+              "ports",
+              "control-flow",
+              "node-config",
+              "expressions"
+            ]
+          },
+          "createdAt": "2026-10-12T19:37:59.985Z",
+          "updatedAt": "2026-10-12T19:37:59.985Z"
+        },
+        {
+          "caseId": "b15-f09-20261013-list-runtime",
+          "applicationId": "TestOnt01",
+          "targetFileId": "cb2129821714604b7189e6a95c196f91",
+          "targetFileType": "api",
+          "name": "B15 F09 当前本人草稿 GET 和真实分页响应",
+          "enabled": true,
+          "source": "ai",
+          "tags": [
+            "B15",
+            "F09",
+            "read-only",
+            "ai",
+            "node-derived"
+          ],
+          "content": {
+            "kind": "api",
+            "executionMode": "remoteDebug",
+            "method": "GET",
+            "path": "/api/testont01/b15-f05-20261012/requests",
+            "query": {
+              "pageNo": 1,
+              "pageSize": 20
+            },
+            "assertions": [
+              {
+                "target": "status",
+                "operator": "equals",
+                "expected": 200
+              },
+              {
+                "target": "$.code",
+                "operator": "equals",
+                "expected": 0
+              },
+              {
+                "target": "$.data.objList",
+                "operator": "typeOf",
+                "expected": "array"
+              },
+              {
+                "target": "$.data.pageDesc.totalRows",
+                "operator": "equals",
+                "expected": 1
+              },
+              {
+                "target": "$.data.objList.0.applicantId",
+                "operator": "equals",
+                "expected": "Uuxbgvbt"
+              },
+              {
+                "target": "$.data.objList.0.status",
+                "operator": "equals",
+                "expected": "草稿"
+              }
+            ],
+            "expected": {
+              "status": 200
+            }
+          },
+          "createdAt": "2026-10-12T19:37:59.986Z",
+          "updatedAt": "2026-10-12T19:37:59.986Z"
+        }
+      ]
+    },
+    "applicationId": "TestOnt01"
+  },
+  "artifact": {
+    "fileId": "cb2129821714604b7189e6a95c196f91",
+    "fileType": "api",
+    "moduleId": "B15UserD20261010Module",
+    "name": "B15_20261012_REQUEST_LIST",
+    "content": {
+      "id": "cb2129821714604b7189e6a95c196f91",
+      "name": "B15_20261012_REQUEST_LIST",
+      "type": "api-gateway",
+      "meta": {
+        "moduleId": "B15UserD20261010Module",
+        "taskType": "G",
+        "routeUrl": "/api/testont01/b15-f05-20261012/requests",
+        "optDesc": "F05隔离申请列表查询：分页返回当前登录用户本人的测试申请，申请人由服务端会话过滤，仅读取 TestOnt01:H2 的 B15_20261010_REQUEST 表。",
+        "taskCron": null,
+        "requestBodyType": null,
+        "exitWhenError": null,
+        "logLevel": 1,
+        "apiTag": null,
+        "fakeData": null
+      },
+      "params": {},
+      "extProps": {
+        "params": [
+          {
+            "paramName": "pageNo",
+            "paramIn": "query",
+            "type": "integer",
+            "required": false,
+            "defaultValue": 1,
+            "description": "正整数页码，默认1。"
+          },
+          {
+            "paramName": "pageSize",
+            "paramIn": "query",
+            "type": "integer",
+            "required": false,
+            "defaultValue": 20,
+            "description": "每页条数，默认20，范围1..100。"
+          },
+          {
+            "paramName": "status",
+            "paramIn": "query",
+            "type": "string",
+            "required": false,
+            "description": "可选精确状态过滤；空值不添加过滤。"
+          },
+          {
+            "paramName": "sort",
+            "paramIn": "query",
+            "type": "string",
+            "required": false,
+            "description": "排序字段仅允许 id、requestNo、itemName、quantity、purpose、applicantId、createdAt、status。"
+          },
+          {
+            "paramName": "order",
+            "paramIn": "query",
+            "type": "string",
+            "required": false,
+            "description": "排序方向 asc/desc，默认 desc。"
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "contentType": "application/json",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "objList": {
+                  "description": "当前登录用户自己的申请记录列表，按服务端会话用户过滤。",
+                  "type": "array",
+                  "items": {
+                    "description": "一条申请记录，字段名对应数据库元数据 propertyName。",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "申请记录主键；元数据使用缺省时生成的平台 Snowflake long。"
+                      },
+                      "requestNo": {
+                        "type": "string",
+                        "description": "申请编号；元数据使用缺省时生成的 32 位 UUID 字符串。"
+                      },
+                      "itemName": {
+                        "type": "string",
+                        "description": "申请物品名称；需求限制最多 100 个字符。"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "description": "申请数量；元数据为 DECIMAL(10,0)，新建需求限制 1–999 的整数。"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "description": "申请用途；需求限制最多 200 个字符。"
+                      },
+                      "applicantId": {
+                        "type": "string",
+                        "description": "申请人用户代码；由服务端会话确定，本查询不接受客户端覆盖。"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "申请创建时间；由服务端写入。"
+                      },
+                      "status": {
+                        "type": "string",
+                        "description": "申请状态；新建需求规定初始状态为草稿，其他状态流转由后续接口负责。"
+                      }
+                    }
+                  }
+                },
+                "pageDesc": {
+                  "description": "列表分页信息。",
+                  "type": "object",
+                  "properties": {
+                    "pageNo": {
+                      "type": "integer",
+                      "description": "当前页码，默认 1。"
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "description": "当前每页条数，默认 20，最大 100。"
+                    },
+                    "totalRows": {
+                      "type": "integer",
+                      "description": "符合当前用户及可选状态条件的记录总数。"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read"
+          }
+        },
+        "type": "api-gateway",
+        "name": "B15_20261012_REQUEST_LIST"
+      },
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "start",
+          "label": "开始",
+          "position": {
+            "x": 80,
+            "y": 200
+          },
+          "config": {
+            "httpMethod": "GET",
+            "path": "/api/testont01/b15-f05-20261012/requests",
+            "name": "开始",
+            "description": "API入口，接收分页/状态/排序请求参数。"
+          }
+        },
+        {
+          "id": "node_query",
+          "kind": "query",
+          "label": "查询本人申请列表",
+          "position": {
+            "x": 360,
+            "y": 200
+          },
+          "config": {
+            "tableId": "oJ5INmeMaK-q_IwkS2fN-g",
+            "queryType": "list",
+            "queryParams": {
+              "applicantId_eq": {
+                "__type__": "template",
+                "value": "${__session_user.userCode}"
+              },
+              "status_eq": {
+                "__type__": "template",
+                "value": "${__request_params.status}"
+              }
+            },
+            "isAppendRequestParams": false,
+            "pageNo": {
+              "__type__": "template",
+              "value": "=if(isempty(__request_params.pageNo) || toNumber(__request_params.pageNo) < 1, 1, toNumber(__request_params.pageNo))"
+            },
+            "pageSize": {
+              "__type__": "template",
+              "value": "=if(isempty(__request_params.pageSize) || toNumber(__request_params.pageSize) < 1, 20, if(toNumber(__request_params.pageSize) > 100, 100, toNumber(__request_params.pageSize)))"
+            },
+            "sort": {
+              "__type__": "template",
+              "value": "=if(isempty(__request_params.sort), 'createdAt', if(__request_params.sort == 'id' || __request_params.sort == 'requestNo' || __request_params.sort == 'itemName' || __request_params.sort == 'quantity' || __request_params.sort == 'purpose' || __request_params.sort == 'applicantId' || __request_params.sort == 'createdAt' || __request_params.sort == 'status', __request_params.sort, 'createdAt'))"
+            },
+            "order": {
+              "__type__": "template",
+              "value": "=if(__request_params.order == 'asc', 'asc', 'desc')"
+            },
+            "isReturnPageInfo": true,
+            "name": "查询本人申请列表",
+            "description": "仅查询 B15_20261010_REQUEST；申请人绑定服务端会话用户，不接受请求参数覆盖。"
+          }
+        },
+        {
+          "id": "node_end",
+          "kind": "end",
+          "label": "返回结果",
+          "position": {
+            "x": 640,
+            "y": 200
+          },
+          "config": {
+            "resultType": "data",
+            "returnData": {
+              "__type__": "variable",
+              "value": "node_query"
+            },
+            "name": "返回结果",
+            "description": "返回 objList 与 pageDesc 分页结果。"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "edge_start_query",
+          "source": "start",
+          "sourceHandle": "request",
+          "target": "node_query",
+          "targetHandle": "params"
+        },
+        {
+          "id": "edge_query_end",
+          "source": "node_query",
+          "sourceHandle": "result",
+          "target": "node_end",
+          "targetHandle": "result"
+        }
+      ],
+      "tests": [
+        {
+          "caseId": "b15-f09-20261013-list-static",
+          "applicationId": "TestOnt01",
+          "targetFileId": "cb2129821714604b7189e6a95c196f91",
+          "targetFileType": "api",
+          "name": "B15 F09 LIST 静态图合同",
+          "enabled": true,
+          "source": "ai",
+          "tags": [
+            "B15",
+            "F09",
+            "static",
+            "ai",
+            "node-derived",
+            "gateway-graph"
+          ],
+          "content": {
+            "kind": "api-static",
+            "validatorVersion": 1,
+            "checks": [
+              "graph",
+              "ports",
+              "control-flow",
+              "node-config",
+              "expressions"
+            ]
+          },
+          "createdAt": "2026-10-12T19:37:59.985Z",
+          "updatedAt": "2026-10-12T19:37:59.985Z"
+        },
+        {
+          "caseId": "b15-f09-20261013-list-runtime",
+          "applicationId": "TestOnt01",
+          "targetFileId": "cb2129821714604b7189e6a95c196f91",
+          "targetFileType": "api",
+          "name": "B15 F09 当前本人草稿 GET 和真实分页响应",
+          "enabled": true,
+          "source": "ai",
+          "tags": [
+            "B15",
+            "F09",
+            "read-only",
+            "ai",
+            "node-derived"
+          ],
+          "content": {
+            "kind": "api",
+            "executionMode": "remoteDebug",
+            "method": "GET",
+            "path": "/api/testont01/b15-f05-20261012/requests",
+            "query": {
+              "pageNo": 1,
+              "pageSize": 20
+            },
+            "assertions": [
+              {
+                "target": "status",
+                "operator": "equals",
+                "expected": 200
+              },
+              {
+                "target": "$.code",
+                "operator": "equals",
+                "expected": 0
+              },
+              {
+                "target": "$.data.objList",
+                "operator": "typeOf",
+                "expected": "array"
+              },
+              {
+                "target": "$.data.pageDesc.totalRows",
+                "operator": "equals",
+                "expected": 1
+              },
+              {
+                "target": "$.data.objList.0.applicantId",
+                "operator": "equals",
+                "expected": "Uuxbgvbt"
+              },
+              {
+                "target": "$.data.objList.0.status",
+                "operator": "equals",
+                "expected": "草稿"
+              }
+            ],
+            "expected": {
+              "status": 200
+            }
+          },
+          "createdAt": "2026-10-12T19:37:59.986Z",
+          "updatedAt": "2026-10-12T19:37:59.986Z"
+        }
+      ]
+    }
+  },
+  "validation": {
+    "result": {
+      "ok": true,
+      "issues": [],
+      "contractAudit": [
+        {
+          "artifactIndex": 0,
+          "fileType": "api",
+          "fileId": "cb2129821714604b7189e6a95c196f91",
+          "findings": [],
+          "runtimeVerification": [
+            "Compare requiredness, enum/code sources, bounds and conditional rules with actual validation nodes, database metadata and bound pages. Unknown rules must remain explicitly unresolved.",
+            "Read back the complete saved metadata. Published runtime verification is separate from draft validation; never execute business writes just to infer a response schema."
+          ]
+        }
+      ],
+      "applicationId": "TestOnt01"
+    }
+  },
+  "diff": {
+    "result": {
+      "applicationId": "TestOnt01",
+      "result": [
+        {
+          "artifactIndex": 0,
+          "fileType": "api",
+          "fileId": "cb2129821714604b7189e6a95c196f91",
+          "name": "B15_20261012_REQUEST_LIST",
+          "operation": "update",
+          "baseReadback": "observed",
+          "snapshot": {
+            "baseDigest": "b7fb89346ba56a5e1cf0e6c7d4651c79fbe3654956eb9ffacb7f31fc488fdc11",
+            "proposedDigest": "ec5eae1fa6851075df01742ba708b841d10d6b30efd8a413b1c6e8687a282635"
+          },
+          "changed": true,
+          "changes": [
+            {
+              "path": "$.name",
+              "type": "changed",
+              "beforeValue": {
+                "kind": "string",
+                "length": 32,
+                "preview": "cb2129821714604b7189e6a95c196f91",
+                "truncated": false
+              },
+              "afterValue": {
+                "kind": "string",
+                "length": 25,
+                "preview": "B15_20261012_REQUEST_LIST",
+                "truncated": false
+              }
+            }
+          ],
+          "changePage": {
+            "total": 1,
+            "offset": 0,
+            "limit": 25,
+            "returned": 1,
+            "nextOffset": null
+          }
+        }
+      ]
+    }
+  },
+  "stage": {
+    "result": {
+      "ok": true,
+      "issues": [],
+      "stageId": "locode-stage-mv5o55kw-7429516600225",
+      "artifacts": [
+        {
+          "artifactIndex": 0,
+          "fileType": "api",
+          "fileId": "cb2129821714604b7189e6a95c196f91",
+          "name": "B15_20261012_REQUEST_LIST",
+          "moduleId": "B15UserD20261010Module",
+          "operation": "update"
+        }
+      ],
+      "applicationId": "TestOnt01"
+    }
+  },
+  "commitAttempted": false
+}

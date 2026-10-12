@@ -1301,6 +1301,11 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         String fileType = operation.getFileType();
         if (isDocumentType(fileType)) {
             ApplicationDocument draft = draftData.toJavaObject(ApplicationDocument.class);
+            if (StringUtils.isNotBlank(draft.getApplicationId())
+                    && !applicationId.equals(draft.getApplicationId())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.project_write.target"));
+            }
             String docType = operation.getNode().getString("docType");
             validateDocumentType(fileType, docType);
             if (StringUtils.isNotBlank(draft.getDocType()) && !docType.equals(draft.getDocType())) {

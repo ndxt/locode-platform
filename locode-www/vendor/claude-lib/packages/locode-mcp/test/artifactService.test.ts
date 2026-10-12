@@ -2186,6 +2186,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/api/one',
@@ -2196,10 +2197,14 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
     if (parsed.pathname.endsWith('/dde/run/api1')) {
       return jsonResponse({ code: 0, data: { success: true, body } });
     }
-    if (parsed.pathname.endsWith('/dde/meta/api1')) {
+    if (parsed.pathname.endsWith('/dde/info/published/api1')) {
       return jsonResponse({
         code: 0,
-        data: { optApiId: 'api1', requestBody: { schema: { type: 'object' } } },
+        data: {
+          optApiId: 'api1',
+          applicationId: 'app1',
+          extProps: { requestBody: { schema: { type: 'object' } } },
+        },
       });
     }
     return jsonResponse({ code: 0, data: [] });
@@ -2271,11 +2276,11 @@ test('Gateway run explicitly selects draft execution without publishing or chang
         method: init?.method ?? 'GET',
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
-      if (path.endsWith('/dde/info/draft/api1') || path.endsWith('/dde/meta/api1')) {
+      if (path.endsWith('/dde/info/draft/api1') || path.endsWith('/dde/info/published/api1')) {
         const requestBody = { schema: { type: 'object' } };
         return jsonResponse({
           code: 0,
-          data: { optApiId: 'api1', requestBody, extProps: { requestBody } },
+          data: { optApiId: 'api1', applicationId: 'app1', extProps: { requestBody } },
         });
       }
       return jsonResponse({ code: 0, data: { requestId: 'request-1' } });
@@ -2296,7 +2301,7 @@ test('Gateway run explicitly selects draft execution without publishing or chang
   assert.deepEqual(requests, [
     { path: '/apis/dde/info/draft/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/runDraft/api1', method: 'POST', body },
-    { path: '/apis/dde/meta/api1', method: 'GET', body: undefined },
+    { path: '/apis/dde/info/published/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/run/api1', method: 'POST', body },
   ]);
   assert.equal(draft.mode, 'draft');
@@ -2724,6 +2729,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           pageId: 'page1',
           pageName: '首页',
           pageDefinition: {
@@ -2854,6 +2860,7 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           pageId: 'page1',
           pageName: '首页',
           pageDefinition: {
@@ -3753,6 +3760,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           pageId: 'react-page-1',
           pageName: '报销单',
           dataStructure: { params: { recordId: 'default-record' } },
@@ -3779,7 +3787,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       return jsonResponse({ code: 0, data: body });
     }
     if (method === 'POST' && parsed.pathname.endsWith('/page/info/publish/react-page-1')) {
-      return jsonResponse({ code: 0, data: { pageId: 'react-page-1' } });
+      return jsonResponse({ code: 0, data: { applicationId: 'app1', pageId: 'react-page-1' } });
     }
     return jsonResponse({ code: 0, data: [] });
   };
@@ -4634,6 +4642,7 @@ test('Locode API test tools read node context and save AI test cases', async () 
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/test/list',
@@ -4838,6 +4847,7 @@ test('Locode API test tools save safe mutation lifecycle cases and reject raw wr
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'save-api',
           optName: '采购批次保存',
           routeUrl: '/oil/purchase-batch/save',
@@ -5024,6 +5034,7 @@ test('Locode API test tools save static cases without replacing dynamic AI cases
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/test/list',
@@ -5166,6 +5177,7 @@ test('Locode API test tools keep meaningful negative cases, drop disabled AI cas
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/test/list',
@@ -5361,6 +5373,7 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/test/list',
@@ -5531,6 +5544,7 @@ for (const acceptancePassed of [true, false]) {
         return jsonResponse({
           code: 0,
           data: {
+            applicationId: 'app1',
             optApiId: 'save-api',
             optName: '保存接口',
             routeUrl: '/test/save',
@@ -5543,10 +5557,14 @@ for (const acceptancePassed of [true, false]) {
       if (parsed.pathname.endsWith('/dde/run/save-api')) {
         return jsonResponse({ code: 0, data: { id: 101 } });
       }
-      if (parsed.pathname.endsWith('/dde/meta/save-api')) {
+      if (parsed.pathname.endsWith('/dde/info/published/save-api')) {
         return jsonResponse({
           code: 0,
-          data: { optApiId: 'save-api', requestBody: { schema: { type: 'object' } } },
+          data: {
+            optApiId: 'save-api',
+            applicationId: 'app1',
+            extProps: { requestBody: { schema: { type: 'object' } } },
+          },
         });
       }
       if (parsed.pathname.endsWith('/dde/run/delete-api')) {
@@ -5614,13 +5632,14 @@ test('saved negative API cases cannot pass on a contract-read failure without ex
         return jsonResponse({
           code: 0,
           data: {
+            applicationId: 'app1',
             optApiId: 'api1',
             taskType: 'P',
             requestBodyType: 'obj',
             schemaProps: { gatewayEditorDocument: document },
           },
         });
-      if (path.endsWith('/dde/meta/api1'))
+      if (path.endsWith('/dde/info/published/api1'))
         return jsonResponse({ code: 403, message: 'Contract unreadable' }, 403);
       if (path.endsWith('/dde/run/api1')) {
         executed++;
@@ -5775,6 +5794,7 @@ for (const scenario of [
           return jsonResponse({
             code: 0,
             data: {
+              applicationId: 'app1',
               optApiId: 'api1',
               taskType: 'G',
               schemaProps: { gatewayEditorDocument: document },
@@ -5985,6 +6005,7 @@ test('Locode page test tools read context, validate static checks, and save page
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           pageId: 'page1',
           pageName: '采购批次列表',
           pageDefinition: JSON.stringify({
@@ -6253,6 +6274,7 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           pageId: 'page1',
           pageName: '页面一',
           pageDefinition: JSON.stringify({ body: pageDoc.body }),
@@ -6264,6 +6286,7 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           optApiId: 'api1',
           optName: '接口一',
           routeUrl: '/api/one',
@@ -6289,6 +6312,7 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
       return jsonResponse({
         code: 0,
         data: {
+          applicationId: 'app1',
           flowCode: 'flow1',
           flowName: '流程一',
           flowJsonDesc: { nodes: flowDoc.nodes, edges: flowDoc.edges },

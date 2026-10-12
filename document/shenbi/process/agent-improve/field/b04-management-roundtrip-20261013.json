@@ -1,0 +1,261 @@
+{
+  "entry": "Existing UserD developer credential; native-authenticated KB management REST via 5173 proxy; no business MCP",
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "applicationId": "TestOnt01",
+  "knowledgeBaseId": "b8b5126a45d74d9592556b7abd7452d8",
+  "documentId": "934e020e79574813b0da46ee972891cb",
+  "steps": [
+    {
+      "step": "create-attempt",
+      "observed": {
+        "id": "b8b5126a45d74d9592556b7abd7452d8",
+        "applicationId": "TestOnt01",
+        "name": "B04_20261013_UserD_scope_probe",
+        "documents": [
+          {
+            "id": "934e020e79574813b0da46ee972891cb",
+            "title": "B04 应用归属测试材料",
+            "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。",
+            "type": "text/plain"
+          }
+        ]
+      }
+    },
+    {
+      "step": "POST /knowledge/bases",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "b8b5126a45d74d9592556b7abd7452d8",
+          "name": "B04_20261013_UserD_scope_probe",
+          "applicationId": "TestOnt01",
+          "topUnit": "Toftxj8v",
+          "documentCount": 1,
+          "createdAt": "2026-10-12T19:58:28.136Z",
+          "updatedAt": "2026-10-12T19:58:28.136Z"
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/status?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "b8b5126a45d74d9592556b7abd7452d8",
+          "name": "B04_20261013_UserD_scope_probe",
+          "applicationId": "TestOnt01",
+          "topUnit": "Toftxj8v",
+          "documentCount": 1,
+          "createdAt": "2026-10-12T19:58:28.136Z",
+          "updatedAt": "2026-10-12T19:58:28.136Z"
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/documents/934e020e79574813b0da46ee972891cb?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "934e020e79574813b0da46ee972891cb",
+          "title": "B04 应用归属测试材料",
+          "type": "text/plain",
+          "contentLength": 53,
+          "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。"
+        }
+      }
+    },
+    {
+      "step": "POST /knowledge/bases",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "b8b5126a45d74d9592556b7abd7452d8",
+          "name": "B04_20261013_UserD_scope_probe_updated",
+          "applicationId": "TestOnt01",
+          "topUnit": "Toftxj8v",
+          "documentCount": 1,
+          "createdAt": "2026-10-12T19:58:28.136Z",
+          "updatedAt": "2026-10-12T19:58:34.523Z"
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/documents/934e020e79574813b0da46ee972891cb?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "934e020e79574813b0da46ee972891cb",
+          "title": "B04 应用归属测试材料",
+          "type": "text/plain",
+          "contentLength": 53,
+          "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。"
+        }
+      }
+    },
+    {
+      "step": "POST /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/documents/sync",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "knowledgeBaseId": "b8b5126a45d74d9592556b7abd7452d8",
+          "documents": [
+            {
+              "id": "934e020e79574813b0da46ee972891cb",
+              "title": "B04 应用归属测试材料",
+              "type": "text/plain",
+              "contentLength": 78
+            }
+          ],
+          "documentCount": 1
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/documents/934e020e79574813b0da46ee972891cb?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "934e020e79574813b0da46ee972891cb",
+          "title": "B04 应用归属测试材料",
+          "type": "text/plain",
+          "contentLength": 78,
+          "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。\nSYNC_20261013 已通过独立增量同步。"
+        }
+      }
+    },
+    {
+      "step": "missing-scope-create-attempt",
+      "observed": {
+        "id": "fe60ce75a4b64308a2b28af62833fb94",
+        "applicationIdOmitted": true
+      }
+    },
+    {
+      "step": "missing-scope-create-receipt",
+      "observed": {
+        "httpStatus": 400,
+        "body": {
+          "error": "applicationId is required or inconsistent."
+        }
+      }
+    },
+    {
+      "step": "missing-scope-id-remains-absent",
+      "observed": {
+        "httpStatus": 404,
+        "body": {
+          "error": "Knowledge base not found."
+        }
+      }
+    },
+    {
+      "step": "wrong-context-direct-kb-read",
+      "observed": {
+        "httpStatus": 404,
+        "body": {
+          "error": "Application access denied."
+        }
+      }
+    },
+    {
+      "step": "wrong-context-direct-document-read",
+      "observed": {
+        "httpStatus": 404,
+        "body": {
+          "error": "Application access denied."
+        }
+      }
+    },
+    {
+      "step": "foreign-tenant-query",
+      "observed": {
+        "httpStatus": 403,
+        "body": {
+          "error": "Application access denied."
+        }
+      }
+    },
+    {
+      "step": "explicit-null-app-update",
+      "observed": {
+        "httpStatus": 400,
+        "body": {
+          "error": "applicationId is required or inconsistent."
+        }
+      }
+    },
+    {
+      "step": "explicit-empty-app-update",
+      "observed": {
+        "httpStatus": 400,
+        "body": {
+          "error": "applicationId is required or inconsistent."
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/documents/934e020e79574813b0da46ee972891cb?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "934e020e79574813b0da46ee972891cb",
+          "title": "B04 应用归属测试材料",
+          "type": "text/plain",
+          "contentLength": 78,
+          "content": "B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。\nSYNC_20261013 已通过独立增量同步。"
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/b8b5126a45d74d9592556b7abd7452d8/status?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "id": "b8b5126a45d74d9592556b7abd7452d8",
+          "name": "B04_20261013_UserD_scope_probe_updated",
+          "applicationId": "TestOnt01",
+          "topUnit": "Toftxj8v",
+          "documentCount": 1,
+          "createdAt": "2026-10-12T19:58:28.136Z",
+          "updatedAt": "2026-10-12T19:58:38.737Z"
+        }
+      }
+    },
+    {
+      "step": "GET /knowledge/bases/options?applicationId=TestOnt01",
+      "observed": {
+        "httpStatus": 200,
+        "body": {
+          "options": [
+            {
+              "value": "b8b5126a45d74d9592556b7abd7452d8",
+              "label": "B04_20261013_UserD_scope_probe_updated",
+              "groupLabel": "TestOnt01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "scope-result",
+      "observed": {
+        "nativeAppTenantOwnershipExact": true,
+        "nameOnlyUpdatePreservedDocuments": true,
+        "incrementalTextSyncReadbackExact": true,
+        "missingScopeCreationRejectedWithoutResource": true,
+        "wrongContextAndTenantRejected": true,
+        "explicitClearRejectedAndResourceUnchanged": true,
+        "testKnowledgeBaseRetained": true,
+        "realForeignAppResourceNotCreated": true,
+        "historicalUnassignedResourceNotAvailable": true,
+        "businessKnowledgeSearchNotExecuted": true
+      }
+    }
+  ],
+  "modelCallAttempted": false,
+  "businessSessionCreated": false,
+  "b04FullyPassed": false
+}

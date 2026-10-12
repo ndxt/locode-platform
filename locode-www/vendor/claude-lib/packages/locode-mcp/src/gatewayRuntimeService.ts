@@ -51,7 +51,7 @@ export class LocodeGatewayRuntimeService {
     try {
       if (method !== 'GET' && method !== 'DELETE') {
         const contract = await this.client.request<unknown>(
-          `/dde/${mode === 'draft' ? 'info/draft' : 'meta'}/${encodeURIComponent(fileId)}`,
+          `/dde/info/${mode === 'draft' ? 'draft' : 'published'}/${encodeURIComponent(fileId)}`,
           {
             ...(requestOptions.resourceScope
               ? { resourceScope: requestOptions.resourceScope }
@@ -61,16 +61,13 @@ export class LocodeGatewayRuntimeService {
         if (
           !isRecord(contract) ||
           contract.optApiId !== fileId ||
-          (this.applicationId &&
-            contract.applicationId !== undefined &&
-            contract.applicationId !== this.applicationId)
+          (this.applicationId && contract.applicationId !== this.applicationId)
         ) {
           throw new Error(
             'API contract identity does not match the execution target. No execution was attempted.',
           );
         }
-        const requestBody =
-          mode === 'draft' ? readApiExtProps(contract).requestBody : contract.requestBody;
+        const requestBody = readApiExtProps(contract).requestBody;
         requestValidation = validateGatewayRequestBody(input.body, requestBody, mode, policy);
         if (requestValidation.outcome === 'failed' && policy === 'contract') {
           return {

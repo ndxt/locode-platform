@@ -25,6 +25,68 @@ import java.util.stream.Stream;
 class McpAccessTokenAuthenticationFilterTest {
 
     @Test
+    void authenticatesOnlyExactSinglePublishedContractReadsBeforeDownstreamDevelopmentAuthorization() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        MockHttpServletRequest request = request("GET", "/apis/dde/info/published/api_1-A");
+        request.addHeader("Authorization", "Bearer loc_pat_test.published_contract");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicInteger chainCalls = new AtomicInteger();
+        filter.doFilter(request, response, (req, res) -> {
+            Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+            chainCalls.incrementAndGet();
+            ((jakarta.servlet.http.HttpServletResponse) res).setStatus(403);
+        });
+        Assertions.assertEquals(1, manager.calls.get());
+        Assertions.assertEquals(1, chainCalls.get());
+        Assertions.assertEquals(403, response.getStatus());
+        Assertions.assertNull(request.getSession(false));
+    }
+
+    @Test
+    void rejectsPublishedContractMutationsMalformedSubtreesAndBusinessMetadataWithoutAuthenticating() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"POST", "/apis/dde/info/published/api-1"},
+                {"PUT", "/apis/dde/info/published/api-1"},
+                {"PATCH", "/apis/dde/info/published/api-1"},
+                {"DELETE", "/apis/dde/info/published/api-1"},
+                {"HEAD", "/apis/dde/info/published/api-1"},
+                {"OPTIONS", "/apis/dde/info/published/api-1"},
+                {"GET", "/apis/dde/info/published"},
+                {"GET", "/apis/dde/info/published/"},
+                {"GET", "/apis/dde/info/published//api-1"},
+                {"GET", "/apis/dde/info/published/api-1/extra"},
+                {"GET", "/apis/dde/info/published/api-1/"},
+                {"GET", "/apis/dde/info/published/.."},
+                {"GET", "/apis/dde/info/published/api-1;extra"},
+                {"GET", "/apis/dde/info/published;extra/api-1"},
+                {"GET", "/apis/dde/info/publishedOther/api-1"},
+                {"GET", "/apis/dde/info/published%2fapi-1"},
+                {"GET", "/apis/dde/info/published%5capi-1"},
+                {"GET", "/apis/dde/info/published/api%2f1"},
+                {"GET", "/apis/dde/info/published/api%2F1"},
+                {"GET", "/apis/dde/info/published/api%252f1"},
+                {"GET", "/apis/dde/info/published/api%5c1"},
+                {"GET", "/apis/dde/meta/api-1"},
+                {"GET", "/apis/dde/meta/mcp-tools"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.published_contract");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+            Assertions.assertNull(chain.getRequest());
+            Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+            Assertions.assertNull(request.getSession(false));
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
     void authenticatesExactMenuSnapshotAndAtomicBatchWithoutBlockingOrdinaryModuleCrud() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);

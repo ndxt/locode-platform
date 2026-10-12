@@ -1,7 +1,9 @@
 package net.locode.platform.ontology;
 
 import net.locode.platform.application.dao.ApplicationDocumentDao;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
 import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
@@ -15,6 +17,12 @@ import java.util.UUID;
 /** Real document/workspace persistence shared by ontology transaction tests. */
 final class OntologyWorkspaceFixture {
     static OntologyDocumentStore store(ApplicationDocumentManagerImpl documents) {
+        var dao = (ApplicationDocumentDao) ReflectionTestUtils.getField(documents, "applicationDocumentDao");
+        var applications = new ApplicationInfoDao();
+        applications.setDataSource(dao.getDataSource());
+        var resolver = new ProjectWriteTargetResolver();
+        ReflectionTestUtils.setField(resolver, "applicationInfoDao", applications);
+        ReflectionTestUtils.setField(documents, "projectWriteTargetResolver", resolver);
         var workspace = new WorkspaceSyncManagerImpl();
         WorkspaceGateTestFixture.attach(workspace);
         ReflectionTestUtils.setField(workspace, "applicationDocumentManager", documents);

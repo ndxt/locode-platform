@@ -59,8 +59,8 @@ class OntologyWorkspaceIntegrationTest {
     void fileAndDomainWritesShareIdentityFolderRevisionsAndRecycleTransaction() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:ontology_workspace_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
         var jdbc = new JdbcTemplate(source);
-        jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(32) primary key)");
-        jdbc.execute("insert into F_MODULE_INFO values ('m'), ('other')");
+        jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(32) primary key, APPLICATION_ID varchar(32))");
+        jdbc.execute("insert into F_MODULE_INFO values ('m', 'app'), ('other', 'app')");
         jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(32), DOC_TYPE varchar(32), DOC_NAME varchar(100), DOC_SUMMARY varchar(200), DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
         var documents = new ApplicationDocumentManagerImpl();
         ReflectionTestUtils.setField(documents, "applicationDocumentDao", OntologyPersistenceIntegrationTest.dao(new ApplicationDocumentDao(), source));

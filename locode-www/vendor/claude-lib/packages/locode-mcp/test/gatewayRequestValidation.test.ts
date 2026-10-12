@@ -25,14 +25,12 @@ function fixture(
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
         scope: new Headers(init?.headers).get('X-Locode-Application-Id'),
       });
-      if (path.includes('/info/draft/') || path.includes('/meta/')) {
+      if (path.includes('/info/draft/') || path.includes('/info/published/')) {
         const descriptor = options.descriptor ?? { required: true, schema: { type: 'object' } };
         const data = {
           optApiId: options.wrongId ? 'other-api' : 'fixture-api',
           applicationId: 'fixture-app',
-          ...(path.includes('/meta/')
-            ? { requestBody: descriptor }
-            : { extProps: { requestBody: descriptor } }),
+          extProps: { requestBody: descriptor },
         };
         return Response.json(
           { code: options.contractStatus ?? 0, data },
@@ -70,7 +68,7 @@ for (const mode of ['draft', 'published'] as const) {
     assert.equal(f.requests.length, 1);
     assert.match(
       f.requests[0]!.path,
-      mode === 'draft' ? /\/info\/draft\/fixture-api$/ : /\/meta\/fixture-api$/,
+      mode === 'draft' ? /\/info\/draft\/fixture-api$/ : /\/info\/published\/fixture-api$/,
     );
     assert.equal(f.requests[0]!.scope, 'fixture-app');
   });

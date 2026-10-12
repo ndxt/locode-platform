@@ -282,8 +282,12 @@ function harness(
         ),
       });
     if (path.endsWith('/dde/info/draft/api1')) return response(api);
-    if (path.endsWith('/dde/meta/api1'))
-      return response({ optApiId: 'api1', requestBody: { schema: { type: 'object' } } });
+    if (path.endsWith('/dde/info/published/api1'))
+      return response({
+        optApiId: 'api1',
+        applicationId: 'app1',
+        extProps: { requestBody: { schema: { type: 'object' } } },
+      });
     if (path.endsWith('/dde/run/api1')) {
       executions++;
       if (mode === 'lost-business-ack') throw new Error('Business response lost');

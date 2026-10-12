@@ -8,6 +8,8 @@ import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -29,6 +31,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     private org.springframework.beans.factory.ObjectProvider<net.locode.platform.application.service.ApplicationDocumentWriteGuard> writeGuards;
     @Autowired
     private ProjectWriteGateManager projectWriteGate;
+    @Autowired
+    private ProjectWriteTargetResolver projectWriteTargetResolver;
 
     private String guardContent(ApplicationDocument document, String content, String userCode) {
         if (writeGuards != null) {
@@ -127,6 +131,13 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
                     || !StringUtils.equals(existing.getDocType(), input.getDocType())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
             }
+            if (editorWrite) {
+                if (input.getModuleId() != null && !StringUtils.equals(existing.getModuleId(), input.getModuleId())) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.project_write.target"));
+                }
+                assertWorkspaceModuleScope(existing.getApplicationId(), existing.getModuleId());
+            }
             existing.setDocName(input.getDocName());
             fillContent(existing, editorWrite ? guardContent(existing, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
             applicationDocumentDao.updateDocumentContent(existing);
@@ -135,11 +146,18 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         if (!input.getDocId().matches("[0-9a-fA-F]{32}")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新文档 DOC_ID 必须为 UUID32");
         }
+        if (editorWrite) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
         ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), input.getModuleId(),
             input.getDocType(), input.getDocName());
         fillContent(document, editorWrite ? guardContent(document, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.saveDocument(document);
         return document;
+    }
+
+    private void assertWorkspaceModuleScope(String applicationId, String moduleId) {
+        if (StringUtils.isNotBlank(moduleId)) {
+            projectWriteTargetResolver.assertCreationScope(applicationId, applicationId, moduleId);
+        }
     }
 
     @Override

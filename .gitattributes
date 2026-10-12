@@ -1,3 +1,8 @@
 # Archive fixtures declare hashes of their exact stored bytes.
 locode-platform-core/src/test/resources/project-version-v2/full-package/** -text
 locode-platform-core/src/test/resources/project-version-v2/partial-package/** -text
+# Stage5 source manifests freeze these LF bytes across Windows checkouts.
+"document/workflow/Description/最佳实践/sql/workflow-biz-tables.sql" text eol=lf
+"document/workflow/Description/最佳实践/flows/flow-info-sync-demo.json" text eol=lf
+"document/workflow/Description/最佳实践/flows/todo-sync-demo.json" text eol=lf
+"document/workflow/Description/最佳实践/flows/flow-opt-log-demo.json" text eol=lf

@@ -63,8 +63,8 @@ class OntologyPersistenceIntegrationTest {
         DataSource source = prefixed(delegate, prefix);
         JdbcTemplate jdbc = new JdbcTemplate(source);
         try {
-            jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(32) primary key)");
-            jdbc.execute("insert into F_MODULE_INFO values ('m')");
+            jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(32) primary key, APPLICATION_ID varchar(32))");
+            jdbc.execute("insert into F_MODULE_INFO values ('m', 'a')");
             jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), "
                     + "MODULE_ID varchar(32), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), "
                     + "DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");

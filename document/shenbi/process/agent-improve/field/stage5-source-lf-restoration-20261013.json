@@ -1,0 +1,34 @@
+{
+  "sourceGoldenChanged": false,
+  "restoration": "HEAD exact bytes only after full normalized-byte equality",
+  "files": [
+    {
+      "path": "document/workflow/Description/最佳实践/sql/workflow-biz-tables.sql",
+      "worktreeBeforeSha256": "3d9e31c62c1b7bbe26913ef5a53d79ce2f6b444c7287052089984d8606b750c4",
+      "headSha256": "36b27191669950b48e766e04db9ee6f110f056c7a30a1c624f960e140d51b576",
+      "difference": "CRLF only",
+      "restoredSha256": "36b27191669950b48e766e04db9ee6f110f056c7a30a1c624f960e140d51b576"
+    },
+    {
+      "path": "document/workflow/Description/最佳实践/flows/flow-info-sync-demo.json",
+      "worktreeBeforeSha256": "2f76112456587f728b39719176e3a1c16d0b5059a495b3ad39059bf9129a48b8",
+      "headSha256": "110f1002b1711e4e2ac719fc6164097bf0c87d6876badeba6d4bfba514b17f54",
+      "difference": "CRLF only",
+      "restoredSha256": "110f1002b1711e4e2ac719fc6164097bf0c87d6876badeba6d4bfba514b17f54"
+    },
+    {
+      "path": "document/workflow/Description/最佳实践/flows/todo-sync-demo.json",
+      "worktreeBeforeSha256": "8a1a3dc331fe1f815ce48fa64beefaf985ffd1cd1903529454641d10e9846121",
+      "headSha256": "3ac37f7ccfed48d1ffd7f26a32275e2b89eb3ff5e4d08c30a87550d3f80a51ac",
+      "difference": "CRLF only",
+      "restoredSha256": "3ac37f7ccfed48d1ffd7f26a32275e2b89eb3ff5e4d08c30a87550d3f80a51ac"
+    },
+    {
+      "path": "document/workflow/Description/最佳实践/flows/flow-opt-log-demo.json",
+      "worktreeBeforeSha256": "aa5a2c71506d76c7e41253431de1c79dd7ae9b88a12b6b35281dd64a25cb96eb",
+      "headSha256": "71f5b923f6f508344cb915f91fb38f4d98c7d616b335503e24c73b7ff700033c",
+      "difference": "CRLF only",
+      "restoredSha256": "71f5b923f6f508344cb915f91fb38f4d98c7d616b335503e24c73b7ff700033c"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "applicationId": "TestOnt01",
+  "identity": {
+    "loginName": "UserD",
+    "userCode": "Uuxbgvbt"
+  },
+  "proposal": "f09-saved-tests-proposal-20261013.json",
+  "entry": "Current source local stdio developer MCP",
+  "steps": [],
+  "businessRunAttempted": false,
+  "publicationAttempted": false,
+  "planChanged": false,
+  "f09FullyPassed": false
+}

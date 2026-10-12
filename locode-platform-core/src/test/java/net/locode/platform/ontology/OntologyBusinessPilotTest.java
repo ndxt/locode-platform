@@ -67,8 +67,8 @@ class OntologyBusinessPilotTest {
                     "ont_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + "_");
             JdbcTemplate jdbc = new JdbcTemplate(ds);
             try {
-                jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64) primary key)");
-                jdbc.update("insert into F_MODULE_INFO values (?)", module);
+                jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64) primary key, APPLICATION_ID varchar(32))");
+                jdbc.update("insert into F_MODULE_INFO values (?, ?)", module, appId);
                 jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(64), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
                 String ddl = Files.readString(Path.of("../document/platform/sql/p10_create_f_ontology.sql")).replaceAll("(?m)^--.*$", "");
                 for (String sql : ddl.split(";")) { if (!sql.isBlank()) { jdbc.execute(sql); } }

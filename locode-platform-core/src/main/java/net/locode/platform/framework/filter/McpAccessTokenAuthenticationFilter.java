@@ -47,6 +47,8 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             "/dde/optScope/application/[A-Za-z0-9_-]+");
     private static final Pattern APPLICATION_MENU_PATH = Pattern.compile(
             "/app/module/menu/[A-Za-z0-9_-]+");
+    private static final Pattern PUBLISHED_API_CONTRACT_PATH = Pattern.compile(
+            "/dde/info/published/[A-Za-z0-9_-]+");
 
     private final McpAccessTokenManager mcpAccessTokenManager;
 
@@ -149,6 +151,10 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (path.startsWith("/app/module/menu/")) {
             return APPLICATION_MENU_PATH.matcher(path).matches()
                     && ("GET".equals(method) || "PUT".equals(method));
+        }
+        // Published development contracts expose one native API read, never a broad metadata subtree.
+        if (path.startsWith("/dde/info/published")) {
+            return "GET".equals(method) && PUBLISHED_API_CONTRACT_PATH.matcher(path).matches();
         }
         // MCP only consumes ontology context and diagnostics; publication/review writes stay excluded.
         if (startsWithPath(path, "/app/ontology")) {

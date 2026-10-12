@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.ResourceIdentityManager;
@@ -194,6 +195,32 @@ public class OptApiInfoController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
         return optApiDraft;
+    }
+
+    @Operation(summary = "获取已发布接口开发合同", description = "读取真实正式接口定义，要求所属应用的租户成员及管理员或开发权限")
+    @GetMapping("/published/{optApiId}")
+    @WrapUpResponseBody
+    public OptApiInfo getPublishedOptApiInfo(@PathVariable String optApiId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        String remoteId = ResourceIdentityManager.hasReferenceHeaders(request)
+                ? resourceIdentityManager.resolve(request, "api", optApiId) : optApiId;
+        OptApiInfo published = optApiInfoManager.getOptApiInfo(remoteId);
+        if (published == null || published.isDeleted()
+                || StringUtils.isBlank(published.getApplicationId()) || StringUtils.isBlank(published.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.api.published_unavailable"));
+        }
+        ResourceIdentityManager.assertApplication(request, published.getApplicationId());
+        ApplicationInfo application = applicationManager.getApplicationInfoById(published.getApplicationId());
+        if (application == null || !"T".equals(application.getAppStatus())
+                || !StringUtils.equals(application.getApplicationId(), published.getApplicationId())
+                || !StringUtils.equals(application.getTopUnit(), published.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    I18nSupport.getMessage("error.api.published_unavailable"));
+        }
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), application.getApplicationId(), currentUser.getUserCode());
+        return published;
     }
 
     @Operation(summary = "发布API草稿", description = "将草稿发布为正式API")

@@ -34,8 +34,8 @@ class OntologyCandidatePersistenceTest {
             JdbcTemplate jdbc = new JdbcTemplate(source);
             try {
                 jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(32), DOC_TYPE varchar(16), DOC_NAME varchar(100), DOC_SUMMARY varchar(200), DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
-                jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(32) primary key)");
-                jdbc.execute("insert into F_MODULE_INFO values ('module')");
+                jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(32) primary key, APPLICATION_ID varchar(32))");
+                jdbc.execute("insert into F_MODULE_INFO values ('module', 'app')");
                 ApplicationDocumentManagerImpl documents = new ApplicationDocumentManagerImpl();
                 ReflectionTestUtils.setField(documents, "applicationDocumentDao", OntologyPersistenceIntegrationTest.dao(new ApplicationDocumentDao(), source));
                 var factory = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
