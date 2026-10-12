@@ -174,6 +174,76 @@ describe('application capability memory cache', () => {
     expect(await store.navigationCandidates('工程资料')).toEqual([{ source: 'page', id: 'p1' }]);
   });
 
+  it('exposes only the current user’s active tasks in this application as navigation targets', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.includes('/sys/auth/modules/')) return Response.json({ code: 0, data: [] });
+      if (path.includes('/page/meta/entries'))
+        return Response.json({
+          code: 0,
+          data: { applicationId: 'app', topUnit: 'tenant', entries: [], hasMore: false },
+        });
+      if (path.includes('/flow/task/userTasks'))
+        return Response.json({
+          code: 0,
+          data: {
+            objList: [
+              {
+                userCode: 'A',
+                applicationId: 'app',
+                nodeType: 'C',
+                nodeInstId: 'task-current',
+                optApiId: 'approve-current',
+                flowOptName: '出库申请审批',
+                nodeName: '审批',
+              },
+              {
+                userCode: 'B',
+                applicationId: 'app',
+                nodeType: 'C',
+                nodeInstId: 'task-other-user',
+                optApiId: 'approve-other-user',
+              },
+              {
+                userCode: 'A',
+                applicationId: 'other-app',
+                nodeType: 'C',
+                nodeInstId: 'task-other-app',
+                optApiId: 'approve-other-app',
+              },
+              {
+                userCode: 'A',
+                applicationId: 'app',
+                nodeType: 'F',
+                nodeInstId: 'task-completed',
+                optApiId: 'approve-completed',
+              },
+              {
+                userCode: 'A',
+                applicationId: 'app',
+                nodeType: 'C',
+                nodeInstId: 'task-without-api',
+              },
+            ],
+          },
+        });
+      return Response.json({ code: 0, data: [] });
+    });
+    const store = new CapabilityStore(scope, fetcher);
+
+    expect(await store.navigationCandidates('查看我的待办')).toEqual([
+      { source: 'task', id: 'task-current' },
+    ]);
+
+    const taskRequest = fetcher.mock.calls.find(([url]) =>
+      String(url).includes('/flow/task/userTasks'),
+    );
+    expect(taskRequest).toBeDefined();
+    const query = new URL(String(taskRequest?.[0]), 'https://local.invalid').searchParams;
+    expect(query.get('applicationId')).toBe('app');
+    expect(query.get('userCode')).toBe('A');
+  });
+
   it('continues past empty projected pages and refuses an incomplete or foreign catalog', async () => {
     let foreign = false;
     let fail = false;

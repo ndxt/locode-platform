@@ -2,6 +2,10 @@
 
 更新日期：2026-10-13。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
+## 2026-10-13 B15 当前用户待办导航过滤回归
+
+为应用内能力目录现有的 `/flow/task/userTasks` 导航候选增加定向回归：仅当前会话用户、当前应用、活动节点（`nodeType=C`）且绑定办理 API（`optApiId`）的记录可成为导航目标；其他用户、其他应用、已完成节点和缺少办理 API 的记录均被排除。目标测试 14/14、该测试文件 ESLint 与 Prettier 检查通过。applications 全量 TypeScript 检查仍被既有的应用布局/Vite 类型冲突及 vendor `claude-lib` 多处 `exactOptionalPropertyTypes` 错误阻断，失败项不涉及本次新增测试。该回归只证明代码过滤合同，不替代 UserD 有待办时的现场导航验收；当前 B15 待办正例与 UserB 独立审批会话仍未完成，未办理或修改业务数据。
+
 ## 2026-10-13 B07 智谱原生联网搜索适配
 
 `locode-requirements` 已在 UserD/TestOnt01 的现场会话中正确加载；明确要求检索 GB 15603-2022 时，运行时返回 `unsupported`，说明当前 GLM-5.3 服务未执行原生联网搜索。第一次宽泛搜索曾返回不相关页面且伴有网络错误，已停止，不将该页面记为来源。独立官方资料确认智谱 Chat Completions 支持 `tools:[{type:"web_search",web_search:{search_query,search_result:true}}]`，响应来源位于 `choices[].message.tool_calls[].search_result`；已据此增加 Zhipu 专用模式、查询透传与来源解析，并在来源 Skill 增加打开候选页面后核对标题、发布方/产品方、版本和正文是否支撑具体主张的规则。实现依据：[智谱官方 SDK 示例](https://github.com/MetaGLM/zhipuai-sdk-python-v4/blob/main/README_CN.md)、[智谱官方联网搜索示例](https://docs.bigmodel.cn/cn/best-practice/case/ai-search-engine)。SDK 示例模型是 GLM-4；本机配置的 GLM-5.3 是否支持该接口参数，仍需真实请求确认。
