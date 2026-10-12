@@ -1524,9 +1524,13 @@ function readMenuOperations(input: unknown): LocodeMenuOperation[] {
     ...(typeof operation.parentId === 'string' || operation.parentId === null
       ? { parentId: operation.parentId }
       : {}),
-    ...(typeof operation.pageCode === 'string' ? { pageCode: operation.pageCode } : {}),
+    ...(typeof operation.pageCode === 'string' || operation.pageCode === null
+      ? { pageCode: operation.pageCode }
+      : {}),
     ...(typeof operation.orderInd === 'number' ? { orderInd: operation.orderInd } : {}),
-    ...(typeof operation.iconUri === 'string' ? { iconUri: operation.iconUri } : {}),
+    ...(typeof operation.iconUri === 'string' || operation.iconUri === null
+      ? { iconUri: operation.iconUri }
+      : {}),
     ...(typeof operation.visible === 'boolean' ? { visible: operation.visible } : {}),
     ...(typeof operation.index === 'number' ? { index: operation.index } : {}),
     ...(Array.isArray(operation.orderedModuleIds)

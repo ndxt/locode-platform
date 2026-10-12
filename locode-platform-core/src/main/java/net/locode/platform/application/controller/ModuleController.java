@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.dto.MenuMutationRequest;
+import net.locode.platform.application.dto.MenuSnapshot;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
@@ -46,6 +49,46 @@ public class ModuleController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+
+    private ApplicationInfo assertMenuDeveloper(String applicationId, UserInfo user) {
+        ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
+        if (application == null || !"T".equals(application.getAppStatus())
+                || StringUtils.isBlank(application.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), user.getUserCode());
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), applicationId, user.getUserCode());
+        return application;
+    }
+
+    @Operation(summary = "获取可编辑菜单快照", description = "读取当前应用完整业务模块目录，包括隐藏菜单及服务端内容指纹")
+    @GetMapping("/menu/{applicationId}")
+    @WrapUpResponseBody
+    public MenuSnapshot getMenuSnapshot(@PathVariable String applicationId, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        assertMenuDeveloper(applicationId, user);
+        return moduleManager.getMenuSnapshot(applicationId);
+    }
+
+    @Operation(summary = "原子提交菜单变更", description = "按项目代数和完整菜单内容指纹校验，批量创建、局部修改和删除业务模块")
+    @PutMapping("/menu/{applicationId}")
+    @WrapUpResponseBody
+    @Transactional
+    public MenuSnapshot mutateMenus(@PathVariable String applicationId,
+            @RequestBody MenuMutationRequest command, HttpServletRequest request) {
+        String expectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        return projectWriteGateManager.execute(applicationId, expectedGeneration, user,
+                ProjectWriteGateManager.WriteMode.CONTENT, () -> {
+                    assertMenuDeveloper(applicationId, user);
+                    MenuSnapshot result = moduleManager.mutateMenus(applicationId, command, user);
+                    if (!result.getFingerprint().equals(command.getExpectedFingerprint())) {
+                        projectWriteGateManager.markChanged(applicationId);
+                    }
+                    return result;
+                });
+    }
 
     private ModuleInfo checkModuleAndPower(String moduleId, UserInfo currentUser, boolean needDeveloper) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);

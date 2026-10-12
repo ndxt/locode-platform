@@ -68,20 +68,23 @@ export class LocodePermissionService {
     const application = await this.options.getApplicationInfo();
     if (application.applicationId !== this.options.applicationId || !application.topUnit)
       throw new Error('Permission application identity is missing or mismatched.');
-    const tenant = encodeURIComponent(application.topUnit);
     const app = encodeURIComponent(this.options.applicationId);
     const [rolesValue, modulesValue, apisValue, scopesValue] = await Promise.all([
-      this.options.client.request(`/sys/power/topUnitRole/${tenant}`),
+      this.options.client.request(`/sys/power/application/${app}/roles`),
       this.options.client.request(`/app/module/list/${app}`),
       this.options.client.request(`/dde/info/application/${app}/permissions`),
       this.options.client.request(`/dde/optScope/application/${app}`),
     ]);
-    const roles = requireList(rolesValue, 'roles').filter(
-      (role) =>
-        ['public', 'anonymous'].includes(String(role.roleCode)) ||
-        (role.topUnit === application.topUnit &&
-          (!role.applicationId || role.applicationId === this.options.applicationId)),
-    );
+    const roles = requireList(rolesValue, 'roles').filter((role) => {
+      const unbound = role.applicationId == null || role.applicationId === '';
+      if (['public', 'anonymous'].includes(String(role.roleCode)))
+        return role.roleType === 'F' && role.topUnit === 'system' && unbound;
+      if (role.topUnit !== application.topUnit) return false;
+      return (
+        (role.roleType === 'S' && role.applicationId === this.options.applicationId) ||
+        (role.roleType === 'D' && unbound)
+      );
+    });
     const modules = requireList(modulesValue, 'modules');
     const apis = requireList(apisValue, 'APIs');
     const dataScopes = requireList(scopesValue, 'data scopes');

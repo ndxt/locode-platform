@@ -104,13 +104,18 @@ public class RolePowerManagerImpl implements RolePowerManager {
         return roleInfoDao.listAllRoleByApplication(applicationId);
     }
 
+    @Override
+    public List<RoleInfo> listAssignableRolesByApplication(String applicationId, String topUnit) {
+        return roleInfoDao.listAssignableRolesByApplication(applicationId, topUnit);
+    }
+
 
     // 角色权限管理接口实现
     @Override
     public void saveRolePower(RolePower rolePower) {
         ApplicationInfo application = getPowerApplication(rolePower.getPowerType(), rolePower.getOptApiId());
         requireApplicationRole(rolePower.getRoleCode(), application.getApplicationId(), true);
-        assertPowerScope(rolePower.getPowerType(), rolePower.getOptApiId(), rolePower.getOptScopeCodes());
+        assertPowerScope(rolePower.getPowerType(), rolePower.getOptApiId(), rolePower.getOptScopeCodes(), application.getApplicationId());
         rolePower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         rolePowerDao.mergeObject(rolePower);
         SecurityMetadata.evictRolePowerCache(rolePower.getOptApiId());
@@ -205,7 +210,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
             currentByApiId.put(rolePower.getOptApiId(), rolePower);
         }
         for (RoleApiPowerItem item : requestedPowers.values()) {
-            assertPowerScope(item.getPowerType(), item.getOptApiId(), item.getOptScopeCodes());
+            assertPowerScope(item.getPowerType(), item.getOptApiId(), item.getOptScopeCodes(), applicationId);
         }
 
         Set<String> affectedApiIds = new LinkedHashSet<>();
@@ -256,11 +261,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
-        boolean builtInRole = Strings.CS.equalsAny(roleCode,
-            ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
-        if ((!builtInRole && !Objects.equals(applicationInfo.getTopUnit(), roleInfo.getTopUnit()))
-            || (!builtInRole && StringUtils.isNotBlank(roleInfo.getApplicationId())
-                && !Objects.equals(applicationId, roleInfo.getApplicationId()))) {
+        if (!roleInfo.isAssignableToApplication(applicationId, applicationInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.role_not_in_application",
                     roleCode, applicationId));
@@ -323,22 +324,22 @@ public class RolePowerManagerImpl implements RolePowerManager {
         }
     }
 
-    private void assertPowerScope(String powerType, String targetId, String scope) {
+    private void assertPowerScope(String powerType, String targetId, String scope, String applicationId) {
         assertPowerType(powerType);
         if (RolePower.POWER_TYPE_MODULE.equals(powerType)) {
             if (scope != null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块权限不能设置接口数据范围");
             }
         } else {
-            assertWritableScope(targetId, scope);
+            assertWritableScope(targetId, scope, applicationId);
         }
     }
 
     /**
      * 校验写入的 OPT_SCOPE_CODES：空（未启用）与 all（显式全量）直接放行；
-     * 逗号分隔的 scope code 列表中每一项都必须是 F_OPT_DATA_SCOPE 中已定义的数据范围。
+     * 每项数据范围必须已定义，且所属模块位于该权限目标的实际应用中。
      */
-    private void assertWritableScope(String apiId, String nextScope) {
+    private void assertWritableScope(String apiId, String nextScope, String applicationId) {
         String normalized = StringUtils.trimToNull(nextScope);
         if (normalized == null || EXPLICIT_FULL_SCOPE.equalsIgnoreCase(normalized)) {
             return;
@@ -351,6 +352,10 @@ public class RolePowerManagerImpl implements RolePowerManager {
             if (optDataScopeDao.getObjectById(trimmed) == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.api_scope_undefined", apiId, trimmed));
+            }
+            if (!optDataScopeDao.isScopeInApplication(trimmed, applicationId)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.api_scope_not_in_application", apiId, trimmed, applicationId));
             }
         }
     }

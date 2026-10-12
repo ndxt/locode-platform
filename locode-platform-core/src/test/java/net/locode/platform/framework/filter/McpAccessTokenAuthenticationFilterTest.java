@@ -25,6 +25,133 @@ import java.util.stream.Stream;
 class McpAccessTokenAuthenticationFilterTest {
 
     @Test
+    void authenticatesExactMenuSnapshotAndAtomicBatchWithoutBlockingOrdinaryModuleCrud() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"GET", "/apis/app/module/menu/app-1"},
+                {"PUT", "/apis/app/module/menu/app_1"},
+                {"GET", "/apis/app/module/menu"},
+                {"DELETE", "/apis/app/module/menu"},
+                {"GET", "/apis/app/module/menu-other"},
+                {"POST", "/apis/app/module"},
+                {"PUT", "/apis/app/module"},
+                {"DELETE", "/apis/app/module/module-1"},
+                {"GET", "/apis/app/module/list/app-1"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.menu_contract");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertSame(request, chain.getRequest(), item[0] + " " + item[1]);
+            Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+            Assertions.assertNull(request.getSession(false));
+        }
+        Assertions.assertEquals(requests.length, manager.calls.get());
+    }
+
+    @Test
+    void rejectsMalformedMenuSubtreeAndEveryMethodExceptSnapshotGetOrAtomicPutBeforeAuthentication() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"POST", "/apis/app/module/menu/app-1"},
+                {"PATCH", "/apis/app/module/menu/app-1"},
+                {"DELETE", "/apis/app/module/menu/app-1"},
+                {"HEAD", "/apis/app/module/menu/app-1"},
+                {"OPTIONS", "/apis/app/module/menu/app-1"},
+                {"GET", "/apis/app/module/menu/"},
+                {"PUT", "/apis/app/module/menu/"},
+                {"GET", "/apis/app/module/menu/app-1/extra"},
+                {"PUT", "/apis/app/module/menu/app-1/"},
+                {"GET", "/apis/app/module/menu//app-1"},
+                {"PUT", "/apis/app/module/menu/../app-1"},
+                {"GET", "/apis/app/module/menu/app-1;extra"},
+                {"GET", "/apis/app/module/menu/app%2f1"},
+                {"PUT", "/apis/app/module/menu/app%2F1"},
+                {"GET", "/apis/app/module/menu/app%252f1"},
+                {"PUT", "/apis/app/module/menu/app%5c1"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.menu_contract");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+            Assertions.assertNull(chain.getRequest());
+            Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
+    void authenticatesOnlyApplicationBoundPermissionCatalogScopeAndAtomicGrantRoutes() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"GET", "/apis/sys/power/application/app-1/roles"},
+                {"GET", "/apis/dde/optScope/application/app-1"},
+                {"GET", "/apis/sys/power/rolePower/reader/application/app-1"},
+                {"PUT", "/apis/sys/power/rolePower/reader/application/app-1"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.permission_contract");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertSame(request, chain.getRequest(), item[1]);
+            Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+            Assertions.assertNull(request.getSession(false));
+        }
+        Assertions.assertEquals(requests.length, manager.calls.get());
+    }
+
+    @Test
+    void refusesTenantRolePersonnelAndUnscopedOrMalformedPermissionRequestsBeforeAuthentication() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"GET", "/apis/sys/power/topUnitRole/tenant-1"},
+                {"GET", "/apis/sys/power/appRole/app-1"},
+                {"GET", "/apis/sys/power/role/reader"},
+                {"GET", "/apis/sys/power/userRole/user-1"},
+                {"GET", "/apis/sys/power/rolePower/reader"},
+                {"GET", "/apis/sys/power/rolePower/target/A/api-1"},
+                {"DELETE", "/apis/sys/power/rolePower/reader/A/api-1"},
+                {"DELETE", "/apis/sys/power/rolePower/reader/application/app-1"},
+                {"POST", "/apis/sys/power/rolePower/reader/application/app-1"},
+                {"PATCH", "/apis/sys/power/rolePower/reader/application/app-1"},
+                {"GET", "/apis/sys/power/rolePower/reader/application/app-1/extra"},
+                {"GET", "/apis/sys/power/rolePower/../application/app-1"},
+                {"PUT", "/apis/sys/power/rolePower/reader/application/app%2f1"},
+                {"GET", "/apis/sys/power/application/app-1/roles/extra"},
+                {"GET", "/apis/sys/power/application/app-1;extra/roles"},
+                {"POST", "/apis/sys/power/application/app-1/roles"},
+                {"GET", "/apis/dde/optScope/application/"},
+                {"GET", "/apis/dde/optScope/application/app-1/extra"},
+                {"GET", "/apis/dde/optScope/module/module-1"},
+                {"POST", "/apis/dde/optScope/application/app-1"},
+                {"PUT", "/apis/dde/optScope/application/app-1"},
+                {"GET", "/apis/flow/task/userTasks"},
+                {"GET", "/apis/sys/mcp/tokens"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.permission_contract");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+            Assertions.assertNull(chain.getRequest());
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
     void authenticatesBearerPatWithoutCreatingSession() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);

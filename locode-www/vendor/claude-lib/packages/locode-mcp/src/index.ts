@@ -263,6 +263,7 @@ export type {
   LocodeMenuOperationIssue,
   LocodeMenuOperationPreview,
   LocodeMenuStageResult,
+  LocodeMenuSnapshot,
   LocodeMenuTreeResult,
   LocodeMenuValidationResult,
   LocodeModuleInfo,

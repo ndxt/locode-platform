@@ -2403,114 +2403,92 @@ test('Locode flow runtime tools list instances, instance graph, and logs', async
   assert.equal(requests.length, observedRequests, 'another application is rejected before IO');
 });
 
-test('Locode menu list normalizes backend module tree', async () => {
-  const requests: Array<{ method: string; pathname: string; search: string }> = [];
+function menuBackendFixture(modules: Record<string, unknown>[]) {
+  let rows: Record<string, unknown>[] = modules.map((row, index) => ({
+    moduleType: 'O',
+    isInToolbar: 'T',
+    orderInd: index + 1,
+    ...row,
+  }));
+  let fingerprint = 'native-menu-before';
+  const requests: { method: string; pathname: string; body?: Record<string, unknown> }[] = [];
   const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
+    const pathname = new URL(String(url)).pathname;
     const method = init?.method ?? 'GET';
-    requests.push({ method, pathname: parsed.pathname, search: parsed.search });
-
-    if (parsed.pathname.endsWith('/app/info/app1')) {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ method, pathname, body });
+    if (pathname.endsWith('/app/info/app1'))
       return jsonResponse({
         code: 0,
         data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
       });
+    assert.ok(pathname.endsWith('/app/module/menu/app1'));
+    if (method === 'PUT') {
+      assert.equal(body.expectedFingerprint, fingerprint);
+      rows = rows.filter((row) => !body.deleteModuleIds.includes(row.moduleId));
+      for (const patch of body.updates)
+        Object.assign(rows.find((row) => row.moduleId === patch.moduleId)!, patch);
+      rows.push(...body.creates);
+      fingerprint = 'native-menu-after';
     }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          {
-            moduleId: 'root',
-            applicationId: 'app1',
-            moduleName: '根菜单',
-            preModuleId: 'app1',
-            orderInd: 1,
-            isInToolbar: 'T',
-          },
-          {
-            moduleId: 'child',
-            applicationId: 'app1',
-            moduleName: '子菜单',
-            preModuleId: 'root',
-            pageCode: 'page1',
-            orderInd: 1,
-            isInToolbar: 'F',
-          },
-        ],
-      });
-    }
-    return jsonResponse({ code: 0, data: [] });
+    return jsonResponse({ code: 0, data: { applicationId: 'app1', fingerprint, modules: rows } });
   };
-
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis/locode',
-    fetchImpl: withResourceWriteState('app1', fetchImpl),
+    fetchImpl,
   });
+  return { service, requests };
+}
 
-  const result = await executeLocodeArtifactTool(service, LOCODE_MENU_LIST_TOOL_NAME, {});
-
-  const tree = result as Awaited<ReturnType<LocodeArtifactService['listMenus']>>;
+test('Locode menu list normalizes the complete native O-module snapshot', async () => {
+  const f = menuBackendFixture([
+    {
+      moduleId: 'root',
+      applicationId: 'app1',
+      moduleName: '根菜单',
+      preModuleId: 'app1',
+      orderInd: 1,
+    },
+    {
+      moduleId: 'child',
+      applicationId: 'app1',
+      moduleName: '子菜单',
+      preModuleId: 'root',
+      pageCode: 'page1',
+      orderInd: 1,
+      isInToolbar: 'F',
+    },
+  ]);
+  const tree = (await executeLocodeArtifactTool(
+    f.service,
+    LOCODE_MENU_LIST_TOOL_NAME,
+    {},
+  )) as Awaited<ReturnType<LocodeArtifactService['listMenus']>>;
   assert.equal(tree.menus[0]?.moduleId, 'root');
   assert.equal(tree.menus[0]?.parentId, null);
   assert.equal(tree.menus[0]?.children?.[0]?.moduleId, 'child');
   assert.equal(tree.menus[0]?.children?.[0]?.visible, false);
+  assert.equal(tree.fingerprint, 'native-menu-before');
   assert.equal(
-    requests.some(
-      (request) =>
-        request.pathname.endsWith('/app/module/list/app1') &&
-        request.search.includes('onlyMenu=true'),
-    ),
-    true,
+    f.requests.filter((request) => request.pathname.endsWith('/app/module/menu/app1')).length,
+    1,
   );
 });
 
-test('Locode menu create stages then commits module without placeholder API', async () => {
-  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
-  const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    requests.push({ method, pathname: parsed.pathname, body });
-
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: { generation: '7', applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
-      });
-    }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          {
-            moduleId: 'root',
-            applicationId: 'app1',
-            moduleName: '根菜单',
-            preModuleId: 'app1',
-            orderInd: 1,
-          },
-        ],
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft/module/new1')) {
-      return jsonResponse({ code: 0, data: [] });
-    }
-    return jsonResponse({ code: 0, data: body ?? {} });
-  };
-
-  const service = new LocodeArtifactService({
-    projectGeneration: '7',
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl: withResourceWriteState('app1', fetchImpl),
-  });
-
-  const stage = (await executeLocodeArtifactTool(service, LOCODE_MENU_STAGE_TOOL_NAME, {
+test('Locode menu create stages then atomically commits module without placeholder API', async () => {
+  const f = menuBackendFixture([
+    {
+      moduleId: 'root',
+      applicationId: 'app1',
+      moduleName: '根菜单',
+      preModuleId: 'app1',
+      orderInd: 1,
+    },
+  ]);
+  const stage = (await executeLocodeArtifactTool(f.service, LOCODE_MENU_STAGE_TOOL_NAME, {
     operations: [
       {
         action: 'create',
@@ -2521,175 +2499,78 @@ test('Locode menu create stages then commits module without placeholder API', as
       },
     ],
   })) as Awaited<ReturnType<LocodeArtifactService['stageMenuOperations']>>;
-
   assert.equal(stage.ok, true);
   assert.ok(stage.stageId);
-
-  await service.commitMenuStage(stage.stageId!);
-
-  const moduleWrite = requests.find(
-    (request) => request.method === 'POST' && request.pathname.endsWith('/app/module'),
-  );
-  assert.equal((moduleWrite?.body as { moduleId?: string }).moduleId, 'new1');
-  assert.equal((moduleWrite?.body as { preModuleId?: string }).preModuleId, 'root');
-  assert.equal((moduleWrite?.body as { moduleType?: string }).moduleType, 'O');
-  assert.equal((moduleWrite?.body as { isInToolbar?: string }).isInToolbar, 'T');
-
+  const result = await f.service.commitMenuStage(stage.stageId!);
+  assert.equal(result.status, 'completed');
+  const writes = f.requests.filter((request) => request.method === 'PUT');
+  assert.equal(writes.length, 1);
+  const moduleWrite = (writes[0]!.body!.creates as Record<string, unknown>[])[0]!;
+  assert.equal(moduleWrite.moduleId, 'new1');
+  assert.equal(moduleWrite.preModuleId, 'root');
+  assert.equal(moduleWrite.moduleType, 'O');
+  assert.equal(moduleWrite.isInToolbar, 'T');
+  assert.ok(result.snapshot?.modules.some((row) => row.moduleId === 'new1'));
   assert.equal(
-    requests.some((request) => request.pathname.includes('/dde/')),
+    f.requests.some((request) => request.pathname.includes('/dde/')),
     false,
   );
 });
 
-test('Locode menu update commits module changes without changing APIs', async () => {
-  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
-  const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    requests.push({ method, pathname: parsed.pathname, body });
-
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
-      });
-    }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          {
-            moduleId: 'menu1',
-            applicationId: 'app1',
-            moduleName: '旧菜单',
-            preModuleId: 'app1',
-            pageCode: 'oldPage',
-            orderInd: 1,
-          },
-        ],
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft/module/menu1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          { optApiId: 'menu1show', moduleId: 'menu1', createTime: '2026-06-01T00:00:00.000Z' },
-        ],
-      });
-    }
-    return jsonResponse({ code: 0, data: body ?? {} });
-  };
-
-  const service = new LocodeArtifactService({
-    projectGeneration: '7',
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl: withResourceWriteState('app1', fetchImpl),
-  });
-
-  const stage = await service.stageMenuOperations([
+test('Locode menu update atomically commits module changes without changing APIs', async () => {
+  const f = menuBackendFixture([
+    {
+      moduleId: 'menu1',
+      applicationId: 'app1',
+      moduleName: '旧菜单',
+      preModuleId: 'app1',
+      pageCode: 'oldPage',
+      orderInd: 1,
+    },
+  ]);
+  const stage = await f.service.stageMenuOperations([
     { action: 'update', moduleId: 'menu1', moduleName: '新菜单', pageCode: 'newPage' },
   ]);
   assert.equal(stage.ok, true);
-  await service.commitMenuStage(stage.stageId!);
-
-  const moduleWrite = requests.find(
-    (request) => request.method === 'PUT' && request.pathname.endsWith('/app/module'),
-  );
-  assert.equal((moduleWrite?.body as { moduleName?: string }).moduleName, '新菜单');
-  assert.equal((moduleWrite?.body as { pageCode?: string }).pageCode, 'newPage');
-
+  assert.equal((await f.service.commitMenuStage(stage.stageId!)).status, 'completed');
+  const writes = f.requests.filter((request) => request.method === 'PUT');
+  assert.equal(writes.length, 1);
+  const patch = (writes[0]!.body!.updates as Record<string, unknown>[])[0]!;
+  assert.equal(patch.moduleName, '新菜单');
+  assert.equal(patch.pageCode, 'newPage');
   assert.equal(
-    requests.some((request) => request.pathname.includes('/dde/')),
+    f.requests.some((request) => request.pathname.includes('/dde/')),
     false,
   );
 });
 
-test('Locode menu delete deletes modules bottom-up without recycling artifacts', async () => {
-  const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
-  const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    requests.push({ method, pathname: parsed.pathname, body });
-
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
-      });
-    }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          {
-            moduleId: 'root',
-            applicationId: 'app1',
-            moduleName: '根菜单',
-            preModuleId: 'app1',
-            orderInd: 1,
-          },
-          {
-            moduleId: 'child',
-            applicationId: 'app1',
-            moduleName: '子菜单',
-            preModuleId: 'root',
-            orderInd: 1,
-          },
-        ],
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft/module/root')) {
-      return jsonResponse({ code: 0, data: [{ optApiId: 'rootshow', moduleId: 'root' }] });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft/module/child')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          { optApiId: 'api1', moduleId: 'child' },
-          { optApiId: 'childshow', moduleId: 'child' },
-        ],
-      });
-    }
-    if (parsed.pathname.endsWith('/page/info/draft/module/root')) {
-      return jsonResponse({ code: 0, data: [] });
-    }
-    if (parsed.pathname.endsWith('/page/info/draft/module/child')) {
-      return jsonResponse({ code: 0, data: [{ pageId: 'page1', moduleId: 'child' }] });
-    }
-    if (parsed.pathname.endsWith('/sys/power/rolePower/api/rootshow')) {
-      return jsonResponse({ code: 0, data: [{ roleCode: 'admin', optApiId: 'rootshow' }] });
-    }
-    if (parsed.pathname.endsWith('/sys/power/rolePower/api/childshow')) {
-      return jsonResponse({ code: 0, data: [{ roleCode: 'operator', optApiId: 'childshow' }] });
-    }
-    if (parsed.pathname.endsWith('/sys/power/rolePower/api/api1')) {
-      return jsonResponse({ code: 0, data: [] });
-    }
-    return jsonResponse({ code: 0, data: body ?? {} });
-  };
-
-  const service = new LocodeArtifactService({
-    projectGeneration: '7',
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl: withResourceWriteState('app1', fetchImpl),
-  });
-
-  const stage = await service.stageMenuOperations([{ action: 'delete', moduleId: 'root' }]);
+test('Locode menu delete submits one atomic child/root batch without recycling artifacts', async () => {
+  const f = menuBackendFixture([
+    {
+      moduleId: 'root',
+      applicationId: 'app1',
+      moduleName: '根菜单',
+      preModuleId: 'app1',
+      orderInd: 1,
+    },
+    {
+      moduleId: 'child',
+      applicationId: 'app1',
+      moduleName: '子菜单',
+      preModuleId: 'root',
+      orderInd: 1,
+    },
+  ]);
+  const stage = await f.service.stageMenuOperations([{ action: 'delete', moduleId: 'root' }]);
   assert.equal(stage.ok, true);
   assert.deepEqual(stage.preview[0]?.cascade?.menuIds, ['root', 'child']);
   assert.deepEqual(stage.preview[0]?.cascade?.pageIds, []);
   assert.deepEqual(stage.preview[0]?.cascade?.apiIds, []);
-
-  await service.commitMenuStage(stage.stageId!);
-
+  const result = await f.service.commitMenuStage(stage.stageId!);
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.snapshot?.modules, []);
   assert.equal(
-    requests.some(
+    f.requests.some(
       (request) =>
         request.pathname.includes('/dde/') ||
         request.pathname.includes('/page/') ||
@@ -2697,62 +2578,32 @@ test('Locode menu delete deletes modules bottom-up without recycling artifacts',
     ),
     false,
   );
-
-  const childDeleteIndex = requests.findIndex(
-    (request) => request.method === 'DELETE' && request.pathname.endsWith('/app/module/child'),
-  );
-  const rootDeleteIndex = requests.findIndex(
-    (request) => request.method === 'DELETE' && request.pathname.endsWith('/app/module/root'),
-  );
-  assert.ok(childDeleteIndex >= 0);
-  assert.ok(rootDeleteIndex > childDeleteIndex);
+  const writes = f.requests.filter((request) => request.method !== 'GET');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]!.method, 'PUT');
+  assert.deepEqual(writes[0]!.body!.deleteModuleIds, ['root', 'child']);
 });
 
 test('Locode menu validation rejects invalid move and sibling sort batches', async () => {
-  const fetchImpl: typeof fetch = async (url) => {
-    const parsed = new URL(String(url));
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: { generation: '7', applicationId: 'app1', topUnit: 'UNIT1' },
-      });
-    }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          { moduleId: 'root', applicationId: 'app1', moduleName: '根菜单', preModuleId: 'app1' },
-          { moduleId: 'child', applicationId: 'app1', moduleName: '子菜单', preModuleId: 'root' },
-          {
-            moduleId: 'sibling',
-            applicationId: 'app1',
-            moduleName: '同级菜单',
-            preModuleId: 'app1',
-          },
-        ],
-      });
-    }
-    return jsonResponse({ code: 0, data: [] });
-  };
-  const service = new LocodeArtifactService({
-    projectGeneration: '7',
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl: withResourceWriteState('app1', fetchImpl),
-  });
-
-  const moveValidation = await service.validateMenuOperations([
+  const f = menuBackendFixture([
+    { moduleId: 'root', applicationId: 'app1', moduleName: '根菜单', preModuleId: 'app1' },
+    { moduleId: 'child', applicationId: 'app1', moduleName: '子菜单', preModuleId: 'root' },
+    { moduleId: 'sibling', applicationId: 'app1', moduleName: '同级菜单', preModuleId: 'app1' },
+  ]);
+  const moveValidation = await f.service.validateMenuOperations([
     { action: 'move', moduleId: 'root', parentId: 'child' },
   ]);
   assert.equal(moveValidation.ok, false);
   assert.match(moveValidation.issues[0]?.message ?? '', /descendants/);
-
-  const sortValidation = await service.validateMenuOperations([
+  const sortValidation = await f.service.validateMenuOperations([
     { action: 'sort', parentId: null, orderedModuleIds: ['root'] },
   ]);
   assert.equal(sortValidation.ok, false);
   assert.match(sortValidation.issues[0]?.message ?? '', /every direct sibling/);
+  assert.equal(
+    f.requests.some((request) => request.method !== 'GET'),
+    false,
+  );
 });
 
 test('Locode file tree tools list and commit staged rename operations', async () => {

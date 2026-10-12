@@ -217,6 +217,35 @@ public class RolePowerController extends BaseController {
         return rolePowerManager.listRolesByApplication(applicationId);
     }
 
+    @GetMapping("/application/{applicationId}/roles")
+    @WrapUpResponseBody
+    @Operation(summary = "读取当前应用可授权角色目录", description = "仅包含当前应用、当前租户通用角色及公共和匿名角色")
+    public List<RoleInfo> listAssignableRolesByApplication(@PathVariable String applicationId,
+                                                          HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo application = requireActivePermissionApplication(applicationId, currentUser);
+        return rolePowerManager.listAssignableRolesByApplication(applicationId, application.getTopUnit());
+    }
+
+    private ApplicationInfo requireActivePermissionApplication(String applicationId, UserInfo currentUser) {
+        ApplicationInfo application = applicationManager.getApplicationInfoById(applicationId);
+        if (application == null || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(application.getAppStatus())
+                || StringUtils.isBlank(application.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        SecurityMetadata.assertTenantUser(application.getTopUnit(), currentUser.getUserCode());
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(), applicationId, currentUser.getUserCode());
+        return application;
+    }
+
+    private static void assertPermissionRoleApplication(RoleInfo role, ApplicationInfo application) {
+        if (!role.isAssignableToApplication(application.getApplicationId(), application.getTopUnit())) {
+            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                    I18nSupport.getMessage("error.611.role_not_in_application", role.getRoleCode(), application.getApplicationId()));
+        }
+    }
+
     // 角色权限管理接口
     @PostMapping("/rolePower")
     @WrapUpResponseBody
@@ -320,17 +349,8 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        boolean builtInRole = Strings.CS.equalsAny(roleCode,
-            ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
-        if (applicationInfo == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
-                    I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        if (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit())) {
-            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
-                    I18nSupport.getMessage("error.611.role_not_in_application", roleCode, applicationId));
-        }
+        ApplicationInfo applicationInfo = requireActivePermissionApplication(applicationId, currentUser);
+        assertPermissionRoleApplication(roleInfo, applicationInfo);
         checkUserEditRolePower(applicationInfo.getTopUnit(), applicationInfo.getApplicationId(), currentUser);
         return rolePowerManager.getRoleApiPowers(roleCode, applicationId);
     }
@@ -352,17 +372,8 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        boolean builtInRole = Strings.CS.equalsAny(roleCode,
-            ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS);
-        if (applicationInfo == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
-                    I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        if (!builtInRole && !applicationInfo.getTopUnit().equals(roleInfo.getTopUnit())) {
-            throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
-                    I18nSupport.getMessage("error.611.role_not_in_application", roleCode, applicationId));
-        }
+        ApplicationInfo applicationInfo = requireActivePermissionApplication(applicationId, currentUser);
+        assertPermissionRoleApplication(roleInfo, applicationInfo);
         checkUserEditRolePower(applicationInfo.getTopUnit(), applicationId, currentUser);
         String beforeFingerprint = rolePowerManager.getRoleApiPowers(roleCode, applicationId).getFingerprint();
         RoleApiPowerSyncResult result = rolePowerManager.syncRoleApiPowers(

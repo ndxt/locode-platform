@@ -14,6 +14,14 @@ import java.util.List;
 @Repository
 public class OptDataScopeDao extends BaseDaoImpl<OptDataScope, String> {
 
+    public boolean isScopeInApplication(String scopeCode, String applicationId) {
+        List<OptDataScope> scopes = listObjectsBySql(
+                "select s.* from F_OPT_DATA_SCOPE s join F_MODULE_INFO m on m.MODULE_ID = s.MODULE_ID"
+                        + " where s.OPT_SCOPE_CODE = ? and m.APPLICATION_ID = ?",
+                new Object[]{scopeCode, applicationId});
+        return scopes != null && !scopes.isEmpty();
+    }
+
     public List<String> listDataScopeFilters(Collection<String> scopeCodes){
         String sqlSen = "select FILTER_CONDITION from F_OPT_DATA_SCOPE where OPT_SCOPE_CODE in (:scopeCodes)";
         List<Object[]> objs = DatabaseOptUtils.listObjectsByNamedSql(this, sqlSen,

@@ -1,11 +1,18 @@
 package net.locode.platform.application.service;
 
+import net.locode.platform.application.dto.MenuMutationRequest;
+import net.locode.platform.application.dto.MenuSnapshot;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.system.po.UserInfo;
 
 import java.util.List;
 
 public interface ModuleManager {
+
+    MenuSnapshot getMenuSnapshot(String applicationId);
+
+    /** Requires the current application's CONTENT write scope and transaction. */
+    MenuSnapshot mutateMenus(String applicationId, MenuMutationRequest request, UserInfo currentUser);
 
     ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser);
 

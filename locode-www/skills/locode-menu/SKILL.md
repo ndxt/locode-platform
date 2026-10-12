@@ -14,8 +14,10 @@ Read `references/menu-contract.md` and `references/menu-patterns.md` before writ
 
 - **Live backend:** ModuleInfo is authoritative. Call `menu_list`, prepare the supported
   create/update/delete/move/sort `operations`, then `menu_validate`, `menu_stage`, and authorized
-  `menu_commit`. Do not create `菜单.menu.json`. Re-read the backend menu after commit through
-  `menu_list` / `/app/module/list/{applicationId}?onlyMenu=true`; tool success alone is insufficient.
+  `menu_commit`. Do not create `菜单.menu.json`. `menu_list` reads the native application menu
+  snapshot, including hidden editable modules, and returns its fingerprint. Staging freezes that
+  snapshot; commit uses one atomic backend CAS and independently reads it back. Do not replace a
+  stale preview with the latest menu or resend a write after an uncertain receipt.
 - **Offline/file-only:** create or update one root `菜单.menu.json` for the complete application
   menu tree unless the user rejects menus. Preserve an existing document id; generate new document
   ids using `skill://locode/references/artifact-identity.md`. Read the compact shape in
@@ -37,6 +39,9 @@ Offline `menuRoleGrants` defaults to `[]`; confirmed roles must be real.
 - Keep the original project generation captured by list/review through staging and commit. A newer
   generation closes the current session's write path; preserve the staged menu intent and review in
   a new session. Never obtain a fresh generation just to resend an older menu operation.
+- A menu fingerprint change within the same generation also rejects the old stage. If commit is
+  uncertain, repeat only its readback recovery; review a new stage when the observed menu differs.
+  Menu writes preserve unselected modules and configuration and do not create permission APIs.
 - Before finalizing, read `references/checklist.md` and `references/validation-rules.md`.
   Live menus use tool validation and backend readback, never a local menu-file validator.
 - For real local offline files run

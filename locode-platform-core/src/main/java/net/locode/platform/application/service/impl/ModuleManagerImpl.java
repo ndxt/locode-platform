@@ -1,14 +1,19 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.dto.MenuMutationRequest;
+import net.locode.platform.application.dto.MenuSnapshot;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -20,12 +25,28 @@ import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 
 @Slf4j
 @Service
@@ -44,6 +65,215 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Autowired
     private PageDefineManager pageDefineManager;
+
+    @Autowired
+    private ProjectWriteGateManager projectWriteGateManager;
+
+    private static final Set<String> MENU_PATCH_FIELDS = Set.of("moduleId", "applicationId", "moduleType",
+            "preModuleId", "moduleName", "pageCode", "isInToolbar", "orderInd", "iconUri");
+    private static final int MAX_MENU_MUTATIONS = 100;
+
+    @Override
+    public MenuSnapshot getMenuSnapshot(String applicationId) {
+        List<ModuleInfo> modules = new ArrayList<>();
+        for (ModuleInfo module : moduleInfoDao.listModulesByApp(applicationId, false)) {
+            if (applicationId.equals(module.getApplicationId()) && "O".equals(module.getModuleType())) {
+                modules.add(module);
+            }
+        }
+        modules.sort(Comparator.comparing(ModuleInfo::getModuleId));
+        MenuSnapshot snapshot = new MenuSnapshot();
+        snapshot.setApplicationId(applicationId);
+        snapshot.setModules(modules);
+        try {
+            String content = "locode:menu:v1\0" + applicationId + "\0"
+                    + JSON.toJSONString(canonicalJson(JSON.toJSON(modules)));
+            snapshot.setFingerprint(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8))));
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 is unavailable", error);
+        }
+        return snapshot;
+    }
+
+    private static Object canonicalJson(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> sorted = new TreeMap<>();
+            map.forEach((key, item) -> sorted.put((String) key, canonicalJson(item)));
+            return sorted;
+        }
+        if (value instanceof Collection<?> values) {
+            return values.stream().map(ModuleManagerImpl::canonicalJson).toList();
+        }
+        return value;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MenuSnapshot mutateMenus(String applicationId, MenuMutationRequest request, UserInfo currentUser) {
+        projectWriteGateManager.requireScope(applicationId, ProjectWriteGateManager.WriteMode.CONTENT);
+        if (request == null || StringUtils.isBlank(request.getExpectedFingerprint())) {
+            throw menuError("error.menu.invalid_mutation");
+        }
+        List<JSONObject> creates = request.getCreates() == null ? List.of() : request.getCreates();
+        List<JSONObject> updates = request.getUpdates() == null ? List.of() : request.getUpdates();
+        List<String> deletes = request.getDeleteModuleIds() == null ? List.of() : request.getDeleteModuleIds();
+        if (creates.size() + updates.size() + deletes.size() > MAX_MENU_MUTATIONS) {
+            throw menuError("error.menu.invalid_mutation");
+        }
+        MenuSnapshot before = getMenuSnapshot(applicationId);
+        if (!before.getFingerprint().equals(request.getExpectedFingerprint())) {
+            throw menuError("error.menu.outdated_snapshot");
+        }
+        Map<String, ModuleInfo> original = new LinkedHashMap<>();
+        before.getModules().forEach(module -> original.put(module.getModuleId(), module));
+        Map<String, ModuleInfo> after = new LinkedHashMap<>(original);
+        Map<String, ModuleInfo> newModules = new LinkedHashMap<>();
+        Map<String, ModuleInfo> changedModules = new LinkedHashMap<>();
+        Set<String> identities = new HashSet<>();
+        Set<String> changedParents = new HashSet<>();
+        for (JSONObject create : creates) {
+            String id = mutationIdentity(applicationId, create, identities);
+            if (moduleInfoDao.getModuleById(id) != null) {
+                throw menuError("error.menu.invalid_identity");
+            }
+            ModuleInfo module = new ModuleInfo();
+            module.setApplicationId(applicationId);
+            module.setModuleId(id);
+            module.setIsInToolbar("T");
+            applyMenuPatch(module, create);
+            module.setPageCode(validatePageBinding(applicationId, module.getPageCode()));
+            if (StringUtils.isBlank(module.getModuleName())) throw menuError("error.menu.invalid_mutation");
+            after.put(id, module);
+            newModules.put(id, module);
+            changedParents.add(id);
+        }
+        for (JSONObject update : updates) {
+            String id = mutationIdentity(applicationId, update, identities);
+            ModuleInfo actual = original.get(id);
+            if (actual == null) throw menuError("error.menu.invalid_identity");
+            ModuleInfo merged = new ModuleInfo();
+            BeanUtils.copyProperties(actual, merged);
+            applyMenuPatch(merged, update);
+            if (update.containsKey("pageCode")) {
+                merged.setPageCode(validatePageBinding(applicationId, merged.getPageCode()));
+            }
+            after.put(id, merged);
+            if (!sameMenuFields(actual, merged)) changedModules.put(id, merged);
+            if (update.containsKey("preModuleId") && !Objects.equals(actual.getPreModuleId(), merged.getPreModuleId())) {
+                changedParents.add(id);
+            }
+        }
+        for (String id : deletes) {
+            if (!validMenuId(id) || !identities.add(id) || !original.containsKey(id)) {
+                throw menuError("error.menu.invalid_identity");
+            }
+            after.remove(id);
+        }
+        validateMenuParents(applicationId, after, changedParents, new HashSet<>(deletes));
+        List<ModuleInfo> orderedCreates = new ArrayList<>(newModules.values());
+        orderedCreates.sort(Comparator.comparingInt(module -> menuDepth(module.getModuleId(), after)));
+        for (ModuleInfo module : orderedCreates) createModule(module, currentUser);
+        for (Map.Entry<String, ModuleInfo> entry : changedModules.entrySet()) {
+            updateModuleInfo(original.get(entry.getKey()), entry.getValue(), currentUser);
+        }
+        List<ModuleInfo> orderedDeletes = deletes.stream().map(original::get).sorted(
+                Comparator.comparingInt((ModuleInfo module) -> menuDepth(module.getModuleId(), original)).reversed()).toList();
+        for (ModuleInfo module : orderedDeletes) deleteModule(module);
+        return newModules.isEmpty() && changedModules.isEmpty() && deletes.isEmpty() ? before : getMenuSnapshot(applicationId);
+    }
+
+    private String mutationIdentity(String applicationId, JSONObject patch, Set<String> identities) {
+        if (patch == null || !MENU_PATCH_FIELDS.containsAll(patch.keySet())) {
+            throw menuError("error.menu.invalid_mutation");
+        }
+        Object id = patch.get("moduleId");
+        if (!(id instanceof String text) || !validMenuId(text) || applicationId.equals(text)
+                || !identities.add(text)
+                || (patch.containsKey("applicationId") && !applicationId.equals(patch.get("applicationId")))
+                || (patch.containsKey("moduleType") && !"O".equals(patch.get("moduleType")))) {
+            throw menuError("error.menu.invalid_identity");
+        }
+        return text;
+    }
+
+    private static boolean validMenuId(String id) {
+        return StringUtils.isNotBlank(id) && id.equals(id.trim()) && id.length() <= 32;
+    }
+
+    private void applyMenuPatch(ModuleInfo module, JSONObject patch) {
+        if (patch.containsKey("preModuleId")) module.setPreModuleId(menuString(patch, "preModuleId", true));
+        if (patch.containsKey("moduleName")) {
+            String name = menuString(patch, "moduleName", false);
+            if (StringUtils.isBlank(name)) throw menuError("error.menu.invalid_mutation");
+            module.setModuleName(name);
+        }
+        if (patch.containsKey("pageCode")) module.setPageCode(menuString(patch, "pageCode", true));
+        if (patch.containsKey("iconUri")) module.setIconUri(menuString(patch, "iconUri", true));
+        if (patch.containsKey("isInToolbar")) {
+            Object visible = patch.get("isInToolbar");
+            if (!"T".equals(visible) && !"F".equals(visible)) throw menuError("error.menu.invalid_mutation");
+            module.setIsInToolbar((String) visible);
+        }
+        if (patch.containsKey("orderInd")) {
+            Object value = patch.get("orderInd");
+            try {
+                if (value == null) module.setOrderInd(null);
+                else if (value instanceof String text && text.matches("0|-?[1-9][0-9]*")) {
+                    module.setOrderInd(Long.parseLong(text));
+                } else if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+                    module.setOrderInd(((Number) value).longValue());
+                } else if (value instanceof BigInteger integer) module.setOrderInd(integer.longValueExact());
+                else if (value instanceof BigDecimal decimal) module.setOrderInd(decimal.longValueExact());
+                else throw menuError("error.menu.invalid_mutation");
+            } catch (ArithmeticException | NumberFormatException error) {
+                throw menuError("error.menu.invalid_mutation");
+            }
+        }
+    }
+
+    private String menuString(JSONObject patch, String key, boolean nullable) {
+        Object value = patch.get(key);
+        if (value == null && nullable) return null;
+        if (!(value instanceof String text)) throw menuError("error.menu.invalid_mutation");
+        if (text.length() > 255) throw menuError("error.menu.invalid_mutation");
+        return nullable ? StringUtils.trimToNull(text) : text;
+    }
+
+    private static boolean sameMenuFields(ModuleInfo left, ModuleInfo right) {
+        return Objects.equals(left.getPreModuleId(), right.getPreModuleId())
+                && Objects.equals(left.getModuleName(), right.getModuleName())
+                && Objects.equals(left.getPageCode(), right.getPageCode())
+                && Objects.equals(left.getIsInToolbar(), right.getIsInToolbar())
+                && Objects.equals(left.getOrderInd(), right.getOrderInd())
+                && Objects.equals(left.getIconUri(), right.getIconUri());
+    }
+
+    private void validateMenuParents(String applicationId, Map<String, ModuleInfo> after,
+            Set<String> changedParents, Set<String> deleted) {
+        for (ModuleInfo module : after.values()) {
+            String parent = module.getPreModuleId();
+            if (StringUtils.isNotBlank(parent) && !applicationId.equals(parent)
+                    && (deleted.contains(parent) || (changedParents.contains(module.getModuleId()) && !after.containsKey(parent)))) {
+                throw menuError("error.menu.invalid_tree");
+            }
+            menuDepth(module.getModuleId(), after);
+        }
+    }
+
+    private int menuDepth(String moduleId, Map<String, ModuleInfo> modules) {
+        Set<String> visited = new HashSet<>();
+        String id = moduleId;
+        while (id != null && modules.containsKey(id)) {
+            if (!visited.add(id)) throw menuError("error.menu.invalid_tree");
+            id = modules.get(id).getPreModuleId();
+        }
+        return visited.size();
+    }
+
+    private ObjectException menuError(String key) {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage(key));
+    }
 
     @Override
     public ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser) {

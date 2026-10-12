@@ -30,6 +30,11 @@ receipts are historical records after restoration and never a fresh acceptance c
 
 `mcp__locode_permission__read_context` discovers application roles, modules, API targets and
 existing data-scope codes, with an optional complete role/application M/A snapshot and fingerprint.
+Roles come from the native application catalog, not the tenant-wide directory: current-application
+business roles, unbound current-tenant general roles and actual system public/anonymous roles.
+Native application records and the authenticated user's development authority determine access;
+a PAT is not bound to the application selected by its client. Native atomic writes validate role
+eligibility again under the role lock and reject data scopes owned by another application.
 `mcp__locode_permission__stage` reviews explicit selected grants/revocations without a backend write.
 API scope is required explicitly: native null/empty disables filtering, `all` is unrestricted,
 and named codes must belong to the application. Menu permissions carry no scope.
@@ -40,6 +45,13 @@ original stage beyond expiry and retry only reads. Readback checks the original 
 and after observing permissions; reset/import cannot turn equal new-epoch grants into old success.
 An explicit rejection requires a newly reviewed plan. Permission readback proves grant persistence,
 not published business authorization or an end-to-end role acceptance test.
+
+`menu_list` reads the native editable-module snapshot and opaque fingerprint, including hidden
+`O` modules. Menu staging freezes that content and generation; commit sends one atomic CAS batch
+to `/app/module/menu/{applicationId}` and independently reads it back. Same-generation content
+changes reject stale previews. An unknown write receipt retains its stage and permits only reads,
+never another mutation. Unselected module configuration is preserved; internal `C` and application
+entry `A` modules are excluded. Menu commits neither create hidden permission APIs nor grant roles.
 
 Saved workflow drafts now use `artifact_publish` with `fileType: "flow"`, the same read-only
 preview, reviewed-digest confirmation and independent readback contract as API/page/mobile.
@@ -459,6 +471,19 @@ Artifact, file and menu commits invalidate application context, including comple
 stage replays and uncertain responses. Concurrent context loads from an older generation cannot
 restore stale inventory. A replay returns the saved receipt without new writes.
 Retries retain their original prepared request and backend idempotency identifiers.
+
+Menu tools read `/app/module/menu/{applicationId}` as `{applicationId, fingerprint, modules}`.
+The complete directory contains editable O modules, including hidden entries, and excludes C/A
+modules. `menu_list` returns `{application, fingerprint, menus}` with full native rows in `raw`.
+`menu_stage` freezes the opaque server fingerprint and complete before/after directory; it never
+rebases an old stage. `menu_commit` sends one atomic PUT with `{expectedFingerprint, creates,
+updates, deleteModuleIds}` and the frozen project generation. Update objects are presence patches:
+omitted menu fields retain their native values, and explicit `pageCode:null` clears the binding.
+Configuration, description, source IDs, and unrelated modules remain unchanged. Independent GET
+readback must match the entire planned directory before status is `completed`. Unknown outcomes
+return `uncertain` with no committed items; the persisted original stage permits only GET recovery,
+including after process restart or normal stage expiry, and never repeats PUT. Completed stages
+only replay their saved result. Menu grants and API grants use the separate permission tools.
 
 Project reads establish the session's original decimal-string `generation`. Stages freeze that epoch;
 ordinary writes send it as `X-Project-Generation`. Dispatch never reads a new generation to make an

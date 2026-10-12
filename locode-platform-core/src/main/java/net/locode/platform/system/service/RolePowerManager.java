@@ -25,6 +25,8 @@ public interface RolePowerManager {
 
     List<RoleInfo> listRolesByApplication(String applicationId);
 
+    List<RoleInfo> listAssignableRolesByApplication(String applicationId, String topUnit);
+
     // 角色权限管理接口
     void saveRolePower(RolePower rolePower);
 

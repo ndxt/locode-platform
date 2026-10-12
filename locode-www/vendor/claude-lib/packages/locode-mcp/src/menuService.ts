@@ -7,10 +7,12 @@ import type {
   LocodeMenuOperationIssue,
   LocodeMenuOperationPreview,
   LocodeMenuStageResult,
+  LocodeMenuSnapshot,
   LocodeMenuTreeResult,
   LocodeMenuValidationResult,
 } from './types.js';
-import { createId, firstNumber, firstString, isRecord, normalizeString } from './utils.js';
+import { createId, firstString, isRecord, normalizeString } from './utils.js';
+import { readExactInteger } from './exactInteger.js';
 import { createStageRecord, type StageRepository } from './stageRepository.js';
 import { type ProjectGenerationSession } from './projectGeneration.js';
 
@@ -27,42 +29,56 @@ interface LocodeMenuServiceOptions {
 
 interface StagedMenuOperations {
   expectedGeneration: string;
+  before: LocodeMenuSnapshot;
+  after: Record<string, unknown>[];
+  request: MenuBatchRequest;
   operations: LocodeMenuOperation[];
   preview: LocodeMenuOperationPreview[];
+}
+
+interface MenuBatchRequest extends Record<string, unknown> {
+  expectedFingerprint: string;
+  creates: Record<string, unknown>[];
+  updates: Record<string, unknown>[];
+  deleteModuleIds: string[];
 }
 
 type EditableMenuItem = Omit<LocodeMenuItem, 'children'>;
 
 interface MenuPlan extends LocodeMenuStageResult {
-  application: LocodeApplicationInfo;
+  before: LocodeMenuSnapshot;
   currentMenus: LocodeMenuItem[];
   nextMenus: LocodeMenuItem[];
-}
-
-interface MenuResourcePreview {
-  pageIds: string[];
-  apiIds: string[];
 }
 
 export class LocodeMenuService {
   constructor(private readonly options: LocodeMenuServiceOptions) {}
 
   async listMenus(): Promise<LocodeMenuTreeResult> {
-    const [application, menus] = await Promise.all([this.getApplicationInfo(), this.fetchMenus()]);
-    return { application, menus };
+    const application = await this.getApplicationInfo();
+    const snapshot = await this.readSnapshot();
+    await this.getApplicationInfo();
+    return {
+      application,
+      fingerprint: snapshot.fingerprint,
+      menus: moduleInfosToMenuTree(snapshot.modules, this.options.applicationId),
+    };
   }
 
   async validateOperations(operations: LocodeMenuOperation[]): Promise<LocodeMenuValidationResult> {
-    const plan = await this.buildMenuPlan(operations, { includeCascade: false });
+    const plan = await this.buildMenuPlan(operations);
     return { ok: plan.ok, issues: plan.issues };
   }
 
   async stageOperations(operations: LocodeMenuOperation[]): Promise<LocodeMenuStageResult> {
-    const plan = await this.buildMenuPlan(operations, { includeCascade: true });
+    const plan = await this.buildMenuPlan(operations);
     if (!plan.ok) {
       return { ok: false, issues: plan.issues, preview: plan.preview };
     }
     const stageId = createId('locode-menu-stage');
+    const { after, request } = prepareMenuBatch(plan, this.options.applicationId);
+    if (request.creates.length + request.updates.length + request.deleteModuleIds.length > 100)
+      throw new Error('Menu batch exceeds 100 mutations; review a smaller batch.');
     await this.options.stageRepository.put(
       createStageRecord({
         id: stageId,
@@ -71,13 +87,22 @@ export class LocodeMenuService {
         authContextHash: this.options.authContextHash,
         payload: {
           expectedGeneration: this.options.projectGeneration.require(),
+          before: plan.before,
+          after,
+          request,
           operations: cloneOperations(operations),
           preview: plan.preview,
         },
         stepIds: ['menu-plan'],
       }),
     );
-    return { ok: true, issues: [], stageId, preview: plan.preview };
+    return {
+      ok: true,
+      issues: [],
+      stageId,
+      expectedFingerprint: plan.before.fingerprint,
+      preview: plan.preview,
+    };
   }
 
   async commitStage(stageId: string): Promise<LocodeMenuCommitResult> {
@@ -92,45 +117,86 @@ export class LocodeMenuService {
       if (stage.authContextHash !== this.options.authContextHash) {
         throw new Error(`Unknown or expired Locode menu stage: ${stageId}`);
       }
-      if (stage.state === 'completed' && stage.result) {
+      if (stage.state === 'completed' && stage.result?.status === 'completed') {
         return { ...stage.result, replayed: true };
       }
       const staged = stage.payload;
-      this.options.projectGeneration.frozen(staged.expectedGeneration);
-      stage.state = 'running';
-      stage.error = undefined;
-      stage.updatedAt = new Date().toISOString();
-      await this.options.stageRepository.update(stage);
-
-      try {
-        const plan = await this.buildMenuPlan(staged.operations, { includeCascade: true });
-        if (!plan.ok) {
-          throw new Error(
-            `Locode menu stage is no longer valid: ${plan.issues
-              .map((issue) => issue.message)
-              .join('; ')}`,
-          );
+      assertStagedMenuPlan(staged, this.options.applicationId);
+      const uncertain = (): LocodeMenuCommitResult => ({
+        stageId,
+        status: 'uncertain',
+        committed: [],
+        readbackOnly: true,
+        expiresAt: stage.expiresAt,
+        recovery: { kind: 'read-before-retry', applicationId: this.options.applicationId },
+      });
+      const finishReadback = async (): Promise<LocodeMenuCommitResult> => {
+        let snapshot: LocodeMenuSnapshot;
+        try {
+          this.options.projectGeneration.frozen(staged.expectedGeneration);
+          await this.getApplicationInfo();
+          snapshot = await this.readSnapshot();
+          await this.getApplicationInfo();
+          this.options.projectGeneration.frozen(staged.expectedGeneration);
+          if (!equalMenuModules(snapshot.modules, staged.after)) return uncertain();
+        } catch {
+          return uncertain();
         }
-
-        await this.commitMenuPlan(plan);
         const result: LocodeMenuCommitResult = {
           stageId,
-          committed: plan.preview,
+          committed: staged.preview,
           status: 'completed',
+          snapshot,
           replayed: false,
           expiresAt: stage.expiresAt,
         };
         stage.steps[0] = {
           id: 'menu-plan',
           state: 'completed',
-          result: plan.preview,
+          result: staged.preview,
           completedAt: new Date().toISOString(),
         };
         stage.state = 'completed';
         stage.result = result;
+        stage.menuWritePending = undefined;
         stage.updatedAt = new Date().toISOString();
         await this.options.stageRepository.update(stage);
         return result;
+      };
+      // This flag survives process restart and expiry; only independent reads are then allowed.
+      if (stage.menuWritePending === true) {
+        if (
+          stage.state !== 'running' ||
+          !stage.preparedRequest ||
+          JSON.stringify(stableValue(stage.preparedRequest)) !==
+            JSON.stringify(stableValue(staged.request))
+        )
+          throw new Error('Menu stage has no exact original pending request.');
+        return finishReadback();
+      }
+      if (stage.state !== 'pending') throw new Error('Menu stage requires a new reviewed plan.');
+      if (
+        !Number.isFinite(Date.parse(stage.expiresAt)) ||
+        Date.parse(stage.expiresAt) <= Date.now()
+      )
+        throw new Error('Menu stage expired; reread and review a new plan.');
+      try {
+        this.options.projectGeneration.frozen(staged.expectedGeneration);
+        await this.getApplicationInfo();
+        const current = await this.readSnapshot();
+        await this.getApplicationInfo();
+        if (
+          current.fingerprint !== staged.before.fingerprint ||
+          !equalMenuModules(current.modules, staged.before.modules)
+        )
+          throw new Error('Menu fingerprint changed; reread and review a new plan.');
+        if (equalMenuModules(current.modules, staged.after)) {
+          stage.state = 'running';
+          stage.menuWritePending = true;
+          stage.preparedRequest = structuredClone(staged.request);
+          await this.options.stageRepository.update(stage);
+          return finishReadback();
+        }
       } catch (error) {
         stage.state = 'failed';
         stage.error = error instanceof Error ? error.message : String(error);
@@ -138,18 +204,41 @@ export class LocodeMenuService {
         await this.options.stageRepository.update(stage);
         throw error;
       }
+      stage.state = 'running';
+      stage.menuWritePending = true;
+      stage.preparedRequest = structuredClone(staged.request);
+      stage.updatedAt = new Date().toISOString();
+      await this.options.stageRepository.update(stage);
+      try {
+        await this.options.client.request(this.snapshotPath(), {
+          method: 'PUT',
+          expectedGeneration: staged.expectedGeneration,
+          body: stage.preparedRequest,
+        });
+      } catch (error) {
+        stage.error = error instanceof Error ? error.message : String(error);
+        stage.updatedAt = new Date().toISOString();
+        if (
+          error instanceof LocodeBackendError &&
+          (error.failureKind === 'business' || (error.httpStatus >= 400 && error.httpStatus < 500))
+        ) {
+          stage.state = 'failed';
+          stage.menuWritePending = undefined;
+          await this.options.stageRepository.update(stage);
+          throw error;
+        }
+        await this.options.stageRepository.update(stage);
+      }
+      return finishReadback();
     });
   }
 
-  private async buildMenuPlan(
-    operations: LocodeMenuOperation[],
-    options: { includeCascade: boolean },
-  ): Promise<MenuPlan> {
+  private async buildMenuPlan(operations: LocodeMenuOperation[]): Promise<MenuPlan> {
     const issues = validateMenuOperationShapes(operations);
-    const [application, currentMenus] = await Promise.all([
-      this.getApplicationInfo(),
-      this.fetchMenus(),
-    ]);
+    await this.getApplicationInfo();
+    const before = await this.readSnapshot();
+    await this.getApplicationInfo();
+    const currentMenus = moduleInfosToMenuTree(before.modules, this.options.applicationId);
     const initialFlat = flattenMenuTree(currentMenus);
     const applied = applyMenuOperations(
       initialFlat,
@@ -157,54 +246,23 @@ export class LocodeMenuService {
       this.options.applicationId,
       issues,
     );
-    const preview = options.includeCascade ? applied.preview : applied.preview;
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
-      preview,
-      application,
+      preview: applied.preview,
+      before,
       currentMenus,
-      nextMenus: flatItemsToTree(applied.nextFlat, this.options.applicationId),
+      nextMenus: flatItemsToTree(applied.nextFlat),
     };
-  }
-
-  private async commitMenuPlan(plan: MenuPlan): Promise<void> {
-    const currentById = flatItemMap(flattenMenuTree(plan.currentMenus));
-    const nextById = flatItemMap(flattenMenuTree(plan.nextMenus));
-
-    const deletedItems = [...currentById.values()]
-      .filter((item) => !nextById.has(item.moduleId))
-      .sort((left, right) => depthOf(left, currentById) - depthOf(right, currentById));
-    const createdItems = [...nextById.values()]
-      .filter((item) => !currentById.has(item.moduleId))
-      .sort((left, right) => depthOf(left, nextById) - depthOf(right, nextById));
-    const changedItems = [...nextById.values()]
-      .filter((item) => {
-        const previous = currentById.get(item.moduleId);
-        return previous ? isMenuModuleChanged(previous, item) : false;
-      })
-      .sort((left, right) => depthOf(left, nextById) - depthOf(right, nextById));
-
-    if (deletedItems.length > 0) {
-      for (const item of [...deletedItems].reverse()) {
-        await this.deleteBackendMenuModule(item.moduleId);
-      }
-    }
-
-    for (const item of createdItems) {
-      await this.writeBackendMenuModule('POST', item, plan.application);
-    }
-
-    for (const item of changedItems) {
-      await this.writeBackendMenuModule('PUT', item, plan.application);
-    }
   }
 
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
     const payload = await this.options.client.request<unknown>(
       `/app/info/${encodeURIComponent(this.options.applicationId)}`,
     );
-    const raw = isRecord(payload) ? payload : {};
+    if (!isRecord(payload) || payload.applicationId !== this.options.applicationId)
+      throw new Error('Menu application identity is missing or mismatched.');
+    const raw = payload;
     this.options.projectGeneration.observe(raw.generation);
     return {
       ...(firstString(raw, ['applicationId'])
@@ -219,31 +277,15 @@ export class LocodeMenuService {
     };
   }
 
-  private async fetchMenus(): Promise<LocodeMenuItem[]> {
-    const payload = await this.options.client.request<unknown>(
-      `/app/module/list/${encodeURIComponent(this.options.applicationId)}`,
-      { query: { onlyMenu: true } },
+  private snapshotPath(): string {
+    return `/app/module/menu/${encodeURIComponent(this.options.applicationId)}`;
+  }
+
+  private async readSnapshot(): Promise<LocodeMenuSnapshot> {
+    return requireMenuSnapshot(
+      await this.options.client.request<unknown>(this.snapshotPath()),
+      this.options.applicationId,
     );
-    return moduleInfosToMenuTree(payload, this.options.applicationId);
-  }
-
-  private async writeBackendMenuModule(
-    method: 'POST' | 'PUT',
-    item: EditableMenuItem,
-    application: LocodeApplicationInfo,
-  ): Promise<void> {
-    await this.options.client.request('/app/module', {
-      method,
-      expectedGeneration: this.options.projectGeneration.require(),
-      body: buildBackendModuleBody(item, this.options.applicationId, application),
-    });
-  }
-
-  private async deleteBackendMenuModule(moduleId: string): Promise<void> {
-    await this.options.client.request(`/app/module/${encodeURIComponent(moduleId)}`, {
-      method: 'DELETE',
-      expectedGeneration: this.options.projectGeneration.require(),
-    });
   }
 }
 
@@ -251,7 +293,33 @@ function validateMenuOperationShapes(
   operations: LocodeMenuOperation[],
 ): LocodeMenuOperationIssue[] {
   const issues: LocodeMenuOperationIssue[] = [];
+  if (operations.length > 100)
+    issues.push({
+      operationIndex: 0,
+      severity: 'error',
+      message: 'Supply at most 100 operations.',
+    });
   operations.forEach((operation, operationIndex) => {
+    const identities = [
+      operation.moduleId,
+      operation.parentId,
+      ...(operation.orderedModuleIds ?? []),
+    ];
+    if (
+      identities.some(
+        (value) =>
+          value != null &&
+          (typeof value !== 'string' ||
+            !value ||
+            value !== value.trim() ||
+            value.length > MAX_MODULE_ID_LENGTH),
+      )
+    )
+      issues.push({
+        operationIndex,
+        severity: 'error',
+        message: 'Menu identities must be exact nonempty strings of at most 32 characters.',
+      });
     if (!['create', 'update', 'delete', 'move', 'sort'].includes(operation.action)) {
       issues.push({
         operationIndex,
@@ -270,6 +338,18 @@ function validateMenuOperationShapes(
         message: 'moduleName is required for create.',
       });
     }
+    if (
+      (operation.orderInd !== undefined &&
+        (!Number.isSafeInteger(operation.orderInd) || operation.orderInd < 1)) ||
+      (operation.index !== undefined &&
+        (!Number.isSafeInteger(operation.index) || operation.index < 0))
+    )
+      issues.push({
+        operationIndex,
+        severity: 'error',
+        message:
+          'orderInd must be a positive safe integer; index must be a nonnegative safe integer.',
+      });
     if (
       operation.action === 'move' &&
       !Object.prototype.hasOwnProperty.call(operation, 'parentId')
@@ -371,6 +451,14 @@ function applyMenuOperations(
 
     if (operation.action === 'sort') {
       const parentId = normalizeOperationParentId(operation.parentId);
+      if (parentId && !map.has(parentId)) {
+        issues.push({
+          operationIndex,
+          severity: 'error',
+          message: `parentId does not exist: ${parentId}.`,
+        });
+        return;
+      }
       const orderedModuleIds = operation.orderedModuleIds ?? [];
       const siblings = siblingsOf(map, parentId).map((item) => item.moduleId);
       const diff = diffSiblingOrder(siblings, orderedModuleIds);
@@ -405,7 +493,7 @@ function applyMenuOperations(
     if (operation.action === 'delete') {
       const removedIds = collectDescendantIds(moduleId, map);
       for (const id of removedIds) map.delete(id);
-      normalizeAllSiblingOrders(map);
+      normalizeSiblingOrders(map, existing.parentId);
       preview.push({
         operationIndex,
         action: 'delete',
@@ -427,7 +515,11 @@ function applyMenuOperations(
       operation.action === 'move' || Object.prototype.hasOwnProperty.call(operation, 'parentId')
         ? normalizeOperationParentId(operation.parentId)
         : existing.parentId;
-    if (parentId && !map.has(parentId)) {
+    if (
+      parentId &&
+      !map.has(parentId) &&
+      (operation.action === 'move' || Object.hasOwn(operation, 'parentId'))
+    ) {
       issues.push({
         operationIndex,
         severity: 'error',
@@ -448,12 +540,10 @@ function applyMenuOperations(
       const moduleName = normalizeString(operation.moduleName);
       if (moduleName) existing.moduleName = moduleName;
       if (Object.prototype.hasOwnProperty.call(operation, 'pageCode')) {
-        const pageCode = normalizeString(operation.pageCode);
-        if (pageCode) existing.pageCode = pageCode;
-        else delete existing.pageCode;
+        existing.pageCode = normalizeString(operation.pageCode) ?? null;
       }
       if (Object.prototype.hasOwnProperty.call(operation, 'iconUri')) {
-        existing.iconUri = normalizeString(operation.iconUri) ?? DEFAULT_MENU_ICON;
+        existing.iconUri = normalizeString(operation.iconUri) ?? null;
       }
       if (typeof operation.visible === 'boolean') existing.visible = operation.visible;
     }
@@ -467,65 +557,40 @@ function applyMenuOperations(
       insertSiblingAt(map, moduleId, parentId, clampIndex(operation.index, siblingCount));
     } else if (operation.orderInd !== undefined || currentParentId !== parentId) {
       insertSiblingAt(map, moduleId, parentId, orderIndToIndex(operation.orderInd, siblingCount));
-    } else {
-      normalizeAllSiblingOrders(map);
     }
+    if (currentParentId !== parentId) normalizeSiblingOrders(map, currentParentId);
     preview.push(menuPreview(operationIndex, operation.action, map.get(moduleId)));
   });
 
-  normalizeAllSiblingOrders(map);
   return { nextFlat: [...map.values()], preview };
 }
 
-function moduleInfosToMenuTree(value: unknown, applicationId: string): LocodeMenuItem[] {
-  const records = collectBackendModuleRecords(value);
-  const items = records
-    .map(({ record, fallbackParentId }, index) =>
-      normalizeBackendModuleRecord(record, index, applicationId, fallbackParentId),
-    )
-    .filter((item): item is EditableMenuItem => Boolean(item));
-  return flatItemsToTree(items, applicationId);
-}
-
-function collectBackendModuleRecords(
-  value: unknown,
-  fallbackParentId: string | null = null,
-): Array<{ record: Record<string, unknown>; fallbackParentId: string | null }> {
-  return extractBackendList(value).flatMap((item) => {
-    if (!isRecord(item)) return [];
-    const moduleId = firstString(item, ['moduleId', 'id']);
-    const children = collectBackendModuleRecords(item.children, moduleId ?? fallbackParentId);
-    return [{ record: item, fallbackParentId }, ...children];
-  });
-}
-
-function normalizeBackendModuleRecord(
-  record: Record<string, unknown>,
-  index: number,
+function moduleInfosToMenuTree(
+  modules: Record<string, unknown>[],
   applicationId: string,
-  fallbackParentId: string | null,
-): EditableMenuItem | null {
-  const moduleId = firstString(record, ['moduleId', 'id']);
-  const moduleName = firstString(record, ['moduleName', 'name']);
-  if (!moduleId || !moduleName) return null;
-  const rawParentId =
-    firstString(record, ['preModuleId', 'parentId']) ?? fallbackParentId ?? undefined;
-  const parentId = rawParentId && rawParentId !== applicationId ? rawParentId : null;
-  const pageCode = firstString(record, ['pageCode', 'component']);
+): LocodeMenuItem[] {
+  return flatItemsToTree(modules.map((record) => moduleInfoToItem(record, applicationId)));
+}
+
+function moduleInfoToItem(
+  record: Record<string, unknown>,
+  applicationId: string,
+): EditableMenuItem {
+  const rawParentId = record.preModuleId as string | null | undefined;
   return {
-    moduleId,
+    moduleId: record.moduleId as string,
     applicationId,
-    moduleName,
-    parentId,
-    ...(pageCode ? { pageCode } : {}),
-    iconUri: firstString(record, ['iconUri', 'icon']) ?? DEFAULT_MENU_ICON,
-    orderInd: firstNumber(record, ['orderInd', 'order']) ?? index + 1,
-    visible: readToolbarVisible(record),
+    moduleName: record.moduleName as string,
+    parentId: rawParentId && rawParentId !== applicationId ? rawParentId : null,
+    pageCode: normalizeString(record.pageCode) ?? null,
+    iconUri: (record.iconUri as string | null | undefined) ?? null,
+    orderInd: (record.orderInd as string | number | null | undefined) ?? null,
+    visible: record.isInToolbar === 'T',
     raw: record,
   };
 }
 
-function flatItemsToTree(items: EditableMenuItem[], applicationId: string): LocodeMenuItem[] {
+function flatItemsToTree(items: EditableMenuItem[]): LocodeMenuItem[] {
   const itemById = new Map<string, LocodeMenuItem>();
   for (const item of items) {
     itemById.set(item.moduleId, { ...item, children: [] });
@@ -535,8 +600,6 @@ function flatItemsToTree(items: EditableMenuItem[], applicationId: string): Loco
     if (item.parentId && itemById.has(item.parentId)) {
       itemById.get(item.parentId)?.children?.push(item);
     } else {
-      item.parentId = null;
-      if (item.raw.preModuleId === applicationId) item.parentId = null;
       roots.push(item);
     }
   }
@@ -546,7 +609,8 @@ function flatItemsToTree(items: EditableMenuItem[], applicationId: string): Loco
 function sortMenuTree(items: LocodeMenuItem[]): LocodeMenuItem[] {
   return [...items]
     .sort((left, right) => {
-      if (left.orderInd !== right.orderInd) return left.orderInd - right.orderInd;
+      const order = compareOrder(left.orderInd, right.orderInd);
+      if (order) return order;
       return left.moduleName.localeCompare(right.moduleName);
     })
     .map((item) => {
@@ -576,7 +640,8 @@ function siblingsOf(
   return [...map.values()]
     .filter((item) => item.parentId === parentId)
     .sort((left, right) => {
-      if (left.orderInd !== right.orderInd) return left.orderInd - right.orderInd;
+      const order = compareOrder(left.orderInd, right.orderInd);
+      if (order) return order;
       return left.moduleName.localeCompare(right.moduleName);
     });
 }
@@ -598,13 +663,10 @@ function insertSiblingAt(
   });
 }
 
-function normalizeAllSiblingOrders(map: Map<string, EditableMenuItem>): void {
-  const parentIds = new Set([...map.values()].map((item) => item.parentId));
-  for (const parentId of parentIds) {
-    siblingsOf(map, parentId).forEach((item, index) => {
-      item.orderInd = index + 1;
-    });
-  }
+function normalizeSiblingOrders(map: Map<string, EditableMenuItem>, parentId: string | null): void {
+  siblingsOf(map, parentId).forEach((item, index) => {
+    item.orderInd = index + 1;
+  });
 }
 
 function collectDescendantIds(moduleId: string, map: Map<string, EditableMenuItem>): string[] {
@@ -613,31 +675,6 @@ function collectDescendantIds(moduleId: string, map: Map<string, EditableMenuIte
     ids.push(...collectDescendantIds(item.moduleId, map));
   }
   return ids;
-}
-
-function depthOf(item: EditableMenuItem, map: Map<string, EditableMenuItem>): number {
-  let depth = 0;
-  const seen = new Set<string>();
-  let parentId = item.parentId;
-  while (parentId && !seen.has(parentId)) {
-    seen.add(parentId);
-    const parent = map.get(parentId);
-    if (!parent) break;
-    depth += 1;
-    parentId = parent.parentId;
-  }
-  return depth;
-}
-
-function isMenuModuleChanged(previous: EditableMenuItem, next: EditableMenuItem): boolean {
-  return (
-    previous.parentId !== next.parentId ||
-    previous.orderInd !== next.orderInd ||
-    previous.moduleName !== next.moduleName ||
-    previous.pageCode !== next.pageCode ||
-    previous.iconUri !== next.iconUri ||
-    previous.visible !== next.visible
-  );
 }
 
 function menuPreview(
@@ -654,7 +691,7 @@ function menuPreview(
           moduleName: item.moduleName,
           parentId: item.parentId,
           orderInd: item.orderInd,
-          ...(item.pageCode ? { pageCode: item.pageCode } : {}),
+          pageCode: item.pageCode ?? null,
         }
       : {}),
   };
@@ -663,9 +700,15 @@ function menuPreview(
 function buildBackendModuleBody(
   item: EditableMenuItem,
   applicationId: string,
-  application: LocodeApplicationInfo,
+  previous?: EditableMenuItem,
 ): Record<string, unknown> {
-  const pageCode = normalizeString(item.pageCode);
+  if (previous) {
+    // Keep the entire native row; updates dispatch only the corresponding presence patch below.
+    return {
+      ...structuredClone(previous.raw),
+      ...buildModulePatch(previous, item, applicationId),
+    };
+  }
   return {
     moduleId: item.moduleId,
     applicationId,
@@ -675,50 +718,163 @@ function buildBackendModuleBody(
     orderInd: item.orderInd,
     iconUri: item.iconUri ?? DEFAULT_MENU_ICON,
     isInToolbar: item.visible ? 'T' : 'F',
-    ...(pageCode ? { pageCode } : {}),
-    ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+    pageCode: item.pageCode ?? null,
   };
 }
 
-function extractBackendList(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value;
-  if (!isRecord(value)) return [];
-  for (const key of ['data', 'list', 'objList', 'rows', 'records']) {
-    const nested = value[key];
-    if (Array.isArray(nested)) return nested;
-  }
-  return [];
+function buildModulePatch(
+  before: EditableMenuItem,
+  after: EditableMenuItem,
+  applicationId: string,
+): Record<string, unknown> {
+  return {
+    moduleId: after.moduleId,
+    ...(before.parentId !== after.parentId ? { preModuleId: after.parentId ?? applicationId } : {}),
+    ...(before.moduleName !== after.moduleName ? { moduleName: after.moduleName } : {}),
+    ...(before.pageCode !== after.pageCode ? { pageCode: after.pageCode ?? null } : {}),
+    ...(before.iconUri !== after.iconUri ? { iconUri: after.iconUri ?? null } : {}),
+    ...(before.visible !== after.visible ? { isInToolbar: after.visible ? 'T' : 'F' } : {}),
+    ...(compareOrder(before.orderInd, after.orderInd) ? { orderInd: after.orderInd } : {}),
+  };
 }
 
-function normalizeDraftIds(rows: Record<string, unknown>[], keys: string[]): string[] {
-  return [
-    ...new Set(
-      rows.map((row) => firstString(row, keys)).filter((value): value is string => Boolean(value)),
-    ),
-  ];
+function prepareMenuBatch(plan: MenuPlan, applicationId: string) {
+  const before = flatItemMap(flattenMenuTree(plan.currentMenus));
+  const next = flattenMenuTree(plan.nextMenus);
+  const nextIds = new Set(next.map((item) => item.moduleId));
+  const request: MenuBatchRequest = {
+    expectedFingerprint: plan.before.fingerprint,
+    creates: [],
+    updates: [],
+    deleteModuleIds: [...before.keys()].filter((id) => !nextIds.has(id)),
+  };
+  const after = next.map((item) => {
+    const previous = before.get(item.moduleId);
+    const row = buildBackendModuleBody(item, applicationId, previous);
+    if (!previous) request.creates.push(row);
+    else {
+      const patch = buildModulePatch(previous, item, applicationId);
+      if (Object.keys(patch).length > 1) request.updates.push(patch);
+    }
+    return row;
+  });
+  return { after, request };
 }
 
-function extractTotalRows(payload: unknown): number | undefined {
-  if (!isRecord(payload)) return undefined;
-  const pageDesc = isRecord(payload.pageDesc) ? payload.pageDesc : undefined;
-  return (
-    firstNumber(payload, ['totalRows', 'total', 'count']) ??
-    firstNumber(pageDesc, ['totalRows', 'total', 'count'])
-  );
-}
-
-function readToolbarVisible(record: Record<string, unknown>, fallback = true): boolean {
-  const value = record.isInToolbar ?? record.visible;
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'number') return value !== 0;
-  if (typeof value === 'string' && value.trim()) {
-    const normalized = value.trim().toLowerCase();
-    if (['t', 'true', 'y', 'yes', '1', 'enabled', 'active'].includes(normalized)) return true;
-    if (['f', 'false', 'n', 'no', '0', 'disabled', 'hidden', 'inactive'].includes(normalized)) {
-      return false;
+function requireMenuSnapshot(value: unknown, applicationId: string): LocodeMenuSnapshot {
+  if (
+    !isRecord(value) ||
+    value.applicationId !== applicationId ||
+    typeof value.fingerprint !== 'string' ||
+    !value.fingerprint ||
+    value.fingerprint !== value.fingerprint.trim() ||
+    !Array.isArray(value.modules)
+  )
+    throw new Error('Menu snapshot identity or completeness is invalid.');
+  const ids = new Set<string>();
+  const modules = value.modules.map((row) => {
+    if (
+      !isRecord(row) ||
+      typeof row.moduleId !== 'string' ||
+      !row.moduleId ||
+      row.moduleId !== row.moduleId.trim() ||
+      row.moduleId.length > MAX_MODULE_ID_LENGTH ||
+      ids.has(row.moduleId) ||
+      row.applicationId !== applicationId ||
+      row.moduleType !== 'O' ||
+      typeof row.moduleName !== 'string' ||
+      !row.moduleName.trim()
+    )
+      throw new Error(
+        'Menu snapshot contains an invalid, foreign, duplicate, or noneditable module.',
+      );
+    ids.add(row.moduleId);
+    for (const field of ['preModuleId', 'pageCode', 'iconUri']) {
+      if (row[field] != null && typeof row[field] !== 'string')
+        throw new Error(`Menu snapshot ${field} is invalid.`);
+    }
+    if (row.isInToolbar != null && !['T', 'F'].includes(String(row.isInToolbar)))
+      throw new Error('Menu snapshot toolbar value is invalid.');
+    if (row.orderInd != null) readExactInteger(row.orderInd, 'long', 'Menu orderInd');
+    return structuredClone(row);
+  });
+  const parentById = new Map(modules.map((row) => [row.moduleId, row.preModuleId]));
+  for (const id of ids) {
+    const seen = new Set<string>([id]);
+    let parent = parentById.get(id);
+    while (typeof parent === 'string' && parent !== applicationId && parentById.has(parent)) {
+      if (seen.has(parent)) throw new Error('Menu snapshot contains a cycle.');
+      seen.add(parent);
+      parent = parentById.get(parent);
     }
   }
-  return fallback;
+  return { applicationId, fingerprint: value.fingerprint, modules };
+}
+
+function assertStagedMenuPlan(value: StagedMenuOperations, applicationId: string): void {
+  if (!isRecord(value) || !isRecord(value.request) || !Array.isArray(value.after))
+    throw new Error('Menu stage has no frozen batch; reread and review a new plan.');
+  const before = requireMenuSnapshot(value.before, applicationId);
+  requireMenuSnapshot(
+    { applicationId, fingerprint: before.fingerprint, modules: value.after },
+    applicationId,
+  );
+  if (
+    value.request.expectedFingerprint !== before.fingerprint ||
+    !Array.isArray(value.request.creates) ||
+    !Array.isArray(value.request.updates) ||
+    !Array.isArray(value.request.deleteModuleIds) ||
+    !Array.isArray(value.operations) ||
+    !Array.isArray(value.preview)
+  )
+    throw new Error('Menu stage frozen batch is invalid.');
+}
+
+function compareOrder(
+  left: EditableMenuItem['orderInd'],
+  right: EditableMenuItem['orderInd'],
+): number {
+  if (left === right) return 0;
+  if (left == null) return -1;
+  if (right == null) return 1;
+  const a = BigInt(left);
+  const b = BigInt(right);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+const MENU_AUDIT_FIELDS = new Set(['createTime', 'creator', 'lastUpdator', 'lastUpdateTime']);
+
+function equalMenuModules(
+  left: Record<string, unknown>[],
+  right: Record<string, unknown>[],
+): boolean {
+  const normalize = (rows: Record<string, unknown>[]) =>
+    rows
+      .map((row) =>
+        stableValue(
+          Object.fromEntries(
+            Object.entries(row)
+              .filter(([key, value]) => !MENU_AUDIT_FIELDS.has(key) && value != null)
+              .map(([key, value]) => [key, key === 'orderInd' ? String(value) : value]),
+          ),
+        ),
+      )
+      .sort((a, b) =>
+        String((a as Record<string, unknown>).moduleId).localeCompare(
+          String((b as Record<string, unknown>).moduleId),
+        ),
+      );
+  return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right));
+}
+
+function stableValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, stableValue(value[key])]),
+  );
 }
 
 function normalizeOperationParentId(value: unknown): string | null {
@@ -749,30 +905,6 @@ function diffSiblingOrder(currentIds: string[], orderedIds: string[]): string | 
     if (!currentSet.has(id)) return `orderedModuleIds contains non-sibling menu: ${id}.`;
   }
   return undefined;
-}
-
-function isMissingResourceError(error: unknown): boolean {
-  if (
-    error instanceof LocodeBackendError &&
-    (error.httpStatus === 404 || (error.failureKind === 'business' && error.businessCode === 404))
-  )
-    return true;
-  const message =
-    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  return (
-    message.includes('404') ||
-    message.includes('not found') ||
-    message.includes('不存在') ||
-    message.includes('object_not_found') ||
-    message.includes('gettopunit') ||
-    message.includes('nullpointer')
-  );
-}
-
-function isDuplicateResourceError(error: unknown): boolean {
-  const message =
-    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  return message.includes('duplicate') || message.includes('already') || message.includes('已存在');
 }
 
 function cloneOperations(operations: LocodeMenuOperation[]): LocodeMenuOperation[] {

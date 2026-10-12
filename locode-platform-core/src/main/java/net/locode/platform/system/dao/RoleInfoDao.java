@@ -1,6 +1,7 @@
 package net.locode.platform.system.dao;
 
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.po.RoleInfo;
 import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Repository;
@@ -44,6 +45,18 @@ public class RoleInfoDao extends BaseDaoImpl<RoleInfo, String>{
         return super.listObjectsByFilter(
                 " where ROLE_TYPE = 'S' and APPLICATION_ID = ?",
                 new Object[]{applicationId});
+    }
+
+    public List<RoleInfo> listAssignableRolesByApplication(String applicationId, String topUnit) {
+        return super.listObjectsByFilter(
+                " where ((ROLE_TYPE = 'S' and APPLICATION_ID = ? and TOP_UNIT = ?)"
+                        + " or (ROLE_TYPE = 'D' and TOP_UNIT = ? and (APPLICATION_ID is null or APPLICATION_ID = '')))"
+                        + " and ROLE_CODE not in (?, ?)"
+                        + " or (ROLE_TYPE = 'F' and TOP_UNIT = ? and ROLE_CODE in (?, ?)"
+                        + " and (APPLICATION_ID is null or APPLICATION_ID = '')) order by ROLE_CODE",
+                new Object[]{applicationId, topUnit, topUnit, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS,
+                        ConstValueRepo.SYSTEM_TENANT_TOP_UNIT,
+                        ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS});
     }
 
 }

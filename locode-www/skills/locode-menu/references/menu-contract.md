@@ -36,8 +36,18 @@ Call `menu_list` before making changes, then call
 - `pageCode` -> `pageCode`
 
 Offline fields such as `route`, `permission`, `cache`, `external`, `externalUrl`, and `openMode`
-are not accepted by the live operation contract. Hidden permission APIs use
-`${moduleId}__menu_permission` and are created or updated by menu commit when required.
+are not accepted by the live operation contract. Live menu grants use the real moduleId with
+RolePower powerType `M`; menu commit does not create hidden permission APIs or grant roles.
+
+The native `GET /app/module/menu/{applicationId}` snapshot returns an opaque fingerprint and all
+editable `O` modules in the actual application, including hidden entries. Internal `C` modules and
+application-entry `A` modules are not menu-operation targets. `menu_stage` retains the reviewed
+fingerprint, before/after menu and project generation. `menu_commit` sends one atomic batch to
+`PUT /app/module/menu/{applicationId}`; the backend checks identity, application, generation,
+fingerprint, targets, parent relationships and page bindings before committing the transaction.
+Unselected module configuration is preserved. A stale fingerprint is rejected even when the
+generation is unchanged. Successful completion requires independent snapshot readback; an unknown
+write receipt permits only readback recovery and must not trigger another write.
 
 ## Offline Document Shape
 
@@ -85,8 +95,12 @@ Each menu item must include:
 Default generated output should use `"menuRoleGrants": []`. Use grants only when the user asks for role authorization and provides or confirms existing role ids/codes. Do not invent role ids, and do not create employee/user, organization, role, or permission master data unless explicitly requested; those are built in.
 
 The live MCP menu operation contract does not mutate role grants. If live role authorization is
-requested, use a dedicated authorization tool when available; otherwise stop and report that the
-menu operations can be committed but role grants require a separate authorized workflow.
+requested, use `mcp__locode_permission__read_context`, `mcp__locode_permission__stage` and authorized
+`mcp__locode_permission__commit`. The context reads roles from the actual application catalog;
+workflow role names are not proof of native RoleInfo identities. Only current-application roles,
+unbound current-tenant general roles and actual system public/anonymous roles are eligible. Select
+real module/API targets and application-owned data scope codes from that context. Permission
+fingerprints, independent readback and unknown-receipt recovery are separate from menu CAS.
 
 ## API Permissions
 

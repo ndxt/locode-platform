@@ -39,6 +39,14 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             "/app/workspace/[A-Za-z0-9_-]+/operations/[A-Za-z0-9_-]+");
     private static final Pattern WORKSPACE_RESOLUTION_PATH = Pattern.compile(
             "/app/workspace/[A-Za-z0-9_-]+/operations/[A-Za-z0-9_-]+/resolve-uncertain");
+    private static final Pattern APPLICATION_ROLE_CATALOG_PATH = Pattern.compile(
+            "/sys/power/application/[A-Za-z0-9_-]+/roles");
+    private static final Pattern APPLICATION_PERMISSION_PATH = Pattern.compile(
+            "/sys/power/rolePower/[A-Za-z0-9_-]+/application/[A-Za-z0-9_-]+");
+    private static final Pattern APPLICATION_SCOPE_PATH = Pattern.compile(
+            "/dde/optScope/application/[A-Za-z0-9_-]+");
+    private static final Pattern APPLICATION_MENU_PATH = Pattern.compile(
+            "/app/module/menu/[A-Za-z0-9_-]+");
 
     private final McpAccessTokenManager mcpAccessTokenManager;
 
@@ -127,8 +135,20 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             return "GET".equals(method)
                     || ("POST".equals(method) && "/app/info/resources".equals(path));
         }
-        if (startsWithPath(path, "/sys/power/rolePower")) {
-            return "GET".equals(method) || "DELETE".equals(method);
+        // Development permission tools use only application-bound catalogs and atomic grants.
+        // Tenant, role administration and personnel endpoints remain outside PAT scope.
+        if (APPLICATION_ROLE_CATALOG_PATH.matcher(path).matches()
+                || APPLICATION_SCOPE_PATH.matcher(path).matches()) {
+            return "GET".equals(method);
+        }
+        if (APPLICATION_PERMISSION_PATH.matcher(path).matches()) {
+            return "GET".equals(method) || "PUT".equals(method);
+        }
+        // The menu subtree exposes only the complete snapshot and atomic application batch.
+        // A single /app/module/menu still names an ordinary module whose ID is "menu".
+        if (path.startsWith("/app/module/menu/")) {
+            return APPLICATION_MENU_PATH.matcher(path).matches()
+                    && ("GET".equals(method) || "PUT".equals(method));
         }
         // MCP only consumes ontology context and diagnostics; publication/review writes stay excluded.
         if (startsWithPath(path, "/app/ontology")) {

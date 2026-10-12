@@ -10,7 +10,9 @@ In live Locode backend mode:
 
 - Do not create `菜单.menu.json`.
 - Call `menu_list`, then `menu_validate`, `menu_stage`, and confirmed `menu_commit` with an `operations` batch.
-- Let menu commit write ModuleInfo and required hidden menu permission APIs. It does not mutate RolePower grants.
+- Let menu commit atomically write the reviewed ModuleInfo batch and independently read it back.
+  It does not create permission APIs or mutate RolePower grants. A changed fingerprint requires a
+  new review; an uncertain write is recovered by reads rather than another commit request.
 
 In offline/file-only mode:
 

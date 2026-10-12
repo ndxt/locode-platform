@@ -1409,7 +1409,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_MENU_LIST_TOOL_NAME,
     description:
-      'Read the current Locode application menu tree from /app/module/list/{applicationId}?onlyMenu=true.',
+      'Read the complete editable O-module menu tree, including hidden menus, and the native opaque fingerprint from /app/module/menu/{applicationId}. Common C and application-entry A modules are excluded.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -1485,17 +1485,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_MENU_STAGE_TOOL_NAME,
     description:
-      'Stage a Locode menu operation batch for review. This validates and stores a durable stage, but does not write backend data.',
+      'Validate and durably stage a menu operation batch with its exact native fingerprint and complete frozen before/after O-module directory, including hidden menus. Does not write backend data. Unselected module fields and configuration are preserved.',
     inputSchema: menuBatchInputSchema(),
   },
   {
     name: LOCODE_MENU_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode menu operation batch to the backend after user confirmation.',
+      'Commit one reviewed menu stage with a single native atomic fingerprint/project-generation PUT, then independently read the complete menu directory. A changed fingerprint rejects the original plan without rebasing. Unknown outcomes retain the stage: later calls only reread and never repeat PUT. Status uncertain is unfinished; do not bypass it with a new stage. Completed stages replay their saved result.',
     inputSchema: {
       type: 'object',
       properties: {
-        stageId: { type: 'string' },
+        stageId: { type: 'string', minLength: 1 },
       },
       required: ['stageId'],
       additionalProperties: false,
@@ -1864,6 +1864,7 @@ function menuBatchInputSchema(): ToolInputSchema {
       operations: {
         type: 'array',
         minItems: 1,
+        maxItems: 100,
         items: {
           type: 'object',
           properties: {
@@ -1871,11 +1872,14 @@ function menuBatchInputSchema(): ToolInputSchema {
             moduleId: { type: 'string' },
             moduleName: { type: 'string' },
             parentId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
-            pageCode: { type: 'string' },
-            orderInd: { type: 'number' },
-            iconUri: { type: 'string' },
+            pageCode: {
+              type: ['string', 'null'],
+              description: 'Exact page artifact ID; null or empty clears the existing binding.',
+            },
+            orderInd: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+            iconUri: { type: ['string', 'null'] },
             visible: { type: 'boolean' },
-            index: { type: 'number' },
+            index: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
             orderedModuleIds: {
               type: 'array',
               items: { type: 'string' },

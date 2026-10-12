@@ -160,9 +160,9 @@ export interface LocodeMenuOperation {
   moduleId?: string;
   moduleName?: string;
   parentId?: string | null;
-  pageCode?: string;
+  pageCode?: string | null;
   orderInd?: number;
-  iconUri?: string;
+  iconUri?: string | null;
   visible?: boolean;
   index?: number;
   orderedModuleIds?: string[];
@@ -174,9 +174,9 @@ export interface LocodeMenuItem {
   applicationId: string;
   moduleName: string;
   parentId: string | null;
-  pageCode?: string;
-  iconUri?: string;
-  orderInd: number;
+  pageCode?: string | null;
+  iconUri?: string | null;
+  orderInd: number | string | null;
   visible: boolean;
   raw: Record<string, unknown>;
   children?: LocodeMenuItem[];
@@ -184,7 +184,14 @@ export interface LocodeMenuItem {
 
 export interface LocodeMenuTreeResult {
   application: LocodeApplicationInfo;
+  fingerprint: string;
   menus: LocodeMenuItem[];
+}
+
+export interface LocodeMenuSnapshot {
+  applicationId: string;
+  fingerprint: string;
+  modules: Record<string, unknown>[];
 }
 
 export interface LocodeMenuOperationIssue {
@@ -204,8 +211,8 @@ export interface LocodeMenuOperationPreview {
   moduleId?: string;
   moduleName?: string;
   parentId?: string | null;
-  orderInd?: number;
-  pageCode?: string;
+  orderInd?: number | string | null;
+  pageCode?: string | null;
   cascade?: {
     menuIds: string[];
     pageIds: string[];
@@ -215,12 +222,16 @@ export interface LocodeMenuOperationPreview {
 
 export interface LocodeMenuStageResult extends LocodeMenuValidationResult {
   stageId?: string;
+  expectedFingerprint?: string;
   preview: LocodeMenuOperationPreview[];
 }
 
 export interface LocodeMenuCommitResult {
   stageId: string;
-  status?: 'completed';
+  status: 'completed' | 'uncertain';
+  snapshot?: LocodeMenuSnapshot;
+  readbackOnly?: boolean;
+  recovery?: { kind: 'read-before-retry'; applicationId: string };
   replayed?: boolean;
   expiresAt?: string;
   committed: LocodeMenuOperationPreview[];

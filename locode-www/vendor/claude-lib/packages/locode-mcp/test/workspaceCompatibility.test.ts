@@ -33,7 +33,10 @@ function fixture() {
   const repository = new MemoryStageRepository();
   let nodes: Array<Record<string, unknown>> = [];
   const drafts = new Map<string, Record<string, unknown>>();
-  const modules = [{ moduleId: 'app1_common', applicationId: 'app1', moduleName: '通用' }];
+  const modules: Record<string, unknown>[] = [
+    { moduleId: 'app1_common', applicationId: 'app1', moduleName: '通用' },
+  ];
+  let menuFingerprint = 'menu-before';
   const requests: Array<{ path: string; method: string; body: WorkspaceTestRequest }> = [];
   const receipts = new Map<string, { fingerprint: string; revision: string }>();
   let revision = 0;
@@ -57,7 +60,22 @@ function fixture() {
       if (path.endsWith('/app/info/app1'))
         data = { generation: '7', applicationId: 'app1', appName: 'Example' };
       else if (path.endsWith('/app/module/list/app1')) data = modules;
-      else if (path.endsWith('/app/module') && method === 'POST') {
+      else if (path.endsWith('/app/module/menu/app1')) {
+        if (method === 'PUT') {
+          assert.equal(body.expectedFingerprint, menuFingerprint);
+          for (let index = modules.length - 1; index >= 0; index -= 1)
+            if (body.deleteModuleIds.includes(modules[index]!.moduleId)) modules.splice(index, 1);
+          for (const patch of body.updates)
+            Object.assign(modules.find((row) => row.moduleId === patch.moduleId)!, patch);
+          modules.push(...body.creates);
+          menuFingerprint = 'menu-after';
+        }
+        data = {
+          applicationId: 'app1',
+          fingerprint: menuFingerprint,
+          modules: modules.filter((row) => row.moduleType === 'O'),
+        };
+      } else if (path.endsWith('/app/module') && method === 'POST') {
         modules.push(body);
         data = body;
       } else if (path.endsWith('/snapshot'))

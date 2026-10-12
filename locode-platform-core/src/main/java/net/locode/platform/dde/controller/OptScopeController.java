@@ -18,11 +18,13 @@ import net.locode.platform.dde.service.OptDataScopeManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -162,10 +164,12 @@ public class OptScopeController extends DoApiController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (applicationInfo == null) {
+        if (applicationInfo == null || !ConstValueRepo.DATA_VALID_STATUS_TRUE.equals(applicationInfo.getAppStatus())
+                || StringUtils.isBlank(applicationInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 I18nSupport.getMessage("dde.604.application_not_found", applicationId));
         }
+        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
                 applicationId, currentUser.getUserCode());
         return optDataScopeManager.listOptDataScopesByApplication(applicationId);

@@ -8,8 +8,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 
 import java.util.Date;
+import java.util.Objects;
 
 @Data
 @Entity
@@ -59,4 +61,14 @@ public class RoleInfo {
     @Column(name = "last_update_time")
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
+
+    public boolean isAssignableToApplication(String targetApplicationId, String targetTopUnit) {
+        boolean unbound = applicationId == null || applicationId.isEmpty();
+        if (ConstValueRepo.ROLE_CODE_PUBLIC.equals(roleCode) || ConstValueRepo.ROLE_CODE_ANONYMOUS.equals(roleCode)) {
+            return "F".equals(roleType) && ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit) && unbound;
+        }
+        return Objects.equals(targetTopUnit, topUnit)
+                && ("S".equals(roleType) && Objects.equals(targetApplicationId, applicationId)
+                    || "D".equals(roleType) && unbound);
+    }
 }

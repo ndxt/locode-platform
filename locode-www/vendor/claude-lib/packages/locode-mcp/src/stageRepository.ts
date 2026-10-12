@@ -34,6 +34,8 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   workspaceResolutionPending?: true;
   /** Permission PUT was dispatched; retries only read the original role/application state. */
   permissionWritePending?: true;
+  /** Menu batch PUT may have been dispatched; retries only reread the frozen application menu. */
+  menuWritePending?: true;
   /** Retained proof also binds later GET readback to the exact originally observed fence. */
   workspaceNotCommittedProof?: LocodeWorkspaceNotCommittedProof;
   error?: string;
@@ -82,6 +84,7 @@ export class MemoryStageRepository implements StageRepository {
       if (
         record.workspaceCommitPending !== true &&
         record.permissionWritePending !== true &&
+        record.menuWritePending !== true &&
         Date.parse(record.expiresAt) <= now
       )
         this.records.delete(stageId);

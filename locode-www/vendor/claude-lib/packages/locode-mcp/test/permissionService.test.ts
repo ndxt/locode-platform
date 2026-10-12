@@ -11,13 +11,26 @@ import { ProjectGenerationSession } from '../src/projectGeneration.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { isLocodeExecutionFailure } from '../src/executionFeedback.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createLocodeMcpServer } from '../src/server.js';
 import {
+  LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
   LOCODE_PERMISSION_STAGE_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
 } from '../src/toolDefinitions.js';
 
 function fixture(repository: StageRepository = new MemoryStageRepository()) {
   const state = {
+    roles: [
+      { roleCode: 'reader', roleType: 'S', topUnit: 'tenant', applicationId: 'app1' },
+      { roleCode: 'general', roleType: 'D', topUnit: 'tenant', applicationId: null },
+      { roleCode: 'other', roleType: 'S', topUnit: 'tenant', applicationId: 'app2' },
+      { roleCode: 'public', roleType: 'F', topUnit: 'system', applicationId: null },
+      { roleCode: 'anonymous', roleType: 'F', topUnit: 'system', applicationId: null },
+      { roleCode: 'system-admin', roleType: 'F', topUnit: 'system', applicationId: null },
+    ] as Record<string, unknown>[],
+    denyRoleCatalog: false,
     generation: '3',
     fingerprint: 'before',
     powers: [
@@ -54,17 +67,15 @@ function fixture(repository: StageRepository = new MemoryStageRepository()) {
         if (state.loseReceipt) throw new Error('receipt lost');
         return Response.json({ code: 0, data: {} });
       }
-      if (path.includes('/topUnitRole/'))
-        return Response.json({
-          code: 0,
-          data: [
-            { roleCode: 'reader', topUnit: 'tenant', applicationId: 'app1' },
-            { roleCode: 'other', topUnit: 'tenant', applicationId: 'app2' },
-            { roleCode: 'public', topUnit: 'system' },
-            { roleCode: 'anonymous', topUnit: 'system' },
-            { roleCode: 'system-admin', topUnit: 'system' },
-          ],
-        });
+      assert.ok(
+        !path.includes('/topUnitRole/'),
+        'Never fall back to the tenant-wide role directory',
+      );
+      if (path === '/locode2/api/sys/power/application/app1/roles') {
+        if (state.denyRoleCatalog)
+          return Response.json({ message: 'role catalog denied' }, { status: 403 });
+        return Response.json({ code: 0, data: state.roles });
+      }
       if (path.includes('/app/module/'))
         return Response.json({ code: 0, data: [{ moduleId: 'menu' }] });
       if (path.includes('/permissions'))
@@ -76,7 +87,7 @@ function fixture(repository: StageRepository = new MemoryStageRepository()) {
       return Response.json({
         code: 0,
         data: {
-          roleCode: path.includes('/public/') ? 'public' : 'reader',
+          roleCode: decodeURIComponent(path.split('/rolePower/')[1]!.split('/')[0]!),
           applicationId: state.wrongSnapshot ? 'app2' : 'app1',
           fingerprint: state.fingerprint,
           powers: state.powers,
@@ -116,6 +127,85 @@ const input = {
     { optApiId: 'menu', powerType: 'M' as const, granted: true },
   ],
 };
+
+test('permission context reads only the app-scoped native role catalog and never synthesizes roles', async () => {
+  const f = fixture();
+  f.state.roles = f.state.roles.filter((role) =>
+    ['reader', 'general'].includes(String(role.roleCode)),
+  );
+  const context = await f.service.readContext();
+  assert.deepEqual(
+    context.roles.map((role) => role.roleCode),
+    ['reader', 'general'],
+  );
+  assert.ok(
+    f.requests.some((request) => request.path === '/locode2/api/sys/power/application/app1/roles'),
+  );
+  assert.ok(!f.requests.some((request) => request.path.includes('/topUnitRole/')));
+  await assert.rejects(f.service.readContext('public'), /not available/);
+  await assert.rejects(f.service.readContext('anonymous'), /not available/);
+  assert.ok(!f.requests.some((request) => request.path.includes('/rolePower/')));
+
+  f.state.denyRoleCatalog = true;
+  await assert.rejects(f.service.readContext(), /role catalog denied/);
+  assert.ok(!f.requests.some((request) => request.path.includes('/topUnitRole/')));
+  assert.equal(f.puts().length, 0);
+});
+
+test('foreign app/tenant roles and forged built-in scope are filtered before selecting a snapshot', async () => {
+  const f = fixture();
+  f.state.roles = [
+    { roleCode: 'reader', roleType: 'S', topUnit: 'tenant', applicationId: 'app1' },
+    { roleCode: 'general', roleType: 'D', topUnit: 'tenant', applicationId: '' },
+    { roleCode: 'other', roleType: 'S', topUnit: 'tenant', applicationId: 'app2' },
+    { roleCode: 'other-tenant', roleType: 'S', topUnit: 'tenant2', applicationId: 'app1' },
+    { roleCode: 'other-general', roleType: 'D', topUnit: 'tenant2', applicationId: null },
+    { roleCode: 'bound-general', roleType: 'D', topUnit: 'tenant', applicationId: 'app2' },
+    { roleCode: 'unbound-app-role', roleType: 'S', topUnit: 'tenant', applicationId: null },
+    { roleCode: 'public', roleType: 'F', topUnit: 'system', applicationId: 'app2' },
+    { roleCode: 'anonymous', roleType: 'F', topUnit: 'tenant', applicationId: null },
+    { roleCode: 'system-admin', roleType: 'F', topUnit: 'system', applicationId: null },
+  ];
+  assert.deepEqual(
+    (await f.service.readContext()).roles.map((role) => role.roleCode),
+    ['reader', 'general'],
+  );
+  for (const roleCode of [
+    'other',
+    'other-tenant',
+    'other-general',
+    'bound-general',
+    'unbound-app-role',
+    'public',
+    'anonymous',
+    'system-admin',
+  ]) {
+    await assert.rejects(f.service.stage({ ...input, roleCode }), /not available/);
+  }
+  assert.ok(!f.requests.some((request) => request.path.includes('/rolePower/')));
+  assert.equal(f.puts().length, 0);
+});
+
+test('native tenant general roles retain complete fingerprints, unselected grants and atomic app-scoped writes', async () => {
+  const f = fixture();
+  f.state.powers.push({ optApiId: 'keep-menu', powerType: 'M', optScopeCodes: null });
+  const before = await f.service.readContext('general');
+  assert.equal(before.snapshot?.roleCode, 'general');
+  assert.equal(before.snapshot?.fingerprint, 'before');
+  assert.deepEqual(before.snapshot?.powers, f.state.powers);
+  const staged = await f.service.stage({ ...input, roleCode: 'general' });
+  const after = await f.service.commit(staged.stageId);
+  assert.equal(after.status, 'completed');
+  assert.equal(after.snapshot?.roleCode, 'general');
+  assert.equal(after.snapshot?.fingerprint, 'after');
+  assert.deepEqual(
+    after.snapshot?.powers.map((power) => power.optApiId),
+    ['api', 'keep', 'keep-menu', 'menu'],
+  );
+  assert.equal(f.puts()[0]!.path, '/locode2/api/sys/power/rolePower/general/application/app1');
+  assert.deepEqual((f.puts()[0]!.body as Record<string, unknown>).managedApiIds, ['api']);
+  assert.deepEqual((f.puts()[0]!.body as Record<string, unknown>).managedModuleIds, ['menu']);
+});
 
 test('preview is read-only; atomic commit preserves unselected powers and completed replay does not PUT', async () => {
   const f = fixture();
@@ -203,7 +293,7 @@ test('cross-application roles/targets/snapshots and caller stage substitution ar
   const context = await f.service.readContext();
   assert.deepEqual(
     context.roles.map((r) => r.roleCode),
-    ['reader', 'public', 'anonymous'],
+    ['reader', 'general', 'public', 'anonymous'],
   );
   await assert.rejects(f.service.stage({ ...input, roleCode: 'other' }), /not available/);
   await assert.rejects(
@@ -306,4 +396,42 @@ test('stdio and browser validate input before service; denied runtime permission
     isLocodeExecutionFailure(LOCODE_PERMISSION_COMMIT_TOOL_NAME, { status: 'uncertain' }),
     true,
   );
+});
+
+test('browser runtime and MCP transport return the same app-scoped role/snapshot context', async () => {
+  const f = fixture();
+  const facade = {
+    readPermissionContext: (roleCode?: string) => f.service.readContext(roleCode),
+    recordMcpHeartbeat: async () => undefined,
+  } as never;
+  const sdk = await f.service.readContext('general');
+  const expectedWire = JSON.parse(JSON.stringify(sdk));
+  const tool = createLocodeArtifactRuntimeTools(facade).find(
+    (candidate) => candidate.name === LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+  )!;
+  const iterator = tool.execute({ roleCode: 'general' }, {
+    toolUseId: 'permission-context',
+    services: { sessionId: 'session' },
+  } as never);
+  let step = await iterator.next();
+  while (!step.done) step = await iterator.next();
+  assert.notEqual(step.value.isError, true);
+  const server = createLocodeMcpServer(facade);
+  const client = new Client({ name: 'permission-context-test', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const mcp = await client.callTool({
+      name: LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
+      arguments: { roleCode: 'general' },
+    });
+    assert.notEqual(mcp.isError, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(mcp.structuredContent?.result)), expectedWire);
+    assert.deepEqual(JSON.parse(String(step.value.content)), expectedWire);
+    assert.equal(f.puts().length, 0);
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });

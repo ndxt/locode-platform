@@ -30,11 +30,13 @@ class RolePowerManagerImplTest {
     void setUp() {
         RoleInfo role = new RoleInfo();
         role.setRoleCode("reader");
+        role.setRoleType("S");
         role.setApplicationId("app-1");
         role.setTopUnit("tenant-1");
         ApplicationInfo application = new ApplicationInfo();
         application.setApplicationId("app-1");
         application.setTopUnit("tenant-1");
+        application.setAppStatus("T");
 
         rolePowerDao = new MemoryRolePowerDao(Set.of("api-1", "api-2", "api-legacy"));
         manager = new RolePowerManagerImpl();
@@ -62,6 +64,53 @@ class RolePowerManagerImplTest {
         assertEquals("", rolePowerDao.get("menu-1show").getOptScopeCodes());
         assertEquals(List.of("api-2", "menu-1show"),
             result.getPowers().stream().map(RoleApiPowerItem::getOptApiId).toList());
+    }
+
+    @Test
+    void rejectsOtherApplicationScopesBeforeAnyDeletionOrMerge() {
+        rolePowerDao.put(power("api-1", "all"));
+        MemoryOptDataScopeDao scopes = (MemoryOptDataScopeDao) ReflectionTestUtils.getField(manager, "optDataScopeDao");
+        scopes.definedScopes.add("scope-other-app");
+        scopes.definedScopes.add("scope-other-tenant");
+        for (String code : List.of("scope-other-app", "scope-other-tenant")) {
+            RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+                    List.of("api-1", "api-2"), item("api-2", "scope-a," + code));
+            assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
+            assertEquals("all", rolePowerDao.get("api-1").getOptScopeCodes());
+            assertNull(rolePowerDao.get("api-2"));
+            assertEquals(0, rolePowerDao.writes);
+        }
+    }
+
+    @Test
+    void lockedRoleMustStillMatchTheApplicationCatalogIncludingActualBuiltInShape() {
+        RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+                List.of("api-1"), item("api-1", "all"));
+        MemoryRoleInfoDao roles = (MemoryRoleInfoDao) ReflectionTestUtils.getField(manager, "roleInfoDao");
+        for (String type : List.of("G", "I", "F", "D")) {
+            roles.role.setRoleType(type);
+            assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
+        }
+        roles.role.setRoleCode("public");
+        roles.role.setRoleType("F");
+        roles.role.setApplicationId(null);
+        assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("public", "app-1", "tester", request));
+        roles.role.setTopUnit("system");
+        roles.role.setApplicationId("other-app");
+        assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("public", "app-1", "tester", request));
+        assertEquals(0, rolePowerDao.writes);
+        assertEquals(6, roles.lockCalls);
+    }
+
+    @Test
+    void roleOwnershipChangedAtLockAcquisitionIsRejectedBeforeWriting() {
+        RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+                List.of("api-1"), item("api-1", "all"));
+        MemoryRoleInfoDao roles = (MemoryRoleInfoDao) ReflectionTestUtils.getField(manager, "roleInfoDao");
+        roles.onLock = () -> roles.role.setApplicationId("another-app");
+        assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
+        assertEquals(1, roles.lockCalls);
+        assertEquals(0, rolePowerDao.writes);
     }
 
     @Test
@@ -191,6 +240,7 @@ class RolePowerManagerImplTest {
         private final Map<String, RolePower> powers = new LinkedHashMap<>();
         private final Set<String> applicationApiIds;
         private List<String> topology = List.of();
+        private int writes;
 
         @Override
         public List<String> listPermissionTopology(String applicationId) {
@@ -232,12 +282,14 @@ class RolePowerManagerImplTest {
 
         @Override
         public int mergeObject(RolePower power) {
+            writes++;
             put(power);
             return 1;
         }
 
         @Override
         public int deleteObject(RolePower power) {
+            writes++;
             return powers.remove(power.getOptApiId()) == null ? 0 : 1;
         }
     }
@@ -247,7 +299,12 @@ class RolePowerManagerImplTest {
         private final Set<String> definedScopes;
 
         MemoryOptDataScopeDao(Set<String> definedScopes) {
-            this.definedScopes = definedScopes;
+            this.definedScopes = new LinkedHashSet<>(definedScopes);
+        }
+
+        @Override
+        public boolean isScopeInApplication(String code, String applicationId) {
+            return "app-1".equals(applicationId) && Set.of("scope-a", "scope-b").contains(code);
         }
 
         @Override
@@ -264,6 +321,8 @@ class RolePowerManagerImplTest {
     private static class MemoryRoleInfoDao extends RoleInfoDao {
 
         private final RoleInfo role;
+        private int lockCalls;
+        private Runnable onLock;
 
         MemoryRoleInfoDao(RoleInfo role) {
             this.role = role;
@@ -276,6 +335,8 @@ class RolePowerManagerImplTest {
 
         @Override
         public RoleInfo getRoleByCodeForUpdate(String roleCode) {
+            lockCalls++;
+            if (onLock != null) onLock.run();
             return getObjectById(roleCode);
         }
     }
