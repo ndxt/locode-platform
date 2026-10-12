@@ -1,0 +1,123 @@
+# Agent 能力完善执行进度
+
+更新日期：2026-10-12。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
+
+## 2026-10-12 B10 范围澄清
+
+用户澄清：MCP 是 ShenBi Agent（Locode 开发助手）的外部能力接入；不要求 Agent Bubble 的业务问答、导航、查询、待办、办理或统计能力拥有对应 MCP 工具目录。Bubble 继续由应用内 AgentBubble / web-api / Java 运行链路提供服务。若 Bubble 继续消费 DDE 的 MCP 格式业务 API 描述，该 HTTP 描述仍是内部运行时发现依赖，不等于对外 MCP Server。
+
+B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网关，超出本次 MCP 范围；此前 12/12 的 business MCP 夹具结果保留为历史测试记录，不计入修订后的 B10 完成标准。当前修订目标为 Browser ShenBi Runtime 与外部 stdio MCP 对同一开发任务的端到端等价。standalone business MCP 没有产品内调用方，已移除其 server/bin/exports/tests，保留 Bubble 的应用内 web-api 运行时。locode-mcp 827 项回归为826通过、0失败、1 Windows符号链接权限跳过；package exports smoke 通过。B10 仍待新的开发能力端到端夹具及现场验收。
+
+## 2026-10-12 远端同步与公司环境恢复
+
+- 将 ShenBi/Bubble 与 MCP 的范围澄清提交为 `bbb946255` 并推送到 `origin/master`；推送前将本地 `master` 重放到当时远端的10个新提交之上，随后恢复其余未提交实施工作，没有纳入本阶段提交。
+- 同步后按仓库要求使用 JDK 17 安装 core/adaptor、打包 API，并执行 `pnpm install --frozen-lockfile`；构建和安装成功，Maven 参数跳过测试，不计作测试通过。
+- `application.yaml` 未修改，MySQL 开发库连接成功。该文件的 cache Redis 明确关闭、session Redis 开启；配置中的 Redis TCP 端点可达，因此本地启动参数显式打开 cache Redis，满足新版认证服务的 Bean 依赖。没有关闭 session Redis。
+- 8080 后端和 5173 IDE、3100 ShenBi Agent、8890 应用运行平台已启动；IDE 刷新后自动恢复 UserD/TestOnt01 会话，工作台目录加载正常。HTTP 检查：Agent health、IDE 和运行平台均返回 200；后端以 TestOnt01 工作台的已登录请求完成复核。此记录不代表 B10/B15 业务验收完成。
+- 下一步继续核对 B15 本轮需求来源与原生文件身份、补全开发计划文档并独立回读；B10 仍需 Browser Runtime 与 stdio MCP 的同任务端到端验收。避免刷新全部待同步工件或重放旧审批实例。
+
+## 2026-10-12 复工与现场接续
+
+用户已于2026-10-12明确恢复持续实施，并确认直接使用 `locode-background-apis/src/main/resources/application.yaml` 指向的公司环境数据库。
+
+- 后端按用户要求先停止旧实例，再以 Java 17 打包并从 `locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar` 启动，使用 application.yaml、端口8080。Maven离线打包成功，`-DskipTests`，不作为测试通过证据；通过 `PLATFORM_FLOW_TIMED_TASKS_ENABLED=false` 避免在共享公司环境重复运行流程定时任务。
+- 前端拓扑已按用户确认：5173为乐扣/神笔IDE同一服务，3100为ShenBi Agent，8890为应用运行平台。误启动的5174已关闭；未另建IDE服务。后端重启后刷新当前5173页面，自动恢复为UserD（测试开发/组织管理员），TestOnt01编辑工作台完成加载。
+- 本轮代码回归：AgentBubble 19/19、目标隔离stage 8/8通过；相关4个文件Prettier检查通过。`@shenbi/applications` 与 `@shenbi/locode-shell` 的workspace type-check仍被vendor/claude-lib严格类型错误阻断；修复本轮新增的`activeSessionId`作用域错误后，applications错误输出中已无AgentBubble自身错误。不得把失败的全包type-check记为通过。
+- B15 F02需求文件已在IDE中找回，内容仍标为“本地修改等待同步”。尚未获得后端完整source、原生fileId/docId/docType/version与需求来源hash；本轮不重复创建、不做全项目同步或刷新，以免触发其它待同步草稿。正通过当前UserD会话先核对这份文件，再继续独立模块和docType=plan计划。
+- 本轮现场范围继续限于需求文档、独立模块和原生开发计划三个新工件；本体跳过。不建表、不创建页面/API/流程、不发布、不授权、不办理、不碰旧VE/P2或旧审批实例。每个对象仅在独立原生回读后记录完成。
+
+## 2026-10-10 用户要求暂停的接续点（历史记录）
+
+2026-10-10用户因外出明确要求暂停；该时点暂停状态已被2026-10-12的恢复指令取代。以下要点保留为暂停时状态，不代表本轮的最新结果。
+
+- B00～B14的计划、实现、专项验证与并发决定已记录；API专用子代理保持显式试点，默认并发3、不扩大上限，尚无同质量效率提升证据。
+- B15已修复应用关联DB发现；完整MCP838通过/1跳过、Skills分发专项16通过，修复时候选仓库外stdio2/2、综合1/1通过。后续目标隔离源码已有修改但未完成验证，旧候选不代替新代码验收。
+- 当前UserD/TestOnt01身份、唯一DB与设计文档已有原生证据；正式门户业务目录58接口完整分页、11导航已取得，见 [业务目录观察](field/userd-testont01-20261010/f01-business-discovery.json)。早期“业务目录未取得”段落只保留为当时历史。
+- 新需求Write显示创建，但来源hash、完整backend source、ID/版本与模块绑定仍未通过；模块与原生计划尚无完成证据。首轮失败及操作拒绝见 [F02/F03原始观察](field/userd-testont01-20261010/f02-f03-initial-observations.json)。
+- 待续修复：显式目标stage前置全项目同步/刷新隔离；旧业务会话权限冲突后的显式新建入口；Requirements真实保存/提取指引及原生plan创建合同。
+- 暂停时重新核对：5173/8890/5000/8080端口当时未监听，原浏览器标签/后台回读任务句柄已不可见。15:09的辅助只读任务没有取得终态证据，不能判通过或自动重启。不重放旧业务实例、不扩大授权。
+
+暂停期间不启动服务、模型试跑或现场写入；仅表示当时的状态，不再限制当前已明确恢复的工作。
+
+| 批次 | 状态                                         | 当前交付与未完成边界                                                                                                                                                                                                                                                                                                           |
+| ---- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B00  | 完成                                         | 计划、进度、现状能力清单已保存；开始时 git status --short 为空                                                                                                                                                                                                                                                                 |
+| B01  | 代码与专项验证完成                           | 新需求 Skill、11技能包注册分发、原始输入独立试跑通过；实际格式提取和网络服务接线归B07                                                                                                                                                                                                                                          |
+| B02  | 代码与专项验证完成                           | 总入口按需开发路由、可选本体、模块前置和权限验收参考已交付；完整开发行为闭环归B15                                                                                                                                                                                                                                              |
+| B03  | 代码与专项验证完成                           | 浏览器多库/多文档选择拒绝隐式默认与首项；每轮重新发现，45项回归通过；DB生成与doc保存跨域闭环仍归B06/B15                                                                                                                                                                                                                        |
+| B04  | 代码与专项验证完成                           | 应用+租户知识库作用域、创建/更新绑定、直接ID与续轮过滤；web-api 222项回归通过，真实部署验收归B15                                                                                                                                                                                                                               |
+| B05  | 代码与集成验证完成                           | 共用原生角色权限读取/暂存/提交和3个工具已接线；原生null/空/all/命名scope、CAS及未知写入恢复通过；角色实际发布访问验收留在B15                                                                                                                                                                                                   |
+| B06  | 代码与专项验证完成                           | 共享registry/schema/effects；移除1377行重复DB桥写入、重复测试工具和无CAS菜单权限桥写入；真实工具池门禁14项通过；新增研究/开发计划/权限能力继续纳入集成检查；Browser/stdio 对齐只针对 ShenBi 开发助手                                                                                                                           |
+| B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
+| B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
+| B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
+| B10  | 范围已更正，开发能力端到端验收待做           | 独立business MCP server/bin/exports/tests已移除；locode-mcp 826通过/0失败/1 Windows跳过，package exports smoke通过。历史12项及SDK/HTTP→Bubble结果不作为当前完成证据；补做 Browser ShenBi Runtime 与外部stdio MCP的同一开发任务闭环验收；Bubble仍走应用内运行时，不要求MCP覆盖                                                  |
+| B11  | 修复后代码与专项集成验证完成                 | typed APIprofile、fresh原生依赖、CAS、父代理接线；追加统一原生extProps.params、共享描述符验证和生成映射；当前API20、managed16、MCP metadata/context31、Skills79项通过；保留3并发/一层嵌套，修复后收益尚无新实测                                                                                                                |
+| B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
+| B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
+| B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
+| B15  | 现场验收与暴露问题修复中                     | 历史F01身份/应用关联资源及58业务接口/11导航证据保留；本轮登录刷新后UserD已恢复。需求文件当前仅见本地待同步状态，后端完整回读/source hash尚缺；模块与docType=plan计划仍待创建及独立读回。目标隔离stage 8/8、旧Bubble会话409新会话入口19/19通过；不触发全项目flush，不重放旧实例。此前838/1跳过与候选安装是历史证据，B15不记完成 |
+
+## 2026-10-10 启动
+
+用户批准本地详细计划和逐批持续实施。依据当前代码将需求分析/总入口、多数据库选择和应用知识库归属分配到不重叠文件范围并行实施；主代理负责计划、MCP权限服务和集成检查。
+
+已有能力不重复开发；旧五域评测中的15目标/R01～R12及其未验边界属于既有证据，不移作本计划的完成分母，不自动重放业务样本。当前未做业务数据修改、角色授权或发布操作。
+
+启动后的实际检查和剩余边界见下方及 [第一批验证记录](verification-2026-10-10.md)。计划制定不计测试通过。
+
+## 2026-10-10 第一批交付与第二批接线
+
+需求 Skill 及总入口内容、数据库选择、应用知识隔离已完成代码与专项验证。独立需求试跑仅给原始材料和技能，保留R01～R03，未将未核验竞品功能或不可读规范纳入已确认需求。
+
+角色权限MCP已使用既有原生服务；读取完整M/A快照、fingerprint及scope目录，暂存不写后台，提交保留未选授权并回读。回执未知保留stage且重试只GET；应用generation前后核对，避免reset/import后同值权限误认原操作完成。文件、内存与IndexedDB清理均保留未知写入证据。
+
+共用能力元数据从既有registry/schema派生，stdio目录与浏览器effects共享来源。MCP包完整回归722项：721通过、1项因Windows无符号链接权限跳过；Agent运行时完整94文件、1129项通过。全工作区递归check遇既有logic-flow/editor-ui依赖环，受影响9个Agent包类型/构建、浏览器边界与包含新增Locode Node/browser导出的检查均通过。
+
+当前接续点：核对真实浏览器工具池中的DB同名覆盖，继续B06/B07/B08。B07先复用现有服务器提取器补浏览器PDF；B08从共享业务projection开始，再接平台plan版本化保存与MCP工具。未修改业务数据、角色授权或发布应用；没有将保存/静态检查当作运行验收。
+
+## 2026-10-10 共享资料、进度与验收接线
+
+B06已删除浏览器同名DB写工具，保留两个明确host-only的选择/文档发现工具；DB预览和写入统一走原生服务。保存测试执行也统一为同一工具名和合同，菜单权限使用既有原生fingerprint/CAS服务。实际host工具池遍历门禁包含后续新增canonical工具。
+
+B07新增extract/fetch/search/read共享工具。来源记录绑定应用、租户、实际会话与正文哈希，长文分页，损坏/空PDF或Word明确失败；Node授权平台文件读取复用既有登录和native ACL。浏览器复用相同附件提取器与代理抓取器。来源恢复复用现有agentMetadata/IndexedDB或host注入storage，不另建数据库；未配置provider仍明确不可用。搜索继续复用已配置模型的真实web_search事件，普通模型文本不能冒充检索结果。
+
+B08平台plan内保存一份业务projection，Markdown可读摘要保留手写说明；完整目标、需求、依赖、已保存/结构/发布/运行层、历史证据分别记录。公开stage不能注入完成状态或验收证据。编辑器显式绑定已读取的plan基线后，既有session checkpoint通过同一artifact stage/commit更新计划；本地冻结写入意图和会话历史不迁移。重启恢复共有义务与历史记录，旧通过不升级为新验收；冲突停止同步，未知操作保留stage，只GET核对且不重放。明确谓词纠正沿既有审计保留，不能通过裸删检查缩小验收。
+
+B09发现并正在修复两项实际执行风险：lastRun写回改变工件版本，完整draft无条件PUT也会覆盖并发编辑。统一验证只排除确证的tests[].lastRun元数据，仍绑定完整实现/用例定义；结果保存改用原生workspace CAS。API用例必须有本轮实际native调用目标、真实HTTP结果及断言。页面简化预览不是应用引擎，保持运行未验证，继续寻找真实执行接线。
+
+B10旧范围曾使用独立business MCP入口，测试夹具经真实SDK连接、HTTP适配器和Bubble共享工具网关，覆盖问答/导航、本人数据、查询图表、参数更新和单次提交、未知回执/撤权/跨用户跨应用。该实现与测试现在仅作为历史证据；2026-10-12 用户澄清后，B10 改为 ShenBi 开发任务在 Browser Runtime 与外部 stdio MCP 之间的端到端对齐，Bubble 业务功能通过应用内运行时单独验收。
+
+当前未执行真实业务调用、角色授权或应用发布。以上代码/夹具验证不替代最终真实平台和模型成本评测；B11～B15仍按原计划推进。
+
+## 2026-10-10 本地收束与实测决定
+
+B14三个固定并发组全部完成，保留原始模型请求、父子usage、产物、静态判定及独立Worker观察。模型会话结束不代表目标交付：1档labor、2档goods、3档service的最终描述超出原生256 UTF-16限制；1档labor的返回配置键还带有尾随空格。2档labor三次提交分别因原生name/module/routeUrl缺失或错绑被写前拒绝，没有产物，不能当预算耗尽或成功交付。
+
+三组均未达到3/3结构交付，且5份可观察产物的90个用例中有8次非法输入被接受。整批耗时下降不能与有效成果减少分开解释；不计算加速收益，不扩大并发，不推广其它领域profile，API仍仅显式pilot。原生Java/Nashorn/API语义、真实副作用和跨账号审批未验，详见 [模型评测](evaluation/README.md)。
+
+本地广域检查、精确安装包和独立审阅已收束，详细记录见 [验证记录](verification-2026-10-10.md)。下一步依照 [现场闭环准备](field-acceptance.md) 的F01～F10，需要指定隔离应用、租户、数据库资源/设计文档及申请人/审批人测试账号。当前浏览器应用不自动成为测试写入目标；现场未执行，计划整体不标完成。
+
+## 2026-10-10 继续审计后的原生API合同修正
+
+本轮属于实质进展：找到并修正typed writer把参数描述符比对到`extProps.parameters`的错误。工单内部`contract.parameters`保留，持久API只使用原生`extProps.params`；旧误字段无论单独还是与正确字段并存都写前拒绝，不做兼容映射。工单输入复用既有metadata校验，OpenAPI name/in-only、body paramIn和非字符串statusCode在native读取/child启动前拒绝。新增非空query沿canonical校验、native序列化和metadata读取仍一致，避免空数组假覆盖。
+
+三份手写API参考补齐optDesc的256 UTF-16规则、精确绑定字段、聚焦修复及最后版本validate/diff、返回值精确键。共享评测器新增完整params/requestBody/responses/effect检查；旧assessor原字节保存、原报告/产物/gold未变，配对与并发目录仅追加metadata更正。旧固定工单参数列表均为空，不能据此证明非空参数保留；新规则未重跑模型，不宣称收益。
+
+当前专项API20、managed16、MCP metadata/context31、评测离线18、Skills79项以及相关类型/格式/契约漂移检查通过；新候选`b15-native-contract-fix-20261010`真实仓库外stdio2/2、综合1/1通过。此前1316/827广域结果保留为修正前证据，不升级为本次全树重跑。
+
+现场只读审计发现已登记的TestOnt01/Toftxj8v、UserA/UserB和check-1003候选；旧许可有明确边界、旧两审批实例不能重放，本机目标当前不可用。当前IAB登录/应用/草稿状态只部分观察，F01及后续未通过。下一步缺的是B15当前隔离范围与新鲜原生证据，无需重复提供已知账号名称；详见 [现场准备](field-acceptance.md)。
+
+## 2026-10-10 首轮需求现场暴露的目标隔离问题
+
+使用已确认UserD/TestOnt01继续F02文本、F03跳过本体任务，需求文件Write显示创建，但来源hash、完整native回读、模块/计划仍未验证。指定新Markdown的stage前置全项目flush被旧接口校验阻断；后续误选文件操作提交已拒绝，操作者停止该轮。正在修正目标同步就绪检查、只读刷新和Requirements真实持久化路由，保留原始失败及 [逐项观察](field/userd-testont01-20261010/f02-f03-initial-observations.json)。这一修复产生新的源码变化，前一分发候选保留为当时验证，不能替代修复后的收束检查。B15继续现场验收，不标完成。
+
+正式8890门户自动恢复同一UserD；本轮native业务目录50+8项完整分页，共58接口和11导航，当前运行菜单与正式助手页AgentBubble已回读。旧10月8日会话因权限/定义变化被拒绝，未据此宣称问答或办理成功；继续核新会话入口。见 [新鲜业务目录](field/userd-testont01-20261010/f01-business-discovery.json)。
+
+## 2026-10-10 当前UserD现场发现与DB应用目录修正
+
+用户已指定直接使用当前UserD/TestOnt01。新的 [F01原生观察](field/userd-testont01-20261010/f01-observations.json)通过`auth/currentUser`独立确认UserD / Uuxbgvbt，应用为TestOnt01 / Toftxj8v；应用版本、唯一关联数据库TestOnt01:H2及唯一tableDesign文档均有本轮GET证据。第一轮租户目录拒绝及lastUpdator错误推断保留为历史，不将其改写为成功身份验证。
+
+DB资源发现已改为应用关联资源目录；第二轮ShenBi UI发现一个绑定资源和一个设计文档成功。完整MCP839项为838通过、0失败、1 Windows symlink跳过；Skills分发专项16/16、11技能4.0.0分发校验、MCP类型/编译及受影响格式通过。新候选`b15-application-db-20261010`仓库外stdio2/2、综合1/1、2548文件source/dist/manifest/lock与冻结一致，旧候选另存为历史；详见 [验证记录](verification-2026-10-10.md)。
+
+业务persona的当前授权目录尚未取得，F01整体仍未通过。当前独立需求、计划与模块生成仍在执行，未完成本轮原生对象独立回读，F02/F03不记完成；Word/PDF/网络资料、物理数据库及页面/API/流程/权限/业务行为、双账号审批与跨入口接续仍按 [现场准备](field-acceptance.md) 验证。UI两轮耗时仅为近似观察，不是匹配的效率比较；B15整体仍未通过。
