@@ -10,7 +10,7 @@
 
 使用已配置认证环境运行发布版 CLI 的 `doctor --application-id TestOnt01`，当前身份、租户及 Workspace V2 检查通过（revision 1104）。随后以发布版 stdio 在 TestOnt01 创建 Markdown 验收说明并独立回读：fileId `430d5d2d0ce1188a6d85bdc8c9142ab4`，path `/B10_20261012_MCP_4_1_0_配对验收.md`，docType `requirement`；commit revision 1105、projectRevision 57、`published:false`。Browser Runtime 使用同一 UserD/TestOnt01 上下文读取了同一 fileId/path/docType，source 经末尾换行规范化后的 SHA-256 与 stdio 一致：`b00a111d996d76afb192764dce237e26901bc5624a94593b7b871af0d01d9859`。Browser Runtime 回复声明的 528 字符与其页面中实际 source 文本不符；实际可见正文含一个末尾换行，共 478 字符，去掉该展示换行后为 477 字符，摘要与 stdio 完全相同。此处记录为模型长度报告偏差，不把错误长度当成内容不一致。
 
-B10 仍未完成：4.1.0 真实双向工件读写、同一开发计划进度跨 Browser Runtime/stdio 读取、错误应用范围拒绝、过期 progress CAS 拒绝和重复提交幂等回执已有现场证据。计划 fileId `94a52276375a4f4e823013f271823e64`，最新 stdio progress identity 为 generation 1、revision 1112，digest `b917937a4b79914dfbadd875d5796fd933cd675016982bfc487e9d466cc65546`；两个目标仍为 `in_progress`，各验收层均 `unverified` 且 evidence 为空。计划正文 checkpoint 为 revision 1111，较当前进度 identity 落后一版，需澄清合同语义。不同有效用户权限矩阵与未知 commit 回执恢复仍待验证，不能标完成。此前 Browser/stdio 对 B15 计划正文和进度的只读配对也已通过。候选包证据已提交 `e01eed6607316bfb3884126f058c341a83962655`；4.1.0 发布包与本次配对证据见下方及验证文件。
+B10 仍未完成：4.1.0 真实双向工件读写、同一开发计划进度跨 Browser Runtime/stdio 读取、错误应用范围拒绝、过期 progress CAS 拒绝、重复提交幂等回执及未知 commit 回执恢复已有现场证据。计划 fileId `94a52276375a4f4e823013f271823e64`，最新 Browser Runtime 复读的 progress identity 为 generation 1、revision 1116，digest `51aa3574244bf9149485436116bdaed2a3825541ea46cfd2552a23bbea1b5768`；两个目标仍为 `in_progress`，各验收层均 `unverified` 且 evidence 为空。正文 checkpoint 为 revision 1114，代码合同与专项测试已确认它是 stage 前 read baseline，read 响应绑定独立读取的最新原生 snapshot，不是同步缺陷。不同有效用户授权矩阵仍未验；目标验收层保持未验证，因此不能标完成。此前 Browser/stdio 对 B15 计划正文和进度的只读配对也已通过。候选包证据已提交 `e01eed6607316bfb3884126f058c341a83962655`；4.1.0 发布包与本次配对证据见下方及验证文件。
 
 ### 2026-10-12 B10 Browser Runtime Markdown 保存与双向回读
 
@@ -25,6 +25,27 @@ B10 仍未完成：4.1.0 真实双向工件读写、同一开发计划进度跨 
 - 计划 Markdown 内嵌 checkpoint 为 revision `1111`，比 progress sidecar identity 落后一版。Browser 与 stdio 均复现该关系，尚未确认这是历史基线设计还是同步缺陷，因此保持为待澄清，不把状态升级。
 - 无效应用 ID 在读取前被认证应用参与列表检查拒绝；revision `1107` 的旧 progress CAS 在 stage 前被拒绝。一次 plan artifact stage 因进度提交已将基线推进至 `1111` 而收到 `WORKSPACE_STAGE_STALE`；依回执重新读取和 diff 后，以新鲜 revision 重暂存并提交，最终计划 revision `1112`、projectRevision `64`、`published=false`。未重放旧 stage。
 - 后续 progress update 保持两个目标 `in_progress`；重复提交已提交 stage 返回 `replayed=true`，精确路径仍只有一个远端节点。未调用业务 API、数据库、权限、publish、项目级 flush；本地 `tableDesign` 等待同步草稿保持未触碰。后续仍需不同有效用户授权矩阵、checkpoint revision 语义和未知回执恢复，B10 不完成。
+
+### 2026-10-12 B10 读取基线合同与 Browser Runtime 复读
+
+- 检查 `businessProgressService.ts` 后确认：解析内嵌进度时绑定 application/document/generation，拒绝高于原生快照的 future revision；内嵌 JSON 保留 stage 前读取基线，返回值再绑定并行原生读取取得的最新 identity。新增专项回归覆盖内嵌 `10/8`、原生当前 `11/11`，断言读取返回 `11/11`；`businessProgressService.test.ts` 15/15 通过。
+- 5173 Browser Runtime 在 UserD/TestOnt01 下只读调用 `progress_read` 与 `file_read`，未调用 diff/search/write/stage/commit/publish。返回 progress identity generation `1`、node/content revision `1114/1114`、digest `a24b8b8441405901f2bf5ec029ad383410cfd904c45365da219095366261d625`；两个目标均 `in_progress`，saved/structural/criteria/published/runtime 均 `unverified`，evidence 为空，scope 为 `b10-mcp-4-1-0-bidirectional-pairing`。
+- 同次 file read 确认 `docType=plan`、计划 fileId 与 docId 相同；内嵌 checkpoint generation `1`、node/content revision `1113/1113`，scope、objective 和两个目标与 progress response 一致。Browser Runtime 无法独立计算 source 哈希；不把其约 `5.1k` 字符长度估算作为精确值。本次确认 revision 差一版是读取基线语义，不是同步缺陷。
+- 截至本次现场回执恢复前，未验证项为有效用户授权矩阵和未知 commit 回执路径；后者已由下方 18:48 记录完成。两个计划目标保持 `in_progress`，无效应用、过期 CAS、已知成功回执重放及唯一节点结果仍各自限定在已有证据范围内。
+
+### 2026-10-12 B10 未知 commit 回执 read-before-retry
+
+- 使用官方 `@locode2/mcp@4.1.0` stdio、当前 UserD/TestOnt01 凭据，对新建隔离草稿 `/B10_20261012_UnknownCommitReceipt_Test.md` 注入一次受控响应丢失。仅代理本机 MCP 测试连接；上游 `POST /app/workspace/TestOnt01/commit` 已返回 `status=committed`，代理丢弃该响应后，MCP `artifact_commit` 向客户端报告未知结果。stage ID：`locode-stage-mv54pjyw-fa1019600b59d8`。
+- `artifact_resolve_uncertain` 对该 Markdown stage 返回 `WORKSPACE_RESOLUTION_UNSUPPORTED`；没有发出 resolver POST。随后按 `artifact_commit` 工具合同用原 stageId 恢复：发布版服务只对原 operation receipt 发出 GET，没有再次 POST commit；读到原生 `committed` 回执后 stage 完成，revision `1115`。恢复进程代理统计为 receipt GET `1`、第二次 commit POST `0`、resolver POST `0`；合并首次故障注入，原生 commit POST 仅一次。
+- 独立 stdio `file_search` / `file_read` 确认文件 ID `9f7559f9e5c14a3482319e09bcab8d8a`、路径、`docType=requirement` 和完整正文；source 长度 `188` 字符，SHA-256 `19d6c7139e08e55d71f115899900f788ff30ae4b75caf1b57eb047183c0987be`。5173 Browser Runtime 随后仅凭 fileId 独立 `file_read`，确认相同 ID、路径、docType 和正文；其约 `187` 字符报告为界面长度估算，未计算哈希。未发布、未触碰业务数据。不同有效用户授权矩阵仍待现场验证；计划目标和验收层保持 `in_progress/unverified`。
+
+## 2026-10-12 目标恢复与 B15/F04 接续
+
+### 2026-10-12 B10 计划 concern 更新与 revision 1116 复读
+
+- 以 fresh progress read 的 generation `1`、node/content revision `1114/1114`、digest `a24b8b8441405901f2bf5ec029ad383410cfd904c45365da219095366261d625` 做 CAS；仅更新两条目标的 concern，未修改 status、checks、dependencies、evidence 或 scope。stage `locode-stage-mv551pja-61ad11fd07aea` commit 成功、`published=false`，计划文档 revision 到 `1116`。
+- 随后 Browser Runtime 再次只读 `progress_read` 与 `file_read`：progress identity generation `1`、node/content revision `1116/1116`，digest `51aa3574244bf9149485436116bdaed2a3825541ea46cfd2552a23bbea1b5768`。内嵌 checkpoint revision `1114/1114` 是本次 stage 前 read baseline，符合已确认的读取合同。
+- 两目标仍 `in_progress`，各自 checks 保持 2 项，evidence 为空，五层验收均 `unverified`。concern 现记录跨入口一致、checkpoint 读取基线、错误 app 与 stale CAS 写前拒绝、未知提交回执只读恢复且无 commit 重发；不同有效用户授权矩阵仍待验。B10 仍未完成。
 
 ## 2026-10-12 目标恢复与 B15/F04 接续
 
@@ -136,7 +157,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B07  | 代码与专项集成验证完成                       | 4个共享工具、授权平台文件、代理原始PDF/Word字节、hash分页/storage恢复、现有模型真实搜索及trace/usage接线完成；HTTP/trace44项、会话归属58项、Panel身份切换1项通过；部署和真实网络资料验收留在B15                                                                                                                                |
 | B08  | 代码与专项验证完成，集成验收中               | 共享projection、原生plan版本读取/暂存、显式绑定后checkpoint更新和恢复已接线；完整分母/谓词纠正审计保留，未知回执只读恢复；projection 22、store 14、progress service 14、实际host 14项通过；本轮可信验收可随checkpoint同步，重启后成为历史证据；跨入口真实平台闭环留待B15                                                       |
 | B09  | 本地代码与集成验证完成，现场未验             | PC真实引擎/实际调用目标及Gateway/native源码双读绑定、saved-test CAS与共享plan待审阅stage；TestCenter113、core evidence44、native page caller6项通过；审批native只读adapter14项及SDK/Agent/计划等价通过；完整MCP827通过/0失败/1跳过，stdio无host及非终止拒绝策略明确未验                                                        |
-| B10  | 4.1.0 双向工件/进度读取与应用范围、过期 CAS 负例通过；合同语义、有效用户权限、未知回执仍待验 | 官方 tarball 综合验收 1/1、CLI stdio 2/2、Preview 配置向导 35/35。TestOnt01 中 stdio/Browser 双向工件正文一致；计划进度跨入口读取一致，当前 revision 1112、digest `b917937a…cc65546`，两个目标仍 `in_progress`、证据层未验证。错误应用与旧基线写前拒绝，重复 commit 幂等且节点唯一；Markdown checkpoint 落后一版语义、有效用户权限矩阵、未知回执恢复未完成。MCP 只覆盖 ShenBi 开发能力，不含 Bubble persona |
+| B10  | 4.1.0 双向工件/进度读取、应用范围、过期 CAS 负例、checkpoint 读取基线及未知回执恢复通过；有效用户权限仍待验 | 官方 tarball 综合验收 1/1、CLI stdio 2/2、Preview 配置向导 35/35。TestOnt01 中 stdio/Browser 双向工件正文一致；Browser Runtime 最新确认计划 progress revision 1116、digest `51aa3574244bf9149485436116bdaed2a3825541ea46cfd2552a23bbea1b5768`，内嵌 checkpoint 1114 是 stage 前 read baseline，专项测试 15/15。两个目标仍 `in_progress`、证据层未验证。错误应用与旧基线写前拒绝，已成功 commit 的重放幂等且节点唯一；未知提交响应经原 operation receipt GET 恢复、未重发 commit；不同有效用户授权矩阵未验。MCP 只覆盖 ShenBi 开发能力，不含 Bubble persona |
 | B11  | 修复后代码与专项集成验证完成                 | typed APIprofile、fresh原生依赖、CAS、父代理接线；追加统一原生extProps.params、共享描述符验证和生成映射；当前API20、managed16、MCP metadata/context31、Skills79项通过；保留3并发/一层嵌套，修复后收益尚无新实测                                                                                                                |
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |

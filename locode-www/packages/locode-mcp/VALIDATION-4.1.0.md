@@ -107,7 +107,8 @@ revision 或 `published` 字段，因此不把这两个字段伪报为回读实�
 
 这与前述 stdio 写、Browser 读共同证明了实际跨入口双向工件保存与正文回读一致。`tableDesign`
 仍显示本地等待同步，本轮针对 B10 的工件提交没有同步它。计划进度、错误应用和过期 CAS 结果
-见下节；不同有效用户权限矩阵、checkpoint 语义和未知回执恢复仍缺，B10 不能标为完成。
+见下节；不同有效用户权限矩阵仍缺，B10 不能标为完成。checkpoint 语义在后续
+补充记录中已由实现和专项测试确认。
 
 ### 2026-10-12 计划进度跨入口、CAS 与应用范围验收
 
@@ -123,9 +124,10 @@ identity、digest、目标状态与内嵌 checkpoint 和 stdio 相同；Browser 
 
 计划正文最后一次完整 source 长 4,883 字符，UTF-8 SHA-256 为
 `57b9f2de95c1628580bd4411ed816231163265f3d717800382979ab6f186f4f2`，docType 为 `plan`。
-内嵌 `locode-progress` checkpoint 为 node/content revision `1111`，比 `progress_read` 当前
-identity 落后一版；Browser Runtime 与 stdio 最终读取均观察到相同关系。该差异已明确列入剩余事项，
-暂不推断为符合预期或数据错误。
+当时内嵌 `locode-progress` checkpoint 为 node/content revision `1111`，比 `progress_read` 当前
+identity 落后一版；Browser Runtime 与 stdio 最终读取均观察到相同关系。初次观察时先保留为待澄清；
+后续通过本地实现检查、专项回归测试和 revision 1114 Browser Runtime 复读，确认这是读取基线语义，
+详见本节末尾的补充记录。
 
 在已提交的进度更新后，以 generation `1`、revision `1107` 和旧 digest
 `e54b7d141ad7eb313f5868281bdeb70ba452dd3ffe1680f3c24a89ddade33f59` 调用 `progress_stage`，
@@ -142,5 +144,55 @@ identity 落后一版；Browser Runtime 与 stdio 最终读取均观察到相同
 
 Browser Runtime 对已提交文件 stage 重复 commit 返回 `replayed=true`，精确路径仍只有一个远端
 节点。该结果证明已提交操作的幂等回执和唯一性，不覆盖未知 commit 回执的 read-before-retry。
-不同有效用户/身份授权矩阵、checkpoint revision 语义及未知回执恢复仍未验证，所以 B10 继续
-进行，且计划目标状态与证据层保持原样。
+截至该次 observation，不同有效用户/身份授权矩阵、checkpoint revision 语义及未知回执恢复尚未
+验证；checkpoint 语义已在下方补充确认、未知回执恢复已由后续隔离测试通过，但授权矩阵仍未完成，
+所以 B10 继续进行，
+且计划目标状态与证据层保持原样。
+
+### 读取基线语义与 Browser Runtime 最新复读
+
+检查 `businessProgressService.ts` 确认：内嵌进度必须与原生快照的 application/document/generation
+相同，且不能包含 future revision；内嵌 JSON 保留 stage 前读取基线，读取响应绑定独立取得的最新
+原生 identity。新增专项测试用 checkpoint `10/8` 和原生 snapshot `11/11` 验证该行为；
+`businessProgressService.test.ts` 15/15 通过。
+
+2026-10-12 18:38，5173 Browser Runtime 以 UserD/TestOnt01 只读调用 `progress_read` 与
+`file_read`。最新 progress identity 为 generation `1`、node/content revision `1114/1114`，digest
+`a24b8b8441405901f2bf5ec029ad383410cfd904c45365da219095366261d625`；scope 为
+`b10-mcp-4-1-0-bidirectional-pairing`，两个目标均为 `in_progress`，所有验收层均为 `unverified`、
+evidence 为空。`file_read` 返回同一计划的 `docType=plan`，内嵌 checkpoint 为 generation `1`、
+revision `1113/1113`，scope、objective 和目标状态一致。因此 revision 差一版是已确认的读取基线
+合同，不是同步缺陷。Browser Runtime 没有本地哈希能力，本次不记录正文 hash 或精确字符数。
+
+### 未知 commit 回执恢复现场测试
+
+使用官方 `@locode2/mcp@4.1.0` stdio 与 UserD/TestOnt01，对隔离 Markdown 草稿
+`/B10_20261012_UnknownCommitReceipt_Test.md` 注入一次受控响应丢失。代理确认首次上游 commit
+返回 `status=committed` 后丢弃响应；stdio 客户端收到未知结果。stage 为
+`locode-stage-mv54pjyw-fa1019600b59d8`。
+
+`artifact_resolve_uncertain` 对该 Markdown stage 返回 `WORKSPACE_RESOLUTION_UNSUPPORTED`，且未发出
+resolver POST。随后用原 stageId 再调用 `artifact_commit`：服务端只 GET 原 operation receipt，未再次
+POST commit；回执显示完成、revision `1115`。恢复阶段计数为 receipt GET `1`、第二次 commit POST `0`、
+resolver POST `0`；故端到端共发出一次原生 commit POST，没有重放写入。
+
+独立 stdio 文件目录搜索和 `file_read` 确认 fileId `9f7559f9e5c14a3482319e09bcab8d8a`、
+`docType=requirement`、完整正文长度 `188` 字符和 SHA-256
+`19d6c7139e08e55d71f115899900f788ff30ae4b75caf1b57eb047183c0987be`。随后 5173 Browser Runtime
+只读 `file_read` 同一 fileId，确认 ID、路径、docType 与正文相同；其约 `187` 字符长度是 UI 估算，
+未计算哈希。测试只保存草稿，未发布、未修改业务数据。Browser Runtime 进度计划仍将两个目标和
+全部验收层标为 `in_progress/unverified`；不同有效用户授权矩阵仍待实测，故 B10 未完成。
+
+### 进度 concern 更新与最新复读
+
+在 fresh CAS baseline generation `1`、revision `1114/1114`、digest
+`a24b8b8441405901f2bf5ec029ad383410cfd904c45365da219095366261d625` 上，仅更新两条目标的 concern，
+不改 status、checks、dependencies、evidence 或 scope。stage
+`locode-stage-mv551pja-61ad11fd07aea` commit 成功、未发布，计划文档 revision 到 `1116`。
+
+Browser Runtime 随后再次只读 `progress_read` / `file_read`，得到 generation `1`、node/content
+revision `1116/1116`，完整 digest
+`51aa3574244bf9149485436116bdaed2a3825541ea46cfd2552a23bbea1b5768`，内嵌 checkpoint revision
+`1114/1114`。这是更新 stage 前的 read baseline。两个目标仍 `in_progress`，五层验收全部
+`unverified`，evidence 为空，concern 保留跨入口、读取基线、无效 app/stale CAS、未知提交回执只读
+恢复和无重发信息；不同有效用户授权矩阵仍待实测。

@@ -92,6 +92,23 @@ test('host checkpoint accepts an audited predicate correction without allowing b
   );
 });
 
+test('progress read binds the latest native revision while the inline checkpoint keeps its read baseline', async () => {
+  const f = fixture();
+  await f.initialize();
+
+  const match = /^```locode-progress\s*\r?\n([\s\S]*?)^```/gm.exec(f.snapshot.source);
+  assert.ok(match);
+  const inline = JSON.parse(match[1]!);
+  assert.equal(inline.identity.nodeRevision, '10');
+  assert.equal(inline.identity.contentRevision, '8');
+
+  const parsed = parseBusinessPlan(f.snapshot)!;
+  assert.deepEqual(parsed.identity, f.snapshot.identity);
+
+  const read = await f.service.read({ planDocId: 'plan1' });
+  assert.deepEqual(read.identity, f.snapshot.identity);
+});
+
 test('shared progress cannot serve as its own acceptance evidence', async () => {
   const f = fixture();
   await assert.rejects(
