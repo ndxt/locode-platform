@@ -4,14 +4,14 @@
 
 ## 2026-10-12 目标恢复与 B15/F04 接续
 
-恢复的是同一份 B00–B15 实施目标，不改变顺序，也不暂停 B15。B15 的 F02/F03 三工件样例已按其原生计划完成独立读取；该样例明文限定不建表，因此总现场验收的 F04 另建 [独立验收计划](field/f04-b15-testont01-20261012.md)，不回写或扩大已完成样例。F04-A 只读预检通过，F04-B 最小结构提案已形成；均无数据库写入。B15 总闭环仍未完成，F04-C/D 及 F05–F10 继续待推进。
+恢复的是同一份 B00–B15 实施目标，不改变顺序，也不暂停 B15。B15 的 F02/F03 三工件样例已按其原生计划完成独立读取；该样例明文限定不建表，因此总现场验收的 F04 另建 [独立验收计划](field/f04-b15-testont01-20261012.md)，不回写或扩大已完成样例。接续后已完成 F04-A 只读预检、原生表草稿保存、单表指纹绑定发布及物理层独立回读；物理表已创建，但 `tableDesign` 文件仍显示本地修改待同步，故 F04 的设计文档远端持久化边界仍开放。B15 总闭环未暂停、也未完成；F05–F10、B10 真实 Browser/stdio 同任务原生闭环及其它现场分支继续推进。
 
 - 本阶段实现和评测提交 `8821fd9329f297077f84ecf8e6375b95d53a0795` 已推送，`origin/master` 同步到同一提交；用户个人未跟踪文件未纳入。
 - Redis 原始 YAML 密文不能直接用于 AUTH。使用 `SecurityOptUtils.decodeSecurityString` 与 Lettuce 对配置做只读连接测试，cache DB 3 和 session DB 4 均返回 PONG；因此保留 session Redis 并将 cache Redis 显式开启。MySQL 开发库的 URL、账号和密码配置均未改。
 - 按仓库重启流程用 JDK 17 安装 core/adaptor、打包后台并运行 `pnpm install --frozen-lockfile`；构建命令跳过测试，不作为测试通过证据。后台已在 8080 启动，IDE/编辑器 5173、ShenBi Agent 3100、应用运行平台 8890 均可访问；当前工作台仍显示 UserD/TestOnt01，页面没有跳转到登录页。
-- F04 新鲜读取确认当前应用 generation 1 / projectRevision 51、唯一关联内置文件库 `TestOnt01:H2`、唯一 `tableDesign` 文档；目标 `B15_20261010_REQUEST` 不在完整 19 表逻辑目录、指定读取 total=0，`read_table_data` 因无元数据映射而拒绝。平台没有独立物理目录枚举接口；不把未匹配误记作物理目录完整枚举。设计文档没有独立 revision 字段，写入前仍须使用新鲜目标 fingerprint/CAS。
-- 按 REQ-003/004/005/007 与同库表结构先例形成 8 列最小提案（ID、REQUEST_NO、ITEM_NAME、QUANTITY、PURPOSE、APPLICANT_ID、CREATED_AT、STATUS），并把类型/长度/唯一索引等假设单列。未增加审批/审计字段。F04-B 尚未保存文档或 draft，`CHECK`、唯一索引和状态默认值在 draft/metadata/physical 三层仍待真实验证；该提案不等于结构通过。
-- 本轮没有同步业务草稿、刷新 Manifest、建表、改权限、发布或办理业务。F04-C 的单表 draft save 与 F04-D 的三层独立回读仍待执行；B10 的真实 Browser/stdio 同任务原生闭环也仍待验。
+- F04-A 只读快照确认应用 generation 1 / projectRevision 51、唯一关联内置文件库 `TestOnt01:H2`、唯一 `tableDesign` 文档；建表前目标不在完整 19 表逻辑目录，查询无元数据映射。随后在已选中的 tableDesign 编辑器创建并保存 8 列目标草稿。设计阶段曾提出 REQUEST_NO 唯一索引及 `STATUS=草稿` 的数据库默认值；发布前核对后去掉了 DB default，唯一索引也未在原生保存草稿中形成，不能把设计推导当成已实现约束。
+- F04-D 新鲜预览 fingerprint `98910d5158bcf38226057e3aa51ec2d1e882d9eee823d586479e5adb45416b58`、`metadataBefore=null`，只含目标表 CREATE。按 MCP 合同以同一 fingerprint 进行一次确认发布，回执 `status=published`、仅 1 条 `CREATE TABLE B15_20261010_REQUEST`；随后物理层回读精确确认 `TESTONT01.PUBLIC.B15_20261010_REQUEST` 和 8 列。没有写业务行、旧表、权限或其它工件。`REQUEST_NO` 当前没有数据库唯一索引；CHECK、触发器、运行行为仍未验。
+- 当前 UI 的 tableDesign 文件仍显示“本地修改等待同步”。代码核对发现文件面板 `pushLocal` 只接收 projectId，并调用项目级 `flushPendingChanges(projectId)`；没有 fileId 级同步入口。因此不触发它，以免把无关 outbox 一并推送。物理结构与逻辑草稿已验证，但该设计文档远端持久化未通过；需后续提供安全单文件同步能力或由用户决定扩大同步范围。B10 的真实 Browser/stdio 同任务原生闭环及 B15 F05–F10/其它现场行为仍待验。
 
 ## 2026-10-12 B15 UserD/TestOnt01 文档与模块原生验收
 
@@ -84,7 +84,7 @@ B10 原先写成独立 `locode-business-mcp-server` 并复用 Bubble 工具网�
 | B12  | 配对、计算观察与恢复检查完成，native语义未验 | 两轮原始失败保留；002源码稳定、格式/结构通过，单代理91.6秒/12次、profile305.4秒/22次，完整父子usage；Worker双方非法输入失败；运行时恢复/压缩/账本72及实际Max/Pi typed累计委派16项通过，未作native计算验收                                                                                                                      |
 | B13  | 当前扩展决定完成                             | 当前质量/成本/速度未达推广门槛，保留显式API pilot，不推广其它领域profile；根据已观测重复参考读取和输入错误做窄修复，后续新固定样本证明收益才能扩展                                                                                                                                                                             |
 | B14  | 1/2/3实测与当前扩容决定完成                  | 三组源码稳定、终帧完整，整批429.4/273.6/172.2秒、35/34/35请求，但有效结构交付仅2/3、1/3、2/3；Worker观察90例发现8次非法输入接受。保留默认3/一层嵌套，不扩至3以上，不宣称效率或准确率收益                                                                                                                                       |
-| B15  | 现场样例核心工件原生验收完成，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块与 docType=plan 计划已分别原生保存/读取；需求 revision 1102、计划 revision 1103，正文与来源指纹通过。仅验身份、归属和文档正文，不含 DB/页面/API/流程/权限/发布/办理；F03跳过。历史F01目录及58业务接口/11导航证据保留；目标隔离stage 8/8、旧Bubble会话409新会话入口19/19通过。B15最终 Browser/stdio 开发任务闭环、Bubble应用内行为、权限/版本/恢复正反例和其余未验分支仍待验；不触发全项目flush，不重放旧实例 |
+| B15  | F02/F03 核心工件与 F04 物理结构已验，最终闭环仍进行中 | UserD/TestOnt01 的需求文件、独立模块和 docType=plan 计划已原生保存/读取（需求 revision 1102、计划 revision 1103、正文及来源指纹匹配）；F04 另建的 `B15_20261010_REQUEST` 在唯一 `TestOnt01:H2` 资源发布成功，fingerprint 与 SQL 预览绑定，物理回读确认 8 列且无业务行。tableDesign 文件仍待安全单文件同步；REQUEST_NO 唯一索引、CHECK、业务运行、页面/API/流程/权限、Bubble 应用内行为、Browser/stdio 同任务原生闭环、权限/版本/恢复正反例和 F05–F10 均未全部验收。保持不做全项目 flush、不重放旧审批实例 |
 
 ## 2026-10-10 启动
 
