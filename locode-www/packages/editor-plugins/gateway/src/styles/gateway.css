@@ -1632,7 +1632,7 @@
 .gateway-edge--node-selected path.react-flow__edge-path,
 path.react-flow__edge-path.gateway-edge--node-selected {
   stroke: var(--color-primary) !important;
-  stroke-width: 2.25px !important;
+  stroke-width: 2.75px !important;
   stroke-dasharray: 8 8;
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-primary) 45%, transparent));
   animation: gateway-flow 0.85s linear infinite;
