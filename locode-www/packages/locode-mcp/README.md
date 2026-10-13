@@ -320,7 +320,7 @@ apply the new behavior.
 
 ## Commands
 
-源码构建会打包共享 `@local/claude-code-agent-locode-mcp`，因此将它声明为工作区开发依赖，使 pnpm 先构建共享包及其流程布局依赖。发布产物仍为自包含 CLI，共享私有包不作为发布后的运行时依赖。
+源码构建会打包共享 `@local/claude-code-agent-locode-mcp`，因此将它声明为工作区开发依赖，使 pnpm 先构建共享包及其流程布局依赖。共享私有包不作为发布后的运行时依赖。公开 CLI 将 `@locode2/skills` 与 `pdf-parse` 声明为运行时依赖；PDF.js 的原生 canvas 与 worker 通过已安装的 PDF 包解析，不内联到 CommonJS CLI。本地 PDF 分发修复尚未重新发布到 npm，已发布 4.1.0 的历史状态保持。
 
 - `serve` (default): run the stdio MCP server.
 - `setup --client <name>`: install the client-specific native skills and print a path-free MCP config.

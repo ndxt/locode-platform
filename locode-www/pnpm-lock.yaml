@@ -2118,6 +2118,9 @@ importers:
       '@locode2/skills':
         specifier: workspace:4.1.0
         version: link:../locode-skills
+      pdf-parse:
+        specifier: ^2.4.5
+        version: 2.4.5
     devDependencies:
       '@local/claude-code-agent-locode-mcp':
         specifier: workspace:*

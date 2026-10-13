@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-13T05:58:35.344675+00:00",
+  "scope": "B07 public MCP PDF runtime distribution; not whole B07/F02 field acceptance",
+  "productionChanges": {
+    "package": "@locode2/mcp",
+    "version": "4.1.0",
+    "pdfParse": "^2.4.5",
+    "externalBuildDependency": "pdf-parse",
+    "sharedParserSourceChanged": false,
+    "publishedToNpm": false,
+    "historicalPublished410Overwritten": false
+  },
+  "materials": [
+    {
+      "path": "locode-www\\packages\\locode-mcp\\package.json",
+      "bytes": 1388,
+      "sha256": "5b58750c744940bb00d161ce98c0d83e47fc38039ff84c23f7281db090ce177e"
+    },
+    {
+      "path": "locode-www\\pnpm-lock.yaml",
+      "bytes": 715759,
+      "sha256": "5dbddcbac312b3d76019b18ed793fc859f32a73436700c8707ebe7e5f442c74c"
+    },
+    {
+      "path": "locode-www\\packages\\locode-mcp\\dist\\cli.cjs",
+      "bytes": 19639251,
+      "sha256": "d22ec1c772a4fc88b73bfd0e0a45437faaf8fe675889a5d9d866961c75613ae3"
+    },
+    {
+      "path": "locode-www\\packages\\locode-mcp\\test\\stdio-built-pdf.test.mjs",
+      "bytes": 12242,
+      "sha256": "e8db0b3408c370c911197b616ddf8c65397f2b3aab93981296197ebdab0f1755"
+    }
+  ],
+  "checks": {
+    "normalPnpmInstall": {
+      "exitCode": 0,
+      "workspaceProjects": 57
+    },
+    "frozenPnpmInstall": {
+      "exitCode": 0,
+      "workspaceProjects": 57,
+      "actualDirectory": "locode-www",
+      "resolutionSkipped": true
+    },
+    "narrowLockPreservation": {
+      "onlyGeneratedPublicImporterPDFDependencyAdded": true,
+      "otherLockBytesEqualPriorCommittedLock": true,
+      "newPackageVersions": false
+    },
+    "publicBuild": {
+      "exitCode": 0
+    },
+    "publicTypecheck": {
+      "exitCode": 0
+    },
+    "publicPackageTests": {
+      "exitCode": 0,
+      "passed": 14,
+      "failed": 0
+    },
+    "existingBuiltStdioTests": {
+      "passed": 2,
+      "failed": 0,
+      "sameReviewedCLIBytes": true
+    },
+    "actualBuiltPDFTest": {
+      "exitCode": 0,
+      "passed": 1,
+      "failed": 0,
+      "realPDFBytes": 11370302,
+      "realPDFSHA256": "15e2e9da04b165e952ab9eaec8f431d684d1ecfe8133be187812bb4fa18a5990",
+      "completeUTF16TextHashAndCursorsVerified": true,
+      "physicalFinalPage220Verified": true,
+      "malformedPDFRejected": true,
+      "validParserRecoversAfterMalformedInput": true,
+      "loopbackSyntheticAuthOnly": true,
+      "externalFetchFenced": true,
+      "DOMMatrixShimOrFakeParser": false
+    },
+    "initialNewTestStartupFailure": {
+      "failed": 1,
+      "reason": "Windows raw --import path treated as c: URL; fixed test preload with pathToFileURL",
+      "productionParserAttemptedByFailedCase": false,
+      "originalFailureLogPreserved": true
+    },
+    "formatting": {
+      "tool": "prettier",
+      "appliedOnlyToNewTest": true,
+      "performedAfterActualTest": true,
+      "behaviorChangeIntended": false
+    }
+  },
+  "logs": [
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b07-public-cli-pdf-built-tests-20261013.log",
+      "bytes": 1640,
+      "sha256": "524d6a76b6761b1da9471785ff361c9f2afaf525f100db01b314b8c2873fff24"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b07-public-cli-pdf-built-only-green-20261013.log",
+      "bytes": 232,
+      "sha256": "ff1649b77b2df2c8053f5d975d65f02f047637634e095cbbfa93c4fe04ff135d"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b07-public-mcp-package-tests-20261013.log",
+      "bytes": 1314,
+      "sha256": "11124609e6398d1ab11fd34782cb46a7d125ceebc03eb10b4357f8086d0a0e99"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b07-public-mcp-typecheck-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa"
+    }
+  ],
+  "boundaries": {
+    "livePlatformFieldPairingPassed": false,
+    "stdioV3OriginalDOMMatrixFailurePreserved": true,
+    "noFrozenF06RuntimeOrJavaSourceEdits": true,
+    "noBackendRestart": true,
+    "noProviderCredentialsIncluded": true,
+    "noTestPackageVersionPublication": true
+  }
+}

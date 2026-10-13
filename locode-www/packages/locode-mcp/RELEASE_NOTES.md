@@ -1,5 +1,6 @@
 # 未发布的源码变更
 
+- 本地公开 CLI 源码构建将 `pdf-parse` 作为外置运行时依赖，保留 PDF.js 原生 canvas 与 worker 的包内路径，修正内联到 CommonJS 后的 `DOMMatrix` 初始化失败。该修复尚未重新发布到 npm，不改变已发布 4.1.0 的历史状态。
 - 新增 `mcp__locode_progress__review` / `mcp__locode_progress__verify`，将原生计划的规划记录接入
   共享的保存与静态验证服务。明确选择 1–3 个目标，完整读取需求、依赖与目标身份/版本/正文摘要；
   客户端不能传入 proof、替换正文或检查项。验证结果只生成可审阅 stage，保存仍需显式 commit。
