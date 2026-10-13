@@ -2250,7 +2250,7 @@
     "props/queryType/enum/string:\"flow\"/label": "Workflow instance",
     "props/queryType/enum/string:\"node\"/label": "Workflow nodes (pending tasks)",
     "props/queryType/enum/string:\"definition\"/label": "Published workflow definition",
-    "props/queryParams/description": "Query conditions. Tenant topUnit is enforced by the runtime context. Supports time, application, business, node, state, department and user filters. The definition query uses flowCode, optional flowVersion (0 or omitted means the latest version), and moduleId. Application and module scope come from the current API. Returns one summary of a published version that can be started.",
+    "props/queryParams/description": "Query conditions. Tenant topUnit is enforced by the runtime context. Supports time, application, business, node, state, department and user filters. The definition query uses flowCode, optional flowVersion (0 or omitted means the latest version), and moduleId. Application and module scope come from the current API. Returns one startable published-version summary by default. includeDefinition=true adds the same version's native firstNodeId, nodeList, transList and ownership fields under the record's definition. Pin the returned positive version when starting; reject and retry if concurrent publication invalidates it, without mixing node IDs from a newer version.",
     "props/queryParams/setter/keyLabel": "Condition name",
     "props/queryParams/setter/valueLabel": "Condition value",
     "props/sortField/description": "Sort field",

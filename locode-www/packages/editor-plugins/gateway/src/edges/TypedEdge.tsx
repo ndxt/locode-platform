@@ -59,8 +59,13 @@ export function TypedEdge({
         {...(displayClassName ? { className: displayClassName } : {})}
         style={{
           ...style,
-          stroke: selected ? 'var(--color-primary)' : 'var(--color-text-muted)',
-          strokeWidth: selected ? 2 : 1,
+          stroke: selected
+            ? 'var(--color-primary, #2563eb)'
+            : 'var(--color-text-secondary, #64748b)',
+          strokeWidth: selected ? 3 : 2.25,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          strokeOpacity: 1,
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />
