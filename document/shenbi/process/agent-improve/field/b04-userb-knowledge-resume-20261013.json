@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-13T10:08:37.403Z",
+  "sessionId": "46b503e1bb864c9fa2942cac7f2c1cd9",
+  "ordinaryIdentity": "UserB / 测试审批人",
+  "applicationId": "TestOnt01",
+  "dom": "- complementary:\n  - generic: 库存管理系统\n  - menu:\n    - menuitem \"业务助手\":\n      - generic: 业务助手\n    - menuitem \"我的申请\":\n      - generic: 我的申请\n    - menuitem \"出库申请\":\n      - generic: 出库申请\n    - menuitem \"即时通讯\":\n      - generic: 即时通讯\n    - menuitem \"库存盘点\":\n      - generic: 库存盘点\n    - menuitem \"油料基础信息\":\n      - generic: 油料基础信息\n    - menuitem \"油料入库管理\":\n      - generic: 油料入库管理\n    - menuitem \"油料库存查询\":\n      - generic: 油料库存查询\n    - menuitem \"油料调拨管理\":\n      - generic: 油料调拨管理\n    - menuitem \"油料盘点管理\":\n      - generic: 油料盘点管理\n    - menuitem \"操作日志\":\n      - generic: 操作日志\n  - separator \"调整菜单宽度\"\n  - img \"left\":\n- banner:\n  - generic \"界面语言\":\n    - generic \"界面语言\":\n      - text: 简体中文\n      - combobox \"界面语言\"\n    - img \"down\":\n  - generic: 测\n  - generic: 测试审批人\n  - img \"down\":\n- main:\n  - main:\n    - heading \"库存管理系统\" [level=1]\n    - button \"收起会话侧栏\" [expanded]:\n      - img \"menu\":\n    - strong: 应用知识助手\n    - complementary \"会话侧栏\":\n      - strong: 办理事项\n      - generic: 筛选当前已加载的会话\n      - generic \"全部会话\":\n        - text: 全部会话\n        - combobox \"筛选办理事项\"\n      - img \"down\":\n      - button \"刷新事项\":\n        - generic: 刷新事项\n      - button \"管理会话\":\n        - generic: 管理会话\n      - button \"新会话\":\n        - generic: 新会话\n      - list:\n        - generic: 请查询当前应用的《B04 应用归属测试材料》，告诉我材料的内容，以及它记录的同步状态，并注明实际引用来源。\n        - generic: 对话\n        - generic: 请读取我当前授权的业务能力，介绍可以查询或办理哪些业务，并给出对应页面入口。本轮只介绍能力，不提交业务操作。\n        - generic: 对话\n        - generic: 你能帮我做什么？\n        - generic: 历史会话 · 打开查看\n      - button \"删除当前会话\":\n        - generic: 删除当前会话\n    - time: 18:03:09\n    - generic: 请查询当前应用的《B04 应用归属测试材料》，告诉我材料的内容，以及它记录的同步状态，并注明实际引用来源。\n    - time: 18:03:18\n    - paragraph: 根据当前绑定的知识文档《B04 应用归属测试材料》（文档ID：934e020e79574813b0da46ee972891cb），其内容如下：\n    - paragraph:\n      - strong: 材料内容\n    - list:\n      - listitem: B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是一份隔离测试知识材料。\n      - listitem: SYNC_20261013 已通过独立增量同步。\n    - paragraph:\n      - strong: 同步状态\n      - text: ：文档记录 SYNC_20261013 已完成独立增量同步。\n    - paragraph:\n      - strong: 引用来源\n      - text: ：以上内容均引用自当前应用绑定的知识库文档《B04 应用归属测试材料》（id：934e020e79574813b0da46ee972891cb）。\n    - time: 18:07:02\n    - generic: 继续上一轮：这份材料明确限定在哪个应用使用？请保留引用的原文档，不提交任何业务操作。\n    - time: 18:07:02\n    - paragraph: 根据绑定的知识文档《B04 应用归属测试材料》（id：934e020e79574813b0da46ee972891cb），材料原文为：\n    - blockquote:\n      - paragraph: “B04_20261013_SCOPE_SENTINEL 仅属于 TestOnt01；这是隔离测试知识材料。 SYNC_20261013 已通过独立增量同步。”\n    - paragraph:\n      - strong: 结论\n      - text: ：该材料明确限定仅在\n      - strong: TestOnt01\n      - text: 应用内使用，属于隔离测试知识材料。\n    - paragraph: 本轮未执行任何业务操作提交。引用来源：当前应用绑定知识库文档《B04 应用归属测试材料》（id：934e020e79574813b0da46ee972891cb）。\n    - generic: 来源\n    - textbox \"输入问题，Shift + Enter 换行\" [active]\n    - button \"arrow-up\":\n      - img \"arrow-up\":\n- button \"打开聊天\":\n  - img \"message\":",
+  "observedRequests": [
+    {
+      "id": "27328.4568",
+      "url": "http://localhost:8890/api/agent/runtime/sessions/46b503e1bb864c9fa2942cac7f2c1cd9/messages/stream",
+      "method": "POST"
+    },
+    {
+      "id": "27328.4569",
+      "url": "http://localhost:8890/api/agent/runtime/sessions?applicationId=TestOnt01&profileId=default",
+      "method": "GET"
+    }
+  ],
+  "checks": {
+    "sameActualSession": true,
+    "noSecondSessionCreateInCapturedRound": true,
+    "firstQuestionRetained": true,
+    "sourceRetained": true,
+    "currentApplicationAnswer": true
+  },
+  "networkBoundary": {
+    "secondRoundCursor": 12266,
+    "secondRoundHasMore": false,
+    "secondRoundTruncated": false,
+    "reloadEventsTruncated": true,
+    "reloadHasMore": true
+  },
+  "limitations": [
+    "Reload network buffer was truncated; DOM/history restoration and same-ID second POST prove continuation, not a full zero-write reload trace",
+    "Raw SSE body was unavailable; no full model trace/cost claim"
+  ]
+}

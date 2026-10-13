@@ -1,0 +1,82 @@
+{
+  "head": "2e0b12897540ed2b51a47edf89399e35a53a1cb7",
+  "npmRepublished": false,
+  "checksObservedAt": "2026-10-13T17:49:00+08:00",
+  "applicationYamlSHA256": "2e46ff5f8f23f11092e3ce4193cba87442624c20591a45c51e94d56aa9d1e1a7",
+  "services": [
+    {
+      "rawArgumentsRecorded": false,
+      "executable": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.18.8-hotspot\\bin\\java.exe",
+      "port": 8080,
+      "created": "2026-10-13T17:45:13.0501040+08:00",
+      "pid": 3212
+    },
+    {
+      "rawArgumentsRecorded": false,
+      "executable": "C:\\Program Files\\nodejs\\node.exe",
+      "port": 5173,
+      "created": "2026-10-13T17:47:18.3764740+08:00",
+      "pid": 15296
+    },
+    {
+      "rawArgumentsRecorded": false,
+      "executable": "C:\\Program Files\\nodejs\\node.exe",
+      "port": 3100,
+      "created": "2026-10-13T17:47:18.2423360+08:00",
+      "pid": 20780
+    },
+    {
+      "rawArgumentsRecorded": false,
+      "executable": "C:\\Program Files\\nodejs\\node.exe",
+      "port": 8890,
+      "created": "2026-10-13T17:47:18.4120900+08:00",
+      "pid": 21508
+    }
+  ],
+  "date": "2026-10-13",
+  "originMasterSynced": true,
+  "testsSeparateManifest": "mandatory-native-contract-and-recovery-checks-20261013.json",
+  "runtimeAcceptance": "Only startup/login/proxy and retained existing page were observed. New B03/B04/F06/F08 field actions require their own evidence.",
+  "requiredBuildsCompleted": [
+    "core forced install",
+    "API forced package",
+    "pnpm frozen install",
+    "agent API upstream build",
+    "public MCP CLI build"
+  ],
+  "checks": {
+    "ideAgentHealth": true,
+    "developmentPATActualUser": "UserD",
+    "applicationsBackendTarget": "http://localhost:8080/",
+    "browserRefreshed": true,
+    "ideCurrentOrdinaryUser": "UserB",
+    "agentHealth": "ok",
+    "ideLoginProxyCode": 0,
+    "ordinaryUserBAutomaticallyRestored": true,
+    "backendLoginConfigCode": 0,
+    "backendCaptchaBoolean": true,
+    "applicationsLoginProxyCode": 0
+  },
+  "artifacts": [
+    {
+      "bytes": 337590297,
+      "path": "locode-background-apis/target/locode-background-apis-1.0-SNAPSHOT.jar",
+      "sha256": "b088363e2409a865e06dab8c9770449a44cf83dadca747dcfd07f069bf1de492"
+    },
+    {
+      "bytes": 3642285,
+      "path": "locode-platform-core/target/locode-platform-core-1.0-SNAPSHOT.jar",
+      "sha256": "79f8dd74dbb776a8139beed3d79883db7feedaebc01a681c37958f1a932343dc"
+    },
+    {
+      "bytes": 6078363,
+      "path": "locode-www/vendor/claude-lib/apps/web-api/dist/server.mjs",
+      "sha256": "ea52cc526f219861256edc6d78e9fca048f29bcdc6e2b88bda57d5ef51e56627"
+    },
+    {
+      "bytes": 19649937,
+      "path": "locode-www/packages/locode-mcp/dist/cli.cjs",
+      "sha256": "dcc28dfa2fd57ffd7a6c271f9da6823e8c4f7086b0393641ced2a16610f6e388"
+    }
+  ]
+}
