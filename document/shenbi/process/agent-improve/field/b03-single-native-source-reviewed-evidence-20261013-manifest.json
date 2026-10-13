@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "scope": "fixed B03 v1/v2 source and original preview audit; future native completion must be pinned by root",
+  "members": [
+    {
+      "name": "audit/b15-b03-portable-audit-build-final-v2-20261013.py",
+      "sourcePath": "generated-local-audit",
+      "bytes": 19786,
+      "sha256": "ca2861f1fc962f770dc52e8190d5e955c16ee96842c0f3b14c7ae38925350893"
+    },
+    {
+      "name": "audit/offline-checks.json",
+      "sourcePath": "generated-local-audit",
+      "bytes": 5657,
+      "sha256": "b36024c8f202f4c5e16ba17f0972a9eb6645bd4aacc2d0f72311fc38f61df26d"
+    },
+    {
+      "name": "audit/root-completed-inventory.json",
+      "sourcePath": "generated-local-audit",
+      "bytes": 12973,
+      "sha256": "ad2dc58cf4b9f1a7edcb905d013bd7e7e356c29a8552b65bb3be762e2b3ed186"
+    },
+    {
+      "name": "audit/static-inventory-candidate.json",
+      "sourcePath": "generated-local-audit",
+      "bytes": 10384,
+      "sha256": "459947f43cb9a6c894c0ab667a33be9c394f7f8a76846306d85e5a10a433408e"
+    },
+    {
+      "kind": "candidate",
+      "name": "candidate/b15-b03-live-source-candidate-v2-20261013.artifact.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-live-source-candidate-v2-20261013.artifact.json",
+      "bytes": 2724,
+      "sha256": "1fc9e1c82a1044e11e14864ac994e5d1bd4c474d4473f22ce2955d55ff3c946c"
+    },
+    {
+      "name": "evidence/approval-native-columns-deployment-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\approval-native-columns-deployment-20261013.json",
+      "bytes": 8067,
+      "sha256": "2800a12a2b5a81b6cc23c697086b6081bd06f9857bb4011477fabbb5d3340187",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "evidence/b03-empty-document-readback-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-empty-document-readback-20261013.json",
+      "bytes": 11943,
+      "sha256": "9ececeae96613a1124a0379f2227dac6a5bc91f42ed3260f905792940ef08023",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "kind": "source-read",
+      "name": "evidence/b03-live-source-candidate-readonly-v2-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-candidate-readonly-v2-20261013.json",
+      "bytes": 1415504,
+      "sha256": "16ee5d36a4fdf3ef25b6a30f7fbc2ebd15f311f302e15c87561ebfc22134bbf3"
+    },
+    {
+      "kind": "source-read-journal",
+      "name": "evidence/b03-live-source-candidate-readonly-v2-20261013.jsonl",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-candidate-readonly-v2-20261013.jsonl",
+      "bytes": 1127544,
+      "sha256": "e2c6b00a27650bc17aa7ce75932df265fd14f3ad368865e24f898a37f513991e"
+    },
+    {
+      "kind": "create",
+      "name": "evidence/b03-live-source-create-v2-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-create-v2-20261013.json",
+      "bytes": 2378827,
+      "sha256": "31268b9c562314132470310a293a267aac4b92e58d42ce9e90fb15742a83c973"
+    },
+    {
+      "kind": "create-journal",
+      "name": "evidence/b03-live-source-create-v2-20261013.jsonl",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-create-v2-20261013.jsonl",
+      "bytes": 1981580,
+      "sha256": "b8aa3c06097b83d6c604cf62f6ff6befe85b65c5e255c1c301d8a500b8b35400"
+    },
+    {
+      "name": "evidence/b03-live-source-prepare-v1-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-prepare-v1-20261013.json",
+      "bytes": 1421162,
+      "sha256": "4a65ef3b946b54a445b8b16358d4a133d3363d4b5ef28ae0343b3978f15e6ed7",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "evidence/b03-live-source-prepare-v1-20261013.jsonl",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-prepare-v1-20261013.jsonl",
+      "bytes": 1132733,
+      "sha256": "676064bf19dfa847eb166c08ad597b4ac11177fb7dc2df60b15e3f75db794263",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "kind": "save",
+      "name": "evidence/b03-live-source-save-v2-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-save-v2-20261013.json",
+      "bytes": 2520062,
+      "sha256": "a647bff01f27098d9defded32b5e9c116c7e3922ef43aa17715be4c1774ca8a6"
+    },
+    {
+      "kind": "save-journal",
+      "name": "evidence/b03-live-source-save-v2-20261013.jsonl",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-live-source-save-v2-20261013.jsonl",
+      "bytes": 2063769,
+      "sha256": "9dc66715ff0d342bd0bff6344bf5f6c7fbfe7e9f09bfcb4215ef3802b3f052d8"
+    },
+    {
+      "name": "evidence/b03-native-preflight-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b03-native-preflight-20261013.json",
+      "bytes": 765840,
+      "sha256": "46be660072cecb7282a3edc828ac910431e92672a11732cf88c057a004fe3284",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-approval-columns-built-stdio-tests-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-approval-columns-built-stdio-tests-20261013.log",
+      "bytes": 414,
+      "sha256": "ab6bc49b07dcaacaa61597969cfc2de15b3bc1818d00c55d1b0cc94a29cd200f",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-approval-columns-public-cli-build-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-approval-columns-public-cli-build-final-20261013.log",
+      "bytes": 328,
+      "sha256": "08d0807354524203f6e784dd15d2999d727e0cde25133619d8f5c5a8b3a591a6",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-live-positive-input-plan-v1-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-live-positive-input-plan-v1-20261013.json",
+      "bytes": 7078,
+      "sha256": "34655c9fa30f2a1c182ab5600e843c8c5547a6038bf0788390e7ccc6399fbac2",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-helper-v1-v2-20261013.diff",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-helper-v1-v2-20261013.diff",
+      "bytes": 8602,
+      "sha256": "2ec4d46cc566741b859de9b4006256952062aa3f6a3b64ba0cf0a49f0a90656d",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-inputs-v1-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-inputs-v1-20261013.json",
+      "bytes": 12335,
+      "sha256": "f871a1910be63591fd633798a57bc10f8d11545c298c304af4fc4befbe710cb1",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-inputs-v1-v2-20261013.diff",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-inputs-v1-v2-20261013.diff",
+      "bytes": 5663,
+      "sha256": "44c351e923553ea419f9e41f249f03589933d7430950fa3c98641c22947cd8e4",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-inputs-v2-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-inputs-v2-20261013.json",
+      "bytes": 14827,
+      "sha256": "9dbbaf4e9250c98c6b705cd9ec371e2760ceb47cbed8202416506fae7cf24840",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-schemas-v1-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-schemas-v1-20261013.json",
+      "bytes": 30408,
+      "sha256": "dfca6e7e6755cd362afdd94fdd4899b111b2a25407869a434f0619132dd8917a",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-v1-20261013.py",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-v1-20261013.py",
+      "bytes": 37720,
+      "sha256": "f44e77d63b316736a70171d66618ddfa18bd5f652e428b7302111b65ffb8ba16",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-v2-20261013.py",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-v2-20261013.py",
+      "bytes": 41739,
+      "sha256": "612eb89d987b02e132efd44e725d05646b27c22aa8ac0f6c4301eff59dde2ee4",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b03-minimal-public-v2-local-review-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b03-minimal-public-v2-local-review-20261013.json",
+      "bytes": 3160,
+      "sha256": "72c55c94710d81f1148fe83ebd2d39e4d30e8b02630a2b720dac6292ca3496ae",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-b04-single-page-public-v3-20261013.py",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b04-single-page-public-v3-20261013.py",
+      "bytes": 35342,
+      "sha256": "9e2de7bb8a0491aa9833ce4fd642ed47c490988fb9856f961a223ad982d9ceb3",
+      "kind": "static-reviewed-original"
+    },
+    {
+      "name": "helpers/b15-mandatory-public-mcp-built-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-mandatory-public-mcp-built-20261013.log",
+      "bytes": 833,
+      "sha256": "c4f2e1354fc4d86a5dab06b8f42c6a6344756d3aba32b5ac7e557e4e9405043e",
+      "kind": "static-reviewed-original"
+    }
+  ],
+  "builderSHA256": "ca2861f1fc962f770dc52e8190d5e955c16ee96842c0f3b14c7ae38925350893",
+  "rootCompletedInventorySHA256": "ad2dc58cf4b9f1a7edcb905d013bd7e7e356c29a8552b65bb3be762e2b3ed186",
+  "staticInventorySHA256": "459947f43cb9a6c894c0ab667a33be9c394f7f8a76846306d85e5a10a433408e",
+  "sourceCopiesIncluded": false,
+  "originalEvidenceModified": false,
+  "archive": {
+    "path": "b03-single-native-source-reviewed-evidence-20261013.zip",
+    "bytes": 2403365,
+    "sha256": "eed96fc1e98dcb30b24af51de67d953820e14b61e30a738a85792d89605a7403",
+    "memberCount": 30
+  },
+  "internalManifestSHA256": "66a12cb1d3b3557f8f6531e7062c098c8bb56532e690b9f35461e36e41bca570",
+  "offlinePassed": 12,
+  "offlineTotal": 12,
+  "allFourOriginalJournalsReplayed": true,
+  "zipCRCAndAllMemberBytesVerified": true
+}
