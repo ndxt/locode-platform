@@ -56,6 +56,7 @@ import {
   createFileSystemSkillProvider,
   createModelAdapter,
   createNodeWorkspaceAdapter,
+  createZhipuResearchSearchProvider,
   extractAttachmentText,
   isAttachmentImageMime,
   type ModelAdapter,
@@ -90,7 +91,12 @@ import {
   type RuntimeAgentToolSuccessEvent,
 } from './runtimeAgent.js';
 import { createLocodeIdentityVerifier } from './runtimeIdentity.js';
-import { createResearchSearchHandler, createResearchModelTraceAdapter } from './researchSearch.js';
+import {
+  createResearchSearchHandler,
+  createResearchModelTraceAdapter,
+  createResearchMcpTraceObserver,
+  selectResearchSearchProvider,
+} from './researchSearch.js';
 import { compileAgentForm, validateAgentFormValues } from '@shenbi/schema';
 import {
   assertLocodeToolScope,
@@ -349,54 +355,76 @@ app.post(
     authenticate: createLocodeIdentityVerifier({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
     authorizeScope: createLocodeScopeAuthorizer({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
     resolveProvider({ scope, requestHeaders }) {
-      const config = resolveModelConfig(undefined, undefined);
-      if (!config.webSearch?.enabled) return undefined;
-      const traceRequest = resolveAgentTraceRequest(requestHeaders, agentTraceConfig, {
-        sessionId: scope.sessionId,
-        rootSessionId: scope.sessionId,
-      });
-      let observedUsage: unknown;
-      const adapter = createModelAdapter({
-        ...config,
-        ...(traceRequest.captureLevel === 'off'
-          ? {}
-          : {
-              trace: modelAgentTraceSink,
-              debugSink(label, payload) {
-                if (label === 'output') observedUsage = payload.usage;
-                if (label === 'chunk') return;
-                agentTraceStore.append(
-                  agentTraceStore.createEvent({
-                    context: traceRequest.context,
-                    source: 'model-adapter',
-                    category: 'model',
-                    level: 'debug',
-                    name: `model.provider.${label}`,
-                    data: { label, payload: summarizeAgentTracePayload(payload) },
-                  }),
-                );
-              },
+      return selectResearchSearchProvider({
+        mode: optionalEnv('LOCODE_RESEARCH_PROVIDER'),
+        zhipuProvider() {
+          const traceRequest = resolveAgentTraceRequest(requestHeaders, agentTraceConfig, {
+            sessionId: scope.sessionId,
+            rootSessionId: scope.sessionId,
+          });
+          return {
+            provider: createZhipuResearchSearchProvider({
+              apiKey: optionalEnv('ZHIPU_API_KEY'),
+              observe: createResearchMcpTraceObserver({
+                traceStore: agentTraceStore,
+                traceRequest,
+                scope,
+              }),
             }),
+            responseHeaders: traceRequest.responseHeaders,
+          };
+        },
+        modelProvider() {
+          const config = resolveModelConfig(undefined, undefined);
+          if (!config.webSearch?.enabled) return undefined;
+          const traceRequest = resolveAgentTraceRequest(requestHeaders, agentTraceConfig, {
+            sessionId: scope.sessionId,
+            rootSessionId: scope.sessionId,
+          });
+          let observedUsage: unknown;
+          const adapter = createModelAdapter({
+            ...config,
+            ...(traceRequest.captureLevel === 'off'
+              ? {}
+              : {
+                  trace: modelAgentTraceSink,
+                  debugSink(label, payload) {
+                    if (label === 'output') observedUsage = payload.usage;
+                    if (label === 'chunk') return;
+                    agentTraceStore.append(
+                      agentTraceStore.createEvent({
+                        context: traceRequest.context,
+                        source: 'model-adapter',
+                        category: 'model',
+                        level: 'debug',
+                        name: `model.provider.${label}`,
+                        data: { label, payload: summarizeAgentTracePayload(payload) },
+                      }),
+                    );
+                  },
+                }),
+          });
+          return {
+            provider: createModelResearchSearchProvider({
+              modelAdapter: createResearchModelTraceAdapter({
+                modelAdapter: {
+                  stream: (request) => enforceSingleModelTerminal(adapter.stream(request)),
+                },
+                traceStore: agentTraceStore,
+                traceRequest,
+                provider: config.provider,
+                model: config.model,
+                scope,
+                thinking: config.thinking,
+                readObservedUsage: () => observedUsage,
+                subscribeStatus: modelAdmissionScheduler.subscribe.bind(modelAdmissionScheduler),
+              }),
+              model: config.model,
+            }),
+            responseHeaders: traceRequest.responseHeaders,
+          };
+        },
       });
-      return {
-        provider: createModelResearchSearchProvider({
-          modelAdapter: createResearchModelTraceAdapter({
-            modelAdapter: {
-              stream: (request) => enforceSingleModelTerminal(adapter.stream(request)),
-            },
-            traceStore: agentTraceStore,
-            traceRequest,
-            provider: config.provider,
-            model: config.model,
-            scope,
-            thinking: config.thinking,
-            readObservedUsage: () => observedUsage,
-            subscribeStatus: modelAdmissionScheduler.subscribe.bind(modelAdmissionScheduler),
-          }),
-          model: config.model,
-        }),
-        responseHeaders: traceRequest.responseHeaders,
-      };
     },
   }),
 );

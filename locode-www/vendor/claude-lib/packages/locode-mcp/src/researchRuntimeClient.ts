@@ -1,7 +1,7 @@
 import {
   ResearchSourceError,
   type ResearchSearchProvider,
-} from '@local/claude-code-agent-runtime/core';
+} from '@local/claude-code-agent-runtime/browser';
 import { resolveLocodeFetch, type LocodeAuthCredential } from './client.js';
 
 export interface LocodeResearchRuntimeClientOptions {
@@ -105,6 +105,24 @@ export function createLocodeResearchRuntimeSearchProvider(
       }
       if ((result.status === 'ok' || result.status === 'empty') && Array.isArray(result.sources))
         return { status: 'ok', sources: result.sources };
+      if (
+        result.status === 'failed' &&
+        result.error &&
+        typeof result.error === 'object' &&
+        !Array.isArray(result.error)
+      ) {
+        const failure = result.error as Record<string, unknown>;
+        if (
+          failure.code === 'RESEARCH_SEARCH_FAILED' &&
+          typeof failure.message === 'string' &&
+          typeof failure.retryable === 'boolean'
+        )
+          throw new ResearchSourceError(
+            'RESEARCH_SEARCH_FAILED',
+            'Configured research runtime search failed.',
+            failure.retryable,
+          );
+      }
       throw new ResearchSourceError(
         'RESEARCH_SEARCH_FAILED',
         'Research runtime did not return valid search evidence.',

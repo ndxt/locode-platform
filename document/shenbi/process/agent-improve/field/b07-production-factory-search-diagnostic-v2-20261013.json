@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "state": "completed_single_diagnostic",
+  "requestedAt": "2026-10-13T04:47:10.031Z",
+  "steps": [
+    {
+      "action": "validate_frozen_public_inputs_and_sources",
+      "observedAt": "2026-10-13T04:47:10.032Z"
+    },
+    {
+      "action": "read_selected_existing_server_credential_in_memory_only",
+      "observedAt": "2026-10-13T04:47:10.305Z"
+    },
+    {
+      "action": "before_single_formal_provider_invocation",
+      "observedAt": "2026-10-13T04:47:10.306Z"
+    },
+    {
+      "action": "before_http_exchange",
+      "observedAt": "2026-10-13T04:47:10.323Z",
+      "ordinal": 1,
+      "method": "POST",
+      "rpc": "initialize"
+    },
+    {
+      "action": "before_http_exchange",
+      "observedAt": "2026-10-13T04:47:11.741Z",
+      "ordinal": 2,
+      "method": "POST",
+      "rpc": "notifications/initialized"
+    }
+  ],
+  "responses": [
+    {
+      "ordinal": 1,
+      "method": "POST",
+      "rpc": "initialize",
+      "httpStatus": 200,
+      "bodyBytes": 214,
+      "shape": {
+        "bodyRepresentation": "not_json"
+      }
+    },
+    {
+      "ordinal": 2,
+      "method": "POST",
+      "rpc": "notifications/initialized",
+      "httpStatus": 202,
+      "bodyBytes": 0,
+      "shape": {
+        "bodyRepresentation": "not_json"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "phase": "started",
+      "httpExchanges": 0,
+      "toolCalls": 0,
+      "responseBytes": 0,
+      "durationMs": 1
+    },
+    {
+      "phase": "request",
+      "httpExchanges": 1,
+      "toolCalls": 0,
+      "responseBytes": 0,
+      "durationMs": 16
+    },
+    {
+      "phase": "request",
+      "httpExchanges": 2,
+      "toolCalls": 0,
+      "responseBytes": 214,
+      "durationMs": 1434
+    },
+    {
+      "phase": "failed",
+      "httpExchanges": 2,
+      "toolCalls": 0,
+      "responseBytes": 214,
+      "durationMs": 1806
+    }
+  ],
+  "httpExchanges": 2,
+  "responseBytes": 214,
+  "toolCalls": 0,
+  "modelCalls": 0,
+  "locodePlatformCalls": 0,
+  "retries": 0,
+  "configWrites": 0,
+  "secretsHeadersSessionsQueriesRawBodiesRecorded": false,
+  "sourceChanged": false,
+  "unhandledRejections": [],
+  "inputsSHA256": "af605015d8e34d9a78436632cf6c6dcd3a7b28b35a9fe037848a73f653ba7864",
+  "runtimeDependencies": [
+    {
+      "role": "compiledProvider",
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/node/dist/runtime/zhipuResearchSearch.js",
+      "bytes": 15057,
+      "sha256": "82d89cd291d542b7ad46973838057f2bfbbfb4feccfa564d591ffd9cd516821b"
+    },
+    {
+      "role": "sdkPackage",
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/node_modules/.pnpm/@modelcontextprotocol+sdk@1.29.0_zod@4.4.3/node_modules/@modelcontextprotocol/sdk/package.json",
+      "bytes": 6432,
+      "sha256": "7ab20eba8fee70f316516b5b3fc45837294caee7e4dd36f2a1593210b0f003ac"
+    },
+    {
+      "role": "sdkClient",
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/node_modules/.pnpm/@modelcontextprotocol+sdk@1.29.0_zod@4.4.3/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js",
+      "bytes": 29673,
+      "sha256": "a5e17addde5d50e0b2a4ac5961d0f59fd044ff47b01b69e715c3b7ab23075bbd"
+    },
+    {
+      "role": "sdkStreamableHTTP",
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/node_modules/.pnpm/@modelcontextprotocol+sdk@1.29.0_zod@4.4.3/node_modules/@modelcontextprotocol/sdk/dist/esm/client/streamableHttp.js",
+      "bytes": 22393,
+      "sha256": "728ae66a1cdeb8bfabc4c0fe2b94ec1e4f7a5575d6c8d269be04229a8f858577"
+    },
+    {
+      "role": "sdkProtocol",
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/node_modules/.pnpm/@modelcontextprotocol+sdk@1.29.0_zod@4.4.3/node_modules/@modelcontextprotocol/sdk/dist/esm/shared/protocol.js",
+      "bytes": 51762,
+      "sha256": "8de524602541771e084f7185e7d0fc418b8142a9cae1bd80a3ee7c70e9a9e132"
+    },
+    {
+      "role": "sdkTypes",
+      "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/node_modules/.pnpm/@modelcontextprotocol+sdk@1.29.0_zod@4.4.3/node_modules/@modelcontextprotocol/sdk/dist/esm/types.js",
+      "bytes": 73271,
+      "sha256": "962836b0f8dad85bcd398ad3ddb5ba81a7c7530c706955aa846dd8dfc02dd6a9"
+    }
+  ],
+  "sdkIdentity": {
+    "name": "@modelcontextprotocol/sdk",
+    "version": "1.29.0",
+    "publicImportTarget": "./dist/esm/*"
+  },
+  "cloneTimingBoundary": "Diagnostic fully consumes a bounded clone of each HTTP response before passing the original response to the unchanged factory. This includes GET405 and changes body cancellation timing. It can identify response status/shape but cannot prove the unique cause of the prior Browser failure.",
+  "publicNodeEntry": {
+    "path": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/node/dist/node.js",
+    "bytes": 1523,
+    "sha256": "690c74f4a9ecc5c5b8aef4f5938b55c81fd7e89206f7e454ffac784c90057d05"
+  },
+  "frozenSourceManifestSHA256": "613f145d9d817611140ae499a1fc78f8683b85737e35f869bb4f9786c4f74c91",
+  "outcome": {
+    "status": "failed",
+    "code": "RESEARCH_SEARCH_FAILED",
+    "retryable": false
+  },
+  "observedAt": "2026-10-13T04:47:12.113Z",
+  "durationMs": 2082,
+  "diagnosticDoesNotProveBrowserRootCause": true
+}

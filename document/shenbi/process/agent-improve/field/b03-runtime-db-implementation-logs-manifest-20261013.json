@@ -1,0 +1,365 @@
+{
+  "state": "archive_and_field_copies_byte_exact_verified_pending_root_actual_secret_scan",
+  "purpose": "Finite local B03 source proposal, red/green and final build/test audit evidence; not automatic platform replay or full field acceptance.",
+  "approvedWhitelist": {
+    "path": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-evidence-whitelist-20261013.json",
+    "bytes": 10474,
+    "sha256": "fd3f308f50a2d66d2b720c3e99f55bd08087d451bc2e50368160a4add04b926d"
+  },
+  "archive": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/b03-runtime-db-implementation-logs-20261013.zip",
+    "bytes": 140127,
+    "sha256": "a85c00ab5777fda1d21cf12dc3bd6acfa5a27f5c460a3ed522be2a30c7f737e1"
+  },
+  "memberCount": 35,
+  "members": [
+    {
+      "archiveMember": "b15-b03-multi-document-selection-proposal-20261013.json",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-multi-document-selection-proposal-20261013.json",
+      "bytes": 14842,
+      "sha256": "ef1790bd04bf6d715807c3b972c74866bf201a397724ef598bc61b7745bf3814",
+      "crc32": "324925a2",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-multi-document-selection-proposal-20261013.md",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-multi-document-selection-proposal-20261013.md",
+      "bytes": 5530,
+      "sha256": "811be4ab8606114bfc734eaaf957c95696beaf03056d4c71ec5e6c3d4a4ccdb5",
+      "crc32": "77ffdca2",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-patch-local-20261013.py",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-patch-local-20261013.py",
+      "bytes": 12841,
+      "sha256": "e2aebe370a692aeaba5016499c4839ba283244dc1088ef12f94bcd440ae553a7",
+      "crc32": "0437cfc9",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-runtime-db-paths-test-candidate-20261013.ts",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-paths-test-candidate-20261013.ts",
+      "bytes": 6284,
+      "sha256": "6cc134a6017ac2d4248d78e8a9ed04c94f0f6013117acaf4a52ba47b1a9d3e6f",
+      "crc32": "5b43d72a",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-candidate-20261013.diff",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-candidate-20261013.diff",
+      "bytes": 18285,
+      "sha256": "7e187f1ca75d328a229c250d491ecce8bd592ca33446a8f9696be231f2a1be84",
+      "crc32": "0e71feb1",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-runtimeTools-candidate-20261013.ts",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtimeTools-candidate-20261013.ts",
+      "bytes": 55321,
+      "sha256": "34338df3d0df5c41f712a2a8c61a9998bf9faef56973137f74c2d2727c0c5c58",
+      "crc32": "3d3a2813",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-patch-static-20261013.json",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-patch-static-20261013.json",
+      "bytes": 2821,
+      "sha256": "378dc4faf3f306cc19d3f2a56473fe6f6ad5582ead661449c3215092114055a7",
+      "crc32": "7e18ddde",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-patch-local-v2-20261013.py",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-patch-local-v2-20261013.py",
+      "bytes": 13391,
+      "sha256": "f7c9e1c3eaeed2ea5a719bc3b0e1aaa4dfad9e635ef2fd48fa5c492abac22585",
+      "crc32": "6479b674",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-patch-refine-local-20261013.py",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-patch-refine-local-20261013.py",
+      "bytes": 2507,
+      "sha256": "6360ab0f93d0acb241748c3a2c0550845e8b83af51b923c0c2879837c22dfa75",
+      "crc32": "2a47efca",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-runtime-db-paths-test-candidate-v2-20261013.ts",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-paths-test-candidate-v2-20261013.ts",
+      "bytes": 6418,
+      "sha256": "cd8d45f1e34de77d66d399d654a6f2dceaa98b196344c4b48a9fefd8fc22bf07",
+      "crc32": "87c51fd8",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-runtimeTools-candidate-v2-20261013.ts",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtimeTools-candidate-v2-20261013.ts",
+      "bytes": 55577,
+      "sha256": "4aa2a19253fecf3eb24087106a81ad10b74e1d08b50c7099e7aa1846fe4f6558",
+      "crc32": "ae6c2c15",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-candidate-v2-20261013.diff",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-candidate-v2-20261013.diff",
+      "bytes": 18687,
+      "sha256": "d84bb6424f48643621bc3288609f080319a216a925bb3bec2c2a403a1922b637",
+      "crc32": "f3886665",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-patch-static-v2-20261013.json",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-patch-static-v2-20261013.json",
+      "bytes": 2824,
+      "sha256": "0eb43873edceed5ac48fbf21b5f7335c4f8b8b4942cbbeb09cbd1d849b67dd8c",
+      "crc32": "d6d09cbd",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-browser-db-runtime-proposal-parse-20261013.json",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-browser-db-runtime-proposal-parse-20261013.json",
+      "bytes": 412,
+      "sha256": "fe2d3013c57b16ff4b3bf690ea51f8a73b21816d1d00b0d550f8a4d474f566a4",
+      "crc32": "2e98bbb5",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-db-runtime-red-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-db-runtime-red-20261013.log",
+      "bytes": 5750,
+      "sha256": "c4611c4d160cc3ced6816218100aaa6460e5b0f093fa2dee3610e87ae1f36b3c",
+      "crc32": "445e6612",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-db-runtime-green-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-db-runtime-green-20261013.log",
+      "bytes": 2334,
+      "sha256": "d0639b2b1a87f85064c222f006816aa9268ea5541e21253ece84f7ffc29f8654",
+      "crc32": "2da34b6e",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-db-runtime-targeted-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-db-runtime-targeted-20261013.log",
+      "bytes": 22272,
+      "sha256": "aa7b431a3f06e37f3ffbbd11028ef99c1f9bdc0a0bd525949503cea9e8ed5acb",
+      "crc32": "454fb077",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-skills-package-tests-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-skills-package-tests-20261013.log",
+      "bytes": 6733,
+      "sha256": "1ee54d15bb637f26af86793c9d176357a4215488b170362920715a892a38fd6c",
+      "crc32": "c97a91b9",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-skills-check-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-skills-check-20261013.log",
+      "bytes": 272,
+      "sha256": "1655b6780cd8d9c6bdfd277523beae4909094de4576c904a8f1f055e61397924",
+      "crc32": "8597c9a9",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-skills-content-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-skills-content-20261013.log",
+      "bytes": 44,
+      "sha256": "9fd6f8432c91d06df9d5fed6516e1218aac801af7a617bb066b2fe24f7c3c19a",
+      "crc32": "8286f626",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-format-check-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-format-check-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "crc32": "b4c08c9b",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-diff-check-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-diff-check-final-20261013.log",
+      "bytes": 162,
+      "sha256": "c49245a2227ec2e1d19cb4b5c8a60ea40ea1e3d8af18905088bd87b552258d20",
+      "crc32": "96affa29",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-mcp-build-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-mcp-build-final-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "crc32": "526366ca",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-mcp-check-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-mcp-check-final-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "crc32": "734e3dbd",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-mcp-full-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-mcp-full-final-20261013.log",
+      "bytes": 96920,
+      "sha256": "c54a88f6247f5d0057e7e4a780e766f84b783d861d2bf8e4631d835820d4ff8a",
+      "crc32": "9ac447b1",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-public-mcp-check-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-public-mcp-check-final-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "crc32": "734e3dbd",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-public-mcp-package-tests-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-public-mcp-package-tests-final-20261013.log",
+      "bytes": 1312,
+      "sha256": "f538d9be8a5247fabc7ecc6557bca88c1096fff28d42c469c2d8a7505a75ea85",
+      "crc32": "7299f41e",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-public-mcp-built-stdio-final-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-public-mcp-built-stdio-final-20261013.log",
+      "bytes": 671,
+      "sha256": "c5748ee61467771e3e6d29a214af90e4a91b8c3f644e914d100799e32260b9f0",
+      "crc32": "4e116a03",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-mcp-build-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-mcp-build-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "crc32": "526366ca",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-mcp-check-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-mcp-check-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "crc32": "734e3dbd",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-mcp-full-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-mcp-full-20261013.log",
+      "bytes": 96946,
+      "sha256": "0aff04d1fe15827bfc1a8b8c14b52222d96a2151d1f5bd05270bc2aa02879f42",
+      "crc32": "9fef1950",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-public-mcp-check-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-public-mcp-check-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "crc32": "734e3dbd",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-public-mcp-package-tests-20261013.log",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-public-mcp-package-tests-20261013.log",
+      "bytes": 1316,
+      "sha256": "6a6bbc35af2413b22ad3ef3037bbb324cfa13910779c9c38d9d02ac1a297ca6d",
+      "crc32": "b4f2f2e8",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-runtime-db-implementation-freeze-20261013.json",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-implementation-freeze-20261013.json",
+      "bytes": 16112,
+      "sha256": "d5453bcb7c5e5a639ad9005e89ceff113c058a505cd027f2bedcea9ef15d66bd",
+      "crc32": "53b443a6",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    },
+    {
+      "archiveMember": "b15-b03-runtime-db-implementation-summary-20261013.md",
+      "source": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-implementation-summary-20261013.md",
+      "bytes": 1470,
+      "sha256": "9d96b3e7ad9b315e4a5e78356ab59187cb24a6d4dc320d25184e665852314c66",
+      "crc32": "fa59e122",
+      "byteExact": true,
+      "crcAndHashVerified": true
+    }
+  ],
+  "fieldCopies": [
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/b03-runtime-db-implementation-checks-20261013.json",
+      "bytes": 16112,
+      "sha256": "d5453bcb7c5e5a639ad9005e89ceff113c058a505cd027f2bedcea9ef15d66bd",
+      "originalSource": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-implementation-freeze-20261013.json",
+      "byteExact": true
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/b03-runtime-db-implementation-checks-20261013.md",
+      "bytes": 1470,
+      "sha256": "9d96b3e7ad9b315e4a5e78356ab59187cb24a6d4dc320d25184e665852314c66",
+      "originalSource": "C:/Users/codef/AppData/Local/Temp/b15-b03-runtime-db-implementation-summary-20261013.md",
+      "byteExact": true
+    }
+  ],
+  "verification": {
+    "explicitApprovedNamesOnly": true,
+    "allSourcesImmediateChildrenOfTempRoot": true,
+    "noDirectoryEnumeration": true,
+    "uniqueMemberNames": true,
+    "allSourceBytesAndHashesMatchApprovedWhitelist": true,
+    "zipReadbackExactMemberOrder": true,
+    "zipReadbackAllByteCrcShaMatch": true,
+    "fieldCopiesByteExact": true
+  },
+  "actualCurrentCredentialSecretScan": {
+    "state": "pending_root",
+    "performedByThisSubtask": false,
+    "reason": "Root will perform exact in-memory current-credential scanning separately; this subtask did not read configuration, environment, or credential values."
+  },
+  "testCountBoundary": "Original red/green/targeted/historical/final suite logs are kept separately. Repeated suites are not accumulated into a combined test denominator; report exact per-run counts from copied freeze.",
+  "excluded": "No config/environment/headers/private stage/auth context/provider credential file or entire TEMP traversal; no operational helper execution, platform/model calls, production/progress edits or Git commit/push."
+}

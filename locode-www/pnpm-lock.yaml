@@ -2469,6 +2469,9 @@ importers:
       '@local/claude-code-agent-core':
         specifier: workspace:*
         version: link:../core
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.29.0
+        version: 1.29.0(zod@4.4.3)
       lru-cache:
         specifier: ^11.3.6
         version: 11.5.1

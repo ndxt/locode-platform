@@ -58,6 +58,7 @@ assertImportFails(`${corePackageName}/runtime/ClaudeCodeRuntime`);
 
 const nodeExports = importExportKeys(runtimePackageName);
 assert(nodeExports.includes('createNodeResearchSourceService'));
+assert(nodeExports.includes('createZhipuResearchSearchProvider'));
 assert(nodeExports.includes('createModelAdapter'));
 assert(nodeExports.includes('createNodeWorkspaceAdapter'));
 assert(nodeExports.includes('createLocalStorageAdapter'));
@@ -103,6 +104,7 @@ assert(!browserExports.includes('createNodeWorkspaceAdapter'));
 assert(!browserExports.includes('createLocalStorageAdapter'));
 assert(!browserExports.includes('createFileSystemAgentProvider'));
 assert(!browserExports.includes('createNodeResearchSourceService'));
+assert(!browserExports.includes('createZhipuResearchSearchProvider'));
 
 const webExports = importExportKeys(webPackageName);
 assert(webExports.includes('createIndexedDbWorkspaceAdapter'));
@@ -183,7 +185,7 @@ assert(!locodeNodeExports.includes('createLocodeBusinessMcpServer'));
 assert(!locodeNodeExports.includes('LOCODE_BUSINESS_TOOLS'));
 assert(!locodeNodeExports.includes('LocodeBusinessRuntimeService'));
 assert(locodeNodeExports.includes('createLocodeResearchRuntimeSearchProvider'));
-assert(!locodeBrowserExports.includes('createLocodeResearchRuntimeSearchProvider'));
+assert(locodeBrowserExports.includes('createLocodeResearchRuntimeSearchProvider'));
 
 console.log('Package exports smoke passed.');
 

@@ -8,7 +8,8 @@
     "dist"
   ],
   "dependencies": {
-    "@local/claude-code-agent-core": "workspace:*"
+    "@local/claude-code-agent-core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0"
   },
   "exports": {
     ".": {

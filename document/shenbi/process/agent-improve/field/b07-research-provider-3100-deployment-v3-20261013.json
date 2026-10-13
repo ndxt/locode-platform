@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "helperSHA256": "a038ffdba68457d4dcc2759ab2e07aeccdd92bf8686323d7691f1f7d7f143c3c",
+  "requestedAt": "2026-10-13T13:00:38.3816714+08:00",
+  "state": "explicit_environment_built_server_started_and_anthropic_verified",
+  "oldPID": 10504,
+  "oldCreationTime": "2026-10-13T12:10:16.4201170+08:00",
+  "builtServerSHA256": "9b2683d044a4c60e84d6674704a4b4e4adb8760d4bf021ad8c6b5fb63cd4c0c9",
+  "builtEntrySHA256": "80f4e214605ffcedb2051cb31c5eae96939542b242d909f9f6b7566452b0ef6c",
+  "priorVerifiedDeployment": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b07-research-provider-3100-deployment-v2-20261013.json",
+    "sha256": "2bf918b9a90c620b0bc029b71a2a5cc202ef00f503b74aa82ccd835824be7ffa"
+  },
+  "credentialValueDigestFragmentRecorded": false,
+  "configurationFileWrites": 0,
+  "environmentSelectionNames": [
+    "ZHIPU_API_KEY",
+    "ZHIPU_BASE_URL",
+    "ZHIPU_API_FORMAT",
+    "LOCODE_RESEARCH_PROVIDER"
+  ],
+  "environmentValuesRecorded": false,
+  "steps": [
+    {
+      "action": "Stopped exact old process",
+      "observedAt": "2026-10-13T13:00:38.9145037+08:00"
+    },
+    {
+      "action": "Created hidden process with selected ignored configuration values in memory",
+      "observedAt": "2026-10-13T13:00:38.9447425+08:00",
+      "newPID": 21076
+    }
+  ],
+  "platformWrites": 0,
+  "modelCalls": 0,
+  "searchProviderCalls": 0,
+  "researchFieldAcceptancePassed": false,
+  "originalModelFormatMismatchCauseProven": false,
+  "newPID": 21076,
+  "observedAt": "2026-10-13T13:00:41.5327761+08:00",
+  "publicReadReceipts": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "requestedAt": "2026-10-13T13:00:40.9546344+08:00",
+      "httpStatus": 200,
+      "passed": true,
+      "observedAt": "2026-10-13T13:00:41.0961243+08:00"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agent/model/options",
+      "requestedAt": "2026-10-13T13:00:41.0969897+08:00",
+      "httpStatus": 200,
+      "passed": true,
+      "zhipuApiFormat": "anthropic",
+      "defaultProviderMatches": true,
+      "defaultModelMatches": true,
+      "observedAt": "2026-10-13T13:00:41.1119253+08:00"
+    }
+  ],
+  "checksPassed": true,
+  "listenerMatches": true,
+  "modelBaseURL": "https://open.bigmodel.cn/api/anthropic",
+  "modelApiFormat": "anthropic",
+  "researchProvider": "zhipu_mcp",
+  "workingDirectory": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\apps\\web-api",
+  "builtEntry": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\apps\\web-api\\dist\\server.cjs",
+  "windowStyle": "Hidden",
+  "backendRestarted": false,
+  "mysqlConfigurationModified": false,
+  "rawLogsReadOrArchived": false,
+  "boundary": "Deploys the formally tested response-stream cancellation fix. Launcher and imported bundle are bound separately. Live authorized research and Browser/stdio acceptance remain separate."
+}

@@ -84,6 +84,13 @@ No synchronization of other embedded editor/media copies is required. External s
 instead use their advertised artifact envelope's outer `moduleId`; that input contract does not
 apply to the embedded editor. Workflow ownership remains in `attrs.moduleId`, not the page root.
 
+Embedded V2 database design updates use one explicit
+`paths: [{path:"/workspace/module/design.db.json",fileId:"<selected actual docId>",docType:"tableDesign"}]`.
+The path and native document identity must match; resourceId and graph.id cannot replace that
+choice. Preserve complete design content and let the canonical service retain and check the
+actual module owner. The normal selected-draft/parent/CAS gates still apply. This document
+operation does not save F_TABLE_STRUCT, publish tables or authorize DDL/DML.
+
 In external stdio sessions, write large JSON artifacts below that trusted root and prefer `localFiles`. Use a
 root-relative path, never `..`, a symbolic link, a home-directory escape, or a system temporary
 directory. React Page paths also include `codePageUseCase`. Do not combine `artifacts` and

@@ -620,10 +620,34 @@ it does not claim that a live approval loop has been executed or accepted.
 source hashes and bounded cursors. Node material extraction reuses the existing Word/PDF/text
 extractor; local paths require the separately configured `LOCODE_MCP_RESEARCH_ROOT`. Platform file
 metadata and downloads reuse native login and file ACLs. Fetching reuses existing `WEB_FETCH_*`
-budgets and owned binary responses; search reuses configured native search events and never treats
-ordinary model text as retrieved evidence. The optional `LOCODE_RESEARCH_RUNTIME_URL` identifies
-the existing agent research endpoint explicitly; it is not inferred from the business API URL.
-Missing services return explicit availability states.
+budgets and owned binary responses. Search uses the shared `ResearchSearchProvider` contract;
+ordinary model text is never treated as retrieved evidence.
+
+The agent server selects an explicit research service with `LOCODE_RESEARCH_PROVIDER`:
+`model` (the default) collects completed native model search events, while `zhipu_mcp` calls
+the official Search MCP independently. For `zhipu_mcp`, the server reads the existing
+`ZHIPU_API_KEY` in memory and authenticates to
+`https://open.bigmodel.cn/api/mcp/web_search_prime/mcp` using the official Bearer contract.
+This research choice does not change the configured model URL, API format or model selection.
+It does not require enabling the model's native web-search setting. Unknown provider modes
+return `unsupported`; a missing server key returns `not_configured`, without switching providers.
+
+The stdio host uses an explicit full `LOCODE_RESEARCH_RUNTIME_URL`, for example
+`http://localhost:3100/api/agent/research/search`; it is never inferred from the business API URL.
+The Locode browser host resolves the same public `/api/agent/research/search` through its
+configured agent prefix. Both use normal native Locode login/PAT credentials and the same
+application, tenant and session contract. Native developer authorization precedes provider access;
+the provider key stays on the server and is not delivered to the browser or stored in MCP config.
+
+The official native tool is exactly `web_search_prime`. Each independent search uses finite
+discovery and one tool call (8 HTTP exchanges, 30 seconds and 2 MiB aggregate response bytes,
+without transport retries). The observed response is one text JSON value containing a JSON
+string, parsed once more into records with `title`, `link`, `content` and `refer`; other shapes
+fail explicitly. Search snippets are untrusted source data, not verified standards or instructions.
+The domain option is only an upstream hint: host services independently filter public URLs,
+domains, duplicate URLs and `maxResults`. Thus an upstream success can correctly become `empty`
+when none of its records match the requested domain. Unavailable or failed services retain
+explicit `not_configured`, `unsupported` or `failed` states instead of simulated sources.
 
 Source catalogs may use the host's existing agent metadata storage. A recreated host with the same
 trusted scope can read its original source ID/hash/cursor. A new isolated MCP connection does not

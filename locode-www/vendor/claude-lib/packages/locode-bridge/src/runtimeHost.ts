@@ -13,7 +13,7 @@ import {
   type ThinkingRuntimeOptions,
   type ToolRegistry,
   type ToolPermissionRequest,
-  createModelResearchSearchProvider,
+  type ResearchSearchProvider,
 } from '@local/claude-code-agent-runtime/browser';
 import type {
   AgentEngineId,
@@ -219,6 +219,8 @@ export interface LocodeRuntimeHostOptions {
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
   researchPlatformFileReader?: LocodeResearchPlatformFileReader | undefined;
+  /** Same authorized research endpoint as stdio; never the browser model collector. */
+  researchSearchProvider?: ResearchSearchProvider | undefined;
   createArtifactService?:
     | ((
         researchSourceFactory: NonNullable<LocodeArtifactServiceOptions['researchSourceFactory']>,
@@ -306,10 +308,9 @@ export async function createLocodeRuntimeHost(
           name: new URL(result.finalUrl).pathname.split('/').at(-1) || 'material',
           mimeType: result.contentType,
         }),
-        searchProvider: createModelResearchSearchProvider({
-          modelAdapter: sharedRuntimeOptions.adapters.model,
-          model: options.model,
-        }),
+        ...(options.researchSearchProvider
+          ? { searchProvider: options.researchSearchProvider }
+          : {}),
       });
     }) ?? options.locodeArtifactService;
   const progressStore =

@@ -1,0 +1,476 @@
+{
+  "schemaVersion": 1,
+  "state": "after_fix_finite_browser_audit_complete_empty_search_fetch_hash_verified_read_payloads_unverified",
+  "traceId": "trace_51bba82a-a670-4797-ad15-a9736ff6ace5",
+  "sources": [
+    {
+      "path": "b07-browser-research-trace-after-fix-20261013.json",
+      "bytes": 3264355,
+      "sha256": "87a361e404783c1a615b4e89ac197bb921fc70840842f01e5e79ef89ca7ca948"
+    },
+    {
+      "path": "b07-browser-public-http-bodies-after-fix-20261013.json",
+      "bytes": 43641,
+      "sha256": "5bc7138e1362bb6f7bb31a15552040da90619f225ecc977ac7705377c32503f6"
+    },
+    {
+      "path": "b07-browser-research-ui-after-fix-20261013.json",
+      "bytes": 134954,
+      "sha256": "a13d791fe4ca471a842e071d46fe901132f3e0a00818a5c88830647e9717fd7a"
+    },
+    {
+      "path": "b07-browser-research-ui-after-fix-20261013.png",
+      "bytes": 252140,
+      "sha256": "d238d445d37322ad3c476d9c7d9f55bab0bda32ab45c561ad105ed589896457f"
+    }
+  ],
+  "auditBoundary": {
+    "platformRequests": 0,
+    "modelCalls": 0,
+    "providerCalls": 0,
+    "configOrCredentialsRead": false,
+    "productionOrOfficialProgressEdited": false,
+    "originalEvidenceModified": false,
+    "rawMarkdownOrModelReasoningCopiedIntoAudit": false
+  },
+  "eventDenominator": {
+    "events": 550,
+    "detailEvents": 355,
+    "serverAndNdjsonMirrorsAllExact": true,
+    "mirrorsNotAddedToCounts": true,
+    "uniqueToolCalls": 14,
+    "toolCounts": {
+      "Skill": 2,
+      "ToolSearch": 1,
+      "mcp__locode_research__search": 1,
+      "mcp__locode_research__fetch": 1,
+      "mcp__locode_research__read": 9
+    },
+    "toolPairs": [
+      {
+        "toolUseId": "call_4fc014da3a2a473497422b3f",
+        "toolName": "Skill",
+        "startIndex": 20,
+        "completeIndex": 21,
+        "durationMs": 448,
+        "resultLengthMetadata": 69,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_f8504c93e4044ded8c43f456",
+        "toolName": "Skill",
+        "startIndex": 37,
+        "completeIndex": 38,
+        "durationMs": 405,
+        "resultLengthMetadata": 82,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_66915d77b02444e18304bdb7",
+        "toolName": "ToolSearch",
+        "startIndex": 54,
+        "completeIndex": 55,
+        "durationMs": 2,
+        "resultLengthMetadata": 274,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_23a9bcddc1d54ac490bf5d97",
+        "toolName": "mcp__locode_research__search",
+        "startIndex": 72,
+        "completeIndex": 73,
+        "durationMs": 5636,
+        "resultLengthMetadata": 85,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_21ac0ab6a4694f7d918b26cd",
+        "toolName": "mcp__locode_research__fetch",
+        "startIndex": 90,
+        "completeIndex": 91,
+        "durationMs": 5041,
+        "resultLengthMetadata": 603,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_a0415d2964044bcf8f9e1509",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 108,
+        "completeIndex": 109,
+        "durationMs": 94,
+        "resultLengthMetadata": 4927,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_82101477005c4387970132c1",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 130,
+        "completeIndex": 131,
+        "durationMs": 97,
+        "resultLengthMetadata": 4983,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_f55643c118404dee8dfc6f43",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 153,
+        "completeIndex": 154,
+        "durationMs": 106,
+        "resultLengthMetadata": 5122,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_828232e2a6dc4d1d8a32fbde",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 176,
+        "completeIndex": 177,
+        "durationMs": 91,
+        "resultLengthMetadata": 5030,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_3fb540ac9ddc492a874cefd7",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 199,
+        "completeIndex": 200,
+        "durationMs": 91,
+        "resultLengthMetadata": 4992,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_306d6fa26e614a479e56afad",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 223,
+        "completeIndex": 224,
+        "durationMs": 199,
+        "resultLengthMetadata": 5102,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_d4d6a77e328a489eba6b712d",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 252,
+        "completeIndex": 253,
+        "durationMs": 104,
+        "resultLengthMetadata": 4967,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_627d0ce8d9574fafa5e64714",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 275,
+        "completeIndex": 276,
+        "durationMs": 102,
+        "resultLengthMetadata": 4892,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      },
+      {
+        "toolUseId": "call_fec0d25204254a5fb931fe1d",
+        "toolName": "mcp__locode_research__read",
+        "startIndex": 298,
+        "completeIndex": 299,
+        "durationMs": 107,
+        "resultLengthMetadata": 4289,
+        "executed": true,
+        "structuredInputAndResultAvailable": false
+      }
+    ],
+    "uniqueModelRequestRounds": 15,
+    "rounds": [
+      {
+        "modelRequestId": "model_2a9f00fd-ff44-488e-95a2-f623b8297315",
+        "startIndex": 7,
+        "completeIndex": 19,
+        "measureIndex": 6,
+        "reportedDurationMs": 6874,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 8400,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_c833c9bd-190b-41ae-bff7-9353d3307120",
+        "startIndex": 27,
+        "completeIndex": 36,
+        "measureIndex": 26,
+        "reportedDurationMs": 6896,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 12263,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_a3aa2a14-97cc-4e80-962f-a594adf8fe6c",
+        "startIndex": 44,
+        "completeIndex": 53,
+        "measureIndex": 43,
+        "reportedDurationMs": 2066,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 13250,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_64d74e49-cd83-4736-8a87-c6232c651264",
+        "startIndex": 61,
+        "completeIndex": 71,
+        "measureIndex": 60,
+        "reportedDurationMs": 6311,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 17523,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_37aeae58-6063-45e6-8fdd-e54969e89278",
+        "startIndex": 79,
+        "completeIndex": 89,
+        "measureIndex": 78,
+        "reportedDurationMs": 7263,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 17667,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_0f6ee96d-4010-49da-9a3e-ac9e2033c900",
+        "startIndex": 97,
+        "completeIndex": 107,
+        "measureIndex": 96,
+        "reportedDurationMs": 10532,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 17922,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_215adf7e-3b84-4391-bd4f-198ca7d84b70",
+        "startIndex": 115,
+        "completeIndex": 129,
+        "measureIndex": 114,
+        "reportedDurationMs": 23264,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 19337,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_93fb705f-3b3d-4416-a3d7-d21bf2bec395",
+        "startIndex": 137,
+        "completeIndex": 152,
+        "measureIndex": 136,
+        "reportedDurationMs": 5477,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 20875,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_1ba1793a-3ab3-45d2-8138-61b77b57682e",
+        "startIndex": 160,
+        "completeIndex": 175,
+        "measureIndex": 159,
+        "reportedDurationMs": 6426,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 22566,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_3937c0a3-1597-4b39-b544-d495e2c40a5f",
+        "startIndex": 183,
+        "completeIndex": 198,
+        "measureIndex": 182,
+        "reportedDurationMs": 5925,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 24194,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_f51e6d01-e8f1-4428-b73c-2088e7c2556b",
+        "startIndex": 206,
+        "completeIndex": 222,
+        "measureIndex": 205,
+        "reportedDurationMs": 6119,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 26019,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_3bbe99e3-3f90-4f99-9106-0681eaf66599",
+        "startIndex": 230,
+        "completeIndex": 251,
+        "measureIndex": 229,
+        "reportedDurationMs": 7453,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 28410,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_b64cf03c-aa20-4aca-82c3-b36cc1a552f9",
+        "startIndex": 259,
+        "completeIndex": 274,
+        "measureIndex": 258,
+        "reportedDurationMs": 6494,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 29907,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_7ea06e8a-107e-4550-a3a6-3e86e429c39f",
+        "startIndex": 282,
+        "completeIndex": 297,
+        "measureIndex": 281,
+        "reportedDurationMs": 5647,
+        "stopReason": "tool_use",
+        "inputTokensEstimate": 31291,
+        "estimateSource": "local",
+        "toolCallCount": 1
+      },
+      {
+        "modelRequestId": "model_e030aef9-b89c-4196-8ed9-a1e883c2d42f",
+        "startIndex": 305,
+        "completeIndex": 350,
+        "measureIndex": 304,
+        "reportedDurationMs": 15559,
+        "stopReason": "end_turn",
+        "inputTokensEstimate": 32699,
+        "estimateSource": "local",
+        "toolCallCount": 0
+      }
+    ]
+  },
+  "timing": {
+    "piRunStart": "2026-10-13T05:02:11.140Z",
+    "piRunCompleted": "2026-10-13T05:04:28.593Z",
+    "piRunElapsedMs": 137453,
+    "piRunReportedDurationMatchesTimestampDifference": true,
+    "bridgeRunStart": "2026-10-13T05:02:10.928Z",
+    "bridgeStartToPiCompletedElapsedMs": 137665,
+    "sumPiModelReportedDurationsMs": 122306,
+    "sumToolReportedDurationsMs": 12523,
+    "boundary": "Captured wall-clock/runtime durations for this single trace, not benchmark proof or a claim that remaining elapsed time is provider computation."
+  },
+  "terminal": {
+    "stopReason": "end_turn",
+    "detailEventIndex": 354,
+    "finalModelDetailEventIndex": 350,
+    "finalModelTextLength": 1633,
+    "observedInRuntimeAndScreenshot": true
+  },
+  "usageBoundary": {
+    "contextMeasurements": 15,
+    "estimateSource": "local",
+    "firstInputTokensEstimate": 8400,
+    "lastInputTokensEstimate": 32699,
+    "sumOfPerRoundInputTokensEstimates": 322323,
+    "finalContextBreakdown": {
+      "systemTokens": 3055,
+      "toolSchemaTokens": 8695,
+      "messageTokens": 6706,
+      "toolResultTokens": 14243,
+      "reasoningTokens": 0,
+      "imageTokens": 0
+    },
+    "finalContextSourceBreakdown": {
+      "skillEntryTokens": 4688,
+      "skillReferenceTokens": 0,
+      "toolResultTokens": 14240,
+      "historyTokens": 1912,
+      "unattributedTokens": 109
+    },
+    "actualProviderUsageFieldPathsInCapturedStructuredTrace": [],
+    "providerInputOutputUsageCacheAndCostAvailable": false,
+    "redactedProviderRequestInputOutputCounts": {
+      "model.provider.request": 15,
+      "model.provider.input": 15,
+      "model.provider.output": 15
+    },
+    "conclusion": "Per-round estimated input totals count repeated context; not billed tokens, exact input/output/cache totals, or measured efficiency improvement."
+  },
+  "actualPublicSearch": {
+    "path": "/api/agent/research/search",
+    "requestId": "21912.471465",
+    "httpStatus": 200,
+    "status": "empty",
+    "actualQuery": "GB 15603-2022 危险化学品仓库储存通则 国家标准",
+    "sourcesCount": 0,
+    "errorFieldPresent": false,
+    "emptyReasonDomainFilterOrIndexIndependentlyEstablished": false,
+    "actualDomainsAndLimitConfirmedFromStructuredToolRequest": false,
+    "boundary": "Successful empty response differs from prior failed response. UI explanation of domain/index filtering and requested domains/limit is not independently established by these captured response bodies."
+  },
+  "actualPublicFetch": {
+    "path": "/api/agent/webfetch/fetch",
+    "requestId": "21912.471478",
+    "httpStatus": 200,
+    "innerStatus": 200,
+    "url": "https://std.samr.gov.cn/gb/search/gbDetailed?id=F113142E3FD44B65E05397BE0A0A5AB9",
+    "finalUrl": "https://std.samr.gov.cn/gb/search/gbDetailed?id=F113142E3FD44B65E05397BE0A0A5AB9",
+    "contentType": "text/html;charset=UTF-8",
+    "upstreamReportedBytes": 79097,
+    "normalization": "CRLF to LF only; UTF-8 SHA-256 and UTF-16 JavaScript length follow ResearchSourceCatalog.store. No trim/collapse or simulated source pages.",
+    "normalizedUtf16Chars": 35529,
+    "normalizedUtf8Bytes": 39491,
+    "normalizedContentHash": "sha256:d59a74c70fdff327ccebe96b21bc69890fa3c42bc46892fac014faac6f6d13d2",
+    "matchesUiReportedHashAndLength": true,
+    "actualMaterialBoundary": "GB 15603-2022 standard-detail metadata page with title/dates/full-text link plus styles/scripts/navigation; not standard clauses or oil-warehouse applicability confirmation."
+  },
+  "sourcePagingBoundary": {
+    "uiReportedSourceId": [
+      "research_31ae19cf-da2b-48f5-b6af-8e8a97f1a729"
+    ],
+    "actualSourceIdReceiptAvailable": false,
+    "readCallsObserved": 9,
+    "actualReadPagePayloadsAvailable": false,
+    "offsetCursorExpectedHashHasMoreAndPageConcatenationVerified": false,
+    "notReplacedByHttpMarkdownSlices": true,
+    "exactSkillArgumentsAvailableInStructuredToolPayload": false,
+    "reason": "Tool events expose name, duration, executed and resultLength only. Redacted model full payloads do not expose nine read replies. HTTP markdown validates fetched whole material, not each original source read response."
+  },
+  "writeObservation": {
+    "toolCallDenominator": 14,
+    "artifactDbMenuPermissionBusinessWriteToolsObserved": 0,
+    "networkEvents": 609,
+    "networkTruncated": true,
+    "fullNetworkZeroWritesProven": false,
+    "nativeBeforeAfterComparisonPerformed": false,
+    "boundary": "No write tool among observed names; no full-network zero-write or native full-preservation claim."
+  },
+  "historyPreservation": {
+    "path": "b07-browser-public-http-bodies-20261013.json",
+    "bytes": 43710,
+    "sha256": "d9caf2d41c53920f4e2c9f7ca93a67ce3dc8fa370e252a1affc598334c00f897",
+    "oldSearchStatus": "failed",
+    "oldErrorCode": "RESEARCH_SEARCH_FAILED",
+    "oldRetryable": false,
+    "priorFailureNotOverwrittenOrRescored": true
+  },
+  "remaining": [
+    "Original structured source receipt and nine read request/results remain unavailable; preserve this limitation rather than infer page correctness from counts/result lengths.",
+    "Public stdio paired research, source-scope negatives and remaining original B07 requirements need independent verification.",
+    "Standard clause text, application relevance, business confirmation and entire B07/B15 acceptance remain unverified."
+  ],
+  "batchState": {
+    "B07Complete": false,
+    "B15Complete": false,
+    "original15BatchDenominatorPreserved": true
+  }
+}

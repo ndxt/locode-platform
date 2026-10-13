@@ -74,7 +74,10 @@ import type {
   WebSessionRecord,
   WebSubagentRunRecord,
 } from '@local/claude-code-agent-web';
-import { createLocodeResearchPlatformFileReader } from '@local/claude-code-agent-locode-mcp/browser';
+import {
+  createLocodeResearchPlatformFileReader,
+  createLocodeResearchRuntimeSearchProvider,
+} from '@local/claude-code-agent-locode-mcp/browser';
 import {
   createLocodeBrowserArtifactService,
   readLocodeAccessToken,
@@ -884,6 +887,17 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         context,
         locodeContext,
         researchPlatformFileReader: platformMaterialReader,
+        researchSearchProvider:
+          platformMaterialToken && typeof window !== 'undefined' && window.location?.origin
+            ? createLocodeResearchRuntimeSearchProvider({
+                endpoint: new URL(
+                  resolveAgentApiPath('/api/agent/research/search'),
+                  window.location.origin,
+                ).href,
+                auth: { kind: 'session', token: platformMaterialToken },
+                fetchImpl: window.fetch.bind(window),
+              })
+            : undefined,
         applicationName: locodeContext?.applicationName ?? projectName,
         creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
         pricing: selectedModelContext?.pricing,

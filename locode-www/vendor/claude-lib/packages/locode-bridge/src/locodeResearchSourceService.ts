@@ -323,7 +323,7 @@ class LocodeBrowserResearchSourceService implements ResearchSourceService {
         })
         .slice(0, maxResults);
       return { status: sources.length ? 'ok' : 'empty', query, sources };
-    } catch {
+    } catch (error) {
       signal?.throwIfAborted();
       return {
         status: 'failed',
@@ -332,7 +332,7 @@ class LocodeBrowserResearchSourceService implements ResearchSourceService {
         error: {
           code: 'RESEARCH_SEARCH_FAILED',
           message: 'Configured research search service failed.',
-          retryable: true,
+          retryable: error instanceof ResearchSourceError ? error.retryable : true,
         },
       };
     }

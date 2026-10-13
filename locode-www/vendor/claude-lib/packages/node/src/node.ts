@@ -5,6 +5,11 @@ export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvid
 export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js';
 export type { FileSystemSkillProviderOptions } from './providers/fileSystemSkillProvider.js';
 export { RuntimeWebFetchClient } from './runtime/webFetch.js';
+export { createZhipuResearchSearchProvider } from './runtime/zhipuResearchSearch.js';
+export type {
+  ZhipuResearchSearchOptions,
+  ZhipuResearchSearchObservation,
+} from './runtime/zhipuResearchSearch.js';
 export {
   createNodeResearchSourceService,
   NodeResearchSourceService,

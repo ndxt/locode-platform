@@ -9,6 +9,8 @@ export * from './apiWriterWorkOrder.js';
 export * from './apiWriterContext.js';
 export * from './approvalReadbackService.js';
 export { createLocodeResearchPlatformFileReader } from './researchPlatformFiles.js';
+export { createLocodeResearchRuntimeSearchProvider } from './researchRuntimeClient.js';
+export type { LocodeResearchRuntimeClientOptions } from './researchRuntimeClient.js';
 export type {
   LocodeResearchPlatformBackendOptions,
   LocodeResearchPlatformFileReader,

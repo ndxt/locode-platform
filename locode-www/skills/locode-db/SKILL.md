@@ -56,6 +56,14 @@ contract across hosts. Editor-only `mcp__locode_db_host__get_selection` and
 `mcp__locode_db_host__list_design_documents` are read-only context, not DB write alternatives.
 Attach created tables to an explicitly selected design document through its versioned artifact
 stage/commit separately; preserve existing members and layout, then independently reread the doc.
+Embedded tools use `{paths:[{path:"/workspace/module/design.db.json",fileId:"<explicit selected native docId>",docType:"tableDesign"}]}`.
+Read the complete current V2 document first. The host must match that docId to the native workspace
+path and retain its CAS versions; graph.id and resourceId never fill a missing document choice.
+Current native ownership is resolved and checked by the canonical artifact service; do not infer
+module ownership from a directory or add it to the design body. Dirty targets remain blocked by
+the normal selected-draft synchronization gate; never flush unrelated or conflicted drafts.
+External stdio uses its advertised artifacts envelope with fileType=db, docType=tableDesign,
+explicit stable fileId and complete content; do not send that inline body to embedded tools.
 No canonical service means DB writes are unavailable; do not bypass that boundary with host commands.
 
 The ER page refreshes shared structure on opening and explicit Diff without executing DDL or discarding unsaved input. Reverse engineering updates formal metadata from physical structure and preserves draft intent; missing physical tables are marked for rebuild, not deleted from metadata. Revert restores formal structure into the draft. A never-published draft may change its code or bound database; once formal metadata exists, both identities stay read-only, including missing-table rebuilds. Same-database relation publication is separate from table publication; cross-database lines remain document-only. Use only operations exposed by the current tools; page-only group or relation actions do not imply an available Agent tool.

@@ -736,7 +736,10 @@ function runtimeToolDescription(
     'Resolve the actual saved ID/type with file_search/file_read and compare the complete backend source before source verification. ' +
     'A matching synchronized Markdown checkpoint needs no additional stage/commit. Do not allocate a replacement ID or force docType plan after Write. ' +
     'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and omit docType to preserve the stored type. ' +
-    'Uncertain synchronization requires readback of the same ID, not repeated unchanged writes or commits.';
+    'Uncertain synchronization requires readback of the same ID, not repeated unchanged writes or commits. ' +
+    'For a selected tableDesign document use {paths:[{path:"/workspace/module/design.db.json",fileId:"<actual selected docId>",docType:"tableDesign"}]}. ' +
+    'Database paths require the explicit selected native docId and a matching current workspace reference. Resource IDs and graph IDs never select a document. ' +
+    'Database document stage/commit preserves members and layout and does not save shared table drafts or execute DDL.';
   if (!allowReactPageFiles) {
     return (
       `${description} Embedded runtime contract: first write complete Locode JSON or Markdown files ` +
@@ -864,13 +867,13 @@ function runtimeInputSchema(
                   type: 'string',
                   minLength: 1,
                   description:
-                    'Required stable remote document ID for Markdown only. Reuse the existing backend ID when updating.',
+                    'Required explicit stable native document ID for Markdown and .db.json tableDesign paths. Select the database document independently of resourceId and graph.id; reuse its current backend ID.',
                 },
                 docType: {
                   type: 'string',
-                  enum: ['plan', 'requirement'],
+                  enum: ['plan', 'requirement', 'tableDesign'],
                   description:
-                    'Markdown only. New plans use plan; omit on existing documents to preserve their type.',
+                    'Markdown uses plan/requirement; .db.json uses tableDesign. Omit only when the path fixes the database type or an existing Markdown document preserves its stored type.',
                 },
                 ...(allowReactPageFiles
                   ? {
@@ -889,8 +892,8 @@ function runtimeInputSchema(
           ],
         },
         description: allowReactPageFiles
-          ? 'Required embedded-runtime workspace paths. JSON artifacts may use short string paths. React pages must use an exact .page.tsx path and an explicit codePageUseCase unless the trusted Runtime supplies it.'
-          : 'Required embedded-runtime JSON or Markdown workspace paths. Markdown uses {path,fileId,docType?}. External stdio MCP keeps its own artifacts/localFiles contract.',
+          ? 'Required embedded-runtime workspace paths. .db.json and Markdown use {path,fileId,docType?}; tableDesign needs an explicitly selected docId. React pages use an exact .page.tsx path and an explicit codePageUseCase unless the trusted Runtime supplies it.'
+          : 'Required embedded-runtime JSON or Markdown workspace paths. Markdown and .db.json tableDesign use {path,fileId,docType?}; database fileId is the explicitly selected docId. External stdio MCP keeps its own artifacts/localFiles contract.',
       },
     },
     required,
@@ -1005,18 +1008,22 @@ async function hydrateRuntimeArtifactsFromPaths(
       entry.fileId,
       entry.docType,
     );
+    if (artifact.fileType === 'db' && !host.resolveArtifactReference)
+      throw new Error('Database document paths require native workspace identity resolution.');
     if (host.resolveArtifactReference) {
       const reference = await host.resolveArtifactReference(
         resolved,
         file,
         name === LOCODE_ARTIFACT_STAGE_TOOL_NAME,
       );
+      if (artifact.fileType === 'db' && reference.fileId !== artifact.fileId)
+        throw new Error('Selected database docId does not match the native workspace path.');
       Object.assign(artifact, reference);
       if (artifact.fileType === 'flow')
         artifact.content = bindWorkflowFlowSaveIntent(artifact.content, {
           id: reference.fileId,
         });
-      else if (isRecord(artifact.content))
+      else if (artifact.fileType !== 'db' && isRecord(artifact.content))
         artifact.content = { ...artifact.content, id: reference.fileId };
     }
     artifacts.push(artifact);
@@ -1030,7 +1037,7 @@ function runtimeArtifactPathEntry(candidate: unknown): {
   path: string;
   codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
-  docType?: 'plan' | 'requirement';
+  docType?: 'plan' | 'requirement' | 'tableDesign';
 } {
   if (typeof candidate === 'string') {
     if (!candidate.trim()) throw new Error('Runtime artifact paths must be non-empty strings.');
@@ -1056,14 +1063,21 @@ function runtimeArtifactPathEntry(candidate: unknown): {
     candidate.fileId !== undefined &&
     (typeof candidate.fileId !== 'string' || !candidate.fileId.trim())
   ) {
-    throw new Error('Markdown fileId must be a non-empty stable remote document ID.');
+    throw new Error('Document fileId must be a non-empty stable native document ID.');
   }
+  if (
+    candidate.path.toLowerCase().endsWith('.db.json') &&
+    typeof candidate.fileId === 'string' &&
+    candidate.fileId !== candidate.fileId.trim()
+  )
+    throw new Error('Database document docId must be exact, without surrounding whitespace.');
   if (
     candidate.docType !== undefined &&
     candidate.docType !== 'plan' &&
-    candidate.docType !== 'requirement'
+    candidate.docType !== 'requirement' &&
+    candidate.docType !== 'tableDesign'
   ) {
-    throw new Error('Markdown docType must be plan or requirement.');
+    throw new Error('Document docType must be plan, requirement or tableDesign.');
   }
   if (
     candidate.codePageUseCase !== undefined &&
@@ -1076,7 +1090,9 @@ function runtimeArtifactPathEntry(candidate: unknown): {
   return {
     path: candidate.path.trim(),
     ...(typeof candidate.fileId === 'string' ? { fileId: candidate.fileId.trim() } : {}),
-    ...(candidate.docType ? { docType: candidate.docType as 'plan' | 'requirement' } : {}),
+    ...(candidate.docType
+      ? { docType: candidate.docType as 'plan' | 'requirement' | 'tableDesign' }
+      : {}),
     ...(candidate.codePageUseCase
       ? { codePageUseCase: candidate.codePageUseCase as LocodeReactPageCodeUseCase }
       : {}),
@@ -1089,10 +1105,12 @@ function runtimeArtifactFromFile(
   entryCodePageUseCase: LocodeReactPageCodeUseCase | undefined,
   trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
   fileId?: string,
-  docType?: 'plan' | 'requirement',
+  docType?: 'plan' | 'requirement' | 'tableDesign',
 ): Record<string, unknown> {
   const normalized = path.replace(/\\/g, '/').toLowerCase();
   if (normalized.endsWith('.md')) {
+    if (docType === 'tableDesign')
+      throw new Error('Markdown document paths cannot use tableDesign.');
     if (entryCodePageUseCase !== undefined) {
       throw new Error('codePageUseCase is only valid for exact .page.tsx workspace paths.');
     }
@@ -1103,9 +1121,36 @@ function runtimeArtifactFromFile(
     }
     return { fileType: 'md', path, fileId, source, ...(docType ? { docType } : {}) };
   }
+  if (normalized.endsWith('.db.json')) {
+    if (entryCodePageUseCase !== undefined)
+      throw new Error('codePageUseCase is only valid for exact .page.tsx workspace paths.');
+    if (!fileId || fileId !== fileId.trim())
+      throw new Error('Database document paths require an explicit selected stable docId.');
+    if (docType !== undefined && docType !== 'tableDesign')
+      throw new Error('Database document paths require tableDesign.');
+    let content: unknown;
+    try {
+      content = JSON.parse(source);
+    } catch {
+      throw new Error(`Workspace database design is not valid JSON: ${path}`);
+    }
+    if (
+      !isRecord(content) ||
+      content.type !== 'database-er-module-table-design' ||
+      content.version !== 2 ||
+      content.format !== 'unified' ||
+      !Array.isArray(content.resources) ||
+      !Array.isArray(content.tables) ||
+      !isRecord(content.graph)
+    )
+      throw new Error(
+        'Database document paths require the complete current V2 tableDesign envelope.',
+      );
+    return { fileType: 'db', path, fileId, docType: 'tableDesign', content };
+  }
   if (fileId !== undefined || docType !== undefined) {
     throw new Error(
-      'Path entry fileId and docType are only supported for Markdown; JSON identity comes from its content.',
+      'Path entry fileId and docType are only supported for Markdown or .db.json tableDesign; other JSON identity comes from its content.',
     );
   }
   if (normalized.endsWith('.page.tsx')) {

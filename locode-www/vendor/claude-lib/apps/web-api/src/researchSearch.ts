@@ -7,7 +7,10 @@ import {
   type ResearchSearchProvider,
   type ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/core';
-import { createNodeResearchSourceService } from '@local/claude-code-agent-runtime/node';
+import {
+  createNodeResearchSourceService,
+  type ZhipuResearchSearchObservation,
+} from '@local/claude-code-agent-runtime/node';
 import { RuntimeIdentityError, type RuntimeIdentity } from './runtimeIdentity.js';
 import { RuntimeScopeError, type RuntimeScope, type RuntimeScopeRequest } from './runtimeScope.js';
 import {
@@ -38,7 +41,54 @@ export interface ResearchSearchHandlerOptions {
   ): ResolvedResearchSearchProvider | Promise<ResolvedResearchSearchProvider>;
 }
 
-/** Native developer authorization precedes model access; supplied tenant identity never grants access. */
+/** Explicit independent provider selection; unsupported modes never fall back to a model. */
+export function selectResearchSearchProvider(options: {
+  mode?: string;
+  modelProvider: () => ResolvedResearchSearchProvider;
+  zhipuProvider: () => ResolvedResearchSearchProvider;
+}): ResolvedResearchSearchProvider {
+  const mode = options.mode ?? 'model';
+  if (mode === 'model') return options.modelProvider();
+  if (mode === 'zhipu_mcp') return options.zhipuProvider();
+  return async () => ({
+    status: 'unsupported',
+    reason: 'Configured research search provider is unsupported.',
+  });
+}
+
+/** Existing trace-off policy applies to independent MCP search; only fixed safe counters are logged. */
+export function createResearchMcpTraceObserver(options: {
+  traceStore: AgentTraceStore;
+  traceRequest: AgentTraceRequestContext;
+  scope: Readonly<ResearchSourceScope>;
+}): (event: ZhipuResearchSearchObservation) => void {
+  return (event) => {
+    if (options.traceRequest.captureLevel === 'off') return;
+    options.traceStore.append(
+      options.traceStore.createEvent({
+        context: options.traceRequest.context,
+        category: 'tool',
+        name: `research.search.${event.phase}`,
+        level: event.phase === 'failed' ? 'warn' : 'info',
+        durationMs: event.durationMs,
+        data: {
+          provider: 'zhipu_mcp',
+          route: '/api/agent/research/search',
+          applicationId: options.scope.applicationId,
+          topUnit: options.scope.topUnit,
+          ownerFingerprint: options.scope.ownerFingerprint,
+          phase: event.phase,
+          httpExchanges: event.httpExchanges,
+          toolCalls: event.toolCalls,
+          responseBytes: event.responseBytes,
+          durationMs: event.durationMs,
+        },
+      }),
+    );
+  };
+}
+
+/** Native developer authorization precedes provider access; supplied tenant identity never grants access. */
 export function createResearchSearchHandler(options: ResearchSearchHandlerOptions): Handler {
   return async (context) => {
     try {

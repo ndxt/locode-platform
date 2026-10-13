@@ -411,7 +411,7 @@ export class NodeResearchSourceService implements ResearchSourceService {
         error: {
           code: 'RESEARCH_SEARCH_FAILED',
           message: `Research search failed: ${errorMessage(error)}`,
-          retryable: true,
+          retryable: error instanceof ResearchSourceError ? error.retryable : true,
         },
       };
     }

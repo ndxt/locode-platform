@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ResearchSourceError } from '@local/claude-code-agent-runtime/browser';
+import { createNodeResearchSourceService } from '@local/claude-code-agent-runtime/node';
 import { createLocodeResearchRuntimeSearchProvider } from '../src/researchRuntimeClient.js';
 import { createLocodeResearchSourceServiceFromEnv } from '../src/researchSourceService.js';
 
@@ -80,6 +82,60 @@ test('research HTTP client preserves availability and empty results while reject
         input,
       ),
       { code: 'RESEARCH_SEARCH_FAILED' },
+    );
+  }
+});
+
+test('research HTTP client preserves actual Node service failure retryability without exposing upstream reasons or replaying', async () => {
+  for (const retryable of [false, true]) {
+    let calls = 0;
+    const service = createNodeResearchSourceService({
+      scope,
+      searchProvider: async () => {
+        throw new ResearchSourceError(
+          'RESEARCH_SEARCH_FAILED',
+          'Untrusted upstream response text',
+          retryable,
+        );
+      },
+    });
+    const provider = createLocodeResearchRuntimeSearchProvider({
+      endpoint,
+      fetchImpl: async () => {
+        calls += 1;
+        return json(await service.search(input));
+      },
+    });
+    await assert.rejects(provider(input), {
+      code: 'RESEARCH_SEARCH_FAILED',
+      message: 'Configured research runtime search failed.',
+      retryable,
+    });
+    assert.equal(calls, 1);
+  }
+  for (const body of [
+    { status: 'failed', reason: 'Obsolete flat shape', retryable: false },
+    { status: 'failed', error: null },
+    { status: 'failed', error: [] },
+    { status: 'failed', error: { code: 'OTHER', message: 'Untrusted text', retryable: false } },
+    {
+      status: 'failed',
+      error: { code: 'RESEARCH_SEARCH_FAILED', message: null, retryable: false },
+    },
+    {
+      status: 'failed',
+      error: { code: 'RESEARCH_SEARCH_FAILED', message: 'Untrusted text', retryable: 'false' },
+    },
+  ]) {
+    await assert.rejects(
+      createLocodeResearchRuntimeSearchProvider({ endpoint, fetchImpl: async () => json(body) })(
+        input,
+      ),
+      {
+        code: 'RESEARCH_SEARCH_FAILED',
+        message: 'Research runtime did not return valid search evidence.',
+        retryable: true,
+      },
     );
   }
 });
