@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "scope": "B08/B10 fresh stdio saved-plan audit and B07 retained network-boundary failure only",
+  "members": [
+    {
+      "name": "helpers/b15-b08-plan-resume-readonly-v1-20261013.py",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b08-plan-resume-readonly-v1-20261013.py",
+      "bytes": 16351,
+      "sha256": "04b1e7d599c945eb9eabdb21afd3cde94b56661fca8d65aa2c71156ad92e7345"
+    },
+    {
+      "name": "helpers/b15-b08-plan-resume-readonly-inputs-v1-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b08-plan-resume-readonly-inputs-v1-20261013.json",
+      "bytes": 3610,
+      "sha256": "a65b19e193c2d5aaa9b20a62cfdc611e6ab29a01b71dd7cdfa153aca547e833f"
+    },
+    {
+      "name": "helpers/b15-b08-plan-resume-public-schemas-v1-20261013.json",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b08-plan-resume-public-schemas-v1-20261013.json",
+      "bytes": 2558,
+      "sha256": "bf45910417cc1f307691c933aece520b2cf10e922de16bb5bdb31fb964ac28c2"
+    },
+    {
+      "name": "helpers/b15-b04-single-page-public-v3-20261013.py",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-b04-single-page-public-v3-20261013.py",
+      "bytes": 35342,
+      "sha256": "9e2de7bb8a0491aa9833ce4fd642ed47c490988fb9856f961a223ad982d9ceb3"
+    },
+    {
+      "name": "evidence/b08-b10-plan-restart-stdio-readonly-v1-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b08-b10-plan-restart-stdio-readonly-v1-20261013.json",
+      "bytes": 1191867,
+      "sha256": "174aadc490b872e7d54880787425f0f810c40f0ffa5380e595638ea6f20694ab"
+    },
+    {
+      "name": "evidence/b08-b10-plan-restart-stdio-readonly-v1-20261013.jsonl",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b08-b10-plan-restart-stdio-readonly-v1-20261013.jsonl",
+      "bytes": 767684,
+      "sha256": "cc77b648ea096cc531b3167cf281d4e658301ed99f0f46b99b6506e99d7a36f0"
+    },
+    {
+      "name": "evidence/f09-business-progress-browser-capture-after-perf-v3-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f09-business-progress-browser-capture-after-perf-v3-20261013.json",
+      "bytes": 6872763,
+      "sha256": "0dd3b136a073c59bdee31721a536e5e5b12c0f51d8757342d1950775c5fb1991"
+    },
+    {
+      "name": "evidence/f09-business-progress-browser-original-commit-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f09-business-progress-browser-original-commit-20261013.json",
+      "bytes": 6807,
+      "sha256": "aec335042200af7b728619bd33663aa955f969749d19e45f46b1ab1cc52d46a9"
+    },
+    {
+      "name": "evidence/f02-b07-stdio-research-readonly-result-v7-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f02-b07-stdio-research-readonly-result-v7-20261013.json",
+      "bytes": 1426876,
+      "sha256": "f767686025b6e1fc729d6c2c047ca1bcac5830347b40a6ca40eb1ebcb304113e"
+    },
+    {
+      "name": "evidence/f02-b07-stdio-research-readonly-journal-v7-20261013.jsonl",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f02-b07-stdio-research-readonly-journal-v7-20261013.jsonl",
+      "bytes": 1434072,
+      "sha256": "338a8791823fc2dcf5c2ecead71b08638630c1688822d6721e3a873f02799684"
+    },
+    {
+      "name": "evidence/b07-stdio-v7-journal-replay-audit-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b07-stdio-v7-journal-replay-audit-20261013.json",
+      "bytes": 820,
+      "sha256": "7e5a84186ba5118bf1dde3bec054d031c8878b51a3a4c35d820b0b981b98f61d"
+    },
+    {
+      "name": "evidence/b07-stdio-v7-materials-and-network-boundary-20261013.md",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b07-stdio-v7-materials-and-network-boundary-20261013.md",
+      "bytes": 3705,
+      "sha256": "9916328a38bf79cb37b2ba5225cc4874adc9ac418873df2df60675f1fe606027"
+    },
+    {
+      "name": "evidence/b07-browser-public-http-bodies-after-fix-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b07-browser-public-http-bodies-after-fix-20261013.json",
+      "bytes": 43641,
+      "sha256": "5bc7138e1362bb6f7bb31a15552040da90619f225ecc977ac7705377c32503f6"
+    },
+    {
+      "name": "evidence/b07-browser-research-after-fix-independent-analysis-20261013.md",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b07-browser-research-after-fix-independent-analysis-20261013.md",
+      "bytes": 3749,
+      "sha256": "25ff2f8619e4e4144402eaca98fe50cb34f6859edfbd6b9a0487601223f6f188"
+    },
+    {
+      "name": "evidence/b07-configured-research-route-readonly-audit-20261013.md",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\b07-configured-research-route-readonly-audit-20261013.md",
+      "bytes": 2876,
+      "sha256": "c5204ae3790edb77707bdd14a102de81230f0f975e5e0e79af7cf51caa58667a"
+    },
+    {
+      "name": "audit/README.md",
+      "sourcePath": "generated-local-audit",
+      "bytes": 757,
+      "sha256": "6db7da812c489b3e7ad4a2f397de4325f463ce16a6640a1e35fe6064a028d65e"
+    },
+    {
+      "name": "audit/b15-b08-b10-readonly-audit-archive-build-v1-20261013.py",
+      "sourcePath": "generated-local-audit",
+      "bytes": 14802,
+      "sha256": "73ba3cd5b7a4907e2c5211d94b9ab1e86e0a90cbf939e44440fbeb64baf0afb0"
+    },
+    {
+      "name": "audit/offline-checks.json",
+      "sourcePath": "generated-local-audit",
+      "bytes": 1996,
+      "sha256": "9b11456ab46bb3364abc2e8000b6f33033b4f568fe7a48d2582efcd666ae84f8"
+    }
+  ],
+  "scriptSHA256": "73ba3cd5b7a4907e2c5211d94b9ab1e86e0a90cbf939e44440fbeb64baf0afb0",
+  "originalEvidenceModified": false,
+  "noF06Members": true,
+  "portableAuditOnly": true,
+  "archive": {
+    "path": "b08-b10-readonly-and-b07-network-boundary-audit-v1-20261013.zip",
+    "bytes": 1711968,
+    "sha256": "736ddd97a6e71a2783c628467a913122ed9c47f49853257e9b4410c7e1e86553",
+    "memberCount": 19
+  },
+  "internalManifest": {
+    "name": "audit/member-manifest.json",
+    "bytes": 6225,
+    "sha256": "4241e0e4b47220b75005eb7d5d709659d8eeb980f506262d9ddeb8e9969e6975"
+  },
+  "offlineReport": {
+    "path": "b08-b10-readonly-and-b07-network-boundary-audit-v1-20261013-offline-checks.json",
+    "bytes": 1996,
+    "sha256": "9b11456ab46bb3364abc2e8000b6f33033b4f568fe7a48d2582efcd666ae84f8"
+  },
+  "zipCRCAndAllMemberByteRoundtripVerified": true
+}

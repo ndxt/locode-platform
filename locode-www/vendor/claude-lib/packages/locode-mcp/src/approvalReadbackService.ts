@@ -118,14 +118,15 @@ export async function readNativeApproval(
       !isRecord(table) ||
       table.tableId !== expected.business.tableId ||
       table.serviceId !== expected.business.resourceId ||
-      !Array.isArray(table.columns) ||
-      !table.columns.length ||
-      !table.columns.every(isRecord)
+      typeof table.tableName !== 'string' ||
+      !table.tableName.trim()
     )
-      throw new Error(
-        'Business table resource ownership or complete native columns are unavailable.',
-      );
-    const columns = table.columns;
+      throw new Error('Native business table identity or resource ownership is unavailable.');
+    const columns = await readBusinessColumns(
+      options.client,
+      options.applicationId,
+      expected.business.tableId,
+    );
     if (
       columns.some(
         (column) =>
@@ -176,6 +177,7 @@ export async function readNativeApproval(
       nodeCode: definitions[0].nodeCode,
       ...(rejectStrategy !== undefined ? { rejectStrategy } : {}),
       table,
+      columns,
       resourceIdentity: {
         serviceId: resource.serviceId,
         topUnit: resource.topUnit,
@@ -298,6 +300,58 @@ export async function readNativeApproval(
       },
     },
   };
+}
+
+async function readBusinessColumns(
+  client: LocodeBackendClient,
+  applicationId: string,
+  tableId: string,
+) {
+  const columns: Record<string, unknown>[] = [];
+  let total: number | undefined;
+  for (let pageNo = 1; pageNo <= 10; pageNo++) {
+    const page = await client.request<unknown>(`/res/meta/columns/${encodeURIComponent(tableId)}`, {
+      resourceScope: { applicationId, kind: 'resource' },
+      query: { pageNo, pageSize: 100 },
+    });
+    if (
+      !isRecord(page) ||
+      !Array.isArray(page.objList) ||
+      !page.objList.every(isRecord) ||
+      !isRecord(page.pageDesc) ||
+      typeof page.pageDesc.totalRows !== 'number' ||
+      !Number.isSafeInteger(page.pageDesc.totalRows) ||
+      page.pageDesc.totalRows < 1 ||
+      page.pageDesc.totalRows > 1000 ||
+      page.objList.length > 100
+    )
+      throw new Error('Complete bounded native business column metadata is unavailable.');
+    if (total !== undefined && total !== page.pageDesc.totalRows)
+      throw new Error('Native business column total changed during pagination.');
+    total = page.pageDesc.totalRows;
+    columns.push(...page.objList);
+    if (
+      columns.some(
+        (column) =>
+          column.tableId !== tableId ||
+          typeof column.columnName !== 'string' ||
+          !column.columnName.trim(),
+      ) ||
+      new Set(columns.map((column) => column.columnName)).size !== columns.length
+    )
+      throw new Error('Native business column identity is missing, duplicated or foreign.');
+    if (columns.length === total)
+      return columns.sort((a, b) =>
+        String(a.columnName) < String(b.columnName)
+          ? -1
+          : String(a.columnName) > String(b.columnName)
+            ? 1
+            : 0,
+      );
+    if (!page.objList.length || columns.length > total)
+      throw new Error('Native business column pagination is incomplete or inconsistent.');
+  }
+  throw new Error('Native business column pagination exceeded its complete read budget.');
 }
 
 async function readApplicationResource(

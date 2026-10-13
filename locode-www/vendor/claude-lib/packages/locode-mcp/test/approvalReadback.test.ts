@@ -82,23 +82,24 @@ function fixture() {
     table: {
       tableId: 'orders',
       serviceId: 'db1',
-      columns: [
-        {
-          tableId: 'orders',
-          propertyName: 'orderId',
-          columnName: 'ORDER_ID',
-          fieldType: 'string',
-          primaryKey: true,
-        },
-        {
-          tableId: 'orders',
-          propertyName: 'state',
-          columnName: 'STATE',
-          fieldType: 'string',
-          primaryKey: false,
-        },
-      ],
+      tableName: 'ORDERS',
     },
+    columns: [
+      {
+        tableId: 'orders',
+        propertyName: 'orderId',
+        columnName: 'ORDER_ID',
+        fieldType: 'string',
+        primaryKey: true,
+      },
+      {
+        tableId: 'orders',
+        propertyName: 'state',
+        columnName: 'STATE',
+        fieldType: 'string',
+        primaryKey: false,
+      },
+    ],
     resources: [{ serviceId: 'db1', serviceType: 'D', topUnit: 'tenant1' }],
     instance: {
       flowInstId: 'instance1',
@@ -162,6 +163,7 @@ function fixture() {
   let intercept: ((path: string, count: number) => void) | undefined;
   let denied: string | undefined;
   let incompletePage = false;
+  let columnPage: ((pageNo: number, payload: unknown) => unknown) | undefined;
   const repository = new MemoryStageRepository();
   const fetchImpl: typeof fetch = async (url, init) => {
     const u = new URL(String(url)),
@@ -191,6 +193,18 @@ function fixture() {
         assert.equal(u.searchParams.get('orderId'), String(state.record.orderId));
         data = state.record;
       } else data = state.table;
+    } else if (path === '/res/meta/columns/orders') {
+      assert.equal(headers.get('X-Locode-Application-Id'), 'app1');
+      assert.equal(headers.get('X-Locode-Reference-Kind'), 'resource');
+      assert.deepEqual([...u.searchParams.keys()].sort(), ['pageNo', 'pageSize']);
+      const pageNo = Number(u.searchParams.get('pageNo'));
+      assert.ok(Number.isSafeInteger(pageNo) && pageNo >= 1 && pageNo <= 10);
+      assert.equal(u.searchParams.get('pageSize'), '100');
+      data = {
+        objList: state.columns.slice((pageNo - 1) * 100, pageNo * 100),
+        pageDesc: { totalRows: state.columns.length },
+      };
+      if (columnPage) data = columnPage(pageNo, data);
     } else if (path === '/app/info/resources/services/app1') {
       assert.equal(u.searchParams.get('serviceType'), 'D');
       assert.deepEqual([...u.searchParams.keys()].sort(), ['pageNo', 'pageSize', 'serviceType']);
@@ -331,6 +345,9 @@ function fixture() {
     },
     incompletePage: () => {
       incompletePage = true;
+    },
+    columnPage: (callback: typeof columnPage) => {
+      columnPage = callback;
     },
   };
 }
@@ -546,22 +563,22 @@ test('foreign app/tenant, unpublished or stale version, unrelated resource and m
 test('native complete metadata requires one primitive PK, unique property mapping and uniquely identified published/instance nodes', async () => {
   const mutations: Array<(f: ReturnType<typeof fixture>) => void> = [
     (f) => {
-      f.state.table.columns[1]!.primaryKey = true;
+      f.state.columns[1]!.primaryKey = true;
     },
     (f) => {
-      f.state.table.columns[0]!.primaryKey = false;
+      f.state.columns[0]!.primaryKey = false;
     },
     (f) => {
-      f.state.table.columns[0]!.fieldType = 'json';
+      f.state.columns[0]!.fieldType = 'json';
     },
     (f) => {
-      f.state.table.columns[0]!.propertyName = '';
+      f.state.columns[0]!.propertyName = '';
     },
     (f) => {
-      f.state.table.columns[1]!.propertyName = 'orderId';
+      f.state.columns[1]!.propertyName = 'orderId';
     },
     (f) => {
-      f.state.table.columns[1]!.tableId = 'foreign-table';
+      f.state.columns[1]!.tableId = 'foreign-table';
     },
     (f) => {
       f.state.nodes.push({ ...f.state.nodes[0]! });
@@ -586,6 +603,134 @@ test('native complete metadata requires one primitive PK, unique property mappin
   }
 });
 
+test('approval reads the native table DTO and separate complete scoped column pages', async () => {
+  const f = fixture();
+  assert.equal(Object.hasOwn(f.state.table, 'columns'), false);
+  const readback = await f.read();
+  assert.deepEqual(readback.business.record, { orderId: 'order1', state: 'approved' });
+  assert.equal(f.counts.get('/res/meta/table/orders'), 2);
+  assert.equal(f.counts.get('/res/meta/columns/orders'), 2);
+  assert.ok(f.requests.every((request) => request.method === 'GET'));
+});
+
+test('complete multi-page column reads tolerate only ordering changes across the metadata fence', async () => {
+  const f = fixture();
+  f.state.columns.push(
+    ...Array.from({ length: 99 }, (_, i) => ({
+      tableId: 'orders',
+      propertyName: `extra${i}`,
+      columnName: `EXTRA_${i}`,
+      fieldType: 'string',
+      primaryKey: false,
+    })),
+  );
+  f.intercept((path, count) => {
+    if (path === '/res/meta/columns/orders' && count === 3) f.state.columns.reverse();
+  });
+  await f.read();
+  assert.equal(f.counts.get('/res/meta/columns/orders'), 4);
+});
+
+test('missing native table identity or denied table/column reads stop before terminal data reads', async () => {
+  const mutations: Array<(f: ReturnType<typeof fixture>) => void> = [
+    (f) => {
+      f.state.table.tableId = '';
+    },
+    (f) => {
+      f.state.table.tableName = '';
+    },
+    (f) => {
+      f.deny('/res/meta/table/orders');
+    },
+    (f) => {
+      f.deny('/res/meta/columns/orders');
+    },
+  ];
+  for (const mutate of mutations) {
+    const f = fixture();
+    mutate(f);
+    await assert.rejects(f.read());
+    assert.equal(f.counts.get('/flow/manager/instance/instance1'), undefined);
+    assert.equal(f.counts.get('/res/data/orders'), undefined);
+  }
+});
+
+test('native column pages reject absent shape, invalid total, missing identity and duplicate columns', async () => {
+  const malformed: unknown[] = [
+    [],
+    { pageDesc: { totalRows: 2 } },
+    { objList: [] },
+    { objList: [], pageDesc: {} },
+    { objList: [], pageDesc: { totalRows: 0 } },
+    { objList: [], pageDesc: { totalRows: -1 } },
+    { objList: [], pageDesc: { totalRows: 2.5 } },
+    { objList: [], pageDesc: { totalRows: 1001 } },
+    { objList: [null], pageDesc: { totalRows: 1 } },
+  ];
+  for (const payload of malformed) {
+    const f = fixture();
+    f.columnPage(() => payload);
+    await assert.rejects(f.read(), /column metadata/);
+    assert.equal(f.counts.get('/flow/manager/instance/instance1'), undefined);
+    assert.equal(f.counts.get('/res/data/orders'), undefined);
+  }
+  for (const mutate of [
+    (f: ReturnType<typeof fixture>) => {
+      f.state.columns[0]!.columnName = '';
+    },
+    (f: ReturnType<typeof fixture>) => {
+      f.state.columns[1]!.columnName = 'ORDER_ID';
+    },
+  ]) {
+    const f = fixture();
+    mutate(f);
+    await assert.rejects(f.read(), /column identity/);
+    assert.equal(f.counts.get('/flow/manager/instance/instance1'), undefined);
+  }
+});
+
+test('incomplete, overlapping or changed-total native column pagination never becomes terminal evidence', async () => {
+  for (const kind of ['empty', 'overlap', 'total'] as const) {
+    const f = fixture();
+    f.state.columns.push(
+      ...Array.from({ length: 99 }, (_, i) => ({
+        tableId: 'orders',
+        propertyName: `extra${i}`,
+        columnName: `EXTRA_${i}`,
+        fieldType: 'string',
+        primaryKey: false,
+      })),
+    );
+    f.columnPage((pageNo, payload) => {
+      if (pageNo !== 2) return payload;
+      return {
+        objList: kind === 'empty' ? [] : [f.state.columns[0]],
+        pageDesc: { totalRows: kind === 'total' ? 102 : 101 },
+      };
+    });
+    await assert.rejects(f.read(), /column/);
+    assert.equal(f.counts.get('/res/meta/columns/orders'), 2);
+    assert.equal(f.counts.get('/flow/manager/instance/instance1'), undefined);
+    assert.equal(f.counts.get('/res/data/orders'), undefined);
+  }
+});
+
+test('native table and column changes during the readback fence reject without replay', async () => {
+  for (const kind of ['table', 'columns'] as const) {
+    const f = fixture();
+    f.intercept((path, count) => {
+      if (count !== 2) return;
+      if (kind === 'table' && path === '/res/meta/table/orders')
+        f.state.table.tableName = 'OTHER_ORDERS';
+      if (kind === 'columns' && path === '/res/meta/columns/orders')
+        f.state.columns[1]!.fieldType = 'text';
+    });
+    await assert.rejects(f.read(), /changed during approval readback/);
+    assert.equal(f.counts.get('/res/data/orders'), 1);
+    assert.ok(f.requests.every((request) => request.method === 'GET'));
+  }
+});
+
 test('native primitive numeric/boolean PKs include zero and false without accepting imprecise or noncanonical keys', async () => {
   for (const [type, value] of [
     ['integer', 0],
@@ -593,7 +738,7 @@ test('native primitive numeric/boolean PKs include zero and false without accept
   ] as const) {
     const f = fixture(),
       valueInput = input();
-    f.state.table.columns[0]!.fieldType = type;
+    f.state.columns[0]!.fieldType = type;
     f.state.record.orderId = value;
     f.state.instance.flowOptId = String(value);
     valueInput.expected.recordKey = String(value);
@@ -602,7 +747,7 @@ test('native primitive numeric/boolean PKs include zero and false without accept
   for (const key of ['01', '-0', 'NaN', '9223372036854775808', '-9223372036854775809']) {
     const f = fixture(),
       valueInput = input();
-    f.state.table.columns[0]!.fieldType = 'long';
+    f.state.columns[0]!.fieldType = 'long';
     f.state.instance.flowOptId = key;
     valueInput.expected.recordKey = key;
     await assert.rejects(f.read(valueInput), /signed 64-bit range/);
@@ -616,7 +761,7 @@ test('approval readback preserves exact long/identity primary-key text in both n
     for (const key of ['2109701955474575360', '9223372036854775807', '-9223372036854775808']) {
       const f = fixture();
       const valueInput = input();
-      f.state.table.columns[0]!.fieldType = type;
+      f.state.columns[0]!.fieldType = type;
       f.state.record.orderId = key;
       f.state.instance.flowOptId = key;
       valueInput.expected.recordKey = key;
@@ -634,7 +779,7 @@ test('approval readback preserves exact long/identity primary-key text in both n
 test('approval rejects integer32 overflow and already rounded native long keys', async () => {
   const overflow = fixture();
   const overflowInput = input();
-  overflow.state.table.columns[0]!.fieldType = 'integer';
+  overflow.state.columns[0]!.fieldType = 'integer';
   overflowInput.expected.recordKey = '2147483648';
   await assert.rejects(overflow.read(overflowInput), /signed 32-bit range/);
   assert.equal(overflow.counts.get('/flow/manager/instance/instance1'), undefined);
@@ -642,7 +787,7 @@ test('approval rejects integer32 overflow and already rounded native long keys',
 
   const rounded = fixture();
   const roundedInput = input();
-  rounded.state.table.columns[0]!.fieldType = 'long';
+  rounded.state.columns[0]!.fieldType = 'long';
   rounded.state.record.orderId = Number('2109701955474575360');
   roundedInput.expected.recordKey = String(rounded.state.record.orderId);
   rounded.state.instance.flowOptId = roundedInput.expected.recordKey;

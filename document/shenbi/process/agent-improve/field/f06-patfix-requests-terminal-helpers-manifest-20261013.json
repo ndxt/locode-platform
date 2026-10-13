@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 1,
+  "archiveKind": "fixed-machine finite F06 helper and columns deployment source audit",
+  "portableRunnableExport": false,
+  "helperExecutionsDuringArchive": 0,
+  "platformCallsDuringArchive": 0,
+  "credentialConfigEnvReadsDuringArchive": 0,
+  "credentialValueScan": "pending independent root scan; not claimed passed",
+  "originalPublicSchemas": "Embedded inside exact original input JSON; no regenerated schema.",
+  "externalDependencyBoundary": "Repository raw evidence, SDK/CLI/runtime, credentials and Windows remain external. Do not run archived helpers as a portable bundle.",
+  "members": [
+    {
+      "name": "b15-f06-patfix-new-requests-v5-20261013.py",
+      "bytes": 81946,
+      "sha256": "15eb6615c935177fdaad2cae5a912e580bf7f7f2080a4cac83bd3f4072e8578e",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-inputs-v5-20261013.json",
+      "bytes": 57915,
+      "sha256": "fa5bcb4956083bf11db58a1104fee868b00b01c3536b381b5f8f691b10b67515",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-v4-v5-20261013.diff",
+      "bytes": 20393,
+      "sha256": "3f46b0033239d919bfd4c8aea4a689db8e907a7cbc9cb0b215e076c79f8f4893",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-static-check-v5-20261013.json",
+      "bytes": 3268,
+      "sha256": "454f9e17b97f2a11a555f499749584456d34dadd7f58883634579169ed361291",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-review-v5-20261013.md",
+      "bytes": 4050,
+      "sha256": "5c6c470c4b2f2050bc2a5e0cba133ced80b3de82dd98a0aea51907a2f293dbb2",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-check-local-v5-20261013.py",
+      "bytes": 7811,
+      "sha256": "73f5748831ce2a166e32e4751ec8a208e1cded4d99120efd7fc9fcd818ac0bfb",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-freeze-v5-20261013.json",
+      "bytes": 2088,
+      "sha256": "be606cb4b9a6b9d2ba28d915fad72a0860c8352bab5731501c9d8b975c6da89e",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-readonly-v2-20261013.py",
+      "bytes": 67539,
+      "sha256": "1271a5beb34cc0d005473704e436816dd925edde5d544ef526796d97ddd9638c",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-inputs-v2-20261013.json",
+      "bytes": 68352,
+      "sha256": "6fe41abd0cb9e44e1ee76ed144a6321dd8ba48991b3b320e7b3b82bd3df44a22",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-v2-input-seal-20261013.diff",
+      "bytes": 6693,
+      "sha256": "da02410d758b32fa73b95c67b4a73fa5a72a8198cfb4782bdb20abd8db9ee19c",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-v2-actual-reference-check-20261013.json",
+      "bytes": 1593,
+      "sha256": "ad1ea32f7a561ee172ef676e78c2f8255799f096073faa4927f5a65da81093ba",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-v1-v2-20261013.diff",
+      "bytes": 6600,
+      "sha256": "67167f70096f7257088005b83fbebd2b52bb34964434fb2932323f34817a2578",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-final-freeze-v2-20261013.json",
+      "bytes": 1815,
+      "sha256": "8faeb3885b5842de35e4e1970aff2571806ebddaabebe447e2d2bb7fd9eaae47",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-readonly-v3-20261013.py",
+      "bytes": 68019,
+      "sha256": "2ce86c360ed0637fafcbf553df2e1fa353a0077cd1ff943045a3c0bc069c517a",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-inputs-v3-20261013.json",
+      "bytes": 70604,
+      "sha256": "232d0bc23c257d70122b0187a3ea1da0db27e6a428ba55ea58ce19960e95358d",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-v2-v3-20261013.diff",
+      "bytes": 10989,
+      "sha256": "32c795e3b5a6c363386fb41d061ce9badc3411c963a7b319fef038adbf2f8cd2",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-v3-static-check-20261013.json",
+      "bytes": 1493,
+      "sha256": "fe9a8deb85f28e675ddb25575a979a0c0aa57b0eddcc334f6ec0bff790586a14",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-final-freeze-v3-20261013.json",
+      "bytes": 1568,
+      "sha256": "409dc411a39b0aecb7bc62aa9aaee45a5682086ac90fcdbbe7fb905b792a4881",
+      "purpose": "frozen finite helper/input/diff/review"
+    },
+    {
+      "name": "b15-f06-new-requests-v3-20261013.py",
+      "bytes": 78433,
+      "sha256": "1feb0d30c94c24b5fafadaf19cfb9315f015e46e9bc2b53aca451ed272a9509a",
+      "purpose": "direct TEMP predecessor audit dependency"
+    },
+    {
+      "name": "b15-f06-new-requests-inputs-v3-20261013.json",
+      "bytes": 65424,
+      "sha256": "f605fc8f3cea7a00284433a75ae9063c7dea7f20c0629bc7b8c205b8d7d5d1c4",
+      "purpose": "direct TEMP predecessor audit dependency"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-v4-20261013.py",
+      "bytes": 75071,
+      "sha256": "382bf9cc01f539e99f527ad3fe5c8edf52987c0f959ac3e1b0a3900ef0b29b3e",
+      "purpose": "direct TEMP predecessor audit dependency"
+    },
+    {
+      "name": "b15-f06-patfix-new-requests-inputs-v4-20261013.json",
+      "bytes": 53588,
+      "sha256": "80fc435373873c41f543db83710170ebc157bf45aca3f29e6cb80009f0c958b1",
+      "purpose": "direct TEMP predecessor audit dependency"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-readonly-v4-20261013.py",
+      "bytes": 69701,
+      "sha256": "3ddfe703ad60d91e7e493b4914b39b6f69b2f5245b003548b65362a777ab768d"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-inputs-v4-20261013.json",
+      "bytes": 73215,
+      "sha256": "fed5d7f47881c7ebe1dd3bf7848f0aa7c0a70e19dc66de7a454e45ecf5a301c4"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-v3-v4-20261013.diff",
+      "bytes": 20180,
+      "sha256": "807601d26f6e11033bdc61aea978968e5c1583253db711b5c0da326922f69f7b"
+    },
+    {
+      "name": "b15-f06-patfix-terminal-final-freeze-v4-20261013.json",
+      "bytes": 1785,
+      "sha256": "0a0c69a21af71dc6389567660735d06e56e925d3eddb6d19380f380d4df6d2e5"
+    },
+    {
+      "name": "b15-approval-columns-deployment-receipt-20261013.ps1",
+      "bytes": 6905,
+      "sha256": "9e30e3edefbd58532d109f9958b9ae4d156e11082a3debb304eac5ddc82b5310"
+    },
+    {
+      "name": "b15-approval-columns-core-install-20261013.log",
+      "bytes": 7452,
+      "sha256": "3641564bfe9d96f20de01b2cf465f0ece689df1424059086c5fd6781d311b7be"
+    },
+    {
+      "name": "b15-approval-columns-api-package-20261013.log",
+      "bytes": 2116,
+      "sha256": "722b5e8991c554947d948ea0d7e479ed43d7fcca34a7d13acc518f3ca58e311c"
+    },
+    {
+      "name": "b15-approval-columns-frozen-install-20261013.log",
+      "bytes": 89,
+      "sha256": "a7a9d88a8e09c3caf6cfff23298ac56f5515c1086cb867a68c7c5cb0d6acbe5f"
+    },
+    {
+      "name": "b15-approval-columns-web-api-build-20261013.log",
+      "bytes": 2038,
+      "sha256": "0d0c55eaf50459a256cc45bb95e954e890c0bbfa6d8031ff599a3f2d18fc2bf8"
+    },
+    {
+      "name": "b15-approval-columns-public-cli-build-20261013.log",
+      "bytes": 3574,
+      "sha256": "23b98660200677d130d39e87f62db822ff8b907d4d546615d23c7040c792d39d"
+    },
+    {
+      "name": "b15-approval-columns-web-api-build-final-20261013.log",
+      "bytes": 799,
+      "sha256": "e09018ad62b9ddfe9a1adb974db32a35e97afeb4d42eb664ba0721468e80448b"
+    },
+    {
+      "name": "b15-approval-columns-public-cli-build-final-20261013.log",
+      "bytes": 328,
+      "sha256": "08d0807354524203f6e784dd15d2999d727e0cde25133619d8f5c5a8b3a591a6"
+    },
+    {
+      "name": "b15-approval-columns-built-stdio-tests-20261013.log",
+      "bytes": 414,
+      "sha256": "ab6bc49b07dcaacaa61597969cfc2de15b3bc1818d00c55d1b0cc94a29cd200f"
+    },
+    {
+      "name": "b15-f06-approval-columns-focused-20261013.log",
+      "bytes": 2872,
+      "sha256": "f6bee0101d3d53338d9726d76737457f36da136f0577f269cee3d866532fa36e"
+    },
+    {
+      "name": "b15-f06-approval-columns-typecheck-20261013.log",
+      "bytes": 5789,
+      "sha256": "4786da1662deeae187fe64f334936412603d130d6188cab765a5f28edf46a102"
+    },
+    {
+      "name": "b15-f06-approval-columns-format-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283"
+    }
+  ],
+  "excludedReferenceRecords": [
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-warehouse-readonly-result-20261013.json",
+      "declaredSHA256": "bbf4a11fd3dbbb3581c47411dc98c8f55e31977f67311eb05f1e6d840ee9b319",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export"
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-result-v1-20261013.json",
+      "declaredSHA256": "737378221b8dab80985311158726a68765cb54e3df3f8c6bedef6b15898792f5",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 1152112
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-submit-result-v3-20261013.json",
+      "declaredSHA256": "91bdd8d54cefb5d2a90af3ca3246e8efd8bf985e3277a7b1049f2a414b081c67",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 1157115
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-original-readback-v3-20261013.json",
+      "declaredSHA256": "95808e942d08a0560859e386d24384666eb48e0b9c1d4face17603829472edc8",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 11454
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-original-submit-flow-query-readonly-20261013.json",
+      "declaredSHA256": "ed31629a7146fba4aff441d67e59ba37d31d1b49bd8aa87ed2a7a18286c0d184",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 721
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-failed-submit-full-protection-readonly-v1-20261013.json",
+      "declaredSHA256": "6c5ef5d03796502052fa26633d50947656391e22498da0caba7a815838bb742f",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 5340740
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-two-api-publication-detail-readback-v2-20261013.json",
+      "declaredSHA256": "4485ea800430d5221e14037e64a4f86c61abf2709c31cdf33d5370b599cad409",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 5458309
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\mandatory-native-contract-deployment-20261013.json",
+      "declaredSHA256": "924deb06128b0cf318388e36949019e620418512a913a9fd9f57da9595367d3c",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 2882
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-two-api-original-stage-commit-readback-v1-20261013.json",
+      "declaredSHA256": "246d77964622225d42083224f13f506da155be61aa6d036f0c125bc513d83273",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 5465021
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-new-requests-prepare-v5-20261013.json",
+      "declaredSHA256": "0fa77dcd37e342583725b6b8907b32073c9b11808188c3103012450bb5245799",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 5464402
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-userb-approve-normal-ui-20261013.json",
+      "declaredSHA256": "e0572b07a7059722c15374f2b2b46c8f0a02075ad6741939bf4f972c3edd7b78",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 7742
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-userb-reject-normal-ui-20261013.json",
+      "declaredSHA256": "6f1259d12fe11e47416da75290099f424816e7ea3f23f7e4f2fa3069ff514fe7",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 7654
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-userb-own-todos-after-terminals-20261013.json",
+      "declaredSHA256": "da94187ddb7b4bcc7f1473f95a19b958d08626696dcad63270721c18a932fa93",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 13884
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-new-requests-full-readback-v5-20261013.json",
+      "declaredSHA256": "c4ead8a13b32f2a0d1e9cb9e27e74d62c3017fea323edcc80991105bd27e9b5b",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 5524878
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-userb-two-terminals-and-own-todos-20261013.json",
+      "declaredSHA256": "fbcfe0d24b14869ab088759fff2e006d0346ae38c84f9117c4f311663af5feee",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 30291
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-new-requests-approve-result-v5-20261013.json",
+      "declaredSHA256": "485f0558b9ced46890b2a0b951298b151fca09d591d715056f1c8b22df40277d",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 2062241
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-new-requests-reject-result-v5-20261013.json",
+      "declaredSHA256": "8367ecc5da8dc267dc5cb9e2846664fe37f6354cd374d3a11704dd99c33cfaa8",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 2081251
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-new-requests-terminal-readback-v2-20261013.json",
+      "declaredSHA256": "e783acae0352f052ec35cbb54eca29a8055a0a714b7d917654ceefd21a930114",
+      "copied": false,
+      "reason": "existing raw repository evidence or historical reference; not a portable runnable export",
+      "declaredBytes": 2586104
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\approval-native-columns-deployment-20261013.json",
+      "declaredSHA256": "2800a12a2b5a81b6cc23c697086b6081bd06f9857bb4011477fabbb5d3340187",
+      "copied": false,
+      "reason": "existing repository raw evidence or runtime identity; fixed-machine audit only, not copied",
+      "declaredBytes": 8067
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-new-requests-terminal-readback-v3-20261013.json",
+      "declaredSHA256": "58db394a4811da713ad66df38ddfaea968b5594f577e032f6a2032b9f74f39db",
+      "copied": false,
+      "reason": "existing repository raw evidence or runtime identity; fixed-machine audit only, not copied",
+      "declaredBytes": 2592751
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\test\\approvalReadback.test.ts",
+      "declaredSHA256": "face7d043faa9774f7e75ba7b4bf9d3ccef07aba4775aa89abf8080de399bf4c",
+      "copied": false,
+      "reason": "existing repository raw evidence or runtime identity; fixed-machine audit only, not copied",
+      "declaredBytes": 38200
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\packages\\locode-mcp\\dist\\cli.cjs",
+      "declaredSHA256": "b8ca2eb57a727335a57677b9a0b97cb707a71352f3c0f14633f8ef6bd1564afb",
+      "copied": false,
+      "reason": "existing repository raw evidence or runtime identity; fixed-machine audit only, not copied",
+      "declaredBytes": 19581810
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\locode-www\\vendor\\claude-lib\\packages\\locode-mcp\\src\\approvalReadbackService.ts",
+      "declaredSHA256": "dcf9068e470a94c7bcd6b479890192267dc5c01a65b5568d44f5418cb0f01e95",
+      "copied": false,
+      "reason": "existing repository raw evidence or runtime identity; fixed-machine audit only, not copied",
+      "declaredBytes": 17453
+    },
+    {
+      "path": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/f06-patfix-new-requests-terminal-readback-v4-20261013.json",
+      "declaredSHA256": "213eba5217c5755805ca2f8d353af40204ff6d2ae9e3adf7d2dac4ebe1e25334",
+      "declaredBytes": 7838476,
+      "copied": false,
+      "reason": "actual completed v4 native terminal/full scoped protection report; repository original not duplicated"
+    }
+  ],
+  "warehouseDuplicateBoundary": "TEMP warehouse result equals existing field/f06-warehouse-readonly-candidate-preflight-20261013.json; reference only, not copied.",
+  "deploymentEvidence": {
+    "receiptPath": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/approval-native-columns-deployment-20261013.json",
+    "receiptSHA256": "2800a12a2b5a81b6cc23c697086b6081bd06f9857bb4011477fabbb5d3340187",
+    "sourceFiles": "11 exact original build/test logs plus original receipt PS1; all retained byte-for-byte.",
+    "initialFailuresRetained": [
+      "b15-approval-columns-web-api-build-20261013.log",
+      "b15-approval-columns-public-cli-build-20261013.log"
+    ],
+    "initialFailureBoundary": "Running frontend schema output lock caused first upstream build failure. Dependent CLI build could not resolve its upstream output. Root stopped verified frontend listeners and built upstream before the dependent CLI; later builds succeeded. Original failures are not test passes.",
+    "separateTestEvidence": {
+      "approvalReadbackPassed": 23,
+      "approvalReadbackTotal": 23,
+      "builtStdioPassed": 3,
+      "builtStdioTotal": 3,
+      "typecheckExit": 0,
+      "formatExit": 0
+    },
+    "skipTestsPackagingCount": 2,
+    "packagingIsTestEvidence": false,
+    "businessTerminalPassedClaimedByDeployment": false
+  },
+  "sourceBytesRetained": true,
+  "inMemoryZIPReadbackMatched": true,
+  "builder": {
+    "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-terminal-helper-archive-build-final-20261013.py",
+    "sha256": "293e84f1064305455040b68dfe41cf34adfb051ed91c2aa48714e3b585d02f4e"
+  },
+  "archive": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-patfix-requests-terminal-helpers-20261013.zip",
+    "bytes": 287341,
+    "sha256": "1d976136edd58a2b6b787fe171ca13915f9d4287c30a9588b3851a1b2820f47f"
+  }
+}
