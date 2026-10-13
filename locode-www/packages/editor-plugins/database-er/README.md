@@ -47,3 +47,5 @@ V2 `tableDesign` 以 `resources[]` 和每表 `resourceId` 支持多库同屏。�
 The `pluginDatabaseEr` namespace covers fixed editor controls, connection forms, groups, table and relation properties, column configuration, record editing, batch previews and frontend feedback. Components subscribe to locale for presentation; stores, edit sessions, protection fingerprints, selected rows, query filters, request scopes and document/history identities remain stable. Module-level UI options and operation messages use live getters; local keyed feedback and validation errors render in the current locale.
 
 Database/table/column labels, record values, connections and credentials, raw metadata dictionaries, SQL, backend messages and operation log bodies are user or backend data and remain verbatim. Canonical seeds such as 未命名数据库, 新分组 and the generated primary-key comment 主键 are preserved in saved documents. Built-in field-type captions are selected explicitly by logical type code; enum/value/type codes never change.
+
+V2 设计加载及序列化共用 Schema 的规范来源检查。普通文档保存由原生 tableDesign write guard 对新建或变更来源重新读取并核验实际共享表、应用资源授权、完整字段和草稿指纹；旧正文中完全未变的来源只作保留基线。保存仍只改变所选文档，不创建共享草稿、不执行 DDL、不刷新全局待提交队列。

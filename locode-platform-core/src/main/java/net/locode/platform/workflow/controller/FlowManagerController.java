@@ -22,6 +22,7 @@ import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.WorkflowQueryCondition;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dto.FlowStateUpdateCommand;
 import net.locode.platform.workflow.dto.FlowVersionUpgradeCommand;
 import net.locode.platform.workflow.dto.UserTask;
@@ -260,10 +261,19 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/node/{nodeInstId}/forceCommit")
     @WrapUpResponseBody
     public ResponseData forceCommit(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowRuntimeQueryService, nodeInstId, request, true,
+        FlowInstance flowInst = FlowOptAuthUtil.assertAndLogFlowInstanceByNode(
+            flowRuntimeQueryService, nodeInstId, request, true,
             "workflow", "forceCommit", "强制提交节点：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        flowNodeDispatchService.forceCommit(nodeInstId, currentUser);
+        flowNodeDispatchService.forceCommit(nodeInstId, WorkflowExecutionContext.builder()
+            .topUnit(flowInst.getTopUnit())
+            .applicationId(flowInst.getApplicationId())
+            .moduleId(flowInst.getModuleId())
+            .operator(currentUser)
+            .locale(WebOptUtils.getCurrentLocale(request))
+            .loginInfo(SessionDataUtils.getSessionLoginInfo(request))
+            .requestIp(WebOptUtils.getRequestAddr(request))
+            .build());
         return ResponseData.makeSuccessResponse();
     }
 

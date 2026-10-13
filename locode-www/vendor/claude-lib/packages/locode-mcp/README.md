@@ -655,3 +655,5 @@ inherit another connection's source IDs; reimport its URI and compare the record
 attachments reuse the configured server extractor; browser local paths are unavailable and
 platform files/binary web documents require trusted host readers. DNS preflight alone does not
 guarantee protection at the actual connection; the host's network policy still applies.
+
+Live `artifact_validate` and `artifact_stage` for `db` documents share canonical V2 structure checks and the application-scoped read-only source gate. New document `fileId` remains optional; update binds the actual native document/module/type. New or changed source snapshots require actual native table identities, current application resource access, complete normalized columns and (for shared drafts) the current draft fingerprint. Exact unchanged old snapshots remain comparison baselines, not new proof. `artifact_commit` is checked again by the ordinary native document write guard, also used by editor Write/Edit saves. These operations never create a shared table or execute DDL; use the separate reviewed database tools for those actions.

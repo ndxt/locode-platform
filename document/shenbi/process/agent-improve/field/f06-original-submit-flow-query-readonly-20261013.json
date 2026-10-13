@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "originalAttemptSHA256": "91bdd8d54cefb5d2a90af3ca3246e8efd8bf985e3277a7b1049f2a414b081c67",
+  "method": "GET",
+  "path": "/flow/manager",
+  "query": {
+    "applicationId": "TestOnt01",
+    "flowCode": "de59e0c34e0e",
+    "flowOptId": "eedcd474b6554531ab026dcd9e0b72a2",
+    "includeArchived": "true",
+    "pageNo": 1,
+    "pageSize": 100
+  },
+  "httpStatus": 200,
+  "response": {
+    "code": 0,
+    "data": {
+      "objList": [],
+      "pageDesc": {
+        "pageNo": 1,
+        "pageSize": 100,
+        "rowEnd": 100,
+        "rowStart": 0,
+        "totalRows": 0
+      }
+    },
+    "message": "OK"
+  },
+  "businessDispatches": 0,
+  "credentialsReadIntoMemoryOnly": true,
+  "noReplay": true
+}

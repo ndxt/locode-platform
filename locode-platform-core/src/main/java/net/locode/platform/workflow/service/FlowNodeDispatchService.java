@@ -1,6 +1,7 @@
 package net.locode.platform.workflow.service;
 
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.po.NodeInstance;
 
 /**
@@ -18,7 +19,7 @@ public interface FlowNodeDispatchService {
 
     NodeInstance reclaimNode(String nodeInstId, String userCode);
 
-    String forceCommit(String nodeInstId, UserInfo managerUser);
+    String forceCommit(String nodeInstId, WorkflowExecutionContext context);
 
     NodeInstance reStartFlow(String flowInstId, UserInfo managerUser, Boolean force);
 

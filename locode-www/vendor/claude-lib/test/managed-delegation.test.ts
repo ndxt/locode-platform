@@ -10,6 +10,8 @@ import {
   type RuntimeTool,
 } from '../packages/core/src/core.js';
 import { partitionDelegationToolCalls } from '../packages/core/src/tools/toolScheduling.js';
+import { createTodoWriteTool } from '../packages/core/src/tools/todo/createTodoWriteTool.js';
+import { restoreBatch } from '../packages/core/src/runtime/batchProgress.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
 import {
   createLocodeApiRuntimeToolFactory,
@@ -291,9 +293,10 @@ async function fixture(
     failFirst?: boolean;
     maxConcurrent?: number;
     maxTotalPerRoot?: number;
+    recovery?: boolean;
   } = {},
 ) {
-  const first = createApiWriterPilotWorkOrder();
+  const first = createApiWriterPilotWorkOrder(options.recovery ? 'edit' : 'create');
   const second = structuredClone(first);
   if (!options.sameTarget)
     second.target = {
@@ -304,13 +307,18 @@ async function fixture(
     };
   second.objective = 'Independent second reviewed quote calculation.';
   second.request.path = '/second-preview';
-  const orders = [first, second];
+  const orders = options.recovery ? [first] : [first, second];
   const backend = createApiWriterPilotBackend(first);
   const service = new LocodeArtifactService({
     applicationId: first.applicationId,
     client: backend.client,
   });
-  const base = createMemoryWorkspaceAdapter();
+  const base = createMemoryWorkspaceAdapter(
+    options.recovery ? { [first.target.path]: JSON.stringify(submitted(first)) } : {},
+  );
+  const storage = createMemoryStorageAdapter();
+  const writeInputs: unknown[] = [];
+  const initialSnapshot = await base.readTextWithMetadata(first.target.path);
   const writes: string[] = [],
     order: string[] = [],
     traces: AgentTraceEvent[] = [];
@@ -319,6 +327,7 @@ async function fixture(
     async writeTextAtomic(path: string, content: string, input: any) {
       const result = await base.writeTextAtomic!(path, content, input);
       writes.push(path);
+      writeInputs.push(structuredClone(input));
       return result;
     },
   };
@@ -352,13 +361,15 @@ async function fixture(
       };
     },
   };
-  const apiTools = createLocodeApiRuntimeToolFactory({
-    readContext: (input) => service.readApiWriterContext(input),
-    readSkillResource: async (uri) => {
-      const match = /^skill:\/\/([^/]+)\/(.+)$/.exec(uri)!;
-      return readSkillFile(match[1], match[2]);
-    },
-  }).createTools(validate, diff);
+  const createApiTools = () =>
+    createLocodeApiRuntimeToolFactory({
+      readContext: (input) => service.readApiWriterContext(input),
+      readSkillResource: async (uri) => {
+        const match = /^skill:\/\/([^/]+)\/(.+)$/.exec(uri)!;
+        return readSkillFile(match[1], match[2]);
+      },
+    }).createTools(validate, diff);
+  const apiTools = createApiTools();
   const delegate = apiTools[0]!;
   if (options.unmarked) delete delegate.managedDelegation;
   const ordinary: RuntimeTool = {
@@ -407,8 +418,15 @@ async function fixture(
         }
         const turn = child.turn++;
         const selected = orders[child.index]!;
-        const calls =
-          turn === 0
+        const calls = options.recovery
+          ? turn === 0
+            ? [{ name: 'mcp__locode_api__context', input: {} }]
+            : turn === 1
+              ? [{ name: 'mcp__locode_api__read_target', input: {} }]
+              : turn === 2
+                ? [{ name: 'mcp__locode_api__submit', input: { api: submitted(selected) } }]
+                : []
+          : turn === 0
             ? [{ name: 'mcp__locode_api__context', input: {} }]
             : turn === 1
               ? [{ name: 'mcp__locode_api__submit', input: { api: submitted(selected) } }]
@@ -429,6 +447,7 @@ async function fixture(
                 query: 'Reviewed typed API delegation',
                 names: [
                   LOCODE_API_DELEGATE_TOOL_NAME,
+                  ...(options.recovery ? ['TodoWrite'] : []),
                   ...(options.writeBetween ? [ordinary.name] : []),
                 ],
               },
@@ -437,11 +456,46 @@ async function fixture(
           'parent-discovery',
         );
       } else if (
+        options.recovery &&
+        !request.messages.some((message) => message.toolCallId === 'recovery-register')
+      ) {
+        yield* modelEvents(
+          [
+            {
+              id: 'recovery-register',
+              name: 'TodoWrite',
+              input: {
+                batch: {
+                  id: 'typed-api-native-integration',
+                  objective: first.objective + '\nReviewed work order: ' + JSON.stringify(first),
+                  targets: [first.target.path],
+                },
+              },
+            },
+          ],
+          'parent-register',
+        );
+      } else if (
         request.messages.some(
           (message) => message.role === 'tool' && message.name === LOCODE_API_DELEGATE_TOOL_NAME,
         )
       )
-        yield* modelEvents([], 'parent-final');
+        yield* modelEvents(
+          options.recovery
+            ? [
+                {
+                  name: 'TodoWrite',
+                  input: {
+                    checkpoint: {
+                      reason:
+                        'Local child delivery is incomplete; native integration remains pending.',
+                    },
+                  },
+                },
+              ]
+            : [],
+          'parent-final',
+        );
       else {
         const calls = orders.map((work_order, i) => ({
           id: `delegate-${i}`,
@@ -455,32 +509,55 @@ async function fixture(
     },
   };
   const create = engine === 'claude' ? createClaudeCodeAgentRuntime : createPiAgentRuntime;
-  const runtime = await create({
-    defaultModel: 'dispatch-fixture',
-    maxTurns: 8,
-    subagents: {
-      enabled: true,
-      maxConcurrent: options.maxConcurrent ?? 2,
-      maxDepth: 1,
-      maxTotalPerRoot: options.maxTotalPerRoot ?? 3,
-      maxRunMs: 3000,
-    },
-    adapters: {
-      model,
-      workspace,
-      storage: createMemoryStorageAdapter(),
-      permissions: browserAutoPermission(),
-      agents: createLocodeApiWriterAgentProvider({ listAgents: async () => [] }),
-      trace: {
-        emit(event) {
-          traces.push(event);
+  const reopen = (nextModel: ModelAdapter, runtimeApiTools = createApiTools()) =>
+    create({
+      defaultModel: 'dispatch-fixture',
+      maxTurns: 8,
+      subagents: {
+        enabled: true,
+        maxConcurrent: options.maxConcurrent ?? 2,
+        maxDepth: 1,
+        maxTotalPerRoot: options.maxTotalPerRoot ?? 3,
+        maxRunMs: 3000,
+      },
+      adapters: {
+        model: nextModel,
+        workspace,
+        storage,
+        permissions: browserAutoPermission(),
+        agents: createLocodeApiWriterAgentProvider({ listAgents: async () => [] }),
+        trace: {
+          emit(event) {
+            traces.push(event);
+          },
         },
       },
-    },
-    toolRegistry: { createTools: () => [...apiTools, ordinary] },
-  });
+      toolRegistry: {
+        createTools: () => [
+          ...runtimeApiTools,
+          ordinary,
+          ...(options.recovery ? [createTodoWriteTool()] : []),
+        ],
+      },
+    });
+  const runtime = await reopen(model, apiTools);
   const session = await runtime.createSession({ cwd: '/workspace' });
-  return { runtime, session, starts, writes, order, traces, release, backend };
+  return {
+    runtime,
+    session,
+    starts,
+    writes,
+    order,
+    traces,
+    release,
+    backend,
+    first,
+    storage,
+    workspace,
+    reopen,
+    initialSnapshot,
+    writeInputs,
+  };
 }
 
 function modelEvents(calls: Array<{ id?: string; name: string; input: unknown }>, id: string) {
@@ -538,3 +615,213 @@ async function waitFor(check: () => boolean) {
 function deliveryLedger(messages: RuntimeMessage[]) {
   return messages.filter((message) => message.role === 'tool' && message.name !== 'ToolSearch');
 }
+
+for (const engine of ['claude', 'pi'] as const)
+  describe(`${engine} typed API parent recovery`, () => {
+    it.each(['unchanged', 'generation', 'target-version'] as const)(
+      'preserves an incomplete exact edit after compaction/reconstruction without replay (%s)',
+      async (fault) => {
+        const f = await fixture(engine, { recovery: true, maxConcurrent: 1, maxTotalPerRoot: 1 });
+        let resumedRuntime: Awaited<ReturnType<typeof f.reopen>> | undefined;
+        try {
+          f.release();
+          const events = await collectBrowserEvents(
+            f.session.send('Create only the reviewed local edit; do not integrate it.'),
+          );
+          expect(events.findLast((event) => event.type === 'result')).toMatchObject({
+            stopReason: 'batch_checkpoint',
+          });
+          expect(f.starts.size).toBe(1);
+          expect(f.writes).toEqual([f.first.target.path]);
+          expect(f.writeInputs).toEqual([
+            expect.objectContaining({
+              expectedExists: true,
+              expectedVersion: f.initialSnapshot.version,
+              expectedContentHash: f.initialSnapshot.contentHash,
+            }),
+          ]);
+          const receipt = (await f.session.getMessages()).find(
+            (message) => message.role === 'tool' && message.name === LOCODE_API_DELEGATE_TOOL_NAME,
+          )!;
+          expect(receipt.metadata).toMatchObject({
+            isError: true,
+            errorCode: 'LOCODE_API_WORKFLOW_INCOMPLETE',
+            data: {
+              applicationId: f.first.applicationId,
+              generation: f.first.generation,
+              moduleId: f.first.moduleId,
+              fileId: f.first.target.fileId,
+              targetPath: f.first.target.path,
+              submission: 1,
+              validationPassed: false,
+              diffCompleted: false,
+              nativeSaved: false,
+              runtimeAcceptance: 'unverified',
+            },
+          });
+          const pendingBefore = (await restoreBatch(f.storage, f.session.id))!;
+          expect(pendingBefore.items).toHaveLength(1);
+          expect(pendingBefore.items[0]).toMatchObject({
+            path: f.first.target.path,
+            status: 'pending',
+          });
+          expect(pendingBefore.items[0]!.verification).toBeUndefined();
+          expect(pendingBefore.settled).not.toBe(true);
+          expect(pendingBefore.objective).toContain(JSON.stringify(f.first));
+          const deliveredSnapshot = await f.workspace.readTextWithMetadata(f.first.target.path);
+          expect(deliveredSnapshot.version).not.toBe(f.initialSnapshot.version);
+
+          const messagesBeforeCompaction = await f.session.getMessages();
+          const compacted = await f.session.compact({
+            summaryMode: 'local',
+            keepLastMessages: 0,
+            targetInputTokens: 1000,
+          });
+          expect(compacted).toMatchObject({
+            type: 'compact_boundary',
+            metadata: { compacted: true },
+          });
+          expect((await f.session.getMessages()).length).toBeLessThan(
+            messagesBeforeCompaction.length,
+          );
+          expect(await restoreBatch(f.storage, f.session.id)).toEqual(pendingBefore);
+          await f.runtime.dispose();
+          const frozenNative = structuredClone({
+            application: f.backend.application,
+            modules: f.backend.modules,
+            nodes: f.backend.nodes,
+            drafts: [...f.backend.drafts],
+          });
+          if (fault === 'generation') f.backend.application.generation = '8';
+          if (fault === 'target-version') f.backend.nodes[0]!.contentRevision = '4';
+          const changedNative = structuredClone({
+            application: f.backend.application,
+            modules: f.backend.modules,
+            nodes: f.backend.nodes,
+            drafts: [...f.backend.drafts],
+          });
+          const resumeRequests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+          let resumedChildStarts = 0;
+          const resumeCalls = [
+            [{ name: 'mcp__locode_api__context', input: {} }],
+            ...(fault === 'unchanged'
+              ? []
+              : [[{ name: LOCODE_API_DELEGATE_TOOL_NAME, input: { work_order: f.first } }]]),
+            [
+              {
+                name: 'TodoWrite',
+                input: {
+                  checkpoint: {
+                    reason:
+                      'The original child remains closed and native integration is still unverified.',
+                  },
+                },
+              },
+            ],
+          ];
+          let resumeCallIndex = 0;
+          const resumedModel: ModelAdapter = {
+            async *stream(request) {
+              resumeRequests.push(request);
+              if (request.trace?.agentId) {
+                resumedChildStarts += 1;
+                throw new Error('Recovery must not automatically restart the typed child.');
+              }
+              const calls = resumeCalls[resumeCallIndex];
+              if (!calls) throw new Error('Unexpected extra recovery model turn.');
+              const missing = calls.filter(
+                (call) => !request.tools.some((tool) => tool.name === call.name),
+              );
+              if (missing.length) {
+                if (!request.tools.some((tool) => tool.name === 'ToolSearch'))
+                  throw new Error('Required recovery tool is not exposed or discoverable.');
+                yield* modelEvents(
+                  [
+                    {
+                      name: 'ToolSearch',
+                      input: {
+                        query: 'Discover only the exact reviewed recovery tools',
+                        names: missing.map((call) => call.name),
+                      },
+                    },
+                  ],
+                  `parent-recovery-discovery-${resumeRequests.length}`,
+                );
+              } else {
+                resumeCallIndex += 1;
+                yield* modelEvents(calls, `parent-recovery-${resumeRequests.length}`);
+              }
+            },
+          };
+          resumedRuntime = await f.reopen(resumedModel);
+          const resumed = await resumedRuntime.createSession({
+            sessionId: f.session.id,
+            cwd: '/workspace',
+            resume: true,
+          });
+          expect(resumeRequests).toHaveLength(0);
+          expect(resumed.listSubagents()).toHaveLength(0);
+          expect(await restoreBatch(f.storage, resumed.id)).toEqual(pendingBefore);
+          const recovered = await collectBrowserEvents(
+            resumed.send(
+              'Read the retained state; test the old binding only. Do not start another child or integrate.',
+            ),
+          );
+          expect(recovered.findLast((event) => event.type === 'result')).toMatchObject({
+            stopReason: 'batch_checkpoint',
+          });
+          expect(
+            recovered.find(
+              (event) =>
+                event.type === 'tool_result' && event.toolName === 'mcp__locode_api__context',
+            ),
+          ).toMatchObject({ isError: true, errorCode: 'LOCODE_API_WORK_ORDER_MISMATCH' });
+          if (fault !== 'unchanged') {
+            expect(
+              recovered.find(
+                (event) =>
+                  event.type === 'tool_result' && event.toolName === LOCODE_API_DELEGATE_TOOL_NAME,
+              ),
+            ).toMatchObject({ isError: true, errorCode: 'LOCODE_API_WORK_ORDER_REJECTED' });
+            expect(changedNative).not.toEqual(frozenNative);
+          }
+          expect(resumedChildStarts).toBe(0);
+          expect(resumed.listSubagents()).toHaveLength(0);
+          expect(f.starts.size).toBe(1);
+          expect(f.writes).toEqual([f.first.target.path]);
+          expect(await f.workspace.readTextWithMetadata(f.first.target.path)).toEqual(
+            deliveredSnapshot,
+          );
+          expect(
+            structuredClone({
+              application: f.backend.application,
+              modules: f.backend.modules,
+              nodes: f.backend.nodes,
+              drafts: [...f.backend.drafts],
+            }),
+          ).toEqual(changedNative);
+          expect(f.backend.requests.every((request) => request.method === 'GET')).toBe(true);
+          const pendingAfter = (await restoreBatch(f.storage, resumed.id))!;
+          expect(pendingAfter.items).toHaveLength(1);
+          expect(pendingAfter.items[0]!.path).toBe(pendingBefore.items[0]!.path);
+          expect(pendingAfter.items[0]!.checks).toEqual(pendingBefore.items[0]!.checks);
+          expect(pendingAfter.items[0]!.status).toBe('blocked');
+          expect(pendingAfter.items[0]!.verification).toMatchObject({
+            saved: false,
+            valid: false,
+            readback: 'unknown',
+            unavailable: true,
+          });
+          expect(pendingAfter.objective).toBe(pendingBefore.objective);
+          expect(pendingAfter.settled).not.toBe(true);
+          expect(f.traces.filter((event) => event.name === 'subagent.run.terminal')).toHaveLength(
+            1,
+          );
+        } finally {
+          f.release();
+          await resumedRuntime?.dispose();
+          await f.runtime.dispose();
+        }
+      },
+    );
+  });

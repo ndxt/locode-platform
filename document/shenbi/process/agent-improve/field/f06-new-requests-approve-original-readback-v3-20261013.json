@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "helperSHA256": "1feb0d30c94c24b5fafadaf19cfb9315f015e46e9bc2b53aca451ed272a9509a",
+  "inputsSHA256": "f605fc8f3cea7a00284433a75ae9063c7dea7f20c0629bc7b8c205b8d7d5d1c4",
+  "mode": "original-readonly",
+  "case": "approve",
+  "startedAt": "2026-10-13T09:05:24.897575+00:00",
+  "state": "original_primary_key_readonly_observation_no_replay",
+  "assertions": {
+    "storage.exactFiniteLocalBounds": true,
+    "initial.rootFinalSourceSealExecutionReady": true,
+    "initial.helperAndInputFrozen": true,
+    "initial.runtimeSourcesExact": true,
+    "initial.nativeSourcesExact": true,
+    "initial.reviewedEvidenceExact": true,
+    "originalAttempt.exactRootSHA": true,
+    "actualRootReviewedTwoAPIPublication.exactRootSHA": true,
+    "baseline.actualFullBothAPIsPublished": true,
+    "baseline.actualUserAppFlowAndBothSelectedPublished": true,
+    "reviewedReferences.helperAndInputFrozen": true,
+    "reviewedReferences.runtimeSourcesExact": true,
+    "reviewedReferences.nativeSourcesExact": true,
+    "reviewedReferences.reviewedEvidenceExact": true,
+    "bootstrap.nativeLocalAddress": true,
+    "recovery.frozenOriginalAttempt": true,
+    "continuationOriginalSAVE.exactRootSHA": true,
+    "continuationOriginalReadonly.exactRootSHA": true,
+    "continuation.originalOneSAVEZeroSUBMITOnlyTimestampFailure": true,
+    "continuation.originalReadbackZeroBusinessAndExactSource": true,
+    "gateway.save.exactActualSuccessfulRuntimeEnvelope": true,
+    "continuation.actualOriginalIdentityAndPrecisionAnchor": true,
+    "case.exactReviewedCase": true,
+    "case.onlyFrozenReviewedBody": true,
+    "save.actualIDsAndNativeImmutableHeader": true,
+    "save.actualNativeTimestampObservedPrecisionSix": true,
+    "save.nativeLineExactActualReturnedIdentityAndReviewedData": true,
+    "recovery.originalSAVEProvenanceExact": true,
+    "recovery.actualPrimaryKeyRequiredNoMarkerLookup": true,
+    "recovery:actualUserD.exactNativeGETAllowlist": true,
+    "recovery:actualUserD.helperAndInputFrozen": true,
+    "recovery:actualUserD.runtimeSourcesExact": true,
+    "recovery:actualUserD.nativeSourcesExact": true,
+    "recovery:actualUserD.reviewedEvidenceExact": true,
+    "recovery:actualUserD.httpAndBusinessSuccess": true,
+    "recovery.actualUserD": true,
+    "recovery:originalPK.onlyActualObservedPrimaryKey": true,
+    "recovery:originalPK:head:1.exactNativeGETAllowlist": true,
+    "recovery:originalPK:head:1.helperAndInputFrozen": true,
+    "recovery:originalPK:head:1.runtimeSourcesExact": true,
+    "recovery:originalPK:head:1.nativeSourcesExact": true,
+    "recovery:originalPK:head:1.reviewedEvidenceExact": true,
+    "recovery:originalPK:head:1.httpAndBusinessSuccess": true,
+    "recovery:originalPK:head.pageShape.1": true,
+    "recovery:originalPK:head.finitePage.1": true,
+    "recovery:originalPK:head.stableTotal.1": true,
+    "recovery:originalPK:head.noOverflow.1": true,
+    "recovery:originalPK:head.complete": true,
+    "recovery:originalPK:head.completeUniqueKeys": true,
+    "recovery:originalPK:lines:1.exactNativeGETAllowlist": true,
+    "recovery:originalPK:lines:1.helperAndInputFrozen": true,
+    "recovery:originalPK:lines:1.runtimeSourcesExact": true,
+    "recovery:originalPK:lines:1.nativeSourcesExact": true,
+    "recovery:originalPK:lines:1.reviewedEvidenceExact": true,
+    "recovery:originalPK:lines:1.httpAndBusinessSuccess": true,
+    "recovery:originalPK:lines.pageShape.1": true,
+    "recovery:originalPK:lines.finitePage.1": true,
+    "recovery:originalPK:lines.stableTotal.1": true,
+    "recovery:originalPK:lines.noOverflow.1": true,
+    "recovery:originalPK:lines.complete": true,
+    "recovery:originalPK:lines.completeUniqueKeys": true,
+    "recovery:originalPK.nativeFilterAndExactlyOneHeadOneLine": true,
+    "final.helperAndInputFrozen": true,
+    "final.runtimeSourcesExact": true,
+    "final.nativeSourcesExact": true,
+    "final.reviewedEvidenceExact": true,
+    "final.noUnauthorizedSideEffects": true,
+    "final.exactFiniteBusinessAttemptCounters": true
+  },
+  "steps": [
+    {
+      "entry": "native",
+      "label": "recovery:actualUserD",
+      "path": "/sys/auth/currentUser",
+      "query": {},
+      "method": "GET",
+      "readOnlySemantic": true,
+      "state": "observed",
+      "requestedAt": "2026-10-13T09:05:25.239406+00:00",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "observedAt": "2026-10-13T09:05:27.406502+00:00",
+      "data": {
+        "createTime": "2026-09-11 09:34:55",
+        "creator": "Ulu2vldq",
+        "emailId": "",
+        "jobNumber": "",
+        "lastUpdateTime": "2026-09-11 09:40:55",
+        "loginName": "UserD",
+        "phoneNumber": "",
+        "pwdExpiredTime": "[REDACTED]",
+        "userCode": "Uuxbgvbt",
+        "userName": "测试开发",
+        "userOrder": 1,
+        "userStatus": "T",
+        "userTag": "",
+        "userType": "M",
+        "userWord": "[REDACTED]"
+      }
+    },
+    {
+      "entry": "native",
+      "label": "recovery:originalPK:head:1",
+      "path": "/res/data/_B7-adZPSvm9Nx5CBgx0Zw/list",
+      "query": {
+        "pageNo": 1,
+        "pageSize": 100,
+        "requestId": "eedcd474b6554531ab026dcd9e0b72a2"
+      },
+      "method": "GET",
+      "readOnlySemantic": true,
+      "state": "observed",
+      "requestedAt": "2026-10-13T09:05:27.480450+00:00",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "observedAt": "2026-10-13T09:05:29.717962+00:00",
+      "data": {
+        "objList": [
+          {
+            "applicantId": "Uuxbgvbt",
+            "collector": "B15_F06_20261013_UserD_APPROVE_e7d454a9560d",
+            "department": "B15_F06_20261013",
+            "purpose": "B15_F06_20261013_UserD_APPROVE_e7d454a9560d",
+            "requestId": "eedcd474b6554531ab026dcd9e0b72a2",
+            "requestNo": "e874c1a1c38b4e4c89d5ccf8d6a76709",
+            "requestedAt": "2026-10-13 16:28:36.459899",
+            "reviewState": "draft"
+          }
+        ],
+        "pageDesc": {
+          "pageNo": 1,
+          "pageSize": 100,
+          "rowEnd": 100,
+          "rowStart": 0,
+          "totalRows": 1
+        }
+      }
+    },
+    {
+      "entry": "native",
+      "label": "recovery:originalPK:lines:1",
+      "path": "/res/data/yOVQt4cRSQuvM3beooBGqQ/list",
+      "query": {
+        "pageNo": 1,
+        "pageSize": 100,
+        "requestId": "eedcd474b6554531ab026dcd9e0b72a2"
+      },
+      "method": "GET",
+      "readOnlySemantic": true,
+      "state": "observed",
+      "requestedAt": "2026-10-13T09:05:29.797072+00:00",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "observedAt": "2026-10-13T09:05:32.002672+00:00",
+      "data": {
+        "objList": [
+          {
+            "lineId": "a6073b0b22b24b40ab781ab6a8999b3f",
+            "productName": "B15 F06 test item",
+            "quantity": 1.25,
+            "requestId": "eedcd474b6554531ab026dcd9e0b72a2",
+            "specification": "TEST-1",
+            "unit": "升"
+          }
+        ],
+        "pageDesc": {
+          "pageNo": 1,
+          "pageSize": 100,
+          "rowEnd": 100,
+          "rowStart": 0,
+          "totalRows": 1
+        }
+      }
+    }
+  ],
+  "saveCalls": 0,
+  "submitCalls": 0,
+  "businessOrWorkflowDispatches": 0,
+  "nativeCommitCalls": 0,
+  "stageCalls": 0,
+  "publicationCalls": 0,
+  "approvalCalls": 0,
+  "modelCalls": 0,
+  "automaticRetries": 0,
+  "privateStageReadCalls": 0,
+  "httpReadCalls": 3,
+  "protocolCalls": 0,
+  "readonlyContentPOSTs": 0,
+  "fullPostProtectionVerified": false,
+  "fullF06Acceptance": false,
+  "boundary": "Official ShenBi gateway_run diagnostic retains published native roles; not Bubble or business MCP. Whole old head/line not scanned. Exact metadata, seven full inventory/warehouse datasets, old B15 record, two new records are protected. UserB approval remains normal UI. Counts are observations, not global content proof. No atomic read-set claim.",
+  "originalAttemptReference": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-submit-result-v3-20261013.json",
+    "sha256": "91bdd8d54cefb5d2a90af3ca3246e8efd8bf985e3277a7b1049f2a414b081c67"
+  },
+  "actualRootReviewedTwoAPIPublicationReference": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-two-api-publication-detail-readback-v2-20261013.json",
+    "sha256": "4485ea800430d5221e14037e64a4f86c61abf2709c31cdf33d5370b599cad409"
+  },
+  "publicationReference": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-two-api-publication-detail-readback-v2-20261013.json",
+    "sha256": "4485ea800430d5221e14037e64a4f86c61abf2709c31cdf33d5370b599cad409"
+  },
+  "publicationAfterDigest": "b5c8869742dc2ef6aab6c0bf6c76cd1c8136a749e5722b91fc34da6fbc490a36",
+  "bootstrap": {
+    "credentialsInMemoryOnly": true,
+    "configRecorded": false,
+    "providerRead": false,
+    "sourceBinNoFallback": true
+  },
+  "continuationOriginalSAVEReference": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-result-v1-20261013.json",
+    "sha256": "737378221b8dab80985311158726a68765cb54e3df3f8c6bedef6b15898792f5"
+  },
+  "continuationOriginalReadonlyReference": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-original-readback-v1-20261013.json",
+    "sha256": "b6f13b06ccae39835205fa21c24cef84f2b70cddeed6139b2bf0ec8117bcceab"
+  },
+  "actualOriginalRows": {
+    "head": {
+      "applicantId": "Uuxbgvbt",
+      "collector": "B15_F06_20261013_UserD_APPROVE_e7d454a9560d",
+      "department": "B15_F06_20261013",
+      "purpose": "B15_F06_20261013_UserD_APPROVE_e7d454a9560d",
+      "requestId": "eedcd474b6554531ab026dcd9e0b72a2",
+      "requestNo": "e874c1a1c38b4e4c89d5ccf8d6a76709",
+      "requestedAt": "2026-10-13 16:28:36.459899",
+      "reviewState": "draft"
+    },
+    "lines": [
+      {
+        "lineId": "a6073b0b22b24b40ab781ab6a8999b3f",
+        "productName": "B15 F06 test item",
+        "quantity": 1.25,
+        "requestId": "eedcd474b6554531ab026dcd9e0b72a2",
+        "specification": "TEST-1",
+        "unit": "升"
+      }
+    ]
+  },
+  "nextAction": "Stop. Original dispatched attempts remain frozen. No SAVE/SUBMIT replay, marker discovery, approval, new stage or fabricated receipt.",
+  "finishedAt": "2026-10-13T09:05:32.089891+00:00",
+  "journalReceipt": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-new-requests-approve-original-readback-v3-20261013.journal.jsonl",
+    "schemaVersion": 1,
+    "mode": "exclusive-unbuffered-append-only-jsonl-state-deltas",
+    "confirmedEvents": 84,
+    "confirmedBytes": 30564,
+    "confirmedContentSHA256": "dd07a3f65e774f894f057c0faa13a45b3d2448042c043c6665651d60fd4c4fdd",
+    "lastConfirmedLineSHA256": "b7b3424adebdfc2254b26b514256fde264a1396c5229307840ba8a68091d7731",
+    "appendFailedNoRetry": false,
+    "hashBoundary": "Only complete append/write/flush/fsync-success lines are confirmed; an unconfirmed partial/tail line is never replayed as confirmed.",
+    "terminalBoundary": "When appendFailedNoRetry is false, replayed confirmed state equals terminal minus journalReceipt. On failure terminal may include unconfirmed in-memory outcomes; they are not acknowledged journal evidence."
+  }
+}

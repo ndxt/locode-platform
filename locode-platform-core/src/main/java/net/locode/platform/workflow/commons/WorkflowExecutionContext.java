@@ -26,6 +26,8 @@ public final class WorkflowExecutionContext {
     private final UserInfo operator;
     private final Locale locale;
     private final LoginInfo loginInfo;
+    /** Actual server request audit address, never a replacement authentication identity. */
+    private final String requestIp;
     private final boolean system;
     /** 请求/操作级追踪 ID（对应 OperationLog.correlationId），用于结构化日志关联 */
     private final String correlationId;
@@ -37,6 +39,7 @@ public final class WorkflowExecutionContext {
         this.operator = builder.operator;
         this.locale = builder.locale;
         this.loginInfo = builder.loginInfo;
+        this.requestIp = builder.requestIp;
         this.system = builder.system;
         this.correlationId = builder.correlationId;
     }
@@ -57,6 +60,7 @@ public final class WorkflowExecutionContext {
             .operator(context.getCurrentUser())
             .locale(context.getLocale())
             .loginInfo(context.getCurrentLoginInfo())
+            .requestIp(context.getRequestIp())
             .correlationId(context.getLogId())
             .build();
     }
@@ -80,6 +84,7 @@ public final class WorkflowExecutionContext {
         private UserInfo operator;
         private Locale locale;
         private LoginInfo loginInfo;
+        private String requestIp;
         private boolean system;
         private String correlationId;
 
@@ -115,6 +120,11 @@ public final class WorkflowExecutionContext {
 
         public Builder loginInfo(LoginInfo loginInfo) {
             this.loginInfo = loginInfo;
+            return this;
+        }
+
+        public Builder requestIp(String requestIp) {
+            this.requestIp = requestIp;
             return this;
         }
 

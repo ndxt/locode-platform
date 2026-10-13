@@ -758,6 +758,7 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
         moduleOptContext.setOptApiInfo(subApiInfo);
         moduleOptContext.setExitWhenError(dataOptContext.getExitWhenError());
         moduleOptContext.setRunType(dataOptContext.getRunType());
+        moduleOptContext.setRequestIp(dataOptContext.getRequestIp());
         //添加原始调用参数
         moduleOptContext.setStackData(ConstantValue.MODULE_CALL_TAG, callParams);
         //添加调用环境的上下文
@@ -765,6 +766,7 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
         moduleOptContext.setStackData(ConstantValue.REQUEST_HEADERS_TAG, bizModel.getStackData(ConstantValue.REQUEST_HEADERS_TAG));
         moduleOptContext.setStackData(ConstantValue.REQUEST_COOKIES_TAG, bizModel.getStackData(ConstantValue.REQUEST_COOKIES_TAG));
         moduleOptContext.setStackData(ConstantValue.SESSION_DATA_TAG, dataOptContext.getCurrentUser());
+        moduleOptContext.setStackData(ConstantValue.SESSION_LOGIN_INFO_TAG, dataOptContext.getCurrentLoginInfo());
 
         DataOptResult result = runInner(subApiInfo, moduleOptContext);
         Object resultData = result.getResultData();

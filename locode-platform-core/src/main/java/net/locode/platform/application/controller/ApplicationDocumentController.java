@@ -25,6 +25,7 @@ import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.resource.service.TableDesignDocumentWriteGuard;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -52,6 +53,9 @@ public class ApplicationDocumentController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
+
+    @Autowired
+    private TableDesignDocumentWriteGuard tableDesignWriteGuard;
 
     @Operation(summary = "列出应用设计文档", description = "返回应用下文档的摘要列表（不含文档内容），支持按类型过滤")
     @GetMapping("/list/{applicationId}")
@@ -103,6 +107,53 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkApplicationPower(applicationId, currentUser, true);
         applicationDocumentManager.updateTestStatistics(applicationId, targetId, statistics, currentUser.getUserCode());
+    }
+
+    @Operation(summary = "只读核验数据库设计来源", description = "区分创建和更新，核验当前应用、文档及新变更共享表来源，不创建草稿、文档或物理表")
+    @PostMapping("/validate-table-design/{applicationId}")
+    @WrapUpResponseBody
+    public JSONObject validateTableDesign(@PathVariable String applicationId,
+            @RequestBody JSONObject input, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        checkApplicationPower(applicationId, user, true);
+        if (input == null || !java.util.Set.of("operation", "moduleId", "docId", "content").containsAll(input.keySet())
+                || !(input.get("content") instanceof JSONObject)
+                || !(input.get("operation") instanceof String operation)
+                || !java.util.Set.of("create", "update").contains(operation))
+            throw tableDesignInputInvalid();
+        String docId = tableDesignOptionalId(input, "docId", false);
+        String moduleId = tableDesignOptionalId(input, "moduleId", true);
+        boolean creating = "create".equals(operation);
+        ApplicationDocument target;
+        if (creating) {
+            projectWriteTargetResolver.assertCreationScope(applicationId, applicationId, moduleId);
+            target = new ApplicationDocument();
+            target.setApplicationId(applicationId);
+            target.setModuleId(moduleId);
+            target.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+            target.setDocId(docId);
+        } else {
+            if (docId == null) throw tableDesignInputInvalid();
+            target = loadDocument(docId);
+            if (!applicationId.equals(target.getApplicationId())
+                    || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(target.getDocType())
+                    || Boolean.TRUE.equals(target.isDeleted())
+                    || input.containsKey("moduleId") && !java.util.Objects.equals(moduleId, target.getModuleId()))
+                throw tableDesignInputInvalid();
+        }
+        return tableDesignWriteGuard.preview(target, input.getJSONObject("content").toJSONString(), user.getUserCode(), creating);
+    }
+
+    private static String tableDesignOptionalId(JSONObject input, String key, boolean nullable) {
+        if (!input.containsKey(key) || nullable && input.get(key) == null) return null;
+        if (!(input.get(key) instanceof String value) || value.isBlank() || !value.equals(value.trim()))
+            throw tableDesignInputInvalid();
+        return value;
+    }
+
+    private static ObjectException tableDesignInputInvalid() {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.table_design.identity"));
     }
 
     @Operation(summary = "新增文档", description = "创建具有稳定 UUID 的文档")

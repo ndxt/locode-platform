@@ -4,6 +4,15 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 import { MemoryStageRepository } from '../src/stageRepository.js';
 import type { LocodeArtifactInput } from '../src/types.js';
 
+const emptyDesign = () => ({
+  type: 'database-er-module-table-design',
+  format: 'unified',
+  version: 2,
+  resources: [],
+  tables: [],
+  graph: { tables: [], tableIds: [] },
+});
+
 const documentId = '0123456789abcdef0123456789abcdef';
 const apiId = 'native-api-id';
 const moduleId = 'reviewed-owner';
@@ -24,7 +33,7 @@ function fixture(
     moduleId,
     docType: 'tableDesign',
     docName: 'Reviewed database design',
-    docContent: '{"tables":[]}',
+    docContent: JSON.stringify(emptyDesign()),
   };
   let apiDraft = options.apiDraft ?? {
     optApiId: apiId,
@@ -104,6 +113,16 @@ function fixture(
         );
       if (path.endsWith('/app/module/other-owner'))
         return json({ moduleId: 'other-owner', applicationId: 'app1' });
+      if (path.endsWith('/app/document/validate-table-design/app1'))
+        return json({
+          ok: true,
+          persisted: false,
+          applicationId: 'app1',
+          docType: 'tableDesign',
+          operation: body.operation,
+          docId: body.docId ?? null,
+          reviewedDrafts: [],
+        });
       if (path.endsWith('/app/workspace/app1/snapshot'))
         return json({
           mode: 'v2',
@@ -177,7 +196,9 @@ for (const [fileType, docType] of [
       moduleId,
       name: 'Reviewed design',
       path: `Unrelated folder/Reviewed design.${fileType === 'md' ? 'md' : `${fileType}.json`}`,
-      ...(fileType === 'md' ? { source: '# Reviewed design' } : { content: { tables: [] } }),
+      ...(fileType === 'md'
+        ? { source: '# Reviewed design' }
+        : { content: fileType === 'db' ? emptyDesign() : { tables: [] } }),
     };
     const result = await service.stageArtifacts([artifact]);
     assert.equal(result.ok, true, JSON.stringify(result.issues));
@@ -197,7 +218,14 @@ for (const [fileType, docType] of [
     );
     assert.equal(operation.draft.moduleId, moduleId);
     assert.ok(requests.some((request) => request.path.endsWith(`/app/module/${moduleId}`)));
-    assert.equal(requests.filter((request) => request.method !== 'GET').length, 0);
+    assert.equal(
+      requests.filter(
+        (request) =>
+          request.method !== 'GET' &&
+          !request.path.endsWith('/app/document/validate-table-design/app1'),
+      ).length,
+      0,
+    );
   });
 }
 
@@ -209,12 +237,19 @@ for (const [name, module] of [
   test(`document module validation rejects ${name} before staging or writing`, async () => {
     const { service, requests } = fixture({ module });
     const result = await service.stageArtifacts([
-      { fileType: 'db', moduleId, name: 'Design', content: { tables: [] } },
+      { fileType: 'db', moduleId, name: 'Design', content: emptyDesign() },
     ]);
     assert.equal(result.ok, false);
     assert.equal(result.stageId, undefined);
     assert.ok(result.issues.some((issue) => issue.code === 'ARTIFACT_MODULE_INVALID'));
-    assert.equal(requests.filter((request) => request.method !== 'GET').length, 0);
+    assert.equal(
+      requests.filter(
+        (request) =>
+          request.method !== 'GET' &&
+          !request.path.endsWith('/app/document/validate-table-design/app1'),
+      ).length,
+      0,
+    );
   });
 }
 
@@ -233,7 +268,7 @@ test('existing ordinary document retains actual module in list, read and unquali
       fileId: documentId,
       fileType: 'db',
       name: 'Updated design',
-      content: { tables: [{ id: 'table1' }] },
+      content: emptyDesign(),
     },
   ]);
   assert.equal(result.ok, true, JSON.stringify(result.issues));
@@ -250,7 +285,7 @@ test('ordinary document module cannot move to another same-application module', 
     fileType: 'db',
     moduleId: 'other-owner',
     name: 'Updated design',
-    content: { tables: [] },
+    content: emptyDesign(),
   };
   const validation = await service.validateArtifactsWithContext([artifact]);
   assert.equal(validation.ok, false);
@@ -258,6 +293,11 @@ test('ordinary document module cannot move to another same-application module', 
   const result = await service.stageArtifacts([artifact]);
   assert.equal(result.ok, false);
   assert.equal(result.stageId, undefined);
+  assert.equal(
+    requests.filter((request) => request.path.endsWith('/app/document/validate-table-design/app1'))
+      .length,
+    0,
+  );
   assert.equal(requests.filter((request) => request.path.endsWith('/commit')).length, 0);
 });
 
@@ -265,12 +305,19 @@ for (const moduleId of ['', 'app1_files', 'app1_flow']) {
   test(`ordinary document rejects unusable explicit module ${JSON.stringify(moduleId)}`, async () => {
     const { service, requests } = fixture();
     const result = await service.stageArtifacts([
-      { fileType: 'db', moduleId, name: 'Design', content: { tables: [] } },
+      { fileType: 'db', moduleId, name: 'Design', content: emptyDesign() },
     ]);
     assert.equal(result.ok, false);
     assert.equal(result.stageId, undefined);
     assert.ok(result.issues.some((issue) => issue.code === 'ARTIFACT_MODULE_INVALID'));
-    assert.equal(requests.filter((request) => request.method !== 'GET').length, 0);
+    assert.equal(
+      requests.filter(
+        (request) =>
+          request.method !== 'GET' &&
+          !request.path.endsWith('/app/document/validate-table-design/app1'),
+      ).length,
+      0,
+    );
   });
 }
 
@@ -376,7 +423,14 @@ test('API test mutation rejects a different native identity before any write', a
       }),
     /Native artifact identity/,
   );
-  assert.equal(invalid.requests.filter((request) => request.method !== 'GET').length, 0);
+  assert.equal(
+    invalid.requests.filter(
+      (request) =>
+        request.method !== 'GET' &&
+        !request.path.endsWith('/app/document/validate-table-design/app1'),
+    ).length,
+    0,
+  );
 });
 
 test('API test mutation rejects a native draft in another application before writing', async () => {
@@ -396,7 +450,14 @@ test('API test mutation rejects a native draft in another application before wri
       }),
     /current application/,
   );
-  assert.equal(invalid.requests.filter((request) => request.method !== 'GET').length, 0);
+  assert.equal(
+    invalid.requests.filter(
+      (request) =>
+        request.method !== 'GET' &&
+        !request.path.endsWith('/app/document/validate-table-design/app1'),
+    ).length,
+    0,
+  );
 });
 
 for (const field of ['optApiId', 'applicationId'] as const) {
@@ -417,7 +478,14 @@ for (const field of ['optApiId', 'applicationId'] as const) {
         }),
       /Native artifact identity or application/,
     );
-    assert.equal(invalid.requests.filter((request) => request.method !== 'GET').length, 0);
+    assert.equal(
+      invalid.requests.filter(
+        (request) =>
+          request.method !== 'GET' &&
+          !request.path.endsWith('/app/document/validate-table-design/app1'),
+      ).length,
+      0,
+    );
   });
 }
 
@@ -429,7 +497,14 @@ test('native identity equality does not normalize padded IDs into the requested 
     () => invalid.service.readFile({ fileId: apiId, fileType: 'api' }),
     /Native artifact identity or application/,
   );
-  assert.equal(invalid.requests.filter((request) => request.method !== 'GET').length, 0);
+  assert.equal(
+    invalid.requests.filter(
+      (request) =>
+        request.method !== 'GET' &&
+        !request.path.endsWith('/app/document/validate-table-design/app1'),
+    ).length,
+    0,
+  );
 });
 
 for (const [fileType, idField, endpoint] of [

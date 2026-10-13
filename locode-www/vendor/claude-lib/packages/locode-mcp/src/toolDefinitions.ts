@@ -1318,7 +1318,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; tableDesign validation checks the document identity and payload envelope, not physical database state. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
+      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; Live tableDesign validation checks canonical V2 columns and uses a native read-only gate for new/changed source identity, resource authorization and draft fingerprints. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
@@ -1794,9 +1794,16 @@ function artifactBatchInputSchema(): ToolInputSchema {
                 required: ['fileType'],
               },
               then: {
-                required: ['content', 'docType', 'fileId'],
+                required: ['content', 'docType'],
                 properties: { docType: { type: 'string', const: 'tableDesign' } },
               },
+            },
+            {
+              if: {
+                properties: { docType: { type: 'string', const: 'tableDesign' } },
+                required: ['docType'],
+              },
+              then: { properties: { fileType: { type: 'string', const: 'db' } } },
             },
           ],
         },

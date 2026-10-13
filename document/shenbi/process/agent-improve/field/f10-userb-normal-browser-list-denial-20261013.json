@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-13T07:38:07.350836+00:00",
+  "state": "normal_userb_runtime_list_denied",
+  "source": "CUA tab8 normal page navigation and CDP Network.responseReceived/getResponseBody, not PAT or impersonation",
+  "applicationId": "TestOnt01",
+  "loginName": "UserB",
+  "userCode": "Uscubjwi",
+  "visibleAccountLabel": "测试审批人",
+  "pageId": "37dc6bdc74b4d1920121d4d37e50642e",
+  "requestId": "24208.19262",
+  "method": "GET",
+  "url": "http://localhost:8890/apis/locode/dde/run/cb2129821714604b7189e6a95c196f91?pageNo=1&pageSize=20&sort=createdAt&order=desc",
+  "httpStatus": 200,
+  "rawResponseBody": "{\"code\":403,\"data\":{\"originMessage\":\"no auth: B15_20261012_REQUEST_LIST(TestOnt01).cb2129821714604b7189e6a95c196f91; need role: 1nu6k7tu.\",\"object\":null},\"message\":\"no auth: B15_20261012_REQUEST_LIST(TestOnt01).cb2129821714604b7189e6a95c196f91; need role: 1nu6k7tu.\"}",
+  "rawResponseBodySHA256": "c192058370449b632d776e4741c50acb2b3a452d647b7668bc7d29f20a66ea2e",
+  "response": {
+    "code": 403,
+    "data": {
+      "originMessage": "no auth: B15_20261012_REQUEST_LIST(TestOnt01).cb2129821714604b7189e6a95c196f91; need role: 1nu6k7tu.",
+      "object": null
+    },
+    "message": "no auth: B15_20261012_REQUEST_LIST(TestOnt01).cb2129821714604b7189e6a95c196f91; need role: 1nu6k7tu."
+  },
+  "boundary": {
+    "response403Observed": true,
+    "noBusinessWrite": true,
+    "normalBrowserSavedAuthenticationUsed": true,
+    "credentialsReadOrRecorded": false,
+    "createDenialVerified": false,
+    "wholeF10Acceptance": false,
+    "emptyVisibleListAloneIsNotPermissionProof": true
+  }
+}

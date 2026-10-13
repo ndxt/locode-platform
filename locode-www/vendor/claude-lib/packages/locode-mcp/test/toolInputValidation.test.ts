@@ -116,10 +116,12 @@ test('artifact batch schemas accept tableDesign JSON only with its explicit docu
         }),
       LocodeToolInputValidationError,
     );
+    const create = { artifacts: [{ ...input.artifacts[0], fileId: undefined }] };
+    assert.equal(validateLocodeToolInput(name, create), create);
     assert.throws(
       () =>
         validateLocodeToolInput(name, {
-          artifacts: [{ ...input.artifacts[0], fileId: undefined }],
+          artifacts: [{ ...input.artifacts[0], fileType: 'page' }],
         }),
       LocodeToolInputValidationError,
     );

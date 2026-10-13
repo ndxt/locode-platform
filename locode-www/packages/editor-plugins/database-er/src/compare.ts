@@ -1931,9 +1931,9 @@ export function compareDatabaseSchemas(
       ? mapBackendDatabaseTypeToDatabaseType(document.resources[0]!.databaseType)
       : undefined;
   const databaseType = resolveComparisonDatabaseType(
-    resourceDatabaseType,
     metadataSnapshot.databaseType,
     options?.draftSnapshot?.databaseType,
+    resourceDatabaseType,
     document.databaseType,
   );
   const draftSnapshot = {

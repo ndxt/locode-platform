@@ -83,6 +83,7 @@ public class FlowEngineController extends BaseController {
             .operator(options.getSessionUser())
             .locale(options.getClientLocale())
             .loginInfo(options.getLoginInfo())
+            .requestIp(WebOptUtils.getRequestAddr(request))
             .build());
     }
 
@@ -107,6 +108,7 @@ public class FlowEngineController extends BaseController {
             .operator(options.getSessionUser())
             .locale(options.getClientLocale())
             .loginInfo(options.getLoginInfo())
+            .requestIp(WebOptUtils.getRequestAddr(request))
             .build());
     }
 

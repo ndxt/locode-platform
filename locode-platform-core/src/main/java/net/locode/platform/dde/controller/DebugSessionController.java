@@ -135,6 +135,7 @@ public class DebugSessionController extends DoApiController {
                                                      DdeDebugStartRequest startRequest,
                                                      HttpServletRequest request) {
         DataOptContext context = new DataOptContext(WebOptUtils.getCurrentLocale(request));
+        context.setRequestIp(WebOptUtils.getRequestAddr(request));
         context.setOptApiInfo(optApiInfo);
         context.setRunType(ConstantValue.RUN_TYPE_DEBUG);
         Map<String, Object> params = new LinkedHashMap<>();

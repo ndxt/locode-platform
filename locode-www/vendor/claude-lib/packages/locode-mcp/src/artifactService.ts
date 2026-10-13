@@ -52,6 +52,7 @@ import {
   type OntologyGenerationCandidate,
 } from './ontologyCandidateSelection.js';
 import {
+  collectTableDesignStructureIssues,
   collectFlowTopologyIssues,
   collectWorkflowFlowSaveIssues,
   bindWorkflowFlowSaveIntent,
@@ -1608,6 +1609,59 @@ export class LocodeArtifactService {
     ).flat();
   }
 
+  private async validateNativeTableDesignSources(artifacts: LocodeArtifactInput[]): Promise<void> {
+    const candidates = artifacts.filter((artifact) => artifact.fileType === 'db');
+    if (!candidates.length) return;
+    const { manifest } = await this.readSharedFileTreeManifest();
+    for (const artifact of candidates) {
+      const fileId = artifact.fileId
+        ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.fileType)
+        : undefined;
+      const existing = fileId
+        ? manifest.nodes.find((node) => node.type === 'file' && node.remoteId === fileId)
+        : undefined;
+      const operation = existing ? 'update' : 'create';
+      let moduleId = normalizeString(artifact.moduleId);
+      if (existing) {
+        const read = await this.readFile({ fileId: fileId!, fileType: 'db' });
+        if (
+          read.ref.fileId !== fileId ||
+          read.ref.fileType !== 'db' ||
+          read.ref.raw.docType !== 'tableDesign'
+        )
+          throw new Error('TABLE_DESIGN_SOURCE_INVALID: Native document identity does not match.');
+        if (moduleId && moduleId !== read.ref.moduleId)
+          throw new Error('TABLE_DESIGN_SOURCE_INVALID: Native document module cannot change.');
+        moduleId = read.ref.moduleId;
+      }
+      const result = await this.client.request<unknown>(
+        `/app/document/validate-table-design/${encodeURIComponent(this.applicationId)}`,
+        {
+          method: 'POST',
+          body: {
+            operation,
+            ...(fileId ? { docId: fileId } : {}),
+            ...(moduleId ? { moduleId } : {}),
+            content: artifact.content,
+          },
+        },
+      );
+      if (
+        !isRecord(result) ||
+        result.ok !== true ||
+        result.persisted !== false ||
+        result.applicationId !== this.applicationId ||
+        result.docType !== 'tableDesign' ||
+        result.operation !== operation ||
+        (fileId ? result.docId !== fileId : result.docId != null) ||
+        !Array.isArray(result.reviewedDrafts)
+      )
+        throw new Error(
+          'TABLE_DESIGN_SOURCE_INVALID: Native source validation returned an invalid receipt.',
+        );
+    }
+  }
+
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
@@ -1622,6 +1676,9 @@ export class LocodeArtifactService {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
       issues.push(...(await this.validateExistingArtifactModules(artifacts)));
+    }
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      await this.validateNativeTableDesignSources(artifacts);
       if (artifacts.some((artifact) => artifact.fileType === 'flow')) {
         const nodes =
           this.applicationId === '__validation__'
@@ -1700,6 +1757,8 @@ export class LocodeArtifactService {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
     }
+    if (!issues.some((issue) => issue.severity === 'error'))
+      await this.validateNativeTableDesignSources(artifacts);
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       artifacts.some((artifact) => artifact.fileId)
@@ -7389,6 +7448,15 @@ function validateArtifactInput(
       message: 'fileType must be page, mobile, api, flow, or react-page.',
     });
   }
+  if (artifact.docType === 'tableDesign' && artifact.fileType !== 'db') {
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      code: 'ARTIFACT_DOCUMENT_TYPE_INVALID',
+      target: 'fileType',
+      message: 'tableDesign documents require fileType db and its native source validation.',
+    });
+  }
   if (isDocumentArtifact(artifact.fileType)) {
     if (
       artifact.moduleId !== undefined &&
@@ -7427,6 +7495,15 @@ function validateArtifactInput(
         severity: 'error',
         message: 'Markdown 使用 source，JSON 文档使用 content。',
       });
+    }
+    if (artifact.fileType === 'db') {
+      issues.push(
+        ...collectTableDesignStructureIssues(artifact.content).map((issue) => ({
+          artifactIndex,
+          severity: 'error' as const,
+          ...issue,
+        })),
+      );
     }
     return issues;
   }

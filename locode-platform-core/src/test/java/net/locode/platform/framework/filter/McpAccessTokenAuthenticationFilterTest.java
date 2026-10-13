@@ -25,6 +25,48 @@ import java.util.stream.Stream;
 class McpAccessTokenAuthenticationFilterTest {
 
     @Test
+    void acceptsOnlyTheExactReadOnlyTableDesignDiagnosticAndKeepsDownstreamAuthorization() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        MockHttpServletRequest request = request("POST", "/apis/app/document/validate-table-design/app_1-A");
+        request.addHeader("Authorization", "Bearer loc_pat_test.synthetic");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicInteger calls = new AtomicInteger();
+        filter.doFilter(request, response, (req, res) -> {
+            Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+            calls.incrementAndGet(); ((jakarta.servlet.http.HttpServletResponse) res).setStatus(403);
+        });
+        Assertions.assertEquals(1, calls.get()); Assertions.assertEquals(403, response.getStatus());
+        Assertions.assertEquals(1, manager.calls.get()); Assertions.assertNull(request.getSession(false));
+    }
+
+    @Test
+    void rejectsOtherTableDesignMethodsSubpathsEncodedSelectorsAndGenericDocumentWrites() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        for (String[] item : new String[][] {
+                {"GET", "/apis/app/document/validate-table-design/app"},
+                {"PUT", "/apis/app/document/validate-table-design/app"},
+                {"DELETE", "/apis/app/document/validate-table-design/app"},
+                {"POST", "/apis/app/document/validate-table-design/"},
+                {"POST", "/apis/app/document/validate-table-design/app/extra"},
+                {"POST", "/apis/app/document/validate-table-design/app/"},
+                {"POST", "/apis/app/document/validate-table-design/app%2F1"},
+                {"POST", "/apis/app/document/validate-table-design/../app"},
+                {"POST", "/apis/app/document/validate-table-design/app;extra"},
+                {"POST", "/apis/app/document"}, {"PUT", "/apis/app/document"}}) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization", "Bearer loc_pat_test.synthetic");
+            MockHttpServletResponse response = new MockHttpServletResponse(); MockFilterChain chain = new MockFilterChain();
+            filter.doFilter(request, response, chain);
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+            Assertions.assertNull(chain.getRequest());
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+
+    @Test
     void authenticatesExactApplicationStatisticsReadAndRetainsDownstreamAuthorization() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);

@@ -307,7 +307,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                         options.getUserCode(), flowInstId, "创建流程，首节点ID:" +
                                 StringBaseOpt.castObjectToString(nodeInsts))
                 .unit(options.getUnitCode()).application(flowInst.getApplicationId())
-                .method("createFlow").loginIp(options.getLoginInfo().getLoginIp())
+                .method("createFlow").loginIp(options.getAuditLoginIp())
                 .correlation(options.getCorrelationId())
         );
         return flowInst;
@@ -451,7 +451,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
                             options.getUserCode(), nodeInst,
                             NodeInfo.NODE_TYPE_OPT.equals(currNode.getNodeType())?
                                     "提交节点:" + currNode.getNodeName() :  "自动运行:" + currNode.getNodeName(),
-                            currNode).loginIp(options.getLoginInfo().getLoginIp())
+                            currNode).loginIp(options.getAuditLoginIp())
                     .application(flowInst.getApplicationId()).method("submitNode")
                     .correlation(options.getCorrelationId());
             if(StringUtils.isBlank(wfActLog.getUnitCode())){
@@ -1695,9 +1695,9 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (context.getLocale() != null) {
             options.setClientLocale(context.getLocale());
         }
-        if (context.getLoginInfo() != null) {
-            options.setLoginInfo(context.getLoginInfo());
-        }
+        // Both audit values come from the trusted entry context, including an absent login record.
+        options.setLoginInfo(context.getLoginInfo());
+        options.setRequestIp(context.getRequestIp());
         // Final scope and selected-version read share the publication/state mutation lock.
         flowInfoDao.lockFlowDraft(options.getFlowCode());
         int flowVersion = options.getFlowVersion() == null || options.getFlowVersion() < 1
@@ -1774,9 +1774,9 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         if (context.getLocale() != null) {
             options.setClientLocale(context.getLocale());
         }
-        if (context.getLoginInfo() != null) {
-            options.setLoginInfo(context.getLoginInfo());
-        }
+        // Both audit values come from the trusted entry context, including an absent login record.
+        options.setLoginInfo(context.getLoginInfo());
+        options.setRequestIp(context.getRequestIp());
         applyApprovalParams(options);
         return submitOptInside(options,
                 new ObjectTranslate(

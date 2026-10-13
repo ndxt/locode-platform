@@ -1376,10 +1376,11 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       );
     } else if (
       artifact.fileType === 'db' &&
+      artifact.fileId !== undefined &&
       (typeof artifact.fileId !== 'string' || artifact.fileId.trim().length === 0)
     ) {
       throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].fileId is required for an existing tableDesign document.`,
+        `artifacts[${artifactIndex}].fileId must be a non-empty string when supplied for a tableDesign document.`,
       );
     } else if (!isRecord(artifact.content)) {
       throw new LocodeArtifactsRequiredError(

@@ -123,6 +123,14 @@ public class FlowOptParamOptions {
     @Schema(title = "当前用户登录信息")
     private LoginInfo loginInfo;
 
+    @Schema(title = "服务端请求审计地址")
+    private String requestIp;
+
+    /** Browser login address stays unchanged; token authentication uses the actual request address. */
+    public String getAuditLoginIp() {
+        return loginInfo == null ? requestIp : loginInfo.getLoginIp();
+    }
+
     public FlowOptParamOptions() {
         this.debugMode = false;
         this.lockOptUser = false;
@@ -305,6 +313,7 @@ public class FlowOptParamOptions {
         this.setNodeOptUsers(CollectionsOpt.cloneHashMap(options.getNodeOptUsers()));
         this.setFlowOrganizes(CollectionsOpt.cloneHashMap(options.getFlowOrganizes()));
         this.setLoginInfo(options.getLoginInfo());
+        this.setRequestIp(options.getRequestIp());
         this.setSessionUser(options.getSessionUser());
         this.setClientLocale(options.getClientLocale());
         this.setUserCode(options.getUserCode());

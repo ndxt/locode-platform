@@ -59,14 +59,14 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
     },
   },
   {
-    name: 'tableDesign updates require the stable existing fileId',
+    name: 'tableDesign cannot select a singleton document type',
     input: {
       artifacts: [
         {
           fileType: 'db',
           name: 'tableDesign',
           path: 'tableDesign.db.json',
-          docType: 'tableDesign',
+          docType: 'workspace',
           content: { type: 'database-er-module-table-design', version: 2 },
         },
       ],

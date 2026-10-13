@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "state": "prepared_normal_ui_single_attempt",
+  "applicationId": "TestOnt01",
+  "loginName": "UserB",
+  "userCode": "Uscubjwi",
+  "entry": "normal UserB 8890 UI",
+  "pageId": "37dc6bdc74b4d1920121d4d37e50642e",
+  "formPageId": "77a5c826bf2f0a039a12700b37ad6db8",
+  "apiId": "8ceccd42e7909bb65543792f2257f61f",
+  "requestBody": {
+    "itemName": "B15_F10_UserB_DENIED_20261013",
+    "quantity": 1,
+    "purpose": "B15_F10_UserB_CREATE_PERMISSION_20261013"
+  },
+  "intendedAttempts": 1,
+  "expected": "native role rejection",
+  "noApprovalOrInventoryOperation": true,
+  "credentialRead": false,
+  "boundary": "This is the separate F05 request table, not either F06 P2 request. A prepared record is not execution or permission evidence."
+}

@@ -1,3 +1,4 @@
+import { assertLiveTableDesignStructure } from './table-design-structure';
 import { normalizeDatabaseIdentifier } from './table-identity';
 import { migrateTableDesign } from './table-design-migration';
 import { readTableBusinessProperties, toTablePropertyValues } from './table-properties';
@@ -402,6 +403,7 @@ export function normalizeDatabaseDocument(
   }
 
   if (content.type === 'database-er-module-table-design') {
+    assertLiveTableDesignStructure(content);
     const source = migrateTableDesign(content);
     const graph = source.graph;
     const layouts = new Map(

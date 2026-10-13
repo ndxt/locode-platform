@@ -239,7 +239,7 @@ describe('database document helpers', () => {
   it.each([
     { format: 'runtime', templateVersion: undefined },
     { format: 'runtime', templateVersion: 'demo-v1' },
-    { format: 'unified-v1', templateVersion: 'demo-v2' },
+    { format: 'unified-v2', templateVersion: 'demo-v2' },
     { format: 'unified-v2', templateVersion: 'demo-v3' },
   ])(
     'preserves user content with sample-like identities in $format ($templateVersion)',
@@ -301,7 +301,7 @@ describe('database document helpers', () => {
           : {
               type: 'database-er-module-table-design',
               format: 'unified',
-              version: format === 'unified-v1' ? 1 : 2,
+              version: 2,
               resourceId: 'db',
               resourceName: '业务数据库',
               resources: [{ resourceId: 'db', resourceName: '业务数据库' }],

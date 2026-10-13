@@ -251,6 +251,19 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
     baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
       const path = new URL(String(url)).pathname;
+      if (path.endsWith('/app/document/validate-table-design/app1'))
+        return Response.json({
+          code: 0,
+          data: {
+            ok: true,
+            persisted: false,
+            applicationId: 'app1',
+            docType: 'tableDesign',
+            operation: 'create',
+            docId: null,
+            reviewedDrafts: [],
+          },
+        });
       if (path.endsWith('/snapshot'))
         return Response.json({
           code: 0,
@@ -276,9 +289,17 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
       return Response.json({ code: 0, data: [] });
     },
   });
+  const design = {
+    type: 'database-er-module-table-design',
+    format: 'unified',
+    version: 2,
+    resources: [],
+    tables: [],
+    graph: { tables: [], tableIds: [] },
+  };
   const stage = await service.stageArtifacts([
     { fileType: 'md', name: 'Requirements', source: '# Requirements' },
-    { fileType: 'db', name: 'Design', content: { tables: [] } },
+    { fileType: 'db', name: 'Design', content: design },
     { fileType: 'document', docType: 'ontology', name: 'Model', content: { entities: [] } },
   ]);
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
@@ -288,7 +309,7 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
     ['requirement', 'tableDesign', 'ontology'],
   );
   assert.equal(request.operations[0].draft.docContent, '# Requirements');
-  assert.equal(request.operations[1].draft.docContent, '{"tables":[]}');
+  assert.equal(request.operations[1].draft.docContent, JSON.stringify(design));
   for (const op of request.operations) {
     assert.match(op.remoteId, /^[a-f0-9]{32}$/);
     assert.equal(op.draft.docId, op.node.remoteId);

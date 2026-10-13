@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "state": "independent_local_journal_replay_audit_only",
+  "resultSHA256": "f767686025b6e1fc729d6c2c047ca1bcac5830347b40a6ca40eb1ebcb304113e",
+  "journalSHA256": "338a8791823fc2dcf5c2ecead71b08638630c1688822d6721e3a873f02799684",
+  "confirmedEvents": 471,
+  "confirmedBytes": 1434072,
+  "passed": 4,
+  "total": 6,
+  "checks": {
+    "confirmedJournalPrefixVerified": true,
+    "journalAllBytesConfirmed": true,
+    "replayedStateMatchesTerminalMinusReceipt": true,
+    "wholeLiveReadonlyStatePassed": false,
+    "allOriginalAssertionsTrue": false,
+    "zeroWriteModelRetry": true
+  },
+  "boundary": {
+    "configurationReads": 0,
+    "platformRequests": 0,
+    "CLIInitializes": 0,
+    "modelCalls": 0,
+    "originalEvidenceModified": false,
+    "wholeBusinessOrNormativeAcceptance": false
+  }
+}

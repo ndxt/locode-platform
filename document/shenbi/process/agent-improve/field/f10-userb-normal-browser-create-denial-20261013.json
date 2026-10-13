@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-13T08:36:20.534208+00:00",
+  "state": "normal_userb_native_create_role_rejected",
+  "entry": "normal UserB 8890 UI with existing session",
+  "applicationId": "TestOnt01",
+  "loginName": "UserB",
+  "userCode": "Uscubjwi",
+  "visibleName": "测试审批人",
+  "attemptReference": "f10-userb-normal-browser-create-attempt-20261013.json",
+  "uiSubmitClicks": 1,
+  "requestId": "24208.19280",
+  "url": "http://localhost:8890/apis/locode/dde/run/8ceccd42e7909bb65543792f2257f61f",
+  "httpStatus": 200,
+  "body": {
+    "code": 403,
+    "data": {
+      "originMessage": "no auth: B15_20261012_REQUEST_CREATE(TestOnt01).8ceccd42e7909bb65543792f2257f61f; need role: 1nu6k7tu.",
+      "object": null
+    },
+    "message": "no auth: B15_20261012_REQUEST_CREATE(TestOnt01).8ceccd42e7909bb65543792f2257f61f; need role: 1nu6k7tu."
+  },
+  "capture": {
+    "method": "CUA CDP Network.getResponseBody",
+    "cursor": 34159,
+    "hasMore": false,
+    "truncated": false,
+    "credentialsRead": false,
+    "requestHeadersRead": false
+  },
+  "screenshot": {
+    "path": "f10-userb-normal-browser-create-denial-20261013.jpg",
+    "bytes": 49111,
+    "sha256": "5a191af430f78376e35747cb14b525b66e60768208fa5eabfe238b10bba0f535"
+  },
+  "boundary": "Observed native role rejection before business execution. No retry, permission change, workflow approval or inventory operation; no claim of global before/after database scan."
+}

@@ -353,7 +353,7 @@
   },
   "flowQuery": {
     "returnData": true,
-    "describe": "流程查询，queryType 为 flow、node 或 definition；flow/node 支持 queryParams、租户内排序和 pageNo/pageSize 分页。definition 只读查询可启动的正式流程摘要，queryParams.flowCode 必填，flowVersion 省略或 0 读取最新版本，moduleId 可选精确匹配；强制当前接口可信应用、租户和当前/通用模块范围，拒绝草稿、禁用、失效及已删除版本。可选 isReturnPageInfo 返回分页信息。"
+    "describe": "流程查询，queryType 为 flow、node 或 definition；flow/node 支持 queryParams、租户内排序和 pageNo/pageSize 分页。definition 默认只读查询可启动的正式流程摘要，queryParams.flowCode 必填，flowVersion 省略或 0 读取最新版本，moduleId 可选精确匹配；强制当前接口可信应用、租户和当前/通用模块范围，拒绝草稿、禁用、失效及已删除版本。queryParams.includeDefinition=true 时，在该记录的 definition 中附带同一正式版本的原生 firstNodeId、nodeList、transList、flowCode、flowVersion、applicationId、topUnit、moduleId；nodeList.optParam 直接为标准 PageBinding。查询结果不是发起授权凭据；发起须固定读取的正版本和首节点 ID，由 create-flow 在共享草稿锁内再次核验版本、启用状态和归属。若并发发布使所读版本过期，则拒绝新建并重新读取，不能传版本 0 复用旧节点 ID；既有实例恢复不重新选择流程版本。可选 isReturnPageInfo 返回分页信息。"
   },
   "flowStats": {
     "returnData": true,

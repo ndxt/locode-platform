@@ -90,7 +90,7 @@ Each offline column follows `ColumnDef`:
 - `name`: uppercase physical column code, such as `PARENT_ID`.
 - `propertyName`: lowerCamelCase runtime field key used by pages and Gateway API payloads.
 - `type`: the same common logical code as live `fieldType`, such as `string`, `date`, `timestamp`, or `decimal`; use `length` and `scale` for relevant sizes. Use `identity` for auto-increment. Do not generate `list` or physical SQL type strings.
-- `fieldLabelName`: optional user-facing label.
+- `label`: optional user-facing label (`fieldLabelName` belongs to live draft tool input).
 - `comment`: optional business description.
 - `isPrimaryKey`, `isForeignKey`, `notNull`, `autoIncrement`, `defaultValue`.
 

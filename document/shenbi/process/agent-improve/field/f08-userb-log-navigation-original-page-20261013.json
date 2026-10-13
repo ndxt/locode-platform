@@ -1,0 +1,682 @@
+{
+  "schemaVersion": 1,
+  "requestId": "24208.19293",
+  "source": "normal UserB CUA CDP page definition response",
+  "response": {
+    "code": 0,
+    "data": {
+      "page": {
+        "description": "操作日志-查询页（FR-16）。按操作类型/操作对象（精确，与各业务写 API 审计落库取值一致）、操作人/操作描述（模糊）组合过滤并分页，默认操作时间降序。只读查询：日志由基础信息/入库/调拨/盘点等写 API 显式落库，无自动触发，页面不提供新增/编辑/删除。数据来源 GET /log/list。",
+        "aliases": [
+          "操作日志",
+          "系统操作日志",
+          "审计日志查询"
+        ],
+        "moduleId": "TestOnt01_common",
+        "type": "page",
+        "viewport": {
+          "mode": "fixed",
+          "width": 1200,
+          "height": 800
+        },
+        "paramsSchema": {},
+        "body": {
+          "id": "root",
+          "component": "Container",
+          "props": {
+            "direction": "column",
+            "gap": 16,
+            "style": {
+              "background": "#f5f7fa",
+              "padding": 24,
+              "height": "100%",
+              "minHeight": "100%",
+              "overflow": "hidden",
+              "boxSizing": "border-box"
+            }
+          },
+          "children": [
+            {
+              "id": "search-card",
+              "component": "Card",
+              "props": {
+                "size": "small",
+                "variant": "borderless",
+                "style": {
+                  "width": "100%",
+                  "flex": "0 0 auto",
+                  "borderRadius": 8,
+                  "border": "1px solid #edf0f5"
+                }
+              },
+              "children": [
+                {
+                  "id": "search-form",
+                  "component": "Form",
+                  "props": {
+                    "layout": "inline",
+                    "initialValues": "{{ state.filterValues }}",
+                    "style": {
+                      "width": "100%",
+                      "rowGap": 12
+                    }
+                  },
+                  "events": {
+                    "onFinish": [
+                      {
+                        "type": "callMethod",
+                        "name": "handleSearch",
+                        "params": {
+                          "values": "{{ event }}"
+                        }
+                      }
+                    ]
+                  },
+                  "children": [
+                    {
+                      "id": "filter-operationType",
+                      "component": "Form.Item",
+                      "props": {
+                        "label": "操作类型",
+                        "name": "operationType"
+                      },
+                      "children": [
+                        {
+                          "id": "select-filter-operationType",
+                          "component": "Select",
+                          "props": {
+                            "placeholder": "全部类型",
+                            "allowClear": true,
+                            "style": {
+                              "width": 150
+                            },
+                            "options": [
+                              {
+                                "label": "CREATE 新建",
+                                "value": "CREATE"
+                              },
+                              {
+                                "label": "UPDATE 更新",
+                                "value": "UPDATE"
+                              },
+                              {
+                                "label": "DELETE 删除",
+                                "value": "DELETE"
+                              },
+                              {
+                                "label": "SUBMIT 提交审核",
+                                "value": "SUBMIT"
+                              },
+                              {
+                                "label": "APPROVE 审批通过",
+                                "value": "APPROVE"
+                              },
+                              {
+                                "label": "REJECT 审批驳回",
+                                "value": "REJECT"
+                              },
+                              {
+                                "label": "COMPLETE 完成",
+                                "value": "COMPLETE"
+                              },
+                              {
+                                "label": "CANCEL 取消",
+                                "value": "CANCEL"
+                              },
+                              {
+                                "label": "START 开始盘点",
+                                "value": "START"
+                              },
+                              {
+                                "label": "RECORD 结果录入",
+                                "value": "RECORD"
+                              },
+                              {
+                                "label": "VERIFY 审核验证",
+                                "value": "VERIFY"
+                              },
+                              {
+                                "label": "BIND 标签绑定",
+                                "value": "BIND"
+                              },
+                              {
+                                "label": "UNBIND 标签解绑",
+                                "value": "UNBIND"
+                              },
+                              {
+                                "label": "STOCK_IN 库存写入",
+                                "value": "STOCK_IN"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "filter-operationObject",
+                      "component": "Form.Item",
+                      "props": {
+                        "label": "操作对象",
+                        "name": "operationObject"
+                      },
+                      "children": [
+                        {
+                          "id": "select-filter-operationObject",
+                          "component": "Select",
+                          "props": {
+                            "placeholder": "全部对象",
+                            "allowClear": true,
+                            "style": {
+                              "width": 170
+                            },
+                            "options": [
+                              {
+                                "label": "warehouse 仓库",
+                                "value": "warehouse"
+                              },
+                              {
+                                "label": "shelf 货架",
+                                "value": "shelf"
+                              },
+                              {
+                                "label": "shelf_location 层位",
+                                "value": "shelf_location"
+                              },
+                              {
+                                "label": "product 产品",
+                                "value": "product"
+                              },
+                              {
+                                "label": "purchase_batch 采购批次",
+                                "value": "purchase_batch"
+                              },
+                              {
+                                "label": "rfid_tag RFID标签",
+                                "value": "rfid_tag"
+                              },
+                              {
+                                "label": "inbound_request 入库单",
+                                "value": "inbound_request"
+                              },
+                              {
+                                "label": "inventory_transfer 调拨单",
+                                "value": "inventory_transfer"
+                              },
+                              {
+                                "label": "inventory_count 盘点单",
+                                "value": "inventory_count"
+                              },
+                              {
+                                "label": "inventory_count_line 盘点明细",
+                                "value": "inventory_count_line"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "filter-userId",
+                      "component": "Form.Item",
+                      "props": {
+                        "label": "操作人",
+                        "name": "userId"
+                      },
+                      "children": [
+                        {
+                          "id": "input-filter-userId",
+                          "component": "Input",
+                          "props": {
+                            "placeholder": "操作人模糊匹配",
+                            "allowClear": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "filter-operationDesc",
+                      "component": "Form.Item",
+                      "props": {
+                        "label": "操作描述",
+                        "name": "operationDesc"
+                      },
+                      "children": [
+                        {
+                          "id": "input-filter-operationDesc",
+                          "component": "Input",
+                          "props": {
+                            "placeholder": "描述内容模糊匹配",
+                            "allowClear": true
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "filter-actions",
+                      "component": "Form.Item",
+                      "children": [
+                        {
+                          "id": "filter-actions-space",
+                          "component": "Space",
+                          "children": [
+                            {
+                              "id": "btn-search",
+                              "component": "Button",
+                              "props": {
+                                "type": "primary",
+                                "htmlType": "submit"
+                              },
+                              "children": "查询"
+                            },
+                            {
+                              "id": "btn-reset",
+                              "component": "Button",
+                              "props": {
+                                "htmlType": "button"
+                              },
+                              "events": {
+                                "onClick": [
+                                  {
+                                    "type": "callMethod",
+                                    "name": "handleReset"
+                                  }
+                                ]
+                              },
+                              "children": "清空"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "table-card",
+              "component": "Card",
+              "props": {
+                "variant": "borderless",
+                "styles": {
+                  "body": {
+                    "height": "100%",
+                    "display": "flex",
+                    "flexDirection": "column",
+                    "flex": 1,
+                    "minHeight": 0,
+                    "overflow": "hidden"
+                  }
+                },
+                "style": {
+                  "width": "100%",
+                  "flex": "1 1 auto",
+                  "minHeight": 0,
+                  "display": "flex",
+                  "flexDirection": "column",
+                  "overflow": "hidden",
+                  "borderRadius": 8,
+                  "border": "1px solid #edf0f5"
+                }
+              },
+              "children": [
+                {
+                  "id": "table-toolbar",
+                  "component": "Flex",
+                  "props": {
+                    "justify": "space-between",
+                    "align": "center",
+                    "gap": 12,
+                    "wrap": "wrap",
+                    "style": {
+                      "flex": "0 0 auto",
+                      "marginBottom": 12
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "table-title",
+                      "component": "Typography.Title",
+                      "props": {
+                        "level": 5,
+                        "style": {
+                          "margin": 0
+                        }
+                      },
+                      "children": "操作日志（只读查询）"
+                    },
+                    {
+                      "id": "table-hint",
+                      "component": "Typography.Text",
+                      "props": {
+                        "type": "secondary",
+                        "style": {
+                          "fontSize": 12
+                        }
+                      },
+                      "children": "日志由各业务写操作自动记录，只读不可修改"
+                    }
+                  ]
+                },
+                {
+                  "id": "table-region",
+                  "component": "Flex",
+                  "props": {
+                    "vertical": true,
+                    "style": {
+                      "width": "100%",
+                      "flex": "1 1 auto",
+                      "minHeight": 0,
+                      "overflow": "hidden"
+                    }
+                  },
+                  "children": [
+                    {
+                      "id": "log-table",
+                      "component": "Table",
+                      "props": {
+                        "rowKey": "logId",
+                        "dataSource": "{{ state.tableData }}",
+                        "loading": "{{ state.loading }}",
+                        "size": "middle",
+                        "className": "shenbi-runtime-table-fill",
+                        "style": {
+                          "width": "100%",
+                          "height": "100%",
+                          "flex": "1 1 auto",
+                          "minHeight": 0,
+                          "display": "flex",
+                          "flexDirection": "column"
+                        },
+                        "scroll": {
+                          "x": "max-content",
+                          "y": "calc(100% - 56px)"
+                        },
+                        "pagination": {
+                          "current": "{{ state.pagination.pageNo }}",
+                          "pageSize": "{{ state.pagination.pageSize }}",
+                          "total": "{{ state.pagination.totalRows }}",
+                          "showSizeChanger": true,
+                          "showTotal": "{{ (total) => `共 ${total} 条` }}"
+                        },
+                        "columns": [
+                          {
+                            "title": "操作时间",
+                            "dataIndex": "operationTime",
+                            "key": "operationTime",
+                            "width": 170,
+                            "sorter": true,
+                            "render": {
+                              "id": "cell-operationTime",
+                              "component": "span",
+                              "children": "{{ record.operationTime || '-' }}"
+                            }
+                          },
+                          {
+                            "title": "操作类型",
+                            "dataIndex": "operationType",
+                            "key": "operationType",
+                            "width": 110,
+                            "render": {
+                              "id": "cell-operationType",
+                              "component": "Tag",
+                              "props": {
+                                "color": "{{ {CREATE:'green',UPDATE:'blue',DELETE:'red',SUBMIT:'geekblue',APPROVE:'green',REJECT:'red',COMPLETE:'cyan',CANCEL:'orange',START:'purple',RECORD:'geekblue',VERIFY:'gold',BIND:'cyan',UNBIND:'orange',STOCK_IN:'green'}[record.operationType] || 'default' }}"
+                              },
+                              "children": "{{ record.operationType || '-' }}"
+                            }
+                          },
+                          {
+                            "title": "操作对象",
+                            "dataIndex": "operationObject",
+                            "key": "operationObject",
+                            "width": 170,
+                            "render": {
+                              "id": "cell-operationObject",
+                              "component": "span",
+                              "children": "{{ {warehouse:'仓库',shelf:'货架',shelf_location:'层位',product:'产品',purchase_batch:'采购批次',rfid_tag:'RFID标签',inbound_request:'入库单',inventory_transfer:'调拨单',inventory_count:'盘点单',inventory_count_line:'盘点明细'}[record.operationObject] || record.operationObject || '-' }}"
+                            }
+                          },
+                          {
+                            "title": "操作描述",
+                            "dataIndex": "operationDesc",
+                            "key": "operationDesc",
+                            "width": 280,
+                            "ellipsis": true
+                          },
+                          {
+                            "title": "操作人",
+                            "dataIndex": "userId",
+                            "key": "userId",
+                            "width": 110,
+                            "render": {
+                              "id": "cell-userId",
+                              "component": "span",
+                              "children": "{{ record.userId || '-' }}"
+                            }
+                          },
+                          {
+                            "title": "结果",
+                            "dataIndex": "resultStatus",
+                            "key": "resultStatus",
+                            "width": 80,
+                            "render": {
+                              "id": "cell-resultStatus",
+                              "component": "Tag",
+                              "props": {
+                                "color": "{{ record.resultStatus === 'fail' ? 'red' : 'green' }}"
+                              },
+                              "children": "{{ record.resultStatus === 'fail' ? '失败' : '成功' }}"
+                            }
+                          },
+                          {
+                            "title": "关联单据",
+                            "dataIndex": "remarks",
+                            "key": "remarks",
+                            "width": 200,
+                            "render": {
+                              "id": "cell-remarks",
+                              "component": "span",
+                              "children": "{{ record.remarks || '-' }}"
+                            }
+                          }
+                        ]
+                      },
+                      "events": {
+                        "onChange": [
+                          {
+                            "type": "callMethod",
+                            "name": "handleTableChange",
+                            "params": {
+                              "pagination": "{{ event[0] }}",
+                              "filters": "{{ event[1] }}",
+                              "sorter": "{{ event[2] }}",
+                              "extra": "{{ event[3] }}"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "structure": {
+        "state": {
+          "loading": {
+            "type": "boolean",
+            "default": false
+          },
+          "tableData": {
+            "type": "array",
+            "default": []
+          },
+          "filterValues": {
+            "type": "object",
+            "default": {}
+          },
+          "pagination": {
+            "type": "object",
+            "default": {
+              "pageNo": 1,
+              "pageSize": 20,
+              "totalRows": 0
+            }
+          },
+          "sorter": {
+            "type": "object",
+            "default": {
+              "sort": "operationTime",
+              "order": "desc"
+            }
+          }
+        },
+        "methods": {
+          "query": {
+            "params": [
+              "filters",
+              "pagination",
+              "sorter"
+            ],
+            "body": [
+              {
+                "type": "setState",
+                "key": "loading",
+                "value": true
+              },
+              {
+                "type": "callGateway",
+                "gatewayFileId": "578242b917cd",
+                "params": "{{ Object.assign({}, params.filters || state.filterValues, { pageNo: (params.pagination || state.pagination).pageNo, pageSize: (params.pagination || state.pagination).pageSize }, (((params.sorter || state.sorter).sort && (params.sorter || state.sorter).order) ? { sort: (params.sorter || state.sorter).sort, order: (params.sorter || state.sorter).order } : {})) }}",
+                "onSuccess": [
+                  {
+                    "type": "setState",
+                    "key": "tableData",
+                    "value": "{{ response.objList || [] }}"
+                  },
+                  {
+                    "type": "setState",
+                    "key": "pagination",
+                    "value": "{{ Object.assign({}, state.pagination, params.pagination || {}, response.pageDesc || {}) }}"
+                  }
+                ],
+                "onError": [
+                  {
+                    "type": "message",
+                    "level": "error",
+                    "content": "{{ '查询失败: ' + error.message }}"
+                  }
+                ],
+                "onFinally": [
+                  {
+                    "type": "setState",
+                    "key": "loading",
+                    "value": false
+                  }
+                ]
+              }
+            ]
+          },
+          "handleSearch": {
+            "params": [
+              "values"
+            ],
+            "body": [
+              {
+                "type": "setState",
+                "key": "filterValues",
+                "value": "{{ params.values || {} }}"
+              },
+              {
+                "type": "setState",
+                "key": "pagination",
+                "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+              },
+              {
+                "type": "callMethod",
+                "name": "query",
+                "params": {
+                  "filters": "{{ params.values || {} }}",
+                  "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+                }
+              }
+            ]
+          },
+          "handleReset": {
+            "params": [],
+            "body": [
+              {
+                "type": "resetForm",
+                "formRef": "search-form"
+              },
+              {
+                "type": "setState",
+                "key": "filterValues",
+                "value": {}
+              },
+              {
+                "type": "setState",
+                "key": "pagination",
+                "value": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+              },
+              {
+                "type": "callMethod",
+                "name": "query",
+                "params": {
+                  "filters": {},
+                  "pagination": "{{ Object.assign({}, state.pagination, { pageNo: 1 }) }}"
+                }
+              }
+            ]
+          },
+          "handleTableChange": {
+            "params": [
+              "pagination",
+              "filters",
+              "sorter",
+              "extra"
+            ],
+            "body": [
+              {
+                "type": "setState",
+                "key": "pagination",
+                "value": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination?.current || 1, pageSize: params.pagination?.pageSize || state.pagination.pageSize }) }}"
+              },
+              {
+                "type": "setState",
+                "key": "sorter",
+                "value": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: 'operationTime', order: 'desc' } }}"
+              },
+              {
+                "type": "callMethod",
+                "name": "query",
+                "params": {
+                  "filters": "{{ Object.assign({}, state.filterValues, params.filters || {}) }}",
+                  "pagination": "{{ Object.assign({}, state.pagination, { pageNo: params.pagination?.current || 1, pageSize: params.pagination?.pageSize || state.pagination.pageSize }) }}",
+                  "sorter": "{{ params.sorter && params.sorter.field && params.sorter.order ? { sort: params.sorter.field, order: params.sorter.order === 'ascend' ? 'asc' : params.sorter.order === 'descend' ? 'desc' : params.sorter.order } : { sort: 'operationTime', order: 'desc' } }}"
+                }
+              }
+            ]
+          }
+        },
+        "lifecycle": {
+          "onMount": [
+            {
+              "type": "callMethod",
+              "name": "query",
+              "params": {
+                "filters": {}
+              }
+            }
+          ]
+        }
+      },
+      "pageId": "4567403125bb3dbd6fcc36",
+      "applicationId": "TestOnt01",
+      "topUnit": "Toftxj8v"
+    },
+    "message": "OK"
+  }
+}

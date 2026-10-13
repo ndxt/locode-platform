@@ -1,3 +1,4 @@
+import { assertLiveTableDesignStructure } from './table-design-structure';
 import { ErDisplayError, erMessage } from './i18n';
 import type { DatabaseERDocument } from './types';
 import { migrateTableDesign, type TableDesignV2 } from './table-design-migration';
@@ -96,5 +97,6 @@ export function serializeDesignDocument(document: DatabaseERDocument): TableDesi
     delete result.management;
     delete result.managedBy;
   }
+  assertLiveTableDesignStructure(result);
   return result;
 }

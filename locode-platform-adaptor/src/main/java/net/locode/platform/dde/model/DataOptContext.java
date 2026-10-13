@@ -41,6 +41,8 @@ public class DataOptContext {
     private String debugId;
     private IOptApiInfo optApiInfo;
     private Integer logLevel;
+    /** Server-captured HTTP audit address; independent of a persisted browser login. */
+    private String requestIp;
     private Integer breakStepNo;
     /** 当前运行关联 ID；模块调用可以通过 parentRunId 关联。 */
     private String runId;

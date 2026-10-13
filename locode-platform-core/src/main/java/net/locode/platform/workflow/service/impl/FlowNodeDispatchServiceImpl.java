@@ -338,7 +338,12 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
     }
 
     @Override
-    public String forceCommit(String nodeInstId, UserInfo managerUser) {
+    public String forceCommit(String nodeInstId, WorkflowExecutionContext context) {
+        if (context == null || context.getOperator() == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.workflow_context_required"));
+        }
+        UserInfo managerUser = context.getOperator();
 
         NodeInstance nodeInst = nodeInstanceDao.getObjectById(nodeInstId);
         if (nodeInst == null)
@@ -384,11 +389,7 @@ public class FlowNodeDispatchServiceImpl implements FlowNodeDispatchService {
         SubmitOptOptions submitOptOptions = SubmitOptOptions.create();
         submitOptOptions.nodeInst(nodeInstId).user(nodeInst.getUserCode())
                 .unit(nodeInst.getUnitCode());
-        List<String> nextNodeInstId = flowExecutionService.submitOpt(submitOptOptions,
-                WorkflowExecutionContext.builder()
-                        .topUnit(flowInst == null ? null : flowInst.getTopUnit())
-                        .applicationId(flowInst == null ? null : flowInst.getApplicationId())
-                        .operator(managerUser).build());
+        List<String> nextNodeInstId = flowExecutionService.submitOpt(submitOptOptions, context);
 
         //创建节点提交日志 S:提交节点
         nodeInst.setNodeState(NodeInstance.NODE_STATE_FORCE);

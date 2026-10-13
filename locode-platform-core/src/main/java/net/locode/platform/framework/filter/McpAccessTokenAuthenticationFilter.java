@@ -33,6 +33,8 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
                     + "|context/(?:scope|full|neighborhood)/[^/]+/[^/]+)");
     private static final Pattern ONTOLOGY_DIAGNOSTIC_PATH = Pattern.compile(
             "/app/ontology/draft/(?:validate|drift)/[^/]+/[^/]+");
+    private static final Pattern TABLE_DESIGN_VALIDATION_PATH = Pattern.compile(
+            "/app/document/validate-table-design/[A-Za-z0-9_-]+");
     private static final Pattern TEST_STATS_PATH = Pattern.compile(
             "/app/document/test-stats/[^/]+/[^/]+");
     private static final Pattern APPLICATION_TEST_STATS_PATH = Pattern.compile(
@@ -172,6 +174,8 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (APPLICATION_TEST_STATS_PATH.matcher(path).matches()) {
             return "GET".equals(method);
         }
+        // This exact development diagnostic remains subject to application and source authorization.
+        if (TABLE_DESIGN_VALIDATION_PATH.matcher(path).matches()) return "POST".equals(method);
         // context_get reads document summaries; the controller still checks application access.
         String documentListPrefix = "/app/document/list/";
         if (path.startsWith(documentListPrefix)) {
