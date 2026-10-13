@@ -2,6 +2,12 @@
 
 日期：2026-10-13。目标是确认 `locode-requirements` 的搜索路由、识别模型服务能力边界，并修复当前配置下可确定的接线缺口。现场没有保存或改写任何需求文档。
 
+## 当前接续状态
+
+用户随后指定新的凭据及`https://open.bigmodel.cn/api/anthropic`，已写入本机ignored配置并启动3100/PID31256，普通模型两次真实续轮成功，见[当前部署](agent-web-api-user-anthropic-config-20261013.json)和[材料v3结果](f02-user-anthropic-model-v3-result-20261013.json)。下方OpenAI格式地址、未重启与等待轮换是之前的历史状态，不再作为当前阻塞。当前Anthropic适配器不能凭chat_zhipu_web_search选项产生原生搜索；普通模型成功不证明研究成功。官方Search MCP与Anthropic server-tool是不同协议，实际检索来源、相关性、usage及Browser/stdio配对仍待验，B07/B15不记完成。
+
+以下保留首次现场与原代码检查记录。
+
 ## 现场证据
 
 - UserD / `TestOnt01` 中明确要求检索 GB 15603-2022 的试跑正确激活 `locode-requirements`，并读取 `references/source-evidence.md`。Trace `trace_55c60e97-1e81-4daa-ac31-ff58eca928b4` 显示 search 工具返回 `status=unsupported`，原因是已配置的模型服务没有为该请求执行原生联网搜索；随后 source read 无搜索结果可读。Agent 如实报告不可用，未伪造来源或写入需求文件。

@@ -1,0 +1,206 @@
+{
+  "createdAt": "2026-10-13T08:25:07.4564888+08:00",
+  "nodeVersion": "v24.14.0",
+  "frozenSourceCount": 14,
+  "frozenCheckCount": 9,
+  "frozenJson": {
+    "sha256": "d71fea1415c01285e0a85e7c2e0bfe0beeb76aee8016c7d9d00fa7a723475ca0",
+    "path": "f09-business-progress-workbench-checks-20261013.json",
+    "bytes": 13993
+  },
+  "archive": {
+    "bytes": 14690,
+    "logCount": 23,
+    "entryCount": 24,
+    "sha256": "7f5a6e97fe3ad1a2982fc6b5eab7c65f0f60b9ba728882baf722f85eae541d7a",
+    "entryReadback": "all entry byte lengths and SHA256 exactly equal whitelist sources",
+    "path": "f09-business-progress-workbench-check-logs-20261013.zip"
+  },
+  "entries": [
+    {
+      "entryName": "f09-business-progress-workbench-boundaries-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-boundaries-20261013.log",
+      "bytes": 90,
+      "sha256": "ccd759ede1dff0225815d3ce054aff7e916bb4a7cb334867541dcab8ef91675b",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-boundaries-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-boundaries-final-20261013.log",
+      "bytes": 90,
+      "sha256": "ccd759ede1dff0225815d3ce054aff7e916bb4a7cb334867541dcab8ef91675b",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-bridge-tests-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-bridge-tests-20261013.log",
+      "bytes": 3613,
+      "sha256": "009d21b8efb520a278a2d97359a354c956ff5e9f32d9f381eb7197242b77eb5f",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-bridge-tests-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-bridge-tests-final-20261013.log",
+      "bytes": 3609,
+      "sha256": "51e43410553dd61ed89916f4c64258ee3c3cce9e04f018931600fb0c79bc83c9",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-build-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-build-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-build-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-build-final-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-build-scope-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-build-scope-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-declaration-head-format-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-declaration-head-format-20261013.log",
+      "bytes": 214,
+      "sha256": "1417a6d48b365dc79d9ceb9e214579445558aa694cb786d7493100eb61df4142",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-declaration-head-format-configured-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-declaration-head-format-configured-20261013.log",
+      "bytes": 214,
+      "sha256": "1417a6d48b365dc79d9ceb9e214579445558aa694cb786d7493100eb61df4142",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-format-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-format-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-format-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-format-final-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-format-frozen-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-format-frozen-20261013.log",
+      "bytes": 163,
+      "sha256": "a71663afd21cb3925cdc55fd29d2de08563cdf30f3d3012e3ae4260cd585bef2",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-format-repository-frozen-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-format-repository-frozen-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-registry-tests-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-registry-tests-20261013.log",
+      "bytes": 259,
+      "sha256": "b79756b7a72aa78f69b9401c2fb9fbe23d0b54551ac4790834653481bb2e2fc4",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-registry-tests-frozen-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-registry-tests-frozen-20261013.log",
+      "bytes": 259,
+      "sha256": "584a4fae42976e036420b60675ec1338c1751834871a2acb01ddc01b04d63061",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-registry-tests-initial-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-registry-tests-initial-20261013.log",
+      "bytes": 1537,
+      "sha256": "634e3d8e947f7aeeffffd73f7047a9c97068d481c08c12de6f97002b686b5c86",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-typecheck-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-typecheck-20261013.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-typecheck-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-typecheck-final-20261013.log",
+      "bytes": 93,
+      "sha256": "59eab89a79d672abde8ca928417c07ce6f9f36bbe5eef2b8d466eaf52a75a879",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-typecheck-fixed-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-typecheck-fixed-20261013.log",
+      "bytes": 266,
+      "sha256": "314d20b2c9516d0604f30a602bb2ad10fe4c354dd79d345242c4ddaad7c0ea63",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-preview-typecheck-frozen-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-preview-typecheck-frozen-20261013.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-ui-tests-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-ui-tests-20261013.log",
+      "bytes": 674,
+      "sha256": "f67f9df8d0b6b1ad0f84b0b87fb1f6ff5fbc171669840eb951393dde692a8af5",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-ui-tests-final-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-ui-tests-final-20261013.log",
+      "bytes": 673,
+      "sha256": "5053069f57552b785417d079e3203ab8e659f650a06e85f5a9114699d0e80eb9",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-ui-tests-scope-20261013.log",
+      "sourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f09-business-progress-workbench-ui-tests-scope-20261013.log",
+      "bytes": 674,
+      "sha256": "b9cf2327dc78e25d3c8a0db0bd6b6b169c5ed34ef911b2de0ecd921465ec008f",
+      "kind": "raw-check-log"
+    },
+    {
+      "entryName": "f09-business-progress-workbench-checks-20261013.json",
+      "sourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f09-business-progress-workbench-checks-20261013.json",
+      "bytes": 13993,
+      "sha256": "d71fea1415c01285e0a85e7c2e0bfe0beeb76aee8016c7d9d00fa7a723475ca0",
+      "kind": "frozen-source-and-check-metadata"
+    }
+  ],
+  "sourceReadback": "all 14 current files exactly equal frozen SHA256 and bytes",
+  "sourceEdited": false,
+  "platformCalls": false,
+  "configurationEnvironmentCredentialsOrOriginalStagePayloadIncluded": false,
+  "browserWriteAcceptance": "pending root field run; this archive establishes local check evidence only",
+  "npmPublishedVersion": "Does not establish npm 4.1.0 includes this local workbench source",
+  "preservedFailures": [
+    "Initial Preview registry expected list missed intentional new view: 24/25, corrected then 26/26.",
+    "First new registry render test missed params; next attempt used incomplete params; both tsc failures retained; final tsc0.",
+    "Explicit no-ignore declaration format fails both current and HEAD; repository ignores that existing d.ts file."
+  ],
+  "limitations": [
+    "Saved/static observation only; not runtime acceptance or atomic closure proof.",
+    "Commit is plan-only CAS; original operation read-only receipt recovery never redispatches.",
+    "Pre-dispatch owner/project/VFS/abort scope gate does not imply rollback after a request has already reached server.",
+    "Original stage/auth binding must be available for receipt validation; no unsafe plan resolver fallback."
+  ]
+}

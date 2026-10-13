@@ -191,11 +191,17 @@ function fixture() {
         assert.equal(u.searchParams.get('orderId'), String(state.record.orderId));
         data = state.record;
       } else data = state.table;
-    } else if (path === '/app/resources/services/app1') {
+    } else if (path === '/app/info/resources/services/app1') {
       assert.equal(u.searchParams.get('serviceType'), 'D');
+      assert.deepEqual([...u.searchParams.keys()].sort(), ['pageNo', 'pageSize', 'serviceType']);
       const page = Number(u.searchParams.get('pageNo'));
+      const pageSize = Number(u.searchParams.get('pageSize'));
+      assert.ok(Number.isSafeInteger(page) && page >= 1 && page <= 10);
+      assert.ok(pageSize === 100 || pageSize === 500);
       data = {
-        objList: incompletePage ? [] : state.resources.slice((page - 1) * 100, page * 100),
+        objList: incompletePage
+          ? []
+          : state.resources.slice((page - 1) * pageSize, page * pageSize),
         pageDesc: { totalRows: state.resources.length },
       };
     } else if (path === '/flow/manager/instance/instance1')
@@ -245,7 +251,6 @@ function fixture() {
       };
     else if (path === '/app/module/list/app1')
       data = [{ moduleId: 'mod1', applicationId: 'app1', moduleName: 'Orders', moduleType: 'C' }];
-    else if (path === '/app/info/resources/services/app1') data = [];
     else if (path === '/flow/define/draft/query') data = [state.draft];
     else if (path === '/page/info/draft/query' || path === '/dde/info/draft/query') data = [];
     else if (path === '/flow/define/draft/flow1') data = state.draft;
@@ -449,6 +454,32 @@ test('native approval uses actual published node identity and exact PK GET, retu
   assert.ok(f.requests.every((request) => request.method === 'GET'));
   assert.equal(f.counts.get('/res/data/orders'), 2);
   assert.equal(f.counts.get('/flow/define/json/flow1/3'), 2);
+  const membershipReads = f.requests.filter(
+    (request) => request.path === '/app/info/resources/services/app1',
+  );
+  assert.equal(membershipReads.length, 2);
+  assert.ok(
+    membershipReads.every(
+      (request) =>
+        request.method === 'GET' &&
+        request.query.get('serviceType') === 'D' &&
+        request.query.get('pageNo') === '1' &&
+        request.query.get('pageSize') === '100',
+    ),
+  );
+  assert.equal(f.counts.get('/app/resources/services/app1'), undefined);
+});
+
+test('denied native application resource directory stops before instance or business record reads', async () => {
+  const f = fixture();
+  f.deny('/app/info/resources/services/app1');
+  await assert.rejects(f.read(), /native denied/);
+  assert.equal(f.counts.get('/app/info/resources/services/app1'), 1);
+  assert.equal(f.counts.get('/app/resources/services/app1'), undefined);
+  assert.equal(f.counts.get('/flow/manager/instance/instance1'), undefined);
+  assert.equal(f.counts.get('/flow/manager/instance/instance1/nodeList'), undefined);
+  assert.equal(f.counts.get('/res/data/orders'), undefined);
+  assert.ok(f.requests.every((request) => request.method === 'GET'));
 });
 
 test('input cannot inject native readback, auth scope, SQL, a forged proof, ambiguous properties or self approval', async () => {
@@ -627,7 +658,7 @@ test('application membership paginates native D resources completely and rejects
     topUnit: 'tenant1',
   })).concat(f.state.resources);
   await f.read();
-  assert.equal(f.counts.get('/app/resources/services/app1'), 4);
+  assert.equal(f.counts.get('/app/info/resources/services/app1'), 4);
   const incomplete = fixture();
   incomplete.incompletePage();
   await assert.rejects(incomplete.read(), /pagination/);
@@ -640,7 +671,7 @@ test('fresh publication/resource/instance/node/record changes during readback ar
       if (count !== 2) return;
       if (kind === 'publication' && path === '/flow/define/publication-status/flow1')
         f.state.status.publishedDigest = '2'.repeat(64);
-      if (kind === 'resource' && path === '/app/resources/services/app1')
+      if (kind === 'resource' && path === '/app/info/resources/services/app1')
         f.state.resources[0]!.topUnit = 'tenant2';
       if (kind === 'instance' && path === '/flow/manager/instance/instance1')
         f.state.instance.instState = 'F';

@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "auditDateLocal": "2026-10-13",
+  "auditKind": "independent_readonly_second_round_evidence_boundary",
+  "state": "partial_pdf_read_observed_complete_correction_not_delivered",
+  "auditedEvidence": {
+    "path": "document/shenbi/process/agent-improve/field/f02-word-pdf-model-second-result-20261013.json",
+    "sha256": "bcbc0f70aea6dd3f09e9bdfcdd6509fab465e7629287162b93369fdbfc5c947d",
+    "jsonPointer": "/assistantVisibleText",
+    "traceId": "trace_9566db9c-7d3d-4f55-8dad-12c8c3841e78",
+    "newModelContinuationStartOffset": 9240
+  },
+  "inputHashesBefore": {
+    "document/shenbi/process/agent-improve/field/f02-word-pdf-model-second-result-20261013.json": "bcbc0f70aea6dd3f09e9bdfcdd6509fab465e7629287162b93369fdbfc5c947d",
+    "document/shenbi/process/agent-improve/field/f02-word-pdf-model-first-result-20261013.json": "aadd23b3e9bc5deaed54fc803d913b8a2c262c502a50506501314076efd82cb4",
+    "document/shenbi/process/agent-improve/field/f02-word-requirements-quality-audit-20261013.json": "270a52a7594f77fdd55dd6643d44ed1f75f16d796a4b38f9ef06d69aa816774e",
+    "document/shenbi/process/agent-improve/field/f02-material-read-20261013/locode-whitepaper-pdf.paginated.txt": "3696a5fd560faa26a8c46e28ce83d29540d771df1136602cc4e82060046a9770",
+    "document/shenbi/process/agent-improve/field/f02-material-read-20261013/locode-whitepaper-pdf.positions.json": "0527aea1b231dfb94bd685061a1cd0a82bbbe41953190473663c1de1fa1c324e",
+    "document/shenbi/process/agent-improve/field/f02-word-pdf-model-second-result-20261013.jpg": "fa9ac4933bddfaa195de10875dd61bf3bcb0ba749a5af137a9b602631211e21d"
+  },
+  "inputHashesAfter": {
+    "document/shenbi/process/agent-improve/field/f02-word-pdf-model-second-result-20261013.json": "bcbc0f70aea6dd3f09e9bdfcdd6509fab465e7629287162b93369fdbfc5c947d",
+    "document/shenbi/process/agent-improve/field/f02-word-pdf-model-first-result-20261013.json": "aadd23b3e9bc5deaed54fc803d913b8a2c262c502a50506501314076efd82cb4",
+    "document/shenbi/process/agent-improve/field/f02-word-requirements-quality-audit-20261013.json": "270a52a7594f77fdd55dd6643d44ed1f75f16d796a4b38f9ef06d69aa816774e",
+    "document/shenbi/process/agent-improve/field/f02-material-read-20261013/locode-whitepaper-pdf.paginated.txt": "3696a5fd560faa26a8c46e28ce83d29540d771df1136602cc4e82060046a9770",
+    "document/shenbi/process/agent-improve/field/f02-material-read-20261013/locode-whitepaper-pdf.positions.json": "0527aea1b231dfb94bd685061a1cd0a82bbbe41953190473663c1de1fa1c324e",
+    "document/shenbi/process/agent-improve/field/f02-word-pdf-model-second-result-20261013.jpg": "fa9ac4933bddfaa195de10875dd61bf3bcb0ba749a5af137a9b602631211e21d"
+  },
+  "exactVisibleObservations": [
+    {
+      "quote": "PDF 现已可读（220 页、4553 提取行）。已读范围：第 1–7 页（封面/目录/前言）。",
+      "startOffsetInAssistantVisibleText": 9391
+    },
+    {
+      "quote": "{ \"id\": \"att_sha25615e2e9da04b165_pvlv9x\", \"limit\": 100, \"offset\": 1 }",
+      "startOffsetInAssistantVisibleText": 9284
+    },
+    {
+      "quote": "SearchAttachments\n权限",
+      "startOffsetInAssistantVisibleText": 9468
+    },
+    {
+      "quote": "SearchAttachments\n审批",
+      "startOffsetInAssistantVisibleText": 9489
+    },
+    {
+      "quote": "SearchAttachments\n出码",
+      "startOffsetInAssistantVisibleText": 9510
+    },
+    {
+      "quote": "SearchAttachments\n数据源",
+      "startOffsetInAssistantVisibleText": 9531
+    },
+    {
+      "quote": "Model request failed (http_429): HTTP 429.",
+      "startOffsetInAssistantVisibleText": 9553
+    },
+    {
+      "quote": "运行完成但有错误\n停止：error",
+      "startOffsetInAssistantVisibleText": 11953
+    }
+  ],
+  "pdfObservation": {
+    "reportedTotalPages": 220,
+    "reportedExtractedLines": 4553,
+    "modelReportedReadRange": "pages 1–7 (cover/table of contents/preface)",
+    "visibleReadArguments": {
+      "id": "att_sha25615e2e9da04b165_pvlv9x",
+      "limit": 100,
+      "offset": 1
+    },
+    "visibleSearchTerms": [
+      "低代码",
+      "权限",
+      "审批",
+      "出码",
+      "数据源"
+    ],
+    "fullToolResponseBodiesSeparatelyExported": false,
+    "allSevenPagesReadInFullEstablished": false,
+    "all220PagesReadEstablished": false,
+    "allSearchHitsOrSearchCompletenessEstablished": false,
+    "currentSessionSourceReceiptFullHashAndCursorBindingEstablished": false,
+    "previousMaterialExtractionBoundary": "Existing independent extraction evidence covers PDF text/page markers; it is not the complete current model tool-response body or durable current-session source binding.",
+    "emptyExtractedPageCaveat": "Prior production extraction marks pages 1–3 with no extracted text; cover/image contents are not established by those markers."
+  },
+  "pdfApplicabilityBoundary": {
+    "existingPdfExtractionQuote": "关注「Alibaba F2E」微信公众号 阿里云开发者“藏经阁”",
+    "actualTextPath": "document/shenbi/process/agent-improve/field/f02-material-read-20261013/locode-whitepaper-pdf.paginated.txt",
+    "assessment": "This is Alibaba low-code engine reference material. Page titles/table of contents/general capability descriptions alone do not prove Locode current implementation, enabled integration, RFID protocol or business-specific approval behavior.",
+    "capabilityClaimActuallyDeliveredInThisContinuation": false
+  },
+  "draftCorrectionAssessment": {
+    "completeRevisedDraftDelivered": false,
+    "newModelContinuationHasRequirementClauseDefinitions": false,
+    "userCorrectionPromptIsNotModelOutput": true,
+    "earlierDraftStillPresentUnchanged": true,
+    "priorWordFindingsResolvedByThisRound": false,
+    "priorUnresolvedFindingIds": [
+      "F02-WORD-QA-01",
+      "F02-WORD-QA-02",
+      "F02-WORD-QA-03",
+      "F02-WORD-QA-04",
+      "F02-WORD-QA-05",
+      "F02-WORD-QA-06",
+      "F02-WORD-QA-07",
+      "F02-WORD-QA-08",
+      "F02-WORD-QA-09"
+    ],
+    "requirementIdsOrDenominatorChanged": false,
+    "requirementsConfirmed": false,
+    "nativeRequirementSavedEstablished": false
+  },
+  "providerAndNetworkBoundary": {
+    "visibleProviderError": "StructuredModelError / http_429 / HTTP 429",
+    "completeCorrectionInterrupted": true,
+    "browserSendActionsDeclared": 1,
+    "automaticRetriesDeclared": 0,
+    "providerUsage": "notMeasured",
+    "exactProviderRequestCountMeasured": false,
+    "exactAttachmentHttpRequestCountMeasured": false,
+    "zeroNetworkRequestsEstablished": false,
+    "retryButtonPresenceIsNotRetryExecution": true,
+    "causeBeyondObserved429Established": false
+  },
+  "remainingNecessaryWork": [
+    "当前会话后续有限续轮，先独立保留本轮429，再完成稳定REQ/Q/G全草案修订。",
+    "保留每个实际相关页/检索命中正文与完整来源receipt/hash/游标，未读页及空文字图像页面不算覆盖。",
+    "用来源明确的已读内容列平台参考/建议，核实Locode实现与适用范围；不能将阿里引擎白皮书或硬件猜测变业务事实。",
+    "逐项关闭已有Word质量审计9项，而不是因PDF现可读自动标修订成功。",
+    "规范与竞品资料/来源适用性、实际歧义确认、原生需求保存及整体F02验收仍未完成。"
+  ],
+  "boundary": {
+    "platformCallsDuringThisAudit": 0,
+    "modelCallsDuringThisAudit": 0,
+    "originalEvidenceModified": false,
+    "productionSourceModified": false,
+    "originalFirstRoundPdfFailurePreserved": true,
+    "fullF02Passed": false,
+    "fullB07Passed": false,
+    "fullB15Passed": false,
+    "noRuntimeAcceptanceOrZeroNetworkClaim": true
+  }
+}

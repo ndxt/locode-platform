@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "state": "finite_review_materials_archived_bytes_verified",
+  "archive": {
+    "path": "document\\shenbi\\process\\agent-improve\\field\\helper-review-materials-batch5-20261013.zip",
+    "bytes": 74211,
+    "sha256": "81c7b4dd11acf5157cf0764426bbc372cc4e5e95c4f29d1e0f3a428992eb3ce4"
+  },
+  "whitelistSHA256": "bc4debf25e19da6b78d9cc03f74365612112e7e76f8451a1425cee490eb2c973",
+  "memberCount": 9,
+  "members": [
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f09-browser-after-perf-v3-independent-result-review-20261013.py",
+      "archiveName": "b15-f09-browser-after-perf-v3-independent-result-review-20261013.py",
+      "bytes": 17619,
+      "sha256": "6f8be942d1777aac0fffebb3e65f936dd83e711251da3528b64cc60f8309ec89"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f09-browser-after-perf-v3-independent-result-review-20261013.json",
+      "archiveName": "b15-f09-browser-after-perf-v3-independent-result-review-20261013.json",
+      "bytes": 15003,
+      "sha256": "106fba11f48ca6bfe126f6c4e2822e9cf23c0d433afdffd32b42877bf9ea864b"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-candidate-20261013.md",
+      "archiveName": "b15-f02-oil-requirements-native-save-candidate-20261013.md",
+      "bytes": 58069,
+      "sha256": "f1a3e69405b3e8ae80b583b09555eef1e8247e6a9a3be5ea728cb652cc04246b"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-inputs-20261013.json",
+      "archiveName": "b15-f02-oil-requirements-native-save-inputs-20261013.json",
+      "bytes": 59509,
+      "sha256": "6a6decfaea6d8cc87a5927cf7926614da2c0280af09a5101360d7390018bd9bf"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-proposal-20261013.json",
+      "archiveName": "b15-f02-oil-requirements-native-save-proposal-20261013.json",
+      "bytes": 98848,
+      "sha256": "dc1b4bcc2a55a8b86cfa589042b5949a267b0b3ba140d15bc820f269bac193f9"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-steps-20261013.md",
+      "archiveName": "b15-f02-oil-requirements-native-save-steps-20261013.md",
+      "bytes": 6265,
+      "sha256": "3341c6fa9e452fbf2be99226a04ece128ce290749743792d0f06f09de4ae55ae"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-freeze-20261013.json",
+      "archiveName": "b15-f02-oil-requirements-native-save-freeze-20261013.json",
+      "bytes": 3373,
+      "sha256": "3642673aa0dc077f85fc1767c9c034a06aad146b6929cbc8d263d267f32f407d"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-static-check-local-20261013.py",
+      "archiveName": "b15-f02-oil-requirements-native-save-static-check-local-20261013.py",
+      "bytes": 6101,
+      "sha256": "f53dd5aa4845c625e28479c5c6dc8eb331781a6f4a0fff8b9f45b113f2adc4f8"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f02-oil-requirements-native-save-static-result-20261013.json",
+      "archiveName": "b15-f02-oil-requirements-native-save-static-result-20261013.json",
+      "bytes": 1665,
+      "sha256": "d090f0c4ad4fbe576d6ceecf866223033fb785437ca70c43fae09c7dc9178405"
+    }
+  ],
+  "allRawAndExtractedBytesMatched": true,
+  "pythonSyntaxJSONAndUTF8Checked": true,
+  "platformCalls": 0,
+  "modelCalls": 0,
+  "boundary": "Review material only. Never execute archived platform helpers as a replay. No credentials, environment, private stage store or raw runtime logs are included. Original model and human candidate remain distinct; neither indicates business approval."
+}

@@ -35,6 +35,8 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
             "/app/ontology/draft/(?:validate|drift)/[^/]+/[^/]+");
     private static final Pattern TEST_STATS_PATH = Pattern.compile(
             "/app/document/test-stats/[^/]+/[^/]+");
+    private static final Pattern APPLICATION_TEST_STATS_PATH = Pattern.compile(
+            "/app/document/[A-Za-z0-9_-]+/testStats");
     private static final Pattern WORKSPACE_OPERATION_PATH = Pattern.compile(
             "/app/workspace/[A-Za-z0-9_-]+/operations/[A-Za-z0-9_-]+");
     private static final Pattern WORKSPACE_RESOLUTION_PATH = Pattern.compile(
@@ -164,6 +166,11 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         // Saving/running MCP test cases updates this target's stats, with application write checks downstream.
         if (TEST_STATS_PATH.matcher(path).matches()) {
             return "PUT".equals(method);
+        }
+        // Acceptance reads the complete statistics before/after running a selected target.
+        // The document controller still checks access to this exact application.
+        if (APPLICATION_TEST_STATS_PATH.matcher(path).matches()) {
+            return "GET".equals(method);
         }
         // context_get reads document summaries; the controller still checks application access.
         String documentListPrefix = "/app/document/list/";

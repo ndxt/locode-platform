@@ -8,6 +8,12 @@ import { LocodeAgentPanel } from './LocodeAgentPanel.js';
 import { publishLocodeAgentCompose } from './composeBridge.js';
 import type { LocodeWorkspaceChange } from './locodeWorkspaceAdapter.js';
 import { dispatchLocodeAgentDebugCommand } from './agentDebugCommands.js';
+import { BusinessProgressWorkbench } from './BusinessProgressWorkbench.js';
+import {
+  LOCODE_PROGRESS_WORKBENCH_COMMAND_ID,
+  LOCODE_PROGRESS_WORKBENCH_VIEW_ID,
+} from './businessProgressWorkbenchController.js';
+import { progressMessage } from './progressWorkbenchMessages.js';
 
 export interface LocodeAgentContext {
   applicationId?: string | undefined;
@@ -32,6 +38,8 @@ export interface CreateLocodeAgentPluginOptions {
   getProjectName?: (() => string | undefined) | undefined;
   getLocodeContext?: (() => LocodeAgentContext | undefined) | undefined;
   getActiveFile?: (() => LocodeAgentActiveFile | undefined) | undefined;
+  /** Current unsaved host buffers, including inactive tabs; VFS state alone is insufficient. */
+  getDirtyFileIds?: (() => readonly string[]) | undefined;
   isWorkspaceReady?: (() => boolean) | undefined;
   refreshWorkspace?: (() => void) | undefined;
   subscribeWorkspaceChanges?:
@@ -51,6 +59,17 @@ export function createLocodeAgentPlugin(
       return i18n.t('bridge.pluginName', { ns: 'agentChat' });
     },
     contributes: {
+      workbenchViews: [
+        {
+          id: LOCODE_PROGRESS_WORKBENCH_VIEW_ID,
+          get label() {
+            return progressMessage('title');
+          },
+          useViewLabelForTab: true,
+          consolePolicy: 'close-on-enter',
+          render: (context) => <BusinessProgressWorkbench context={context} options={options} />,
+        },
+      ],
       auxiliaryPanels: [
         {
           id: 'locode-ai-agents',
@@ -73,6 +92,23 @@ export function createLocodeAgentPlugin(
         },
       ],
       commands: [
+        {
+          id: LOCODE_PROGRESS_WORKBENCH_COMMAND_ID,
+          get title() {
+            return progressMessage('title');
+          },
+          get category() {
+            return i18n.t('bridge.title', { ns: 'agentChat' });
+          },
+          get description() {
+            return progressMessage('open');
+          },
+          execute: (context) =>
+            context.commands?.execute('workbench.openView', {
+              viewId: LOCODE_PROGRESS_WORKBENCH_VIEW_ID,
+              activate: true,
+            }),
+        },
         {
           id: 'locode.aiAgents.focus',
           get title() {

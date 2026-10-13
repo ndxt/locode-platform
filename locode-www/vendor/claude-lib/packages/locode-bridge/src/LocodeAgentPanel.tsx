@@ -74,10 +74,12 @@ import type {
   WebSessionRecord,
   WebSubagentRunRecord,
 } from '@local/claude-code-agent-web';
+import { createLocodeResearchPlatformFileReader } from '@local/claude-code-agent-locode-mcp/browser';
 import {
-  LocodeArtifactService,
-  createLocodeResearchPlatformFileReader,
-} from '@local/claude-code-agent-locode-mcp/browser';
+  createLocodeBrowserArtifactService,
+  readLocodeAccessToken,
+  resolveBrowserLocodeApiPrefix,
+} from './locodeBrowserArtifactService.js';
 import {
   createLocodeWorkspaceAdapter,
   type LocodeWorkspaceAdapter,
@@ -234,34 +236,6 @@ function isLocodePersistenceDebugEnabled(): boolean {
   } catch {
     return false;
   }
-}
-
-function readLocodeAccessToken(): string | undefined {
-  if (typeof localStorage === 'undefined') return undefined;
-  try {
-    const cache = JSON.parse(localStorage.getItem('locode2_store') || '{}') as {
-      accessToken?: unknown;
-    };
-    return typeof cache.accessToken === 'string' && cache.accessToken.trim()
-      ? cache.accessToken.trim()
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function resolveBrowserLocodeApiPrefix(): string {
-  const configuredPrefix = (import.meta as ImportMetaWithOptionalLocodeEnv).env
-    ?.VITE_LOCODE_API_PREFIX;
-  if (configuredPrefix?.trim()) {
-    return configuredPrefix.trim();
-  }
-  if (typeof window === 'undefined') {
-    return '/apis/locode';
-  }
-  const hostname = window.location.hostname;
-  const devHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
-  return devHost ? '/apis/locode' : '/locode2/api';
 }
 
 interface AgentRuntimePreferences {
@@ -947,26 +921,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           },
         },
         createArtifactService: locodeContext?.applicationId
-          ? (researchSourceFactory) => {
-              const service = new LocodeArtifactService({
-                applicationId: locodeContext.applicationId!,
-                ...(locodeContext.moduleId ? { moduleId: locodeContext.moduleId } : {}),
-                baseUrl:
-                  typeof window !== 'undefined' && window.location?.origin
-                    ? window.location.origin
-                    : undefined,
-                apiPrefix: resolveBrowserLocodeApiPrefix(),
-                authToken: readLocodeAccessToken(),
-                fetchImpl:
-                  typeof window !== 'undefined' && typeof window.fetch === 'function'
-                    ? window.fetch.bind(window)
-                    : undefined,
-                credentials: 'include',
+          ? (researchSourceFactory) =>
+              createLocodeBrowserArtifactService(
+                locodeContext,
                 stageRepository,
                 researchSourceFactory,
-              });
-              return service;
-            }
+              )
           : undefined,
         refreshWorkspace: async () => {
           await workspace.refreshAfterRemoteWrite();
@@ -979,8 +939,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           await refreshWorkspaceFiles();
         },
         prepareArtifactStage: (scope) => workspace.prepareArtifactStage(scope),
-        reconcileCommittedArtifacts: (fileIds) =>
-          workspace.reconcileCommittedArtifacts(fileIds),
+        reconcileCommittedArtifacts: (fileIds) => workspace.reconcileCommittedArtifacts(fileIds),
         resolveArtifactReference: (path, source, requireSynced) =>
           workspace.resolveArtifactReference(path, source, requireSynced),
         onConfirmedWriteSuccess: async (event) => {

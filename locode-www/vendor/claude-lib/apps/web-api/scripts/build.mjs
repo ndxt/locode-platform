@@ -43,6 +43,8 @@ await esbuild.build({
   outfile: path.join(distDir, 'server.mjs'),
   bundle: true,
   packages: 'bundle',
+  // PDF.js resolves its native canvas and worker relative to the installed package.
+  external: ['pdf-parse'],
   platform: 'node',
   format: 'esm',
   target: 'node22',

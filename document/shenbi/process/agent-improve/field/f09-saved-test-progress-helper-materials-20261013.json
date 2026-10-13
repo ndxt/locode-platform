@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "scope": "Finite saved-test and original plan commit helper provenance; original failed versions retained",
+  "files": [
+    {
+      "name": "b15-f09-scoped-saved-run-20261013.py",
+      "bytes": 43357,
+      "sha256": "02cf9ecd1b668f906ddcd9d1fb41e64c804d6afae8e3401b079b6af302383802"
+    },
+    {
+      "name": "b15-f09-scoped-saved-run-v2-20261013.py",
+      "bytes": 45151,
+      "sha256": "af99c3ddb8c114b5e883d1e2b5204e1123531a5f408209900e7acb1544532953"
+    },
+    {
+      "name": "b15-f09-scoped-saved-run-v3-20261013.py",
+      "bytes": 47194,
+      "sha256": "a43b27097db82f01f5a7a1c67dc8d417a4e4766d1eba158146eb9f9bc11e2ca4"
+    },
+    {
+      "name": "b15-f09-scoped-progress-commit-20261013.py",
+      "bytes": 42782,
+      "sha256": "5a2708947d9a4d8544b7526680b4f1d580cbac0136df6e5b5b8788c14212896e"
+    },
+    {
+      "name": "b15-f09-scoped-progress-commit-v2-20261013.py",
+      "bytes": 47377,
+      "sha256": "19b78a174c491ca0b977dfdefbb9b46704ae0d26b757ab44479632fbba1bc4ad"
+    },
+    {
+      "name": "b15-f09-scoped-progress-commit-v3-20261013.py",
+      "bytes": 47357,
+      "sha256": "db08124fa05b760f191c7559ea6a5185a00028fb0bbdafbc347f6d9662d616b5"
+    },
+    {
+      "name": "b15-f09-scoped-progress-commit-v4-20261013.py",
+      "bytes": 47357,
+      "sha256": "01d9255f4ba5e39ad057c8cd4b42b6852953dde6bbf2da8b131640f8d4eab0b4"
+    },
+    {
+      "name": "b15-f09-scoped-saved-run-v2-static-check-20261013.json",
+      "bytes": 2587,
+      "sha256": "c784518044bf7cd4dc025c750dac2d5c0b94ed515fb342d9d6bb92270515faf5"
+    },
+    {
+      "name": "b15-f09-scoped-saved-v3-commit-v4-static-check-20261013.json",
+      "bytes": 2622,
+      "sha256": "00bf2a9b46bcee6ec2572a9fab026144843eaaa90dff9d15474d215b38f26295"
+    }
+  ],
+  "excludes": [
+    "MCP config",
+    "environment values",
+    "provider keys",
+    "actual local stages containing auth hashes"
+  ],
+  "automaticReplayAllowed": false,
+  "warning": "Historical helpers and failure receipts are not instructions to run. Never rerun saved tests to repair progress. Inspect and use only an explicitly reviewed original stage, with current protected baselines and exclusive outputs.",
+  "archiveSHA256": "b65b13be573074f4d362d9cd986636aec79a738eba543407b3b69baffc69ca5b"
+}

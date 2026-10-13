@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "archive": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\agent-web-api-built-pdf-checks-logs-20261013.zip",
+  "archiveSHA256": "a16ff16c8733d0830d06444730506f1eb62a07beffe4715b1caecb6ffa753963",
+  "explicitFileWhitelist": [
+    "before-built-tests.log",
+    "before-built-tests-receipt.json",
+    "root-install.log",
+    "root-frozen-install.log",
+    "root-frozen-install-receipt.json",
+    "vendor-frozen-install.log",
+    "vendor-frozen-install-receipt.json",
+    "root-frozen-online-install.log",
+    "root-frozen-online-install-receipt.json",
+    "vendor-frozen-online-install.log",
+    "vendor-frozen-online-install-receipt.json",
+    "new-tests-format-check.log",
+    "format-direct-check.log",
+    "format-direct-check-receipt.json",
+    "format-new-tests.log",
+    "final-new-tests-format-check.log",
+    "final-new-tests-format-check-receipt.json",
+    "package-build.log",
+    "package-build-receipt.json",
+    "after-built-tests.log",
+    "after-built-tests-receipt.json",
+    "package-tests.log",
+    "package-tests-receipt.json",
+    "source-before.json",
+    "source-final.json",
+    "agent-web-api-built-pdf-checks-20261013.json"
+  ],
+  "files": [
+    {
+      "name": "before-built-tests.log",
+      "bytes": 2118,
+      "sha256": "f6ab2712446c1dc61e5e53f91ec6be80d0fd532d6aa7886707e08bb5d93f51ae"
+    },
+    {
+      "name": "before-built-tests-receipt.json",
+      "bytes": 418,
+      "sha256": "a72909d93d6c6328a26d96738c5e4ee1797161f18f806a678ae6b87026996be3"
+    },
+    {
+      "name": "root-install.log",
+      "bytes": 3537,
+      "sha256": "0bfce5abf58f11c69e6d915f31e6a3725881e7a7416754c60c32fc17765855f0"
+    },
+    {
+      "name": "root-frozen-install.log",
+      "bytes": 1672,
+      "sha256": "08c3ff8411a22333b410c3b880a9494b0ca9e75db2e7480a10bc015413ceb008"
+    },
+    {
+      "name": "root-frozen-install-receipt.json",
+      "bytes": 165,
+      "sha256": "c2e5926a8bb369e94d928a0488928e7c11c15208695ee2e74a49ea759b026ef1"
+    },
+    {
+      "name": "vendor-frozen-install.log",
+      "bytes": 619,
+      "sha256": "7c564f373b43e725329958a6ad799a36c21faee85276520cabe9c20ff4e88974"
+    },
+    {
+      "name": "vendor-frozen-install-receipt.json",
+      "bytes": 185,
+      "sha256": "29be93fdf94c870326c06f51fe717b79f21c9c15e4969fc6f8b0289a8e35b98b"
+    },
+    {
+      "name": "root-frozen-online-install.log",
+      "bytes": 6861,
+      "sha256": "965160d6cefd3da0594bab5de1742d774aa9387a3b86b6c7d54c9ce96de1bd48"
+    },
+    {
+      "name": "root-frozen-online-install-receipt.json",
+      "bytes": 155,
+      "sha256": "0eece628ea358aa4d418ca70b066bee44655513467d587b1f31234cd1b23598d"
+    },
+    {
+      "name": "vendor-frozen-online-install.log",
+      "bytes": 3160,
+      "sha256": "dc71ef89f68bd678b7a1df56357bc4ba884972722ee53825dc58f3715c66bf0e"
+    },
+    {
+      "name": "vendor-frozen-online-install-receipt.json",
+      "bytes": 175,
+      "sha256": "6753928dedb3d00d8328e2112ffc01f768c93a0bf7221a8d4150275871dc39cf"
+    },
+    {
+      "name": "new-tests-format-check.log",
+      "bytes": 1057,
+      "sha256": "29216aac4cf304018ee27d54372761f94c0ff11bfa4179703046489328003ed8"
+    },
+    {
+      "name": "format-direct-check.log",
+      "bytes": 198,
+      "sha256": "cdca46920a285f867e691deb6ba93e98f0bca392ebdd6a70c5aae3393861654f"
+    },
+    {
+      "name": "format-direct-check-receipt.json",
+      "bytes": 531,
+      "sha256": "b8074d8ba4018831018e20464773c9605682652fb22b17cc36368970ad17a69d"
+    },
+    {
+      "name": "format-new-tests.log",
+      "bytes": 96,
+      "sha256": "8a25742f09612d4da2702971777521e55f3505e4839873ddef317a062853cd21"
+    },
+    {
+      "name": "final-new-tests-format-check.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283"
+    },
+    {
+      "name": "final-new-tests-format-check-receipt.json",
+      "bytes": 305,
+      "sha256": "3c9a8777c7a60181845f09b25e42acbfe0b8ff12f1acc3aff94c468fd98de449"
+    },
+    {
+      "name": "package-build.log",
+      "bytes": 104,
+      "sha256": "70479eba098da9b6721467642267d417b688f44b2d718ad5555e3b5882ac1a2b"
+    },
+    {
+      "name": "package-build-receipt.json",
+      "bytes": 160,
+      "sha256": "d580f92791be9e350bf6d9af1c1421f34d0f266f16ebd68a693663ccfaf02b07"
+    },
+    {
+      "name": "after-built-tests.log",
+      "bytes": 365,
+      "sha256": "3bc6d3a99a87080c7845b4c5367cad66af552d0d0ba93b59a52daf70d6e31ca3"
+    },
+    {
+      "name": "after-built-tests-receipt.json",
+      "bytes": 165,
+      "sha256": "e9952995abc58b728b6bb73073e249df04266e65e7c43e88c76c9d5a38de007d"
+    },
+    {
+      "name": "package-tests.log",
+      "bytes": 26464,
+      "sha256": "32ea97b20dded4fd697a528ce35e16a47f00f05a9b9b3433fe07d1b0b67f2d89"
+    },
+    {
+      "name": "package-tests-receipt.json",
+      "bytes": 159,
+      "sha256": "4584f3f89e01f48fe51acd5de3efb889382d9d1b97974d6e986153a837df2a6a"
+    },
+    {
+      "name": "source-before.json",
+      "bytes": 30050,
+      "sha256": "4aae849a76598af26b83c204b583fded778400668150f5b12869e3621a85c5d7"
+    },
+    {
+      "name": "source-final.json",
+      "bytes": 30477,
+      "sha256": "0836e11fc69e2ff87edcd34a8cb6c35650ea254283d7408124583acf3178260a"
+    },
+    {
+      "name": "agent-web-api-built-pdf-checks-20261013.json",
+      "bytes": 35448,
+      "sha256": "48a446be2d96a13d7356499b0bbc55930cc722c143ce2701addcc97713facf4b"
+    }
+  ],
+  "decompressedBytesAndSHAEqual": 26,
+  "TEMPOriginalsRetained": true,
+  "credentialLogScan": {
+    "LocodePAT": 0,
+    "bearerCredentialAssignment": 0,
+    "providerKeyValueAssignment": 0
+  }
+}

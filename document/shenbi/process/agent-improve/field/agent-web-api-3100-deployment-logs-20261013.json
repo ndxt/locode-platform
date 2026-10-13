@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Fixed whitelist of complete command logs, startup log snapshots and deployment receipts. No credential or environment-value files are included.",
+  "zip": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\agent-web-api-3100-deployment-logs-20261013.zip",
+  "zipSHA256": "e8ef6de820769d54bd3161066044913df5876195166b1e263afabfbe738ae017",
+  "originalTempDirectory": "C:\\Users\\codef\\AppData\\Local\\Temp\\agent-web-api-3100-deployment-20261013-refresh-review",
+  "tempOriginalsRetained": true,
+  "fileCount": 24,
+  "allRoundtripBytesAndHashesEqual": true,
+  "files": [
+    {
+      "name": "inventory-attempt-1.json",
+      "bytes": 227,
+      "sha256": "c0584b8cc67456319fcb8bbe3bd899eb0218b3912215d26eb7faf45d25cd19f3",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "preflight.json",
+      "bytes": 1091,
+      "sha256": "2fd0f44a228bbe810f247f11a7f26d1d07a32b1ac8eebc3385263d07786c0a84",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "source-before.json",
+      "bytes": 280224,
+      "sha256": "291d19d9314a1d4d5d12af731c87b7076bab12a39d26c6f3eb59ecf63c187122",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "source-after.json",
+      "bytes": 280224,
+      "sha256": "291d19d9314a1d4d5d12af731c87b7076bab12a39d26c6f3eb59ecf63c187122",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "source-final.json",
+      "bytes": 280224,
+      "sha256": "291d19d9314a1d4d5d12af731c87b7076bab12a39d26c6f3eb59ecf63c187122",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "check.log",
+      "bytes": 351,
+      "sha256": "74d7e131dd40fb1e53ccabab958df46501ac876ae234553d2b1965b5f8db7c90",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "build.log",
+      "bytes": 104,
+      "sha256": "d84b77ae13f92934d543c8e23f634a35746b49aafc2634b80d2f77eb1d01b174",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "test.log",
+      "bytes": 26485,
+      "sha256": "399b3cb52ebb9bcdce36a85266f924a8b12aedc943a15f27540092c6689f064d",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "check-result.json",
+      "bytes": 517,
+      "sha256": "1a14b57a985a382aa2032010bb08fe2fdc6ad6c052c877bc20b68eddc27349c0",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "build-result.json",
+      "bytes": 517,
+      "sha256": "a27d045db9ad9635fece5bbea16a910180ba24a7b47e894e3b4f1cddac8850bf",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "test-result.json",
+      "bytes": 517,
+      "sha256": "1783819e5bea1638115b8d41ae99402f4a37daa58eeeeb2c85587c8eaeec1f59",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "command-results.json",
+      "bytes": 1625,
+      "sha256": "17a4ec619d3a718893425d2a75019d77b6474073300146a1e2ad8d3055e55449",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "built-artifacts.json",
+      "bytes": 471,
+      "sha256": "20f7575b5ead58660a17814b5014b76dca446d6fb61c89366356dca1eff7e9ed",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "log-secret-scan.json",
+      "bytes": 397,
+      "sha256": "04d6d4f573e9140cca8ee0fc9195b20dbe8d9278c041f6e9ec3584f800386bbb",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "final-log-secret-scan.json",
+      "bytes": 691,
+      "sha256": "c3d737a86a5fbb37749055f7750aa747e4a3133884a33665d810c0819d79e3dd",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "verification-summary.json",
+      "bytes": 832,
+      "sha256": "f7282932094916a06723540dccccc896225392ad620bd088bb0b0aefb892504a",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "restart-attempt-1-policy-rejection.json",
+      "bytes": 313,
+      "sha256": "0c640a0f3aff3c2e6c078adea66883b055727ffcb0b50b145978c6158024c163",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "restart-attempt-2-listener-change.json",
+      "bytes": 3177,
+      "sha256": "e53104ea92bf690500357debff933a7447dc8eb1272858ec94c6d7b6a6c1cf85",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "old-launcher-flags.json",
+      "bytes": 1701,
+      "sha256": "aa1791dd26750e4bb3dc6ee65b2d4fcb1ebedd6cc4a5905297cef351ed2e5856",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "old-dev-stop-gate.json",
+      "bytes": 1390,
+      "sha256": "c694b8194182fc8cdc32aeb51a260009b4f523fed6ac3ea18e12acc9a45e2f7e",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "restart-receipt.json",
+      "bytes": 2185,
+      "sha256": "a4f744ebb70114934a188a37c1f89925a5a0f0549106458bf5c8e810a1a5620a",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "local-non-model-routes.json",
+      "bytes": 52502,
+      "sha256": "5a9cf3d784b53a1006bb244b0dcf36d89405912d5516b41db7b808f1157982c7",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "server-startup.stdout.log",
+      "bytes": 639,
+      "sha256": "fa70ff898534f9de70d1bb06f302efcd0e248bdd6eaa11e9de6b13ba202291a7",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    },
+    {
+      "name": "server-startup.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "roundtripBytesEqual": true,
+      "roundtripSHA256Equal": true
+    }
+  ],
+  "startupLogBoundary": "server-startup.* are complete byte copies through deployment acceptance. The original live server stdout/stderr files remain in TEMP and may continue growing."
+}

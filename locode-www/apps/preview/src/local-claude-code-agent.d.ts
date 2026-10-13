@@ -34,6 +34,7 @@ declare module '@local/claude-code-agent-locode-bridge' {
       userCode?: string | undefined;
     }) | undefined;
     getActiveFile?: (() => unknown) | undefined;
+    getDirtyFileIds?: (() => readonly string[]) | undefined;
     isWorkspaceReady?: (() => boolean) | undefined;
     refreshWorkspace?: (() => void) | undefined;
     headerTrailingActionSlot?: import('react').ReactNode | undefined;

@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-10-13T02:24:58.984708+00:00",
+  "archive": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-approval-native-resource-checks-logs-20261013.zip",
+    "bytes": 63596,
+    "sha256": "ecf1212d57cd6aa0c6a836c5f7c18f702a4fc1937a680848f5cc9b2b27e87d40"
+  },
+  "members": [
+    {
+      "member": "logs/f06-approval-native-resource-focused-mcp-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-focused-mcp-20261013.log",
+      "bytes": 7110,
+      "sha256": "43603677b12279afd264e529f6a95088be2133dac9976d45ac332e3d680d0c64",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-java-route-filter-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-java-route-filter-20261013.log",
+      "bytes": 4778,
+      "sha256": "f9ac9e00bcd39c6a07f8a880e80ee8c6b6c3bddc5198351885a44eed826e95ed",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-java-route-filter-executed-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-java-route-filter-executed-20261013.log",
+      "bytes": 7581,
+      "sha256": "c4cfb0975e5685297ed393c49b4045c2e150b3d38458fb27cb915ce4a9dfc562",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-typecheck-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-typecheck-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-format-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-format-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-build-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-build-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-full-mcp-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-full-mcp-20261013.log",
+      "bytes": 93752,
+      "sha256": "6723a3813c6671347da496b5cc0cf26bf94151fb26ba4e5252d1427899b7fd16",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-public-build-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-public-build-20261013.log",
+      "bytes": 307,
+      "sha256": "5c9afacb2ef2547d707f5d4597856522b20673d1f31d84b95db85dfcfa5cdd02",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-public-typecheck-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-public-typecheck-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-public-package-tests-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-public-package-tests-20261013.log",
+      "bytes": 1314,
+      "sha256": "d23e001243e1425199d9dbc8c25b589ddea00e6bb2c517e2e06ef835e360bcfb",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "logs/f06-approval-native-resource-public-built-stdio-20261013.log",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-public-built-stdio-20261013.log",
+      "bytes": 306,
+      "sha256": "e284884b9c196f18d994cac7910773cdebf9dd2cf276c26ac9b189be849f5b59",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "surefire/TEST-net.locode.platform.framework.filter.ApplicationResourceDirectoryControllerMcpTest.xml",
+      "rawSourcePath": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\target\\surefire-reports\\TEST-net.locode.platform.framework.filter.ApplicationResourceDirectoryControllerMcpTest.xml",
+      "bytes": 55307,
+      "sha256": "20e5b4859ef0c18bab47da7dfb9d06308d39e0f994aeb32e3b9a1e13bbb43081",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "surefire/TEST-net.locode.platform.framework.filter.McpAccessTokenAuthenticationFilterTest.xml",
+      "rawSourcePath": "D:\\projects\\centit\\locode-platform\\locode-platform-core\\target\\surefire-reports\\TEST-net.locode.platform.framework.filter.McpAccessTokenAuthenticationFilterTest.xml",
+      "bytes": 58069,
+      "sha256": "81cb434472b0a3c11916ca36d27072b28e3e5919d3cf93b1edfcc076091ed079",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "proposal/approval-readback-native-resource-route.patch",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-approval-readback-native-route-patch-20261013\\approval-readback-native-resource-route.patch",
+      "bytes": 12370,
+      "sha256": "f0e0dbc0879c2b372ac08413f270a2884c48f4c8f04d9e9ea437b91b425050de",
+      "credentialPatternMatched": true,
+      "knownReviewedTestFixtureMatchesOnly": true,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "proposal/proposal-manifest.json",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-approval-readback-native-route-patch-20261013\\proposal-manifest.json",
+      "bytes": 2254,
+      "sha256": "bba6f24664b34ac585d7a39d774a0b72fd12f4371fdb2b9538f93a04c6041043",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "proposal/b15-f06-approval-native-resource-release-check-plan-20261013.md",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-approval-native-resource-release-check-plan-20261013.md",
+      "bytes": 6076,
+      "sha256": "26603362b37f8052e12f49ed18926188fa2b44293886d0aac4f0d05d3c28e468",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "proposal/f06-approval-native-resource-applied-bounds-20261013.json",
+      "rawSourcePath": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-approval-native-resource-applied-bounds-20261013.json",
+      "bytes": 1322,
+      "sha256": "2b7226445afb635d98230eb03de050db6d96f004d941f57ddb5193704d248236",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    },
+    {
+      "member": "evidence/f06-approval-native-resource-checks-20261013.json",
+      "rawSourcePath": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-approval-native-resource-checks-20261013.json",
+      "bytes": 14876,
+      "sha256": "c5453ad423a249a80aeeb693231a0e42469b4f3cd40b149537c76e457da5a163",
+      "credentialPatternMatched": false,
+      "knownReviewedTestFixtureMatchesOnly": false,
+      "archiveReadbackBytesExact": true,
+      "archiveReadbackSHA256Exact": true
+    }
+  ],
+  "memberCount": 18,
+  "rawLogCount": 11,
+  "exactSurefireXMLCount": 2,
+  "allMemberBytesAndSHA256ReadbackExact": true,
+  "zipCRCValid": true,
+  "whitelistOnly": true,
+  "recursiveTEMPScanUsed": false,
+  "credentialPatternCheck": {
+    "matchedFiles": [
+      "approval-readback-native-resource-route.patch"
+    ],
+    "unexpectedMatchedFiles": [],
+    "knownReviewedMockFixtureOnly": true,
+    "matchingContentPrinted": false,
+    "configuredCredentialValuesRead": false,
+    "rootActualCredentialValueInMemoryScanStillRequired": true
+  },
+  "checksEvidence": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-approval-native-resource-checks-20261013.json",
+    "bytes": 14876,
+    "sha256": "c5453ad423a249a80aeeb693231a0e42469b4f3cd40b149537c76e457da5a163"
+  },
+  "initialSkippedMavenRunPreserved": true,
+  "helpersOrTestsRerunByArchiver": 0,
+  "platformRequests": 0,
+  "productionSourceEdits": 0,
+  "gitOperations": 0,
+  "claimBoundary": "Archive integrity only. Published npm package was not changed; vendor shared source and locally built standalone bundle checks are distinct. No actual TestOnt01 business execution or deployment claim."
+}

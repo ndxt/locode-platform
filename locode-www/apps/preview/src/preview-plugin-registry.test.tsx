@@ -430,6 +430,7 @@ describe('preview-plugin-registry', () => {
       'issues.detail',
       'issues.list',
       'issues.stats',
+      'locode.businessProgress',
       'project-version',
       'test-center',
     ]);
@@ -454,6 +455,41 @@ describe('preview-plugin-registry', () => {
     const rendered = panel?.render?.({} as any) as any;
 
     expect(rendered?.props?.options?.subscribeWorkspaceChanges).toBe(subscribeWorkspaceChanges);
+  });
+
+  it('the public progress workbench reads every dirty file tab while a workbench is active and preserves its application owner', () => {
+    const context = createContext('shell');
+    context.locode = { applicationId: 'app-a', topUnit: 'tenant-a', userCode: 'developer-a' };
+    const tabs = context.workspace.tabManager;
+    tabs.openTab(
+      'node-plan',
+      { fileName: 'Plan', filePath: '/Plan.md', fileType: 'md', isDirty: true },
+      { preview: false },
+    );
+    tabs.openTab(
+      'node-other',
+      { fileName: 'Other', filePath: '/Other.md', fileType: 'md', isDirty: false },
+      { preview: false },
+    );
+    tabs.openWorkbenchTab('locode.businessProgress', { fileName: 'Progress', isDirty: false });
+    context.workspace.tabSnapshot = tabs.getSnapshot();
+    const plugin = resolvePreviewPlugins(context).find(
+      (item) => item.id === 'local.claude-code-agent.locode',
+    )!;
+    const rendered = plugin
+      .contributes!.workbenchViews!.find((view) => view.id === 'locode.businessProgress')!
+      .render({} as any, {
+        fileId: 'locode.businessProgress',
+        fileName: 'Progress',
+        viewId: 'locode.businessProgress',
+      }) as any;
+    expect(rendered.props.options.getActiveFile()).toBeUndefined();
+    expect(rendered.props.options.getDirtyFileIds()).toEqual(['node-plan']);
+    expect(rendered.props.options.getLocodeContext()).toMatchObject(context.locode);
+    tabs.markDirty('node-plan', false);
+    tabs.markDirty('node-other', true);
+    context.workspace.tabSnapshot = tabs.getSnapshot();
+    expect(rendered.props.options.getDirtyFileIds()).toEqual(['node-other']);
   });
 
   it('resolves runtime identities and opens MCP artifact IDs using the editor node identity', async () => {

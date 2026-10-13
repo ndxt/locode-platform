@@ -45,6 +45,14 @@ export {
   LOCODE_PROGRESS_HOST_BIND_TOOL_NAME,
 } from './locodeBusinessProgressStore.js';
 export type { LocodeProgressPlanBinding } from './locodeBusinessProgressStore.js';
+export {
+  LOCODE_PROGRESS_WORKBENCH_COMMAND_ID,
+  LOCODE_PROGRESS_WORKBENCH_VIEW_ID,
+  BusinessProgressWorkbenchController,
+  type ProgressWorkbenchOwner,
+  type ProgressWorkbenchPlan,
+  type ProgressWorkbenchState,
+} from './businessProgressWorkbenchController.js';
 export { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
 export type { LocodeBrowserResearchSourceOptions } from './locodeResearchSourceService.js';
 

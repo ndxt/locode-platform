@@ -1,0 +1,2528 @@
+{
+  "schemaVersion": 1,
+  "state": "offline_five_contract_audit_requires_two_metadata_migrations_and_one_logical_guard_fix",
+  "sourceEvidence": {
+    "path": "document/shenbi/process/agent-improve/field/f06-five-published-api-contracts-readonly-20261013.json",
+    "sha256": "e9ed4974bf20ddb829331be66aa0f28023868a4fc4b53eb9b73bc006d1c6fd8c",
+    "originalNativeGETCount": 8,
+    "originalAllAssertionsTrue": true,
+    "auditExtraPlatformCalls": 0
+  },
+  "applicationId": "TestOnt01",
+  "tenant": "Toftxj8v",
+  "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+  "productionSourceHashes": {
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/apiDocumentation.ts": "9a077e8c8f440004ecfb8fa52d33574fc0f2424d2b47fccabb956d5cc33a3b10",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts": "51747cad436b5b3fbbc89b32219def3bc146a498392f60ac8f28a07b910ad311",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/businessContractAudit.ts": "96a4c461c95a6272b7465df5616b9d7686d7e7e3c5312f509b6944500fd82858",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/gatewayRequestValidation.ts": "c8a6b13e02ecc29c666740c49cdac3f3d99eab2d4dddcfb9e42da9a08b35c4f7",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/gatewayRuntimeService.ts": "8ee0d60cb24db68e3943c1095e8a58b12643afdfe9ad8e3a37113434518b35d3",
+    "locode-www/vendor/claude-lib/packages/locode-mcp/src/gatewayDraft.ts": "49f98fb0ed1c390b17967bfd7829510905b95d685d2884a62fd8044c647e9981",
+    "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/MetadataQueryOperation.java": "a2b65dc17b49f24197861aaf06ff38f36c3deff3cca843d766fe5ede97543012"
+  },
+  "contractRules": {
+    "paramsPermitOnly": [
+      "query",
+      "path",
+      "cookie",
+      "header"
+    ],
+    "JSONBodyLocation": "extProps.requestBody.schema",
+    "readReviewedApiMetadataRejectsBodyParams": "apiDocumentation.ts:39–43 + toolDefinitions.ts advertised enum",
+    "businessContractAuditRequiresRequestBodyForGraphReads": "businessContractAudit.ts:103–121",
+    "gatewayRequestValidationBoundary": "gatewayRequestValidation.ts validates required body and root type only, not nested required/properties/pattern/multipleOf. No new field-schema fallback is needed or proposed.",
+    "outerCanonicalMetadataOverridesEmbeddedShadow": "gatewayDraft.ts backendDraftToGatewayDocument overlays raw.extProps; stale stored extProps in submit/approve/reject alone do not prove active wrong runtime contract."
+  },
+  "requiredMetadataMigrations": [
+    "save",
+    "detail"
+  ],
+  "alreadyCanonicalNoMetadataChangeNeeded": [
+    "submit",
+    "approve",
+    "reject"
+  ],
+  "minimalMetadataProposals": {
+    "save": {
+      "fileId": "56efbc810574",
+      "reviewedMetadata": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "collector": {
+                "type": "string",
+                "description": "取货人；手填，与申请人分开",
+                "minLength": 1
+              },
+              "department": {
+                "type": "string",
+                "description": "领用部门；手填",
+                "minLength": 1
+              },
+              "purpose": {
+                "type": "string",
+                "description": "领用用途；GF-05/06新增：手填必填；缺失、空字符串或全空白拒绝",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "warehouseId": {
+                "type": "string",
+                "description": "出库仓库编号；必须为仓库表 warehouse 中已存在的仓库编号（G5 引用校验），必填",
+                "minLength": 1
+              },
+              "lines": {
+                "type": "array",
+                "description": "申请明细；至少一条；productName/specification手填必填，quantity>0最多2位小数，unit由服务端固定为升",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "productName": {
+                      "type": "string",
+                      "description": "产品名称，手填",
+                      "minLength": 1
+                    },
+                    "specification": {
+                      "type": "string",
+                      "description": "规格，手填",
+                      "minLength": 1
+                    },
+                    "quantity": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "multipleOf": 0.01,
+                      "description": "申请数量，单位固定为升"
+                    }
+                  },
+                  "required": [
+                    "productName",
+                    "specification",
+                    "quantity"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "collector",
+              "department",
+              "purpose",
+              "warehouseId",
+              "lines"
+            ]
+          }
+        }
+      },
+      "proposalOnly": true,
+      "liveDraftFreshReadRequiredBeforeWrite": true
+    },
+    "detail": {
+      "fileId": "77d4ab11d98e",
+      "reviewedMetadata": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "objectKey": {
+                "type": "string",
+                "description": "单据主键；流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+                "minLength": 1
+              },
+              "nodeInstId": {
+                "type": "string",
+                "description": "流程节点实例标识；当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "objectKey",
+              "nodeInstId"
+            ]
+          }
+        }
+      },
+      "proposalOnly": true,
+      "liveDraftFreshReadRequiredBeforeWrite": true
+    }
+  },
+  "constraintCorrespondence": [
+    {
+      "field": "collector/department/warehouseId",
+      "proposal": "string/minLength1/required",
+      "observedSource": "node_check_head uses isnotempty; current descriptors already required string/minLength1. Warehouse additionally queries exact existing warehouse_id.",
+      "boundary": "No new trimmed-string/maxLength/default rule inferred; native invalid-type rejection has not been run."
+    },
+    {
+      "field": "purpose",
+      "proposal": "string/minLength1/pattern one-backslash S/required",
+      "observedSource": "node_check_head purposeNotBlank regexMatch and faultMessage; current descriptor actual pattern code units [92,83].",
+      "boundary": "Pure JS RegExp probe corroborates descriptor meaning, not native formula execution or business runtime."
+    },
+    {
+      "field": "lines",
+      "proposal": "array/minItems1/required",
+      "observedSource": "node_check_head lines isnotempty; current descriptor minItems1/typearray; node_check_lines validates elements.",
+      "boundary": "Keep existing intended array contract; does not prove every wrong root/nested type is rejected natively."
+    },
+    {
+      "field": "lines[].productName/specification",
+      "proposal": "string/minLength1/required",
+      "observedSource": "node_check_lines isnotempty for both; current descriptors same.",
+      "boundary": "No new whitespace regex or dictionary/enum inferred."
+    },
+    {
+      "field": "lines[].quantity",
+      "proposal": "number/exclusiveMinimum0/multipleOf0.01/required",
+      "observedSource": "node_check_lines quantityPositive:checkValue > 0; quantityScale:checkValue == round(checkValue, 2); current descriptors same.",
+      "boundary": "This preserves existing mathematical quantity intent. No numeric precision/runtime wrong-type/negative case execution claimed; ordinary MCP gateway body preflight validates root only."
+    },
+    {
+      "field": "lines[].unit and applicantId/requestId/requestNo/reviewState",
+      "proposal": "not caller-supplied properties in the minimal body schema",
+      "observedSource": "node_map_lines fixes unit=升; node_map_head fixes IDs uuid(), applicantId=current session, reviewState=draft. WarehouseId is checked and not persisted.",
+      "boundary": "Do not set additionalProperties:false or claim unknown extra properties are rejected; graph currently maps selected fields and overrides server-owned fields."
+    },
+    {
+      "field": "DETAIL.objectKey/nodeInstId",
+      "proposal": "string/minLength1/required",
+      "observedSource": "inputGate reads __request_body and isnotempty; requires actual UserB Uscubjwi, then record/pending, node review/N, flow code/object/applicant/N guards.",
+      "boundary": "Do not put these in query/defaults or allow UserD to impersonate the reviewer."
+    }
+  ],
+  "purposePatternObservation": {
+    "actualPattern": "\\S",
+    "actualPatternCharacterLength": 2,
+    "codeUnits": [
+      92,
+      83
+    ],
+    "pureLocalProbe": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-contract-pattern-local-probe-result-20261013.json",
+    "pureLocalProbeSHA256": "169254e85b253435d7eb842df68e1773aea290f7987dd2012a966d481a35af2c",
+    "probe": {
+      "schemaVersion": 1,
+      "sourceSHA256": "e9ed4974bf20ddb829331be66aa0f28023868a4fc4b53eb9b73bc006d1c6fd8c",
+      "pattern": "\\S",
+      "patternCharacterLength": 2,
+      "patternCodeUnits": [
+        92,
+        83
+      ],
+      "regexSource": "\\S",
+      "cases": [
+        {
+          "value": "",
+          "matched": false
+        },
+        {
+          "value": " ",
+          "matched": false
+        },
+        {
+          "value": "\t\n",
+          "matched": false
+        },
+        {
+          "value": "采购测试",
+          "matched": true
+        },
+        {
+          "value": " test ",
+          "matched": true
+        },
+        {
+          "value": "\\S",
+          "matched": true
+        }
+      ],
+      "actualSingleBackslashNonWhitespacePattern": true,
+      "metadataModified": false,
+      "productionValidatorInvoked": false,
+      "nativeFormulaExecuted": false,
+      "platformCalls": 0,
+      "modelCalls": 0,
+      "boundary": "Pure JavaScript RegExp probe of captured canonical descriptor only; public metadata-save validation prohibits paramIn:body and gateway body validation checks root type/required only. This is not native SAVE runtime acceptance."
+    },
+    "wrongDoubleBackslashPatternObserved": false,
+    "patternShouldBePreserved": true
+  },
+  "blockingNativeGraphShapeMismatch": {
+    "apiId": "56efbc810574",
+    "nativeQueryNode": {
+      "id": "node_wh",
+      "type": "query",
+      "name": "校验出库仓库",
+      "exceptionAsError": false,
+      "logLevel": "error",
+      "callParams": {
+        "tableId": "hJQYZhfdQXCMAarr1TBkog",
+        "queryType": "list",
+        "queryParams": {
+          "warehouseId_eq": {
+            "__type__": "template",
+            "value": "{__request_body.warehouseId}"
+          }
+        },
+        "isAppendRequestParams": false,
+        "pageNo": 1,
+        "pageSize": 1,
+        "isReturnPageInfo": false
+      },
+      "position": {
+        "x": 1620,
+        "y": 260
+      }
+    },
+    "nativeGuardEdge": {
+      "id": "edge-whgate-maplines",
+      "sourceNodeId": "node_gate_wh",
+      "targetNodeId": "node_map_lines",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "出库仓库存在",
+      "expression": "size(node_wh.objList) > 0",
+      "layout": {
+        "labelPoint": {
+          "x": 1960,
+          "y": 260
+        },
+        "pointsList": [
+          {
+            "x": 1840,
+            "y": 260
+          },
+          {
+            "x": 2080,
+            "y": 260
+          }
+        ]
+      }
+    },
+    "editorConditionPointer": "/schemaProps/gatewayEditorDocument/nodes[node_gate_wh]/config/conditions[wh_ok]/expression",
+    "nativeDerivedEdgePointer": "/dataOptDescJson/edges[edge-whgate-maplines]/expression",
+    "existingExpression": "size(node_wh.objList) > 0",
+    "proposedExpression": "size(node_wh) > 0",
+    "nativeOperatorSource": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/MetadataQueryOperation.java:159",
+    "actualFalseOutputType": "JSONArray",
+    "trueOutputType": "PageQueryResult<Object> with objList/pageDesc",
+    "staticContractMismatchConfirmed": true,
+    "exactRuntimeFailureOrErrorCodeObserved": false,
+    "noOutputShapeCompatibilityBranchProposed": true,
+    "preserveQueryFlagsAndParameters": true
+  },
+  "fullGraphEffectInventory": [
+    {
+      "apiKey": "save",
+      "fileId": "56efbc810574",
+      "route": "/p2-purpose/outbound/save-draft",
+      "taskType": "P",
+      "nativeRequestBodyType": "obj",
+      "publishTimeObserved": "2026-09-26 09:33:34",
+      "graphNodeCount": 15,
+      "graphEdgeCount": 14,
+      "nodeTypes": [
+        "assignment",
+        "branch",
+        "check",
+        "map",
+        "query",
+        "results",
+        "start",
+        "update"
+      ],
+      "fullCapturedDTOPointer": "/publishedAPIs/save",
+      "nativeGraphJSONPointer": "/publishedAPIs/save/dataOptDescJson",
+      "localAuditGraphSemanticSHA256": "06fbd0ac2133bcc1de322e45505328a63751cfcbc6e4af11dcd4ba7541fa4d8b",
+      "notServerCASDigest": true,
+      "allNodesCallParamsAndEdgesRead": true,
+      "declaredEffect": "write",
+      "observedWriteNodes": [
+        {
+          "id": "node_save_request",
+          "type": "update",
+          "name": "级联保存申请单与明细",
+          "description": "元数据级联写入：p2_purpose_request + p2_purpose_line（精确关系路径 p2_request_lines，子对象属性名必须与relationName一致）；主从失败整体回滚，不产生孤立明细",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "updateType": "new",
+            "relations": [
+              "p2_request_lines"
+            ],
+            "data": {
+              "__type__": "variable",
+              "value": "node_map_head"
+            }
+          },
+          "position": {
+            "x": 2560,
+            "y": 260
+          }
+        }
+      ],
+      "requestReadsAndConditions": [
+        {
+          "nodeId": "node_copy_input",
+          "type": "assignment",
+          "callParams": {
+            "targetData": {
+              "__type__": "leftValue",
+              "value": "node_input"
+            },
+            "assignType": "assign",
+            "data": {
+              "__type__": "variable",
+              "value": "__request_body"
+            }
+          }
+        },
+        {
+          "nodeId": "node_wh",
+          "type": "query",
+          "callParams": {
+            "tableId": "hJQYZhfdQXCMAarr1TBkog",
+            "queryType": "list",
+            "queryParams": {
+              "warehouseId_eq": {
+                "__type__": "template",
+                "value": "{__request_body.warehouseId}"
+              }
+            },
+            "isAppendRequestParams": false,
+            "pageNo": 1,
+            "pageSize": 1,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "nodeId": "node_map_head",
+          "type": "map",
+          "callParams": {
+            "data": {
+              "__type__": "variable",
+              "value": "node_input"
+            },
+            "fieldMap": {
+              "requestId": "uuid()",
+              "requestNo": "uuid()",
+              "applicantId": "__.__session_user.userCode",
+              "collector": "collector",
+              "department": "department",
+              "purpose": "purpose",
+              "requestedAt": "currentTimestamp()",
+              "reviewState": "'draft'",
+              "p2_request_lines": "__.node_map_lines"
+            }
+          }
+        }
+      ],
+      "decisionExpressions": [
+        {
+          "edgeId": "edge-gatehead-checklines",
+          "sourceNodeId": "node_gate_head",
+          "targetNodeId": "node_check_lines",
+          "expression": "isempty(node_check_head)"
+        },
+        {
+          "edgeId": "edge-gatehead-error",
+          "sourceNodeId": "node_gate_head",
+          "targetNodeId": "node_error_head",
+          "expression": "else"
+        },
+        {
+          "edgeId": "edge-gatelines-wh",
+          "sourceNodeId": "node_gate_lines",
+          "targetNodeId": "node_wh",
+          "expression": "isempty(node_check_lines)"
+        },
+        {
+          "edgeId": "edge-whgate-maplines",
+          "sourceNodeId": "node_gate_wh",
+          "targetNodeId": "node_map_lines",
+          "expression": "size(node_wh.objList) > 0"
+        },
+        {
+          "edgeId": "edge-whgate-error",
+          "sourceNodeId": "node_gate_wh",
+          "targetNodeId": "node_error_wh",
+          "expression": "else"
+        },
+        {
+          "edgeId": "edge-gatelines-error",
+          "sourceNodeId": "node_gate_lines",
+          "targetNodeId": "node_error_lines",
+          "expression": "else"
+        }
+      ],
+      "nativeOutcomeNodes": [
+        {
+          "nodeId": "node_error_head",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请单输入校验失败：领用用途缺失/空字符串/全空白、取货人/部门/出库仓库必填或缺少明细"
+            }
+          }
+        },
+        {
+          "nodeId": "node_error_lines",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "明细输入校验失败：产品名称/规格必填、数量必须大于零且最多2位小数"
+            }
+          }
+        },
+        {
+          "nodeId": "node_error_wh",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 702,
+              "message": "出库仓库不存在，请先创建仓库"
+            }
+          }
+        },
+        {
+          "nodeId": "node_end",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "__type__": "variable",
+              "value": "node_map_head"
+            }
+          }
+        }
+      ],
+      "canonicalInputMetadataCurrentlyDeclared": {
+        "params": [
+          {
+            "name": "collector",
+            "label": "取货人",
+            "required": true,
+            "type": "string",
+            "note": "手填，与申请人分开",
+            "paramName": "collector",
+            "paramIn": "body",
+            "description": "取货人；手填，与申请人分开",
+            "minLength": 1
+          },
+          {
+            "name": "department",
+            "label": "领用部门",
+            "required": true,
+            "type": "string",
+            "note": "手填",
+            "paramName": "department",
+            "paramIn": "body",
+            "description": "领用部门；手填",
+            "minLength": 1
+          },
+          {
+            "name": "purpose",
+            "label": "领用用途",
+            "required": true,
+            "type": "string",
+            "note": "GF-05/06新增：手填必填；缺失、空字符串或全空白拒绝",
+            "paramName": "purpose",
+            "paramIn": "body",
+            "description": "领用用途；GF-05/06新增：手填必填；缺失、空字符串或全空白拒绝",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          {
+            "name": "warehouseId",
+            "label": "出库仓库",
+            "required": true,
+            "type": "string",
+            "note": "G5收口：由手填改为仓库引用，须为仓库表中已存在的仓库编号；校验通过不落库（表保留不动）",
+            "paramName": "warehouseId",
+            "paramIn": "body",
+            "description": "出库仓库编号；必须为仓库表 warehouse 中已存在的仓库编号（G5 引用校验），必填",
+            "minLength": 1
+          },
+          {
+            "name": "lines",
+            "label": "申请明细",
+            "required": true,
+            "type": "array",
+            "note": "至少一条；productName/specification手填必填，quantity>0最多2位小数，unit由服务端固定为升",
+            "paramName": "lines",
+            "paramIn": "body",
+            "description": "申请明细；至少一条；productName/specification手填必填，quantity>0最多2位小数，unit由服务端固定为升",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "productName": {
+                  "type": "string",
+                  "description": "产品名称，手填",
+                  "minLength": 1
+                },
+                "specification": {
+                  "type": "string",
+                  "description": "规格，手填",
+                  "minLength": 1
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "multipleOf": 0.01,
+                  "description": "申请数量，单位固定为升"
+                }
+              },
+              "required": [
+                "productName",
+                "specification",
+                "quantity"
+              ]
+            }
+          }
+        ],
+        "requestBody": null
+      },
+      "responseSchemaUnchanged": [
+        {
+          "statusCode": "200",
+          "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "const": 0
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string"
+                  },
+                  "requestNo": {
+                    "type": "string"
+                  },
+                  "applicantId": {
+                    "type": "string"
+                  },
+                  "collector": {
+                    "type": "string"
+                  },
+                  "department": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string"
+                  },
+                  "requestedAt": {
+                    "type": "string",
+                    "description": "服务端申请时间；保留原始格式"
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "pending",
+                      "approved",
+                      "rejected"
+                    ]
+                  },
+                  "p2_request_lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "lineId": {
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "productName": {
+                          "type": "string"
+                        },
+                        "specification": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "const": "升"
+                        }
+                      },
+                      "required": [
+                        "productName",
+                        "specification",
+                        "quantity",
+                        "unit"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "requestNo",
+                  "collector",
+                  "department",
+                  "purpose",
+                  "reviewState"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "data"
+            ]
+          }
+        }
+      ],
+      "executionAdmissionUnchanged": {
+        "assistantWriteEnabled": false,
+        "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+      },
+      "nativeRuntimeExecutionPassed": false
+    },
+    {
+      "apiKey": "submit",
+      "fileId": "f047ddfb0e9b",
+      "route": "/p2-purpose/outbound/submit",
+      "taskType": "P",
+      "nativeRequestBodyType": "json",
+      "publishTimeObserved": "2026-10-13 01:34:53",
+      "graphNodeCount": 23,
+      "graphEdgeCount": 22,
+      "nodeTypes": [
+        "branch",
+        "createFlow",
+        "flowQuery",
+        "query",
+        "results",
+        "sqlQuery",
+        "sqlRun",
+        "start"
+      ],
+      "fullCapturedDTOPointer": "/publishedAPIs/submit",
+      "nativeGraphJSONPointer": "/publishedAPIs/submit/dataOptDescJson",
+      "localAuditGraphSemanticSHA256": "42a6f550b15feed134eb285ea8ce20c900eb301432c4da8a51d256e459422d59",
+      "notServerCASDigest": true,
+      "allNodesCallParamsAndEdgesRead": true,
+      "declaredEffect": "write",
+      "observedWriteNodes": [
+        {
+          "id": "claimRequest",
+          "type": "sqlRun",
+          "name": "claimRequest",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update p2_purpose_request set review_state = 'pending' where request_id = :requestId and applicant_id = :applicantId and applicant_id <> :reviewer and review_state = 'draft'",
+            "runParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "loadRequest.requestId"
+              },
+              "applicantId": {
+                "__type__": "variable",
+                "value": "__session_user.userCode"
+              },
+              "reviewer": "Uscubjwi"
+            },
+            "isAppendRequestParams": false
+          },
+          "position": {
+            "x": 1360,
+            "y": 120
+          }
+        },
+        {
+          "id": "createReview",
+          "type": "createFlow",
+          "name": "createReview",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "flowCode": "de59e0c34e0e",
+            "flowOptId": {
+              "__type__": "variable",
+              "value": "loadRequest.requestId"
+            },
+            "flowOptName": {
+              "__type__": "variable",
+              "value": "loadRequest.requestNo"
+            },
+            "userCode": {
+              "__type__": "variable",
+              "value": "__session_user.userCode"
+            },
+            "workTeam": {
+              "oilReviewer": "Uscubjwi"
+            },
+            "variables": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "loadRequest.requestId"
+              },
+              "applicantId": {
+                "__type__": "variable",
+                "value": "loadRequest.applicantId"
+              }
+            }
+          },
+          "position": {
+            "x": 2440,
+            "y": 120
+          }
+        }
+      ],
+      "requestReadsAndConditions": [
+        {
+          "nodeId": "loadRequest",
+          "type": "query",
+          "callParams": {
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "queryType": "get",
+            "relations": [],
+            "isAppendRequestParams": false,
+            "queryParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "__request_body.requestId"
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "claimRequest",
+          "type": "sqlRun",
+          "callParams": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update p2_purpose_request set review_state = 'pending' where request_id = :requestId and applicant_id = :applicantId and applicant_id <> :reviewer and review_state = 'draft'",
+            "runParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "loadRequest.requestId"
+              },
+              "applicantId": {
+                "__type__": "variable",
+                "value": "__session_user.userCode"
+              },
+              "reviewer": "Uscubjwi"
+            },
+            "isAppendRequestParams": false
+          }
+        },
+        {
+          "nodeId": "createReview",
+          "type": "createFlow",
+          "callParams": {
+            "flowCode": "de59e0c34e0e",
+            "flowOptId": {
+              "__type__": "variable",
+              "value": "loadRequest.requestId"
+            },
+            "flowOptName": {
+              "__type__": "variable",
+              "value": "loadRequest.requestNo"
+            },
+            "userCode": {
+              "__type__": "variable",
+              "value": "__session_user.userCode"
+            },
+            "workTeam": {
+              "oilReviewer": "Uscubjwi"
+            },
+            "variables": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "loadRequest.requestId"
+              },
+              "applicantId": {
+                "__type__": "variable",
+                "value": "loadRequest.applicantId"
+              }
+            }
+          }
+        }
+      ],
+      "decisionExpressions": [
+        {
+          "edgeId": "inputGate-inputError",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "inputError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "inputGate-loadRequest",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "loadRequest",
+          "expression": "isnotempty(__request_body.requestId) && isnotempty(__session_user.userCode)"
+        },
+        {
+          "edgeId": "existsGate-requestError",
+          "sourceNodeId": "existsGate",
+          "targetNodeId": "requestError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "existsGate-ownerGate",
+          "sourceNodeId": "existsGate",
+          "targetNodeId": "ownerGate",
+          "expression": "isnotempty(loadRequest)"
+        },
+        {
+          "edgeId": "ownerGate-ownerError",
+          "sourceNodeId": "ownerGate",
+          "targetNodeId": "ownerError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "ownerGate-lineCheck",
+          "sourceNodeId": "ownerGate",
+          "targetNodeId": "lineCheck",
+          "expression": "isnotempty(loadRequest.applicantId) && loadRequest.applicantId == __session_user.userCode && loadRequest.applicantId != 'Uscubjwi' && loadRequest.reviewState == 'draft' && regexmatch('[\\\\s\\\\S]*\\\\S[\\\\s\\\\S]*', loadRequest.purpose)"
+        },
+        {
+          "edgeId": "linesGate-linesError",
+          "sourceNodeId": "linesGate",
+          "targetNodeId": "linesError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "linesGate-claimRequest",
+          "sourceNodeId": "linesGate",
+          "targetNodeId": "claimRequest",
+          "expression": "size(lineCheck) == 1 && ${lineCheck[0].totalCount} >= 1 && ${lineCheck[0].validCount} == ${lineCheck[0].totalCount}"
+        },
+        {
+          "edgeId": "claimGate-findReview",
+          "sourceNodeId": "claimGate",
+          "targetNodeId": "findReview",
+          "expression": "claimRequest.affectedRows == 1"
+        },
+        {
+          "edgeId": "claimGate-claimError",
+          "sourceNodeId": "claimGate",
+          "targetNodeId": "claimError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "newReviewGate-createReview",
+          "sourceNodeId": "newReviewGate",
+          "targetNodeId": "createReview",
+          "expression": "findReview != null && isempty(findReview)"
+        },
+        {
+          "edgeId": "newReviewGate-reuseReviewGate",
+          "sourceNodeId": "newReviewGate",
+          "targetNodeId": "reuseReviewGate",
+          "expression": "else"
+        },
+        {
+          "edgeId": "reuseReviewGate-recovered",
+          "sourceNodeId": "reuseReviewGate",
+          "targetNodeId": "recovered",
+          "expression": "isnotempty(${findReview[0].flowInstId}) && size(findReview) == 1 && ${findReview[0].instState} == 'N' && ${findReview[0].flowCode} == 'de59e0c34e0e' && ${findReview[0].flowOptId} == loadRequest.requestId && ${findReview[0].userCode} == __session_user.userCode"
+        },
+        {
+          "edgeId": "reuseReviewGate-reviewConflict",
+          "sourceNodeId": "reuseReviewGate",
+          "targetNodeId": "reviewConflict",
+          "expression": "else"
+        },
+        {
+          "edgeId": "createdGate-createError",
+          "sourceNodeId": "createdGate",
+          "targetNodeId": "createError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "createdGate-end",
+          "sourceNodeId": "createdGate",
+          "targetNodeId": "end",
+          "expression": "isnotempty(createReview.flowInstId)"
+        }
+      ],
+      "nativeOutcomeNodes": [
+        {
+          "nodeId": "inputError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请标识或登录信息缺失"
+            }
+          }
+        },
+        {
+          "nodeId": "requestError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请不存在或不可提交"
+            }
+          }
+        },
+        {
+          "nodeId": "ownerError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请不存在、非本人草稿或领用用途空白，不可提交"
+            }
+          }
+        },
+        {
+          "nodeId": "linesError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请缺少有效明细，或存在非法明细（产品/规格空白、数量非正数/超2位小数、单位非升），不可提交"
+            }
+          }
+        },
+        {
+          "nodeId": "claimError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请状态已变化，请刷新后重试"
+            }
+          }
+        },
+        {
+          "nodeId": "reviewConflict",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "已有审核实例状态或归属异常，请核查后恢复；本次未新建流程"
+            }
+          }
+        },
+        {
+          "nodeId": "recovered",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "loadRequest.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${findReview[0].flowInstId}"
+              },
+              "flowCode": "de59e0c34e0e",
+              "reviewState": "pending"
+            }
+          }
+        },
+        {
+          "nodeId": "createError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "未取得审核流程标识，提交失败"
+            }
+          }
+        },
+        {
+          "nodeId": "end",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "loadRequest.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "createReview.flowInstId"
+              },
+              "flowCode": "de59e0c34e0e",
+              "reviewState": "pending"
+            }
+          }
+        }
+      ],
+      "canonicalInputMetadataCurrentlyDeclared": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "申请人本人草稿的业务主键"
+              }
+            },
+            "required": [
+              "requestId"
+            ]
+          }
+        }
+      },
+      "responseSchemaUnchanged": [
+        {
+          "statusCode": "200",
+          "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "const": 0
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string"
+                  },
+                  "flowInstId": {
+                    "type": "string"
+                  },
+                  "flowCode": {
+                    "type": "string",
+                    "const": "de59e0c34e0e"
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "const": "pending"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "flowInstId",
+                  "flowCode",
+                  "reviewState"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "data"
+            ]
+          }
+        }
+      ],
+      "executionAdmissionUnchanged": {
+        "assistantWriteEnabled": false,
+        "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+      },
+      "nativeRuntimeExecutionPassed": false
+    },
+    {
+      "apiKey": "detail",
+      "fileId": "77d4ab11d98e",
+      "route": "/p2-purpose/outbound/handle-detail",
+      "taskType": "P",
+      "nativeRequestBodyType": "json",
+      "publishTimeObserved": "2026-09-18 11:22:10",
+      "graphNodeCount": 14,
+      "graphEdgeCount": 13,
+      "nodeTypes": [
+        "branch",
+        "flowQuery",
+        "query",
+        "results",
+        "start"
+      ],
+      "fullCapturedDTOPointer": "/publishedAPIs/detail",
+      "nativeGraphJSONPointer": "/publishedAPIs/detail/dataOptDescJson",
+      "localAuditGraphSemanticSHA256": "6e856a15db1f6de09655ea0516930250cd38ec7b8634607ffbbf6e3e331434b4",
+      "notServerCASDigest": true,
+      "allNodesCallParamsAndEdgesRead": true,
+      "declaredEffect": "read",
+      "observedWriteNodes": [],
+      "requestReadsAndConditions": [
+        {
+          "nodeId": "loadRecord",
+          "type": "query",
+          "callParams": {
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "queryType": "get",
+            "relations": [],
+            "isAppendRequestParams": false,
+            "queryParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "loadNode",
+          "type": "flowQuery",
+          "callParams": {
+            "queryType": "node",
+            "queryParams": {
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            },
+            "pageNo": 1,
+            "pageSize": 2,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "nodeId": "end",
+          "type": "results",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "detail": {
+                "__type__": "variable",
+                "value": "loadRecord"
+              },
+              "lines": {
+                "__type__": "variable",
+                "value": "loadLines"
+              },
+              "objectKey": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            }
+          }
+        }
+      ],
+      "decisionExpressions": [
+        {
+          "edgeId": "inputGate-inputError",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "inputError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "inputGate-loadRecord",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "loadRecord",
+          "expression": "isnotempty(__request_body.objectKey) && isnotempty(__request_body.nodeInstId) && __session_user.userCode == 'Uscubjwi'"
+        },
+        {
+          "edgeId": "recordGate-recordError",
+          "sourceNodeId": "recordGate",
+          "targetNodeId": "recordError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "recordGate-loadNode",
+          "sourceNodeId": "recordGate",
+          "targetNodeId": "loadNode",
+          "expression": "isnotempty(loadRecord.requestId) && isnotempty(loadRecord.applicantId) && loadRecord.applicantId != __session_user.userCode && loadRecord.reviewState == 'pending'"
+        },
+        {
+          "edgeId": "nodeGate-nodeError",
+          "sourceNodeId": "nodeGate",
+          "targetNodeId": "nodeError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "nodeGate-loadFlow",
+          "sourceNodeId": "nodeGate",
+          "targetNodeId": "loadFlow",
+          "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId}) && ${loadNode[0].nodeState} == 'N'"
+        },
+        {
+          "edgeId": "bindingGate-bindingGateError",
+          "sourceNodeId": "bindingGate",
+          "targetNodeId": "bindingGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "bindingGate-loadLines",
+          "sourceNodeId": "bindingGate",
+          "targetNodeId": "loadLines",
+          "expression": "size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId && ${loadFlow[0].instState} == 'N'"
+        }
+      ],
+      "nativeOutcomeNodes": [
+        {
+          "nodeId": "inputError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "办理标识缺失或当前登录用户不是指定办理人"
+            }
+          }
+        },
+        {
+          "nodeId": "recordError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请不存在、禁止自审或单据不在待审批状态，不可办理"
+            }
+          }
+        },
+        {
+          "nodeId": "nodeError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "待办节点不存在、不属于审批节点或节点已办结"
+            }
+          }
+        },
+        {
+          "nodeId": "bindingGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "流程与业务记录不匹配或流程已办结，不可办理"
+            }
+          }
+        },
+        {
+          "nodeId": "end",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "detail": {
+                "__type__": "variable",
+                "value": "loadRecord"
+              },
+              "lines": {
+                "__type__": "variable",
+                "value": "loadLines"
+              },
+              "objectKey": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            }
+          }
+        }
+      ],
+      "canonicalInputMetadataCurrentlyDeclared": {
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+            "paramName": "objectKey",
+            "paramIn": "body",
+            "description": "单据主键；流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+            "minLength": 1
+          },
+          {
+            "name": "nodeInstId",
+            "label": "流程节点实例标识",
+            "required": true,
+            "type": "string",
+            "note": "当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+            "paramName": "nodeInstId",
+            "paramIn": "body",
+            "description": "流程节点实例标识；当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+            "minLength": 1
+          }
+        ],
+        "requestBody": null
+      },
+      "responseSchemaUnchanged": [
+        {
+          "statusCode": "200",
+          "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "const": 0
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "detail": {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string"
+                      },
+                      "requestNo": {
+                        "type": "string"
+                      },
+                      "applicantId": {
+                        "type": "string"
+                      },
+                      "collector": {
+                        "type": "string"
+                      },
+                      "department": {
+                        "type": "string"
+                      },
+                      "purpose": {
+                        "type": "string"
+                      },
+                      "requestedAt": {
+                        "type": "string",
+                        "description": "服务端申请时间；保留原始格式"
+                      },
+                      "reviewState": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "pending",
+                          "approved",
+                          "rejected"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "requestId",
+                      "requestNo",
+                      "collector",
+                      "department",
+                      "purpose",
+                      "reviewState"
+                    ]
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "lineId": {
+                          "type": "string"
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "productName": {
+                          "type": "string"
+                        },
+                        "specification": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "const": "升"
+                        }
+                      },
+                      "required": [
+                        "productName",
+                        "specification",
+                        "quantity",
+                        "unit"
+                      ]
+                    },
+                    "maxItems": 200
+                  },
+                  "objectKey": {
+                    "type": "string"
+                  },
+                  "nodeInstId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "detail",
+                  "lines",
+                  "objectKey",
+                  "nodeInstId"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "data"
+            ]
+          }
+        }
+      ],
+      "executionAdmissionUnchanged": {
+        "assistantWriteEnabled": false,
+        "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+      },
+      "nativeRuntimeExecutionPassed": false
+    },
+    {
+      "apiKey": "approve",
+      "fileId": "ba1315d64e57",
+      "route": "/p2-purpose/outbound/approve",
+      "taskType": "P",
+      "nativeRequestBodyType": "json",
+      "publishTimeObserved": "2026-10-13 01:34:59",
+      "graphNodeCount": 30,
+      "graphEdgeCount": 29,
+      "nodeTypes": [
+        "branch",
+        "flowQuery",
+        "query",
+        "results",
+        "sqlRun",
+        "start",
+        "submitFlow"
+      ],
+      "fullCapturedDTOPointer": "/publishedAPIs/approve",
+      "nativeGraphJSONPointer": "/publishedAPIs/approve/dataOptDescJson",
+      "localAuditGraphSemanticSHA256": "242fcf4155274d4cf7191eced60648ea329a3a982248a4de7471a6512ddf1c3f",
+      "notServerCASDigest": true,
+      "allNodesCallParamsAndEdgesRead": true,
+      "declaredEffect": "write",
+      "observedWriteNodes": [
+        {
+          "id": "submitReview",
+          "type": "submitFlow",
+          "name": "submitReview",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "nodeInstId": {
+              "__type__": "variable",
+              "value": "${loadNode[0].nodeInstId}"
+            },
+            "userCode": {
+              "__type__": "variable",
+              "value": "__session_user.userCode"
+            },
+            "approvalResult": "agree"
+          },
+          "position": {
+            "x": 2700,
+            "y": 120
+          }
+        },
+        {
+          "id": "writeState",
+          "type": "sqlRun",
+          "name": "writeState",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update p2_purpose_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
+            "runParams": {
+              "targetState": "approved",
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "sourceState0": "pending",
+              "expectedApplicant": {
+                "__type__": "variable",
+                "value": "loadRecord.applicantId"
+              }
+            },
+            "isAppendRequestParams": false
+          },
+          "position": {
+            "x": 3780,
+            "y": 120
+          }
+        },
+        {
+          "id": "recoverState",
+          "type": "sqlRun",
+          "name": "recoverState",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update p2_purpose_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
+            "runParams": {
+              "targetState": "approved",
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "sourceState0": "pending",
+              "expectedApplicant": {
+                "__type__": "variable",
+                "value": "loadRecord.applicantId"
+              }
+            },
+            "isAppendRequestParams": false
+          },
+          "position": {
+            "x": 4320,
+            "y": 120
+          }
+        }
+      ],
+      "requestReadsAndConditions": [
+        {
+          "nodeId": "loadRecord",
+          "type": "query",
+          "callParams": {
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "queryType": "get",
+            "relations": [],
+            "isAppendRequestParams": false,
+            "queryParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "loadNode",
+          "type": "flowQuery",
+          "callParams": {
+            "queryType": "node",
+            "queryParams": {
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            },
+            "pageNo": 1,
+            "pageSize": 2,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "nodeId": "submitReview",
+          "type": "submitFlow",
+          "callParams": {
+            "nodeInstId": {
+              "__type__": "variable",
+              "value": "${loadNode[0].nodeInstId}"
+            },
+            "userCode": {
+              "__type__": "variable",
+              "value": "__session_user.userCode"
+            },
+            "approvalResult": "agree"
+          }
+        }
+      ],
+      "decisionExpressions": [
+        {
+          "edgeId": "inputGate-loadRecord",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "loadRecord",
+          "expression": "isnotempty(__request_body.objectKey) && isnotempty(__request_body.nodeInstId) && __session_user.userCode == 'Uscubjwi'"
+        },
+        {
+          "edgeId": "inputGate-inputGateError",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "inputGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "recordGate-loadNode",
+          "sourceNodeId": "recordGate",
+          "targetNodeId": "loadNode",
+          "expression": "isnotempty(loadRecord.requestId) && isnotempty(loadRecord.applicantId) && loadRecord.applicantId != __session_user.userCode && (loadRecord.reviewState == 'pending' || loadRecord.reviewState == 'approved')"
+        },
+        {
+          "edgeId": "recordGate-recordGateError",
+          "sourceNodeId": "recordGate",
+          "targetNodeId": "recordGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "nodeGate-loadFlow",
+          "sourceNodeId": "nodeGate",
+          "targetNodeId": "loadFlow",
+          "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId})"
+        },
+        {
+          "edgeId": "nodeGate-nodeGateError",
+          "sourceNodeId": "nodeGate",
+          "targetNodeId": "nodeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "bindingGate-completedGate",
+          "sourceNodeId": "bindingGate",
+          "targetNodeId": "completedGate",
+          "expression": "size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId"
+        },
+        {
+          "edgeId": "bindingGate-bindingGateError",
+          "sourceNodeId": "bindingGate",
+          "targetNodeId": "bindingGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "completedGate-alreadyWritten",
+          "sourceNodeId": "completedGate",
+          "targetNodeId": "alreadyWritten",
+          "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId}) && size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId && ${loadNode[0].nodeState} == 'C' && ${loadNode[0].nodeOptTag} == 'agree' && ${loadNode[0].userCode} == __session_user.userCode && ${loadFlow[0].instState} == 'C'"
+        },
+        {
+          "edgeId": "completedGate-activeGate",
+          "sourceNodeId": "completedGate",
+          "targetNodeId": "activeGate",
+          "expression": "else"
+        },
+        {
+          "edgeId": "activeGate-submitReview",
+          "sourceNodeId": "activeGate",
+          "targetNodeId": "submitReview",
+          "expression": "${loadNode[0].nodeState} == 'N' && ${loadFlow[0].instState} == 'N' && loadRecord.reviewState == 'pending'"
+        },
+        {
+          "edgeId": "activeGate-activeGateError",
+          "sourceNodeId": "activeGate",
+          "targetNodeId": "activeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "outcomeGate-writeState",
+          "sourceNodeId": "outcomeGate",
+          "targetNodeId": "writeState",
+          "expression": "size(readNode) == 1 && ${readNode[0].nodeInstId} == __request_body.nodeInstId && ${readNode[0].nodeCode} == 'review' && isnotempty(${readNode[0].flowInstId}) && size(readFlow) == 1 && ${readFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${readFlow[0].flowCode} == 'de59e0c34e0e' && ${readFlow[0].flowOptId} == loadRecord.requestId && ${readFlow[0].userCode} == loadRecord.applicantId && ${readNode[0].nodeState} == 'C' && ${readNode[0].nodeOptTag} == 'agree' && ${readNode[0].userCode} == __session_user.userCode && ${readFlow[0].instState} == 'C'"
+        },
+        {
+          "edgeId": "outcomeGate-outcomeGateError",
+          "sourceNodeId": "outcomeGate",
+          "targetNodeId": "outcomeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "writeGate-end",
+          "sourceNodeId": "writeGate",
+          "targetNodeId": "end",
+          "expression": "writeState.affectedRows == 1"
+        },
+        {
+          "edgeId": "writeGate-writeGateError",
+          "sourceNodeId": "writeGate",
+          "targetNodeId": "writeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "alreadyWritten-alreadyEnd",
+          "sourceNodeId": "alreadyWritten",
+          "targetNodeId": "alreadyEnd",
+          "expression": "loadRecord.reviewState == 'approved'"
+        },
+        {
+          "edgeId": "alreadyWritten-recoverState",
+          "sourceNodeId": "alreadyWritten",
+          "targetNodeId": "recoverState",
+          "expression": "else"
+        },
+        {
+          "edgeId": "recoverGate-recoveryEnd",
+          "sourceNodeId": "recoverGate",
+          "targetNodeId": "recoveryEnd",
+          "expression": "recoverState.affectedRows == 1"
+        },
+        {
+          "edgeId": "recoverGate-recoverGateError",
+          "sourceNodeId": "recoverGate",
+          "targetNodeId": "recoverGateError",
+          "expression": "else"
+        }
+      ],
+      "nativeOutcomeNodes": [
+        {
+          "nodeId": "inputGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "缺少业务标识或当前人员不可办理"
+            }
+          }
+        },
+        {
+          "nodeId": "recordGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "业务记录不可办理或禁止自审"
+            }
+          }
+        },
+        {
+          "nodeId": "nodeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "待办节点不存在或不匹配"
+            }
+          }
+        },
+        {
+          "nodeId": "bindingGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "流程与业务记录不匹配"
+            }
+          }
+        },
+        {
+          "nodeId": "activeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "流程状态或已有审批结论冲突"
+            }
+          }
+        },
+        {
+          "nodeId": "outcomeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "未核实流程终态，不回写业务状态；请核查后重试恢复"
+            }
+          }
+        },
+        {
+          "nodeId": "writeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "业务状态已变化；流程可能已完成，请刷新后重试恢复"
+            }
+          }
+        },
+        {
+          "nodeId": "recoverGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "恢复回写时业务状态已变化，请刷新核查"
+            }
+          }
+        },
+        {
+          "nodeId": "end",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].nodeInstId}"
+              },
+              "state": "approved",
+              "approvalResult": "agree"
+            }
+          }
+        },
+        {
+          "nodeId": "alreadyEnd",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].nodeInstId}"
+              },
+              "state": "approved",
+              "approvalResult": "agree"
+            }
+          }
+        },
+        {
+          "nodeId": "recoveryEnd",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].nodeInstId}"
+              },
+              "state": "approved",
+              "approvalResult": "agree"
+            }
+          }
+        }
+      ],
+      "canonicalInputMetadataCurrentlyDeclared": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "objectKey": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前平台待办绑定的申请主键 requestId"
+              },
+              "nodeInstId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前审批人本人平台待办的节点实例 ID"
+              }
+            },
+            "required": [
+              "objectKey",
+              "nodeInstId"
+            ]
+          }
+        }
+      },
+      "responseSchemaUnchanged": [
+        {
+          "statusCode": "200",
+          "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "const": 0
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "objectKey": {
+                    "type": "string"
+                  },
+                  "flowInstId": {
+                    "type": "string"
+                  },
+                  "nodeInstId": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "const": "approved"
+                  },
+                  "approvalResult": {
+                    "type": "string",
+                    "const": "agree"
+                  }
+                },
+                "required": [
+                  "objectKey",
+                  "flowInstId",
+                  "nodeInstId",
+                  "state",
+                  "approvalResult"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "data"
+            ]
+          }
+        }
+      ],
+      "executionAdmissionUnchanged": {
+        "assistantWriteEnabled": false,
+        "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+      },
+      "nativeRuntimeExecutionPassed": false
+    },
+    {
+      "apiKey": "reject",
+      "fileId": "5fbf4f7d6c9d",
+      "route": "/p2-purpose/outbound/reject",
+      "taskType": "P",
+      "nativeRequestBodyType": "json",
+      "publishTimeObserved": "2026-10-13 01:35:05",
+      "graphNodeCount": 30,
+      "graphEdgeCount": 29,
+      "nodeTypes": [
+        "branch",
+        "flowQuery",
+        "query",
+        "results",
+        "sqlRun",
+        "start",
+        "submitFlow"
+      ],
+      "fullCapturedDTOPointer": "/publishedAPIs/reject",
+      "nativeGraphJSONPointer": "/publishedAPIs/reject/dataOptDescJson",
+      "localAuditGraphSemanticSHA256": "2d9c4acbb024630a2a7fd4619d2aaf80e8c8e0957bb4a94656d724489eb73741",
+      "notServerCASDigest": true,
+      "allNodesCallParamsAndEdgesRead": true,
+      "declaredEffect": "write",
+      "observedWriteNodes": [
+        {
+          "id": "submitReview",
+          "type": "submitFlow",
+          "name": "submitReview",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "nodeInstId": {
+              "__type__": "variable",
+              "value": "${loadNode[0].nodeInstId}"
+            },
+            "userCode": {
+              "__type__": "variable",
+              "value": "__session_user.userCode"
+            },
+            "approvalResult": "reject"
+          },
+          "position": {
+            "x": 2700,
+            "y": 120
+          }
+        },
+        {
+          "id": "writeState",
+          "type": "sqlRun",
+          "name": "writeState",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update p2_purpose_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
+            "runParams": {
+              "targetState": "rejected",
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "sourceState0": "pending",
+              "expectedApplicant": {
+                "__type__": "variable",
+                "value": "loadRecord.applicantId"
+              }
+            },
+            "isAppendRequestParams": false
+          },
+          "position": {
+            "x": 3780,
+            "y": 120
+          }
+        },
+        {
+          "id": "recoverState",
+          "type": "sqlRun",
+          "name": "recoverState",
+          "exceptionAsError": false,
+          "logLevel": "error",
+          "callParams": {
+            "databaseId": "TestOnt01:H2",
+            "runSql": "update p2_purpose_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
+            "runParams": {
+              "targetState": "rejected",
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "sourceState0": "pending",
+              "expectedApplicant": {
+                "__type__": "variable",
+                "value": "loadRecord.applicantId"
+              }
+            },
+            "isAppendRequestParams": false
+          },
+          "position": {
+            "x": 4320,
+            "y": 120
+          }
+        }
+      ],
+      "requestReadsAndConditions": [
+        {
+          "nodeId": "loadRecord",
+          "type": "query",
+          "callParams": {
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "queryType": "get",
+            "relations": [],
+            "isAppendRequestParams": false,
+            "queryParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "loadNode",
+          "type": "flowQuery",
+          "callParams": {
+            "queryType": "node",
+            "queryParams": {
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            },
+            "pageNo": 1,
+            "pageSize": 2,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "nodeId": "submitReview",
+          "type": "submitFlow",
+          "callParams": {
+            "nodeInstId": {
+              "__type__": "variable",
+              "value": "${loadNode[0].nodeInstId}"
+            },
+            "userCode": {
+              "__type__": "variable",
+              "value": "__session_user.userCode"
+            },
+            "approvalResult": "reject"
+          }
+        }
+      ],
+      "decisionExpressions": [
+        {
+          "edgeId": "inputGate-loadRecord",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "loadRecord",
+          "expression": "isnotempty(__request_body.objectKey) && isnotempty(__request_body.nodeInstId) && __session_user.userCode == 'Uscubjwi'"
+        },
+        {
+          "edgeId": "inputGate-inputGateError",
+          "sourceNodeId": "inputGate",
+          "targetNodeId": "inputGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "recordGate-loadNode",
+          "sourceNodeId": "recordGate",
+          "targetNodeId": "loadNode",
+          "expression": "isnotempty(loadRecord.requestId) && isnotempty(loadRecord.applicantId) && loadRecord.applicantId != __session_user.userCode && (loadRecord.reviewState == 'pending' || loadRecord.reviewState == 'rejected')"
+        },
+        {
+          "edgeId": "recordGate-recordGateError",
+          "sourceNodeId": "recordGate",
+          "targetNodeId": "recordGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "nodeGate-loadFlow",
+          "sourceNodeId": "nodeGate",
+          "targetNodeId": "loadFlow",
+          "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId})"
+        },
+        {
+          "edgeId": "nodeGate-nodeGateError",
+          "sourceNodeId": "nodeGate",
+          "targetNodeId": "nodeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "bindingGate-completedGate",
+          "sourceNodeId": "bindingGate",
+          "targetNodeId": "completedGate",
+          "expression": "size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId"
+        },
+        {
+          "edgeId": "bindingGate-bindingGateError",
+          "sourceNodeId": "bindingGate",
+          "targetNodeId": "bindingGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "completedGate-alreadyWritten",
+          "sourceNodeId": "completedGate",
+          "targetNodeId": "alreadyWritten",
+          "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId}) && size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId && ${loadNode[0].nodeState} == 'C' && ${loadNode[0].nodeOptTag} == 'reject' && ${loadNode[0].userCode} == __session_user.userCode && ${loadFlow[0].instState} == 'F'"
+        },
+        {
+          "edgeId": "completedGate-activeGate",
+          "sourceNodeId": "completedGate",
+          "targetNodeId": "activeGate",
+          "expression": "else"
+        },
+        {
+          "edgeId": "activeGate-submitReview",
+          "sourceNodeId": "activeGate",
+          "targetNodeId": "submitReview",
+          "expression": "${loadNode[0].nodeState} == 'N' && ${loadFlow[0].instState} == 'N' && loadRecord.reviewState == 'pending'"
+        },
+        {
+          "edgeId": "activeGate-activeGateError",
+          "sourceNodeId": "activeGate",
+          "targetNodeId": "activeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "outcomeGate-writeState",
+          "sourceNodeId": "outcomeGate",
+          "targetNodeId": "writeState",
+          "expression": "size(readNode) == 1 && ${readNode[0].nodeInstId} == __request_body.nodeInstId && ${readNode[0].nodeCode} == 'review' && isnotempty(${readNode[0].flowInstId}) && size(readFlow) == 1 && ${readFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${readFlow[0].flowCode} == 'de59e0c34e0e' && ${readFlow[0].flowOptId} == loadRecord.requestId && ${readFlow[0].userCode} == loadRecord.applicantId && ${readNode[0].nodeState} == 'C' && ${readNode[0].nodeOptTag} == 'reject' && ${readNode[0].userCode} == __session_user.userCode && ${readFlow[0].instState} == 'F'"
+        },
+        {
+          "edgeId": "outcomeGate-outcomeGateError",
+          "sourceNodeId": "outcomeGate",
+          "targetNodeId": "outcomeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "writeGate-end",
+          "sourceNodeId": "writeGate",
+          "targetNodeId": "end",
+          "expression": "writeState.affectedRows == 1"
+        },
+        {
+          "edgeId": "writeGate-writeGateError",
+          "sourceNodeId": "writeGate",
+          "targetNodeId": "writeGateError",
+          "expression": "else"
+        },
+        {
+          "edgeId": "alreadyWritten-alreadyEnd",
+          "sourceNodeId": "alreadyWritten",
+          "targetNodeId": "alreadyEnd",
+          "expression": "loadRecord.reviewState == 'rejected'"
+        },
+        {
+          "edgeId": "alreadyWritten-recoverState",
+          "sourceNodeId": "alreadyWritten",
+          "targetNodeId": "recoverState",
+          "expression": "else"
+        },
+        {
+          "edgeId": "recoverGate-recoveryEnd",
+          "sourceNodeId": "recoverGate",
+          "targetNodeId": "recoveryEnd",
+          "expression": "recoverState.affectedRows == 1"
+        },
+        {
+          "edgeId": "recoverGate-recoverGateError",
+          "sourceNodeId": "recoverGate",
+          "targetNodeId": "recoverGateError",
+          "expression": "else"
+        }
+      ],
+      "nativeOutcomeNodes": [
+        {
+          "nodeId": "inputGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "缺少业务标识或当前人员不可办理"
+            }
+          }
+        },
+        {
+          "nodeId": "recordGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "业务记录不可办理或禁止自审"
+            }
+          }
+        },
+        {
+          "nodeId": "nodeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "待办节点不存在或不匹配"
+            }
+          }
+        },
+        {
+          "nodeId": "bindingGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "流程与业务记录不匹配"
+            }
+          }
+        },
+        {
+          "nodeId": "activeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "流程状态或已有审批结论冲突"
+            }
+          }
+        },
+        {
+          "nodeId": "outcomeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "未核实流程终态，不回写业务状态；请核查后重试恢复"
+            }
+          }
+        },
+        {
+          "nodeId": "writeGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "业务状态已变化；流程可能已完成，请刷新后重试恢复"
+            }
+          }
+        },
+        {
+          "nodeId": "recoverGateError",
+          "callParams": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "恢复回写时业务状态已变化，请刷新核查"
+            }
+          }
+        },
+        {
+          "nodeId": "end",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].nodeInstId}"
+              },
+              "state": "rejected",
+              "approvalResult": "reject"
+            }
+          }
+        },
+        {
+          "nodeId": "alreadyEnd",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].nodeInstId}"
+              },
+              "state": "rejected",
+              "approvalResult": "reject"
+            }
+          }
+        },
+        {
+          "nodeId": "recoveryEnd",
+          "callParams": {
+            "resultType": "data",
+            "returnData": {
+              "objectKey": {
+                "__type__": "variable",
+                "value": "loadRecord.requestId"
+              },
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].nodeInstId}"
+              },
+              "state": "rejected",
+              "approvalResult": "reject"
+            }
+          }
+        }
+      ],
+      "canonicalInputMetadataCurrentlyDeclared": {
+        "params": [],
+        "requestBody": {
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "objectKey": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前平台待办绑定的申请主键 requestId"
+              },
+              "nodeInstId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "当前审批人本人平台待办的节点实例 ID"
+              }
+            },
+            "required": [
+              "objectKey",
+              "nodeInstId"
+            ]
+          }
+        }
+      },
+      "responseSchemaUnchanged": [
+        {
+          "statusCode": "200",
+          "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "const": 0
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "objectKey": {
+                    "type": "string"
+                  },
+                  "flowInstId": {
+                    "type": "string"
+                  },
+                  "nodeInstId": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "const": "rejected"
+                  },
+                  "approvalResult": {
+                    "type": "string",
+                    "const": "reject"
+                  }
+                },
+                "required": [
+                  "objectKey",
+                  "flowInstId",
+                  "nodeInstId",
+                  "state",
+                  "approvalResult"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "data"
+            ]
+          }
+        }
+      ],
+      "executionAdmissionUnchanged": {
+        "assistantWriteEnabled": false,
+        "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+      },
+      "nativeRuntimeExecutionPassed": false
+    }
+  ],
+  "staticEffectConclusion": {
+    "save": "Writes only P2 request+relatedlines after warehouse existence check; no flow start or inventory update node.",
+    "submit": "Writes pending by conditional request SQL and creates/reuses flow de59e0c34e0e with oilReviewer actualUserB; does not update inventory.",
+    "detail": "Only metadata/flow queries+guards+results, POST-body read helper bound to UserB.",
+    "approve": "Submits real workflow agree, checks native flow C/node C agree/actual reviewer, then conditionally writes/recover approved P2 state.",
+    "reject": "Submits real workflow reject, checks native flow F/node C reject/actual reviewer, then conditionally writes/recover rejected P2 state.",
+    "allNativeGraphsContainNoScriptRemoteCallOrInventoryWriteNode": true,
+    "nativeGraphEffectIsNotObservedBusinessRuntimeAcceptance": true,
+    "submitCreateFlowDoesNotExplicitlyPassFlowVersion": "Must freeze actual published v2 then independently observe each new instance flowVersion; name/code alone insufficient.",
+    "noAutomaticReplayFromRecoveryBranchNames": true
+  },
+  "nextRequiredLayeredChecks": [
+    "等待Browser五targets及source保护解除；当前不改变平台或源码。",
+    "真实fresh draft/file_read + contents baseline、当前published/status、owner/app/tenant/module、角色/flow version2及九表完整读取；仅实际目标，不广义flush。",
+    "SAVE正常artifact路径一次审阅两项canonical metadata迁移和一个logical warehouse condition；canonical condition节点由正式转换生成native edge。DETAIL可同已审阅2目标artifact批次或独立reviewedMetadata保存，不能双重保存重放。",
+    "精确diff允许SAVE仅params/requestBody和wh_ok条件，DETAIL仅params/requestBody；ID、module、routing、bodymode、全部其它graph节点/边/事务/权限/x-agent/responses保持；先validate/diff/stage可审阅后单次CAS commit。",
+    "完整draft独立回读：canonical根字段、editor view有效值、真实native dataOptDescJson严格比对；记录native workspace receipt，unknown只读原receipt、不另起新save。",
+    "以真实draft digest为预期原生publish单次，再完整published/status回读digest/字段/graph；不将元数据保存当发布或业务验收。",
+    "冻结新的full-v3前确认五canonical body的required/properties，而非旧params列表；全九表和warehouse原行保持、flow publishedv2、角色与普通UserB身份、新marker未占用。",
+    "SAVE/SUBMIT只按新case单次持久journal调用；返回requestId需marker原生完整回读，flowInstId/objectKey/nodeInstId来自真实SAVE/SUBMIT/新instance+待办；UserB普通UI办理两终态。独立回读流程flowVersion2、review task绑定/终态C或F、业务state，并验证六库存+仓库/旧head/line全量保护。"
+  ],
+  "boundary": {
+    "auditPlatformCalls": 0,
+    "auditModelCalls": 0,
+    "sourceModified": false,
+    "metadataSaved": false,
+    "metadataPublished": false,
+    "fullV3Frozen": false,
+    "businessDispatched": false,
+    "f06FullyPassed": false,
+    "b15FullyPassed": false,
+    "oldFailedPreflightsPreserved": true
+  }
+}

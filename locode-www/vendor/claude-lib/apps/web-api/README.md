@@ -2,6 +2,12 @@
 
 `apps/web-api` is the lightweight backend for `apps/web`. It keeps model API keys on the server and proxies model streaming plus WebFetch helpers.
 
+The built server keeps `pdf-parse` external so PDF.js can resolve its native canvas and worker
+from the installed package. Deploy the app with its production dependencies, including
+`pdf-parse`; copying `dist` alone is insufficient. After building, run
+`pnpm --filter @local/claude-code-agent-web-api test:built` to check real PDF extraction and
+invalid-PDF handling through the built server's public attachment routes.
+
 ## Configuration
 
 The server uses the shared `locode-www/.env.local` for frontend and LLM Agent startup configuration. Existing process environment variables win over values in this file. App, vendor, build-output, and parent-directory environment files are not discovered or merged.

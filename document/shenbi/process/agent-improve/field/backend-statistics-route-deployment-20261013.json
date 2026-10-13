@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "state": "deployedLoginProxyAndPATStatisticsReadVerified",
+  "startedAt": "2026-10-13T07:50:07.6105116+08:00",
+  "backendPort": 8080,
+  "companyConfigurationUsed": true,
+  "mysqlConfigurationChanged": false,
+  "applicationYamlSHA256Before": "2E46FF5F8F23F11092E3CE4193CBA87442624C20591A45C51E94D56AA9D1E1A7",
+  "sourceFilterSHA256": "88C50EA764D484C4FB44B960EE32437ED747569CEA75DDD8ACE468EAF98E6838",
+  "steps": [
+    {
+      "startedAt": "2026-10-13T07:50:08.4998573+08:00",
+      "name": "stopExactBackend",
+      "verifiedJar": "D:\\projects\\centit\\locode-platform\\locode-background-apis\\target\\locode-background-apis-1.0-SNAPSHOT.jar",
+      "pid": 11444
+    },
+    {
+      "testExecutionSkipped": true,
+      "name": "coreReactorForcedInstall",
+      "exitCode": 0
+    },
+    {
+      "testExecutionSkipped": true,
+      "name": "backendForcedPackage",
+      "exitCode": 0
+    },
+    {
+      "name": "frontendFrozenInstall",
+      "exitCode": 0
+    }
+  ],
+  "packageBuildsSkippedTests": true,
+  "shenbi3100Restarted": false,
+  "modelCallAttempts": 0,
+  "b15FullyPassed": false,
+  "logDirectory": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f09-statistics-route-deploy-20261013",
+  "applicationYamlSHA256After": "2E46FF5F8F23F11092E3CE4193CBA87442624C20591A45C51E94D56AA9D1E1A7",
+  "jarSHA256": "DF12B6E2FCFDE8B6EBB338E28A432F4808461E94B4E299DDA85C6C6066AFEAD7",
+  "backendPid": 29020,
+  "finishedAt": "2026-10-13T07:51:03.0620523+08:00",
+  "browserVerification": {
+    "observedAt": "2026-10-12T23:52:23.465Z",
+    "applicationId": "TestOnt01",
+    "visibleUserD": true,
+    "savedTokenRestored": true,
+    "planVisible": true,
+    "currentUserAndApplicationProxyStatus": 200,
+    "networkTruncated": true,
+    "completeReloadZeroWritesProved": false,
+    "evidence": "backend-statistics-route-browser-20261013.json"
+  },
+  "loginConfig": {
+    "businessCode": 0
+  },
+  "patStatisticsRead": {
+    "state": "readonly_saved_run_ready",
+    "allAssertionsTrue": true,
+    "assertionCount": 150,
+    "nativeHTTPStatuses": [
+      200,
+      200
+    ],
+    "evidence": "f09-scoped-saved-list-prepare-v3-20261013.json"
+  }
+}

@@ -598,6 +598,10 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
         isDirty: tab.isDirty,
       };
     },
+    getDirtyFileIds: () =>
+      context.workspace.tabSnapshot.tabs
+        .filter((tab) => tab.kind === 'file' && tab.isDirty)
+        .map((tab) => tab.fileId),
     isWorkspaceReady: () =>
       context.workspace.vfsInitialized && !context.workspace.vfsInitializationFailed,
     refreshWorkspace: () => context.workspace.refreshFsTree(),

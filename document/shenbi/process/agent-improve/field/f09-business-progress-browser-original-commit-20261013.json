@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "state": "normal_browser_original_commit_confirmed_pending_independent_native_protection",
+  "capturedAt": "2026-10-13T02:09:45.083Z",
+  "applicationId": "TestOnt01",
+  "planDocId": "0d53504c61dc4d5fbf4488e36818b2cf",
+  "stageId": "locode-stage-mv60q032-b3ebc3993aeb9",
+  "publicReceipt": {
+    "stageId": "locode-stage-mv60q032-b3ebc3993aeb9",
+    "committed": [
+      {
+        "fileId": "0d53504c61dc4d5fbf4488e36818b2cf",
+        "fileType": "md",
+        "name": "B15_20261013_F05_F09_acceptance_plan",
+        "moduleId": "B15UserD20261010Module",
+        "operation": "update",
+        "result": {
+          "status": "committed",
+          "applicationId": "TestOnt01",
+          "operationId": "locode-stage-mv60q032-b3ebc3993aeb9",
+          "transactionId": "locode-stage-mv60q032-b3ebc3993aeb9",
+          "revision": "1146",
+          "nodes": [
+            {
+              "id": "0d53504c61dc4d5fbf4488e36818b2cf",
+              "type": "file",
+              "fileType": "md",
+              "docType": "plan",
+              "name": "B15_20261013_F05_F09_acceptance_plan",
+              "parentId": "f2bd609224f34db79f0270488a1f47b9",
+              "remoteId": "0d53504c61dc4d5fbf4488e36818b2cf",
+              "createdAt": 1791844989183,
+              "updatedAt": 1791855873014,
+              "nodeRevision": "1146",
+              "contentRevision": "1146"
+            }
+          ],
+          "deletedNodeIds": [],
+          "projectRevision": "119",
+          "generation": "1"
+        },
+        "published": false,
+        "publishResult": null
+      }
+    ],
+    "status": "completed",
+    "replayed": false,
+    "expiresAt": "2026-10-14T01:44:32.750Z",
+    "revision": "1146"
+  },
+  "publicStageInputFile": "C:/Users/codef/AppData/Local/Temp/b15-f09-browser-progress-stage-input-v2-20261013.json",
+  "publicStageInputSHA256": "3feac61a2f0e9e18a74a90a59d3dd342df60cfb431c5242d9fa906ba3674e43d",
+  "networkWindow": {
+    "startCursor": 2433,
+    "endCursor": 2526,
+    "hasMore": false,
+    "truncated": false,
+    "events": [
+      {
+        "sequence": 2434,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3363",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/changes"
+      },
+      {
+        "sequence": 2437,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3363",
+        "url": "/apis/locode/app/workspace/TestOnt01/changes",
+        "status": 200
+      },
+      {
+        "sequence": 2440,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3364",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot"
+      },
+      {
+        "sequence": 2443,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3364",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot",
+        "status": 200
+      },
+      {
+        "sequence": 2446,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3365",
+        "httpMethod": "POST",
+        "url": "/apis/locode/app/workspace/TestOnt01/contents:batch"
+      },
+      {
+        "sequence": 2449,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3365",
+        "url": "/apis/locode/app/workspace/TestOnt01/contents:batch",
+        "status": 200
+      },
+      {
+        "sequence": 2452,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3366",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot"
+      },
+      {
+        "sequence": 2455,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3366",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot",
+        "status": 200
+      },
+      {
+        "sequence": 2458,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3367",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/changes"
+      },
+      {
+        "sequence": 2461,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3367",
+        "url": "/apis/locode/app/workspace/TestOnt01/changes",
+        "status": 200
+      },
+      {
+        "sequence": 2464,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3368",
+        "httpMethod": "POST",
+        "url": "/apis/locode/app/workspace/TestOnt01/commit"
+      },
+      {
+        "sequence": 2467,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3368",
+        "url": "/apis/locode/app/workspace/TestOnt01/commit",
+        "status": 200
+      },
+      {
+        "sequence": 2470,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3369",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot"
+      },
+      {
+        "sequence": 2473,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3369",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot",
+        "status": 200
+      },
+      {
+        "sequence": 2476,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3370",
+        "httpMethod": "POST",
+        "url": "/apis/locode/app/workspace/TestOnt01/contents:batch"
+      },
+      {
+        "sequence": 2479,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3370",
+        "url": "/apis/locode/app/workspace/TestOnt01/contents:batch",
+        "status": 200
+      },
+      {
+        "sequence": 2482,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3371",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot"
+      },
+      {
+        "sequence": 2485,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3371",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot",
+        "status": 200
+      },
+      {
+        "sequence": 2488,
+        "method": "Network.requestWillBeSent",
+        "requestId": "2992.3372",
+        "httpMethod": "GET",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot"
+      },
+      {
+        "sequence": 2491,
+        "method": "Network.responseReceived",
+        "requestId": "2992.3372",
+        "url": "/apis/locode/app/workspace/TestOnt01/snapshot",
+        "status": 200
+      }
+    ]
+  },
+  "observations": {
+    "oneOriginalCommitPOST": true,
+    "noModelGatewayTestPublishRequest": true,
+    "all10Responses200": true,
+    "completeWindow": true,
+    "completedWithoutReplay": true,
+    "onePlanOnly": true,
+    "normalStatusConfirmed": true,
+    "revision1146": true
+  },
+  "independentProtectionPending": true,
+  "f09FullyPassed": false,
+  "b15FullyPassed": false,
+  "screenshot": "field/f09-business-progress-browser-commit-20261013.jpg"
+}

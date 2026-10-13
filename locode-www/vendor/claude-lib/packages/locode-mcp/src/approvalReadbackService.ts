@@ -309,7 +309,7 @@ async function readApplicationResource(
   let total: number | undefined;
   for (let pageNo = 1; pageNo <= 10; pageNo++) {
     const page = await client.request<unknown>(
-      `/app/resources/services/${encodeURIComponent(applicationId)}`,
+      `/app/info/resources/services/${encodeURIComponent(applicationId)}`,
       { query: { serviceType: 'D', pageNo, pageSize: 100 } },
     );
     if (

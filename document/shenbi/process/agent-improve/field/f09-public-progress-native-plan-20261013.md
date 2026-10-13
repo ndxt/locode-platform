@@ -53,4 +53,26 @@ MCP 最终检查和原失败的完整日志保存在 [压缩包](f09-public-prog
 
 完整16项来源已由真实source verifier载入，sourceReady=true；来源、LIST和CREATE的saved/structural/criteria通过，published/runtime保持unverified。两API身份要求covered，两个页面身份要求及12项未分配要求仍unresolved。旧需求/两旧计划、四工件全定义及原用例/lastRun、数据库三层和未选文档/目录保持，计划generation1、node/contentRevision1140。这里只保存静态观察，F09/B15不标完成。
 
-下一步依次执行来源/API 和页面依赖的正式 review/verify，审阅并保存单件计划 stage；随后按新鲜 acceptancePlan 分别一次执行两 API 的原四用例、提交真实结果进度并独立回读。12 项未分配语义/未来证明要求、Browser-origin、重启、普通账号和审批终态继续保留未验。
+[页面与依赖结果](f09-scoped-plan-public-pages-result-v4-20261013.json)：306/306，131个读取步骤，一个stage/一次completed commit，revision1141；源、两API和两页面的完整闭包及equalsFrom实际callGateway绑定均已独立验证，五目标saved/structural/criteria通过。四项原生身份要求covered，12项未分配要求保持unresolved，所有runtime/published仍unverified。旧三文档、四工件及原用例/lastRun、DB三层和未选范围保持；零用例、模型、发布或重放。
+
+[首次 LIST 保存用例预检](f09-scoped-saved-list-prepare-20261013.json) 在工具可用性断言停止，零测试dispatch/commit。接续helper误用内部test名称；实际stdio tools/list公布的是 `test_run_saved_test_cases` 和 `test_read_api_test_context`，progress公共名称仍含mcp前缀。修正仅更新有限助手使用的实际wire名与独占输出，不增加生产alias或放宽schema/身份/版本保护，原失败保留。
+
+[修正 wire 后的 LIST 预检](f09-scoped-saved-list-prepare-v2-20261013.json) 的14项断言通过，但普通 `GET /app/document/TestOnt01/testStats` 被开发 PAT 以 `403 insufficient_scope` 拒绝，在执行用例前停止；测试 dispatch、计划 commit、自动重试均为零。独立源码审查确认统计单例不属于 workspace manifest，不能把 contents:batch 当作替代读取。已补现有统计路由的精确 PAT GET，不开放通用文档读取或新增写权限，原失败保留。
+
+[定向 Java 检查](f09-statistics-route-java-tests-20261013.json)：34/34、零跳过，精确 GET 认证后仍受现有应用所属租户访问校验；写方法、其它文档和畸形路径继续拒绝。[部署](backend-statistics-route-deployment-20261013.json)：core forced install、后台 forced package、前端 frozen install均成功，PID29020，公司application.yaml SHA256前后相同。打包跳过测试不计测试通过，完整[构建日志](backend-statistics-route-build-logs-20261013.zip)与[定向测试日志](f09-statistics-route-java-test-logs-20261013.zip)保留；普通refresh恢复UserD/受保护代理200，首次reload网络缓冲截断不用于证明整个窗口零写。
+
+[LIST新预检](f09-scoped-saved-list-prepare-v3-20261013.json)：150/150，完整统计GET前后200，零用例/计划commit；[一次真实运行](f09-scoped-saved-list-result-v3-20261013.json)：247/247，原两条保存用例2/2，一次真实GET，runId1791849457840；lastRun/统计由原执行器保存，没有重放。宿主返回原进度stage `locode-stage-mv5wwmsq-6e82f3d8affd48`，唯一plan update及完整五目标/16项来源分母经审阅；原stage只读提交预检212/212，单次提交和最终原生回读继续独立记录。
+
+[LIST原进度提交](f09-scoped-saved-list-progress-commit-result-v4-20261013.json)：317/317，原stage初始commit仅一次completed/replayed=false，原生计划revision1143、完整正文精确匹配。LIST runtime证据真实关联runId1791849457840；五目标、完整16项来源、12项未分配要求、human正文、未选工件/旧文档/统计/DB三层与全数据保持。提交助手没有用例、建stage、模型、发布或自动重试入口；原stage及失败helper的[有限复核材料](f09-saved-test-progress-helper-materials-20261013.zip)按白名单保存，禁止自动重放。
+
+[浏览器静态结果全文读取](f09-scoped-plan-browser-static-read-20261013.json)：普通 reload 后 UserD 自动恢复，计划正文24178字符与页面批次原生保存 source 全文一致，SHA256 `64cee54b30f0711f1d6b1d3e486994ed7e98b21ecde2521dff769ebbf5c1fd5f`。这是持久化结果的读取，未发起 Browser verification、模型或用例。
+
+![五目标静态结果](f09-scoped-plan-browser-static-read-20261013.jpg)
+
+CREATE只读预检158/158后，原两个case单次真实执行runId1791850599121，2通过/0失败、一次POST业务校验拒绝，metadata CAS已saved、host已返回原progressStage。后置完整回读到计划file_read时出现45秒inbox超时，[原执行记录](f09-scoped-saved-create-result-v3-20261013.json)保留incomplete/185断言均通过/dispatch1/plan commit0。只补做独立只读完整保护回读并审阅原stage，不重跑测试，不用新stage修补旧执行记录。
+
+[CREATE原结果恢复](f09-scoped-saved-create-recovery-result-v2-20261013.json)387/387，零新测试、暂存或提交；原metadata回执的应用projectRevision117与workspace1144分开核验。[原进度stage提交](f09-scoped-saved-create-progress-commit-result-v6-20261013.json)在253/253只读预检后一次completed/replayed=false，379/379、全文精确回读；计划/workspace1145，应用projectRevision118。原45秒超时和第一次版本误判仍保留，没有重跑CREATE测试。
+
+[旧基线反例](f09-scoped-plan-stale-baseline-result-v2-20261013.json)87/87，两次正式调用都因计划已变更而写前拒绝；完整stage repository前后相同，零新stage、commit、测试或模型调用。五目标及16要求完整分母保持。
+
+普通UI无模型“开发计划进度”工作台加载1145计划并审阅来源、列表页、表单页三个所选目标；正式登记闭包为全部五目标（包括两API依赖）。[独立保护基线](f09-business-progress-browser-capture-before-20261013.json)267/267、零写入，[真实静态暂存预览](f09-business-progress-browser-stage-preview-v2-20261013.json)338/338。正常UI单次提交原stage `locode-stage-mv60q032-b3ebc3993aeb9`，单件计划revision1146、应用projectRevision119、completed/replayed=false；[公有收据及完整网络窗口](f09-business-progress-browser-original-commit-20261013.json)确认一次commit POST、10个响应200，没有用例、模型或发布请求。随后[完整原生保护回读](f09-business-progress-browser-capture-after-perf-v3-20261013.json)667/667，100个只读步骤、单次原operation receipt GET；九工件、旧三文档、两API用例/lastRun/发布、两页面、数据库三层及全数据、统计、未选manifest范围与执行期115源文件全部保持。未知回执停止边界保留，没有重建暂存、重跑用例或重放提交。暂存将LIST/CREATE各一条历史运行证据保持为stale，没有新的runtime pass；五目标仅saved/structural/criteria通过，published全部unverified。16要求及12项未分配、重启、普通账号和审批终态继续未验。本次Browser静态进度回写闭环通过，不等于F09/B15整体完成。
