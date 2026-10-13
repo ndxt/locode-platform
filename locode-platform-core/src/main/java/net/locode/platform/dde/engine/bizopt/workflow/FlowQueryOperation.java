@@ -1,5 +1,6 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -59,6 +60,7 @@ public class FlowQueryOperation implements BizOperation {
     /**
      * queryType: "flow | node | definition",
      * definition: queryParams.flowCode 必填，flowVersion=0/省略读取最新正式版本，moduleId 可选精确匹配。
+     * includeDefinition=true 额外返回完整原生定义（definition.nodeList/transList/firstNodeId）。
      * queryParams: 查询条件，topUnit 由运行上下文强制写入，
      * sortField: 排序字段，默认 createTime，
      * sortOrder: "asc | desc"，默认 desc，
@@ -142,7 +144,7 @@ public class FlowQueryOperation implements BizOperation {
         return BizOptUtil.createResponseSuccessData(result.size());
     }
 
-    /** Read-only published-definition summary; caller parameters cannot override API/tenant ownership. */
+    /** Published-definition query; caller parameters cannot override API/tenant ownership. */
     private ResponseData queryPublishedDefinition(BizModel model, OptNode node, DataOptContext context,
                                                   Map<String, Object> params, String topUnit, String applicationId) {
         String code = params == null ? null : StringBaseOpt.castObjectToString(params.get("flowCode"));
@@ -153,7 +155,10 @@ public class FlowQueryOperation implements BizOperation {
         int version;
         try { version = Integer.parseInt(versionText); }
         catch (NumberFormatException e) { return makeParameterError("flowVersion", context); }
-        // A definition summary must not load node configuration or runtime graph references.
+        Object rawInclude = params == null ? null : params.get("includeDefinition");
+        if (!isBooleanOption(rawInclude)) return makeParameterError("includeDefinition", context);
+        boolean includeDefinition = Boolean.parseBoolean(String.valueOf(rawInclude));
+        // Default summary queries do not load node configuration or runtime graph references.
         FlowInfo flow = version == 0 ? flowInfoDao.getLastVersionFlowByCode(code)
                 : flowInfoDao.getFlowDefineById(code, version);
         WorkflowDefinitionPolicy.assertScope(flow, topUnit, applicationId);
@@ -172,6 +177,25 @@ public class FlowQueryOperation implements BizOperation {
             "flowName", flow.getFlowName(), "flowState", flow.getFlowState(), "deleted", flow.isDeleted(),
             "applicationId", flow.getApplicationId(), "topUnit", flow.getTopUnit(), "moduleId", flow.getModuleId(),
             "flowPublishTime", flow.getFlowPublishTime());
+        if (includeDefinition) {
+            FlowInfo definition = flowInfoDao.getFlowDefineWithReferencesById(code, flow.getFlowVersion());
+            WorkflowDefinitionPolicy.assertScope(definition, topUnit, applicationId);
+            WorkflowDefinitionPolicy.assertGatewayModule(definition, applicationId,
+                apiModuleId, commonModule == null ? null : commonModule.getModuleId());
+            WorkflowDefinitionPolicy.assertStartable(definition);
+            if (!StringUtils.equals(flow.getFlowCode(), definition.getFlowCode())
+                    || !flow.getFlowVersion().equals(definition.getFlowVersion())
+                    || !StringUtils.equals(flow.getModuleId(), definition.getModuleId())) {
+                return makeParameterError("includeDefinition", context);
+            }
+            // Native normalized entities, not UI flowJsonDesc (which can omit/default fields).
+            // Detach the output into JSON so a later script cannot mutate the DAO entities.
+            result.put("definition", JSON.parseObject(JSON.toJSONString(JSONObject.of(
+                "flowCode", definition.getFlowCode(), "flowVersion", definition.getFlowVersion(),
+                "applicationId", definition.getApplicationId(), "topUnit", definition.getTopUnit(),
+                "moduleId", definition.getModuleId(), "firstNodeId", definition.getFirstNodeId(),
+                "nodeList", definition.getNodeList(), "transList", definition.getTransList()))));
+        }
         JSONArray records = new JSONArray();
         records.add(result);
         if (OptNodeParamUtil.getBooleanParam(node, new BizModelJSONTransform(model), "isReturnPageInfo", false)) {
@@ -181,6 +205,12 @@ public class FlowQueryOperation implements BizOperation {
             model.putDataSet(node.getId(), records);
         }
         return BizOptUtil.createResponseSuccessData(1);
+    }
+
+    private static boolean isBooleanOption(Object value) {
+        return value == null || value instanceof Boolean
+            || "true".equalsIgnoreCase(String.valueOf(value))
+            || "false".equalsIgnoreCase(String.valueOf(value));
     }
 
     private ResponseData makeFieldBlankError(String fieldName, DataOptContext dataOptContext) {
