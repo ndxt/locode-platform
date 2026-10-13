@@ -120,7 +120,13 @@ export function gatewayDocumentToBackendFlow(
   const previousNodes = isRecord(previous) ? (normalizeArray(previous.nodes) ?? []) : [];
   const previousById = new Map(previousNodes.filter(isRecord).map((node) => [node.id, node]));
   return {
-    ...(firstString(document, ['name']) ? { description: firstString(document, ['name']) } : {}),
+    ...(isRecord(previous)
+      ? Object.hasOwn(previous, 'description')
+        ? { description: previous.description }
+        : {}
+      : firstString(document, ['name'])
+        ? { description: firstString(document, ['name']) }
+        : {}),
     nodes: nodes.filter(isRecord).map((node) => {
       const kind = firstString(node, ['kind']) ?? firstString(node, ['type']) ?? 'script';
       const config = isRecord(node.config) ? node.config : {};

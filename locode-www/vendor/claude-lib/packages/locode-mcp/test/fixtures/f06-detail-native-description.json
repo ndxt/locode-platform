@@ -1,0 +1,1332 @@
+{
+  "apiDefaultParams": {},
+  "apiTag": null,
+  "applicationId": "TestOnt01",
+  "asyncRun": false,
+  "bufferFreshPeriod": 0,
+  "bufferFreshPeriodType": -1,
+  "createTime": "2026-09-14 06:34:24",
+  "creator": "Ulu2vldq",
+  "dataOptDescJson": {
+    "description": "P2用途变更隔离验收：审批办理前只读详情。会话须为办理人UserB(Uscubjwi)且禁止自审、单据pending；按nodeInstId核实节点review/N，再按flowInstId核实流程de59e0c34e0e、flowOptId=单据ID、发起人=applicantId、instState=N；全部通过才返回单据/用途/明细。追溯为approve/reject前置辅助，非query/queryLines实现。",
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "name": "start",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {},
+        "position": {
+          "x": 0,
+          "y": 120
+        }
+      },
+      {
+        "id": "inputGate",
+        "type": "branch",
+        "name": "inputGate",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {},
+        "position": {
+          "x": 180,
+          "y": 120
+        }
+      },
+      {
+        "id": "inputError",
+        "type": "results",
+        "name": "inputError",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "resultType": "error",
+          "returnData": {
+            "code": 701,
+            "message": "办理标识缺失或当前登录用户不是指定办理人"
+          }
+        },
+        "position": {
+          "x": 180,
+          "y": 340
+        }
+      },
+      {
+        "id": "loadRecord",
+        "type": "query",
+        "name": "loadRecord",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+          "queryType": "get",
+          "relations": [],
+          "isAppendRequestParams": false,
+          "queryParams": {
+            "requestId": {
+              "__type__": "variable",
+              "value": "__request_body.objectKey"
+            }
+          }
+        },
+        "position": {
+          "x": 380,
+          "y": 120
+        }
+      },
+      {
+        "id": "recordGate",
+        "type": "branch",
+        "name": "recordGate",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {},
+        "position": {
+          "x": 580,
+          "y": 120
+        }
+      },
+      {
+        "id": "recordError",
+        "type": "results",
+        "name": "recordError",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "resultType": "error",
+          "returnData": {
+            "code": 701,
+            "message": "申请不存在、禁止自审或单据不在待审批状态，不可办理"
+          }
+        },
+        "position": {
+          "x": 580,
+          "y": 340
+        }
+      },
+      {
+        "id": "loadNode",
+        "type": "flowQuery",
+        "name": "loadNode",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "queryType": "node",
+          "queryParams": {
+            "nodeInstId": {
+              "__type__": "variable",
+              "value": "__request_body.nodeInstId"
+            }
+          },
+          "pageNo": 1,
+          "pageSize": 2,
+          "isReturnPageInfo": false
+        },
+        "position": {
+          "x": 780,
+          "y": 120
+        }
+      },
+      {
+        "id": "nodeGate",
+        "type": "branch",
+        "name": "nodeGate",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {},
+        "position": {
+          "x": 980,
+          "y": 120
+        }
+      },
+      {
+        "id": "nodeError",
+        "type": "results",
+        "name": "nodeError",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "resultType": "error",
+          "returnData": {
+            "code": 701,
+            "message": "待办节点不存在、不属于审批节点或节点已办结"
+          }
+        },
+        "position": {
+          "x": 980,
+          "y": 340
+        }
+      },
+      {
+        "id": "loadFlow",
+        "type": "flowQuery",
+        "name": "loadFlow",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "queryType": "flow",
+          "queryParams": {
+            "flowInstId": {
+              "__type__": "variable",
+              "value": "${loadNode[0].flowInstId}"
+            }
+          },
+          "pageNo": 1,
+          "pageSize": 2,
+          "isReturnPageInfo": false
+        },
+        "position": {
+          "x": 1180,
+          "y": 120
+        }
+      },
+      {
+        "id": "bindingGate",
+        "type": "branch",
+        "name": "bindingGate",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {},
+        "position": {
+          "x": 1380,
+          "y": 120
+        }
+      },
+      {
+        "id": "bindingGateError",
+        "type": "results",
+        "name": "bindingGateError",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "resultType": "error",
+          "returnData": {
+            "code": 701,
+            "message": "流程与业务记录不匹配或流程已办结，不可办理"
+          }
+        },
+        "position": {
+          "x": 1380,
+          "y": 340
+        }
+      },
+      {
+        "id": "loadLines",
+        "type": "query",
+        "name": "loadLines",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "tableId": "yOVQt4cRSQuvM3beooBGqQ",
+          "queryType": "list",
+          "isAppendRequestParams": false,
+          "queryParams": {
+            "requestId_eq": {
+              "__type__": "template",
+              "value": "=loadRecord.requestId"
+            }
+          },
+          "sort": "lineId",
+          "order": "asc",
+          "pageNo": 1,
+          "pageSize": 200,
+          "isReturnPageInfo": false
+        },
+        "position": {
+          "x": 1580,
+          "y": 120
+        }
+      },
+      {
+        "id": "end",
+        "type": "results",
+        "name": "end",
+        "exceptionAsError": false,
+        "logLevel": "error",
+        "callParams": {
+          "resultType": "data",
+          "returnData": {
+            "detail": {
+              "__type__": "variable",
+              "value": "loadRecord"
+            },
+            "lines": {
+              "__type__": "variable",
+              "value": "loadLines"
+            },
+            "objectKey": {
+              "__type__": "variable",
+              "value": "__request_body.objectKey"
+            },
+            "nodeInstId": {
+              "__type__": "variable",
+              "value": "__request_body.nodeInstId"
+            }
+          }
+        },
+        "position": {
+          "x": 1780,
+          "y": 120
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "start-inputGate",
+        "sourceNodeId": "start",
+        "targetNodeId": "inputGate",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 90,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 0,
+              "y": 120
+            },
+            {
+              "x": 180,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "inputGate-inputError",
+        "sourceNodeId": "inputGate",
+        "targetNodeId": "inputError",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "label": "否则",
+        "expression": "else",
+        "layout": {
+          "labelPoint": {
+            "x": 180,
+            "y": 230
+          },
+          "pointsList": [
+            {
+              "x": 180,
+              "y": 120
+            },
+            {
+              "x": 180,
+              "y": 340
+            }
+          ]
+        }
+      },
+      {
+        "id": "inputGate-loadRecord",
+        "sourceNodeId": "inputGate",
+        "targetNodeId": "loadRecord",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "label": "继续",
+        "expression": "isnotempty(__request_body.objectKey) && isnotempty(__request_body.nodeInstId) && __session_user.userCode == 'Uscubjwi'",
+        "layout": {
+          "labelPoint": {
+            "x": 280,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 180,
+              "y": 120
+            },
+            {
+              "x": 380,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "loadRecord-recordGate",
+        "sourceNodeId": "loadRecord",
+        "targetNodeId": "recordGate",
+        "stepOrder": "4",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 480,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 380,
+              "y": 120
+            },
+            {
+              "x": 580,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "recordGate-recordError",
+        "sourceNodeId": "recordGate",
+        "targetNodeId": "recordError",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "label": "否则",
+        "expression": "else",
+        "layout": {
+          "labelPoint": {
+            "x": 580,
+            "y": 230
+          },
+          "pointsList": [
+            {
+              "x": 580,
+              "y": 120
+            },
+            {
+              "x": 580,
+              "y": 340
+            }
+          ]
+        }
+      },
+      {
+        "id": "recordGate-loadNode",
+        "sourceNodeId": "recordGate",
+        "targetNodeId": "loadNode",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "label": "继续",
+        "expression": "isnotempty(loadRecord.requestId) && isnotempty(loadRecord.applicantId) && loadRecord.applicantId != __session_user.userCode && loadRecord.reviewState == 'pending'",
+        "layout": {
+          "labelPoint": {
+            "x": 680,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 580,
+              "y": 120
+            },
+            {
+              "x": 780,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "loadNode-nodeGate",
+        "sourceNodeId": "loadNode",
+        "targetNodeId": "nodeGate",
+        "stepOrder": "7",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 880,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 780,
+              "y": 120
+            },
+            {
+              "x": 980,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "nodeGate-nodeError",
+        "sourceNodeId": "nodeGate",
+        "targetNodeId": "nodeError",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "label": "否则",
+        "expression": "else",
+        "layout": {
+          "labelPoint": {
+            "x": 980,
+            "y": 230
+          },
+          "pointsList": [
+            {
+              "x": 980,
+              "y": 120
+            },
+            {
+              "x": 980,
+              "y": 340
+            }
+          ]
+        }
+      },
+      {
+        "id": "nodeGate-loadFlow",
+        "sourceNodeId": "nodeGate",
+        "targetNodeId": "loadFlow",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "label": "继续",
+        "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId}) && ${loadNode[0].nodeState} == 'N'",
+        "layout": {
+          "labelPoint": {
+            "x": 1080,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 980,
+              "y": 120
+            },
+            {
+              "x": 1180,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "loadFlow-bindingGate",
+        "sourceNodeId": "loadFlow",
+        "targetNodeId": "bindingGate",
+        "stepOrder": "10",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 1280,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1180,
+              "y": 120
+            },
+            {
+              "x": 1380,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "bindingGate-bindingGateError",
+        "sourceNodeId": "bindingGate",
+        "targetNodeId": "bindingGateError",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "label": "否则",
+        "expression": "else",
+        "layout": {
+          "labelPoint": {
+            "x": 1380,
+            "y": 230
+          },
+          "pointsList": [
+            {
+              "x": 1380,
+              "y": 120
+            },
+            {
+              "x": 1380,
+              "y": 340
+            }
+          ]
+        }
+      },
+      {
+        "id": "bindingGate-loadLines",
+        "sourceNodeId": "bindingGate",
+        "targetNodeId": "loadLines",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "label": "继续",
+        "expression": "size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId && ${loadFlow[0].instState} == 'N'",
+        "layout": {
+          "labelPoint": {
+            "x": 1480,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1380,
+              "y": 120
+            },
+            {
+              "x": 1580,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "loadLines-end",
+        "sourceNodeId": "loadLines",
+        "targetNodeId": "end",
+        "stepOrder": "13",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 1680,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1580,
+              "y": 120
+            },
+            {
+              "x": 1780,
+              "y": 120
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "deleted": false,
+  "exitWhenError": true,
+  "extProps": {
+    "transactionErrorPolicy": "rollbackOnError",
+    "type": "api-gateway",
+    "name": "出库申请审批办理详情（用途验收）",
+    "params": [
+      {
+        "name": "objectKey",
+        "label": "单据主键",
+        "required": true,
+        "type": "string",
+        "note": "流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+        "paramName": "objectKey",
+        "paramIn": "body",
+        "description": "单据主键；流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+        "minLength": 1
+      },
+      {
+        "name": "nodeInstId",
+        "label": "流程节点实例标识",
+        "required": true,
+        "type": "string",
+        "note": "当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+        "paramName": "nodeInstId",
+        "paramIn": "body",
+        "description": "流程节点实例标识；当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+        "minLength": 1
+      }
+    ],
+    "responses": [
+      {
+        "statusCode": "200",
+        "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer",
+              "const": 0
+            },
+            "message": {
+              "type": "string"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "detail": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "requestNo": {
+                      "type": "string"
+                    },
+                    "applicantId": {
+                      "type": "string"
+                    },
+                    "collector": {
+                      "type": "string"
+                    },
+                    "department": {
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "description": "服务端申请时间；保留原始格式"
+                    },
+                    "reviewState": {
+                      "type": "string",
+                      "enum": ["draft", "pending", "approved", "rejected"]
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "requestNo",
+                    "collector",
+                    "department",
+                    "purpose",
+                    "reviewState"
+                  ]
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "lineId": {
+                        "type": "string"
+                      },
+                      "requestId": {
+                        "type": "string"
+                      },
+                      "productName": {
+                        "type": "string"
+                      },
+                      "specification": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "const": "升"
+                      }
+                    },
+                    "required": ["productName", "specification", "quantity", "unit"]
+                  },
+                  "maxItems": 200
+                },
+                "objectKey": {
+                  "type": "string"
+                },
+                "nodeInstId": {
+                  "type": "string"
+                }
+              },
+              "required": ["detail", "lines", "objectKey", "nodeInstId"]
+            }
+          },
+          "required": ["code", "data"]
+        }
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read",
+        "idempotent": true,
+        "openWorld": false,
+        "autoRetry": false,
+        "success": {
+          "httpStatus": 200,
+          "codePath": "$.code",
+          "codeEquals": 0,
+          "dataPath": "$.data"
+        }
+      },
+      "admission": {
+        "assistantWriteEnabled": false,
+        "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+      },
+      "resultLimits": {
+        "maxRows": 200,
+        "totalCountAvailable": false,
+        "mayBeTruncated": true
+      }
+    }
+  },
+  "fakeData": null,
+  "fallBackLevel": null,
+  "lastRunTime": null,
+  "lastUpdateTime": "2026-09-18 11:22:10",
+  "lastUpdator": "Uuxbgvbt",
+  "logLevel": 2,
+  "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+  "nextRunTime": null,
+  "optApiId": "77d4ab11d98e",
+  "optDesc": "P2用途变更隔离验收：审批办理前只读详情。会话须为办理人UserB(Uscubjwi)且禁止自审、单据pending；按nodeInstId核实节点review/N，再按flowInstId核实流程de59e0c34e0e、flowOptId=单据ID、发起人=applicantId、instState=N；全部通过才返回单据/用途/明细。追溯为approve/reject前置辅助，非query/queryLines实现。",
+  "optName": "出库申请审批办理详情（用途验收）",
+  "optOrder": null,
+  "optStatus": "N",
+  "publishTime": "2026-09-18 11:22:10",
+  "requestBodyType": "json",
+  "routeUrl": "/p2-purpose/outbound/handle-detail",
+  "schemaProps": {
+    "gatewayEditorDocument": {
+      "id": "77d4ab11d98e",
+      "name": "出库申请审批办理详情（用途验收）",
+      "type": "api-gateway",
+      "meta": {
+        "taskType": "P",
+        "routeUrl": "/p2-purpose/outbound/handle-detail",
+        "requestBodyType": "json",
+        "exitWhenError": true,
+        "logLevel": 2,
+        "transactionErrorPolicy": "rollbackOnError",
+        "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+        "optDesc": "P2用途变更隔离验收：审批办理前只读详情。会话须为办理人UserB(Uscubjwi)且禁止自审、单据pending；按nodeInstId核实节点review/N，再按flowInstId核实流程de59e0c34e0e、flowOptId=单据ID、发起人=applicantId、instState=N；全部通过才返回单据/用途/明细。追溯为approve/reject前置辅助，非query/queryLines实现。",
+        "modelBasis": {
+          "modelFileId": "a3db79f0f83b4ae99163cb354d858302",
+          "modelRevision": 3,
+          "reviewId": "1269af66-fbc2-4c5e-8c84-ddae02ace28e",
+          "reviewHash": "de1447851846aa0cf516d2ec5a912dff83ec80692c4c8ff3ee98dd096eb3228f",
+          "sourceDocuments": [
+            "d6967bb322804e0191a229a4d29c2c25",
+            "031ed6f822a94a4b95bd7bf8edb9e1a4"
+          ],
+          "modelElementRef": "precondition:approve(outboundRequest)+precondition:reject(outboundRequest)|display:outboundRequest+display:outboundLine",
+          "note": "模型动作 approve/reject 未绑定 implementation，属合法待实现状态；本API为其办理前只读辅助，展示 outboundRequest 与 outboundLine，不改变模型工件本身。模型动作 query/queryLines 为申请人自查语义，本API为办理人审批视角，不追溯为该两动作的实现，也不扩展申请人查询权限。门控严格复用已验收审批API ba1315d64e57 的同一执行证明：flow-query queryType=node 仅返回节点字段，flowCode/flowOptId/流程发起人/instState 必须按 node.flowInstId 另用 queryType=flow 查询；活动节点 nodeState=N、活动流程 instState=N。详情为只读，不提交流程、不回写状态。"
+        }
+      },
+      "params": [
+        {
+          "name": "objectKey",
+          "label": "单据主键",
+          "required": true,
+          "type": "string",
+          "note": "流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射"
+        },
+        {
+          "name": "nodeInstId",
+          "label": "流程节点实例标识",
+          "required": true,
+          "type": "string",
+          "note": "当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "start",
+          "label": "start",
+          "position": {
+            "x": 0,
+            "y": 120
+          },
+          "config": {
+            "httpMethod": "POST",
+            "path": "/p2-purpose/outbound/handle-detail"
+          }
+        },
+        {
+          "id": "inputGate",
+          "kind": "branch",
+          "label": "inputGate",
+          "position": {
+            "x": 180,
+            "y": 120
+          },
+          "config": {
+            "conditions": [
+              {
+                "id": "valid",
+                "name": "继续",
+                "expression": "isnotempty(__request_body.objectKey) && isnotempty(__request_body.nodeInstId) && __session_user.userCode == 'Uscubjwi'",
+                "order": 1
+              }
+            ],
+            "elseBranch": true
+          }
+        },
+        {
+          "id": "inputError",
+          "kind": "end",
+          "label": "inputError",
+          "position": {
+            "x": 180,
+            "y": 340
+          },
+          "config": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "办理标识缺失或当前登录用户不是指定办理人"
+            }
+          }
+        },
+        {
+          "id": "loadRecord",
+          "kind": "query",
+          "label": "loadRecord",
+          "position": {
+            "x": 380,
+            "y": 120
+          },
+          "config": {
+            "tableId": "_B7-adZPSvm9Nx5CBgx0Zw",
+            "queryType": "get",
+            "relations": [],
+            "isAppendRequestParams": false,
+            "queryParams": {
+              "requestId": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              }
+            }
+          }
+        },
+        {
+          "id": "recordGate",
+          "kind": "branch",
+          "label": "recordGate",
+          "position": {
+            "x": 580,
+            "y": 120
+          },
+          "config": {
+            "conditions": [
+              {
+                "id": "valid",
+                "name": "继续",
+                "expression": "isnotempty(loadRecord.requestId) && isnotempty(loadRecord.applicantId) && loadRecord.applicantId != __session_user.userCode && loadRecord.reviewState == 'pending'",
+                "order": 1
+              }
+            ],
+            "elseBranch": true
+          }
+        },
+        {
+          "id": "recordError",
+          "kind": "end",
+          "label": "recordError",
+          "position": {
+            "x": 580,
+            "y": 340
+          },
+          "config": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "申请不存在、禁止自审或单据不在待审批状态，不可办理"
+            }
+          }
+        },
+        {
+          "id": "loadNode",
+          "kind": "flow-query",
+          "label": "loadNode",
+          "position": {
+            "x": 780,
+            "y": 120
+          },
+          "config": {
+            "queryType": "node",
+            "queryParams": {
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            },
+            "pageNo": 1,
+            "pageSize": 2,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "id": "nodeGate",
+          "kind": "branch",
+          "label": "nodeGate",
+          "position": {
+            "x": 980,
+            "y": 120
+          },
+          "config": {
+            "conditions": [
+              {
+                "id": "valid",
+                "name": "继续",
+                "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId}) && ${loadNode[0].nodeState} == 'N'",
+                "order": 1
+              }
+            ],
+            "elseBranch": true
+          }
+        },
+        {
+          "id": "nodeError",
+          "kind": "end",
+          "label": "nodeError",
+          "position": {
+            "x": 980,
+            "y": 340
+          },
+          "config": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "待办节点不存在、不属于审批节点或节点已办结"
+            }
+          }
+        },
+        {
+          "id": "loadFlow",
+          "kind": "flow-query",
+          "label": "loadFlow",
+          "position": {
+            "x": 1180,
+            "y": 120
+          },
+          "config": {
+            "queryType": "flow",
+            "queryParams": {
+              "flowInstId": {
+                "__type__": "variable",
+                "value": "${loadNode[0].flowInstId}"
+              }
+            },
+            "pageNo": 1,
+            "pageSize": 2,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "id": "bindingGate",
+          "kind": "branch",
+          "label": "bindingGate",
+          "position": {
+            "x": 1380,
+            "y": 120
+          },
+          "config": {
+            "conditions": [
+              {
+                "id": "valid",
+                "name": "继续",
+                "expression": "size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'de59e0c34e0e' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId && ${loadFlow[0].instState} == 'N'",
+                "order": 1
+              }
+            ],
+            "elseBranch": true
+          }
+        },
+        {
+          "id": "bindingGateError",
+          "kind": "end",
+          "label": "bindingGateError",
+          "position": {
+            "x": 1380,
+            "y": 340
+          },
+          "config": {
+            "resultType": "error",
+            "returnData": {
+              "code": 701,
+              "message": "流程与业务记录不匹配或流程已办结，不可办理"
+            }
+          }
+        },
+        {
+          "id": "loadLines",
+          "kind": "query",
+          "label": "loadLines",
+          "position": {
+            "x": 1580,
+            "y": 120
+          },
+          "config": {
+            "tableId": "yOVQt4cRSQuvM3beooBGqQ",
+            "queryType": "list",
+            "isAppendRequestParams": false,
+            "queryParams": {
+              "requestId_eq": {
+                "__type__": "template",
+                "value": "=loadRecord.requestId"
+              }
+            },
+            "sort": "lineId",
+            "order": "asc",
+            "pageNo": 1,
+            "pageSize": 200,
+            "isReturnPageInfo": false
+          }
+        },
+        {
+          "id": "end",
+          "kind": "end",
+          "label": "end",
+          "position": {
+            "x": 1780,
+            "y": 120
+          },
+          "config": {
+            "resultType": "data",
+            "returnData": {
+              "detail": {
+                "__type__": "variable",
+                "value": "loadRecord"
+              },
+              "lines": {
+                "__type__": "variable",
+                "value": "loadLines"
+              },
+              "objectKey": {
+                "__type__": "variable",
+                "value": "__request_body.objectKey"
+              },
+              "nodeInstId": {
+                "__type__": "variable",
+                "value": "__request_body.nodeInstId"
+              }
+            }
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "start-inputGate",
+          "source": "start",
+          "sourceHandle": "request",
+          "target": "inputGate",
+          "targetHandle": "condition"
+        },
+        {
+          "id": "inputGate-inputError",
+          "source": "inputGate",
+          "sourceHandle": "else",
+          "target": "inputError",
+          "targetHandle": "result"
+        },
+        {
+          "id": "inputGate-loadRecord",
+          "source": "inputGate",
+          "sourceHandle": "valid",
+          "target": "loadRecord",
+          "targetHandle": "params"
+        },
+        {
+          "id": "loadRecord-recordGate",
+          "source": "loadRecord",
+          "sourceHandle": "result",
+          "target": "recordGate",
+          "targetHandle": "condition"
+        },
+        {
+          "id": "recordGate-recordError",
+          "source": "recordGate",
+          "sourceHandle": "else",
+          "target": "recordError",
+          "targetHandle": "result"
+        },
+        {
+          "id": "recordGate-loadNode",
+          "source": "recordGate",
+          "sourceHandle": "valid",
+          "target": "loadNode",
+          "targetHandle": "params"
+        },
+        {
+          "id": "loadNode-nodeGate",
+          "source": "loadNode",
+          "sourceHandle": "records",
+          "target": "nodeGate",
+          "targetHandle": "condition"
+        },
+        {
+          "id": "nodeGate-nodeError",
+          "source": "nodeGate",
+          "sourceHandle": "else",
+          "target": "nodeError",
+          "targetHandle": "result"
+        },
+        {
+          "id": "nodeGate-loadFlow",
+          "source": "nodeGate",
+          "sourceHandle": "valid",
+          "target": "loadFlow",
+          "targetHandle": "params"
+        },
+        {
+          "id": "loadFlow-bindingGate",
+          "source": "loadFlow",
+          "sourceHandle": "records",
+          "target": "bindingGate",
+          "targetHandle": "condition"
+        },
+        {
+          "id": "bindingGate-bindingGateError",
+          "source": "bindingGate",
+          "sourceHandle": "else",
+          "target": "bindingGateError",
+          "targetHandle": "result"
+        },
+        {
+          "id": "bindingGate-loadLines",
+          "source": "bindingGate",
+          "sourceHandle": "valid",
+          "target": "loadLines",
+          "targetHandle": "params"
+        },
+        {
+          "id": "loadLines-end",
+          "source": "loadLines",
+          "sourceHandle": "result",
+          "target": "end",
+          "targetHandle": "result"
+        }
+      ],
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批办理详情（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+            "paramName": "objectKey",
+            "paramIn": "body",
+            "description": "单据主键；流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+            "minLength": 1
+          },
+          {
+            "name": "nodeInstId",
+            "label": "流程节点实例标识",
+            "required": true,
+            "type": "string",
+            "note": "当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+            "paramName": "nodeInstId",
+            "paramIn": "body",
+            "description": "流程节点实例标识；当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+            "minLength": 1
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "object",
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "requestNo": {
+                          "type": "string"
+                        },
+                        "applicantId": {
+                          "type": "string"
+                        },
+                        "collector": {
+                          "type": "string"
+                        },
+                        "department": {
+                          "type": "string"
+                        },
+                        "purpose": {
+                          "type": "string"
+                        },
+                        "requestedAt": {
+                          "type": "string",
+                          "description": "服务端申请时间；保留原始格式"
+                        },
+                        "reviewState": {
+                          "type": "string",
+                          "enum": ["draft", "pending", "approved", "rejected"]
+                        }
+                      },
+                      "required": [
+                        "requestId",
+                        "requestNo",
+                        "collector",
+                        "department",
+                        "purpose",
+                        "reviewState"
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lineId": {
+                            "type": "string"
+                          },
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "specification": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "const": "升"
+                          }
+                        },
+                        "required": ["productName", "specification", "quantity", "unit"]
+                      },
+                      "maxItems": 200
+                    },
+                    "objectKey": {
+                      "type": "string"
+                    },
+                    "nodeInstId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["detail", "lines", "objectKey", "nodeInstId"]
+                }
+              },
+              "required": ["code", "data"]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read",
+            "idempotent": true,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          },
+          "resultLimits": {
+            "maxRows": 200,
+            "totalCountAvailable": false,
+            "mayBeTruncated": true
+          }
+        }
+      }
+    }
+  },
+  "sourceId": null,
+  "taskCron": null,
+  "taskType": "P",
+  "topUnit": "Toftxj8v",
+  "transactionErrorPolicy": "rollbackOnError"
+}

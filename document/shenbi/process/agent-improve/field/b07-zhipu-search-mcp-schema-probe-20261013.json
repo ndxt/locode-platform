@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "state": "failedSchemaDiscoveryStopNoRetry",
+  "startedAt": "2026-10-13T02:51:15.158Z",
+  "mode": "officialMcpSchemaDiscoveryOnly",
+  "endpoint": "https://open.bigmodel.cn/api/mcp/web_search_prime/mcp",
+  "helperSHA256": "73d6f0cf224448f18981c2f65b820f56332a31d68da64a836f150bbbe25a24be",
+  "authDocumentation": {
+    "url": "https://docs.bigmodel.cn/cn/coding-plan/mcp/search-mcp-server",
+    "observedDate": "2026-10-13",
+    "lines": "100,104-114,118-128",
+    "confirmed": "Official HTTP/Streamable HTTP examples specify Authorization with Bearer API key.",
+    "keyValueOrHeaderSaved": false
+  },
+  "sdkOwner": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/package.json",
+  "budgets": {
+    "httpExchanges": 8,
+    "pages": 3,
+    "tools": 100,
+    "totalMs": 30000,
+    "responseBytes": 2097152
+  },
+  "httpExchanges": 4,
+  "responseBytes": 1626,
+  "toolPages": 1,
+  "toolCount": 1,
+  "initializeRequests": 1,
+  "initializedNotifications": 1,
+  "toolsListRequests": 1,
+  "optionalSseGets": 1,
+  "toolCalls": 0,
+  "modelCalls": 0,
+  "locodeApiCalls": 0,
+  "platformWrites": 0,
+  "automaticRetries": 0,
+  "schemasUntrustedNotExecuted": true,
+  "descriptionsNotExecuted": true,
+  "outputSchemaCompilation": false,
+  "credentialsOrHeadersOrSessionSaved": false,
+  "modelURLAndApiFormatChanged": false,
+  "journal": [
+    {
+      "index": 1,
+      "method": "POST",
+      "rpc": "initialize",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "bodyComplete": true
+    },
+    {
+      "index": 2,
+      "method": "POST",
+      "rpc": "notifications/initialized",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 202,
+      "bodyComplete": true
+    },
+    {
+      "index": 3,
+      "method": "GET",
+      "rpc": "optional-streamable-http-get",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 405,
+      "bodyComplete": true
+    },
+    {
+      "index": 4,
+      "method": "POST",
+      "rpc": "tools/list",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "bodyComplete": true
+    }
+  ],
+  "tools": [
+    {
+      "name": "web_search_prime",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search_query": {
+            "type": "string",
+            "description": "Content to be searched, it is recommended that the search query not exceed 70 characters"
+          },
+          "search_domain_filter": {
+            "type": "string",
+            "description": "Used to limit the scope of search results, only return content from specified whitelist domains, such as: www.example.com."
+          },
+          "search_recency_filter": {
+            "type": "string",
+            "description": "Search for web pages within a specified time range. Default is noLimit Available values:- oneDay, within one day- oneWeek, within one week- oneMonth, within one month- oneYear, within one year- noLimit, no limit (default)"
+          },
+          "content_size": {
+            "type": "string",
+            "description": "Control the number of words in the web page summary; default value is medium - medium: balanced mode, suitable for most queries. 400-600 words.- high: maximize context to provide more comprehensive answers, but higher cost, 2500 words."
+          },
+          "location": {
+            "type": "string",
+            "description": "Guess which region the user is from based on user input. Default is cn Available values: - cn, Chinese region- us, non-Chinese region"
+          }
+        },
+        "required": [
+          "search_query"
+        ],
+        "additionalProperties": false
+      },
+      "untrustedSchemaNotExecuted": true
+    }
+  ],
+  "sdkVersion": "1.29.0",
+  "failure": {
+    "code": "CATALOG_REJECTED",
+    "detailsWithheld": true
+  },
+  "finishedAt": "2026-10-13T02:51:17.531Z",
+  "durationMs": 2373
+}

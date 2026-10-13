@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "archive": {
+    "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-gateway-description-checks-logs-20261013.zip",
+    "bytes": 51183,
+    "sha256": "23b8b9e8e3aa251e37d7a6ad21602f8dfdf6657638001fb82724f8af12629321"
+  },
+  "members": [
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-head-red-20261013.log",
+      "bytes": 136,
+      "sha256": "8df4249cadbd48a2ed3e622de8d42e6c8274f83f3bdee97f13027621bf4ea2fc",
+      "member": "f06-gateway-description-head-red-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-head-red-tests-20261013.log",
+      "bytes": 13240,
+      "sha256": "be704ce62b022f92eceeb86f906d948880f7113b207cbda3593a68fadf940c51",
+      "member": "f06-gateway-description-head-red-tests-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-candidate-green-tests-20261013.log",
+      "bytes": 648,
+      "sha256": "ed394db48cc7262ba662ea9d2d1da02bba6aab572e899da910f076c55d32cc29",
+      "member": "f06-gateway-description-candidate-green-tests-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-focused-20261013.log",
+      "bytes": 3689,
+      "sha256": "a7de368031ba32cce4ce5b2c98cf4d9d12c4a011dbae1709ab15c3c760f537a1",
+      "member": "f06-gateway-description-focused-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-typecheck-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "member": "f06-gateway-description-typecheck-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-format-20261013.log",
+      "bytes": 68,
+      "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283",
+      "member": "f06-gateway-description-format-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-build-20261013.log",
+      "bytes": 24,
+      "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce",
+      "member": "f06-gateway-description-build-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-full-mcp-20261013.log",
+      "bytes": 94291,
+      "sha256": "188e07c91c681c83209e95efdd03b7bd6ad181accfdba434823b31a8089670dc",
+      "member": "f06-gateway-description-full-mcp-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-public-build-20261013.log",
+      "bytes": 307,
+      "sha256": "fecc5dde6b4fa14035dbc3e21e6a25c6cf958271610860d8edcbd5a69b3cb9de",
+      "member": "f06-gateway-description-public-build-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-public-typecheck-20261013.log",
+      "bytes": 33,
+      "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa",
+      "member": "f06-gateway-description-public-typecheck-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-public-tests-20261013.log",
+      "bytes": 1313,
+      "sha256": "6a48619fe9f79d0d9b8b4c0c4077dfc60c1b8c10dab159b418b47eac268754a6",
+      "member": "f06-gateway-description-public-tests-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-public-built-stdio-20261013.log",
+      "bytes": 305,
+      "sha256": "543f2ddfa134ac0bd9b0bc4cc3d190b79c6ab3c494494dde182578ac3827f1d4",
+      "member": "f06-gateway-description-public-built-stdio-20261013.log"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-gateway-description-patch-20261013\\gateway-native-description.patch",
+      "bytes": 44931,
+      "sha256": "843180e5014575c36e85742eccbf6cb42768b73f035fc14eb6dd2c1149d06e3d",
+      "member": "gateway-native-description.patch"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\b15-f06-gateway-description-patch-20261013\\manifest.json",
+      "bytes": 1889,
+      "sha256": "1cb3d93bebca2395e0259e8c1cc300e8abaa86bf8482fb49ce57841e3125639c",
+      "member": "manifest.json"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\f06-gateway-description-applied-bounds-20261013.json",
+      "bytes": 1779,
+      "sha256": "514b7e2df277020ebdf8cdecc94e0216a6bccf8dd95c78a8836ebc6ccd21fff2",
+      "member": "f06-gateway-description-applied-bounds-20261013.json"
+    },
+    {
+      "path": "D:\\projects\\centit\\locode-platform\\document\\shenbi\\process\\agent-improve\\field\\f06-gateway-description-checks-20261013.json",
+      "bytes": 28407,
+      "sha256": "a811cc1ee7fd308f93f2d76bdd2bf27a38eb41589c22e0e03560725cf03d42db",
+      "member": "f06-gateway-description-checks-20261013.json"
+    }
+  ],
+  "memberCount": 16,
+  "allMemberBytesAndSHA256Revalidated": true,
+  "zipCRCValid": true,
+  "credentialPatternMatchedFileNames": [],
+  "actualConfiguredCredentialValuesReadOrScanned": false,
+  "boundary": "Explicit 16-member allowlist only; no config/env/stdout from field execution/stage storage; retained setup failure and meaningful old-source red logs."
+}

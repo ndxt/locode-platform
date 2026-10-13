@@ -2,9 +2,15 @@
 
 更新日期：2026-10-13。实施范围见 [实施计划](implementation-plan.md)。本表是批次状态的唯一记录，历史证据追加在下方。
 
-### 当前接续：用户指定模型端点、原暂存回写与浏览器验证
+### 当前接续：用户指定模型端点、需求草案保存与审批验收
 
-用户随后提供新的 GLM 凭据及 `https://open.bigmodel.cn/api/anthropic`，已仅写入本机忽略文件并以 Anthropic 格式重启 3100/PID31256。09:24:15与09:44:00两次真实续轮均以end_turn完成，保留[首份完整可见结果](field/f02-user-anthropic-model-result-20261013.json)与[v3结果](field/f02-user-anthropic-model-v3-result-20261013.json)。原Word/PDF会话经正常历史入口恢复，没有重复上传。v3独立质量审计确认前轮7项残差中6项在文字层修复，016失败验收台账口径仍有1项P1部分修复；另有明确标注的单句人工候选，未冒充第四次模型输出或业务批准。32条款、21问题及8项未决blocker保持；原生草案保存、研究与F02/B15仍未完成。见[独立审计](field/f02-user-anthropic-model-v3-quality-audit-20261013.md)。原429、PDF解析失败与旧凭据授权历史均保留，不声称旧凭据已经撤销。
+F02 Word/PDF需求草案已通过正式MCP单件保存：原暂存`locode-stage-mv63eu7r-b4758c8ab6e258`仅提交一次，completed/replayed=false，原生docId`7054182bb8504ec380cae5473a2f7cf3`，workspace1147/projectRevision120/generation1。完整原生正文严格等于审阅候选，32条requirements的checks均空；原五份需求/计划完整正文与draft、原16条requirements及未选树节点保持，目录仅新增一项，workspace管理行的摘要/更新时间随目录维护更新。60/60回读及独立复核43/43通过，见[阶段记录](field/f02-oil-requirements-native-draft-20261013.md)。正常IDE刷新自动恢复UserD登录，新文档全文58069字节与候选相等并显示已同步；[Browser记录](field/f02-native-requirement-browser-20261013.json)只证明此界面结果，不宣称完整网络零写。仅完成草案持久化，不是业务批准、计划登记或F02/B15整体通过。v2默认应用配置假设与v3会话未读Skill的两次prepare失败均保留，零stage/commit；v4通过正式skill_read而非绕过门禁。
+
+审批接口的元数据迁移发现现行 Gateway 转换器会把已有图的独立 description 改成 API 名称。最窄修复保留已有描述（含空、null、缺省），新图仍以名称初始化；实际完整 DETAIL DTO 回归证明只迁移请求元数据时图全文不变。原代码6项中5项失败，修复后6/6；生产定向34/34、MCP完整983项/982通过/1既有跳过/0失败、公开包14/14及实际构建stdio2/2通过，类型、格式与构建通过。见[本轮检查](field/f06-gateway-description-checks-20261013.json)。这些是代码与构建入口检查，尚未保存或发布现场两接口，也未新增审批实例。
+
+智谱官方独立搜索MCP已真实完成一次目录探测：initialize200、initialized202、可选GET405、tools/list200，共4交换、0检索调用。实际返回的唯一工具是`web_search_prime`；文档中的产品名称`webSearchPrime`不能当 wire 名称。执行器原名称断言失败保留为[原始记录](field/b07-zhipu-search-mcp-schema-probe-20261013.json)，不改写成整体验收通过。随后按真实schema独立检索一次，5交换/1次tools-call/HTTP200，返回唯一text JSON中一次内层JSON数组的7条title/link/content/refer记录；没有docs.bigmodel.cn行，平台本地域名过滤应得到empty，不能将上游筛选参数当成已遵守的证据。见[实际检索](field/b07-zhipu-search-mcp-single-call-20261013.json)。两端共用研究服务接线仍待完成，用户的Anthropic模型地址和格式保持。
+
+用户随后提供新的 GLM 凭据及 `https://open.bigmodel.cn/api/anthropic`，已仅写入本机忽略文件并以 Anthropic 格式重启 3100/PID31256。09:24:15与09:44:00两次真实续轮均以end_turn完成，保留[首份完整可见结果](field/f02-user-anthropic-model-result-20261013.json)与[v3结果](field/f02-user-anthropic-model-v3-result-20261013.json)。原Word/PDF会话经正常历史入口恢复，没有重复上传。v3独立质量审计确认前轮7项残差中6项在文字层修复，016失败验收台账口径仍有1项P1部分修复；另有明确标注的单句人工候选，未冒充第四次模型输出或业务批准。32条款、21问题及8项未决blocker保持；本轮未批准草案已保存为独立原生需求文档；研究接线与F02/B15整体验收仍未完成。见[独立审计](field/f02-user-anthropic-model-v3-quality-audit-20261013.md)。原429、PDF解析失败与旧凭据授权历史均保留，不声称旧凭据已经撤销。
 
 正式PDF构建依赖修复已部署，同一白皮书在两个公开附件入口共四次读取成功，损坏PDF两次失败且未污染后续读取；构建产物回归2/2、原WebAPI263/263保留。见[正式部署](field/agent-web-api-built-pdf-deployment-20261013.json)。可见模型报告220页/4553提取行、已读1–7页与完整工具返回正文分开记录；这份阿里低代码引擎白皮书只作外部参考，不作Locode实际能力证明。Anthropic模式下现有chat_zhipu_web_search选项不能形成原生搜索，独立研究现场继续待验。
 
@@ -16,7 +22,7 @@ UserB独立登录状态保持。F06只读仓库查询18次GET、零业务写入�
 
 Browser原提交完整保护成功后，解除执行期115源文件冻结；审批回读只改为现有正式`/app/info/resources/services/{applicationId}`路径，保留分页与原授权校验。新MockMvc原生路由/开发拒绝3项与PAT29项实际执行32/32，MCP相关66/66、唯一全包977项/976通过/1跳过/0失败，类型/格式及vendor build通过；公共standalone build及14/14、真实built stdio2/2也通过。首次Maven默认skip日志保留，另用`-DskipTests=false`执行，不计跳过构建为测试。见[完整检查](field/f06-approval-native-resource-checks-20261013.json)。这里只修复回读代码并验证本地构建，未代替现场新实例、UserB双终态或重新发布npm。Browser后置保护另经纯journal独审131/131，九项保护负例拒绝，有限复核材料见[批4](field/helper-review-materials-batch4-20261013-manifest.json)和[批5](field/helper-review-materials-batch5-20261013-manifest.json)。
 
-阶段成果提交 `058d8c568`（原生根节点验证修复、API静态计划及完整检查/现场证据）已推送，随后 fetch 与 origin/master 为 0/0；用户文档 `document/clean-doc.md` 仍不纳入。独立 F05/F09 需求与计划已保存，API静态批次已回读，继续页面依赖和真实保存用例，不改变 B00–B15 原目标。完整 editor-ui 当前755/782、27失败与正式基线逐条相同，不以定向检查通过宣称整包通过。
+阶段成果提交`944e2b043`（计划进度Browser回写、PDF正式产物修复、精确统计读取、审批回读路径及完整检查/现场证据）已推送；随后fetch与origin/master为0/0。112个相关文件纳入，84个field文件的Git原生blob与本机原始字节相等；证据保留CRLF并启用识别CR行尾的正常空白检查，无修改原报告字节/摘要。提交前112文件及196个归档成员的当前真实凭据内存比对无命中，ignored配置和用户文档`document/clean-doc.md`未纳入。原`058d8c568`等历史阶段仍保留。F02草案保存及F06两接口修正继续进行，不改变B00–B15完整目标；editor-ui755/782、27既有失败保持，不以定向检查通过宣称整包通过。
 
 ### 新计划的原生验证接续
 

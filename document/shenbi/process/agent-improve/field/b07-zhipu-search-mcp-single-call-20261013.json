@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "state": "completeSingleOfficialSearchCallUntrustedData",
+  "startedAt": "2026-10-13T02:56:58.230Z",
+  "mode": "officialMcpSingleExactSearchCall",
+  "endpoint": "https://open.bigmodel.cn/api/mcp/web_search_prime/mcp",
+  "helperSHA256": "0944226509a8d583f9503e5c18dd1615c30689939b8ae308046cd32f8afd545c",
+  "frozenDiscovery": {
+    "path": "D:/projects/centit/locode-platform/document/shenbi/process/agent-improve/field/b07-zhipu-search-mcp-schema-probe-20261013.json",
+    "bytes": 3983,
+    "sha256": "e63179420a885dfe86900c9f79d1bb4555072f7aaf57a274c5438971c639499b"
+  },
+  "requestedTool": "web_search_prime",
+  "requestedArguments": {
+    "search_query": "智谱 GLM Coding Plan 联网搜索 MCP 官方接入文档",
+    "search_domain_filter": "docs.bigmodel.cn",
+    "content_size": "medium",
+    "location": "cn"
+  },
+  "authDocumentation": {
+    "url": "https://docs.bigmodel.cn/cn/coding-plan/mcp/search-mcp-server",
+    "observedDate": "2026-10-13",
+    "lines": "100,104-114,118-128",
+    "confirmed": "Official HTTP/Streamable HTTP examples specify Authorization with Bearer API key.",
+    "keyValueOrHeaderSaved": false
+  },
+  "sdkOwner": "D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/package.json",
+  "budgets": {
+    "httpExchanges": 8,
+    "pages": 3,
+    "tools": 100,
+    "totalMs": 30000,
+    "responseBytes": 2097152
+  },
+  "httpExchanges": 5,
+  "responseBytes": 4772,
+  "toolPages": 1,
+  "toolCount": 1,
+  "initializeRequests": 1,
+  "initializedNotifications": 1,
+  "toolsListRequests": 1,
+  "optionalSseGets": 1,
+  "toolCalls": 1,
+  "modelCalls": 0,
+  "locodeApiCalls": 0,
+  "platformWrites": 0,
+  "automaticRetries": 0,
+  "schemasUntrustedNotExecuted": true,
+  "descriptionsNotExecuted": true,
+  "outputSchemaCompilation": false,
+  "credentialsOrHeadersOrSessionSaved": false,
+  "researchOrQualityAcceptanceEstablished": false,
+  "modelURLAndApiFormatChanged": false,
+  "journal": [
+    {
+      "index": 1,
+      "method": "POST",
+      "rpc": "initialize",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "bodyComplete": true
+    },
+    {
+      "index": 2,
+      "method": "POST",
+      "rpc": "notifications/initialized",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 202,
+      "bodyComplete": true
+    },
+    {
+      "index": 3,
+      "method": "GET",
+      "rpc": "optional-streamable-http-get",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 405,
+      "bodyComplete": true
+    },
+    {
+      "index": 4,
+      "method": "POST",
+      "rpc": "tools/list",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 200,
+      "bodyComplete": true
+    },
+    {
+      "index": 5,
+      "method": "POST",
+      "rpc": "tools/call",
+      "state": "responded",
+      "persistedBeforeIO": true,
+      "httpStatus": 200
+    }
+  ],
+  "tools": [
+    {
+      "name": "web_search_prime",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search_query": {
+            "type": "string",
+            "description": "Content to be searched, it is recommended that the search query not exceed 70 characters"
+          },
+          "search_domain_filter": {
+            "type": "string",
+            "description": "Used to limit the scope of search results, only return content from specified whitelist domains, such as: www.example.com."
+          },
+          "search_recency_filter": {
+            "type": "string",
+            "description": "Search for web pages within a specified time range. Default is noLimit Available values:- oneDay, within one day- oneWeek, within one week- oneMonth, within one month- oneYear, within one year- noLimit, no limit (default)"
+          },
+          "content_size": {
+            "type": "string",
+            "description": "Control the number of words in the web page summary; default value is medium - medium: balanced mode, suitable for most queries. 400-600 words.- high: maximize context to provide more comprehensive answers, but higher cost, 2500 words."
+          },
+          "location": {
+            "type": "string",
+            "description": "Guess which region the user is from based on user input. Default is cn Available values: - cn, Chinese region- us, non-Chinese region"
+          }
+        },
+        "required": [
+          "search_query"
+        ],
+        "additionalProperties": false
+      },
+      "untrustedSchemaNotExecuted": true
+    }
+  ],
+  "sdkVersion": "1.29.0",
+  "freshCatalogMatchesFrozen": true,
+  "catalogComplete": true,
+  "searchResult": {
+    "representation": "uniqueTextJSON",
+    "data": "[{\"title\":\"智谱邀请链接立省20%_c语言 - AtomGit开源社区\",\"link\":\"https://gitcode.csdn.net\",\"content\":\"2026年6月8日 — 蹲队友 拼智谱Coding Plan ！ 国内顶流编程大模型，20+主流工具全适配，性价比拉满， 立即参与「拼好模」：https://www.bigmodel.cn/ glm - coding ?ic= ...\",\"refer\":\"ref_1\"},{\"title\":\"智谱丨BigModel 平台\",\"link\":\"https://bigmodel.cn/glm-codingBlog\",\"content\":\"智谱 大模型开放平台-新一代国产自主通用AI大模型开放平台，是国内大模型排名前列的大模型网站，研发了多款LLM模型，多模态视觉模型产品，致力于将AI产品技术与行业场景 ...\",\"refer\":\"ref_2\"},{\"title\":\"智谱AI - 智谱丨BigModel 平台\",\"link\":\"https://open.bigmodel.cn/ticket-submit\",\"content\":\"智谱 大模型开放平台-新一代国产自主通用AI大模型开放平台，是国内大模型排名前列的大模型网站，研发了多款LLM模型，多模态视觉模型产品，致力于将AI产品技术与行业场景 ...\",\"refer\":\"ref_3\"},{\"title\":\"智谱丨BigModel 平台\",\"link\":\"https://open.bigmodel.cn/online-book/glmCodingPlan\",\"content\":\"智谱 大模型开放平台-新一代国产自主通用AI大模型开放平台，是国内大模型排名前列的大模型网站，研发了多款LLM模型，多模态视觉模型产品，致力于将AI产品技术与行业场景 ...\",\"refer\":\"ref_4\"},{\"title\":\"讯飞星辰MaaS平台-官网\",\"link\":\"https://maas.xfyun.cn\",\"content\":\"讯飞星辰MaaS 平台是科大讯飞面向开发者打造的智能化模型精调服务平台，构建起贯穿“数据- 模型- 服务” 全链路的工程化解决方案。平台提供数据增强处理、模型精调优化、 ...\",\"refer\":\"ref_5\"},{\"title\":\"智谱GLM Coding Plan：国产AI编程生态加速成型原创\",\"link\":\"https://blog.csdn.net/gdwhkj/article/details\",\"content\":\"2026年8月4日 — GLM Coding Plan 的核心能力围绕\\\"AI辅助编程\\\"展开，涵盖代码补全、函数生成、代码审查、Bug修复、架构建议等开发全流程环节。在内测期间 ...\",\"refer\":\"ref_6\"},{\"title\":\"智谱GLM Coding Plan 7天体验卡实操指南原创\",\"link\":\"https://blog.csdn.net/article/details\",\"content\":\"2026年9月19日 — 它不提供独立客户端，也不修改VS Code界面，而是让你在已有开发环境中，通过标准HTTP请求或SDK调用， 接入智谱 专为编码优化的 GLM 模型服务。\\n2026年7月3日 — 蹲队友 拼智谱Coding Plan ！ 国内顶流编程大模型，20+主流工具全适配，性价比拉满， 立即参与「拼好模」：https://www.bigmodel.cn/ glm - coding ?ic= ...\",\"refer\":\"ref_7\"}]",
+    "isError": false,
+    "untrustedDataNotExecuted": true
+  },
+  "finishedAt": "2026-10-13T02:57:04.856Z",
+  "durationMs": 6626
+}
