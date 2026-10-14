@@ -1,0 +1,322 @@
+{
+  "id": "cf918e4128eace6853fb4fd115e1153c",
+  "name": "03用户及初始关系迁移SQL",
+  "type": "api-gateway",
+  "meta": {
+    "moduleId": "P5r46zx8_common",
+    "taskType": "P",
+    "routeUrl": "/basic-data-migration/sql/3",
+    "requestBodyType": "obj",
+    "exitWhenError": true,
+    "transactionErrorPolicy": "rollbackOnError",
+    "optDesc": "供迁移事务执行器加载的SQL定义，直接调用入口会拒绝执行。修改后需重新发布并预检。"
+  },
+  "params": {},
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 80,
+        "y": 100
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/basic-data-migration/sql/3"
+      }
+    },
+    {
+      "id": "guard",
+      "kind": "basic-data-migration",
+      "label": "script-definition",
+      "position": {
+        "x": 350,
+        "y": 100
+      },
+      "config": {
+        "action": "script-definition",
+        "input": {
+          "__type__": "variable",
+          "value": "__request_body"
+        },
+        "exceptionAsError": true
+      }
+    },
+    {
+      "id": "source_USER",
+      "kind": "sql-query",
+      "label": "source_USER",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "querySql": "select usercode,isvalid,loginname,username,userdesc,regemail,usertype,userkind,userorder,officephone,contactphone,unitname,orgcode,areacode from F_USERINFO",
+        "queryParams": {},
+        "databaseId": "7jFPWQVQThagZUqYdhB9Sg"
+      }
+    },
+    {
+      "id": "target_USER",
+      "kind": "sql-query",
+      "label": "target_USER",
+      "position": {
+        "x": 930,
+        "y": 100
+      },
+      "config": {
+        "querySql": "select u.USER_CODE as userCode, u.LOGIN_NAME as loginName, u.USER_NAME as userName, u.USER_DESC as userDesc, u.USER_ORDER as userOrder, u.USER_STATUS as userStatus, u.EMAIL_ID as emailId from F_USER_INFO u where exists (select 1 from F_USER_UNIT m where m.USER_CODE=u.USER_CODE and m.TOP_UNIT=:tenant)",
+        "queryParams": {},
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "insert_USER",
+      "kind": "sql-run",
+      "label": "insert_USER",
+      "position": {
+        "x": 1210,
+        "y": 100
+      },
+      "config": {
+        "runSql": "insert into F_USER_INFO (USER_CODE,LOGIN_NAME,USER_NAME,USER_DESC,USER_ORDER,USER_STATUS,EMAIL_ID,USER_TYPE,USER_PIN,USER_WORD,PWD_EXPIRED_TIME,CREATOR,CREATE_TIME,LAST_UPDATOR,LAST_UPDATE_TIME) values (:userCode,:loginName,:userName,:userDesc,:userOrder,:userStatus,:emailId,:userType,:userPin,:userWord,:pwdExpiredTime,:creator,:createTime,:lastUpdator,:lastUpdateTime)",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_loginName",
+      "kind": "sql-run",
+      "label": "update_USER_loginName",
+      "position": {
+        "x": 1490,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_INFO set LOGIN_NAME=:loginName where USER_CODE=:userCode",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_userName",
+      "kind": "sql-run",
+      "label": "update_USER_userName",
+      "position": {
+        "x": 1770,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_INFO set USER_NAME=:userName where USER_CODE=:userCode",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_userDesc",
+      "kind": "sql-run",
+      "label": "update_USER_userDesc",
+      "position": {
+        "x": 2050,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_INFO set USER_DESC=:userDesc where USER_CODE=:userCode",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_userOrder",
+      "kind": "sql-run",
+      "label": "update_USER_userOrder",
+      "position": {
+        "x": 2330,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_INFO set USER_ORDER=:userOrder where USER_CODE=:userCode",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_userStatus",
+      "kind": "sql-run",
+      "label": "update_USER_userStatus",
+      "position": {
+        "x": 2610,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_INFO set USER_STATUS=:userStatus where USER_CODE=:userCode",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_emailId",
+      "kind": "sql-run",
+      "label": "update_USER_emailId",
+      "position": {
+        "x": 2890,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_INFO set EMAIL_ID=:emailId where USER_CODE=:userCode",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "end",
+      "kind": "end",
+      "label": "结果",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "guard"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "s_g",
+      "source": "start",
+      "target": "guard",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "guard_source_USER",
+      "source": "guard",
+      "target": "source_USER",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "source_USER_target_USER",
+      "source": "source_USER",
+      "target": "target_USER",
+      "sourceHandle": "rows",
+      "targetHandle": "params"
+    },
+    {
+      "id": "target_USER_insert_USER",
+      "source": "target_USER",
+      "target": "insert_USER",
+      "sourceHandle": "rows",
+      "targetHandle": "params"
+    },
+    {
+      "id": "insert_USER_update_USER_loginName",
+      "source": "insert_USER",
+      "target": "update_USER_loginName",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_loginName_update_USER_userName",
+      "source": "update_USER_loginName",
+      "target": "update_USER_userName",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_userName_update_USER_userDesc",
+      "source": "update_USER_userName",
+      "target": "update_USER_userDesc",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_userDesc_update_USER_userOrder",
+      "source": "update_USER_userDesc",
+      "target": "update_USER_userOrder",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_userOrder_update_USER_userStatus",
+      "source": "update_USER_userOrder",
+      "target": "update_USER_userStatus",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_userStatus_update_USER_emailId",
+      "source": "update_USER_userStatus",
+      "target": "update_USER_emailId",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_emailId_end",
+      "source": "update_USER_emailId",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "migration": {
+      "schemaVersion": 2,
+      "order": 3,
+      "dependsOn": [
+        "4a63069d60d1b5f385482e33bda0d1d9"
+      ],
+      "projections": {
+        "USER": {
+          "loginName": "loginname",
+          "userName": "username",
+          "userDesc": "userdesc",
+          "userOrder": "userorder",
+          "userStatus": "isvalid",
+          "emailId": "regemail"
+        }
+      }
+    }
+  }
+}

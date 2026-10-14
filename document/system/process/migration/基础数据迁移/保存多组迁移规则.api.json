@@ -1,0 +1,80 @@
+{
+  "id": "91e75a67fb9a419d882e35747c22f272",
+  "name": "保存多组迁移规则",
+  "type": "api-gateway",
+  "meta": {
+    "moduleId": "P5r46zx8_common",
+    "taskType": "P",
+    "routeUrl": "/basic-data-migration/rules-save",
+    "requestBodyType": "obj",
+    "exitWhenError": true,
+    "transactionErrorPolicy": "rollbackOnError",
+    "logLevel": 1,
+    "optDesc": "保存已模拟的迁移规则，兼容字典规则并支持 initialRelationRule。校验 receipt 与预检、配置、映射、来源目标及脚本版本；保留机构根配置和已有基线，保存后自动重新预检，不启动迁移。"
+  },
+  "params": {},
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 80,
+        "y": 100
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/basic-data-migration/rules-save"
+      }
+    },
+    {
+      "id": "guard",
+      "kind": "basic-data-migration",
+      "label": "校验凭据保存规则并重新预检",
+      "position": {
+        "x": 350,
+        "y": 100
+      },
+      "config": {
+        "action": "rulesSave",
+        "input": {
+          "__type__": "variable",
+          "value": "__request_body"
+        },
+        "exceptionAsError": true
+      }
+    },
+    {
+      "id": "end",
+      "kind": "end",
+      "label": "结果",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "guard"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "s_g",
+      "source": "start",
+      "target": "guard",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "g_e",
+      "source": "guard",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ]
+}

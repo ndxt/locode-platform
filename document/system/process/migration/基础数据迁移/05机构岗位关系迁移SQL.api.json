@@ -1,0 +1,313 @@
+{
+  "id": "c0083455b38901e2f5548a792ee9eb4a",
+  "name": "05机构岗位关系迁移SQL",
+  "type": "api-gateway",
+  "meta": {
+    "moduleId": "P5r46zx8_common",
+    "taskType": "P",
+    "routeUrl": "/basic-data-migration/sql/5",
+    "requestBodyType": "obj",
+    "exitWhenError": true,
+    "transactionErrorPolicy": "rollbackOnError",
+    "optDesc": "供迁移事务执行器加载的SQL定义，直接调用入口会拒绝执行。修改后需重新发布并预检。"
+  },
+  "params": {},
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 80,
+        "y": 100
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/basic-data-migration/sql/5"
+      }
+    },
+    {
+      "id": "guard",
+      "kind": "basic-data-migration",
+      "label": "script-definition",
+      "position": {
+        "x": 350,
+        "y": 100
+      },
+      "config": {
+        "action": "script-definition",
+        "input": {
+          "__type__": "variable",
+          "value": "__request_body"
+        },
+        "exceptionAsError": true
+      }
+    },
+    {
+      "id": "source_USER_UNIT",
+      "kind": "sql-query",
+      "label": "source_USER_UNIT",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "querySql": "select unitcode,usercode,userstation,userrank,rankmemo,isprimary from F_USERUNIT",
+        "queryParams": {},
+        "databaseId": "7jFPWQVQThagZUqYdhB9Sg"
+      }
+    },
+    {
+      "id": "target_USER_UNIT",
+      "kind": "sql-query",
+      "label": "target_USER_UNIT",
+      "position": {
+        "x": 930,
+        "y": 100
+      },
+      "config": {
+        "querySql": "select USER_UNIT_ID as userUnitId, USER_CODE as userCode, UNIT_CODE as unitCode, USER_STATION as userStation, USER_RANK as userRank, REL_TYPE as relType, RANK_MEMO as rankMemo from F_USER_UNIT where TOP_UNIT=:tenant",
+        "queryParams": {},
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "insert_USER_UNIT",
+      "kind": "sql-run",
+      "label": "insert_USER_UNIT",
+      "position": {
+        "x": 1210,
+        "y": 100
+      },
+      "config": {
+        "runSql": "insert into F_USER_UNIT (USER_UNIT_ID,USER_CODE,UNIT_CODE,USER_STATION,USER_RANK,REL_TYPE,RANK_MEMO,TOP_UNIT,LAST_UPDATOR,LAST_UPDATE_TIME) values (:userUnitId,:userCode,:unitCode,:userStation,:userRank,:relType,:rankMemo,:topUnit,:lastUpdator,:lastUpdateTime)",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_UNIT_userCode",
+      "kind": "sql-run",
+      "label": "update_USER_UNIT_userCode",
+      "position": {
+        "x": 1490,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_UNIT set USER_CODE=:userCode where USER_UNIT_ID=:userUnitId and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_UNIT_unitCode",
+      "kind": "sql-run",
+      "label": "update_USER_UNIT_unitCode",
+      "position": {
+        "x": 1770,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_UNIT set UNIT_CODE=:unitCode where USER_UNIT_ID=:userUnitId and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_UNIT_userStation",
+      "kind": "sql-run",
+      "label": "update_USER_UNIT_userStation",
+      "position": {
+        "x": 2050,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_UNIT set USER_STATION=:userStation where USER_UNIT_ID=:userUnitId and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_UNIT_userRank",
+      "kind": "sql-run",
+      "label": "update_USER_UNIT_userRank",
+      "position": {
+        "x": 2330,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_UNIT set USER_RANK=:userRank where USER_UNIT_ID=:userUnitId and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_UNIT_relType",
+      "kind": "sql-run",
+      "label": "update_USER_UNIT_relType",
+      "position": {
+        "x": 2610,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_UNIT set REL_TYPE=:relType where USER_UNIT_ID=:userUnitId and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_UNIT_rankMemo",
+      "kind": "sql-run",
+      "label": "update_USER_UNIT_rankMemo",
+      "position": {
+        "x": 2890,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_UNIT set RANK_MEMO=:rankMemo where USER_UNIT_ID=:userUnitId and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "end",
+      "kind": "end",
+      "label": "结果",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "guard"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "s_g",
+      "source": "start",
+      "target": "guard",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "guard_source_USER_UNIT",
+      "source": "guard",
+      "target": "source_USER_UNIT",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "source_USER_UNIT_target_USER_UNIT",
+      "source": "source_USER_UNIT",
+      "target": "target_USER_UNIT",
+      "sourceHandle": "rows",
+      "targetHandle": "params"
+    },
+    {
+      "id": "target_USER_UNIT_insert_USER_UNIT",
+      "source": "target_USER_UNIT",
+      "target": "insert_USER_UNIT",
+      "sourceHandle": "rows",
+      "targetHandle": "params"
+    },
+    {
+      "id": "insert_USER_UNIT_update_USER_UNIT_userCode",
+      "source": "insert_USER_UNIT",
+      "target": "update_USER_UNIT_userCode",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_UNIT_userCode_update_USER_UNIT_unitCode",
+      "source": "update_USER_UNIT_userCode",
+      "target": "update_USER_UNIT_unitCode",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_UNIT_unitCode_update_USER_UNIT_userStation",
+      "source": "update_USER_UNIT_unitCode",
+      "target": "update_USER_UNIT_userStation",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_UNIT_userStation_update_USER_UNIT_userRank",
+      "source": "update_USER_UNIT_userStation",
+      "target": "update_USER_UNIT_userRank",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_UNIT_userRank_update_USER_UNIT_relType",
+      "source": "update_USER_UNIT_userRank",
+      "target": "update_USER_UNIT_relType",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_UNIT_relType_update_USER_UNIT_rankMemo",
+      "source": "update_USER_UNIT_relType",
+      "target": "update_USER_UNIT_rankMemo",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_UNIT_rankMemo_end",
+      "source": "update_USER_UNIT_rankMemo",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "migration": {
+      "schemaVersion": 2,
+      "order": 5,
+      "dependsOn": [
+        "748ae2e78b9be05af7defe1241054b43"
+      ],
+      "projections": {}
+    }
+  }
+}

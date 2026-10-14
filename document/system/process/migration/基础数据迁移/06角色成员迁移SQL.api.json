@@ -1,0 +1,183 @@
+{
+  "id": "03f287fcd162c2a9af118c1878b8048d",
+  "name": "06角色成员迁移SQL",
+  "type": "api-gateway",
+  "meta": {
+    "moduleId": "P5r46zx8_common",
+    "taskType": "P",
+    "routeUrl": "/basic-data-migration/sql/6",
+    "requestBodyType": "obj",
+    "exitWhenError": true,
+    "transactionErrorPolicy": "rollbackOnError",
+    "optDesc": "供迁移事务执行器加载的SQL定义，直接调用入口会拒绝执行。修改后需重新发布并预检。"
+  },
+  "params": {},
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 80,
+        "y": 100
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/basic-data-migration/sql/6"
+      }
+    },
+    {
+      "id": "guard",
+      "kind": "basic-data-migration",
+      "label": "script-definition",
+      "position": {
+        "x": 350,
+        "y": 100
+      },
+      "config": {
+        "action": "script-definition",
+        "input": {
+          "__type__": "variable",
+          "value": "__request_body"
+        },
+        "exceptionAsError": true
+      }
+    },
+    {
+      "id": "source_USER_ROLE",
+      "kind": "sql-query",
+      "label": "source_USER_ROLE",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "querySql": "select usercode,rolecode,obtaindate,secededate,changedesc from F_USERROLE",
+        "queryParams": {},
+        "databaseId": "7jFPWQVQThagZUqYdhB9Sg"
+      }
+    },
+    {
+      "id": "target_USER_ROLE",
+      "kind": "sql-query",
+      "label": "target_USER_ROLE",
+      "position": {
+        "x": 930,
+        "y": 100
+      },
+      "config": {
+        "querySql": "select m.USER_CODE as userCode,m.ROLE_CODE as roleCode,m.CHANGE_DESC as changeDesc from F_USER_ROLE m join F_ROLE_INFO r on r.ROLE_CODE=m.ROLE_CODE where m.TOP_UNIT=:tenant and r.TOP_UNIT=:tenant and r.APPLICATION_ID=:application and r.ROLE_TYPE='S'",
+        "queryParams": {},
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "insert_USER_ROLE",
+      "kind": "sql-run",
+      "label": "insert_USER_ROLE",
+      "position": {
+        "x": 1210,
+        "y": 100
+      },
+      "config": {
+        "runSql": "insert into F_USER_ROLE (USER_CODE,ROLE_CODE,CHANGE_DESC,TOP_UNIT,CREATOR,CREATE_TIME) values (:userCode,:roleCode,:changeDesc,:topUnit,:creator,:createTime)",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "update_USER_ROLE_changeDesc",
+      "kind": "sql-run",
+      "label": "update_USER_ROLE_changeDesc",
+      "position": {
+        "x": 1490,
+        "y": 100
+      },
+      "config": {
+        "runSql": "update F_USER_ROLE set CHANGE_DESC=:changeDesc where USER_CODE=:userCode and ROLE_CODE=:roleCode and TOP_UNIT=:topUnit",
+        "isBatch": true,
+        "isAppendRequestParams": false,
+        "runParams": {
+          "__type__": "variable",
+          "value": "__request_body.rows"
+        },
+        "databaseId": "PLATFORM_TRANSACTION"
+      }
+    },
+    {
+      "id": "end",
+      "kind": "end",
+      "label": "结果",
+      "position": {
+        "x": 650,
+        "y": 100
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "guard"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "s_g",
+      "source": "start",
+      "target": "guard",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "guard_source_USER_ROLE",
+      "source": "guard",
+      "target": "source_USER_ROLE",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "source_USER_ROLE_target_USER_ROLE",
+      "source": "source_USER_ROLE",
+      "target": "target_USER_ROLE",
+      "sourceHandle": "rows",
+      "targetHandle": "params"
+    },
+    {
+      "id": "target_USER_ROLE_insert_USER_ROLE",
+      "source": "target_USER_ROLE",
+      "target": "insert_USER_ROLE",
+      "sourceHandle": "rows",
+      "targetHandle": "params"
+    },
+    {
+      "id": "insert_USER_ROLE_update_USER_ROLE_changeDesc",
+      "source": "insert_USER_ROLE",
+      "target": "update_USER_ROLE_changeDesc",
+      "sourceHandle": "result",
+      "targetHandle": "params"
+    },
+    {
+      "id": "update_USER_ROLE_changeDesc_end",
+      "source": "update_USER_ROLE_changeDesc",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "migration": {
+      "schemaVersion": 2,
+      "order": 6,
+      "dependsOn": [
+        "c0083455b38901e2f5548a792ee9eb4a"
+      ],
+      "projections": {}
+    }
+  }
+}
