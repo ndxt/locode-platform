@@ -46,6 +46,17 @@ describe('Console', () => {
     expect(screen.getByRole('navigation', { name: '当前目录路径' })).toBeInTheDocument();
   });
 
+  it('问题面板的文件尚未加载时展示中文提示', () => {
+    render(
+      <Console
+        selectedTab="problems"
+        panelContext={{ file: { id: 'pending-page', type: 'page' } }}
+      />,
+    );
+
+    expect(screen.getByText('尚未选择活动文件。')).toBeInTheDocument();
+  });
+
   it('Debug 页在 page 文件下渲染页面调试视图', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
@@ -123,7 +134,7 @@ describe('Console', () => {
     expect(screen.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('setState key does not exist: loadingX')).not.toBeInTheDocument();
     expect(screen.queryByText('methods.query.body[0].key')).not.toBeInTheDocument();
-    expect(screen.getByText('No problems in current file.')).toBeInTheDocument();
+    expect(screen.getByText('当前文件没有问题。')).toBeInTheDocument();
     expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(1);
   });
 

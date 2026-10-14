@@ -243,13 +243,11 @@ function ProblemsPanel({
   diagnostics: EditorDiagnostic[];
   hasActiveFile: boolean;
 }) {
+  const { t } = useTranslation('editorUi');
   if (!hasActiveFile) {
     return (
       <div className="h-full overflow-y-auto p-3 text-[12px] text-text-secondary bg-bg-panel">
-        {i18n.t('console.problems.noActiveFile', {
-          ns: 'editorUi',
-          defaultValue: 'No active file selected.',
-        })}
+        {t('console.problemMessages.noActiveFile')}
       </div>
     );
   }
@@ -257,10 +255,7 @@ function ProblemsPanel({
   if (diagnostics.length === 0) {
     return (
       <div className="h-full overflow-y-auto p-3 text-[12px] text-text-secondary bg-bg-panel">
-        {i18n.t('console.problems.empty', {
-          ns: 'editorUi',
-          defaultValue: 'No problems in current file.',
-        })}
+        {t('console.problemMessages.empty')}
       </div>
     );
   }

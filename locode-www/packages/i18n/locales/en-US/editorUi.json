@@ -290,6 +290,10 @@
   },
   "console": {
     "problems": "Problems",
+    "problemMessages": {
+      "empty": "No problems in current file.",
+      "noActiveFile": "No active file selected."
+    },
     "output": "Logs & Status",
     "logsUnavailable": "Enable runtime monitoring and connect to the backend to view API logs.",
     "debug": "Debug",

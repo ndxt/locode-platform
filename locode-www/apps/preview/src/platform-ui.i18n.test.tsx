@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
 import { ResourcePanel } from '../../../packages/editor-ui/src/ui/ResourcePanel';
+import { Console } from '../../../packages/editor-ui/src/ui/Console';
 import { DevicePreviewBar } from '@shenbi/editor-ui/canvas-preview';
 
 afterEach(async () => {
@@ -11,6 +12,34 @@ afterEach(async () => {
 });
 
 describe('platform UI with real bilingual resources', () => {
+  it('refreshes the empty Problems message without remounting the console', async () => {
+    await changeLanguage('zh-CN');
+    render(
+      <Console
+        selectedTab="problems"
+        activeFile={{ fileId: 'empty-problems-page', fileType: 'page' }}
+      />,
+    );
+    const panel = screen.getByTestId('host-bottom-panel');
+    expect(screen.getByText('当前文件没有问题。')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
+
+    await act(async () => {
+      await changeLanguage('en-US');
+    });
+    expect(screen.getByText('No problems in current file.')).toBeInTheDocument();
+    expect(screen.queryByText('当前文件没有问题。')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Problems/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('host-bottom-panel')).toBe(panel);
+
+    await act(async () => {
+      await changeLanguage('zh-CN');
+    });
+    expect(screen.getByText('当前文件没有问题。')).toBeInTheDocument();
+    expect(screen.queryByText('No problems in current file.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('host-bottom-panel')).toBe(panel);
+  });
+
   it('refreshes resource actions and notices in both languages', async () => {
     await changeLanguage('zh-CN');
     render(<ResourcePanel />);

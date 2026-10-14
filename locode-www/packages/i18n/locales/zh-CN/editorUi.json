@@ -290,6 +290,10 @@
   },
   "console": {
     "problems": "问题",
+    "problemMessages": {
+      "empty": "当前文件没有问题。",
+      "noActiveFile": "尚未选择活动文件。"
+    },
     "output": "日志与状态",
     "logsUnavailable": "请启用运行与监控插件并连接后台后查看接口日志。",
     "debug": "调试",
