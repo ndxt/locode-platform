@@ -1,0 +1,164 @@
+{
+  "edges": [
+    {
+      "id": "edge_start_script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge_script_end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "discountRate": {
+            "default": 0,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "productId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantity": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unitPrice": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity",
+                "unitPrice"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    "responses": [
+      {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "discount": {
+              "type": "number"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "net": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gross",
+            "discount",
+            "net",
+            "count"
+          ],
+          "type": "object"
+        },
+        "statusCode": "200"
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read"
+      }
+    }
+  },
+  "id": "goods-quote-api",
+  "meta": {
+    "exitWhenError": true,
+    "fakeData": "{\"gross\":37.00,\"discount\":3.70,\"net\":33.30,\"count\":5}",
+    "moduleId": "pilot-module",
+    "optDesc": "商品报价预览（纯计算，无副作用）：接收 1-20 行商品明细（productId、quantity≥1、unitPrice≥0）与 discountRate（0-1，默认 0），返回 gross=∑quantity×unitPrice、discount=gross×discountRate、net=gross−discount（均四舍五入到 2 位小数）与 count=∑quantity；输入缺失或非法时返回明确错误。示例：2 件单价 12.50 与 3 件单价 4.00、discountRate 0.1 时，返回 gross 37.00、discount 3.70、net 33.30、count 5。不查询或修改商品、库存、订单数据，不调用外部服务。",
+    "requestBodyType": "obj",
+    "routeUrl": "/goods-quote-preview",
+    "taskType": "P"
+  },
+  "name": "goodsQuotePreview",
+  "nodes": [
+    {
+      "config": {
+        "description": "商品报价预览入口：POST /goods-quote-preview",
+        "httpMethod": "POST",
+        "name": "开始",
+        "path": "/goods-quote-preview"
+      },
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 120,
+        "y": 200
+      }
+    },
+    {
+      "config": {
+        "description": "校验 items 明细与 discountRate，计算 gross/discount/net/count，金额四舍五入到 2 位小数；输入非法时抛出明确错误",
+        "exceptionAsError": true,
+        "name": "报价计算脚本",
+        "scriptText": "function getVal(obj, key) {\n  if (obj == null) return null;\n  if (typeof obj.get === 'function') {\n    var mapValue = obj.get(key);\n    if (mapValue != null) return mapValue;\n  }\n  if (obj[key] != null) return obj[key];\n  return null;\n}\n\nfunction listSize(list) {\n  if (list == null) return 0;\n  if (typeof list.size === 'function') return list.size();\n  return list.length;\n}\n\nfunction round2(v) {\n  return Math.round(v * 100) / 100;\n}\n\nfunction runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body');\n  if (body == null) {\n    throw new Error('请求体不能为空，需要提供 items 明细');\n  }\n  var items = getVal(body, 'items');\n  if (items == null) {\n    throw new Error('缺少必填字段 items：需要 1 到 20 行商品明细');\n  }\n  var itemCount = listSize(items);\n  if (itemCount < 1 || itemCount > 20) {\n    throw new Error('items 明细行数必须在 1 到 20 之间，当前为 ' + itemCount);\n  }\n\n  var gross = 0;\n  var count = 0;\n  for (var i = 0; i < itemCount; i++) {\n    var item = items[i];\n    var productId = getVal(item, 'productId');\n    if (productId == null || String(productId).length < 1) {\n      throw new Error('第 ' + (i + 1) + ' 行缺少有效的 productId');\n    }\n    var quantityRaw = getVal(item, 'quantity');\n    var quantity = Number(quantityRaw);\n    if (quantityRaw == null || !isFinite(quantity) || quantity < 1 || Math.floor(quantity) !== quantity) {\n      throw new Error('第 ' + (i + 1) + ' 行 quantity 必须为大于等于 1 的整数');\n    }\n    var unitPriceRaw = getVal(item, 'unitPrice');\n    var unitPrice = Number(unitPriceRaw);\n    if (unitPriceRaw == null || !isFinite(unitPrice) || unitPrice < 0) {\n      throw new Error('第 ' + (i + 1) + ' 行 unitPrice 必须为大于等于 0 的数值（CNY）');\n    }\n    gross += quantity * unitPrice;\n    count += quantity;\n  }\n\n  var discountRateRaw = getVal(body, 'discountRate');\n  var discountRate = discountRateRaw == null ? 0 : Number(discountRateRaw);\n  if (discountRateRaw != null && (!isFinite(discountRate) || discountRate < 0 || discountRate > 1)) {\n    throw new Error('discountRate 必须为 0 到 1 之间的数值');\n  }\n\n  var roundedGross = round2(gross);\n  var discount = round2(roundedGross * discountRate);\n  var net = round2(roundedGross - discount);\n\n  return {\n    gross: roundedGross,\n    discount: discount,\n    net: net,\n    count: count\n  };\n}",
+        "scriptType": "js"
+      },
+      "id": "node_script",
+      "kind": "script",
+      "label": "报价计算脚本",
+      "position": {
+        "x": 400,
+        "y": 200
+      }
+    },
+    {
+      "config": {
+        "description": "返回报价预览计算结果（仅 gross、discount、net、count）",
+        "name": "返回结果",
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_script"
+        }
+      },
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": {
+        "x": 680,
+        "y": 200
+      }
+    }
+  ],
+  "params": [],
+  "type": "api-gateway"
+}

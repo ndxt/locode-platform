@@ -1,0 +1,165 @@
+{
+  "edges": [
+    {
+      "id": "edge-start-script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-script-end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ],
+  "extProps": {
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "discountRate": {
+            "default": 0,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "productId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quantity": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "unitPrice": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity",
+                "unitPrice"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    "responses": [
+      {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "discount": {
+              "type": "number"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "net": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gross",
+            "discount",
+            "net",
+            "count"
+          ],
+          "type": "object"
+        },
+        "statusCode": "200"
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read"
+      }
+    }
+  },
+  "id": "service-quote-api",
+  "meta": {
+    "exitWhenError": true,
+    "fakeData": "{\"gross\":37,\"discount\":3.7,\"net\":33.3,\"count\":5}",
+    "httpMethod": "POST",
+    "moduleId": "pilot-module",
+    "name": "serviceQuotePreview",
+    "optDesc": "服务报价预览（纯计算，无副作用）。POST /service-quote-preview：items 1..20 行（productId 非空、quantity 整数>=1、unitPrice 元>=0），discountRate 0..1 默认 0。返回 gross=sum(quantity×unitPrice)、discount=gross×discountRate、net=gross−discount（均四舍五入 2 位）、count=数量合计；非法输入显式拒绝。",
+    "path": "/service-quote-preview",
+    "requestBodyType": "obj",
+    "routeUrl": "/service-quote-preview",
+    "taskType": "P"
+  },
+  "name": "serviceQuotePreview",
+  "nodes": [
+    {
+      "config": {
+        "description": "API 入口，接收 POST /service-quote-preview 请求体",
+        "httpMethod": "POST",
+        "name": "开始",
+        "path": "/service-quote-preview"
+      },
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": {
+        "x": 120,
+        "y": 200
+      }
+    },
+    {
+      "config": {
+        "description": "校验请求体并计算 gross/discount/net/count，非法输入抛出 SERVICE_QUOTE_INVALID 异常走显式错误路径；纯计算，无任何数据读写或外部调用",
+        "name": "计算报价",
+        "scriptText": "function fail(msg) {\n  throw new Error('SERVICE_QUOTE_INVALID: ' + msg);\n}\nfunction isMapLike(v) {\n  if (v === null || v === undefined) return false;\n  if (typeof v !== 'object') return false;\n  if (Array.isArray(v)) return false;\n  return true;\n}\nfunction getValue(map, key) {\n  if (map === null || map === undefined) return null;\n  if (typeof map.get === 'function') {\n    var v = map.get(key);\n    return v === undefined ? null : v;\n  }\n  return map[key] === undefined ? null : map[key];\n}\nfunction nativeClass(name) {\n  try {\n    if (typeof Java !== 'undefined' && Java.type) return Java.type(name);\n  } catch (e) {}\n  return null;\n}\nfunction isNumber(v) {\n  if (typeof v === 'number') return isFinite(v);\n  var NumberCls = nativeClass('java.lang.Number');\n  if (NumberCls && v instanceof NumberCls) {\n    var d = v.doubleValue();\n    return isFinite(Number(d));\n  }\n  return false;\n}\nfunction toNum(v) {\n  if (typeof v === 'number') return v;\n  return Number(v.doubleValue());\n}\nfunction toJsArray(v) {\n  if (Array.isArray(v)) return v;\n  var ListCls = nativeClass('java.util.List');\n  if (ListCls && v instanceof ListCls) {\n    var out = [];\n    for (var i = 0; i < v.size(); i++) out.push(v.get(i));\n    return out;\n  }\n  return null;\n}\nfunction round2(n) {\n  return Math.round(n * 100) / 100;\n}\nfunction runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body');\n  if (!isMapLike(body)) fail('request body must be a JSON object');\n  var itemsRaw = getValue(body, 'items');\n  if (itemsRaw === null) fail('items is required');\n  var items = toJsArray(itemsRaw);\n  if (items === null) fail('items must be an array');\n  if (items.length < 1) fail('items must contain at least 1 row');\n  if (items.length > 20) fail('items must contain at most 20 rows');\n  var gross = 0;\n  var count = 0;\n  for (var i = 0; i < items.length; i++) {\n    var item = items[i];\n    if (!isMapLike(item)) fail('items[' + i + '] must be an object');\n    var productId = getValue(item, 'productId');\n    if (typeof productId !== 'string' || String(productId).trim() === '') {\n      fail('items[' + i + '].productId must be a non-empty string');\n    }\n    var quantityRaw = getValue(item, 'quantity');\n    if (!isNumber(quantityRaw)) fail('items[' + i + '].quantity must be a number');\n    var q = toNum(quantityRaw);\n    if (Math.floor(q) !== q) fail('items[' + i + '].quantity must be an integer');\n    if (q < 1) fail('items[' + i + '].quantity must be >= 1');\n    var unitPriceRaw = getValue(item, 'unitPrice');\n    if (!isNumber(unitPriceRaw)) fail('items[' + i + '].unitPrice must be a number');\n    var p = toNum(unitPriceRaw);\n    if (p < 0) fail('items[' + i + '].unitPrice must be >= 0');\n    gross += q * p;\n    count += q;\n  }\n  var discountRateRaw = getValue(body, 'discountRate');\n  var discountRate = 0;\n  if (discountRateRaw !== null) {\n    if (!isNumber(discountRateRaw)) fail('discountRate must be a number');\n    discountRate = toNum(discountRateRaw);\n    if (discountRate < 0 || discountRate > 1) fail('discountRate must be between 0 and 1');\n  }\n  var grossR = round2(gross);\n  var discountR = round2(grossR * discountRate);\n  var netR = round2(grossR - discountR);\n  return { gross: grossR, discount: discountR, net: netR, count: count };\n}",
+        "scriptType": "js"
+      },
+      "id": "node_script",
+      "kind": "script",
+      "label": "计算报价",
+      "position": {
+        "x": 420,
+        "y": 200
+      }
+    },
+    {
+      "config": {
+        "description": "返回 node_script 的数据结果（仅 gross/discount/net/count）",
+        "name": "返回结果",
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "node_script"
+        }
+      },
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": {
+        "x": 720,
+        "y": 200
+      }
+    }
+  ],
+  "type": "api-gateway"
+}

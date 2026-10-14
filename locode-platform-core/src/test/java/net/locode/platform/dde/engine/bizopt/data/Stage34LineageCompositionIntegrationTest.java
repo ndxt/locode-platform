@@ -33,7 +33,7 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
 
     private static final String PROJECT_ID = "dde-m3-2-project";
     private static final String PREFIX = "dde_m32_";
-    private static final String FLOW = "document/dde/BestPractice/阶段3-4治理组合模板/flows/lineage-collect-sql-normalized.json";
+    private static final String FLOW = "locode-platform-core/src/test/resources/dde/governance/flows/lineage-collect-sql-normalized.json";
     private DataService project;
     private MetaDataCache cache;
     private BizOptFlowImpl flow;
@@ -43,8 +43,8 @@ class Stage34LineageCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
         project = newDataService(PROJECT_ID, 20);
         project.setTopUnit("system");
         cleanup();
-        executeScript(project, "document/dde/BestPractice/阶段3-4治理组合模板/sql/stage3-4-project-tables.sql", Map.of());
-        executeScript(project, "document/dde/BestPractice/阶段3-4治理组合模板/fixtures/stage3-4-fixture.sql",
+        executeScript(project, "locode-platform-core/src/test/resources/dde/governance/sql/stage3-4-project-tables.sql", Map.of());
+        executeScript(project, "locode-platform-core/src/test/resources/dde/governance/fixtures/stage3-4-fixture.sql",
             Map.of("businessDatabaseId", PROJECT_ID));
         clearRunRows();
         cache = buildCache();

@@ -12,7 +12,7 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const cliPath = join(packageRoot, 'dist/cli.cjs');
 const pdfPath = resolve(
   packageRoot,
-  '../../../document/frontpage/Description/\u4f4e\u4ee3\u7801\u5f15\u64ce\u6280\u672f\u767d\u76ae\u4e66.pdf',
+  '../../test/fixtures/documents/low-code-engine-whitepaper.pdf',
 );
 const originalPDFSHA256 = '15e2e9da04b165e952ab9eaec8f431d684d1ecfe8133be187812bb4fa18a5990';
 const app = 'app-built-pdf';

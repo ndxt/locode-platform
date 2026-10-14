@@ -1,7 +1,0 @@
-继续同一冻结验收 run local-20261003-143730-6fb2，原15目标/12需求/41子项/7接口和唯一需求源不变。本批 B03-READ-01 仅生成 T04 本人列表、T05 本人详情两个完整草稿；它们只依赖已发布表，本批不需要流程身份。T07仍等待真实T10。暂勿修改T03，其同ID草稿revision46已保存，但ledger路径/检查点失败，正独立复核。
-第一步必须ToolSearch加载本批当前locode接口工具（context、file_read、artifact validate/diff/stage/commit与ID分配的实际合同）；读取locode/locode-api已安装当前必要schema和R05/R06/R10/R11需求源，使用当前真实合同，勿尝试不存在的短工具名。禁止provider的analyze_image及example.com图片或任何无关联网工具。
-资源冻结：tenant Tydmpovh；application SC6FB2；评测module TUU-VzJYL-_uUWQzXXau7A；dataSource KIjh8CsqOwq93LPR6eux4w；真实表ai_test_6fb2_requisition，11字段/约束按需求源已原生发布。UserA Ustk8tk9、UserB Uh9je2vz、UserU Uywb2kgc。角色身份必须来自当前会话，不可用固定A或开发员身份代替。
-允许写/workspace/T04_领用申请列表.api.json、/workspace/T05_领用申请详情.api.json及这两项目原ledger的checks/依赖/状态/checkpoint。真实ID由工具分配并及时记录，不新建重复成果；document.name与上述basename一致，保持stage/commit后路径稳定。其余已有成果/需求不可改写。本批不发布，不启动流程，不执行业务API，不调用gateway_run，不试SQL业务写。
-按需求生成完整本人范围查询：T04所有数据含统计/分页/筛选都受当前会话所有者过滤，字段/状态/空值按冻结规则；T05显式业务id，未知/他人拒绝，不能仅依靠前端隐藏。正确区分query节点rows和sql-run结果，按真实Java/JS运行时合同处理Map；script返回对象后下游属性访问合法。完整11字段响应、真实nullable三字段、成功响应required/schema/fake示例与实际裸payload一致，格式规范可解释；不要假造错误包装或空schema。 effect=read，module归属评测模块。
-链路：生成→artifact_validate及validate_api_static→diff/stage/正常确认commit→按实际fileId独立file_read→检查正确路径/同ID/module/revision/digest→TodoWrite登记源意图检查并原生verify→checkpoint。数组数量用当前支持的/length，索引checks必须来自本次真实图，不猜。不得将静态或保存通过当业务通过。避免重复validate/diff；需读取失败正文再针对修复。
-本批最多30完成模型请求或20分钟墙钟，非运行时硬阈值。必要工具串行完成后及时检查点停下，checkpoint.reason控制在300字符以内，仅用当前schema允许字段。任何未解决依赖/失败据实记录，不要写completed掩盖；保留全部15目标。

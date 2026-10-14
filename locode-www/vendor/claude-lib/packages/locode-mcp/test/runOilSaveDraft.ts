@@ -1,3 +1,4 @@
+import { acceptanceAccount, acceptanceBaseUrl } from './acceptanceEnvironment.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import {
   gatewayDocumentToBackendFlow,
@@ -25,22 +26,22 @@ if (
   process.argv.length > 3
 )
   throw new Error('未知运行模式');
+const acceptanceOrigin = acceptanceBaseUrl();
 const root = new URL('../../../../../../', import.meta.url);
 const output = new URL('locode-platform-core/target/ontology-generation/oil-outbound/', root);
 const document = JSON.parse(await readFile(new URL('ontOilSaveV1.api.json', output), 'utf8'));
-const env = await readFile(new URL('document/model-design/test-ontplogy-case.md', root), 'utf8');
-const account = env.match(/^\| D \| (UserD) \| ([^|]+) \|/m);
+const account = acceptanceAccount('D');
 const username = account?.[1],
   password = account?.[2].trim();
 if (username !== 'UserD' || !password || document.id !== 'ontOilSaveV1')
   throw new Error('缺少已授权的验收开发者账号');
 let token: string | null = null;
 async function request(path: string, method = 'GET', body?: unknown) {
-  const response = await fetch(`http://127.0.0.1:8080/apis${path}`, {
+  const response = await fetch(`${acceptanceOrigin}/apis${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
-      Origin: 'http://localhost:8080',
+      Origin: acceptanceOrigin,
       ...(token && !path.endsWith('/testLogin') ? { 'x-auth-token': token } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -68,7 +69,7 @@ if (mode === 'verify' || mode === 'verify-applicant') {
   if (!/^[a-f0-9]{32}$/.test(receipt.requestId ?? '')) throw new Error('缺少本轮成功调用凭据');
   const service = new LocodeArtifactService({
     applicationId: 'TestOnt01',
-    baseUrl: 'http://127.0.0.1:8080',
+    baseUrl: `${acceptanceOrigin}`,
     apiPrefix: '/apis',
     authToken: token,
   });
@@ -180,7 +181,7 @@ if (mode === 'enable-applicant') {
 if (mode === 'rollback') {
   const inspector = new LocodeArtifactService({
     applicationId: 'TestOnt01',
-    baseUrl: 'http://127.0.0.1:8080',
+    baseUrl: `${acceptanceOrigin}`,
     apiPrefix: '/apis',
     authToken: token,
   });
@@ -206,7 +207,7 @@ if (mode === 'rollback') {
   };
   const before = await count();
   if (before.some((n) => n !== 0)) throw new Error('本轮标记已存在');
-  const accountA = env.match(/^\| A \| (UserA) \| ([^|]+) \|/m);
+  const accountA = acceptanceAccount('A');
   if (!accountA) throw new Error('缺少申请人测试账号');
   const applicant = await request('/sys/auth/testLogin', 'POST', {
     username: accountA[1],
@@ -247,7 +248,7 @@ if (mode === 'rollback') {
   if (!passed) throw new Error('保存失败回滚未验证通过，检查本轮标记数据');
 }
 if (mode === 'applicant') {
-  const accountA = env.match(/^\| A \| (UserA) \| ([^|]+) \|/m);
+  const accountA = acceptanceAccount('A');
   if (!accountA) throw new Error('缺少申请人测试账号');
   const applicant = await request('/sys/auth/testLogin', 'POST', {
     username: accountA[1],
@@ -301,7 +302,7 @@ if (mode === 'applicant') {
 if (mode === 'denied') {
   const checks = [];
   for (const alias of ['B', 'U']) {
-    const account = env.match(new RegExp(`^\\| ${alias} \\| (User${alias}) \\| ([^|]+) \\|`, 'm'));
+    const account = acceptanceAccount(alias);
     if (!account) throw new Error('缺少越权验收账号');
     const user = await request('/sys/auth/testLogin', 'POST', {
       username: account[1],

@@ -17,11 +17,11 @@ import java.util.regex.Pattern;
 
 class ModuleIdentityCapacityH2Test {
     @ParameterizedTest
-    @ValueSource(strings = {"document/platform/sql/createTables.sql",
+    @ValueSource(strings = {"locode-background-apis/src/main/resources/db/bootstrap/createTables.sql",
             "locode-background-apis/src/test/resources/schema.sql"})
     void actualSchemaPersistsFullApplicationIdAndBoundedCommonIdentity(String schemaPath) throws Exception {
         Path repository = Path.of("").toAbsolutePath();
-        while (!Files.exists(repository.resolve("document/platform/sql/createTables.sql"))) {
+        while (!Files.exists(repository.resolve("locode-background-apis/src/main/resources/db/bootstrap/createTables.sql"))) {
             repository = repository.getParent();
             Assertions.assertNotNull(repository, "Repository schema must be available");
         }

@@ -15,7 +15,7 @@ Shell、Preview 与 applications 的开发配置共用该主机名，分别生�
 
 使用同一台服务主机时，只需修改 `LOCODE_DEV_HOST` 为该机器的 IP 或域名。实际配置只维护 `locode-www/.env.local`，参数模板为根目录 `.env.example`；应用和 vendor 目录不再有独立环境文件。启动器、Vite、文档构建和 LLM 服务共用 `scripts/locode-dev-config.mjs`，进程环境变量可覆盖文件值，显式启动参数可覆盖对应启动项。远端 API 预设继续使用其自身目标；服务分布在不同机器时，在根文件设置 `LOCODE_API_TARGET`、`VITE_APPLICATIONS_ORIGIN`、`WEB_API_ORIGIN` 或 `VITE_LOCODE_IDE_ORIGIN`。浏览器只接收公开配置白名单，模型密钥留在 Node 进程中。
 
-完整的前后台配置归属、参数分组及使用方式见 [平台统一配置设计](../../../document/platform/Description/平台统一配置设计.md)。
+完整的前后台配置归属、参数分组及使用方式见 [平台统一配置设计](../../../document/operations/Description/configuration.md)。
 
 Java API 的 8080 是默认值，实际端口由根 `LOCODE_API_PORT` 设置，并与后台 `server.port` 一致。`pnpm preview:web -t yang` 等切换命令继续使用，预设目标分别由根文件的 `LOCODE_API_YANG_TARGET`、`LOCODE_API_COMPANY_IP_TARGET`、`LOCODE_API_COMPANY_CLOUD_TARGET` 提供；`-t localhost -p 9090` 可临时覆盖本地后台端口。
 

@@ -11,6 +11,7 @@ test('submit projection matches actual DDE evaluator fixture and stays blocked f
     {
       cwd: fileURLToPath(new URL('../', import.meta.url)),
       encoding: 'utf8',
+      env: { ...process.env, LOCODE_ACCEPTANCE_B_USER_CODE: 'Uscubjwi' },
     },
   );
   assert.equal(result.status, 0, result.stderr);

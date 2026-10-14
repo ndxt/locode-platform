@@ -15,14 +15,14 @@ import java.util.List;
 
 /**
  * 校验器手工验证工具（非单元测试，直接 main 运行）：
- * 用 document/model-design/fixtures 三份 fixture 验证三个校验器的诊断输出。
+ * 用 locode-platform-core/src/test/resources/ontology/fixtures 三份 fixture 验证三个校验器的诊断输出。
  * 预期：minimal 无 error；typical 只有 inferred/未引用类提示；
  * error 结构违规被 DefinitionSchemaValidator 全部报出。
  */
 public class OntologyValidatorManualTest {
 
     public static void main(String[] args) throws IOException {
-        Path fixtureDir = Path.of("document/model-design/fixtures");
+        Path fixtureDir = Path.of("locode-platform-core/src/test/resources/ontology/fixtures");
         run(fixtureDir.resolve("ontology-minimal.json"));
         run(fixtureDir.resolve("ontology-typical.json"));
         run(fixtureDir.resolve("ontology-error.json"));

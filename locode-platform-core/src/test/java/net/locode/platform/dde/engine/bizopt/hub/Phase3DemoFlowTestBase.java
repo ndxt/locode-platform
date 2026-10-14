@@ -34,7 +34,7 @@ import static org.mockito.Mockito.mock;
  * <ul>
  *   <li>注册 Demo 用到的 logic/analysis/data 算子并注入依赖（messageSource / 多表 MetaDataCache）；</li>
  *   <li>多表 MetaDataCache stub：Demo 中每个 tableId 返回对应 MetaTable，所有 databaseId 返回同一 DataService；</li>
- *   <li>从 document/dde/process/improve/phase3-examples/flows/ 加载流程 JSON 并执行。</li>
+ *   <li>从 locode-platform-core/src/test/resources/dde/phase3/flows/ 加载流程 JSON 并执行。</li>
  * </ul>
  * Demo 流程输入全部用 defineData 内嵌，输出用 sqlWrite 落项目表（表名可替换、算子不改）。
  */
@@ -42,9 +42,9 @@ public abstract class Phase3DemoFlowTestBase extends DdeMysqlIntegrationTestBase
 
     /** surefire 工作目录可能是仓库根或模块根，尝试多个相对路径定位流程文件。 */
     private static final String[] FLOW_ROOTS = {
-        "document/dde/process/improve/phase3-examples/flows/",
-        "../document/dde/process/improve/phase3-examples/flows/",
-        "../../document/dde/process/improve/phase3-examples/flows/"
+        "locode-platform-core/src/test/resources/dde/phase3/flows/",
+        "../locode-platform-core/src/test/resources/dde/phase3/flows/",
+        "../../locode-platform-core/src/test/resources/dde/phase3/flows/"
     };
 
     protected BizOptFlowImpl bizOptFlow;

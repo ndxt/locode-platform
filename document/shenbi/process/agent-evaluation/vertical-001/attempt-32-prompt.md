@@ -1,7 +1,0 @@
-接续 VERTICAL-001 第32次小批，使用干净会话避免上一会话约203k上下文和无效压缩；这是原固定任务恢复，不新建模块、成果ID、记录或实例。TestOnt01/Toftxj8v，原模块9608a7606877b2452a1cdc、目录/VE_20260928。先Skill locode/locode-api，内置Read完整读取原计划 /workspace/VE_20260928/评测计划.md（fileId65ddb66874cc4e62a28f9018efb565b5），重建原TodoWrite完整15目标及R01～R12，唯一requirementSource仍原计划，未验checks保留，局部checkpoint不能记全任务完成。新会话不丢完整分母和原ID。
-
-本批仅三个目标：原列表API6ee970ec815ef310114b71、原本人详情APId6f05a9de92ef7e83de493、原计划。只修这两个API的R08规范元数据，不改查询SQL、身份/状态权限和返回实现。独立/api-contract-post-recovery证据：七API均已发布、动态/dde/meta和草稿规范params/requestBody/responses/optDesc/fakeData同源匹配；列表返回结构缺14处description（code/message/data/objList及6字段/pageDesc含pageNo/pageSize/totalRows），详情缺9处（code/message/data及id/itemName/quantity/purpose/applicantId/status）。缺失字段说明不是静态通过就算契约完成。完整Read两个原API，再按原fileId后台回读、加载现用规范元数据工具及参考；使用真实响应结构/11业务字段/实际null/参数边界/HTTP200业务错误和既有fakeData核对规范extProps，不把推断schema当规范保存，不伪造运行通过。保留真实实现和既有有效字段。逐个保存、独立规范回读、各一次必要新鲜纯预览→按nextAction必要确认发布一次；只读已匹配的原生发布回执是摘要证据，无须为证明发布再读一遍完整API，publishTime不是摘要证据。未知提交先GET原身份，严禁重放旧事务。
-
-独立运行最新恢复-2结果：固定20例19通过/0失败/1未验。原两条记录已approved/rejected、原两个流程C/F，原节点C/agree/reject/B和办理日志未变、完整实例仍2。不用再执行任何create/submit/approve/reject或手工UPDATE。此前错误800已部分执行流程，历史失败必须保留。remaining终态修改入口/四页面实际发布及交互/本体采用版本映射/语义映射仍未验。原提交API22d3b27f0db265df9ea2ed的node_reuse_gate仍有裸数组字段静态问题，留下一批，本批不改。MCP业务工具在管理员观察账号403是权限观察边界，不能因此扩权或冒称A/B失败。旧审批页stage locode-stage-muo8lcfr-6be95b3e5e3ff仍unknown，禁止重放。
-
-同步原计划真实19/20恢复结果、原15/12及未验项，并将本批两个规范元数据版本/摘要与动态来源回读结果记录；不把文档修改算运行验收。本批无业务/流程/权限写入，无其它成果生成。两个API和原计划保存回读后立即TodoWrite.checkpoint（reason说明本批结果/未完成项），停止派发并等待下一批；遇实际阻碍也checkpoint准确保留，不全局强制继续。

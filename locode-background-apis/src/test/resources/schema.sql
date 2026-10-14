@@ -1446,7 +1446,7 @@ create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT b
     group by aa.FLOW_INST_ID;
 
 
--- 本体层（ontology）发布快照与运行索引，设计见 document/model-design/Description/ontology-storage-design.md
+-- 本体层（ontology）发布快照与运行索引，设计见 document/ontology/Description/contracts.md
 
 CREATE TABLE `F_ONTOLOGY_DEFINE` (
                                 `ONTOLOGY_ID` varchar(64) NOT NULL COMMENT '本体范围派生ID，语义slug保留在JSON中',

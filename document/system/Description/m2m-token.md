@@ -1,4 +1,4 @@
-# M2M 访问令牌有效期与换发
+# 机器身份与M2M令牌
 
 当前 M2M 接口是 OAuth 2.0 `client_credentials` 模式：
 

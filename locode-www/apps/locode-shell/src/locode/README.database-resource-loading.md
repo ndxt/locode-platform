@@ -494,4 +494,4 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 
 工作区专用 `DatabaseEditSessions` 保留非活动标签的结构/数据编辑缓冲，真实关闭释放。未保存、生成、保存中目标加入同源保护集合；维护锁包含文件及数据库/表身份，保存中的请求持有临时保护。切换工作区使旧请求失效。跨机器的内存编辑不在本地保护集合内，执行仍受服务端身份、权限与指纹校验约束。
 
-完整接口及上线顺序见 `document/metadata/process/20260928-table-design-refactor-validation.md`（仓库根目录）。
+完整接口、共享草稿及验证范围见 `document/resource/Description/contracts.md`、`schema-comparison.md` 和 `testing.md`（仓库根目录）。

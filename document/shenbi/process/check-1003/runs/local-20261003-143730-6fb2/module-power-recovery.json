@@ -1,9 +1,0 @@
-{
-  "observedAt": "2026-10-03T06:51:08.097Z",
-  "originalIntent": "prep:local-20261003-143730-6fb2:module-power-applicant",
-  "businessCode": 611,
-  "nativeReadback": [],
-  "source": "RolePowerManagerImpl.assertPowerScope: M rejects non-null scope, including empty string",
-  "outcome": "rejected",
-  "noRecoveryPOST": true
-}

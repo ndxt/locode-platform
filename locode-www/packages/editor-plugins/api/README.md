@@ -38,7 +38,7 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 ## 当前稳定服务面
 
-`PluginContext` 当前稳定且允许新插件直接使用的只有四类服务：
+`PluginContext` 当前稳定且允许新插件直接使用的只有五类服务：
 
 - `document`
 - `selection`
@@ -159,7 +159,7 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 ## 参考
 
 - 宿主兑现层：[`packages/editor-ui/README.md`](../../editor-ui/README.md)
-- 冻结背景：[`document/frontpage/Description/platform-plugin-lifecycle-and-service-freeze.md`](../../../../document/frontpage/Description/platform-plugin-lifecycle-and-service-freeze.md)
+- 跨包合同：[`document/frontend/Description/contracts.md`](../../../../document/frontend/Description/contracts.md)
 
 ## Inspector 最小画布宽度提示
 

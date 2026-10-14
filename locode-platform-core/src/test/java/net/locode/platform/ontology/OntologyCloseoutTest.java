@@ -19,12 +19,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OntologyCloseoutTest {
     private JSONObject minimal() throws Exception {
-        return JSONObject.parseObject(Files.readString(Path.of("../document/model-design/fixtures/ontology-minimal.json")));
+        return JSONObject.parseObject(Files.readString(Path.of("../locode-platform-core/src/test/resources/ontology/fixtures/ontology-minimal.json")));
     }
 
     @Test void canonicalFixturesValidate() throws Exception {
         assertTrue(OntologyJsonSchema.validate(minimal()).isEmpty());
-        JSONObject typical = JSONObject.parseObject(Files.readString(Path.of("../document/model-design/fixtures/ontology-typical.json")));
+        JSONObject typical = JSONObject.parseObject(Files.readString(Path.of("../locode-platform-core/src/test/resources/ontology/fixtures/ontology-typical.json")));
         assertTrue(OntologyJsonSchema.validate(typical).isEmpty(), () -> OntologyJsonSchema.validate(typical).toString());
     }
 

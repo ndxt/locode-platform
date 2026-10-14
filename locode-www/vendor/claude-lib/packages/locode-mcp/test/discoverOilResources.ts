@@ -1,16 +1,14 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { acceptanceAccount, acceptanceBaseUrl } from './acceptanceEnvironment.js';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { LocodeArtifactService } from '../src/artifactService.js';
 
+const acceptanceOrigin = acceptanceBaseUrl();
 const root = new URL('../../../../../../', import.meta.url);
-const text = (await readFile(new URL('document/platform/测试环境信息.md', root), 'utf8')).split(
-  '# 开发库',
-)[0];
-const username = text.match(/username\s*[:：]\s*(\S+)/i)?.[1];
-const password = text.match(/password\s*[:：]\s*(\S+)/i)?.[1];
-if (username !== 'codefan' || !password) throw new Error('缺少约定的测试账号');
-const response = await fetch('http://127.0.0.1:8080/apis/sys/auth/testLogin', {
+const [, username, password] = acceptanceAccount('admin');
+if (username !== 'codefan') throw new Error('Recheck the reviewed TestOnt01 administrator');
+const response = await fetch(`${acceptanceOrigin}/apis/sys/auth/testLogin`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:8080' },
+  headers: { 'Content-Type': 'application/json', Origin: acceptanceOrigin },
   body: JSON.stringify({
     username,
     password,
@@ -24,7 +22,7 @@ const token = response.headers.get('x-auth-token');
 if (!response.ok || login.code !== 0 || !token) throw new Error(`登录失败 HTTP ${response.status}`);
 const service = new LocodeArtifactService({
   applicationId: 'TestOnt01',
-  baseUrl: 'http://127.0.0.1:8080',
+  baseUrl: `${acceptanceOrigin}`,
   apiPrefix: '/apis',
   authToken: token,
   fetchImpl: (url, init) => {
@@ -42,7 +40,7 @@ for (const [key, action] of [
     'workflowRoleTypes',
     async () => {
       const result = await fetch(
-        'http://127.0.0.1:8080/apis/flow/define/roleTypes?applicationId=TestOnt01',
+        `${acceptanceOrigin}/apis/flow/define/roleTypes?applicationId=TestOnt01`,
         {
           headers: { 'x-auth-token': token },
           signal: AbortSignal.timeout(20000),

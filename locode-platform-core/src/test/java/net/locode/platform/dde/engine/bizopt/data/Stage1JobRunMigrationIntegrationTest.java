@@ -27,9 +27,9 @@ class Stage1JobRunMigrationIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     @Test
     void createAndUpgradeScriptsAreRepeatable() throws Exception {
-        executeScript(Path.of("..", "document/platform/sql/p8_create_f_dde_job_run.sql"));
-        executeScript(Path.of("..", "document/platform/sql/p8_upgrade_f_dde_job_run.sql"));
-        executeScript(Path.of("..", "document/platform/sql/p8_upgrade_f_dde_job_run.sql"));
+        executeScript(Path.of("..", "locode-background-apis/deploy/sql/p8_create_f_dde_job_run.sql"));
+        executeScript(Path.of("..", "locode-background-apis/deploy/sql/p8_upgrade_f_dde_job_run.sql"));
+        executeScript(Path.of("..", "locode-background-apis/deploy/sql/p8_upgrade_f_dde_job_run.sql"));
 
         assertEquals(1, countColumn("DEDUPE_KEY"));
         assertEquals(1, countColumn("PROGRESS_VERSION"));

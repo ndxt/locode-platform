@@ -1,0 +1,3 @@
+# Frozen artifacts and observations retain their exact stored bytes on every checkout.
+# Golden observations preserve original bytes and line endings for SHA validation.
+*.json -text -whitespace

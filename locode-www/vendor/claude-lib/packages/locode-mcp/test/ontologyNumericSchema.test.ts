@@ -10,7 +10,10 @@ const root = new URL('../../../../../../', import.meta.url);
 test('offline canonical validation agrees on valid, missing and incompatible numeric scale', () => {
   const source = JSON.parse(
     readFileSync(
-      new URL('document/model-design/acceptance/oil-outbound-candidate.ontology.json', root),
+      new URL(
+        'locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
+        root,
+      ),
       'utf8',
     ),
   );

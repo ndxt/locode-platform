@@ -7,7 +7,7 @@ const fixture = () =>
   JSON.parse(
     readFileSync(
       new URL(
-        '../../../../../../document/model-design/acceptance/oil-outbound-candidate.ontology.json',
+        '../../../../../../locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
         import.meta.url,
       ),
       'utf8',

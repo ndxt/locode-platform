@@ -1,3 +1,0 @@
-继续原SID和SC6FB2，当前只做B01-D3只读路由诊断，不写源或业务。上段仅本地TodoWrite成功，图片/webReader标记不是本地工具回执。不要调用图片/网页工具或输出虚构server-tool执行文本。
-第一步现在直接调用ToolSearch，参数只能是 {"query":"read exact saved Markdown", "names":["mcp__locode_file__read","mcp__locode_file_tree__list"]}；没有count字段。根据实际返回schema调用 mcp__locode_file__read {"fileId":"fcdaf1fbf5e247d683711fe3d4630467","fileType":"md"}，以及file_tree_list窄路径 /workspace/SHENBI_CHECK1003_6FB2_REQUIREMENTS.md。确认完整原文、实际requirement身份/revision。禁止先TodoWrite新注册，不要使用pending作为数据库ID，保留原b01-r2账本。不要代替原生工具用聊天文字。
-本段最多6完成模型请求或6分钟观察；只读确认后TodoWrite实际checkpoint，说明源仍不完整/所有业务未验，然后停止。最终报告限350字；不自动续写，不原样重试同类失败。

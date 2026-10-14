@@ -1,3 +1,4 @@
+import { acceptanceUserCode } from './acceptanceEnvironment.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { validateGatewayApiStaticDocument } from '@shenbi/schema';
 import { gatewayDocumentToBackendFlow, buildGatewayExtProps } from '../src/gatewayDraft.js';
@@ -5,7 +6,10 @@ import { gatewayDocumentToBackendFlow, buildGatewayExtProps } from '../src/gatew
 const root = new URL('../../../../../../', import.meta.url);
 const model = JSON.parse(
   await readFile(
-    new URL('document/model-design/acceptance/oil-outbound-candidate.ontology.json', root),
+    new URL(
+      'locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
+      root,
+    ),
     'utf8',
   ),
 );
@@ -22,11 +26,7 @@ if (
   throw new Error('Model decisions changed; review the submit projection before regeneration');
 }
 // Environment identity is separate from the business model. Do not infer a userCode from a login name.
-const environment = await readFile(
-  new URL('document/model-design/process/test-ontplogy-case.md', root),
-  'utf8',
-);
-const reviewer = environment.match(/^\| UserB \| ([A-Za-z0-9_-]+) \|/m)?.[1];
+const reviewer = acceptanceUserCode('B');
 if (!reviewer)
   throw new Error('Reviewer binding missing or changed; recheck the real UserB identity');
 // Reviewed physical binding for this isolated slice; fail closed on resource/schema drift.

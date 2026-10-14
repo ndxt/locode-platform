@@ -53,7 +53,7 @@ class OntologyStage5IntegrationTest {
         try (var input = getClass().getResourceAsStream("/ontology/stage5-integration-pilot.json")) {
             fixture = JSONObject.parseObject(new String(Objects.requireNonNull(input).readAllBytes(), StandardCharsets.UTF_8));
         }
-        Path stage5 = Path.of("../document/workflow/Description/最佳实践");
+        Path stage5 = Path.of("../locode-platform-core/src/test/resources/workflow/business-integration");
         for (JSONObject source : fixture.getJSONArray("sourceManifest").toJavaList(JSONObject.class)) {
             byte[] bytes = Files.readAllBytes(stage5.resolve(source.getString("path")));
             String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
@@ -75,7 +75,7 @@ class OntologyStage5IntegrationTest {
                 jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64) primary key, APPLICATION_ID varchar(32))");
                 jdbc.update("insert into F_MODULE_INFO values (?, ?)", module, appId);
                 jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(64), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
-                String ddl = Files.readString(Path.of("../document/platform/sql/p10_create_f_ontology.sql")).replaceAll("(?m)^--.*$", "");
+                String ddl = Files.readString(Path.of("../locode-background-apis/deploy/sql/p10_create_f_ontology.sql")).replaceAll("(?m)^--.*$", "");
                 for (String sql : ddl.split(";")) { if (!sql.isBlank()) { jdbc.execute(sql); } }
                 var docs = new ApplicationDocumentManagerImpl();
                 wire(docs, "applicationDocumentDao", OntologyPersistenceIntegrationTest.dao(new ApplicationDocumentDao(), ds));

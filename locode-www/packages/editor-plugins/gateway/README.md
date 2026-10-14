@@ -74,7 +74,7 @@ locode.database.getMetadataTableSchema
 
 ## API 节点属性入口
 
-API/Gateway 节点属性规范见 [`document/frontpage/Description/setter-conditional-dependency-spec.md`](../../../../document/frontpage/Description/setter-conditional-dependency-spec.md)。
+API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditions.md`](../../../../document/frontend/Description/setter-conditions.md)。
 
 修改具体节点时优先检查：
 
@@ -88,8 +88,8 @@ API/Gateway 节点属性规范见 [`document/frontpage/Description/setter-condit
 
 ## 参考
 
-- 页面 / 接口上下文 Schema 设计：[`document/frontpage/Description/context-value-schema-design.md`](../../../../document/frontpage/Description/context-value-schema-design.md)
-- Setter 条件依赖与默认值规范：[`document/frontpage/Description/setter-conditional-dependency-spec.md`](../../../../document/frontpage/Description/setter-conditional-dependency-spec.md)
+- 页面 / 接口上下文 Schema 设计：[`document/page/Description/contracts.md`](../../../../document/page/Description/contracts.md)
+- Setter 条件依赖与默认值规范：[`document/frontend/Description/setter-conditions.md`](../../../../document/frontend/Description/setter-conditions.md)
 - 插件协议：[`packages/editor-plugins/api/README.md`](../api/README.md)
 
 ## 历史生命周期

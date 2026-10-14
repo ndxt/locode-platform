@@ -236,3 +236,7 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
   contracts there before patching the canvas. Operator registration must stay four-source in sync
   (backend / Gateway contracts / fixtures / AI prompt descriptors) — check with
   `pnpm dde:operators:check` in `locode-www`.
+
+## Documentation Retrieval
+
+Start at `document/README.md`, then read the owning module README and current contracts/development/testing notes. Each module has at most one `backlog.md`; old process reports are recoverable from Git and are not current authority. Production resources, build inputs and automated fixtures belong to code directories, never `document/`. Keep current callers, skills, docs and tests in sync when moving contracts.

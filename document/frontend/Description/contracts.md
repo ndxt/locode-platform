@@ -1,0 +1,34 @@
+# 宿主与插件合同
+
+所属领域：frontend。状态：当前合同。更新日期与代码核验：2026-10-14。
+代码真源：[插件 API](../../../locode-www/packages/editor-plugins/api/README.md)、[contributions](../../../locode-www/packages/editor-plugins/api/src/contributions.ts)、[context](../../../locode-www/packages/editor-plugins/api/src/context.ts)、[宿主兑现](../../../locode-www/packages/editor-ui/README.md)。
+
+## 生命周期与依赖
+
+宿主内部 register → activate → deactivate → dispose；插件声明 manifest，可实现 activate(context) 并返回 cleanup。register 是收集与校验贡献的宿主步骤。隐藏面板或切换标签不触发插件 deactivate。插件卸载、主动停用或宿主销毁统一消费清理函数。
+
+稳定服务面为 document、selection、commands、notifications、dialogs 五类。workspace/persistence/filesystem/backend 是宿主桥接，按实际宿主能力兑现；优先使用 grouped accessor 与命令，不在插件直读宿主私有对象。旧顶层 alias 和零散 helper 已删除，不重新引入。PluginContext 边界检查会拦截不允许的直读。
+
+新增通用服务至少有两个真实插件消费者，说明现有命令为何不足，提交最小协议、集成测试和调用方迁移。同步查询、订阅和高频 patch 可成为服务；用户触发动作复用 commands。navigation/clipboard/overlay 独立服务仍为候选，不因历史计划出现而视作现状。
+
+## 贡献与命令
+
+贡献类型由源码闭集定义，包含 activity、primary/sidebar/inspector/auxiliary/bottom panels、workbench view、canvas renderer、commands、menus、shortcuts、diagnostics 等。业务插件声明贡献，宿主聚合并分发。菜单、上下文菜单、快捷键和命令面板使用同一执行链。
+
+when/enabledWhen 仅支持 editorFocused、!inputFocused 与 && 组合；不支持 ||、括号或完整 VS Code 表达式。快捷键 priority 解决冲突，order 只控制展示排序；输入框聚焦默认不触发。
+
+canvas renderer 先按 fileTypes 粗匹配，再用可选 matches(file.id/name/type/path/content) 细筛，按 order 选择首个命中。renderer revealTarget 通过宿主先打开文件并等待就绪后定位；精确目标语法复用现有 locode-mcp-activity 合同。
+
+## 会话、保存与恢复
+
+CanvasRendererDocumentContext 承担 get/replace/save/undo/redo/dirty；可选历史快照存于现有 TabManager，恢复必须与当前正文匹配。关闭或外部正文替换丢弃旧历史，标签切换不丢历史。JSON 表单和 JSON 视图共用一个正文与 History，无效 JSON 可作为编辑工作副本保留，但禁止保存。
+
+异步保存只确认开始写入时的 session revision。保存期间继续编辑保留新工作副本及 dirty；关闭/切换后迟到回执不能替换当前文档。版本化 VFS 保存检查 persistedContent 与 localRevision，CAS 冲突保留本地正文和历史。
+
+workspace.refreshRemote 成功必须返回 `{ refreshed: true }`，不能把空返回、刷新本地树或旧缓存当作原生远端同步成功。干净单件重载和项目替换都检查身份、应用代数、正文版本及 dirty/队列/冲突，不强制覆盖用户修改。X-Project-Generation 从当前已初始化编辑实例捕获为十进制 BIGINT 字符串，不能为旧任务补取新代数。
+
+## UI 与语言投影
+
+固定 label/title/category/description 继续为 string 协议，用原生 getter 读取 owner namespace 的翻译键；聚合保留 getter，语言变化刷新投影而不重建插件/activate/cleanup。workbench useViewLabelForTab 仅投影固定平台标签，不能改文件名或业务标题。
+
+primary panel keepAlive 首次可见后保留挂载，未打开不预挂载，移除贡献或切换工作区清理。auxiliary panel floatable 由宿主负责应用内浮动布局与工作区持久化。consolePolicy 由工作台声明，不推导领域业务权限。

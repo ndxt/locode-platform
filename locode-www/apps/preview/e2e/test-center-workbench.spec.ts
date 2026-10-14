@@ -1,19 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const evidencePath = fileURLToPath(
-  new URL(
-    '../../../../document/platform/process/i18n/evidence/test-center-layout-validation.json',
-    import.meta.url,
-  ),
+const evidenceDir = fileURLToPath(
+  new URL('../test-results/test-center-evidence/', import.meta.url),
 );
-const screenshotPath = fileURLToPath(
-  new URL(
-    '../../../../document/platform/process/i18n/evidence/test-center-repaired.jpg',
-    import.meta.url,
-  ),
-);
+const evidencePath = `${evidenceDir}/test-center-layout-validation.json`;
+const screenshotPath = `${evidenceDir}/test-center-repaired.jpg`;
+
+test.beforeAll(() => {
+  mkdirSync(evidenceDir, { recursive: true });
+});
 const evidence: Record<string, unknown> = {
   scope:
     'Standalone in-memory Test Center fixture with real Monaco, production CSS, and the shared LanguageSwitcher. No user workspace/backend access.',

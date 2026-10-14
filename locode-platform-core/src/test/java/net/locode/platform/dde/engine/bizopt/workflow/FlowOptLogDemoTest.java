@@ -27,7 +27,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 操作流水写入模板（document/workflow/Description/最佳实践/flows/flow-opt-log-demo.json）
+ * 操作流水写入模板（locode-platform-core/src/test/resources/workflow/business-integration/flows/flow-opt-log-demo.json）
  * 的流程级集成测试。
  *
  * <p>加载 demo flow JSON（defineData 模拟流程操作事件 → sqlWrite(insert append) 到
@@ -43,9 +43,9 @@ class FlowOptLogDemoTest extends DdeMysqlIntegrationTestBase {
     private static final String FLOW_INST_ID = "FI-LOG-001";
 
     private static final String[] FLOW_ROOTS = {
-        "document/workflow/Description/最佳实践/flows/",
-        "../document/workflow/Description/最佳实践/flows/",
-        "../../document/workflow/Description/最佳实践/flows/"
+        "locode-platform-core/src/test/resources/workflow/business-integration/flows/",
+        "../locode-platform-core/src/test/resources/workflow/business-integration/flows/",
+        "../../locode-platform-core/src/test/resources/workflow/business-integration/flows/"
     };
 
     private BizOptFlowImpl bizOptFlow;

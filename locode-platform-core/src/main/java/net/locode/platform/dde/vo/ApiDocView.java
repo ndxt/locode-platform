@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 接口文档展示数据（ApiDocView）。
  * <p>
- * 见 document/dde/Description/doc-mcp/02-openapi-document-spec.md §4。扁平、易渲染，前端自研组件直接消费。
+ * 见 document/dde/Description/api-documentation.md §4。扁平、易渲染，前端自研组件直接消费。
  * 不依赖 OpenAPI 合规；展示规则（gateway/run 各司其职）见 02 §3.2。
  */
 @Data

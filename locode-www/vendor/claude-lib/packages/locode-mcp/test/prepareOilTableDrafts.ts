@@ -1,3 +1,4 @@
+import { acceptanceAccount, acceptanceBaseUrl } from './acceptanceEnvironment.js';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { generateOntologyTableDrafts } from '../src/ontologyTableDraft.js';
@@ -8,22 +9,22 @@ const apply = process.argv.includes('--apply');
 const publish = process.argv.includes('--publish');
 const relation = process.argv.includes('--relation');
 if (process.argv.slice(2).length > 1) throw new Error('创建、发布和关联必须分步执行');
+const acceptanceOrigin = acceptanceBaseUrl();
 const root = new URL('../../../../../../', import.meta.url);
 const model = JSON.parse(
   await readFile(
-    new URL('document/model-design/acceptance/oil-outbound-candidate.ontology.json', root),
+    new URL(
+      'locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
+      root,
+    ),
     'utf8',
   ),
 );
-const env = (await readFile(new URL('document/platform/测试环境信息.md', root), 'utf8')).split(
-  '# 开发库',
-)[0];
-const username = env.match(/username\s*[:：]\s*(\S+)/i)?.[1],
-  password = env.match(/password\s*[:：]\s*(\S+)/i)?.[1];
-if (username !== 'codefan' || !password) throw new Error('缺少约定测试账号');
-const response = await fetch('http://127.0.0.1:8080/apis/sys/auth/testLogin', {
+const [, username, password] = acceptanceAccount('admin');
+if (username !== 'codefan') throw new Error('Recheck the reviewed TestOnt01 administrator');
+const response = await fetch(`${acceptanceOrigin}/apis/sys/auth/testLogin`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:8080' },
+  headers: { 'Content-Type': 'application/json', Origin: acceptanceOrigin },
   body: JSON.stringify({
     username,
     password,
@@ -37,7 +38,7 @@ const login = await response.json(),
 if (!response.ok || login.code !== 0 || !token) throw new Error('登录失败');
 const service = new LocodeArtifactService({
   applicationId: 'TestOnt01',
-  baseUrl: 'http://127.0.0.1:8080',
+  baseUrl: `${acceptanceOrigin}`,
   apiPrefix: '/apis',
   authToken: token,
   fetchImpl: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(20000) }),
@@ -106,7 +107,7 @@ if (relation) {
   console.log(JSON.stringify({ relationCreated: true, relationId: saved.relationId }));
 }
 const draftResponse = await fetch(
-  `http://127.0.0.1:8080/apis/res/table/list/${encodeURIComponent(resource.serviceId)}?pageNo=1&pageSize=500`,
+  `${acceptanceOrigin}/apis/res/table/list/${encodeURIComponent(resource.serviceId)}?pageNo=1&pageSize=500`,
   {
     headers: { 'x-auth-token': token },
     signal: AbortSignal.timeout(20000),
@@ -152,7 +153,7 @@ if (!apply) {
       )
         throw new Error('绑定已变更');
       const detailResponse = await fetch(
-        `http://127.0.0.1:8080/apis/res/table/${encodeURIComponent(preview.tableId)}`,
+        `${acceptanceOrigin}/apis/res/table/${encodeURIComponent(preview.tableId)}`,
         { headers: { 'x-auth-token': token }, signal: AbortSignal.timeout(20000) },
       );
       const detail = await detailResponse.json();

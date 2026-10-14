@@ -1,7 +1,0 @@
-{
-  "module": "LocodeToolDefinitions",
-  "status": 200,
-  "workflowPublication": true,
-  "flowEnum": true,
-  "canonicalUrl": "http://localhost:5173/@fs/D:/projects/centit/locode-platform/locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts"
-}

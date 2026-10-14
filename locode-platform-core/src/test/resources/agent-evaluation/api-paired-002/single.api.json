@@ -1,0 +1,168 @@
+{
+  "id": "pilot-api",
+  "name": "quotePreview",
+  "type": "api-gateway",
+  "meta": {
+    "taskType": "P",
+    "requestBodyType": "obj",
+    "moduleId": "pilot-module",
+    "httpMethod": "POST",
+    "routeUrl": "/quote-preview",
+    "exitWhenError": true,
+    "optDesc": "报价试算（纯计算）：接收 items（1..20 行，productId/quantity/unitPrice）与 discountRate（0..1，默认 0），返回 gross、discount、net、count 四个字段，金额四舍五入到 2 位小数。不查询或修改产品/库存/订单数据，不调用外部服务。",
+    "fakeData": "{\"gross\":37,\"discount\":3.7,\"net\":33.3,\"count\":5}"
+  },
+  "params": {},
+  "extProps": {
+    "params": [],
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "报价试算请求体：items 为 1 到 20 行明细（每行含 productId、quantity、unitPrice 三个必填字段），discountRate 可选、缺省为 0。字段均为提交的业务取值，无显示标签。",
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "报价明细行，1 到 20 行",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "单行报价明细：productId 为非空字符串产品标识（本接口仅校验，不查询产品数据）；quantity 为 >=1 的整数提交值；unitPrice 为 >=0 的数值提交值（人民币元）。",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "产品 ID（仅参与校验，不做任何数据查询）"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "数量，整数且 >=1"
+                },
+                "unitPrice": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "单价（CNY），>=0"
+                }
+              },
+              "required": ["productId", "quantity", "unitPrice"]
+            }
+          },
+          "discountRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0,
+            "description": "折扣率，取值 0..1，缺省为 0"
+          }
+        },
+        "required": ["items"]
+      }
+    },
+    "responses": [
+      {
+        "statusCode": "200",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "gross": {
+              "type": "number",
+              "description": "毛额 = sum(quantity*unitPrice)，2 位小数"
+            },
+            "discount": {
+              "type": "number",
+              "description": "折扣额 = gross*discountRate，2 位小数"
+            },
+            "net": {
+              "type": "number",
+              "description": "净额 = gross-discount，2 位小数"
+            },
+            "count": {
+              "type": "integer",
+              "description": "总数量 = sum(quantity)"
+            }
+          },
+          "required": ["gross", "discount", "net", "count"]
+        }
+      }
+    ],
+    "x-agent": {
+      "execution": {
+        "effect": "read"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "node_start",
+      "kind": "start",
+      "label": "开始",
+      "position": { "x": 60, "y": 200 },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/quote-preview",
+        "name": "开始",
+        "description": "POST /quote-preview 入口，接收报价试算请求体",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "retryBackoff": 2
+      }
+    },
+    {
+      "id": "node_script",
+      "kind": "script",
+      "label": "报价试算脚本",
+      "position": { "x": 320, "y": 200 },
+      "config": {
+        "scriptType": "js",
+        "scriptText": "function beanGet(obj, key) {\n  if (obj == null) return null;\n  if (typeof obj.get === 'function') {\n    try {\n      var v = obj.get(key);\n      if (v != null) return v;\n    } catch (e) {}\n  }\n  try {\n    if (obj[key] != null) return obj[key];\n  } catch (e2) {}\n  return null;\n}\n\nfunction isArrayLike(v) {\n  if (v == null) return false;\n  if (Object.prototype.toString.call(v) === '[object Array]') return true;\n  if (typeof v.length === 'number' && typeof v.get === 'function') return true;\n  try {\n    var c = String(v.getClass().getName());\n    return c === 'java.util.ArrayList' || c.indexOf('List') >= 0 || c.indexOf('[]') >= 0;\n  } catch (e) {\n    return false;\n  }\n}\n\nfunction itemCount(v) {\n  if (typeof v.length === 'number') return v.length;\n  if (typeof v.size === 'function') return v.size();\n  return -1;\n}\n\nfunction itemAt(v, i) {\n  if (typeof v.get === 'function') return v.get(i);\n  return v[i];\n}\n\nfunction toNumber(v) {\n  if (v == null) return null;\n  var t = typeof v;\n  if (t === 'string' || t === 'boolean') return null;\n  var n = Number(v);\n  if (!isFinite(n)) return null;\n  return n;\n}\n\nfunction isIntegerValue(n) {\n  return Math.floor(n) === n;\n}\n\nfunction round2(n) {\n  return Math.round(n * 100) / 100;\n}\n\nfunction fail(message) {\n  throw new Error('QUOTE_PREVIEW_INVALID_INPUT: ' + message);\n}\n\nfunction runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body');\n  if (body == null) {\n    fail('请求体不能为空，items 为必填字段');\n  }\n\n  var items = beanGet(body, 'items');\n  if (items == null || !isArrayLike(items)) {\n    fail('items 必须为 1 到 20 行的数组');\n  }\n  var len = itemCount(items);\n  if (len < 1 || len > 20) {\n    fail('items 行数必须在 1 到 20 之间，当前为 ' + len);\n  }\n\n  var grossRaw = 0;\n  var count = 0;\n  for (var i = 0; i < len; i++) {\n    var item = itemAt(items, i);\n    if (item == null) {\n      fail('items[' + i + '] 不能为空');\n    }\n    var productId = beanGet(item, 'productId');\n    if (productId == null || typeof productId !== 'string' || productId.replace(/^\\s+|\\s+$/g, '') === '') {\n      fail('items[' + i + '].productId 必须为非空字符串');\n    }\n    var quantityRaw = beanGet(item, 'quantity');\n    if (quantityRaw == null) {\n      fail('items[' + i + '].quantity 为必填字段');\n    }\n    var quantity = toNumber(quantityRaw);\n    if (quantity == null || !isIntegerValue(quantity) || quantity < 1) {\n      fail('items[' + i + '].quantity 必须为 >=1 的整数');\n    }\n    var unitPriceRaw = beanGet(item, 'unitPrice');\n    if (unitPriceRaw == null) {\n      fail('items[' + i + '].unitPrice 为必填字段');\n    }\n    var unitPrice = toNumber(unitPriceRaw);\n    if (unitPrice == null || unitPrice < 0) {\n      fail('items[' + i + '].unitPrice 必须为 >=0 的数值（CNY）');\n    }\n    grossRaw += quantity * unitPrice;\n    count += quantity;\n  }\n\n  var discountRateRaw = beanGet(body, 'discountRate');\n  var discountRate = 0;\n  if (discountRateRaw != null) {\n    var parsed = toNumber(discountRateRaw);\n    if (parsed == null || parsed < 0 || parsed > 1) {\n      fail('discountRate 必须为 0 到 1 之间的数值');\n    }\n    discountRate = parsed;\n  }\n\n  var gross = round2(grossRaw);\n  var discount = round2(gross * discountRate);\n  var net = round2(gross - discount);\n\n  return {\n    gross: gross,\n    discount: discount,\n    net: net,\n    count: count\n  };\n}",
+        "name": "报价试算脚本",
+        "description": "纯计算：校验 items/discountRate 后计算 gross、discount、net、count，金额四舍五入到 2 位小数；输入缺失或非法时抛出显式错误。不访问数据库或外部服务。",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "retryBackoff": 2
+      }
+    },
+    {
+      "id": "node_end",
+      "kind": "end",
+      "label": "返回结果",
+      "position": { "x": 580, "y": 200 },
+      "config": {
+        "resultType": "data",
+        "returnData": { "__type__": "variable", "value": "node_script" },
+        "name": "返回结果",
+        "description": "仅返回 gross、discount、net、count 四个字段",
+        "exceptionAsError": true,
+        "logLevel": "info",
+        "retryCount": 0,
+        "retryInterval": 1000,
+        "retryBackoff": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_start_script",
+      "source": "node_start",
+      "sourceHandle": "request",
+      "target": "node_script",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge_script_end",
+      "source": "node_script",
+      "sourceHandle": "output",
+      "target": "node_end",
+      "targetHandle": "result"
+    }
+  ]
+}

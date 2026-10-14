@@ -103,8 +103,8 @@ Ant Design 原生月份格。设计态重复日期格只允许一个模板实例
 
 ## 参考
 
-- 架构背景：[`document/frontpage/Description/architecture-overview.md`](../../../document/frontpage/Description/architecture-overview.md)
-- 旧的冻结说明：[`document/frontpage/Description/architecture-contract-freeze-v1.md`](../../../document/frontpage/Description/architecture-contract-freeze-v1.md)
+- 架构背景：[`document/frontend/Description/architecture.md`](../../../document/frontend/Description/architecture.md)
+- 页面与引擎合同：[`document/page/Description/contracts.md`](../../../document/page/Description/contracts.md)
 
 ## 编辑态与嵌套页面
 

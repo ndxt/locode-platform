@@ -1,0 +1,60 @@
+# ShenBi 验证与范围
+
+所属领域：shenbi。状态：当前验证方法及截至2026-10-14的历史验收结论。代码核验：2026-10-14；基线 `b9177d40d`。本轮文档清理只做隔离测试/路径与字节核对，不启动模型或现场业务。
+
+## 测试分层
+
+| 层 | 入口/判定 | 不能替代 |
+| --- | --- | --- |
+| 结构与合同 | Skills validators、Gateway/Page/Flow/ER静态validator、tool input、identity/CAS | 实际权限、完整API、业务结果 |
+| Runtime机制 | [vendor/test](../../../locode-www/vendor/claude-lib/test)、[Mini tests](../../../locode-www/packages/agent-pi)的scripted adapters与持久恢复 | 真实模型生成或自然中断归因 |
+| Node/公开分发 | shared MCP/Bridge tests、公开包test、built stdio与PDF附件单例 | npm已发布或全现场覆盖 |
+| 原生隔离 | core现有JUnit/H2/Mock；FrozenQuote默认5机制例 | Java全图/业务/HTTP与生产host权限 |
+| 真实只读核验 | 冻结范围、实际身份与完整前后保护；读取摘要/正文分别标记 | SAVE/SUBMIT、审批、发布或计划ledger验收 |
+| 真实用户/业务 | 当前正式页/接口、普通身份、原生终态及业务反例 | 其它应用、租户、全历史、生产容量 |
+
+默认不启用 `locode.quoteObservation` 或 `locode.quoteNumericObservation`。带这些属性的两个用例追加新的受限原生脚本观察，历史gold/静态失败/缺席不重评分；输出归core/target，不写document或测试输入。完整运行的前提另需当前授权。
+
+## 第一轮：范围分别保留
+
+- **公司 VERTICAL-001**：TestOnt01/Toftxj8v，原15目标、12要求、20原生例、7API、4页面、11字段、2流程。历史19/20保持，最新fake仅2/7；原unknown stage、四页面交互及本体/五域采用未全部完成。
+- **本机 LOCAL-CHECK-1003**：run `local-20261003-143730-6fb2`，独立应用/模块/库；原15目标、12要求、41子项、20原生、7API、4页。2026-10-10复核8/41、legal-draft1/20、父项0；33子项及19原生未完成。11字段只代表存储层。
+- 2026-10-09复核23动作：动作/证据层完成11、复用6、受阻5、条件未触发1；遍历完成不等于五域业务验收通过。公司、本机和后续B15不互填ID或通过数。
+- Max/Mini恢复隔离矩阵各14例，共28/28；覆盖压缩、残缺工具流零执行、429/Retry-After、丢回执三结果、停止及版本/身份局部失效。usage=null，不证明真实模型恢复收益或长期worker。
+
+原始出处为基线 `document/shenbi/process/agent-evaluation/vertical-001/`、`check-1003/`、`2026-10-09-verify/17-current-unfinished-report-20261010.md`。必要恢复身份和禁止重放规则已收编到[唯一遗留](../backlog.md)。
+
+## 第二轮：唯一当期收口
+
+状态来源仅原 `agent-improve/progress.md`，不采用较早 capability-matrix 的“B15进行中”覆盖后来的收口。B01–B15在调整后当期必要范围完成；原strict全场景与失败标记保持。
+
+| 批次 | 实际代表性范围 | 限制 |
+| --- | --- | --- |
+| B01/B02/B06 | 需求Skills/按需路由/可选本体/模块前置；共享registry、Schema/effects和精确Long往返 | 格式/身份成功不证明全部需求语义 |
+| B03 | 真实共享草稿96/96、两列候选87/87、选定f068保存96/96；原stage仅一次commit，仍unpublished | 19份可读正文含所选、18未选保护；testStats仅摘要，新f068没有独立Browser正文回读；零DDL/DML/sync |
+| B04 | 管理往返、两真实应用隔离、普通UserB知识页首轮6/6与刷新续轮5/5 | 缺真实跨租户/历史未归属现场样本、SSE完整轨迹；不证明此次新同步 |
+| B05 | 菜单/角色完整快照往返、fingerprint/CAS/重放/保护；UserD允许、普通UserB LIST/CREATE业务403 | 外部UserB PAT、权限专属网络unknown未现场验 |
+| B07 | Browser官方fetch/hash正例、stdio Word1/1、PDF26/26全文/hash、独立Search接线与安全负例 | 公司同URL配对339/340、整体false；DNS198.18.0.47被拒绝，不绕过 |
+| B08 | 5目标/16要求计划Browser保存identity1146，fresh built stdio恢复16/16 | 12未分配；两API runtime stale，其余unverified，全部publication unverified |
+| B09 | Test Center保存用例、单件刷新/显式stats；F06 v4原生双终态1175/1175与已声明范围保护 | 无登记acceptancePlan，官方acceptance unverified、fullF06Acceptance=false |
+| B10/B15 | Browser/stdio开发合同与代表性现场对齐，材料、DB/页面/API、权限、知识、审批分别举证 | Bubble仅应用内；F08未全覆盖，不关闭第一轮strict样例 |
+| B11 | typed API工单、fresh原生依赖、CAS、父代理接线、extProps.params统一、描述符验证与生成映射；专项通过 | 修复后的同条件收益尚无新实测，保持显式pilot |
+| B12–B14 | typed API父代理压缩/重建与版本门禁22/22；专用代理与并发决定 | 固定夹具非全部业务；profile仍显式pilot，默认并发3，无收益证明 |
+
+F06原首次SUBMIT业务800和v2/v3只读失败保持；v4成功不改旧失败。F08日志页仅4个span→Typography.Text改动，普通UserB仅当前一行展示通过；没有新业务写入，不能当全部历史行或F08全场景。待办GET成功不等于导航卡片/本人任务可办理。
+
+## 六项增量与本地部署
+
+I01模板边界、I02API写前校验、I03诊断、I04中文检索、I05模块搜索、I06已审API骨架均完成并部署。I01–I05155项中154通过/1既有Windows权限跳过；最终共享MCP1052通过/1跳过、Bridge47/47、Java27/27、builtstdio/PDF3/3和四服务9/9。重复专项已包含在全套，不相加。
+
+真实UserD I06只读核验通过，12工具调用、10直接原生GET（内部请求未额外instrument）；保存、发布、业务和模型均零。骨架结构成功不计业务。原失败日志通过Git保留，当前core/backend跳测打包不算测试证据。本轮没有重新发布npm，也没有同输入真实模型收益对照。
+
+## 已知前端基线
+
+2026-10-13 cold-start定向Test Center13/13、workspace host76/76及editor-ui类型通过；同阶段editor-ui全包755/782、27既有失败，Shell148跨包类型诊断、AppShell17失败。定向修复零新增失败，不把全包说成全部通过。原六个ignored日志逐字节包含在基线tracked ZIP，I04三个ignored日志同样有tracked ZIP；Git来源及SHA可复核，不需常驻日志全集。
+
+## 本轮文档清理的定向验证
+
+2026-10-14，JDK17完成生产/测试编译，FrozenQuoteNativeObservationTest默认5项通过，两个显式观察例未设属性按计划跳过；未启现场观察或模型/业务。16个JSON（14冻结输入/旧观察、2业务助手夹具）迁移逐字节SHA一致，缺席concurrency-2-labor保持，新增资源.gitattributes保留原字节checkout。
+
+Node评测/观察器安全/只读collector及配置拒绝测试30/30通过，ontology受影响静态生成13/13通过（另一次19项含6个重复评测，不加总）；评测10源/测试入口严格类型检查与配置2源类型检查通过。初次迁移评测18/20，两个失败定位到旧相对fixture路径，更新单一新资源路径后完整30/30。旧api-paired测试工具严格类型检查另检出MJS声明绑定/回调类型，已按当前同源declaration及async合同修复，最终零类型错误；没有运行真实模型paired。原生运行时场景/历史业务分母不由这些路径测试升级。

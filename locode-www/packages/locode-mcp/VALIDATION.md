@@ -72,9 +72,10 @@
 | 官方 registry 安装后既有大参数 stdio 场景 | 1/1                                                       |
 | 三客户端原生 Skills 安装与摘要校验        | 每个客户端独立临时 home，均为 11 Skills，无冲突           |
 
-油品生成测试现在从 `document/model-design/process/test-ontplogy-case.md` 读取环境描述，
-原先的 ENOENT 已消除。未执行连接真实业务后端的 HTTP 验收脚本，也未修改真实客户端
-配置或用户 Skills 目录。
+上述为该版本的历史验收窗口。当前油品生成工具从代码测试资源读取夹具，以显式
+`LOCODE_ACCEPTANCE_*` 环境变量提供账号和HTTP配置，不解析仓库Markdown；
+现行环境合同见 `document/mcp/Description/development.md`，当前验证范围见
+`document/mcp/Description/testing.md`。本轮路径整理未执行真实HTTP业务验收或修改用户Skills目录。
 
 ## 安装包验收
 

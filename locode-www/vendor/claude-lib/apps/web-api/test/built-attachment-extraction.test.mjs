@@ -13,7 +13,7 @@ const runner = fileURLToPath(new URL('./fixtures/built-attachment-runner.mjs', i
 const serverUrl = new URL('../dist/server.mjs', import.meta.url).href;
 const whitepaper = resolve(
   appDir,
-  '../../../../../document/frontpage/Description/低代码引擎技术白皮书.pdf',
+  '../../../../test/fixtures/documents/low-code-engine-whitepaper.pdf',
 );
 let workspace;
 let results;

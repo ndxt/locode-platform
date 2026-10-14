@@ -21,8 +21,7 @@ import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.Locale;
 import java.util.UUID;
@@ -35,9 +34,11 @@ class PilotStatisticsIntegrationTest {
 
     @BeforeEach
     void setup() throws Exception {
-        Path path = Path.of("../document/im/process/optAgent/p0-statistics-apis.json");
-        if (!Files.exists(path)) path = Path.of("document/im/process/optAgent/p0-statistics-apis.json");
-        artifacts = JSON.parseObject(Files.readString(path)).getJSONArray("artifacts");
+        try (var input = getClass().getResourceAsStream("/business-assistant/p0-statistics-apis.json")) {
+            Assertions.assertNotNull(input);
+            artifacts = JSON.parseObject(new String(input.readAllBytes(), StandardCharsets.UTF_8))
+                .getJSONArray("artifacts");
+        }
         service = new DataService();
         service.setServiceId("stats-" + UUID.randomUUID());
         service.setServiceName(service.getServiceId());

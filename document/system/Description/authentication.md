@@ -1,0 +1,40 @@
+# 登录验证码与自助改密
+
+部署环境变量 `LOCODE_LOGIN_CAPTCHA_ENABLED` 映射到
+`auth.login-captcha.enabled`，缺省为 `true`。设为 `false` 只关闭普通账号和
+活动目录登录的图形验证码；密码、账号保护和限流仍执行。改密、注册的校验独立。
+
+匿名 `GET /sys/auth/loginConfig` 通过正常响应包装返回
+`{ "captchaEnabled": true }`，响应禁止缓存。Applications 登录宿主先读取策略，
+失败或格式异常时按开启处理。关闭时不请求验证码图片，不显示输入，也不发送 `checkCode`。
+
+`PUT /sys/person/changePassword` 仍接收 `password`、`newPassword` 和 `checkCode`。
+已登录操作以真实浏览器 Session 的身份为准，无需提交用户编号；提交其他用户身份会被拒绝。
+API Client 或 MCP PAT 不能代替浏览器 Session 授权自助改密。
+
+登录旧密码正确但已过期时，服务端只签发绑定匿名 Session 的五分钟 Redis 改密许可，
+不建立登录态。改密重新核验旧密码和验证码后原子消费许可；过期、重放和并发重复消费被拒绝。
+许可只存用户编号和会话 ID，不存密码或散列；匿名用户不能仅凭用户名改密。
+
+密码更新与当前自动登录凭据撤销共用数据库事务。撤销条件同时匹配用户、来源和 token，
+其他设备及同来源的新凭据保持有效。提交后清理用户缓存，失效当前 Session 并清除 Cookie。
+结果为 `{ "passwordChanged": true, "logoutCompleted": true }`；退出异常时后者为 `false`，
+客户端仍提示密码已修改、清除本机认证缓存并返回登录页，避免用旧密码重复提交。
+
+Redis 许可回归测试可在本机隔离 Redis 启动后设置 `LOCODE_TEST_REDIS_PORT` 运行，
+测试仅连接 `127.0.0.1`，不读取部署凭据，也不清空整个数据库。
+
+Docker 使用 `-e LOCODE_LOGIN_CAPTCHA_ENABLED=false` 关闭登录验证码；
+Kubernetes 在后台容器的 `env` 中设置同名变量（`value: "false"`）。
+未配置时保持开启，修改后需重新创建容器或滚动重启 Pod。
+Applications、平台登录页面和 IDE 共用这一策略；`testLogin` 同样校验验证码，
+并始终显式限制允许的测试账号，不依赖 JVM 的断言开关。
+
+
+## 测试登录的当前名单
+
+`AuthController.loginTest`显式检查 codefan、zk、tr、UserA/UserB/UserD/UserU/UserM/UserO，拒绝其它账号；开启验证码时先校验验证码，然后调用真实userLogin。当前实现不依赖Java assert，也不是匿名登录后门。认证后的租户/应用/API权限仍独立核验。
+
+## 身份和授权分开
+
+普通平台用户可以尚未加入任何租户；登录不预先要求租户成员关系。M2M、开发PAT和浏览器Session各有调用范围，不能用合法开发PAT代替普通业务角色或自助改密的Session。

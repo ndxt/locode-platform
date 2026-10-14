@@ -1,0 +1,20 @@
+# ShenBi 开发助手
+
+所属领域：shenbi。范围：编辑器开发 Agent、任务账本、上下文、Skills 与委派。状态：当前实现及明确覆盖限制。更新日期/代码核验：2026-10-14，清理基线 `b9177d40d`。
+
+ShenBi 帮助开发者从需求形成表、页面、API 与工作流，支持已有工件修改、校验、草稿保存、发布核对和后续验收。Max 与 Mini 共用领域工具与 Skills；应用用户的办理入口见[业务助手](../business-assistant/README.md)，外部 stdio 接入见[MCP](../mcp/README.md)。
+
+| 阅读任务 | 文档 |
+| --- | --- |
+| 运行时组成、两引擎与能力边界 | [架构](Description/architecture.md) |
+| 完整需求分母、持久账本、状态与恢复 | [契约](Description/contracts.md) |
+| 按需检索、上下文投影与计量 | [上下文](Description/context.md) |
+| 多工件身份、写前检查、stage/commit | [工件开发链路](Description/artifact-lifecycle.md) |
+| 修改代码、Skills、工具及文档 | [开发与维护](Description/development.md) |
+| 分层测试、第一/第二轮验收范围 | [验证](Description/testing.md) |
+| API 专用子代理、1/2/3 并发及冻结反例 | [评测](Description/evaluation.md) |
+| 未交付、待验、外部条件及恢复身份 | [唯一遗留工作](backlog.md) |
+
+代码入口：[中立契约](../../locode-www/packages/agent-runtime/README.md)、[Mini](../../locode-www/packages/agent-pi/README.md)、[编辑器插件](../../locode-www/packages/editor-plugins/agent/README.md)、[共享 Runtime](../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Locode Bridge](../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)、[Skills](../../locode-www/skills/AGENTS.md)。页面/API/流程/数据库格式分别查[页面](../page/README.md)、[DDE](../dde/README.md)、[工作流](../workflow/README.md)、[资源](../resource/README.md)，不在助手文档内维护第二套格式。
+
+旧过程报告通过 `git show b9177d40d:document/shenbi/process/<原路径>` 检索。正式文档保存当前知识、分母与必要恢复信息，不常驻历史网络回执、截图全集和 ZIP。冻结可复验输入另归代码测试资源。

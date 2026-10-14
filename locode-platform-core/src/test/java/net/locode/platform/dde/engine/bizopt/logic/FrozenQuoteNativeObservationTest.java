@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 class FrozenQuoteNativeObservationTest {
-    private static final String EVALUATION = "document/shenbi/process/agent-improve/evaluation";
+    private static final String EVALUATION = "locode-platform-core/src/test/resources/agent-evaluation";
     private static final String GOLD_SHA = "6c920c71731001207c4d40c007f33263cffbbc9a659ec96f69884dc5d4b98217";
     private static final String OUTPUT = "native-script-observation-20261013.json";
     private static final String NUMERIC_OUTPUT = "native-script-numeric-observation-20261013.json";
@@ -117,7 +117,9 @@ class FrozenQuoteNativeObservationTest {
         Path evaluation = root.resolve(EVALUATION);
         Path paired = evaluation.resolve("api-paired-002");
         Path concurrency = evaluation.resolve("api-concurrency-001");
-        Path output = evaluation.resolve(outputName);
+        Path outputDirectory = root.resolve("locode-platform-core/target/agent-evaluation");
+        Files.createDirectories(outputDirectory);
+        Path output = outputDirectory.resolve(outputName);
         Assertions.assertFalse(Files.exists(output), "Append-only observation already exists");
         String previousObservationDigest = readOnlyNumbers
             ? FrozenQuoteNativeObserver.sha256(Files.readAllBytes(evaluation.resolve(OUTPUT))) : null;

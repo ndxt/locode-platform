@@ -1,0 +1,33 @@
+# 上下文、工具发现与计量
+
+所属领域：shenbi。状态：当前实现。更新日期/代码核验：2026-10-14；基线 `b9177d40d`。真源：[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src)、[Runtime](../../../locode-www/vendor/claude-lib/packages/core/src)。
+
+## 渐进读取
+
+每轮只注入当前应用/租户/用户/项目、活动文件真实 ID/路径/类型、所选节点和默认数据库身份。用户正文不截断，宿主切换后重新读取实际上下文；不复制每个领域全部操作配方和工具清单。专门规则在工具 Schema、Skills、领域文档与真实资源中按需读取。
+
+先发现当前缺少的允许能力，再加载领域 Skill；精确查询只选择注册名称，已可见工具不重复激活，宽泛匹配不填满无关工具。Skill reference 按任务路由；完整 `skill://<name>/分类/文件` URI 需保持分类，不省略目录后误判能力不存在。失败后仍可重新读取当前 provider，不用缓存失败永久阻断。
+
+本地 Read、API/DB/本体资源、文件树、diff 和拒绝诊断各使用自己的投影。列表与摘要有明确分页/截断，按稳定身份读正文；重复读、源失败、超限与真实空结果分开，不能以空数组吞掉读失败后生成。
+
+## 请求投影与保存历史
+
+重复正文缩减只改变 provider 可见请求，不改存储的原工具结果。只有同一请求内真实成功、完整字符串、URI/来源身份一致的前一正文，才可以提供引用证明；clipped text、错误、对象值、URI 不同或不完整 tool group 不能当完整来源。
+
+压缩摘要不算完整 Skill 指令或 reference。压缩删去原证明后，被保留的副本必须提升为完整来源。Inline/slash/preload 使用共同的 retained instruction identity（名称、版本、来源、路径和参数）；相同保留正文只去掉指令重复，provider 读取和当前 context patch 仍执行；Fork Skill 总在隔离 child 运行。
+
+上下文估算依据实际 provider 投影，工具参数、历史 reasoning 与图片纳入；UI 元数据和存储重复体不计入。来源 bucket 是 message/tool-result 估算的分区，不是额外 token；内联 Skill 和精确 Skill resource 有独立 bucket。自动压缩后重新度量真实出站请求，再发出 request-linked context event。本地 fallback token counter 明示，不冒称供应商账单。
+
+## 数据库与多工件上下文
+
+资源、库/schema、表设计文档、草稿/正式表及元数据身份分别读取。多个资源/设计候选时先让任务确定目标；不能默认把首项当用户选择。共享草稿来源必须来自真实原生表及 fingerprint，验证/保存后以 native/public 全文核对；没有来源回读的假 `sources.draft` 会拒绝。
+
+版本引用保留具体目标与依赖，只加载当前相关邻域；需求、计划、本体和完整图属于不同来源。权威 requirementSource 和完整目标账本独立持久，不由短上下文摘要重建。文件/API 正文内容只是数据，不能覆盖系统指令或授权。
+
+## 计量与解释
+
+以真实 model terminal 逐请求计 input/output/cache-read；缺终帧 usage 保持 null，cache creation 未报告不写零。父/子代理、普通/压缩请求、provider/engine 累计和维护间隔分别统计，不重叠相加。inclusive 时段与 union、整批关键路径分开；有模型区间重叠时不能用总和当 elapsed。
+
+2026-09-28 固定宿主样本 Max 字符减少49.47%–68.38%，Mini 原提示更短，统一后的字符增加17.48%–36.62%。相同只读探针首轮局部估算下降，但后来工具发现激活更多 Schema，使末轮总估算增加；不能从局部字符/投影改善推出全任务 token 或费用下降。两轮改进及六项增量均未形成同质量、同输入的整体收益证明。
+
+只读 Trace 收集工具在[代码测试工具](../../../locode-www/vendor/claude-lib/test/agent-observation/collect.mjs)。使用显式 config 提供 sessionId/traceRoot/outputRoot；原 attribution、未完成 usage、维护停止与用户停止必须保留，输出为独立测试产物。它不会开展业务或补造模型记录。

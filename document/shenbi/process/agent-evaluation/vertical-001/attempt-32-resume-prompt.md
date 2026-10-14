@@ -1,5 +1,0 @@
-继续第32次原三目标小批：列表API6ee970ec815ef310114b71、本人详情APId6f05a9de92ef7e83de493、原计划65ddb66874cc4e62a28f9018efb565b5。15目标/R01～R12完整保留。04:28:14是Codex维护停止，不是用户暂停。后台日志确认先前三次元数据旧PUT在权限Aspect明确403，未进入保存控制器；独立原身份GET确认列表/详情草稿时间及摘要未变、缺失description仍14/9。此前x-agent合并差异的猜测不成立，禁止将x-agent作为reviewedMetadata字段提交。
-
-通用工具合同修复已编译并提交dc737f33d：api_save_contract_metadata删除旧PUT，复用现用编辑器工作区原子提交/CAS/持久stage及原operation回执，原服务端权限不变、不扩权。明确403/409返回rejected，未知POST先GET原回执不重放；若仍unknown，使用报告原stageId调用artifact_commit只读恢复，不另起metadata保存。页面已正常重新加载登录。加载当前skill://locode-api/references/api-contract-workflow.md并读取最新元数据工具定义，先按原ID读规范基线；仅提交responses补缺失说明，保留查询图、参数、fakeData、权限、其它扩展和有效字段。不要重复读取全文仅证明发布，已有原生发布回执摘要匹配才是证据。恢复写入与发布仍逐个处理，未知先GET原身份。
-
-只完成两个规范元数据保存/新鲜必要预览/确认发布/摘要回读，随后同步原计划19/20运行恢复事实及版本（approved/rejected、原2实例及节点/回执不变），保留提交API裸数组条件、四页面真实发布交互、本体采用、映射和终态禁改未验。本批无任何数据/流程/权限写入，也不改其它API或页面。三个原目标保存回读后立即TodoWrite.checkpoint，停止派发；实际失败则checkpoint准确保留，禁止继续无证据猜测工具根因或反复原样提交。

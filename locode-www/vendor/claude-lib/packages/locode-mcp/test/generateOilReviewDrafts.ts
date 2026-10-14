@@ -6,7 +6,10 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 // Reproducible local acceptance runner; does not log in or write application artifacts.
 const root = new URL('../../../../../../', import.meta.url);
 const modelBytes = await readFile(
-  new URL('document/model-design/acceptance/oil-outbound-candidate.ontology.json', root),
+  new URL(
+    'locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
+    root,
+  ),
 );
 const result = generateOntologyPageDrafts(JSON.parse(modelBytes.toString('utf8')));
 const service = new LocodeArtifactService({

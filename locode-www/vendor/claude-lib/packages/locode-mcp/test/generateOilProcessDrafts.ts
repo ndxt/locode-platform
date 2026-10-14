@@ -11,7 +11,7 @@ const output = new URL(
 const model = JSON.parse(
   await readFile(
     new URL(
-      '../../../../../../document/model-design/acceptance/oil-outbound-candidate.ontology.json',
+      '../../../../../../locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
       import.meta.url,
     ),
     'utf8',
@@ -111,7 +111,10 @@ const flow: LocodeFlowDocument = {
         optType: 'A',
         roleType: 'BJ',
         roleCode: 'oilReviewer',
-        optParam: JSON.stringify({ mode: 'view', approve: { mode: 'S', dedup: false, reject: 'end' } }),
+        optParam: JSON.stringify({
+          mode: 'view',
+          approve: { mode: 'S', dedup: false, reject: 'end' },
+        }),
         nodeDesc:
           '创建实例时由受信任 DDE 设置 oilReviewer=UserB；禁止自审须在提交/办理接口验证。审核完成不扣库存。',
       },

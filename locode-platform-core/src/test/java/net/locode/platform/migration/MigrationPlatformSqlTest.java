@@ -32,7 +32,7 @@ class MigrationPlatformSqlTest {
     @BeforeEach void prepare() throws Exception {
         ds = new JdbcDataSource(); ds.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1");
         jdbc = new JdbcTemplate(ds); tx = new TransactionTemplate(new DataSourceTransactionManager(ds)); nodes = new HashMap<>();
-        try (var paths = Files.list(Path.of("../document/migration/基础数据迁移"))) {
+        try (var paths = Files.list(Path.of("src/test/resources/migration/workbench/基础数据迁移"))) {
             for (Path path : paths.filter(p -> p.toString().endsWith("SQL.api.json")).toList()) {
                 for (JSONObject node : JSONObject.parseObject(Files.readString(path)).getJSONArray("nodes").toJavaList(JSONObject.class)) {
                     nodes.put(node.getString("id"), node.getJSONObject("config"));

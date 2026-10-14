@@ -22,7 +22,7 @@ final class MigrationTestStorage {
     static void createJobTable(DataSource ds) {
         try {
             // Use the canonical JobRun schema, with the stricter deployed business-date constraint.
-            String ddl = String.join("\n", java.nio.file.Files.readAllLines(java.nio.file.Path.of("../document/platform/sql/p8_create_f_dde_job_run.sql"))
+            String ddl = String.join("\n", java.nio.file.Files.readAllLines(java.nio.file.Path.of("../locode-background-apis/deploy/sql/p8_create_f_dde_job_run.sql"))
                     .stream().filter(line -> !line.stripLeading().startsWith("--")).toList());
             ddl = ddl.substring(0, ddl.indexOf(") ENGINE=") + 1);
             JdbcTemplate jdbc = new JdbcTemplate(ds);

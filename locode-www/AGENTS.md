@@ -99,7 +99,7 @@ When touching architecture-sensitive code, read package READMEs before random so
 4. `packages/editor-ui/README.md`
 5. `packages/editor-plugins/api/README.md`
 6. Concrete plugin README if the bug is plugin-specific
-7. `../document/frontpage/Description/*` only when package README is not enough
+7. `../document/frontend/README.md` and `../document/page/README.md` for cross-package rules
 
 ## Commands By Scenario
 

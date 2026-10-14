@@ -38,7 +38,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 待办同步模板（document/workflow/Description/最佳实践/flows/todo-sync-demo.json）
+ * 待办同步模板（locode-platform-core/src/test/resources/workflow/business-integration/flows/todo-sync-demo.json）
  * 的流程级集成测试。
  *
  * <p>加载 demo flow JSON（defineData 模拟流程操作输出 → viewFlow(lastUpdateNode) →
@@ -55,9 +55,9 @@ class TodoSyncFlowDemoTest extends DdeMysqlIntegrationTestBase {
     private static final String FLOW_INST_ID = "FI-SYNC-001";
 
     private static final String[] FLOW_ROOTS = {
-        "document/workflow/Description/最佳实践/flows/",
-        "../document/workflow/Description/最佳实践/flows/",
-        "../../document/workflow/Description/最佳实践/flows/"
+        "locode-platform-core/src/test/resources/workflow/business-integration/flows/",
+        "../locode-platform-core/src/test/resources/workflow/business-integration/flows/",
+        "../../locode-platform-core/src/test/resources/workflow/business-integration/flows/"
     };
 
     private BizOptFlowImpl bizOptFlow;

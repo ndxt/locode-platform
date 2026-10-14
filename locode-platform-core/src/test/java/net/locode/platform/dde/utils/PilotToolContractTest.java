@@ -6,16 +6,17 @@ import com.alibaba.fastjson2.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 class PilotToolContractTest {
     @Test
     void sixPreparedContractsProduceCompleteToolsWithoutEnablingWrites() throws Exception {
-        Path path = Path.of("../document/im/process/optAgent/p0-pilot-contracts.json");
-        if (!Files.exists(path)) path = Path.of("document/im/process/optAgent/p0-pilot-contracts.json");
-        JSONObject bundle = JSON.parseObject(Files.readString(path));
+        JSONObject bundle;
+        try (var input = getClass().getResourceAsStream("/business-assistant/p0-pilot-contracts.json")) {
+            Assertions.assertNotNull(input);
+            bundle = JSON.parseObject(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
         JSONArray artifacts = bundle.getJSONArray("artifacts");
         Assertions.assertEquals(6, artifacts.size());
         Set<String> reads = Set.of("b1a109e628c7", "77d4ab11d98e");

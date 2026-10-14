@@ -60,7 +60,7 @@ file SHA/bytes describe the saved readable text, while contentDigest describes c
 
 Run from the repository root using the existing frontend Ajv 8 dependency:
 
-    node document/delopAndVersion/process/scripts/validate-s01-contracts.mjs
+    node locode-platform-core/src/test/scripts/project-version/validate-s01-contracts.mjs
 
 This checks schemas and vectors only; it does not exercise DB, remote Git, restore/import
 transactions or prove that the examples are runnable application data.

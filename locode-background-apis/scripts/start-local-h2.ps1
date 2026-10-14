@@ -41,7 +41,7 @@ if ((Test-Path -LiteralPath "$databasePath.mv.db") -and !(Test-Path -LiteralPath
     throw 'An unverified database file already exists. Inspect it before starting; no data will be overwritten.'
 }
 if (!(Test-Path -LiteralPath "$databasePath.mv.db")) {
-    $schema = [IO.File]::ReadAllText((Join-Path $repoRoot 'document/platform/sql/createTables.sql'))
+    $schema = [IO.File]::ReadAllText((Join-Path $repoRoot 'locode-background-apis/src/main/resources/db/bootstrap/createTables.sql'))
     # H2 MySQL mode accepts the table syntax, but not charset/collation options.
     $schema = $schema -replace '(?i)\s+CHARACTER SET\s+\w+', '' `
         -replace '(?i)\s+COLLATE\s*=?\s*\w+', '' `
@@ -56,13 +56,13 @@ if (!(Test-Path -LiteralPath "$databasePath.mv.db")) {
             $indexMatch.Groups[1].Value + '`' + $tableName + '_' + $indexMatch.Groups[2].Value + '`'
         })
     })
-    $seed = [IO.File]::ReadAllText((Join-Path $repoRoot 'document/platform/sql/initData.sql'))
+    $seed = [IO.File]::ReadAllText((Join-Path $repoRoot 'locode-background-apis/src/main/resources/db/bootstrap/initData.sql'))
     $initializationFile = Join-Path $runtimeDirectory 'initialize.sql'
     [IO.File]::WriteAllText($initializationFile, $schema + "`n" + $seed, [Text.UTF8Encoding]::new($false))
     $databaseUrl = 'jdbc:h2:file:' + $databasePath.Replace('\', '/') + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE'
     & $java -cp $H2Jar org.h2.tools.RunScript -url $databaseUrl -user sa -script $initializationFile
     if ($LASTEXITCODE -ne 0) { throw "Database initialization failed. Inspect $databasePath.mv.db before retrying." }
-    'Initialized from document/platform/sql/createTables.sql and initData.sql' | Set-Content $initializationMarker
+    'Initialized from locode-background-apis/src/main/resources/db/bootstrap/createTables.sql and initData.sql' | Set-Content $initializationMarker
 }
 
 $javaArgs = @('-Xms256m', '-Xmx1536m', '-jar', "`"$jar`"",

@@ -6,7 +6,10 @@ import * as prettier from 'prettier';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '../..');
-const manifestPath = path.join(repoRoot, 'document/dde/process/improve/dde-operator-manifest.json');
+const manifestPath = path.join(
+  repoRoot,
+  'locode-www/packages/schema/contracts/gateway/operator-manifest.json',
+);
 
 const backendRegisterFiles = [
   [
@@ -52,7 +55,7 @@ const controlDefinitions = [
 const gatewayContractsDir = 'locode-www/packages/schema/contracts/gateway/nodes';
 const gatewayContractsIndex = `${gatewayContractsDir}/index.ts`;
 const gatewayFixturesDir = 'locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams';
-const promptPath = 'document/shenbi/Description/templates/optNodeList.json';
+const promptPath = 'locode-www/packages/schema/contracts/gateway/operator-prompt-descriptors.json';
 
 function read(relativePath) {
   return fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');

@@ -173,10 +173,10 @@ propEntry(
 
 ## 参考
 
-- 跨包架构背景：[`document/frontpage/Description/architecture-overview.md`](../../../document/frontpage/Description/architecture-overview.md)
-- 页面 / 接口上下文 Schema 设计：[`document/frontpage/Description/context-value-schema-design.md`](../../../document/frontpage/Description/context-value-schema-design.md)
-- Setter 条件依赖与默认值规范：[`document/frontpage/Description/setter-conditional-dependency-spec.md`](../../../document/frontpage/Description/setter-conditional-dependency-spec.md)
-- 旧的引擎/Schema 冻结说明：[`document/frontpage/Description/architecture-contract-freeze-v1.md`](../../../document/frontpage/Description/architecture-contract-freeze-v1.md)
+- 跨包架构背景：[`document/frontend/Description/architecture.md`](../../../document/frontend/Description/architecture.md)
+- 页面 / 接口上下文 Schema 设计：[`document/page/Description/contracts.md`](../../../document/page/Description/contracts.md)
+- Setter 条件依赖与默认值规范：[`document/frontend/Description/setter-conditions.md`](../../../document/frontend/Description/setter-conditions.md)
+- 页面与引擎合同：[`document/page/Description/contracts.md`](../../../document/page/Description/contracts.md)
 
 ## 独立工作流拓扑
 

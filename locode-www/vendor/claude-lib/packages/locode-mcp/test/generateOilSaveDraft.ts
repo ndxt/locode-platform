@@ -5,7 +5,10 @@ import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
 const root = new URL('../../../../../../', import.meta.url);
 const model = JSON.parse(
   await readFile(
-    new URL('document/model-design/acceptance/oil-outbound-candidate.ontology.json', root),
+    new URL(
+      'locode-platform-core/src/test/resources/ontology/acceptance/oil-outbound-candidate.ontology.json',
+      root,
+    ),
     'utf8',
   ),
 );
@@ -192,11 +195,7 @@ await writeFile(
       validation,
       deploymentChecked: false,
       backend: gatewayDocumentToBackendFlow(save),
-      pending: [
-        '完整输入结构与存储长度约束',
-        '提交/审核链路',
-        '重复请求处理',
-      ],
+      pending: ['完整输入结构与存储长度约束', '提交/审核链路', '重复请求处理'],
     },
     null,
     2,
