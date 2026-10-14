@@ -373,7 +373,7 @@ export function WorkspaceSearchPalette({
         role="dialog"
         aria-modal="true"
         aria-label={t('workspaceSearch.title')}
-        className="flex min-h-[500px] max-h-[80vh] w-[600px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded border border-border-ide bg-bg-panel shadow-2xl"
+        className="flex min-h-[500px] max-h-[80vh] w-[900px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded border border-border-ide bg-bg-panel shadow-2xl"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;

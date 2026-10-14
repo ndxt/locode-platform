@@ -168,6 +168,7 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
   const instanceClass = instanceState ? ` flow-node--instance-${instanceState}` : '';
   const progressClass = data.instance?.progressEnabled ? ' flow-node--progress-enabled' : '';
   const instanceCount = data.instance?.count;
+  const repeatedClass = instanceCount && instanceCount > 1 ? ' flow-node--instance-repeated' : '';
   const ports = readNodePorts(data.ports);
   const hasPorts = ports.length > 0;
   const targetPorts = ports.filter((port) => port.kind === 'target');
@@ -176,7 +177,7 @@ export function InstanceNodeView({ id, data, selected }: NodeProps<FlowCanvasNod
   return (
     <div
       data-layout-direction={data.layoutDirection ?? 'vertical'}
-      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${instanceClass}${progressClass}`}
+      className={`flow-node flow-node--${nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${instanceClass}${progressClass}${repeatedClass}`}
       style={
         {
           '--flow-node-color': definition.color,
