@@ -45,6 +45,7 @@ __pycache__
 node_modules/
 *.log
 .codex-remote-attachments/
+/.codex-doc-cleanup/
 locode-background-apis/.harbor.env
 locode-background-apis/.env
 locode-background-apis/.env.local
