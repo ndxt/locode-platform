@@ -35,8 +35,10 @@ read uncertain writes first, and never shrink the full target/requirement denomi
    ID, preview `module_create`, then confirm creation with exactly that ID and independently read
    the returned module. This creates an ordinary module only, not a menu or permission grant.
    Resolve uncertain writes by the same ID; never allocate another ID to retry. Load application/module
-   requirements with includeDescriptions:true, optionally moduleId. Enumerate file_search pages
-   using nextOffset while hasMore; read selected files with file_read. Neither a compact index nor
+   requirements with includeDescriptions:true, optionally moduleId. For one selected module,
+   file_search accepts its exact native moduleId combined with query/fileType by AND. Enumerate
+   pages using nextOffset while hasMore with the same filters; read selected files with file_read.
+   A module-filtered total covers that module only. Neither a compact index nor
    its first page is the complete task denominator. Record user-confirmed capability scope before writing.
 2. Follow `artifact-identity.md` to allocate the confirmed scope's new document targets and build
    a key-to-id map before the first commit. Keep local graph nodes separate from backend identities;

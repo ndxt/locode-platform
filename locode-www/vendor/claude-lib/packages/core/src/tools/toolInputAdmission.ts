@@ -22,6 +22,8 @@ export type ToolInputAdmissionErrorCode =
 export class ToolInputAdmissionError extends StructuredModelError {
   readonly toolName: string;
   readonly issues: string[];
+  readonly issueCount: number;
+  readonly issuesTruncated: boolean;
   readonly primaryErrorCode: string;
   readonly recoveryGroupId?: string;
 
@@ -29,6 +31,7 @@ export class ToolInputAdmissionError extends StructuredModelError {
     code: ToolInputAdmissionErrorCode;
     toolName: string;
     issues: string[];
+    issueCount?: number;
     message?: string;
     retryable?: boolean;
     primaryErrorCode?: string;
@@ -36,18 +39,25 @@ export class ToolInputAdmissionError extends StructuredModelError {
     diagnosticDetails?: Record<string, unknown>;
   }) {
     const issues = input.issues.slice(0, 4);
+    const issueCount = input.issueCount ?? input.issues.length;
+    if (!Number.isSafeInteger(issueCount) || issueCount < input.issues.length)
+      throw new RangeError('Tool input issueCount must cover every supplied issue.');
+    const issuesTruncated = issueCount > issues.length;
     const primaryErrorCode = input.primaryErrorCode ?? input.code;
     super({
       code: input.code,
       message:
-        input.message ??
-        `Tool input for "${input.toolName}" was rejected: ${issues.join('; ') || 'invalid input'}.`,
+        (input.message ??
+          `Tool input for "${input.toolName}" was rejected: ${issues.join('; ') || 'invalid input'}.`) +
+        (issuesTruncated ? ` Showing ${issues.length} of ${issueCount} schema issues.` : ''),
       source: 'model',
       retryable: input.retryable ?? input.code !== TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
       details: {
         ...input.diagnosticDetails,
         toolName: input.toolName,
         issues,
+        issueCount,
+        issuesTruncated,
         primaryErrorCode,
         ...(input.recoveryGroupId ? { recoveryGroupId: input.recoveryGroupId } : {}),
       },
@@ -55,6 +65,8 @@ export class ToolInputAdmissionError extends StructuredModelError {
     this.name = 'ToolInputAdmissionError';
     this.toolName = input.toolName;
     this.issues = issues;
+    this.issueCount = issueCount;
+    this.issuesTruncated = issuesTruncated;
     this.primaryErrorCode = primaryErrorCode;
     this.recoveryGroupId = input.recoveryGroupId;
   }
@@ -137,6 +149,7 @@ export function admitRuntimeToolCall<TCall extends RuntimeToolCall>(
     code: TOOL_INPUT_SCHEMA_INVALID_CODE,
     toolName: toolCall.name,
     issues: formatValidationIssues(validate.errors),
+    issueCount: validate.errors?.length || 1,
   });
 }
 
@@ -153,7 +166,7 @@ export function toolInputRecoveryMessage(
       : 'Call only this tool with fields matching its declared JSON schema. Do not use _raw or quote the whole JSON payload.';
   return [
     `The previous call to "${error.toolName}" was rejected before execution (${error.code}).`,
-    `Problem: ${issueText}.`,
+    `Problem: ${issueText}.${error.issuesTruncated ? ` Showing ${error.issues.length} of ${error.issueCount} schema issues.` : ''}`,
     `Directed retry ${attempt}/${maxAttempts}: ${directedInstruction}`,
     'Only the rejected tool is available during this retry and tool choice is required. Do not switch tools or continue unrelated work.',
   ].join(' ');

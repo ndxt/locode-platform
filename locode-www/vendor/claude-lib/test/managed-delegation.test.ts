@@ -595,9 +595,23 @@ function submitted(order: ReturnType<typeof createApiWriterPilotWorkOrder>) {
         position: { x: 0, y: 0 },
         config: { httpMethod: order.request.method, path: order.request.path },
       },
-      { id: 'end', kind: 'end', label: 'End', position: { x: 480, y: 0 }, config: {} },
+      {
+        id: 'end',
+        kind: 'end',
+        label: 'End',
+        position: { x: 480, y: 0 },
+        config: { resultType: 'data', returnData: { __type__: 'variable', value: 'start' } },
+      },
     ],
-    edges: [],
+    edges: [
+      {
+        id: 'to_end',
+        source: 'start',
+        sourceHandle: 'request',
+        target: 'end',
+        targetHandle: 'result',
+      },
+    ],
     extProps: {
       params: order.contract.parameters,
       requestBody: order.contract.requestBody,

@@ -78,7 +78,7 @@ export function projectApplicationContext(
     skills,
     skillBundle: { bundleVersion: skillBundle.bundleVersion },
     discovery:
-      'Use file_search with offset/limit to enumerate every artifact, then file_read by stable ID for content. Use context_get includeDescriptions:true (optionally moduleId) for application/module requirements. Pages reflect a live catalog; restart enumeration if it changes. This summary is not runtime permission or publication evidence.',
+      'Use file_search with offset/limit to enumerate every artifact, then file_read by stable ID for content. For a selected module, pass its exact moduleId to file_search together with query/fileType; keep all filters while following nextOffset. Use context_get includeDescriptions:true (optionally moduleId) for application/module requirements. Pages reflect a live catalog; restart enumeration if it changes. This summary is not runtime permission or publication evidence.',
   };
 }
 

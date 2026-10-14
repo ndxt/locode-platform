@@ -3789,7 +3789,7 @@ function recordPiToolInputRejection(
       state.executionMetrics.phase = 'repairing';
       state.executionMetrics.submitAttempts += 1;
       state.executionMetrics.submitRejected += 1;
-      state.executionMetrics.schemaIssueCount += error.issues.length;
+      state.executionMetrics.schemaIssueCount += error.issueCount;
     }
   }
   return sanitizedPiToolInputDiagnostic(error, input, schema);
@@ -4063,6 +4063,9 @@ function piToolInputRecoveryRuntimeMessage(
       errorCode: stableRuntimeErrorCode(error),
       recoveryGroupId: recovery.id,
       toolName: recovery.toolName,
+      ...(error instanceof ToolInputAdmissionError
+        ? { issueCount: error.issueCount, issuesTruncated: error.issuesTruncated }
+        : {}),
     },
   };
 }
@@ -4096,14 +4099,21 @@ function piToolInputRecoveryExhausted(error: unknown): Error {
   const issues = error instanceof ToolInputAdmissionError ? ` ${error.issues.join('; ')}.` : '';
   const pageSubmit =
     error instanceof ToolInputAdmissionError && isLocodePageSubmitTool(error.toolName);
-  const exhausted = Object.assign(
-    new Error(
-      pageSubmit
-        ? `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] Submit parameters still do not match the tool contract after one directed retry; no tool was executed.${issues}`
-        : `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.${issues}`,
-    ),
-    { code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE },
-  );
+  const message = pageSubmit
+    ? `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] Submit parameters still do not match the tool contract after one directed retry; no tool was executed.${issues}`
+    : `[${TOOL_INPUT_RECOVERY_EXHAUSTED_CODE}] The model produced invalid tool input after one automatic recovery; no tool was executed.${issues}`;
+  const exhausted =
+    error instanceof ToolInputAdmissionError
+      ? new ToolInputAdmissionError({
+          code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+          toolName: error.toolName,
+          issues: error.issues,
+          issueCount: error.issueCount,
+          primaryErrorCode: error.primaryErrorCode,
+          retryable: false,
+          message,
+        })
+      : Object.assign(new Error(message), { code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE });
   (exhausted as Error & { cause?: unknown }).cause = error;
   return exhausted;
 }
@@ -4138,6 +4148,8 @@ function sanitizedPiToolInputDiagnostic(
       : undefined;
   return {
     schemaIssues: error.issues.slice(0, 4),
+    issueCount: error.issueCount,
+    issuesTruncated: error.issuesTruncated,
     inputKeys: inputRecord ? Object.keys(inputRecord).sort().slice(0, 12) : [],
     pageValueType: piDiagnosticValueType(inputRecord?.page),
     inputChars: serialized.length,
@@ -4198,6 +4210,21 @@ function serializeError(error: unknown): unknown {
       message: error.message,
       code: error.code,
       diagnostics: error.diagnostics,
+      stack: error.stack,
+    };
+  }
+  if (error instanceof ToolInputAdmissionError) {
+    return {
+      name: error.name,
+      message: error.message,
+      code: error.code,
+      details: {
+        toolName: error.toolName,
+        issues: error.issues,
+        issueCount: error.issueCount,
+        issuesTruncated: error.issuesTruncated,
+        primaryErrorCode: error.primaryErrorCode,
+      },
       stack: error.stack,
     };
   }

@@ -893,11 +893,12 @@ async function executeLocodeArtifactToolInternal(
     );
   }
   if (name === LOCODE_FILE_SEARCH_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
+    const parsed = validateLocodeToolInput(name, input);
     const page = contextPage(parsed);
     return await service.searchFiles({
       ...(typeof parsed.query === 'string' ? { query: parsed.query } : {}),
       ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
+      ...(typeof parsed.moduleId === 'string' ? { moduleId: parsed.moduleId } : {}),
       ...page,
     });
   }

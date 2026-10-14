@@ -47,6 +47,8 @@ export interface LocodeToolInputDiagnostic {
   localFiles: LocodeLocalFileInputDiagnostic[];
   localFilesTruncated: boolean;
   issues: string[];
+  issueCount: number;
+  issuesTruncated: boolean;
 }
 
 export interface LocodeToolInputSummary {
@@ -64,16 +66,20 @@ export class LocodeToolInputValidationError extends Error {
   readonly code = LOCODE_TOOL_INPUT_INVALID_CODE;
   readonly toolName: string;
   readonly issues: string[];
+  readonly issueCount: number;
+  readonly issuesTruncated: boolean;
   readonly inputSummary: LocodeToolInputSummary;
 
   constructor(toolName: string, issues: string[], input: unknown) {
     const safeIssues = issues.slice(0, 4).map(sanitizeLocodeMcpMessage);
     super(
-      `${LOCODE_TOOL_INPUT_INVALID_CODE}: ${resolveLocodeToolWireName(toolName)} input was rejected before Locode validation, progress reporting, activity reporting, or backend access. ${safeIssues.join('; ')}`,
+      `${LOCODE_TOOL_INPUT_INVALID_CODE}: ${resolveLocodeToolWireName(toolName)} input was rejected before Locode validation, progress reporting, activity reporting, or backend access. ${safeIssues.join('; ')}${issues.length > safeIssues.length ? `; showing ${safeIssues.length} of ${issues.length} schema issues` : ''}`,
     );
     this.name = 'LocodeToolInputValidationError';
     this.toolName = resolveLocodeToolWireName(toolName);
     this.issues = safeIssues;
+    this.issueCount = issues.length;
+    this.issuesTruncated = issues.length > safeIssues.length;
     this.inputSummary = summarizeLocodeToolInput(input);
   }
 
@@ -85,6 +91,8 @@ export class LocodeToolInputValidationError extends Error {
       toolName: this.toolName,
       ...this.inputSummary,
       issues: this.issues,
+      issueCount: this.issueCount,
+      issuesTruncated: this.issuesTruncated,
     };
   }
 }

@@ -2,9 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
+import { createLocodeMcpServer } from '../src/server.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
   LOCODE_CONTEXT_GET_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
+  resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
 
 function fixture() {
@@ -39,6 +44,9 @@ function fixture() {
     baseUrl: 'https://locode.invalid',
     applicationId: 'app',
     authToken: 'test',
+    fetchImpl: async () => {
+      throw new Error('Catalog projection must not make unrelated backend requests.');
+    },
   });
   let reads = 0;
   service.getContext = async () => {
@@ -65,6 +73,120 @@ test('default context omits raw bodies without losing scope counts and discovery
   assert.ok(!JSON.stringify(result).includes('PRIVATE-DRAFT-BODY'));
   assert.ok(JSON.stringify(result).length < JSON.stringify(context).length * 0.1);
   assert.equal(context.artifacts[0]!.raw.body.length, 19000);
+});
+
+test('exact module and query/type filters intersect before sorting and pagination', async () => {
+  const { service, context } = fixture();
+  for (const artifact of context.artifacts)
+    artifact.moduleId = Number(artifact.fileId.slice(1)) % 2 === 0 ? 'm000' : 'm001';
+  const first = await service.searchFiles({
+    moduleId: 'm000',
+    query: 'API 20',
+    fileType: 'api',
+    limit: 1,
+  });
+  assert.equal(first.moduleId, 'm000');
+  assert.equal(first.total, 3);
+  assert.deepEqual(
+    first.results.map((r) => r.fileId),
+    ['f020'],
+  );
+  assert.equal(first.nextOffset, 1);
+  const next = (await executeLocodeArtifactTool(service, LOCODE_FILE_SEARCH_TOOL_NAME, {
+    moduleId: 'm000',
+    query: 'API 20',
+    fileType: 'api',
+    limit: 1,
+    offset: first.nextOffset,
+  })) as typeof first;
+  assert.deepEqual(
+    next.results.map((r) => r.fileId),
+    ['f200'],
+  );
+  assert.equal(next.total, 3);
+  assert.equal(next.hasMore, true);
+  assert.equal(next.nextOffset, 2);
+  const last = await service.searchFiles({
+    moduleId: 'm000',
+    query: 'API 20',
+    fileType: 'api',
+    limit: 1,
+    offset: next.nextOffset!,
+  });
+  assert.deepEqual(
+    last.results.map((r) => r.fileId),
+    ['f202'],
+  );
+  assert.equal(last.total, 3);
+  assert.equal(last.nextOffset, null);
+  assert.equal((await service.searchFiles({ moduleId: 'm001', query: 'API 20' })).total, 1);
+  assert.equal((await service.searchFiles({ moduleId: 'm000', fileType: 'page' })).total, 0);
+  assert.equal((await service.searchFiles({ moduleId: 'm00', query: 'API' })).total, 0);
+  assert.equal((await service.searchFiles({ moduleId: ' m000 ', query: 'API' })).total, 0);
+  assert.equal(
+    (await service.searchFiles({ moduleId: 'other-app-module', query: 'API' })).total,
+    0,
+  );
+  assert.equal((await service.searchFiles({ query: 'API 20' })).total, 4);
+});
+
+test('blank or malformed module selectors fail before catalog reads', async () => {
+  const { service, reads } = fixture();
+  for (const moduleId of ['', '  ', 7, null]) {
+    await assert.rejects(
+      executeLocodeArtifactTool(service, LOCODE_FILE_SEARCH_TOOL_NAME, { moduleId }),
+      /moduleId|type|string|pattern/,
+    );
+    await assert.rejects(service.searchFiles({ moduleId } as never), /moduleId/);
+  }
+  assert.equal(reads(), 0);
+});
+
+test('embedded RuntimeTool and public MCP SDK transport preserve the same exact module search contract', async () => {
+  const { service, context, reads } = fixture();
+  context.artifacts[0]!.moduleId = 'm001';
+  service.recordMcpHeartbeat = async () => {};
+  service.recordMcpActivity = async () => undefined;
+  const runtimeTool = createLocodeArtifactRuntimeTools(service).find(
+    (tool) => tool.name === LOCODE_FILE_SEARCH_TOOL_NAME,
+  )!;
+  const input = { applicationId: 'app', moduleId: 'm001', query: 'API 202', fileType: 'api' };
+  const iterator = runtimeTool.execute(input, {
+    toolUseId: 'search',
+    agentId: 'test',
+    services: { sessionId: 'test' },
+  } as never);
+  let step = await iterator.next();
+  while (!step.done) step = await iterator.next();
+  assert.equal(step.value.isError, undefined);
+  const server = createLocodeMcpServer(service);
+  const client = new Client({ name: 'module-search', version: '1' }, { capabilities: {} });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(st), client.connect(ct)]);
+  try {
+    const wireName = resolveLocodeToolWireName(LOCODE_FILE_SEARCH_TOOL_NAME);
+    const advertised = (await client.listTools()).tools.find((tool) => tool.name === wireName)!;
+    assert.deepEqual(advertised.inputSchema, runtimeTool.inputSchema);
+    assert.equal(advertised.inputSchema.properties?.moduleId.minLength, 1);
+    const publicResult = await client.callTool({ name: wireName, arguments: input });
+    assert.equal(publicResult.isError, undefined);
+    const result = (publicResult.structuredContent as { result: unknown }).result;
+    assert.deepEqual(result, step.value.data);
+    assert.deepEqual(
+      (result as any).results.map((r: any) => r.fileId),
+      ['f202'],
+    );
+    const before = reads();
+    const wrongApp = await client.callTool({
+      name: wireName,
+      arguments: { ...input, applicationId: 'foreign-app' },
+    });
+    assert.equal(wrongApp.isError, true);
+    assert.equal(reads(), before);
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });
 
 test('module pages enumerate the full stable denominator and opt-in preserves exact requirements', async () => {

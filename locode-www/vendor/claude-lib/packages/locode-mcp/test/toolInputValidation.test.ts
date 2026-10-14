@@ -28,11 +28,39 @@ test('canonical MCP validator gives enum choices without mutation or argument ec
       assert.deepEqual(error.issues, [
         '/reviewedMetadata/params/0/paramIn must be one of ["query","path","cookie","header"]',
       ]);
+      assert.equal(error.issueCount, 1);
+      assert.equal(error.issuesTruncated, false);
       assert.ok(!JSON.stringify(error).includes('private-invalid-input'));
       return true;
     },
   );
   assert.equal(input.reviewedMetadata.params[0].paramIn, 'private-invalid-input');
+});
+
+test('MCP diagnostics preserve the real schema issue count while bounding and redacting the visible issues', () => {
+  const input = {
+    fileId: 'api-id',
+    reviewedMetadata: {
+      params: Array.from({ length: 6 }, (_, index) => ({
+        paramName: `field${index}`,
+        paramIn: 'private-rejected-value',
+      })),
+    },
+  };
+  assert.throws(
+    () => validateLocodeToolInput(LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME, input),
+    (error: unknown) => {
+      assert.ok(error instanceof LocodeToolInputValidationError);
+      const diagnostic = error.toDiagnostic('test');
+      assert.equal(diagnostic.issueCount, 6);
+      assert.equal(diagnostic.issues.length, 4);
+      assert.equal(diagnostic.issuesTruncated, true);
+      assert.match(diagnostic.message, /showing 4 of 6 schema issues/);
+      assert.ok(!JSON.stringify(diagnostic).includes('private-rejected-value'));
+      return true;
+    },
+  );
+  assert.equal(input.reviewedMetadata.params[5]!.paramIn, 'private-rejected-value');
 });
 
 test('canonical body and non-body descriptors remain distinct and valid', () => {

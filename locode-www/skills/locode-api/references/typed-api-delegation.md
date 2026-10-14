@@ -63,7 +63,12 @@ Use the exact bound fields:
   `params`; do not retain it as an alias.
 
 Submit only `{ api }` through `mcp__locode_api__submit`. The runtime allows the initial submission
-and at most two focused repair submissions. Fix the reported content issue while preserving all
+and at most two focused repair submissions. It checks the candidate with the current static
+Gateway validator before the atomic local write. A rejected candidate preserves the last accepted
+draft and its historical checks, returns bounded rule/field diagnostics, and blocks successful
+delivery until an explicitly corrected candidate is accepted. Rechecking the old draft does not
+resolve the rejected proposal. Static preflight does not replace the final canonical validate/diff
+or establish business acceptance. Fix the reported content issue while preserving all
 other bindings and the complete contract; return blockers when those bindings need to change.
 After the final submission, call the bound `validate` and `diff` with empty objects and require
 both to succeed for that version. Every repair invalidates earlier checks; a previously passing

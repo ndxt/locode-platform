@@ -1,0 +1,433 @@
+{
+  "schemaVersion": 1,
+  "state": "i01_i05_code_and_finite_checks_complete_runtime_deployment_pending_i06",
+  "sourceFiles": [
+    {
+      "path": "locode-www/packages/agent-pi/src/runtime.ts",
+      "bytes": 153866,
+      "sha256": "9d909afa4fc5738be944f2f47e0c94b9f7a3577db23072831563b1a864d09405"
+    },
+    {
+      "path": "locode-www/packages/agent-pi/test/input-diagnostic-counts.test.ts",
+      "bytes": 2635,
+      "sha256": "1c34a68dc42d21fbfc2d3ab97e2ec4063841a634a548174ac03ad9672033a283"
+    },
+    {
+      "path": "locode-www/skills/locode-api/references/batch-contract-audit.md",
+      "bytes": 3948,
+      "sha256": "014cf208ef6c98199d1934fdd0222ee089fe20e73e379b7803784f7a7e199bbc"
+    },
+    {
+      "path": "locode-www/skills/locode-api/references/typed-api-delegation.md",
+      "bytes": 5474,
+      "sha256": "dbdff59b149e518854b15cb952c593881181d339195f8c3fb421c78261958a54"
+    },
+    {
+      "path": "locode-www/skills/locode-page/scripts/generate-page-template.mjs",
+      "bytes": 54388,
+      "sha256": "d67467ad9df7eb8672bdaed802e5f7098f2d3780a8d8ae023ed968718e2f59ee"
+    },
+    {
+      "path": "locode-www/skills/locode-page/scripts/test-crud-generation.mjs",
+      "bytes": 13595,
+      "sha256": "64bf4b1811f8c1cb1e5fb83c0c4fa60fe5fa7b664d929cdd91813021f526fdde"
+    },
+    {
+      "path": "locode-www/skills/locode/SKILL.md",
+      "bytes": 15394,
+      "sha256": "f234cbadb86a24383c6143d8c3aa57186acdb7bd00fb5509b914959c4ccc38f6"
+    },
+    {
+      "path": "locode-www/skills/locode/references/live-mcp-progressive-workflow.md",
+      "bytes": 18872,
+      "sha256": "e583012d41f68819b79979215b59ced54440ed6cb461513db57f6fdf1e85e933"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/toolInputAdmission.ts",
+      "bytes": 11222,
+      "sha256": "ea37dcd3d3ad439a35bca42d2ecbb713e2d197006c70cab224111ab2013afcf7"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/toolSearch.ts",
+      "bytes": 6191,
+      "sha256": "c9e3a9aac76ce2d07a66ed6f062929fc4d8e43ad02d4573cc1577820e71c0541"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/types.ts",
+      "bytes": 8102,
+      "sha256": "7ce6bd40e3aaf33c1406803762198e75b7f3f6c12248d24d65b05ce70c822ec1"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "bytes": 114453,
+      "sha256": "37b9a593e7b58c452026f8d14e0e479807913d3ef0605194807a4b0d36a85f13"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-bridge/README.md",
+      "bytes": 13525,
+      "sha256": "caed033f28d828b74dcad40ea72cbdb2e5965a8bb9583f7f92dfe34b0b4bcad9"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeApiRuntimeTools.ts",
+      "bytes": 30600,
+      "sha256": "78210e76c88f6f66f152d933e3ff1d455d319c7b3d8e88c813cf48f9cf8a1b1c"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodePageRuntimeTools.ts",
+      "bytes": 51688,
+      "sha256": "f5112e8c62689a8d70a0640197152aaf1ae5d2b49ec8aaa5eab13df234fec85e"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/README.md",
+      "bytes": 50780,
+      "sha256": "53a93f38e685e231ad41a97bea41280bc66919fda530f09cef527b614639eec1"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+      "bytes": 325077,
+      "sha256": "db09c4d10b92a6780a7d09b2f0e3abc66abde06f15060fdca2b53cb4105158f8"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/contextProjection.ts",
+      "bytes": 3919,
+      "sha256": "17ed55f7537cc95d9154afad00b73f4c9bab11f9573e323e90c6b5c7062c852e"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/localArtifactFiles.ts",
+      "bytes": 7982,
+      "sha256": "da062f89082b7c6def12a4dbe0fcdf330e9df8847aaf6073edeff5edc8756ac2"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/locodeToolSearchTerms.ts",
+      "bytes": 4600,
+      "sha256": "1ee8b30c32ead5466f0966abe0583611f25f2fde9092417402f08376c7bdd111"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+      "bytes": 56021,
+      "sha256": "d924803b5d3dc89f37961f0e12f56d63d371a941bab89870a1b20dc9d5e527e7"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts",
+      "bytes": 89087,
+      "sha256": "afe19b228bf3d687776c5397f440749d7e45a45ca9b92ae679fdd3db085fe97c"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolHandlers.ts",
+      "bytes": 68022,
+      "sha256": "87177822621194c0b340a0388ca89ca16ab344e8133eedf5cdcea720a2560226"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/toolInputValidation.ts",
+      "bytes": 8123,
+      "sha256": "4d51d0091a76f415ae6711937c1ef83c3a261401476a95da59c6f599921f084d"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/types.ts",
+      "bytes": 35523,
+      "sha256": "36f4d3667a9b38d81a8187e9e5f648e0572fe35ca5cb9e795ec06f10a240a03e"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/artifactBasicDiagnostics.test.ts",
+      "bytes": 3578,
+      "sha256": "7eb29ab52381e1344fd70f0a3b9ce364e51c3f51f2b023ab5284c14ccba34ffc"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/contextProjection.test.ts",
+      "bytes": 9712,
+      "sha256": "84857e5c539afcd7d238ed9efe9781ba1c9010d33843d61a2cfff3ad0b873b9b"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/runtimeTools.test.ts",
+      "bytes": 25877,
+      "sha256": "d7d0261ae172ab405e6623042beb5ab27af8c87e81cc6163a0eda8606f43afdc"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/server.test.ts",
+      "bytes": 27679,
+      "sha256": "7115c703e2fb51819f686cd2efc12a9a49334c336789f5929b28fb879d4ed97e"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/toolInputValidation.test.ts",
+      "bytes": 6096,
+      "sha256": "49226268883c8e1d05ccf4caa310af1bd08885c9fb1e8006e07cb202eb796b0d"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/locode-api-writer-agent.test.ts",
+      "bytes": 38850,
+      "sha256": "12262055c41656600d7c123bcf6abb5df79d87070478cb0ff6f0cd7051f1f7fc"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/locode-tool-search.test.ts",
+      "bytes": 11611,
+      "sha256": "4d67e6bfda1ba7cd7d4bbadde1ff9afafea5f7e4fd515473f3489d1549017806"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/managed-delegation.test.ts",
+      "bytes": 32419,
+      "sha256": "4f27fb9c942db26352d21b69794341d6ec94b13d4079e0a27fa92cd12b4cc4f2"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/tool-input-admission.test.ts",
+      "bytes": 36163,
+      "sha256": "0fc7b4c7841ede416c0394eb9e324f222f200c6c607b84794184d9e1ec93a576"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/tool-input-count-scenario.ts",
+      "bytes": 4524,
+      "sha256": "f59c67225b977b586461dceb50e79dde5d5e026143eb4240cd3f56f9f4fdebe8"
+    }
+  ],
+  "testGroups": [
+    {
+      "scope": "I03/I05 MCP, both engine admission, publication runtime",
+      "total": 77,
+      "passed": 76,
+      "skipped": 1,
+      "failed": 0
+    },
+    {
+      "scope": "I04 Chinese discovery plus existing exact/discovery",
+      "total": 32,
+      "passed": 32,
+      "skipped": 0,
+      "failed": 0
+    },
+    {
+      "scope": "I02/I04 actual API factory and managed delegation/recovery",
+      "total": 46,
+      "passed": 46,
+      "skipped": 0,
+      "failed": 0
+    }
+  ],
+  "counts": {
+    "total": 155,
+    "passed": 154,
+    "skipped": 1,
+    "failed": 0
+  },
+  "skip": "Existing Windows symlink permission fixture; retained, not passed.",
+  "supersededDuplicate": "I04 runtimeTools 21 is superseded by the I03 final 22 included in 77; not added again.",
+  "I01": "Actual CRUD generator and formal Page/API validators pass; captured original red/green outputs explicitly identified in their manifest.",
+  "otherChecks": "Core/MCP/Pi/bridge types, browser boundary, exports and format pass; root shared MCP/bridge/Skills builds and 11-Skill contract check pass. Packaging is not test evidence.",
+  "originalFailures": "I02 red 3/22 and combined managed fixture 16/46 failures retained. The latter changed only the shared admission fixture to a connected graph with explicit output; existing concurrency/CAS/recovery assertions and production validators were not weakened. I03/I05 original failed logs remain in the archive.",
+  "archive": {
+    "path": "document/shenbi/process/agent-improve/field/incremental-i01-i05-reviewed-logs-20261014.zip",
+    "bytes": 32211,
+    "sha256": "f9458559cb54cfd880b1e2186b01ec6b2b65bda3e4ae390434407640b0cfe3ed",
+    "memberCount": 40,
+    "members": [
+      {
+        "name": "inspection/shenbi-i01-i05-evidence-pack-20261014.py",
+        "bytes": 6402,
+        "sha256": "1651c441b04092b4428701da9b729109ff366386d41457b7e7b05b464137f507"
+      },
+      {
+        "name": "logs/2026-10-14-i04-checks.log",
+        "bytes": 1442,
+        "sha256": "e8fd92054f4b3339d8adb5b2e2a5775c8f9652ba74fe02a7526aad47266a1503"
+      },
+      {
+        "name": "logs/2026-10-14-i04-runtime-tools.log",
+        "bytes": 2289,
+        "sha256": "23e9a26b2dca8376a0e3d8fba7388a2351ecac536e09017bdd7de81370799372"
+      },
+      {
+        "name": "logs/2026-10-14-i04-tool-search.log",
+        "bytes": 433,
+        "sha256": "112db17c24c49f918dffac1d0a5f7f1192d66ec20bb7fa115e9ea1a7cb1cb7e3"
+      },
+      {
+        "name": "logs/shenbi-i01-i05-bridge-build-20261014.log",
+        "bytes": 24,
+        "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce"
+      },
+      {
+        "name": "logs/shenbi-i01-i05-mcp-build-20261014.log",
+        "bytes": 24,
+        "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce"
+      },
+      {
+        "name": "logs/shenbi-i01-i05-skills-20261014.log",
+        "bytes": 111,
+        "sha256": "cbcf57f423b9af4649921f284e01595d79206a443ea90ad6c7430bb06fb0cf7c"
+      },
+      {
+        "name": "logs/shenbi-i01-i05-skills-build-20261014.log",
+        "bytes": 36,
+        "sha256": "16b5125df04db8d124f00c4a45d42ba744ef4baf4737fc936d49d99a1e44079d"
+      },
+      {
+        "name": "logs/shenbi-i01-page-template-format-check-captured-20261014.log",
+        "bytes": 68,
+        "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283"
+      },
+      {
+        "name": "logs/shenbi-i01-page-template-format-write-captured-20261014.log",
+        "bytes": 131,
+        "sha256": "ce3a52d36cf53924929a54c60ef613f200287604778534a6f3fcb21cd87a7161"
+      },
+      {
+        "name": "logs/shenbi-i01-page-template-green-captured-20261014.log",
+        "bytes": 83,
+        "sha256": "b4ade30c83cd00cf97d7a64e0a7ce5032d1524ab3028bc3529c17e90e03c2263"
+      },
+      {
+        "name": "logs/shenbi-i01-page-template-red-captured-20261014.log",
+        "bytes": 768,
+        "sha256": "e6836f7f00e8f8559d192e4e547cfb1ecdd17650ebc2fc3cb4678800ac0f42db"
+      },
+      {
+        "name": "logs/shenbi-i02-final-20261014.log",
+        "bytes": 334,
+        "sha256": "ff08dc6084b513d8731e6f55e774fc848cc23b89e10ec337bac45bb198c5e964"
+      },
+      {
+        "name": "logs/shenbi-i02-format-20261014.log",
+        "bytes": 278,
+        "sha256": "31957a4aee17db2450e758dab90928b55567855b1a8eb2f4eff722b444e4fccf"
+      },
+      {
+        "name": "logs/shenbi-i02-green-20261014.log",
+        "bytes": 334,
+        "sha256": "1e242671ad96bd69ff9a97e7389e6ef264655d837f6cc1b8cdf936154fd2b4fe"
+      },
+      {
+        "name": "logs/shenbi-i02-i04-final-format-20261014.log",
+        "bytes": 150,
+        "sha256": "a06d166482df21b0dd5251a3efc28cee24f90c683f649bfe71a92f98df7f2fbe"
+      },
+      {
+        "name": "logs/shenbi-i02-i04-managed-final-20261014.log",
+        "bytes": 9565,
+        "sha256": "379cb39bb54be082e96dfb1d567a4669d237cd673bf80cf074cbf72be75a8735"
+      },
+      {
+        "name": "logs/shenbi-i02-i04-managed-fixed-20261014.log",
+        "bytes": 550,
+        "sha256": "d7798687348e33af1c19377e29b94f050ef44d18742b196978699362392bac94"
+      },
+      {
+        "name": "logs/shenbi-i02-managed-fixture-format-20261014.log",
+        "bytes": 57,
+        "sha256": "4364fee2c2c67e8d19be55492699647014807f3b029449843ab0c3b6432697fd"
+      },
+      {
+        "name": "logs/shenbi-i02-red-20261014.log",
+        "bytes": 3416,
+        "sha256": "3217838213c21f100e3ec7a940dc9d950993fdb2fbc1d4f1486d73c76638dc56"
+      },
+      {
+        "name": "logs/shenbi-i02-typecheck-20261014.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "logs/shenbi-quickwins-core-typecheck-20261014.log",
+        "bytes": 33,
+        "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa"
+      },
+      {
+        "name": "logs/shenbi-quickwins-errors-module-focused-20261014.log",
+        "bytes": 5617,
+        "sha256": "4f7aeb65888af5194dadc3cc8973cd86ce67040cff5c7d92f535214cf6c6243b"
+      },
+      {
+        "name": "logs/shenbi-quickwins-errors-module-focused-v2-20261014.log",
+        "bytes": 3182,
+        "sha256": "6fb9267ecc7496560cabd8597e41f8633d303e53b4511f0d44dd4020eb1fe51a"
+      },
+      {
+        "name": "logs/shenbi-quickwins-errors-module-format-check-20261014.log",
+        "bytes": 68,
+        "sha256": "f20510a9da4717c51c4cffee6d0dd88d6c9a723d0a83711d01216f5b48961283"
+      },
+      {
+        "name": "logs/shenbi-quickwins-input-admission-v2-20261014.log",
+        "bytes": 1341,
+        "sha256": "4da8adaaedc97d8e1de737036593374e5d6a1ef5c1e69af50eb2ee2a3acf572a"
+      },
+      {
+        "name": "logs/shenbi-quickwins-input-admission-v3-20261014.log",
+        "bytes": 1341,
+        "sha256": "ffba308f57ab6245d78e44b989f41490ed542058223d40be35561a3c07ae533c"
+      },
+      {
+        "name": "logs/shenbi-quickwins-input-admission-v4-20261014.log",
+        "bytes": 6318,
+        "sha256": "186fc4089830dfa5b974a1652813b2563e0f30ea7016ce8a86644c4cca232435"
+      },
+      {
+        "name": "logs/shenbi-quickwins-input-admission-v5-20261014.log",
+        "bytes": 329,
+        "sha256": "662e970b5257c5c776bbaf3b4e476bcb5c9c18f7c47807801e757ef1afacac6b"
+      },
+      {
+        "name": "logs/shenbi-quickwins-input-count-core-build-20261014.log",
+        "bytes": 24,
+        "sha256": "f876ec7553e281fa587d8701697920d525b114d9d39b68dbbc592bcfec6b09ce"
+      },
+      {
+        "name": "logs/shenbi-quickwins-mcp-typecheck-20261014.log",
+        "bytes": 33,
+        "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa"
+      },
+      {
+        "name": "logs/shenbi-quickwins-mcp-typecheck-final-20261014.log",
+        "bytes": 33,
+        "sha256": "d66548006c5c7c54f315f252a8864713f539323f6c6187c23bb7db83274361fa"
+      },
+      {
+        "name": "logs/shenbi-quickwins-pi-input-counts-20261014.log",
+        "bytes": 1048,
+        "sha256": "2c37fbc0165451ad0b59c85f16e292618a079bf293ff16a7e1abd8f583738697"
+      },
+      {
+        "name": "logs/shenbi-quickwins-pi-input-counts-v3-20261014.log",
+        "bytes": 329,
+        "sha256": "1d9161e467d9def2dcb5027a4bfc056af351c30db00c3e91ddf70e2d0e422407"
+      },
+      {
+        "name": "logs/shenbi-quickwins-pi-typecheck-20261014.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "logs/shenbi-quickwins-publication-admission-format-20261014.log",
+        "bytes": 215,
+        "sha256": "5e832ab7f432c496141acc9551ec40935e134a09422b30623a07e44c2ff9841b"
+      },
+      {
+        "name": "logs/shenbi-quickwins-publication-admission-runtime-20261014.log",
+        "bytes": 2408,
+        "sha256": "9a6787ef294650ccdb496d8d73dd390b9220302f5d3766aeebcc79dffe23aecb"
+      },
+      {
+        "name": "records/shenbi-i01-page-template-captured-logs-20261014.json",
+        "bytes": 3191,
+        "sha256": "153e26abf48c9c3537efe4125349e94264c0637b6a904870c5aad099d64b4131"
+      },
+      {
+        "name": "records/shenbi-quickwins-i03-i05-source-freeze-20261014.json",
+        "bytes": 11266,
+        "sha256": "17b61fa2f2c0efac92bda7d74213699720c8fb863ebdf0b0bec4daaf6608cf61"
+      },
+      {
+        "name": "records/shenbi-quickwins-i03-i05-source-freeze-final-20261014.json",
+        "bytes": 14424,
+        "sha256": "908354756d500275ec614af30efc6e23fd4997d5cd1bb4ae3edbd22a5e0ab4c8"
+      }
+    ],
+    "originalBytesAndCRCVerified": true
+  },
+  "boundaries": {
+    "I06": "Pending, not counted complete.",
+    "actualProviderOrPlatformRequests": false,
+    "modelAdapters": "Scripted isolated adapters only; no real model efficiency claim.",
+    "businessSemanticAcceptance": "Not claimed by admission fixtures or static validation.",
+    "npmRepublished": false,
+    "unrelatedUserFile": "document/clean-doc.md untouched.",
+    "helpers": "Only offline finite evidence packing; original local paths retained for inspection, not a product executor."
+  }
+}

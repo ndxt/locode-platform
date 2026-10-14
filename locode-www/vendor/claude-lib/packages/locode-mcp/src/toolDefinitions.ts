@@ -1090,11 +1090,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
+      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Optional moduleId is an exact filter combined with query and fileType by AND; without it, search the current application catalog. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore with the same filters. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
+        moduleId: {
+          type: 'string',
+          minLength: 1,
+          pattern: '\\S',
+          description: 'Exact native module ID; use context_get to select it. Not a module name.',
+        },
         fileType: {
           type: 'string',
           enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],

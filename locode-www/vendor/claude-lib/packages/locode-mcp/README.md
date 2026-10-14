@@ -108,10 +108,27 @@ recovery refreshes the embedded host workspace; negative or unknown results do n
 module IDs. It does not return all draft bodies or raw backend records. Module pages and
 `file_search` use offset/limit (default 50, maximum 100), stable ID order, total/hasMore/nextOffset;
 follow every page for full-scope discovery. Search returns identity, path, route and document type;
-use `file_read` for content. Request `includeDescriptions:true`, optionally `moduleId`, when
+use `file_read` for content. `file_search.moduleId` selects one exact native module ID and combines
+with `query` and `fileType` by AND before pagination. It is not a module name or substring match;
+an unknown module has zero matches. Omit it to search the current application catalog. Keep the
+same module/query/type filters while following `nextOffset`; a module-filtered count is not the
+whole application denominator. Request `includeDescriptions:true`, optionally `moduleId`, when
 application/module requirements are needed. These are live catalog pages, not a frozen snapshot.
 Internal backend context caching remains unchanged; this reduces model-visible output, not
 backend fetch count or proven memory allocation. Discovery never proves runtime authorization.
+
+Previously message-only basic artifact errors now expose a stable `code` and an artifact-relative JSON Pointer in
+`target`, with `artifactIndex` locating the item in the submitted batch. Existing specialized
+page/Gateway/flow diagnostics keep their own rule codes and target forms. Repair only the located,
+evidence-supported fields and validate again; a diagnostic never changes the submitted document.
+Browser input admission and stdio input diagnostics retain at most four schema-only `issues`;
+`issueCount` records the real total and `issuesTruncated` states whether others are omitted.
+These counts also survive directed recovery and exhaustion. Rejected argument values are not
+echoed; the existing required-field and enum hints come from the declared schema.
+
+ShenBi ToolSearch host `searchTerms` add Chinese capability keywords for discovery. They are not
+tool aliases, authorization, or model-facing input-schema fields; stdio wire names and arguments
+retain their canonical contracts.
 
 Embedded artifact staging and commit results carry the affected workspace paths. The runtime
 captures intended content only for a successful stage's targets and reads back the committed

@@ -1888,7 +1888,7 @@ export class QueryEngine {
       this.executionMetrics.phase = 'repairing';
       this.executionMetrics.submitAttempts += 1;
       this.executionMetrics.submitRejected += 1;
-      this.executionMetrics.schemaIssueCount += error.issues.length;
+      this.executionMetrics.schemaIssueCount += error.issueCount;
     }
     const tool = this.tools.find((candidate) => candidate.name === error.toolName);
     return sanitizedToolInputDiagnostic(error, input, tool?.inputSchema);
@@ -2315,6 +2315,8 @@ export class QueryEngine {
         toolName: error.toolName,
         attempt: recovery.attempt,
         issues: error.issues.slice(0, 4),
+        issueCount: error.issueCount,
+        issuesTruncated: error.issuesTruncated,
       },
     });
     await this.persistTranscript();
@@ -2660,6 +2662,7 @@ function toolInputRecoveryExhausted(
     code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
     toolName: recovery.toolName,
     issues: error.issues,
+    issueCount: error.issueCount,
     retryable: false,
     primaryErrorCode: recovery.primaryErrorCode,
     recoveryGroupId: recovery.groupId,
@@ -2692,6 +2695,8 @@ function sanitizedToolInputDiagnostic(
       : undefined;
   return {
     schemaIssues: error.issues.slice(0, 4),
+    issueCount: error.issueCount,
+    issuesTruncated: error.issuesTruncated,
     inputKeys: inputRecord ? Object.keys(inputRecord).sort().slice(0, 12) : [],
     pageValueType: valueType(inputRecord?.page),
     inputUnavailable,

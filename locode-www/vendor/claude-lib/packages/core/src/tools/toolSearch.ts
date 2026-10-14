@@ -52,7 +52,7 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
               .filter((tool) => !options.isActive(tool))
               .map((tool) => ({
                 tool,
-                score: searchScore(query, `${tool.name} ${tool.description}`),
+                score: searchScore(query, `${tool.name} ${tool.description}`, tool.searchTerms),
               }))
               .filter((entry) => entry.score > 0)
               .sort(
@@ -99,16 +99,33 @@ function summary(tool: RuntimeTool) {
   return { name: tool.name, description: compactDescription(tool.description) };
 }
 
-function searchScore(query: string, candidate: string): number {
+function searchScore(
+  query: string,
+  candidate: string,
+  searchTerms: readonly string[] = [],
+): number {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return 0;
   const normalizedCandidate = candidate.toLowerCase();
   if (normalizedCandidate.includes(normalizedQuery)) return 100 + normalizedQuery.length;
   const tokens = normalizedQuery.split(/[^a-z0-9_\-\u4e00-\u9fff]+/).filter(Boolean);
-  return tokens.reduce(
+  const literalScore = tokens.reduce(
     (score, token) => score + (normalizedCandidate.includes(token) ? 10 + token.length : 0),
     0,
   );
+  // Supplied keywords match inside unsegmented sentences; no locale dictionary or
+  // platform-specific expansion belongs in core. Exact-name selection stays above.
+  const terms = new Set(searchTerms.map((term) => term.trim().toLowerCase()).filter(Boolean));
+  const latinWords = new Set(normalizedQuery.match(/[a-z0-9_-]+/g) ?? []);
+  const keywordScore = [...terms].reduce(
+    (score, term) =>
+      score +
+      ((/^[a-z0-9_-]+$/.test(term) ? latinWords.has(term) : normalizedQuery.includes(term))
+        ? 10 + term.length
+        : 0),
+    0,
+  );
+  return literalScore + keywordScore;
 }
 
 function compactDescription(value: string): string {

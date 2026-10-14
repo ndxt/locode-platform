@@ -6,6 +6,7 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
@@ -19,6 +20,46 @@ import {
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
 import { LocodePartialWriteError } from '../src/partialWrite.js';
+
+test('publication admission preserves real bounded issue totals before skills, permission or backend access', async () => {
+  let publications = 0;
+  let permissions = 0;
+  const tool = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    publishArtifact: async () => {
+      publications++;
+      return { ok: true };
+    },
+  } as never).find((tool) => tool.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)!;
+  const result = await finishRuntimeDictionaryTool(
+    tool,
+    {
+      applicationId: 'app1',
+      fileId: 7,
+      fileType: 'db',
+      confirmPublish: 'yes',
+      expectedDraftDigest: 7,
+      unknownOne: 'private-value',
+      unknownTwo: 'private-value',
+    },
+    'allow',
+    () => {
+      permissions++;
+    },
+  );
+  assert.equal(result.isError, true);
+  const diagnostic = result.data as {
+    issueCount: number;
+    issuesTruncated: boolean;
+    issues: string[];
+  };
+  assert.equal(diagnostic.issueCount, 6);
+  assert.equal(diagnostic.issuesTruncated, true);
+  assert.equal(diagnostic.issues.length, 4);
+  assert.ok(!JSON.stringify(result).includes('private-value'));
+  assert.equal(permissions, 0);
+  assert.equal(publications, 0);
+});
 
 test('metadata verification failure retains original stage and receipt state without echoing draft bodies', async () => {
   const tools = createLocodeArtifactRuntimeTools({
@@ -538,7 +579,12 @@ test('artifact commit reconciles only file IDs from its native receipt before re
     },
   ).find((candidate) => candidate.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!;
 
-  const result = await finishRuntimeDictionaryTool(tool, { stageId: 'stage-b15' }, 'allow', () => {});
+  const result = await finishRuntimeDictionaryTool(
+    tool,
+    { stageId: 'stage-b15' },
+    'allow',
+    () => {},
+  );
 
   assert.equal(result.isError, undefined);
   assert.deepEqual(events, ['reconcile:b15-requirements,b15-plan', 'refresh']);

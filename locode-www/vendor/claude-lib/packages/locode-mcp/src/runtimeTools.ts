@@ -61,6 +61,7 @@ import { validateLocodeToolInput } from './toolInputValidation.js';
 import { readLocodePartialWriteDetails } from './partialWrite.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerification.js';
+import { locodeToolSearchTerms } from './locodeToolSearchTerms.js';
 
 function artifactReadIdentity(
   ref: LocodeArtifactRef,
@@ -154,6 +155,7 @@ export function createLocodeArtifactRuntimeTools(
   ).map(
     (definition): RuntimeTool => ({
       ...definition,
+      searchTerms: locodeToolSearchTerms(definition.name),
       description: runtimeToolDescription(
         definition.name,
         definition.description,
@@ -379,7 +381,12 @@ export function createLocodeArtifactRuntimeTools(
             if (missing) return toolError(JSON.stringify(missing, null, 2), missing);
           } catch (error) {
             if (error instanceof LocodeToolInputValidationError) {
-              return toolError(error.message, { code: error.code, issues: error.issues });
+              return toolError(error.message, {
+                code: error.code,
+                issues: error.issues,
+                issueCount: error.issueCount,
+                issuesTruncated: error.issuesTruncated,
+              });
             }
             return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
           }
@@ -618,7 +625,12 @@ export function createLocodeArtifactRuntimeTools(
             : toolResult(JSON.stringify(output, null, 2), output);
         } catch (error) {
           if (error instanceof LocodeToolInputValidationError) {
-            return toolError(error.message, { code: error.code, issues: error.issues });
+            return toolError(error.message, {
+              code: error.code,
+              issues: error.issues,
+              issueCount: error.issueCount,
+              issuesTruncated: error.issuesTruncated,
+            });
           }
           if (error instanceof LocodeWorkspaceCommitError) {
             return toolError(JSON.stringify(error.diagnostic, null, 2), {

@@ -326,6 +326,7 @@ export interface LocodeFileOperationCommitResult {
 export interface LocodeFileSearchInput {
   query?: string;
   fileType?: LocodeArtifactType;
+  moduleId?: string;
   limit?: number;
   offset?: number;
 }
@@ -333,6 +334,7 @@ export interface LocodeFileSearchInput {
 export interface LocodeFileSearchResult {
   query?: string;
   fileType?: LocodeArtifactType;
+  moduleId?: string;
   total: number;
   offset: number;
   limit: number;

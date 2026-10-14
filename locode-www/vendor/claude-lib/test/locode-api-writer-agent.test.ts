@@ -8,6 +8,7 @@ import type {
   ToolExecutionResult,
 } from '../packages/core/src/browser.js';
 import { admitRuntimeToolCall } from '../packages/core/src/browser.js';
+import { createToolSearchTool } from '../packages/core/src/tools/toolSearch.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
 import { readCanonicalApiMetadata } from '../packages/locode-mcp/src/apiDocumentation.js';
 import { gatewayDocumentToDraftFields } from '../packages/locode-mcp/src/gatewayDraft.js';
@@ -37,6 +38,24 @@ import {
 } from './fixtures/locode-api-writer-pilot.js';
 
 describe('Locode API typed profile', () => {
+  it('discovers the API pilot only for an explicit delegation phrase instead of ordinary API work', async () => {
+    const tools = createLocodeApiRuntimeToolFactory().createTools();
+    const active = new Set<string>();
+    const search = createToolSearchTool({
+      tools: () => tools,
+      isActive: (tool) => active.has(tool.name),
+      activate: (names) => names.forEach((name) => active.add(name)),
+    });
+    await execute(search, { query: '\u63a5\u53e3' }, {} as ToolExecutionContext);
+    expect(active.size).toBe(0);
+    await execute(
+      search,
+      { query: '\u4f7f\u7528\u63a5\u53e3\u5b50\u4ee3\u7406' },
+      {} as ToolExecutionContext,
+    );
+    expect([...active]).toEqual([LOCODE_API_DELEGATE_TOOL_NAME]);
+  });
+
   it('delivers a canonical graph whose nonempty query descriptors remain readable in native API metadata', async () => {
     const pilot = setup('create', true, undefined, true);
     pilot.order.contract.parameters.push({
@@ -596,15 +615,131 @@ describe('Locode API typed profile', () => {
     expect(result.data).toMatchObject({ validationPassed: false });
   });
 
-  it('runs the actual canonical artifact static validator and rejects an incomplete graph despite a successful object submission', async () => {
+  it('rejects an incomplete graph before writing while preserving the separate canonical validation requirement', async () => {
     const pilot = setup('create', true, undefined, true);
-    const result = await pilot.delegate(pilot.successChild);
-    expect(pilot.workspace.writes).toHaveLength(1);
-    expect(pilot.canonicalChecks).toHaveLength(1);
-    expect(pilot.canonicalChecks[0]!.ok).toBe(false);
-    expect(pilot.canonicalChecks[0]!.issues.some((issue) => issue.severity === 'error')).toBe(true);
+    const result = await pilot.delegate(async function* () {
+      yield start();
+      await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
+      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, {
+        api: { ...submitted(pilot.order), edges: [] },
+      });
+      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
+      expect(rejected.data).toMatchObject({
+        issueCount: expect.any(Number),
+        issuesTruncated: false,
+        checkedCategories: expect.arrayContaining(['graph', 'control-flow']),
+      });
+      expect(pilot.workspace.writes).toHaveLength(0);
+      yield terminal();
+      return 'claims completion without an accepted candidate';
+    });
+    expect(pilot.workspace.writes).toHaveLength(0);
+    expect(pilot.canonicalChecks).toHaveLength(0);
     expect(result.errorCode).toBe('LOCODE_API_WORKFLOW_INCOMPLETE');
     expect(result.data).toMatchObject({ validationPassed: false, nativeSaved: false });
+  });
+
+  it('rejects an overlong UTF-16 description before writing and returns bounded schema-only diagnostics without normalizing input', async () => {
+    const pilot = setup();
+    const api = submitted(pilot.order);
+    const invalid = { ...api, meta: { ...api.meta, optDesc: '\u{1F600}'.repeat(128) + 'x' } };
+    const original = structuredClone(invalid);
+    const result = await pilot.delegate(async function* () {
+      yield start();
+      await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
+      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: invalid });
+      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
+      expect(rejected.data).toMatchObject({
+        issueCount: 1,
+        issuesTruncated: false,
+        issues: [
+          { ruleId: 'document-description-too-long', target: 'meta.optDesc', expected: 256 },
+        ],
+      });
+      expect(JSON.stringify(rejected)).not.toContain(invalid.meta.optDesc);
+      expect(invalid).toEqual(original);
+      expect(pilot.workspace.writes).toHaveLength(0);
+      const boundary = { ...api, meta: { ...api.meta, optDesc: '\u{1F600}'.repeat(128) } };
+      expect((await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: boundary })).isError).not.toBe(
+        true,
+      );
+      await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
+      await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
+      yield terminal();
+      return 'accepted only the explicitly corrected boundary';
+    });
+    expect(result.isError).not.toBe(true);
+    expect(pilot.workspace.writes).toHaveLength(1);
+  });
+
+  it('preserves a checked draft after a rejected repair and blocks false completion until a new candidate is accepted and checked', async () => {
+    const pilot = setup();
+    const api = submitted(pilot.order);
+    const result = await pilot.delegate(async function* () {
+      yield start();
+      await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
+      await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api });
+      await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
+      await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
+      const checked = pilot.workspace.current();
+      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, {
+        api: { ...api, meta: { ...api.meta, optDesc: 'x'.repeat(257) } },
+      });
+      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
+      expect(pilot.workspace.current()).toEqual(checked);
+      expect(pilot.workspace.writes).toHaveLength(1);
+      await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
+      await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
+      yield terminal();
+      return 'claims the rejected repair succeeded';
+    });
+    expect(result.errorCode).toBe('LOCODE_API_WORKFLOW_INCOMPLETE');
+    expect(result.data).toMatchObject({
+      candidateBlocked: true,
+      submission: 1,
+      nativeSaved: false,
+    });
+  });
+
+  it('counts all static errors while returning only eight schema diagnostics and no actual expression values', async () => {
+    const pilot = setup();
+    const api = submitted(pilot.order);
+    const expression = '{{ customer.password }}';
+    const invalid = {
+      ...api,
+      nodes: [
+        api.nodes[0],
+        { ...api.nodes[1], config: { resultType: 'data', returnData: expression } },
+      ],
+      edges: Array.from({ length: 12 }, (_, index) => ({
+        id: `to_missing_${index}`,
+        source: 'start',
+        sourceHandle: 'request',
+        target: `missing_${index}`,
+        targetHandle: 'result',
+      })),
+    };
+    await pilot.delegate(async function* () {
+      yield start();
+      await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
+      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: invalid });
+      const diagnostic = rejected.data as {
+        issueCount: number;
+        issues: unknown[];
+        issuesTruncated: boolean;
+      };
+      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
+      expect(diagnostic.issueCount).toBeGreaterThan(8);
+      expect(diagnostic.issues).toHaveLength(8);
+      expect(diagnostic.issuesTruncated).toBe(true);
+      expect(diagnostic.issues.every((issue) => !Object.hasOwn(issue as object, 'actual'))).toBe(
+        true,
+      );
+      expect(JSON.stringify(rejected)).not.toContain(expression);
+      expect(pilot.workspace.writes).toHaveLength(0);
+      yield terminal();
+      return 'blocked';
+    });
   });
 
   it('binds concurrent same-target work orders to their actual child and rejects one stale CAS instead of crossing contracts', async () => {
@@ -824,9 +959,23 @@ function submitted(order: ReturnType<typeof createApiWriterPilotWorkOrder>) {
         position: { x: 0, y: 0 },
         config: { httpMethod: order.request.method, path: order.request.path },
       },
-      { id: 'end', kind: 'end', label: 'End', position: { x: 480, y: 0 }, config: {} },
+      {
+        id: 'end',
+        kind: 'end',
+        label: 'End',
+        position: { x: 480, y: 0 },
+        config: { resultType: 'data', returnData: { __type__: 'variable', value: 'start' } },
+      },
     ],
-    edges: [],
+    edges: [
+      {
+        id: 'to_end',
+        source: 'start',
+        sourceHandle: 'request',
+        target: 'end',
+        targetHandle: 'result',
+      },
+    ],
     extProps: {
       params: order.contract.parameters,
       requestBody: order.contract.requestBody,

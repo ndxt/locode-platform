@@ -2594,10 +2594,16 @@ export class LocodeArtifactService {
 
   async searchFiles(input: LocodeFileSearchInput = {}): Promise<LocodeFileSearchResult> {
     const { offset, limit } = contextPage(input);
+    if (
+      input.moduleId !== undefined &&
+      (typeof input.moduleId !== 'string' || !input.moduleId.trim())
+    )
+      throw new Error('moduleId must be a non-blank native module ID when supplied.');
     const context = await this.getContext();
     const query = normalizeString(input.query)?.toLowerCase();
     const results = context.artifacts
       .filter((artifact) => {
+        if (input.moduleId !== undefined && artifact.moduleId !== input.moduleId) return false;
         if (input.fileType && artifact.fileType !== input.fileType) return false;
         if (!query) return true;
         return [
@@ -2617,6 +2623,7 @@ export class LocodeArtifactService {
     return {
       ...(query ? { query } : {}),
       ...(input.fileType ? { fileType: input.fileType } : {}),
+      ...(input.moduleId !== undefined ? { moduleId: input.moduleId } : {}),
       total: results.length,
       offset,
       limit,
@@ -7445,6 +7452,8 @@ function validateArtifactInput(
     issues.push({
       artifactIndex,
       severity: 'error',
+      code: 'ARTIFACT_FILE_TYPE_INVALID',
+      target: '/fileType',
       message: 'fileType must be page, mobile, api, flow, or react-page.',
     });
   }
@@ -7482,17 +7491,27 @@ function validateArtifactInput(
       issues.push({
         artifactIndex,
         severity: 'error',
+        code: 'ARTIFACT_DOCUMENT_TYPE_INVALID',
+        target: '/docType',
         message: '普通文档必须有匹配的 docType，系统单例不能进入文件树。',
       });
     }
     if (!(artifact.name || artifact.path))
-      issues.push({ artifactIndex, severity: 'error', message: '文档必须提供名称或路径。' });
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        code: 'ARTIFACT_NAME_REQUIRED',
+        target: '/name',
+        message: '文档必须提供名称或路径。',
+      });
     if (
       artifact.fileType === 'md' ? typeof artifact.source !== 'string' : !isRecord(artifact.content)
     ) {
       issues.push({
         artifactIndex,
         severity: 'error',
+        code: 'ARTIFACT_DOCUMENT_BODY_INVALID',
+        target: artifact.fileType === 'md' ? '/source' : '/content',
         message: 'Markdown 使用 source，JSON 文档使用 content。',
       });
     }
@@ -7512,6 +7531,8 @@ function validateArtifactInput(
       issues.push({
         artifactIndex,
         severity: 'error',
+        code: 'ARTIFACT_CODE_PAGE_USE_CASE_REQUIRED',
+        target: '/codePageUseCase',
         message:
           'react-page requires codePageUseCase: explicit-user-confirmed or json-impractical.',
       });
@@ -7520,6 +7541,8 @@ function validateArtifactInput(
       issues.push({
         artifactIndex,
         severity: 'error',
+        code: 'ARTIFACT_NAME_REQUIRED',
+        target: '/name',
         message: 'react-page artifact name or path is required.',
       });
     }
@@ -7527,6 +7550,8 @@ function validateArtifactInput(
       issues.push({
         artifactIndex,
         severity: 'error',
+        code: 'ARTIFACT_SOURCE_REQUIRED',
+        target: '/source',
         message: 'react-page source must be a non-empty TSX string.',
       });
       return issues;
@@ -7537,7 +7562,13 @@ function validateArtifactInput(
     return issues;
   }
   if (!isRecord(artifact.content)) {
-    issues.push({ artifactIndex, severity: 'error', message: 'content must be a JSON object.' });
+    issues.push({
+      artifactIndex,
+      severity: 'error',
+      code: 'ARTIFACT_CONTENT_INVALID',
+      target: '/content',
+      message: 'content must be a JSON object.',
+    });
     return issues;
   }
   const id = artifactIdFromContent(artifact);
@@ -7546,6 +7577,8 @@ function validateArtifactInput(
     issues.push({
       artifactIndex,
       severity: 'error',
+      code: 'ARTIFACT_ID_REQUIRED',
+      target: '/content/id',
       message: 'artifact content.id or fileId is required.',
     });
   }
@@ -7553,6 +7586,8 @@ function validateArtifactInput(
     issues.push({
       artifactIndex,
       severity: 'error',
+      code: 'ARTIFACT_NAME_REQUIRED',
+      target: '/content/name',
       message: 'artifact name or content.name is required.',
     });
   }
@@ -7560,6 +7595,8 @@ function validateArtifactInput(
     issues.push({
       artifactIndex,
       severity: 'error',
+      code: 'ARTIFACT_API_TYPE_INVALID',
+      target: '/content/type',
       message: 'api artifact content.type must be api-gateway.',
     });
   }
@@ -7567,6 +7604,8 @@ function validateArtifactInput(
     issues.push({
       artifactIndex,
       severity: 'error',
+      code: 'ARTIFACT_FLOW_TYPE_INVALID',
+      target: '/content/type',
       message: 'flow artifact must be a workflow-flow document.',
     });
   }
@@ -7599,6 +7638,8 @@ function validateArtifactInput(
     issues.push({
       artifactIndex,
       severity: 'error',
+      code: 'ARTIFACT_PAGE_BODY_REQUIRED',
+      target: '/content/body',
       message: 'page/mobile artifact content.body is required.',
     });
   }

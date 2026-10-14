@@ -363,6 +363,8 @@ test('invalid artifact input returns a redacted structured diagnostic before sid
           artifactCount?: number;
           artifacts?: Array<Record<string, unknown>>;
           issues?: string[];
+          issueCount?: number;
+          issuesTruncated?: boolean;
         };
       }
     ).error;
@@ -390,6 +392,8 @@ test('invalid artifact input returns a redacted structured diagnostic before sid
     });
     assert.ok((diagnostic?.issues?.length ?? 0) > 0);
     assert.ok((diagnostic?.issues?.length ?? 0) <= 4);
+    assert.ok((diagnostic?.issueCount ?? 0) >= (diagnostic?.issues?.length ?? 0));
+    assert.equal(diagnostic?.issuesTruncated, diagnostic!.issueCount! > diagnostic!.issues!.length);
     assert.equal(stageCalls, 0);
     assert.equal(heartbeatCalls, 0);
     assert.equal(activityCalls, 0);
@@ -455,6 +459,8 @@ test('invalid localFiles input returns a redacted structured diagnostic before s
           topLevelKeys?: string[];
           localFileCount?: number;
           localFiles?: Array<Record<string, unknown>>;
+          issueCount?: number;
+          issuesTruncated?: boolean;
         };
       }
     ).error;
@@ -464,6 +470,8 @@ test('invalid localFiles input returns a redacted structured diagnostic before s
     assert.equal(diagnostic?.topLevelKeyCount, 2);
     assert.deepEqual(diagnostic?.topLevelKeys, ['applicationId', 'localFiles']);
     assert.equal(diagnostic?.localFileCount, 1);
+    assert.equal(diagnostic?.issueCount, 1);
+    assert.equal(diagnostic?.issuesTruncated, false);
     assert.deepEqual(diagnostic?.localFiles, [
       {
         localFileIndex: 0,

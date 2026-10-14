@@ -250,6 +250,39 @@ const detailPage = generatePageTemplate({
   pageKind: 'detail',
   pageId: ids.detail,
 });
+const noSearchListPage = generatePageTemplate({
+  ...commonSpec,
+  pageKind: 'list',
+  pageId: 'no-search-list-01',
+  formPageId: ids.form,
+  detailPageId: ids.detail,
+  operations: ['add', 'edit', 'view', 'delete'],
+  fields: fields.map((field) => ({ ...field, searchable: false })),
+});
+
+assert(
+  !noSearchListPage.body.children.some((node) => node.id === 'search-card'),
+  'a list without searchable fields must not render a search panel',
+);
+assert(
+  !noSearchListPage.methods.handleReset.body.some((action) => action.type === 'resetForm'),
+  'a list without a search Form must not try to reset a missing Form',
+);
+assert(
+  JSON.stringify(noSearchListPage.methods.handleReset.body) ===
+    JSON.stringify(
+      listPage.methods.handleReset.body.filter((action) => action.type !== 'resetForm'),
+    ),
+  'reset without a search Form must still clear filters, reset pageNo and query explicit empty filters',
+);
+assert(
+  JSON.stringify(noSearchListPage.methods.query) === JSON.stringify(listPage.methods.query) &&
+    JSON.stringify(noSearchListPage.methods.handleTableChange) ===
+      JSON.stringify(listPage.methods.handleTableChange) &&
+    JSON.stringify(noSearchListPage.state.pagination) === JSON.stringify(listPage.state.pagination),
+  'omitting search fields must preserve API query, paging and sorting behavior',
+);
+writeJson('无筛选用户列表.page.json', noSearchListPage);
 
 const listText = JSON.stringify(listPage);
 const formText = JSON.stringify(formPage);

@@ -48,6 +48,8 @@ export class LocodeLocalArtifactFileError extends Error {
       toolName: resolveLocodeToolWireName(toolName),
       ...summarizeLocodeToolInput(input),
       issues: this.issues,
+      issueCount: this.issues.length,
+      issuesTruncated: false,
     };
   }
 }

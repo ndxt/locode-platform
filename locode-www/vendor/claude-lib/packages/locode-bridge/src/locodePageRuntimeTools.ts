@@ -198,6 +198,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
   return {
     name: LOCODE_PAGE_DELEGATE_TOOL_NAME,
     managedDelegation: true,
+    searchTerms: ['页面子代理', '页面委派', 'Page子代理', 'Page委派', '专用页面代理'],
     effects: { workspace: 'none', external: 'read' },
     description:
       'Delegates exactly one Locode PageSchema page from a complete typed work order and waits for its result by default. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation. With explicit background execution, wait for completion and successful validation/diff before staging; queued/running or an AgentWait timeout is not completion.',

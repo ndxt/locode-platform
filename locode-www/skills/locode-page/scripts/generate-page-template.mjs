@@ -858,7 +858,7 @@ function generateListPage(spec) {
     handleReset: {
       params: [],
       body: [
-        { type: 'resetForm', formRef: 'search-form' },
+        ...(searchFields.length > 0 ? [{ type: 'resetForm', formRef: 'search-form' }] : []),
         { type: 'setState', key: 'filterValues', value: {} },
         {
           type: 'setState',

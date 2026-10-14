@@ -18,7 +18,7 @@ import {
   type LocodeApiWriterContext,
 } from '@local/claude-code-agent-locode-mcp/browser';
 import { LOCODE_API_WRITER_AGENT } from './locodeApiWriterAgent.js';
-import { validateGatewayApiPersistedShape } from '@shenbi/schema';
+import { validateGatewayApiPersistedShape, validateGatewayApiStaticDocument } from '@shenbi/schema';
 
 export const LOCODE_API_DELEGATE_TOOL_NAME = 'mcp__locode_api__delegate';
 export const LOCODE_API_CONTEXT_TOOL_NAME = 'mcp__locode_api__context';
@@ -41,6 +41,7 @@ interface BoundApi {
   targetRead: boolean;
   validated: number;
   diffed: number;
+  candidateBlocked: boolean;
   closed: boolean;
   busy: boolean;
 }
@@ -105,6 +106,13 @@ export function createLocodeApiRuntimeToolFactory(
       const tools: RuntimeTool[] = [];
       tools.push({
         name: LOCODE_API_DELEGATE_TOOL_NAME,
+        searchTerms: [
+          '\u63a5\u53e3\u5b50\u4ee3\u7406',
+          '\u63a5\u53e3\u59d4\u6d3e',
+          'API\u5b50\u4ee3\u7406',
+          'API\u59d4\u6d3e',
+          '\u4e13\u7528\u63a5\u53e3\u4ee3\u7406',
+        ],
         managedDelegation: true,
         description:
           'Delegates one Gateway API from reviewed application/generation/module/target versions and dependency contracts, and waits for submit, successful validation and diff. Saves and publication remain parent-owned.',
@@ -181,6 +189,7 @@ export function createLocodeApiRuntimeToolFactory(
               targetRead: false,
               validated: 0,
               diffed: 0,
+              candidateBlocked: false,
               closed: false,
               busy: false,
             };
@@ -228,6 +237,7 @@ export function createLocodeApiRuntimeToolFactory(
                 data,
               );
             if (
+              bound.candidateBlocked ||
               !bound.submissions ||
               bound.validated !== bound.submissions ||
               bound.diffed !== bound.submissions
@@ -355,6 +365,9 @@ export function createLocodeApiRuntimeToolFactory(
               'LOCODE_API_BUSY',
             );
           bound.busy = true;
+          // A rejected new proposal cannot be reported as a successfully repaired delivery.
+          // Keep the last accepted bytes and their historical checks until an explicit correction.
+          bound.candidateBlocked = true;
           try {
             admitRuntimeToolCall({ id: context.toolUseId, name: submit.name, input }, [submit]);
             if (
@@ -373,6 +386,30 @@ export function createLocodeApiRuntimeToolFactory(
             await refresh(bound);
             const api = (input as { api: Record<string, unknown> }).api;
             await assertApi(api, bound.order);
+            const preflight = validateGatewayApiStaticDocument(api);
+            if (!preflight.ok) {
+              const errors = preflight.issues.filter((issue) => issue.severity === 'error');
+              return failure(
+                'API candidate failed static validation before the local write. Correct the reported rules and targets while preserving the bound identity and complete contract. Canonical validation/diff and runtime acceptance remain separate.',
+                'LOCODE_API_CANDIDATE_INVALID',
+                {
+                  ...receipt(bound),
+                  checkedCategories: preflight.checkedCategories,
+                  issueCount: errors.length,
+                  issuesTruncated: errors.length > 8,
+                  issues: errors.slice(0, 8).map((issue) => ({
+                    ruleId: issue.ruleId,
+                    category: issue.category,
+                    ...(issue.target ? { target: issue.target.slice(0, 512) } : {}),
+                    ...(typeof issue.expected === 'number' || typeof issue.expected === 'boolean'
+                      ? { expected: issue.expected }
+                      : typeof issue.expected === 'string'
+                        ? { expected: issue.expected.slice(0, 256) }
+                        : {}),
+                  })),
+                },
+              );
+            }
             const source = `${JSON.stringify(api, null, 2)}\n`;
             if (source.length > 2 * 1024 * 1024)
               return failure(
@@ -410,6 +447,7 @@ export function createLocodeApiRuntimeToolFactory(
             if (!committed.ok) return failure(committed.message, committed.errorCode);
             bound.snapshot = committed.committedSnapshot;
             bound.submissions += 1;
+            bound.candidateBlocked = false;
             bound.validated = 0;
             bound.diffed = 0;
             trace(context, 'api.submit.completed', bound, { submission: bound.submissions });
@@ -516,6 +554,7 @@ function receipt(bound: BoundApi, runId?: string) {
       }),
     ),
     submission: bound.submissions,
+    candidateBlocked: bound.candidateBlocked,
     validationPassed: bound.validated === bound.submissions && bound.submissions > 0,
     diffCompleted: bound.diffed === bound.submissions && bound.submissions > 0,
     ...(bound.order.target.mode === 'create' ? { nativeTargetAbsent: true } : {}),

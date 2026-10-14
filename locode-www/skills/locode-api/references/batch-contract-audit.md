@@ -5,7 +5,9 @@ Read [api-contract-metadata.md](api-contract-metadata.md) for canonical contract
 load the Gateway graph schema only when reviewing or changing graph structure.
 
 For existing API batches, inventory only the requested application's paths/IDs first, using
-`file_search` or the embedded workspace's file listing. Do not read every complete document before
+`file_search` or the embedded workspace's file listing. Pass the selected native moduleId together
+with query/fileType to limit file_search to that exact module, and keep filters while paging; this
+module count does not replace the registered full task scope. Do not read every complete document before
 making the first edit. Process one API at a time (up to three small related APIs in a batch): read
 its current document and only the bound-page/metadata evidence needed for its contract, repair it,
 validate/diff/stage/commit the draft, then read it back before moving to the next batch. Finish every

@@ -19,6 +19,7 @@ import {
 } from '../packages/core/src/core.js';
 import { toAnthropicMessages } from '../packages/core/src/adapters/anthropicModel.js';
 import { toOpenAIMessages } from '../packages/core/src/adapters/modelRequest.js';
+import { verifyActualSchemaIssueMetrics } from './tool-input-count-scenario.js';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -44,6 +45,8 @@ const requiredValueTool: RuntimeTool = {
 };
 
 describe('runtime tool input admission', () => {
+  it('keeps actual child schema issue totals in metrics, safe trace and recovery metadata', () =>
+    verifyActualSchemaIssueMetrics((options) => createClaudeCodeAgentRuntime(options)));
   it('rejects malformed JSON without preserving a raw payload', () => {
     const secret = 'never-log-this-raw-value';
     let error: unknown;
@@ -95,6 +98,26 @@ describe('runtime tool input admission', () => {
       input: { value: 'x'.repeat(8 * 1024) },
     };
     expect(admitRuntimeToolCall(call, [requiredValueTool])).toBe(call);
+  });
+
+  it('reports every actual schema failure count without expanding or echoing the visible diagnostics', () => {
+    const properties = Object.fromEntries(
+      Array.from({ length: 6 }, (_, index) => [`field${index}`, { type: 'number' }]),
+    );
+    const tool = { ...requiredValueTool, inputSchema: { type: 'object', properties } };
+    const input = Object.fromEntries(Object.keys(properties).map((key) => [key, 'private-value']));
+    let rejection: ToolInputAdmissionError | undefined;
+    try {
+      admitRuntimeToolCall({ id: 'six-errors', name: tool.name, input }, [tool]);
+    } catch (error) {
+      rejection = error as ToolInputAdmissionError;
+    }
+    expect(rejection).toMatchObject({ issueCount: 6, issuesTruncated: true });
+    expect(rejection?.issues).toHaveLength(4);
+    expect(rejection?.details).toMatchObject({ issueCount: 6, issuesTruncated: true });
+    expect(toolInputRecoveryMessage(rejection!, 1, 1)).toContain('Showing 4 of 6 schema issues');
+    expect(JSON.stringify(rejection)).not.toContain('private-value');
+    expect(input.field5).toBe('private-value');
   });
 
   it('gives bounded schema enum choices without disclosing or coercing rejected input', () => {
@@ -150,6 +173,61 @@ describe('runtime tool input admission', () => {
 });
 
 describe('QueryEngine tool input recovery', () => {
+  it('keeps true diagnostic totals through directed recovery metadata and exhausted errors', async () => {
+    let executions = 0;
+    const properties = Object.fromEntries(
+      Array.from({ length: 6 }, (_, index) => [`field${index}`, { type: 'number' }]),
+    );
+    const tool: RuntimeTool = {
+      ...requiredValueTool,
+      inputSchema: { type: 'object', properties },
+      async *execute() {
+        yield* [];
+        executions++;
+        return { content: 'must not execute' };
+      },
+    };
+    let attempt = 0;
+    const model = new ScriptedBrowserModel(async () => {
+      attempt++;
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `count_${attempt}` },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `count_call_${attempt}`,
+          name: tool.name,
+          inputDelta: JSON.stringify(
+            Object.fromEntries(Object.keys(properties).map((key) => [key, 'private-value'])),
+          ),
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => [tool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('write'));
+    expect(executions).toBe(0);
+    expect(attempt).toBe(2);
+    expect(events.find((event) => event.type === 'runtime_error')).toMatchObject({
+      code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+      error: { details: { issueCount: 6, issuesTruncated: true } },
+    });
+    expect(
+      (await session.getMessages()).find(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+    ).toMatchObject({ metadata: { issueCount: 6, issuesTruncated: true } });
+  });
   it('repairs an enum using its choices and executes only the valid call once', async () => {
     const executed: unknown[] = [];
     const tool: RuntimeTool = {

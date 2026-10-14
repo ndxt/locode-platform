@@ -78,14 +78,21 @@ small edits, subject to an explicit user request to use a writer. Standard CRUD 
 When `context_get`, `file_read` or artifact tools are available, call `context_get` before
 generating page/API/flow files. Skills guide generation; tools provide backend context and draft IO.
 Context is a compact module index and full artifact counts; use file_search pages (nextOffset
-while hasMore) then file_read for target content. Request includeDescriptions:true, optionally
+while hasMore) then file_read for target content. For a selected business module, pass its exact
+native moduleId to file_search together with query/fileType; these filters intersect. Keep all
+filters on later pages. A module-filtered count does not replace the complete application scope.
+Request includeDescriptions:true, optionally
 moduleId, for application/module requirements. A first page never defines the full task scope.
 Before live artifact writes, read `references/live-mcp-progressive-workflow.md` for transport,
 authorization, receipts and recovery. For multi-file creation, commit the capability folder, APIs,
 form/detail pages, list page and menu in dependency order, one file per successful checkpoint.
 
 API, page and flow files follow `artifact_validate` → `artifact_diff` → `artifact_stage` →
-`artifact_commit`. Embedded Markdown plans/notes use the automatic synchronization checkpoint
+`artifact_commit`. Use basic issue code/target (JSON Pointer relative to that artifact) and
+artifactIndex to repair the exact fields. Schema errors show at most four issues; issueCount and
+issuesTruncated identify remaining errors without revealing rejected values. Validate again after
+repair; neither error diagnostics nor successful static checks prove runtime acceptance.
+Embedded Markdown plans/notes use the automatic synchronization checkpoint
 in `durable-task-workflow.md`: preserve the actual saved identity/type and compare the complete
 backend `source` before verification. A matching saved document needs no additional artifact commit.
 Before editing an existing Markdown file, use workspace `Read` on its full current path in this
