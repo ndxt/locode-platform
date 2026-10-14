@@ -18,7 +18,14 @@ create 工单的已认证上下文还交付共享 `authoringSkeleton` 与 digest
 和数据库。旧工作区适配器同样等待正在使用它的消费链结束。初始化在每次异步等待
 后复核代次；取消诊断只记录有限原因和变更键名，不记录配置值或提示正文。
 
-`LocodeWorkspaceAdapter` 将当前项目 VFS 映射到 `/workspace`。普通 Write/Edit
+文件清单、复制路径、AI `@` 引用及附件的 `uri` / `metadata.path` / `sourceUri` 共用真实
+VFS 的项目相对路径，例如 `每日打卡/打卡录入.api.json`；实际名为 `workspace` 的目录保留。
+已有明确来自工作区的 AI 附件只移除一次旧虚拟挂载前缀，历史附件读取时仅将明确旧
+`/workspace/` 来源同步保存为相对 `sourceUri`，其他上传/远程来源保持原样。设计计划的
+Locode 会话元数据及提示中的 `planFilePath` 同样保存项目相对路径，不修改文件节点、
+Manifest 目录关系或用户正文。
+`LocodeWorkspaceAdapter` 的内部工具解析仍将当前项目 VFS 映射到 `/workspace`，
+用于工具权限与子代理范围校验，不作为文件目录或对外文件清单的路径。普通 Write/Edit
 通过 `onDidChange` 刷新本地文件树；后台工具提交后通过现有
 `LocodeRuntimeHostOptions.refreshWorkspace` 等待 `workspace.refreshAfterRemoteWrite()`。
 该方法使用固定的项目/VFS，先请求新的远端增量，再使元数据缓存失效。

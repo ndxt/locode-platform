@@ -4,6 +4,7 @@ import type {
   WorkspaceAdapter,
 } from '@local/claude-code-agent-runtime/browser';
 import type { WebAttachmentRecord } from '@local/claude-code-agent-web';
+import { toWorkspaceRelativePath } from '@shenbi/editor-core';
 import { isLocodeDatabaseSnapshotReference } from './locodeWorkspaceAdapter.js';
 
 export interface WorkspaceAttachmentPruneResult {
@@ -13,31 +14,40 @@ export interface WorkspaceAttachmentPruneResult {
 
 export function getWorkspaceAttachmentPath(attachment: RuntimeAttachment): string | undefined {
   const metadata = attachment.metadata ?? {};
-  const metadataSource = stringValue(metadata.source);
-  const metadataPath = stringValue(metadata.path);
-  if (metadataSource === 'workspace') {
-    return normalizeWorkspaceContextPath(metadataPath ?? attachment.uri);
-  }
-  if (metadataPath && isWorkspacePathLike(metadataPath)) {
-    return normalizeWorkspaceContextPath(metadataPath);
-  }
-  if (attachment.uri && isWorkspacePathLike(attachment.uri)) {
-    return normalizeWorkspaceContextPath(attachment.uri);
-  }
-  return undefined;
+  if (metadata.source !== 'workspace') return undefined;
+  return normalizeWorkspaceAttachmentSourcePath(stringValue(metadata.path) ?? attachment.uri);
 }
 
 export function normalizeWorkspaceContextPath(path: string | undefined): string | undefined {
   if (!path) return undefined;
   const trimmed = path.trim();
   if (!trimmed || hasUriScheme(trimmed)) return undefined;
-  const normalized = trimmed.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/g, '');
-  if (!normalized) return undefined;
-  if (normalized === '/workspace') return '/workspace';
-  if (normalized.startsWith('/workspace/')) return normalized;
-  if (normalized === 'workspace') return '/workspace';
-  if (normalized.startsWith('workspace/')) return `/${normalized}`;
-  return normalized.startsWith('/') ? `/workspace${normalized}` : `/workspace/${normalized}`;
+  return toWorkspaceRelativePath(trimmed).replace(/\/+$/g, '') || undefined;
+}
+
+/** Only the explicit Locode workspace attachment source used the old virtual mount prefix. */
+function normalizeWorkspaceAttachmentSourcePath(path: string | undefined): string | undefined {
+  const normalized = path?.replace(/\\/g, '/');
+  return normalizeWorkspaceContextPath(
+    normalized?.startsWith('/workspace/') ? normalized.slice('/workspace/'.length) : normalized,
+  );
+}
+
+export function normalizeWorkspaceAttachment(attachment: RuntimeAttachment): RuntimeAttachment {
+  if (attachment.metadata?.source !== 'workspace') return attachment;
+  const path = getWorkspaceAttachmentPath(attachment);
+  if (!path || (attachment.uri === path && attachment.metadata.path === path)) return attachment;
+  return { ...attachment, uri: path, metadata: { ...attachment.metadata, path } };
+}
+
+/** These source URIs belong to the authenticated Locode session's workspace attachment history. */
+export function normalizeWorkspaceAttachmentRecord(
+  record: WebAttachmentRecord,
+): WebAttachmentRecord {
+  if (!record.sourceUri?.startsWith('/workspace/')) return record;
+  const sourceUri = normalizeWorkspaceAttachmentSourcePath(record.sourceUri);
+  if (!sourceUri || sourceUri === record.sourceUri) return record;
+  return { ...record, sourceUri };
 }
 
 export function filterKnownExistingWorkspaceAttachments(
@@ -45,7 +55,7 @@ export function filterKnownExistingWorkspaceAttachments(
   files: DirEntry[],
 ): RuntimeAttachment[] {
   const visiblePaths = workspaceFilePathSet(files);
-  return attachments.filter((attachment) => {
+  return attachments.map(normalizeWorkspaceAttachment).filter((attachment) => {
     const path = getWorkspaceAttachmentPath(attachment);
     if (!path || visiblePaths.has(path)) return true;
     return isHiddenDatabaseWorkspacePath(path);
@@ -57,8 +67,11 @@ export function filterWorkspaceAttachmentHistory(
   files: DirEntry[],
 ): WebAttachmentRecord[] {
   const visiblePaths = workspaceFilePathSet(files);
-  return records.filter((record) => {
-    const path = normalizeWorkspaceContextPath(record.sourceUri);
+  return records.map(normalizeWorkspaceAttachmentRecord).filter((record) => {
+    // New workspace references are relative; unrelated absolute upload sources are not VFS files.
+    const path = record.sourceUri?.startsWith('/')
+      ? undefined
+      : normalizeWorkspaceContextPath(record.sourceUri);
     if (!path || visiblePaths.has(path)) return true;
     return isHiddenDatabaseWorkspacePath(path);
   });
@@ -80,9 +93,15 @@ export function pruneWorkspaceAttachmentsForDeletedPath(
       removed.push(attachment);
       continue;
     }
-    kept.push(attachment);
+    kept.push(normalizeWorkspaceAttachment(attachment));
   }
-  return { attachments: removed.length > 0 ? kept : attachments, removed };
+  return {
+    attachments:
+      removed.length > 0 || kept.some((attachment, index) => attachment !== attachments[index])
+        ? kept
+        : attachments,
+    removed,
+  };
 }
 
 export async function pruneMissingWorkspaceAttachments(
@@ -96,20 +115,26 @@ export async function pruneMissingWorkspaceAttachments(
   for (const attachment of attachments) {
     const path = getWorkspaceAttachmentPath(attachment);
     if (!path || visiblePaths.has(path)) {
-      kept.push(attachment);
+      kept.push(normalizeWorkspaceAttachment(attachment));
       continue;
     }
     if (workspace && (await workspacePathExists(workspace, path))) {
-      kept.push(attachment);
+      kept.push(normalizeWorkspaceAttachment(attachment));
       continue;
     }
     if (!workspace && isHiddenDatabaseWorkspacePath(path)) {
-      kept.push(attachment);
+      kept.push(normalizeWorkspaceAttachment(attachment));
       continue;
     }
     removed.push(attachment);
   }
-  return { attachments: removed.length > 0 ? kept : attachments, removed };
+  return {
+    attachments:
+      removed.length > 0 || kept.some((attachment, index) => attachment !== attachments[index])
+        ? kept
+        : attachments,
+    removed,
+  };
 }
 
 export function describeRemovedWorkspaceAttachments(attachments: RuntimeAttachment[]): string {
@@ -133,18 +158,8 @@ function workspaceFilePathSet(files: DirEntry[]): Set<string> {
   return paths;
 }
 
-function isWorkspacePathLike(path: string): boolean {
-  if (hasUriScheme(path)) return false;
-  const normalized = path.trim().replace(/\\/g, '/');
-  return (
-    normalized.startsWith('/workspace') ||
-    normalized.startsWith('workspace/') ||
-    normalized.startsWith('/')
-  );
-}
-
 function hasUriScheme(value: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith('skill:');
+  return /^[a-z][a-z0-9+.-]*:/i.test(value);
 }
 
 function isHiddenDatabaseWorkspacePath(path: string): boolean {

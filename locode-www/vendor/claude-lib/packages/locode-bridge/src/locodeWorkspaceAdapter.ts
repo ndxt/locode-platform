@@ -13,7 +13,7 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { FILE_TYPE_EXTENSIONS } from '@shenbi/editor-core';
+import { FILE_TYPE_EXTENSIONS, toWorkspaceRelativePath } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
@@ -46,6 +46,8 @@ export interface LocodeWorkspaceChange {
 }
 
 export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
+  /** Convert a known tool path to the actual project-relative file path. */
+  toProjectRelativePath(path: string): string;
   setPlanDocumentPath(path: string): void;
   listFiles(): Promise<DirEntry[]>;
   nodeIdForPath(path: string): Promise<string | undefined>;
@@ -383,6 +385,11 @@ export function createLocodeWorkspaceAdapter({
   }
 
   const adapter: LocodeWorkspaceAdapter = {
+    toProjectRelativePath(path) {
+      return toWorkspaceRelativePath(
+        toNodePath(resolveWorkspacePath(path, workspaceRoot, workspaceRoot), workspaceRoot),
+      );
+    },
     async prepareArtifactStage(scope) {
       if (disposed) throw new Error('The Locode workspace has been closed.');
       await ensureInitialized();
@@ -631,7 +638,7 @@ export function createLocodeWorkspaceAdapter({
           await emitWorkspaceChange({
             operation: 'write',
             fileId: existingNode.id,
-            path: fullPath,
+            path: toWorkspaceRelativePath(writtenNode.path),
             fileType: existingNode.fileType,
             content: parsedContent,
           });
@@ -676,7 +683,7 @@ export function createLocodeWorkspaceAdapter({
         await emitWorkspaceChange({
           operation: 'create',
           fileId: created.id,
-          path: fullPath,
+          path: toWorkspaceRelativePath(persistedNode.path),
           fileType: created.fileType,
           content: parsedContent,
         });
@@ -709,7 +716,7 @@ export function createLocodeWorkspaceAdapter({
       return children
         .map((node) => ({
           name: displayNameForNode(node),
-          path: nodePathToWorkspacePath(node.path, workspaceRoot),
+          path: toWorkspaceRelativePath(node.path),
           isFile: node.type === 'file',
           isDirectory: node.type === 'directory',
         }))
@@ -734,7 +741,9 @@ export function createLocodeWorkspaceAdapter({
       const files = await adapter.listFiles();
       return limitItems(
         files
-          .map((file) => relativeSearchPath(base, file.path))
+          .map((file) =>
+            relativeSearchPath(base, resolveWorkspacePath(file.path, workspaceRoot, workspaceRoot)),
+          )
           .filter((file): file is string => file !== undefined)
           .filter((file) => re.test(file))
           .sort((a, b) => a.localeCompare(b)),
@@ -783,7 +792,10 @@ export function createLocodeWorkspaceAdapter({
       const files = await adapter.listFiles();
       const matches: GrepMatch[] = [];
       for (const file of files) {
-        const relative = relativeSearchPath(base, file.path);
+        const relative = relativeSearchPath(
+          base,
+          resolveWorkspacePath(file.path, workspaceRoot, workspaceRoot),
+        );
         if (relative === undefined) continue;
         if (include && !include.test(relative)) continue;
         const source = await readTextWithMetadata(file.path);
@@ -837,7 +849,7 @@ export function createLocodeWorkspaceAdapter({
             ? {
                 operation: 'delete',
                 fileId: node.id,
-                path: fullPath,
+                path: toWorkspaceRelativePath(node.path),
                 fileType: node.fileType,
               }
             : undefined,
@@ -949,8 +961,8 @@ export function createLocodeWorkspaceAdapter({
         await emitWorkspaceChange({
           operation: 'move',
           fileId: movedNode.id,
-          previousPath: sourcePath,
-          path: destinationPath,
+          previousPath: toWorkspaceRelativePath(sourceNode.path),
+          path: toWorkspaceRelativePath(movedNode.path),
           fileType: movedNode.type === 'file' ? movedNode.fileType : undefined,
         });
       });
@@ -960,7 +972,7 @@ export function createLocodeWorkspaceAdapter({
         .filter((node) => node.type === 'file')
         .map((node) => ({
           name: displayNameForNode(node),
-          path: nodePathToWorkspacePath(node.path, workspaceRoot),
+          path: toWorkspaceRelativePath(node.path),
           isFile: true,
           isDirectory: false,
         }))
@@ -975,7 +987,7 @@ export function createLocodeWorkspaceAdapter({
     },
     async pathForFileId(fileId) {
       const node = await findNodeById(fileId);
-      return node?.type === 'file' ? nodePathToWorkspacePath(node.path, workspaceRoot) : undefined;
+      return node?.type === 'file' ? toWorkspaceRelativePath(node.path) : undefined;
     },
     dispose() {
       disposed = true;

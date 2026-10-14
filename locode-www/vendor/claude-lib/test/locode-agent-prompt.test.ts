@@ -31,11 +31,27 @@ describe('locode agent prompt context', () => {
     );
 
     expect(prompt).toContain('activeFileId: __db_resource__svc__context');
-    expect(prompt).toContain('activeFilePath: /__db_resource__svc__context.db.json');
+    expect(prompt).toContain('activeFilePath: __db_resource__svc__context.db.json');
     expect(prompt).toContain('activeFileDbContext: DB resource or hidden DB AI context');
     expect(prompt).not.toContain('dbMetadataTools:');
     expect(prompt).not.toContain('testCaseGeneration:');
     expect(prompt.length).toBeLessThan(1000);
+  });
+
+  it.each([
+    ['/每日打卡/打卡录入.api.json', '每日打卡/打卡录入.api.json'],
+    ['/workspace/计划.md', 'workspace/计划.md'],
+  ])('uses the actual project-relative active file path %s', (filePath, expectedPath) => {
+    const prompt = buildLocodePrompt(
+      '检查当前文件',
+      {
+        vfs: {} as never,
+        getProjectId: () => 'app-1',
+        getActiveFile: () => ({ fileId: 'file', fileName: '当前文件', filePath }),
+      },
+      {} as never,
+    );
+    expect(prompt).toContain(`activeFilePath: ${expectedPath}`);
   });
 
   it('keeps resource and design document identities separate for a previously selected target', () => {
@@ -146,9 +162,9 @@ describe('locode agent prompt context', () => {
       context,
       undefined,
       'design',
-      '/plans/dictionary.md',
+      'plans/dictionary.md',
     );
-    expect(designPrompt).toContain('planFilePath: /plans/dictionary.md');
+    expect(designPrompt).toContain('planFilePath: plans/dictionary.md');
     expect(designPrompt).toContain('必须只生成或更新 runtime 指定的该 Markdown 计划文档');
     expect(designPrompt).toContain('建议可调整或跳过');
     expect(designPrompt).toContain('稳定任务编号');
@@ -223,7 +239,7 @@ describe('locode agent prompt context', () => {
       'User',
       'project-one',
       'page-1',
-      '/page-1.page.json',
+      'activeFilePath: page-1.page.json',
       'node-1',
       'Table',
     ]) {

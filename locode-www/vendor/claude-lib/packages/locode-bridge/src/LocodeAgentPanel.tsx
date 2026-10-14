@@ -21,6 +21,7 @@ import {
   type AgentEngineId,
 } from '@shenbi/agent-runtime';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { toWorkspaceRelativePath } from '@shenbi/editor-core';
 import {
   ChatPanel,
   appendLocalContextTimelineItem,
@@ -90,6 +91,10 @@ import {
 } from './locodeWorkspaceAdapter.js';
 import { LatestWorkspaceRefresh } from './workspaceRefresh.js';
 import {
+  LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY,
+  prepareLocodeDesignPlanFilePath,
+} from './designPlanFilePath.js';
+import {
   readActivePlanReference,
   requestsActivePlan,
   resumeRequestedPlanSession,
@@ -151,6 +156,7 @@ import {
   describeRemovedWorkspaceAttachments,
   filterKnownExistingWorkspaceAttachments,
   filterWorkspaceAttachmentHistory,
+  normalizeWorkspaceAttachment,
   pruneMissingWorkspaceAttachments,
   pruneWorkspaceAttachmentsForDeletedPath,
 } from './workspaceAttachmentPruning.js';
@@ -177,7 +183,6 @@ import {
 const TITLE_METADATA_KEY = 'locodeAgentTitle';
 const TITLE_SOURCE_METADATA_KEY = 'locodeAgentTitleSource';
 const TITLE_PROMPT_HASH_METADATA_KEY = 'locodeAgentTitlePromptHash';
-const PLAN_FILE_PATH_METADATA_KEY = 'locodeAgentPlanFilePath';
 const SUBAGENT_ROLES: AgentSubagentRole[] = [
   'explore',
   'review',
@@ -595,7 +600,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   const activeFilePath = useMemo(() => {
     const activeFile = options.getActiveFile?.();
-    return activeFile?.filePath ?? activeFile?.fileName;
+    const path = activeFile?.filePath ?? activeFile?.fileName;
+    return path ? toWorkspaceRelativePath(path) : undefined;
   }, [options]);
 
   const latestContextUsage = useMemo(
@@ -620,11 +626,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             attachments: visibleAttachmentHistory,
             currentAttachments: visibleCurrentAttachments,
             query: atMatch.query,
-          }).map((suggestion) =>
-            suggestion.type === 'workspace_file' && suggestion.label.startsWith('/workspace/')
-              ? { ...suggestion, label: suggestion.label.slice('/workspace/'.length) }
-              : suggestion,
-          )
+          })
         : [],
     [atMatch, visibleAttachmentHistory, visibleCurrentAttachments, workspaceFiles],
   );
@@ -1207,10 +1209,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       (nextHost && activeWorkspaceRef.current !== nextHost.workspace)
     )
       return attachmentsRef.current;
-    if (nextResult.removed.length === 0) return nextResult.attachments;
+    if (nextResult.attachments === attachmentsRef.current) return nextResult.attachments;
     attachmentsRef.current = nextResult.attachments;
     setAttachments(nextResult.attachments);
-    if (options.notify !== false) {
+    if (options.notify !== false && nextResult.removed.length > 0) {
       notifyRemovedWorkspaceAttachments(nextResult.removed);
     }
     return nextResult.attachments;
@@ -1963,7 +1965,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ): Promise<string> {
     const sessionId = nextHost.session.id;
     const record = await nextHost.db.sessions.get(sessionId);
-    const storedPath = normalizeStoredPlanFilePath(record?.metadata?.[PLAN_FILE_PATH_METADATA_KEY]);
+    const storedPath = normalizeStoredPlanFilePath(
+      record?.metadata?.[LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY],
+    );
     const activeFileId = optionsRef.current.getActiveFile?.()?.fileId;
     const activeNode = activeFileId
       ? await optionsRef.current.vfs.getNode(nextHost.projectId, activeFileId)
@@ -1971,22 +1975,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const activePlan =
       activeNode?.fileType === 'md' && activeNode.docType === 'plan' ? activeNode : undefined;
     const targetPath =
-      storedPath ?? activePlan?.path ?? (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
-    const resolvedPath = await nextHost.session.updatePlanFilePath(targetPath);
-    nextHost.workspace.setPlanDocumentPath(resolvedPath);
-    nextHost.session.enterPlanMode();
-    if (storedPath === resolvedPath) {
-      return resolvedPath;
-    }
-    await nextHost.db.sessions.update(sessionId, {
-      updatedAt: new Date().toISOString(),
-      metadata: {
-        ...(record?.metadata ?? {}),
-        [PLAN_FILE_PATH_METADATA_KEY]: resolvedPath,
-      },
-    });
+      storedPath ??
+      (activePlan ? toWorkspaceRelativePath(activePlan.path) : undefined) ??
+      (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
+    const path = await prepareLocodeDesignPlanFilePath(nextHost, targetPath, record);
     await refreshSessions(nextHost);
-    return resolvedPath;
+    return path;
   }
 
   async function resolveNewDesignPlanFilePath(
@@ -2011,13 +2005,13 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   ): Promise<string> {
     for (let index = 0; index < 100; index += 1) {
       const suffix = index === 0 ? '' : `_${index + 1}`;
-      const path = `/${baseName}${suffix}.md`;
+      const path = `${baseName}${suffix}.md`;
       const existing = await nextHost.workspace.readTextWithMetadata(path).catch(() => undefined);
       if (!existing?.exists) {
         return path;
       }
     }
-    return `/${baseName}_${Date.now()}.md`;
+    return `${baseName}_${Date.now()}.md`;
   }
 
   async function handleWebUiEvent(event: WebUiEvent) {
@@ -2290,7 +2284,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
     setPrompt((current) => insertAtMention(current, match, suggestion.label));
-    setAttachments((current) => [...current, suggestion.attachment]);
+    setAttachments((current) => [...current, normalizeWorkspaceAttachment(suggestion.attachment)]);
   }
 
   function selectCommandSuggestion(suggestion: CommandSuggestion, match: CommandMatch) {
@@ -2412,8 +2406,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         workspaceFilesRef.current,
         nextHost.workspace,
       );
+      inputAttachments = pruned.attachments;
       if (pruned.removed.length > 0) {
-        inputAttachments = pruned.attachments;
         if (options.attachments === undefined) {
           attachmentsRef.current = pruned.attachments;
           setAttachments(pruned.attachments);
@@ -3700,7 +3694,9 @@ export function buildLocodePrompt(
     options.getProjectName?.() ? `projectName: ${options.getProjectName?.()}` : undefined,
     activeFile?.fileId ? `activeFileId: ${activeFile.fileId}` : undefined,
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
-    activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
+    activeFile?.filePath
+      ? `activeFilePath: ${toWorkspaceRelativePath(activeFile.filePath)}`
+      : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
     activeFile?.docType ? `activeFileDocType: ${activeFile.docType}` : undefined,
     planRequest ? `requestedPlanDocumentId: ${planRequest.documentId}` : undefined,
@@ -3916,13 +3912,8 @@ function ensureDesignPlanSuffix(subject: string | undefined): string {
 }
 
 function isAgentRuntimeWorkspacePath(path: string | undefined): boolean {
-  const normalized = path?.replace(/\\/g, '/') ?? '';
-  return (
-    normalized === '/workspace/.agent-runtime' ||
-    normalized.startsWith('/workspace/.agent-runtime/') ||
-    normalized === '/.agent-runtime' ||
-    normalized.startsWith('/.agent-runtime/')
-  );
+  const normalized = toWorkspaceRelativePath(path ?? '');
+  return normalized === '.agent-runtime' || normalized.startsWith('.agent-runtime/');
 }
 
 function appendLocalSystemMessageToState(

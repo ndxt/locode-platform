@@ -116,7 +116,7 @@ test('remote commit waits for the real adapter to expose renamed, moved and upda
     release();
     assert.equal((await pending).isError, undefined);
     assert.equal(state.reads, readsBefore, 'synchronization only reads metadata');
-    assert.equal((await state.workspace.listFiles())[0]?.path, `/workspace${path}`);
+    assert.equal((await state.workspace.listFiles())[0]?.path, path!.slice(1));
     assert.equal(
       JSON.parse((await state.workspace.readTextWithMetadata(`/workspace${path}`)).content).name,
       name,
@@ -149,7 +149,7 @@ test('a late remote refresh cannot reactivate a closed adapter or populate anoth
   old.workspace.dispose();
   release();
   await assert.rejects(pending, /closed during/);
-  assert.equal((await current.workspace.listFiles())[0]?.path, '/workspace/before.api.json');
+  assert.equal((await current.workspace.listFiles())[0]?.path, 'before.api.json');
   assert.equal(current.pulls, 0);
   current.workspace.dispose();
 });

@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser';
 import type { WebAttachmentRecord } from '../packages/web/src/index.js';
@@ -5,9 +6,16 @@ import {
   filterKnownExistingWorkspaceAttachments,
   filterWorkspaceAttachmentHistory,
   getWorkspaceAttachmentPath,
+  normalizeWorkspaceAttachment,
+  normalizeWorkspaceAttachmentRecord,
+  normalizeWorkspaceContextPath,
   pruneMissingWorkspaceAttachments,
   pruneWorkspaceAttachmentsForDeletedPath,
 } from '../packages/locode-bridge/src/workspaceAttachmentPruning.js';
+import { listRuntimeAttachmentHistory } from '../packages/locode-bridge/src/runtimeHost.js';
+import { ClaudeWebDatabase } from '../packages/web/src/database.js';
+import { createIndexedDbAttachmentServiceFactory } from '../packages/web/src/attachments.js';
+import { buildAtSuggestions } from '../packages/web-ui/src/chat/atSuggestions.js';
 
 const workspaceAttachment = (path: string): RuntimeAttachment => ({
   type: 'file',
@@ -38,7 +46,7 @@ describe('locode agent workspace attachment pruning', () => {
       '/delete.api.json',
     );
 
-    expect(result.attachments).toEqual([kept, uploadedAttachment]);
+    expect(result.attachments).toEqual([workspaceAttachment('keep.api.json'), uploadedAttachment]);
     expect(result.removed).toEqual([removed]);
   });
 
@@ -46,9 +54,9 @@ describe('locode agent workspace attachment pruning', () => {
     const kept = workspaceAttachment('/workspace/other/list.api.json');
     const removed = workspaceAttachment('/workspace/apis/list.api.json');
 
-    const result = pruneWorkspaceAttachmentsForDeletedPath([kept, removed], '/workspace/apis');
+    const result = pruneWorkspaceAttachmentsForDeletedPath([kept, removed], 'apis');
 
-    expect(result.attachments).toEqual([kept]);
+    expect(result.attachments).toEqual([workspaceAttachment('other/list.api.json')]);
     expect(result.removed).toEqual([removed]);
   });
 
@@ -56,21 +64,21 @@ describe('locode agent workspace attachment pruning', () => {
     const existing = workspaceAttachment('/workspace/src/app.ts');
     const missing = workspaceAttachment('/workspace/src/missing.ts');
     const stat = vi.fn(async (path: string) => ({
-      exists: path === '/workspace/src/app.ts',
-      isFile: path === '/workspace/src/app.ts',
+      exists: path === 'src/app.ts',
+      isFile: path === 'src/app.ts',
       isDirectory: false,
       size: 0,
     }));
 
     const result = await pruneMissingWorkspaceAttachments(
       [existing, missing, uploadedAttachment],
-      [{ name: 'app.ts', path: '/workspace/src/app.ts', isFile: true, isDirectory: false }],
+      [{ name: 'app.ts', path: 'src/app.ts', isFile: true, isDirectory: false }],
       { stat },
     );
 
-    expect(result.attachments).toEqual([existing, uploadedAttachment]);
+    expect(result.attachments).toEqual([workspaceAttachment('src/app.ts'), uploadedAttachment]);
     expect(result.removed).toEqual([missing]);
-    expect(stat).toHaveBeenCalledWith('/workspace/src/missing.ts');
+    expect(stat).toHaveBeenCalledWith('src/missing.ts');
   });
 
   it('filters known-missing current attachments from @ suggestions', () => {
@@ -80,9 +88,9 @@ describe('locode agent workspace attachment pruning', () => {
     expect(
       filterKnownExistingWorkspaceAttachments(
         [existing, missing, uploadedAttachment],
-        [{ name: 'app.ts', path: '/workspace/src/app.ts', isFile: true, isDirectory: false }],
+        [{ name: 'app.ts', path: 'src/app.ts', isFile: true, isDirectory: false }],
       ),
-    ).toEqual([existing, uploadedAttachment]);
+    ).toEqual([workspaceAttachment('src/app.ts'), uploadedAttachment]);
   });
 
   it('filters workspace-backed history records that no longer exist', () => {
@@ -118,15 +126,144 @@ describe('locode agent workspace attachment pruning', () => {
   });
 
   it('normalizes workspace attachment paths from metadata and uri', () => {
-    expect(getWorkspaceAttachmentPath(workspaceAttachment('/src/app.ts'))).toBe(
-      '/workspace/src/app.ts',
-    );
+    expect(getWorkspaceAttachmentPath(workspaceAttachment('/src/app.ts'))).toBe('src/app.ts');
     expect(
       getWorkspaceAttachmentPath({
         type: 'file',
         uri: '/workspace/src/app.ts',
         metadata: { source: 'workspace' },
       }),
-    ).toBe('/workspace/src/app.ts');
+    ).toBe('src/app.ts');
+  });
+
+  it('only migrates the old absolute mount in explicit workspace attachment data', () => {
+    expect(
+      normalizeWorkspaceAttachment(workspaceAttachment('/workspace/workspace/计划.md')),
+    ).toEqual(workspaceAttachment('workspace/计划.md'));
+    expect(normalizeWorkspaceAttachment(workspaceAttachment('workspace/计划.md'))).toEqual(
+      workspaceAttachment('workspace/计划.md'),
+    );
+    expect(normalizeWorkspaceContextPath('/workspace/计划.md')).toBe('workspace/计划.md');
+    expect(normalizeWorkspaceAttachment(uploadedAttachment)).toBe(uploadedAttachment);
+    const external = { ...uploadedAttachment, uri: 'https://example.test/workspace/计划.md' };
+    expect(normalizeWorkspaceAttachment(external)).toBe(external);
+  });
+
+  it.each([
+    '/tmp/upload.md',
+    'C:\\Users\\developer\\upload.md',
+    'https://example.test/workspace/upload.md',
+    'file:///tmp/upload.md',
+    'data:text/plain,uploaded',
+  ])('leaves a non-workspace attachment source unchanged: %s', async (sourceUri) => {
+    const record = { id: 'upload', sourceUri } as WebAttachmentRecord;
+    expect(normalizeWorkspaceAttachmentRecord(record)).toBe(record);
+    expect(filterWorkspaceAttachmentHistory([record], [])).toEqual([record]);
+    const attachment = { ...uploadedAttachment, uri: sourceUri };
+    expect(getWorkspaceAttachmentPath(attachment)).toBeUndefined();
+    expect(await pruneMissingWorkspaceAttachments([attachment], [])).toEqual({
+      attachments: [attachment],
+      removed: [],
+    });
+  });
+
+  it('preserves a real workspace directory when pruning and deleting references', async () => {
+    const attachment = workspaceAttachment('workspace/计划.md');
+    const files = [
+      { name: '计划.md', path: 'workspace/计划.md', isFile: true, isDirectory: false },
+    ];
+    const stat = vi.fn();
+    expect(await pruneMissingWorkspaceAttachments([attachment], files, { stat })).toEqual({
+      attachments: [attachment],
+      removed: [],
+    });
+    expect(stat).not.toHaveBeenCalled();
+    expect(pruneWorkspaceAttachmentsForDeletedPath([attachment], '计划.md').attachments).toEqual([
+      attachment,
+    ]);
+    expect(pruneWorkspaceAttachmentsForDeletedPath([attachment], '/workspace').removed).toEqual([
+      attachment,
+    ]);
+  });
+
+  it('persists new @ references with exactly the relative path shown to the user', async () => {
+    const db = new ClaudeWebDatabase(`attachment-relative-${crypto.randomUUID()}`);
+    try {
+      const path = '每日打卡/反馈.md';
+      const suggestion = buildAtSuggestions({
+        files: [{ name: '反馈.md', path, isFile: true, isDirectory: false }],
+        attachments: [],
+        query: '反馈',
+      })[0];
+      expect(suggestion.label).toBe(path);
+      const readTextWithMetadata = vi.fn(async () => ({ exists: true, content: '# 问题' }));
+      const service = createIndexedDbAttachmentServiceFactory({ db })({
+        sessionId: 'session',
+        cwd: '/workspace',
+        currentDirectory: '/workspace',
+        workspace: { readTextWithMetadata } as never,
+      });
+      await service.prepare('', [suggestion.attachment]);
+      expect(readTextWithMetadata).toHaveBeenCalledWith(path);
+      expect((await db.attachments.toArray())[0].sourceUri).toBe(path);
+      expect(suggestion.attachment).toMatchObject({ uri: path, metadata: { path } });
+    } finally {
+      await db.delete();
+    }
+  });
+
+  it('updates stored legacy source paths only for the authenticated current session', async () => {
+    const db = new ClaudeWebDatabase(`attachment-migration-${crypto.randomUUID()}`);
+    try {
+      const service = createIndexedDbAttachmentServiceFactory({ db })({
+        sessionId: 'session',
+        cwd: '/workspace',
+        currentDirectory: '/workspace',
+        workspace: {
+          readTextWithMetadata: async () => ({ exists: true, content: '# Legacy' }),
+        } as never,
+      });
+      await service.prepare('', [workspaceAttachment('/workspace/workspace/计划.md')]);
+      const original = (await db.attachments.toArray())[0];
+      const duplicate = { ...original, id: 'duplicate' };
+      await db.attachments.put(duplicate);
+      const foreign = {
+        ...original,
+        id: 'foreign',
+        hash: 'foreign-hash',
+        sessions: ['another-session'],
+      };
+      await db.attachments.put(foreign);
+      const sessionDb = {
+        attachments: db.attachments,
+        sessions: { get: async () => ({ metadata: { userCode: 'developer' } }) },
+      };
+      await expect(
+        listRuntimeAttachmentHistory({
+          userCode: 'another-developer',
+          db: sessionDb,
+          session: { id: 'session' },
+        } as never),
+      ).rejects.toMatchObject({ code: 'LOCODE_SESSION_OWNER_UNAVAILABLE' });
+      expect((await db.attachments.get(original.id))?.sourceUri).toBe(
+        '/workspace/workspace/计划.md',
+      );
+      const history = await listRuntimeAttachmentHistory({
+        userCode: 'developer',
+        db: sessionDb,
+        session: { id: 'session' },
+      } as never);
+      expect(history).toHaveLength(1);
+      expect(history[0].sourceUri).toBe('workspace/计划.md');
+      const persisted = await db.attachments.get(original.id);
+      expect(persisted?.sourceUri).toBe('workspace/计划.md');
+      expect(persisted?.text).toBe(original.text);
+      expect(persisted?.updatedAt).toBe(original.updatedAt);
+      expect((await db.attachments.get('duplicate'))?.sourceUri).toBe('workspace/计划.md');
+      expect((await db.attachments.get('foreign'))?.sourceUri).toBe('/workspace/workspace/计划.md');
+      expect(normalizeWorkspaceAttachmentRecord(history[0])).toBe(history[0]);
+    } finally {
+      await db.delete();
+    }
   });
 });

@@ -91,6 +91,7 @@ import {
 import { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
+import { normalizeWorkspaceAttachmentRecord } from './workspaceAttachmentPruning.js';
 import type { LocodeAgentContext } from './plugin.js';
 import {
   LOCODE_DB_HOST_GET_SELECTION_TOOL_NAME,
@@ -876,14 +877,28 @@ export async function runtimeAttachmentsFromFiles(
 export async function listRuntimeAttachmentHistory(
   host: LocodeRuntimeHost,
 ): Promise<WebAttachmentRecord[]> {
-  await resolveLocodeSessionResearchOwner(
-    host.userCode,
-    await host.db.sessions.get(host.session.id),
+  const sessionId = host.session.id;
+  await resolveLocodeSessionResearchOwner(host.userCode, await host.db.sessions.get(sessionId));
+  const records = (await host.db.attachments.toArray()).filter((record) =>
+    record.sessions.includes(sessionId),
   );
-  const records = await host.db.attachments.toArray();
+  const history = await Promise.all(
+    records.map(async (record) => {
+      const normalized = normalizeWorkspaceAttachmentRecord(record);
+      if (normalized !== record) {
+        // A concurrently prepared reference may already have a newer source path.
+        await host.db.attachments
+          .where('id')
+          .equals(record.id)
+          .modify((current) => {
+            if (current.sourceUri === record.sourceUri) current.sourceUri = normalized.sourceUri;
+          });
+      }
+      return normalized;
+    }),
+  );
   const seen = new Set<string>();
-  return records
-    .filter((record) => record.sessions.includes(host.session.id))
+  return history
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .filter((record) => {
       const key = record.hash || record.id;

@@ -1,4 +1,5 @@
 import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { toWorkspaceRelativePath } from '@shenbi/editor-core';
 import type { LocodeRuntimeHost } from './runtimeHost.js';
 
 /** A plain continuation belongs to the current session, even if another file is visible. */
@@ -24,7 +25,7 @@ export async function readActivePlanReference(input: {
   }
   // A workspace node ID is not a backend document identity.
   if (!node.remoteId) throw new Error('请先保存并同步当前计划文档，再按此计划开发。');
-  return { documentId: node.remoteId, path: node.path };
+  return { documentId: node.remoteId, path: toWorkspaceRelativePath(node.path) };
 }
 
 export async function resumeRequestedPlanSession(

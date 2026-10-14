@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLocodeWorkspaceAdapter } from '../packages/locode-bridge/src/locodeWorkspaceAdapter.js';
 import { workspaceDirectoryId } from '../packages/locode-mcp/src/workspaceDirectoryIdentity.js';
+import { buildAtSuggestions } from '../packages/web-ui/src/chat/atSuggestions.js';
+import { createScopedWorkspaceAdapter } from '../packages/core/src/runtime/scopedWorkspace.js';
 
 it('uses the same directory identity as MCP and refreshes without reconciling unrelated copies', async () => {
   const { vfs } = createAdapter();
@@ -166,7 +168,7 @@ describe('locode workspace adapter hidden DB context files', () => {
     await expect(adapter.listFiles()).resolves.toEqual([
       expect.objectContaining({
         name: 'home.page.json',
-        path: '/workspace/home.page.json',
+        path: 'home.page.json',
       }),
     ]);
     expect(vfs.getNodeByPath).not.toHaveBeenCalled();
@@ -176,9 +178,7 @@ describe('locode workspace adapter hidden DB context files', () => {
   it('reads an explicit hidden DB context path through the precise VFS path fallback', async () => {
     const { adapter, vfs, hiddenNode } = createAdapter();
 
-    const file = await adapter.readTextWithMetadata(
-      '/workspace/__db_resource__svc__context.db.json',
-    );
+    const file = await adapter.readTextWithMetadata('__db_resource__svc__context.db.json');
 
     expect(file.exists).toBe(true);
     expect(file.content).toContain('"type": "database-er-ai-context"');
@@ -208,7 +208,7 @@ describe('locode workspace adapter hidden DB context files', () => {
       adapter.fileIdForPath('/workspace/__db_resource__svc__context.db.json'),
     ).resolves.toBe(hiddenNode.id);
     await expect(adapter.pathForFileId(hiddenNode.id)).resolves.toBe(
-      '/workspace/__db_resource__svc__context.db.json',
+      '__db_resource__svc__context.db.json',
     );
   });
 
@@ -306,9 +306,14 @@ describe('locode workspace adapter hidden DB context files', () => {
       });
       expect(JSON.parse((await adapter.readTextWithMetadata(path)).content)).toEqual(content);
       expect(await adapter.fileIdForPath(path)).toBe(storageId);
-      expect(await adapter.pathForFileId(storageId)).toBe(path);
+      expect(await adapter.pathForFileId(storageId)).toBe(`model.${fileType}.json`);
       expect(await adapter.listFiles()).toEqual(
-        expect.arrayContaining([expect.objectContaining({ path, name: `model.${fileType}.json` })]),
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: `model.${fileType}.json`,
+            name: `model.${fileType}.json`,
+          }),
+        ]),
       );
       await adapter.movePath!(path, `/workspace/renamed.${fileType}.json`);
       expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(storageId);
@@ -376,6 +381,156 @@ describe('locode workspace adapter hidden DB context files', () => {
     ).rejects.toThrow(/Hidden DB AI context/);
     expect(vfs.rename).not.toHaveBeenCalled();
     expect(vfs.move).not.toHaveBeenCalled();
+  });
+});
+
+describe('locode project-relative file references', () => {
+  it('keeps scoped writes isolated when reading relative directory entries in a real workspace directory', async () => {
+    const { adapter: setup, vfs } = createAdapter();
+    await setup.writeTextAtomic('workspace/组内/计划.md', 'first', { createDirs: true });
+    await setup.writeTextAtomic('workspace/组外/外部计划.md', 'outside', { createDirs: true });
+    const revisions = new Map<string, number>();
+    const readFileVersioned = vi.fn(async (projectId: string, fileId: string) => ({
+      node: await vfs.getNode(projectId, fileId),
+      content: await vfs.readFile(projectId, fileId),
+      localRevision: revisions.get(fileId) ?? 1,
+    }));
+    const writeFileAtomic = vi.fn(
+      async (
+        projectId: string,
+        fileId: string,
+        content: string,
+        options: { expectedLocalRevision: number },
+      ) => {
+        const revision = revisions.get(fileId) ?? 1;
+        expect(options.expectedLocalRevision).toBe(revision);
+        await vfs.writeFile(projectId, fileId, content);
+        revisions.set(fileId, revision + 1);
+        return await readFileVersioned(projectId, fileId);
+      },
+    );
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: { ...vfs, readFileVersioned, writeFileAtomic } as never,
+    });
+    try {
+      const scoped = await createScopedWorkspaceAdapter(adapter, adapter.cwd(), 'write', [
+        'workspace/组内',
+      ]);
+      const [entry] = await scoped.listDir('workspace/组内');
+      expect(entry.path).toBe('workspace/组内/计划.md');
+      const before = await scoped.readTextWithMetadata(entry.path);
+      expect(before).toMatchObject({ exists: true, content: 'first' });
+      await scoped.writeTextAtomic(entry.path, 'updated', { expectedVersion: before.version });
+      expect(await scoped.readTextWithMetadata(entry.path)).toMatchObject({ content: 'updated' });
+
+      const outside = 'workspace/组外/外部计划.md';
+      const violation = { code: 'AGENT_WRITE_SCOPE_VIOLATION' };
+      await expect(scoped.writeTextAtomic(outside, 'blocked', {})).rejects.toMatchObject(violation);
+      await expect(scoped.deleteFile!(outside)).rejects.toMatchObject(violation);
+      await expect(scoped.movePath!(entry.path, outside)).rejects.toMatchObject(violation);
+      await expect(scoped.movePath!(outside, 'workspace/组内/移入.md')).rejects.toMatchObject(
+        violation,
+      );
+      // The real business directory is the second workspace segment in the internal tool address.
+      await expect(
+        scoped.writeTextAtomic('/workspace/组内/计划.md', 'blocked', {}),
+      ).rejects.toMatchObject(violation);
+
+      const readOnly = await createScopedWorkspaceAdapter(adapter, adapter.cwd(), 'read', [
+        'workspace/组内',
+      ]);
+      expect(await readOnly.readTextWithMetadata(entry.path)).toMatchObject({ content: 'updated' });
+      await expect(readOnly.writeTextAtomic(entry.path, 'blocked', {})).rejects.toMatchObject(
+        violation,
+      );
+      await expect(readOnly.deleteFile!(entry.path)).rejects.toMatchObject(violation);
+      await expect(
+        readOnly.movePath!(entry.path, 'workspace/组内/重命名.md'),
+      ).rejects.toMatchObject(violation);
+      expect(writeFileAtomic).toHaveBeenCalledOnce();
+      expect(vfs.move).not.toHaveBeenCalled();
+      expect(vfs.rename).not.toHaveBeenCalled();
+      expect(vfs.deleteFile).not.toHaveBeenCalled();
+      expect(await adapter.readTextWithMetadata(outside)).toMatchObject({ content: 'outside' });
+    } finally {
+      adapter.dispose();
+      setup.dispose();
+    }
+  });
+
+  it('reports actual relative paths for file changes without leaking the internal tool root', async () => {
+    const { vfs } = createAdapter();
+    const onDidChange = vi.fn();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: vfs as never,
+      onDidChange,
+    });
+    await adapter.writeTextAtomic('workspace/新文件.md', 'first', { createDirs: true });
+    expect(onDidChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ operation: 'create', path: 'workspace/新文件.md' }),
+    );
+    await adapter.writeTextAtomic('workspace/新文件.md', 'second', {});
+    expect(onDidChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ operation: 'write', path: 'workspace/新文件.md' }),
+    );
+    await adapter.movePath!('workspace/新文件.md', 'workspace/已更名.md');
+    expect(onDidChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        operation: 'move',
+        previousPath: 'workspace/新文件.md',
+        path: 'workspace/已更名.md',
+      }),
+    );
+    await adapter.deleteFile!('workspace/已更名.md');
+    expect(onDidChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ operation: 'delete', path: 'workspace/已更名.md' }),
+    );
+    adapter.dispose();
+  });
+
+  it('uses the same actual path for listings, identity lookup, mentions and stored attachment fields', async () => {
+    const { adapter } = createAdapter();
+    await adapter.writeTextAtomic('每日打卡/打卡录入.api.json', '{}', { createDirs: true });
+    const path = '每日打卡/打卡录入.api.json';
+    const fileId = await adapter.fileIdForPath(path);
+    expect(fileId).toBeDefined();
+    expect(await adapter.pathForFileId(fileId!)).toBe(path);
+    const files = await adapter.listFiles();
+    expect(files).toContainEqual(expect.objectContaining({ path }));
+    expect(await adapter.listDir('每日打卡')).toEqual([
+      expect.objectContaining({ path, name: '打卡录入.api.json' }),
+    ]);
+    const suggestion = buildAtSuggestions({ files, attachments: [], query: '打卡录入' })[0];
+    expect(suggestion).toMatchObject({
+      label: path,
+      path,
+      attachment: { uri: path, metadata: { source: 'workspace', path } },
+    });
+    expect(await adapter.readTextWithMetadata(suggestion.attachment.uri!)).toMatchObject({
+      exists: true,
+    });
+  });
+
+  it('preserves a real workspace directory throughout discovery and file operations', async () => {
+    const { adapter, vfs } = createAdapter();
+    const path = 'workspace/真实目录/计划.md';
+    await adapter.writeTextAtomic(path, 'needle', { createDirs: true });
+    expect(await adapter.listFiles()).toContainEqual(expect.objectContaining({ path }));
+    expect(await adapter.pathForFileId('计划-id')).toBe(path);
+    expect(await adapter.glob('**/*.md', { cwd: 'workspace' })).toEqual(['真实目录/计划.md']);
+    expect(await adapter.grep('needle', { cwd: 'workspace' })).toEqual([
+      { path: '真实目录/计划.md', line: 1, text: 'needle' },
+    ]);
+    expect(await adapter.readTextWithMetadata(path)).toMatchObject({
+      exists: true,
+      content: 'needle',
+    });
+    await adapter.movePath!(path, 'workspace/真实目录/重命名.md');
+    expect(await adapter.pathForFileId('计划-id')).toBe('workspace/真实目录/重命名.md');
+    await adapter.deleteFile!('workspace/真实目录/重命名.md');
+    expect(vfs.deleteFile).toHaveBeenCalledWith('app-1', '计划-id');
   });
 });
 

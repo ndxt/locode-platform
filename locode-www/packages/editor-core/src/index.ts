@@ -22,4 +22,5 @@ export * from './resource-identity';
 
 export * from './workspace-maintenance';
 export * from './workspace-text-search';
+export * from './workspace-path';
 export { createEditorCoreDisplayError, getEditorCoreDisplayMessage } from './i18n';

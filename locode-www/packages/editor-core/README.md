@@ -46,6 +46,10 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 
 ## 工作区正文检索
 
+文件复制路径、AI 引用和对外文件清单使用项目相对路径，例如 `每日打卡/打卡录入.api.json`。
+`toWorkspaceRelativePath` 只转换 VFS 路径的分隔符和根斜线，不删除任何实际目录名，
+包括名为 `workspace` 的目录。VFS 节点内部路径及索引继续使用自身根路径合同。
+
 `VirtualFileSystemAdapter.searchWorkspace` 搜索路径、文本或正则，IndexedDB VFS 维护正文索引；`fileIds` 限定可见文件，`workingContents` 是只读工作副本快照，自己的属性优先于持久化正文（包括空字符串），不会写回存储。`fileContentToSearchText` 统一字符串与格式化 JSON 的检索文本，`findWorkspaceTextMatches` 返回忽略大小写的字面关键词命中和包含匹配位置的短片段。正文命中提供从 1 开始的行/列和片段高亮偏移，结果提供实际检索文件数、尚不可用文件、分页游标与完整性状态。宿主负责取消过期查询和呈现不完整结果。
 
 ## 边界

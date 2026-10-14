@@ -22,6 +22,8 @@
 
 在线目录以 `F_APPLICATION_DOCUMENT` 中当前项目 `DOC_TYPE=workspace` 单例的 `DOC_CONTENT.fileTree.nodes` 为事实来源；规范路径由节点父子关系与名称计算。`manifest.json` 是同次采集生成的不可变索引，保存于 Git 提交根文件和版本 ZIP。冻结 ZIP 存在 `${app.repoDir}/project-version-artifacts/operations/<operationId>/<kind>.zip`，数据库版本/操作记录保存 commit、tag、摘要和工件键，没有独立可编辑的 manifest 表。RESTORE 已应用检查点会在操作 `CHECKPOINT_JSON.restoreAppliedArchive.tree` 保存包含 manifest 的完整树文本，供断点恢复和 Git 补提交使用。它不是在线目录的第二份事实来源。
 
+IDE“复制路径”、AI 文件清单、`@` 引用及附件的 `uri`、`metadata.path`、持久化 `sourceUri` 使用同一项目根相对目录，例如 `每日打卡/打卡录入.api.json`，不增加固定 `/workspace/` 前缀或前导 `/`。前端通过 editor-core 的 `toWorkspaceRelativePath` 转换真实 VFS 节点路径，保留实际名为 `workspace` 的业务目录。在线 workspace 节点保存名称、父节点及类型，同步不发送浏览器的路径索引；后端按同一关系生成 Manifest/Git/归档路径。浏览器 VFS 根索引和 Agent 工具权限解析地址是内部寻址合同，不作为业务目录或附件引用存储。已存 AI 附件只迁移明确来自旧虚拟挂载根的路径，上传和外部 URI 保留。
+
 项目包导入、导出统一由“版本与发布”工作台处理，使用数据库原生项目包；IDE 工具栏不提供前端 VFS 编辑文件 ZIP 打包入口。CURRENT 开发包采集后端已保存内容，导出前须保存编辑内容并完成工作区同步；浏览器本地待同步或冲突内容不属于后端快照。
 
 在线编辑器的单文件操作统一到控制台“版本管理”。页面、接口、流程及设计文档使用原生 JSON；Markdown 需求/计划使用 `.md` 原文，工具栏继续保留 Markdown 下载。当前单文件导出包含最新未保存内容，导入/恢复保留目标身份、归属及发布信息，只替换可编辑工作正文。流程单文件剔除角色、变量、组织及阶段配置，这些信息通过整个模块的项目包迁移。运行实例快照在实例页面下载。单文件导出不替代数据库原生项目包；原生 Git 归档也不取消正常画布编辑与保存转换。表/元数据 HTTP JSON 响应、数据库内嵌正文与比较/摘要序列化，不属于文件导出排版范围。

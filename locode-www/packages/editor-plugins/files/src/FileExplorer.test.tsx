@@ -1,7 +1,7 @@
 import type { FSTreeNode, SharedFileTreeInspectionResult } from '@shenbi/editor-core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileExplorer } from './FileExplorer';
 
 const tree: FSTreeNode[] = [
@@ -1431,6 +1431,102 @@ describe('FileExplorer', () => {
       measure.mockRestore();
     }
   });
+  describe('复制项目相对路径', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it.each<[FSTreeNode['fileType'], string, string]>([
+      ['md', '/需求 文档.md', '需求 文档.md'],
+      ['page', '/业务目录/页面.page.json', '业务目录/页面.page.json'],
+      ['mobile', '/业务目录/手机.mobile.json', '业务目录/手机.mobile.json'],
+      ['api', '/业务目录/接口.api.json', '业务目录/接口.api.json'],
+      ['flow', '/业务目录/审批.flow.json', '业务目录/审批.flow.json'],
+      ['db', '/本地 PostgreSQL.db.json', '本地 PostgreSQL.db.json'],
+      ['dict', '/字典.dict.json', '字典.dict.json'],
+      ['ontology', '/模型.ontology.json', '模型.ontology.json'],
+      ['react-page', '/页面.page.tsx', '页面.page.tsx'],
+      ['react-module', '/模块.module.tsx', '模块.module.tsx'],
+      ['md', '/workspace/计划.md', 'workspace/计划.md'],
+    ])('在复制到下方提供统一入口并复制完整 %s 路径 %s', async (fileType, path, copiedPath) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      const { onOpenFile, onCreateFile, onDeleteNode, onRefresh } = renderExplorer({
+        tree: [{ id: 'copy-target', name: '显示名称', type: 'file', fileType, path }],
+        activeFileId: 'another-open-file',
+        onCopyNode: vi.fn(),
+      });
+
+      fireEvent.contextMenu(getNodeRow('copy-target'));
+      const menu = screen.getByTestId('file-context-menu');
+      const labels = within(menu)
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+      expect(labels.indexOf('复制路径')).toBe(labels.indexOf('复制到') + 1);
+      fireEvent.click(within(menu).getByRole('button', { name: '复制路径' }));
+
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(copiedPath);
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制 workspace 路径');
+      expect(screen.queryByTestId('file-context-menu')).not.toBeInTheDocument();
+      expect(onOpenFile).not.toHaveBeenCalled();
+      expect(onCreateFile).not.toHaveBeenCalled();
+      expect(onDeleteNode).not.toHaveBeenCalled();
+      expect(onRefresh).not.toHaveBeenCalled();
+    });
+
+    it('多选时复制右键目标，保留选择且不复制当前打开文件', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      renderExplorer({ tree: multiSelectTree, initialExpandedIds: ['dir-1'] });
+      fireEvent.click(await screen.findByText('home'), { ctrlKey: true });
+      fireEvent.click(screen.getByText('settings'), { ctrlKey: true });
+      fireEvent.contextMenu(getNodeRow('file-2'));
+      fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
+
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('pages/settings.page.json');
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制 workspace 路径');
+      expectSelected('file-1');
+      expectSelected('file-2');
+    });
+
+    it('目录也可以复制项目相对路径', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      renderExplorer();
+      fireEvent.contextMenu(getNodeRow('dir-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
+
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('pages');
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制 workspace 路径');
+    });
+
+    it('剪贴板不可用时提示，不显示成功状态', () => {
+      vi.stubGlobal('navigator', {});
+      renderExplorer();
+      fireEvent.contextMenu(getNodeRow('dir-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('当前浏览器不支持复制路径到剪贴板。');
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('剪贴板拒绝时提示错误，允许重新复制', async () => {
+      const writeText = vi.fn().mockRejectedValueOnce(new Error('NotAllowedError'));
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      renderExplorer();
+      fireEvent.contextMenu(getNodeRow('dir-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('复制路径失败');
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      writeText.mockResolvedValueOnce(undefined);
+      fireEvent.contextMenu(getNodeRow('dir-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制 workspace 路径');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
   it('右键已选节点会保留 selection，并显示批量复制/移动/删除菜单', async () => {
     renderExplorer({
       tree: multiSelectTree,

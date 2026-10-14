@@ -29,7 +29,7 @@ describe('file-tree plan selection and original-session continuation', () => {
     const input = { vfs: { getNode } as never, projectId: 'app', fileId: 'node-local' };
     expect(await readActivePlanReference(input)).toEqual({
       documentId: 'doc-real',
-      path: '/module/plan.md',
+      path: 'module/plan.md',
     });
     getNode.mockResolvedValue({ type: 'file', fileType: 'md', docType: 'requirement' });
     expect(await readActivePlanReference(input)).toBeUndefined();
@@ -52,15 +52,13 @@ describe('file-tree plan selection and original-session continuation', () => {
     expect(createSession).toHaveBeenCalledOnce();
   });
   it('refuses unsaved or pending plan edits rather than executing an older backend source', async () => {
-    const getNode = vi
-      .fn()
-      .mockResolvedValue({
-        type: 'file',
-        fileType: 'md',
-        docType: 'plan',
-        remoteId: 'doc-real',
-        path: '/plan.md',
-      });
+    const getNode = vi.fn().mockResolvedValue({
+      type: 'file',
+      fileType: 'md',
+      docType: 'plan',
+      remoteId: 'doc-real',
+      path: '/plan.md',
+    });
     const getFileSyncState = vi.fn().mockResolvedValue({ status: 'clean' });
     const input = { vfs: { getNode, getFileSyncState } as never, projectId: 'app', fileId: 'node' };
     await expect(readActivePlanReference({ ...input, isDirty: true })).rejects.toThrow('尚未保存');
@@ -72,7 +70,7 @@ describe('file-tree plan selection and original-session continuation', () => {
     getFileSyncState.mockResolvedValue({ status: 'clean' });
     expect(await readActivePlanReference(input)).toEqual({
       documentId: 'doc-real',
-      path: '/plan.md',
+      path: 'plan.md',
     });
   });
   it('does not dispose current work when engine/owner lookup rejects recovery', async () => {

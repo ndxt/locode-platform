@@ -9,6 +9,7 @@ import type {
   SharedFileTreeSyncMode,
   WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
+import { toWorkspaceRelativePath } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -2145,6 +2146,7 @@ function ContextMenuPanel({
   openDirectoryAction,
   canMoveNode,
   canCopyNode,
+  onCopyPath,
   handleDeleteNodes,
   handleRestoreRecycleNodes,
   handleRefreshRecycleBin,
@@ -2165,6 +2167,7 @@ function ContextMenuPanel({
   openDirectoryAction: (mode: 'move' | 'copy', nodeIds: string[]) => void;
   canMoveNode: boolean;
   canCopyNode: boolean;
+  onCopyPath: (path: string) => Promise<void>;
   handleDeleteNodes: (ids: string[]) => void | Promise<void>;
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
@@ -2517,9 +2520,16 @@ function ContextMenuPanel({
               </span>
             </MenuItemBtn>
           )}
-          {(contextMenu.selectedNodeIds.length <= 1 || canMoveNode || canCopyNode) && (
-            <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
-          )}
+          <MenuItemBtn
+            onClick={() => {
+              closeContextMenu();
+              void onCopyPath(contextMenu.node!.path);
+            }}
+          >
+            <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
+            <span>{t('menu.copyPath')}</span>
+          </MenuItemBtn>
+          <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
           <MenuItemBtn
             danger
             onClick={() => {
@@ -2618,6 +2628,9 @@ export function FileExplorer({
     selectedNodeIds: [],
   });
   const [directoryAction, setDirectoryAction] = useState<DirectoryActionState | null>(null);
+  const [pathCopyResult, setPathCopyResult] = useState<
+    'copied' | 'failed' | 'unsupported' | undefined
+  >();
   const [referencesState, setReferencesState] = useState<ReferencesDialogState | null>(null);
   const locateRequestSeqRef = useRef(0);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -2625,6 +2638,26 @@ export function FileExplorer({
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const deleteInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (!pathCopyResult) return;
+    const timer = window.setTimeout(() => setPathCopyResult(undefined), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pathCopyResult]);
+
+  const handleCopyPath = async (nodePath: string) => {
+    setPathCopyResult(undefined);
+    if (!navigator.clipboard?.writeText) {
+      setPathCopyResult('unsupported');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(toWorkspaceRelativePath(nodePath));
+      setPathCopyResult('copied');
+    } catch {
+      setPathCopyResult('failed');
+    }
+  };
 
   // New-file type dropdown (from toolbar + button)
   const [typeDropdown, setTypeDropdown] = useState<{
@@ -4225,6 +4258,18 @@ export function FileExplorer({
         )}
       </div>
 
+      {pathCopyResult && (
+        <div
+          role={pathCopyResult === 'copied' ? 'status' : 'alert'}
+          className="shrink-0 px-3 py-2 text-[12px]"
+          style={{
+            color: pathCopyResult === 'copied' ? 'var(--text-secondary)' : 'var(--color-danger)',
+          }}
+        >
+          {t(`clipboard.${pathCopyResult}`)}
+        </div>
+      )}
+
       {/* ── Context Menu ── */}
       {!readOnly &&
         contextMenu.open &&
@@ -4237,6 +4282,7 @@ export function FileExplorer({
             openDirectoryAction={openDirectoryAction}
             canMoveNode={Boolean(onMoveNode)}
             canCopyNode={Boolean(onCopyNode)}
+            onCopyPath={handleCopyPath}
             handleDeleteNodes={handleDeleteNodes}
             handleRestoreRecycleNodes={handleRestoreRecycleNodes}
             handleRefreshRecycleBin={handleRefreshRecycleBin}
