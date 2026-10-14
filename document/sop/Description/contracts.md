@@ -1,165 +1,74 @@
-# 标准作业过程候选契约
+# Markdown 研发计划与连续开发契约
 
-所属领域：sop。状态：候选设计，尚未实施。更新/代码核验：2026-10-14，基线 `b9177d40d`。真源为本方案；复用能力查各领域代码，剩余实施统一见[backlog](../backlog.md)。
+所属领域：sop。状态：第一期实现，待集成验收。更新/代码核验：2026-10-14。真源：[计划服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts)、[Markdown 解析](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/planMarkdown.ts)、[本地绑定](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts)。范围与状态见 [backlog](../backlog.md)。
 
-> 更新：2026-09-14。目标契约，供后续内容、skill 和服务实现；不是已交付 Schema/API。
-> 决策依据见 [01 评估](architecture.md)，阶段安排见 [05 计划](../backlog.md)。
+## 1. 计划身份与用户入口
 
-## 1. 设计原则
+应用文件树中的普通 Markdown 文档是唯一入口，`docType=plan`；现有计划类型过滤、编辑、保存、改名和移动保持。原生文档 ID、应用/租户归属、generation、node/content revision 是真实身份和保存基线，名称/目录不是身份。
 
-1. **帮助为主**：默认 advisory，给差距、建议和相关实践；过程不承担底层安全授权。
-2. **过程即数据**：定义版本化、可裁剪、可评审；先文件试点再考虑服务化。
-3. **方法内容独立**：活动引用 skills、模板和实践，不复制正文；推荐可更新，已执行实例的引用版本/hash 留存，不能静默改变历史门禁。
-4. **只读检查与副作用分开**：检查可写 SOP 自身证据，但不得发布工件、同步元数据、运行写 API 或推进业务流程。修复和运行验证有独立授权。
-5. **证据适用于具体版本和范围**：阶段完成、定义校验、业务认可、部署成功、运行正确分别举证，不互相替代。
-6. **不强制建模或建过程实例**：可选择 P0，也可关闭 SOP；平台现有授权和发布纪律照常生效。
+应用可以有多份总体或局部计划，不要求唯一总体计划。可在正文写“总体计划：实际文档 ID 或文档链接”表示关系；本期没有新增 `parentPlanDocId`、`primaryPlanDocId` 或应用默认计划设置。实际 `moduleId` 若存在继续按领域合同使用，不把目录当业务模块。
 
-## 2. 逻辑模型与身份
+已移除独立进度工作台/命令和正文 `locode-progress` JSON 的活跃读写合同。计划不要求 `task-requirements` JSON；执行谓词和验收映射仍保存在本地结构化账本。
 
-```text
-ProcessDefinition
-  schemaVersion / processId / version / contentHash / name / status
-  applicableScenarios / tailoringRules / sharedFragmentRefs（锁定版本）
-  phases[]
-    phaseId / goal
-    activities[]: activityId / inputs / outputs / role / skillRefs / practiceRefs / templateRefs
-    deliverables[]: deliverableId / artifactType / required / selector
-    exitGate.conditions[]: conditionId / type / enforcement / applicability / checkSpec
-  entryConditions[] / requiredCapabilities[]
+## 2. 普通 MD 与可裁剪指导
 
-ProcessInstance
-  instanceId / topUnit / applicationId / moduleId? / workItemId?
-  processId / processVersion / definitionHash / tailoredDefinitionHash
-  charterRef / planDocumentRef / revision / status(active|completed|cancelled)
-  selectedArtifactRefs[] / phaseRuns[] / currentPhaseId
-  evidenceRefs[] / decisionRefs[] / eventRefs[]
+总体计划记录目标、约束和里程碑；局部计划可详细记录选定模块。稳定的小标题帮助续接，缺少完整章节不会禁止阅读或编辑。新建模板见 [Skill 模板](../../../locode-www/skills/locode/assets/plan-template.md)和文件树的 `createDefaultMarkdownContent(plan)`。
 
-PhaseRun
-  phaseRunId / phaseId / iteration
-  state(not_started|in_progress|gate_pending|completed|skipped)
-  disposition(satisfied|with_advice|risk_accepted|waived)?
-  startedAt / completedAt / evidenceRefs[] / openIssues[]
+执行任务采用普通三级标题和清单，例如：
 
-ArtifactRef（按工件类型取适用字段）
-  topUnit / applicationId / artifactType / remoteId
-  fileNodeId? / resourceId? / tableId? / moduleId?
-  revision? / contentHash / publishedVersion? / environmentId?
-  displayPath?（仅展示，不是身份）
+    ### T01 调整采购审批
+    - 完成条件：金额分支采用确认的审批规则。
+    - 核对：T01-A01 正常和边界金额选择预期审批人；T01-A02 越权请求被拒绝。
+    - 依赖：无
+    - 状态：待开始
+    - 工件与证据：实际对象、版本和结果引用。
 
-ProjectCharter
-  目标范围 / 过程与版本 / 裁剪理由 / 负责人与确认角色
-  编号验收条目 / 本体是否采用 / 已知约束 / 例外政策 / 引用的现有计划
-```
+任务 ID 在本计划内唯一；核对条目使用稳定 ID，例如 T01-A01。重复任务/核对 ID、未解析的验收编号、缺失/自引用依赖及损坏的执行进展标记提供诊断。没有规范任务的自由 MD 仍能完整读写，但不能据此猜测执行范围或生成已完成账本。跨计划引用用实际文档 ID 和任务 ID。
 
-作用域必须含 topUnit/applicationId；moduleId 是可选业务上下文，不是文件目录。文件节点 ID 与 remoteId 不混用，表另核 resourceId/tableId。选择器必须物化本次交付清单：移动/改名不丢引用；删除、替换内容、改变依赖会影响证据；不能用“应用所有工件已通过”覆盖清单外对象。
+ShenBi 依据意向、规模、行业、熟悉度、具体风险、需求确定程度裁剪步骤。行业用于发现待确认规则；风险影响核对范围；未知规则优先有界澄清，未来工作保持粗粒度。开发者可修改、合并、重排、暂缓、跳过建议或关闭提醒，条件未变不重复拒绝的建议。建议跳过不代表验收通过，也不扩大写入/发布权限。
 
-首期一次实例承载一个明确工作项或小切片，不为每个目录创建实例。应用级总览先由现有计划引用这些切片；模块聚合、并行多个活动实例的 UI 后置。服务化时对选定作用域与 workItemId 的活动实例做唯一性/重复创建控制。
+## 3. 计划 read / stage
 
-## 3. 检查事实、证据与推进决策
+| 工具                      | 当前行为                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp__locode_plan__read`  | 参数 planDocId 可选；不传 ID 分页列真实计划候选，offset/limit；传 ID 返回完整 source、native identity、digest、解析任务/背景/诊断。只观察保存文档，不产生当前通过证据。                                                 |
+| `mcp__locode_plan__stage` | 输入 planDocId、expectedGeneration、expectedNodeRevision、expectedContentRevision、expectedDigest 与合并后的完整 source；核对原读基线并返回普通 artifact stage，persisted=false。随后评审、提交原 stageId，再独立读回。 |
 
-### 3.1 事实结果
+stage 接收完整正文，但调用者须基于最新 source 只合并授权的段落修改，不盲覆盖人工内容。native CAS 拒绝陈旧基线；冲突重读并评审。自动执行摘要只替换一对 `<!-- locode-plan-progress -->` / `<!-- /locode-plan-progress -->` 包围的可读 Markdown 区域；注释定位不构成 JSON 运行格式，人工意图正文继续保留。
 
-| result | 含义 | 使用要求 |
-| --- | --- | --- |
-| passed | 对当前版本与检查范围已有成功证据 | 仍不代表范围外业务正确 |
-| failed | 检查运行完成，断言明确不满足 | 输出可复查差距 |
-| unknown | 无权限、环境不可用、适配器不支持、用例未运行或覆盖不足 | 不能填成 passed 或 not_applicable；附原因和下一步 |
-| stale | 原证据的工件/依赖/规则/环境基线已变化，或过期 | 旧证据留存；重新检查生成新证据 |
-| not_applicable | 依明确适用条件裁剪掉，如未采用本体 | 保存适用性理由；不可用来掩盖失败 |
+## 4. 根会话绑定与本地执行范围
 
-某次测试执行 failed 可成为原始证据；若原因是执行器缺失，SOP 应归为 unknown 并保留原始错误，不把工具未运行误当业务不合格。
+浏览器单一工具 `mcp__locode_plan_host__bind_plan` 支持 `action=bind/status/detach`。bind 必须提供真实 planDocId、显式 selectedTaskIds 及与 read 一致的四项 expected 基线。只有根会话可绑定，执行许可仍遵循现有通道；status 只观察，detach 不删计划/执行账本，并拒绝丢弃尚未同步的 pending。
 
-### 3.2 强制级别与豁免
+有解析任务时显式选择真实任务 ID；空计划可以建立文档绑定，但不被声明为已登记执行范围。绑定和任务范围登记分别处理：`BatchProgress.scopes` 使用对应 task ID 与实际目标，status 的 taskScopeRegistered/unmappedTaskIds 报告映射情况，MD 不还原 batch。
 
-| enforcement | 过程推进决策 | 边界 |
-| --- | --- | --- |
-| advisory（默认） | 可带建议继续，保存实际 result 与未解决项 | 不能把 failed/unknown 改写成 passed |
-| warning | 不满足时由有权限的人确认已知风险后继续，形成 risk_accepted 记录 | 不是修改检查结果，也不是自动豁免 |
-| blocking | 必须取得有效 passed/not_applicable，或满足明确可豁免政策 | 仅对启用的 SOP 阶段边界生效，不宣称拦住平台所有操作 |
+验收来源通过 `TodoWrite.batch.requirementSource` 指向已登记、可独立读取的计划路径；`requirementIds` 可选地限定选定范围的真实验收 ID。`requirementAllocations=[{id,checks}]` 将真实 target/JSON Pointer 谓词存在本地，不写入 MD。源和目标独立 verify；未分配、缺目标、过期或未知保持未验收，计划勾选不变成 passed。
 
-豁免仅针对项目选择的过程条件，要求原因、范围、审批主体、到期时间和证据版本。项目经理只有在该条件明确授予豁免权时才可批准；SOP 的豁免不能覆盖租户/应用/资源权限、数据范围、回收限制或领域发布批准。未授权写入是底层拒绝，不是可豁免门禁。只针对流程形式的裁剪可由项目偏好降低，安全底线不随“轻量”而降低。
+绑定保留 owner(applicationId/topUnit/userCode)、engineId、sessionId、任务意图/背景摘要及原生基线。同计划已绑定其它原 session 时提示继续原会话，不能创建第二个根执行者；查看其它文件不切换工作。任务意图/背景变更先 conflict、重读评审并更新绑定，原 batch 的冻结意图、验收分母、历史操作和 pending 不自动删除。
 
-### 3.3 证据契约
+## 5. 两次保存与 pendingPlanSync
 
-每条证据至少记录：evidenceId、实例/阶段运行/conditionId、作用域、工件稳定 ID 与 hash/修订、需求基线、检查器名称/版本、相关参数 hash、执行环境、执行时间、执行者与身份来源、result、覆盖项/未覆盖项、脱敏摘要、原始结果引用。视检查类型增加依赖指纹、发布版本、runId、caseIds、断言和有效期限。
+执行过程在关键工具/批边界保存原会话、transcript 和完整 BatchProgress；副作用写入沿现有工具持久化原 operation/stage 的 pending 身份。计划同步依次：
 
-- 不把凭据、业务明细、完整提示词默认落库。原始证据受同一作用域授权，读取时重新检查权限。
-- 原始机器结果由可信执行器产生。L0 文件记录是可编辑协作材料，不是防伪审计；L1 服务端证据不可被普通文档写入接口伪造。
-- 人工确认绑定实际登录人、角色、具体问题、意见和证据 hash；Agent 只能发起请求或引用已有真实确认，不能填写任意 confirmerId 代签。
-- 有效性在使用时复核：工件/hash、相关需求、规则版本、身份授权、环境基线改变则失效。时间窗类检查另有 expiresAt；不是所有检查使用统一 TTL。
-- 字段、对象依赖不完整时明确“影响范围未知”，由人补足受影响清单，不能自动宣称只影响一个工件。
-- 最小服务需在推进前重核修订和证据依赖；发布前由实际发布路径再次核对。SOP 检查通过不能提供跨服务原子锁。
+1. 领域工具保存工件，核原回执，独立读回真实正文/身份/版本，并 verify 实际约束。
+2. 本地先保存实际 batch；绑定保存待同步投影摘要，计划尚未同步不改变真实工件结果。
+3. 读取最新计划、核选定任务/背景意图，生成可读进展区，暂存计划。提交前保存 stageId/intendedDigest 等 pendingPlanSync，再提交。
+4. committed 回执成立后，独立读取计划全文、确认预期摘要与原生修订；仅此后清 pendingPlanSync。
 
-### 3.4 三种验证方式
+工件与计划非原子。计划失败只做剩余计划同步，不重新创建/保存已确认工件。状态 ready/synchronized/pending/conflict/unknown 及 pendingStageId、lastOperation 通过 status 可观察。出现 pending/conflict 时新写入前先恢复/核对，不隐瞒计划过时。
 
-machine 由确定的查询/校验适配器形成证据；human 由业务负责人或用户代表回答具体可核对问题，可附多视角 checklist；hybrid 同时保留两类结果。机器预检不能替代语义确认。
+已派发计划 operation 结果未知只读原 receipt；unknown、错误身份或拒绝读取不授权另一 POST。明确未派发/明确拒绝是不同结果，可在保留历史后用最新基线重做计划暂存。回执证明 committed 仍须读回计划，读回不符保留待同步。计划同步不关闭独立未知工件操作。
 
-“每个页面引用字段与 API/表完全匹配”不是已普遍具备的组合检查。现有映射、本体引用或静态检查只能覆盖其支持的部分，其余保持 unknown 或人工确认。
+## 6. 持续推进、停止与本地恢复
 
-## 4. 候选检查器与现有抓手
+IDE 运行且授权/依赖有效时持续“小批 → 实际保存/读回/verify → MD 同步 → 下一批”，不逐批请求继续，不把普通账本 persist 当 `TodoWrite.checkpoint`。显式 checkpoint 真实停止，剩余范围保持；用户暂停/取消、决策或授权缺口、依赖阻碍、预算/限流/无进展按引擎真实规则处理。
 
-下表是能力目录，**不是首期全部开发承诺**。S0 选三类可真实执行的检查映射；S2 先服务化三类，其他按试点需求增加。
+刷新、中断、关闭后的新派发不自动恢复。用户继续时核身份、引擎和原 session，恢复完整 IndexedDB 账本，优先核 pending 原操作，再核最新 MD/待同步，计算剩余工作。保留用户暂停；普通重新连接不解除暂停。Max/Mini 支持矩阵以原协议为准，不能给 Mini 悄悄传不支持的 send 策略。
 
-| checkKind | 可复用事实源 | 必须补齐的判定边界 |
-| --- | --- | --- |
-| artifactExists | 工件查询、workspace 树与领域对象 | 对象未回收且归属正确；节点与对象一致；按选定 ID 集合判断 |
-| artifactValid | MCP artifact validate、API/页面静态检查、领域发布校验、本体校验 | TS 与 Java 执行层不同；记录规则版本、支持类型和未覆盖项，不能统一称“服务端全量校验” |
-| documentExists | ApplicationDocument 元数据与正文查询 | 按稳定 ID 读正文；元数据列表无正文不等于文档空；空文档合法但可不满足本项目交付要求 |
-| artifactPublished | PageDefine、OptApiInfo、FlowInfo 正版本、TablePublishLog/物理结构 | 比较选定内容与发布内容/版本；表还核 ORM/物理效果。仅有旧正式记录或更新时间不够 |
-| testPassed | 保存测试结果、编辑器测试中心、真实 API/流程验收结果 | 必须有非零预期用例、全部必需断言、环境与内容绑定；静态/桩测试/真实运行分开，completed 不等于通过 |
-| metadataSynced | 经授权读取元数据与目标结构 | 只读比较 freshness/hash；不能调用 sync_metadata 充当检查；技术血缘不是平台表元数据同步 |
-| jobRunSucceeded | JobController/JobRun 查询、项目批次与对账记录 | 指定 runId、API、businessDate、环境；终态 SUCCESS 之外按需求验数据正确与新鲜度 |
-| dataScopeConfigured | API 绑定、OptDataScope、表达式校验 | 已配置且有效不等于权限正确；读写主体/目标、A/M 类型及越权反例另验。完全未配置可能放行，不能推断为默认安全 |
-| ontologyValid（可选） | 现有 ontology validate、来源/引用与批准修订 | 分开结构、来源、业务确认、运行；inferred 不当 confirmed；未采用记不适用 |
+本地恢复限定同浏览器存储域、站点、应用/租户/用户与原引擎。Web Locks 在同 origin、同 owner 内保护 plan/session 的 send；不能获取时拒绝重复运行，浏览器缺 Web Locks 时明确拒绝而不伪称跨标签互斥。非浏览器测试的进程锁不代表跨设备所有权。
 
-testPassed 默认读取既有执行证据。需要重跑有副作用用例时，由已有测试/业务执行入口在明确环境、数据清理与授权范围内执行，再引用结果；检查器不内嵌无限重试或生产写测试。耗时检查使用有界批量和超时，不持有实例锁等待远端响应。
+多个计划并不提供工件隔离；重合工件继续使用原生版本/CAS/授权，不承诺全局工件锁。清本地存储、换站点/账户/引擎/设备不承诺自动恢复；可以据真实材料重新核工作，但不能从 MD 摘要伪造未知回执或冻结账本。关闭页面后的后台续跑永久不在需求中。
 
-## 5. 裁剪、返工与版本演进
+## 7. 实现与验收边界
 
-启动时用领域熟悉度、规模、项目类型、团队偏好四项选择过程；P4 另按变更风险/范围裁剪。小改动可合并活动，增加字段需先考虑非空约束、数据回填和下游兼容，不能一概视为低风险。
-
-裁剪结果及理由物化、锁定 hash；阶段运行中需要调整时建立显式变更记录，展示前后差异、重算受影响证据并递增实例 revision，不静默改历史或要求所有变化都靠豁免解决。定义、公共片段、关键方法引用版本固定；升级由授权人选择，原实例不自动跟随最新版。
-
-返工是追加新 PhaseRun/iteration 并登记原因：只重开受影响活动，旧检查、人工确认和推进事件保留。一般状态路径为 not_started → in_progress → gate_pending → completed；skipped 表示明确裁剪或决定跳过，不能等于通过。一次循环达到试点设定的时间/次数预算仍有差距时登记未决项，请人决定缩范围或继续，不无限生成修复。
-
-## 6. 文件形态示例（待实现）
-
-```yaml
-schemaVersion: 1
-processId: iterative-enhancement
-version: 0.1.0
-name: 存量小切片迭代
-phases:
-  - phaseId: verify
-    goal: 核对本次需求及受影响工件
-    exitGate:
-      conditions:
-        - conditionId: selected-artifacts-valid
-          type: machine
-          enforcement: advisory
-          checkSpec:
-            checkKind: artifactValid
-            selector: selectedArtifactRefs
-        - conditionId: business-accepted
-          type: human
-          enforcement: advisory
-          confirmerRole: 业务负责人
-          confirmQuestion: 本次编号需求的业务结果是否符合约定，仍有哪些未解决项？
-```
-
-阶段 S0 将补全 JSON Schema、有效/无效样例与引用校验；当前片段不代表可加载执行。
-
-离线过程定义可用 YAML，项目状态优先复用应用 workspace 中普通 JSON 文档（保留 docType，例如 plan）和 Markdown 章程；采用何种 plan 正文扩展须先核现有契约，不自行覆盖既有字段。在线保存走 WorkspaceSyncManager.commit，使用稳定文档 ID、修订和幂等键；不假定任意 .yaml 已能被 VFS 编辑/导入。离线 process-state 文件仅为试点材料，跨应用导入不迁移“已批准”效力；证据需在目标环境重新核验。
-
-## 7. 与相关体系的边界
-
-| 体系 | 分工 |
-| --- | --- |
-| 本体 | 可选语义载体，任何过程均可采用、后补或省略；读取当前模型与结果，不复制模型/批准状态，不等待独立运行时 |
-| 最佳实践 | 活动引用适用做法与验证范围；成功实践进入内容复审，不自动改已执行门禁 |
-| skills 与工具 | skill 负责推荐步骤；工具复用现有契约；服务化后的确定性检查权在可信执行端 |
-| 计划、工件关系和 PM | 引用需求、交付物、工作项；SOP 只维护过程与证据，不复制任务状态或因阶段结束自动关闭任务 |
-| 业务工作流 | 正式多人确认的可选载体；须绑定 evidence hash 并处理撤回/重评审，不执行整条研发过程 |
-| 发布与 JobRun | 保持既有授权、事务、幂等与运行语义；SOP 只读取结果及组织交付清单，不承诺全工件事务或自动回滚 |
-
-本体追溯可扩展为需求→模型元素→工件→测试；未采用时使用需求→工件→测试。本体草稿/来源变化只失效相关证据，不清空所有过程历史。
+本期代码、调用方、Skills、模板与特殊入口替换已实施。稳定本地身份、完整账本和原 pending 继续保留；无历史双格式、别名或备用工作台。分发/服务部署、浏览器集成、真实模型长期运行和两个迭代净收益分别记录，不能用编译或静态检查替代。[测试矩阵](testing.md)与 [backlog](../backlog.md)保留尚未证明的范围。

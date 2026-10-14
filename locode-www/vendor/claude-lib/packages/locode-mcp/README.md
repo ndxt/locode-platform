@@ -12,31 +12,23 @@ This tool does not read local workspace drafts, save, stage, publish or execute 
 Fill the pending graph fields, then use the existing validate/diff/reviewed-stage workflow; neither
 hash grants permission or replaces those later checks. Edit work orders are rejected.
 
-`mcp__locode_progress__review` reads an initialized plan's explicitly selected 1–3 targets and
-their entire registered requirement/dependency/reference closure (maximum 100, never truncated).
-Exact `progress_read` plan baselines select the record. The response contains native identities,
-versions, complete-content digests and registered checks, not another dump of all bodies; use
-`file_read` for selected source inspection. `mcp__locode_progress__verify` accepts the same plan
-baselines, target paths and exact `reviewedTargets`. It freezes intent only after current complete
-content matches those reviewed baselines, independently rereads it through the existing host
-verifier and returns a reviewable artifact stage. Public arguments cannot supply verification,
-proof, replacement content or checks. Neither tool commits, publishes or runs business tests.
-The resulting saved/static record is an observation at checkedAt. Commit provides plan CAS only,
-not an atomic transaction over the entire closure. Stored observations remain records; subsequent
-runtime acceptance independently checks current source, target and dependency bindings. Missing
-or unallocated requirements remain unresolved and the complete denominator is retained.
+`mcp__locode_plan__read` lists ordinary Markdown plans or returns the explicitly selected plan
+in full, with native identity/revisions, source digest and readable task intent/diagnostics.
+`mcp__locode_plan__stage` takes the exact read baseline and complete merged Markdown `source`.
+It stages through the existing artifact service; review, commit and independently read back the
+original plan. Markdown status is never machine verification. Runtime target verification and
+its complete local ledger remain independent of this editable plan.
 
 `run_saved_test_cases`, `artifact_publish` and `publish_table` accept optional `acceptancePlan`:
 `planDocId`, `expectedGeneration`, `expectedNodeRevision`, `expectedContentRevision` and
-`expectedDigest`, copied from an explicit `progress_read` of the selected native plan. This only
-selects its registered requirements, dependencies and artifact versions; clients cannot supply
-evidence or replace that denominator. Both browser and stdio use the same fresh native target,
-requirement-source and dependency reads. A genuine current host receipt returns `progressStage`
-through the existing artifact stage repository, with `persisted: false`. Review and commit that
-stage explicitly; executing a test or publishing does not automatically commit this plan update.
-A stale plan or unavailable proof retains the original native result with unverified acceptance,
-never falls back to a private browser ledger, and never reruns the native operation. Publication
-previews retain the selected plan binding in their native confirmation input.
+`expectedDigest`, copied from an explicit `plan_read` of the selected native plan. This validates
+the plan selection only. Ordinary Markdown cannot supply a trusted requirement/target ledger;
+external `acceptancePlan` reports `unverified` with an explicit reason and does not stage proof.
+The authorized native test/publication/approval operation retains its own actual results and
+receipts, never falls back to a private browser ledger, and is never replayed to fill a plan gap.
+Host-only runtime acceptance still uses the genuine local batch and independently reads actual
+source, target and dependency versions. Publication previews preserve the selected plan baseline
+in their native confirmation input.
 
 Saved API runtime proof binds the actual native application/file/executor, this run's assertions,
 complete implementation and test definitions, requirement revisions, dependencies and project
@@ -600,28 +592,30 @@ projection. Actual content comes from an independent native read and codec. No b
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
 The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
 
-## Shared business progress
+## Ordinary Markdown plans and local execution progress
 
-`mcp__locode_progress__read` lists application `plan` documents or pages the explicitly selected
-document's shared business projection. Responses bind the saved record to native application,
-generation, document, node/content revisions and a source digest. Multiple plans require explicit
-selection. Reading saved evidence never performs fresh publication or runtime acceptance.
+`mcp__locode_plan__read` accepts `planDocId`, or `offset`/`limit` for native candidates. Reading a
+selected plan returns complete `source`, `identity`, `digest` and `plan.tasks/context/diagnostics`.
+Tasks use readable headings such as `### T01 Build orders`, optional `状态`/`依赖` and stable
+`核对：T01-A01 ...` criteria. Bullet field lines are supported. A free Markdown document without
+task headings remains readable/editable, with a diagnostic rather than an invented task list.
+Duplicate task IDs and unresolved dependencies are diagnosed. Task `intentDigest` excludes
+status, fact/evidence/next-step lines and the generated progress section. No Markdown success
+claim produces `BatchProgress`, machine proof or fresh acceptance.
 
-`mcp__locode_progress__stage` accepts additive planning phases/checks/dependencies and work status
-or concerns. It preserves all registered phases, targets and requirement IDs; public arguments
-cannot inject verification, target identity, evidence, or completed status. Changed checks reopen
-prior acceptance and retain historical receipts. The original baseline flows to the existing
-artifact stage/commit CAS and uncertain-write recovery; staging does not persist the plan.
+`mcp__locode_plan__stage` requires `planDocId`, `expectedGeneration`, `expectedNodeRevision`,
+`expectedContentRevision`, `expectedDigest` and complete merged `source`. Preserve human prose
+when making a semantic local update; the transport does not expose a patch argument. Native CAS,
+artifact stage/commit and uncertain-write receipt recovery remain unchanged. A stage never saves
+the plan automatically or changes the runtime ledger.
 
-The single `locode-progress` block is the structured contract; its generated Markdown summary is
-the readable view, with hand-written text preserved. JSON stores the read baseline, while a fresh
-native read supplies current document versions. The runtime's session ledger remains its execution
-cache. The editor's host-only `mcp__locode_progress_host__bind_plan` selects a freshly read plan
-baseline and enables checkpoint synchronization through the same artifact stage/commit. Its
-existing session storage retains binding and uncertain stage identity across restarts. Imported
-records supply complete obligations and historical receipts, never fresh verification or frozen
-write intent. Conflicts stop synchronization; uncertain writes are recovered by receipt-only GET,
-without replay. External MCP uses canonical progress read/stage/commit for the same shared record.
+Host-only `stageBusinessProgressFromBatch(baseline, batch, evidence?, signal?, taskIds?)` renders
+genuine local observations as prose in the designated `locode-plan-progress` HTML-comment section.
+It never embeds a JSON ledger. Native saved/static/publication/runtime layers remain separate,
+and an unallocated task mapping stays unknown. All other user-authored source is preserved,
+including marker examples inside fences. Actual ledger/pending records remain in local session
+storage; a Markdown read is not a cross-session checkpoint import. The host's plan binding and
+pendingPlanSync own refresh/interruption recovery and plan-only synchronization retries.
 
 ## Read-only approval acceptance
 
@@ -638,8 +632,9 @@ This closed loop covers normal completion `C` and immediate rejection `F`, with 
 completed `C` and both outcome and business terminal state matched. Rejection additionally requires
 the published native `approve.reject: "end"` rule. Routing/return rejection policies and generic
 workflow branch/convergence reasoning are unsupported and remain unverified, not failed proof.
-Optional `acceptancePlan` binds the exact native shared-plan read baseline and produces only a
-reviewable progress stage; there is no automatic plan commit or business/approval mutation.
+Optional `acceptancePlan` binds the exact ordinary-plan read baseline. It cannot provide a local
+trusted ledger: plan acceptance remains explicitly unverified while native readback is preserved.
+There is no automatic plan commit or business/approval mutation.
 Fixture coverage validates native routes, ACL/resource misbinding and external version changes;
 it does not claim that a live approval loop has been executed or accepted.
 

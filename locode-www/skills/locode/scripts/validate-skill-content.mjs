@@ -9,7 +9,7 @@ const normalizedRoot = normalize(root);
 const textExtensions = new Set(['.md', '.json']);
 const allowedNegativeWords = [
   'do not',
-  'don\'t',
+  "don't",
   'never',
   'not ',
   'no ',
@@ -56,15 +56,15 @@ function isNegativeLine(line) {
 }
 
 function isNegativeContext(lines, index) {
-  return isNegativeLine([lines[index - 1] ?? '', lines[index] ?? '', lines[index + 1] ?? ''].join(' '));
+  return isNegativeLine(
+    [lines[index - 1] ?? '', lines[index] ?? '', lines[index + 1] ?? ''].join(' '),
+  );
 }
 
 function isApiContext(file) {
   const path = rel(file);
   return (
-    path.startsWith('locode-api/') ||
-    /\.api\.json$/i.test(path) ||
-    /api-crud\.md$/i.test(path)
+    path.startsWith('locode-api/') || /\.api\.json$/i.test(path) || /api-crud\.md$/i.test(path)
   );
 }
 
@@ -107,6 +107,26 @@ for (const file of walk(normalizedRoot)) {
   lines.forEach((line, index) => {
     const lineNumber = index + 1;
 
+    if (/\bmcp__locode_progress__\w+\b/.test(line)) {
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'retired structured plan progress tool appears in active skill content',
+        line,
+      );
+    }
+
+    if (/^\s*```(?:locode-progress|task-requirements)\b/.test(line)) {
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'plan examples must use ordinary Markdown instead of embedded execution JSON',
+        line,
+      );
+    }
+
     if (/\brequest\.(body|query)\b/.test(line) && !isNegativeContext(lines, index)) {
       addIssue(
         issues,
@@ -117,7 +137,10 @@ for (const file of walk(normalizedRoot)) {
       );
     }
 
-    if (/userName_like|propertyName_like|\b_like\b/.test(line) && !isNegativeContext(lines, index)) {
+    if (
+      /userName_like|propertyName_like|\b_like\b/.test(line) &&
+      !isNegativeContext(lines, index)
+    ) {
       addIssue(issues, file, lineNumber, 'legacy _like suffix appears in positive content', line);
     }
 
@@ -152,7 +175,13 @@ for (const file of walk(normalizedRoot)) {
     }
 
     if (isExampleJson(file) && /\bparams\.id\b|\{\s*id\s*:/.test(line)) {
-      addIssue(issues, file, lineNumber, 'golden page examples must use real primary key params', line);
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'golden page examples must use real primary key params',
+        line,
+      );
     }
 
     if (

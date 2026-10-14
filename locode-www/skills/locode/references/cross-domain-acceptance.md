@@ -6,12 +6,12 @@ an ontology/full application into a single-artifact edit.
 
 ## A compact evidence row per requirement
 
-| Record | Required facts |
-| --- | --- |
-| Source | Stable requirement key, source ID/path/section and observed revision/hash; when model-backed, actual selected draft ID/revision/hash or published ontology ID/version and element IDs. Missing versions stay unknown. |
-| Intended effect | Confirmed behavior, acceptance condition and adoption/reuse reason; distinguish inference and optional improvements. |
-| Targets | Actual artifact IDs, fields/nodes/pointers, current versions and dependencies. Unallocated IDs remain pending. One requirement can map to several targets and vice versa. |
-| Evidence | Layer checked, version/readback time, tool/test/trace reference, expected/observed result, status and recovery point. Link bulky output rather than copying it into checkpoints. |
+| Record          | Required facts                                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source          | Stable requirement key, source ID/path/section and observed revision/hash; when model-backed, actual selected draft ID/revision/hash or published ontology ID/version and element IDs. Missing versions stay unknown. |
+| Intended effect | Confirmed behavior, acceptance condition and adoption/reuse reason; distinguish inference and optional improvements.                                                                                                  |
+| Targets         | Actual artifact IDs, fields/nodes/pointers, current versions and dependencies. Unallocated IDs remain pending. One requirement can map to several targets and vice versa.                                             |
+| Evidence        | Layer checked, version/readback time, tool/test/trace reference, expected/observed result, status and recovery point. Link bulky output rather than copying it into checkpoints.                                      |
 
 Reconcile both requirement coverage and per-domain target counts. Unknown/discovered work stays
 pending in the denominator. Each relevant requirement/model element is implemented/reused with
@@ -32,12 +32,12 @@ For a vertical slice, carry actual IDs/values through storage → API → page �
 Read only the acceptance recipe for the domains being verified; their existing schema/checklists
 still own structural rules. Mapping-only handoff does not need every runtime recipe.
 
-| Domain | Semantic/runtime recipe |
-| --- | --- |
-| DB | `skill://locode-db/references/semantic-acceptance.md` |
-| API | `skill://locode-api/references/semantic-acceptance.md` |
-| Page | `skill://locode-page/references/semantic-acceptance.md` |
-| Workflow | `skill://locode-flow/references/semantic-acceptance.md` |
+| Domain   | Semantic/runtime recipe                                     |
+| -------- | ----------------------------------------------------------- |
+| DB       | `skill://locode-db/references/semantic-acceptance.md`       |
+| API      | `skill://locode-api/references/semantic-acceptance.md`      |
+| Page     | `skill://locode-page/references/semantic-acceptance.md`     |
+| Workflow | `skill://locode-flow/references/semantic-acceptance.md`     |
 | Ontology | `skill://locode-ontology/references/validation-security.md` |
 
 Use authorized isolated test data and track cleanup IDs. Read uncertain writes before retrying.
@@ -51,21 +51,31 @@ modify, validate, save, independent readback and plan synchronization/readback. 
 host-supported paths in the ledger; keep unsupported DB/runtime checks in the existing plan.
 A plan document alone does not implement an automatic completion gate.
 
-For an executable requirement denominator, add exactly one `task-requirements` JSON fenced block
-to the existing authoritative plan, save/read it back, and bind its registered path with
-`TodoWrite.batch.requirementSource`. The block has `requirements: [{id, criterion, checks}]`;
-each check is `{target, pointer, equals}` or `{target, pointer, contains}` using actual registered
-target paths/native URIs. Use the intended values, including exact null/default/state values.
-`checks: []` keeps an unallocated requirement unresolved. The runtime reads this source independently
-and applies its checks in addition to target checks; no second model-provided completion list is
-needed. An existing JSON source may expose the same root `requirements` array.
+Record stable requirement IDs, expected behavior and target/evidence mappings in ordinary Markdown
+or the existing requirement document. Do not add `task-requirements` JSON to the plan as a format
+or execution prerequisite. Host-supported target predicates belong to the browser runtime ledger;
+actual test/trace results belong to their existing services and are referenced from plan progress.
+Use stable task headings such as `### T01 采购审批` and clauses such as
+`- 核对：T01-A01 审批人由金额分支正确选择`; retain those IDs during wording/order changes. Read the
+complete plan first, then register its saved workspace path as a target and as
+`TodoWrite.batch.requirementSource`. Pass the selected task's explicit acceptance IDs in
+`batch.requirementIds`; if a task has no acceptance IDs, use its task ID with a concrete completion
+condition. Allocate actual host-supported predicates through
+`batch.requirementAllocations:[{id,checks:[{target,pointer,equals}]}]`, or the advertised `contains` /
+`equalsFrom` predicate. These allocations stay in the browser ledger; no JSON block is added to
+Markdown. Source and targets both need independent `verify`; source readiness alone cannot accept
+mapped checks. Unallocated checks remain unresolved and their inventory survives
+compaction; target verification is required before mapped checks can be accepted. A local mapping
+is explicit evidence allocation, not a model-supplied completion flag. Reread/verify the current
+Markdown source after semantic changes; stale allocations do not become evidence for changed rules.
+No machine parser proves the completeness of extracting natural-language requirements. Reconcile
+the agreed scope and missing evidence explicitly before claiming overall completion.
 
-Every observed requirement ID stays in the denominator after compaction, omitted rows and phase
-changes. Source errors, unknown targets and missing checks cannot produce completion. `TodoWrite.list`
-with `kind:"requirements"` pages the inventory; resident context contains counts and three unresolved
-IDs only. Changed requirement rows invalidate mapped evidence; unrelated plan wording does not.
-Source binding cannot be replaced to make the denominator smaller. This checks the explicit source
-inventory, not the completeness of natural-language extraction or unobserved runtime behavior.
+Keep the full agreed requirement inventory through compaction and phases. A developer can change
+scope with a short recorded reason; do not silently omit unfinished work to report success.
+Read the current source clauses before relying on a summary. Changed business rules reopen their
+affected mappings; unrelated wording does not invalidate unrelated work. Unknown target IDs,
+unsupported checks or missing runtime observations stay unverified.
 
 For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}` in a target check
 or add its destination `target` in a source requirement check. Declare the upstream path in the

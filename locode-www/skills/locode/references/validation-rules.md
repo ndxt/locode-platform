@@ -27,15 +27,15 @@ Use for validator diagnostics or checks without a local filesystem. Final integr
 Read only the matching reference and actual affected contract. Fix the saved implementation,
 then rerun the relevant check; do not weaken requirements or change unrelated content.
 
-| Diagnostic | Authoritative review |
-| --- | --- |
+| Diagnostic                                                                                 | Authoritative review                                                                                  |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | Page fields, body, methods, dialogs, bindings, Form collection, layout or deprecated props | `skill://locode-page/references/validation-rules.md` and the exact selected component/action contract |
-| Gateway nodes/ports/expressions, request/result fields, metadata or SQL binding | `skill://locode-api/references/validation-rules.md` |
-| DB columns, keys, graph relations or draft/runtime source | `skill://locode-db/references/validation-rules.md` |
-| Page ActionChains, workflow topology, assignment, branches or instance IDs | `skill://locode-flow/references/validation-rules.md` |
-| Menu structure, parent/child references and visible entry | `skill://locode-menu/references/validation-rules.md` |
-| Mobile page structure and interaction | `skill://locode-mobile/references/validation-rules.md` |
-| Ontology structure, source freshness, reviewed semantics and publication | `skill://locode-ontology/references/validation-security.md` |
+| Gateway nodes/ports/expressions, request/result fields, metadata or SQL binding            | `skill://locode-api/references/validation-rules.md`                                                   |
+| DB columns, keys, graph relations or draft/runtime source                                  | `skill://locode-db/references/validation-rules.md`                                                    |
+| Page ActionChains, workflow topology, assignment, branches or instance IDs                 | `skill://locode-flow/references/validation-rules.md`                                                  |
+| Menu structure, parent/child references and visible entry                                  | `skill://locode-menu/references/validation-rules.md`                                                  |
+| Mobile page structure and interaction                                                      | `skill://locode-mobile/references/validation-rules.md`                                                |
+| Ontology structure, source freshness, reviewed semantics and publication                   | `skill://locode-ontology/references/validation-security.md`                                           |
 
-The root plan retains unresolved semantic/runtime checks according to `cross-domain-acceptance.md`.
+The selected plan retains unresolved semantic/runtime checks according to `cross-domain-acceptance.md`.
 Do not report zero defects for pages, APIs or flows that were not observed.

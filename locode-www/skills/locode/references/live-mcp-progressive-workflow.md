@@ -4,13 +4,13 @@ Use this workflow for ordinary live MCP creation of a multi-file Locode business
 goal is to expose useful progress after every committed folder or file while keeping static ids and
 cross-file references stable.
 
-For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint a root plan
+For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint the selected plan
 before exhaustive discovery and synchronize the stage's documents, artifacts and updated plan
 with authoritative backend readback. The file-level receipts below feed that durable plan.
-Embedded Markdown plans/notes follow that reference's automatic synchronization checkpoint:
-reuse the actual saved ID/type and compare complete remote source. The artifact commit sequence
-below applies to business API/page/flow artifacts; it does not require committing an already
-synchronized Markdown document again.
+Selected `plan` documents use that reference's plan read/stage and session-binding protocol.
+Other embedded Markdown notes use automatic workspace synchronization: reuse the actual saved
+ID/type and compare complete remote source. The artifact commit sequence below does not require
+committing an already synchronized note again.
 Before `Edit`, use workspace `Read` for the complete file in the current run; remote `file_read`
 is backend evidence and does not satisfy the host's read guard.
 
@@ -27,6 +27,8 @@ requirement ledger. After the agreed batch (or its exact diagnostic limit), call
 This stops queued tools and the current run with `batch_checkpoint`; it does not mark the task
 complete. A text-only CHECKPOINT_READY is insufficient. Resume only on a new user instruction,
 read uncertain writes first, and never shrink the full target/requirement denominator.
+Without a user-selected stopping boundary, save progress and proceed to the next dependency-ready
+batch in the same run. A successful file cycle is a recovery point, not a reason to wait for "continue".
 
 ## 1. Freeze Scope And Stable Ids
 

@@ -26,7 +26,7 @@ test('compiled MCP root and browser exports expose the publication contract', ()
   ]);
 });
 
-test('compiled MCP root and browser exports expose the same progress verification contract', () => {
+test('compiled MCP root and browser exports expose ordinary plans without obsolete progress tools', () => {
   const result = execFileSync(
     process.execPath,
     [
@@ -36,19 +36,21 @@ test('compiled MCP root and browser exports expose the same progress verificatio
     const root = await import('@local/claude-code-agent-locode-mcp');
     const browser = await import('@local/claude-code-agent-locode-mcp/browser');
     console.log(JSON.stringify([root, browser].map(entry => [
-      entry.LOCODE_PROGRESS_REVIEW_TOOL_NAME, entry.LOCODE_PROGRESS_VERIFY_TOOL_NAME,
-      typeof entry.LocodeArtifactService.prototype.reviewBusinessProgress,
-      typeof entry.LocodeArtifactService.prototype.verifyBusinessProgress
+      entry.LOCODE_PLAN_READ_TOOL_NAME, entry.LOCODE_PLAN_STAGE_TOOL_NAME,
+      typeof entry.parseMarkdownPlan,
+      typeof entry.LocodeArtifactService.prototype.readBusinessProgressRecord,
+      entry.LOCODE_INTERNAL_TOOLS.some(tool => tool.name.startsWith('mcp__locode_progress__'))
     ])));
   `,
     ],
     { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' },
   );
   const expected = [
-    'mcp__locode_progress__review',
-    'mcp__locode_progress__verify',
+    'mcp__locode_plan__read',
+    'mcp__locode_plan__stage',
     'function',
     'function',
+    false,
   ];
   assert.deepEqual(JSON.parse(result), [expected, expected]);
 });

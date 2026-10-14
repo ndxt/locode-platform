@@ -23,6 +23,21 @@ const identity: BusinessProgressIdentity = {
   contentRevision: '20',
 };
 
+it('projects readable plan progress without exposing local execution allocations or losing their ledger', () => {
+  const batch = fixture();
+  batch.requirements!.selectedIds = ['REQ-1', 'REQ-2'];
+  batch.requirements!.allocations = batch.requirements!.rows.map((row) => ({
+    id: row.id,
+    checks: row.checks,
+  }));
+  const before = structuredClone(batch);
+  const progress = validateBusinessProgress(projectBusinessProgress(batch, { identity }));
+  expect(progress.requirements!.knownIds).toEqual(['REQ-1', 'REQ-2']);
+  expect(progress.requirements).not.toHaveProperty('allocations');
+  expect(progress.requirements).not.toHaveProperty('selectedIds');
+  expect(batch).toEqual(before);
+});
+
 it('preserves explicit predicate corrections across business projection without private verification details', () => {
   const batch = fixture();
   const item = batch.items[1]!;
@@ -87,7 +102,7 @@ function fixture(): BatchProgress {
     items: [source, api, page].map((path) => ({
       path,
       status: 'completed',
-      checks: path === source ? [{ pointer: '', contains: 'task-requirements' }] : [],
+      checks: path === source ? [{ pointer: '', contains: '### REQ-1' }] : [],
       reviewed: true,
       ...(path === page ? { dependencies: [api] } : {}),
       expected: { password: 'private-frozen-body', messages: ['private-history'] },

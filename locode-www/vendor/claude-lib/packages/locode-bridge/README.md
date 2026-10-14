@@ -95,41 +95,51 @@ inline artifacts 或受限 localFiles；保存用例执行复用同一工具合�
 runner，stdio 的页面行为用例仍明确返回不支持。目录元数据和合同门禁不代表所有业务
 persona、权限或实际页面行为已经等价。
 
-开发进度通过canonical progress read/stage工具读写同一平台plan。宿主额外提供
-`mcp__locode_progress_host__bind_plan`：开发人员/父代理明确选定已读取的plan及原生版本后，
-授权本会话checkpoint自动更新；绑定保存在既有会话agentMetadata，正文仍由既有artifact
-stage/commit与native CAS保存。恢复只加载完整业务义务和历史回执，不复制模型执行器或
-冻结写入正文，不把旧通过标为本轮验收。冲突停止同步；未知写入保留stage并只读核对，
-工具结果显示同步状态，status可查询阻碍，detach不删除账本或未决回执。
+## Markdown 计划、连续执行与本地断点
 
-命令面板的“开发计划进度”（`locode.businessProgress.open`）打开普通工作台
-`locode.businessProgress`，无需初始化代理或选择模型。开发人员明确选择当前应用中的
-原生 plan，界面分页加载全部登记目标、需求与范围；选择 1 至 3 个目标后，先用共享
-`reviewBusinessProgress` 审阅原生闭包的身份、版本、摘要、检查和依赖，再明确执行
-`verifyBusinessProgress` 的已保存/静态检查。正文可通过既有文档入口按需查看；此工作台
-不接受客户端 proof 或新增检查正文，也不执行业务测试和发布。
+计划是文件树中的普通 Markdown，使用原生文档身份和 `docType = plan`。
+原独立“开发计划进度”工作台与专用命令已移除；计划正文不嵌 `locode-progress` JSON。
+开发者显式指定计划/任务后，当前会话绑定该范围；查看其他文件不改变执行计划。
 
-验证仅产生一个待审阅的原计划暂存。界面读取该原暂存及完整前后正文，并用共享 diff
-展示其改动；明确提交时核对当前原生计划基线、暂存绑定与宿主未保存缓冲，只调用一次
-该暂存的 commit。提交后的完整原生正文及原生版本读回通过后，仅 reconcile 该计划。
-未提交的暂存可以重新读取预览或明确放弃界面意图；原暂存记录保留至正常过期。计划的
-dirty/unknown 状态或任一未激活但 dirty 的计划缓冲均阻止操作，不提供 dirty getter 的
-宿主拒绝计划操作；其他工件的本地修改不会因此被全局提交。
+宿主工具 `mcp__locode_plan_host__bind_plan` 使用 `action: bind/status/detach`。
+bind 要求已独立读取的 planDocId、selectedTaskIds、generation、nodeRevision、
+contentRevision 和 digest，使用现有权限通道取得本次绑定授权。绑定保存真实应用、
+租户、用户与引擎；本地 plan 到原 session 的索引通过 `findPlanSession(planDocId)`
+供普通 ShenBi 入口继续原会话。另一个会话不能静默接管同一计划。
+空 Markdown 可以绑定，但不会创建任务、检查、冻结意图或完成状态。
 
-未确认提交按 applicationId、topUnit、userCode 持久保存原操作摘要，应用、VFS 或登录
-身份切换会取消当前审阅。恢复只调用原生 `operations/{originalOperationId}` GET，验证
-原暂存的认证绑定、唯一计划操作/CAS/摘要及完整回执，再读取原生计划全文。它不重复
-commit、验证或业务测试，也不改写原暂存状态。仅有 unknown/not-committed 字样不足以
-关闭未知操作；当前入口不提供该计划类型的写恢复 resolver。回执确认提交但当前正文
-已变化时保留该结果并停止 reconcile，不重放写入。宿主上下文对象变化本身不触发重复
-原生加载；真实 owner/VFS/readiness 变化才建立新控制器。
-工作台在原生 fetch 分发前再次检查实时 owner、VFS、项目和 AbortSignal，因此 shared
-commit 等待暂存存储期间发生切换也不会随后向旧范围发出 POST；已发出的写仍按未知
-回执处理，不能把取消当成服务端回滚。
+执行状态仍保存在原 IndexedDB 会话、transcript 和 BatchProgress 中，不从 MD
+恢复或合并完整账本。MD 的任务 ID、依赖与验收条款是研发意图，生成执行进展区只是
+本地真实观测的可读投影；勾选和历史记录不产生当前验收。任务 scope ID 应关联选定
+task ID，未登记映射的任务完成情况保持未知。bind/rebind 不减少或改写原 batch 的
+目标、检查、需求和回执；任务意图变化先停止当前修改，再由明确的新批次/会话登记
+调整后的执行范围，旧账本不能因计划删项而丢失。
 
-这些结果是检查时刻的 saved/static 观测。提交仅保护计划 CAS，不保证目标闭包的原子
-读写或当前运行验收；后续 runtime acceptance 仍须正式新鲜重验。以上测试使用 mock
-原生 transport，不能替代真实 Browser 现场验收，也不表示 npm 已发布包含本次新入口。
+每次根 batch 持久更新及相关保存工具完成后，宿主尝试同步纯 Markdown 进展。
+先保存真实本地账本和 pendingPlanSync，再对当前计划 stage/commit，独立读回正文/
+身份/版本确认后才清待同步。工件保存与 MD 保存不是原子事务；计划失败只保留并
+恢复计划更新，不重新生成或保存已确认工件。相同投影不重复写入；非语义人工修改
+或未选任务变更读取最新正文后 rebase/native CAS，保留原文；选定任务意图、公共约束
+或身份变化阻止覆盖并说明冲突。
+
+计划 commit 回执未知时保留原 stage，只调用原操作只读恢复。明确 committed 后仍需
+读回实际 MD；读回失败不清 pendingPlanSync。原结果已知而当前正文又被人工修改时，
+保留其修改，后续只重新同步仍缺的计划进展。status 返回待同步/冲突/原回执信息；
+detach 不能丢弃尚未收束的待同步或未知操作，成功 detach 也不删除原执行账本。
+
+`guardSession` 在整个真实 send/继续链持有浏览器 Web Locks，重复标签页使用
+ifAvailable 立即返回 busy，不排队启动第二次运行。约束只在同一浏览器存储域、身份/
+应用/计划中成立，不能宣称跨浏览器全局所有权。未提供 Web Locks 的浏览器明确拒绝
+计划运行所有权保护；Node 隔离测试采用进程内互斥。重合原生工件仍沿领域版本/CAS
+处理，不同计划 ID 不代表不同写入对象。
+
+批间持久更新不是停止型 checkpoint，不每批要求“继续”。显式暂停仍立即取消等待和
+后续派发；刷新/中断后由用户继续恢复原本地会话，先收束原操作，再核最新计划与剩余
+工作。不因页面重建自动 send，不要求关闭 IDE 后后台执行。恢复仅承诺同浏览器存储
+环境、站点、账户、应用和引擎，本地数据缺失不以 MD 伪造完整断点。
+
+上述存储/故障/互斥机制有确定性回归；真实模型连续开发、浏览器现场和部署范围按实际
+验收记录，不因源代码存在宣称 npm 已分发或业务任务已完成。
 
 研究工具复用同一IndexedDB/storage、附件server extractor、配置抓取代理和原模型adapter的
 真实web_search事件。附件ID仍检查会话归属，来源正文按hash/cursor分页；普通模型回答不能

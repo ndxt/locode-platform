@@ -90,6 +90,11 @@ import {
 } from './locodeWorkspaceAdapter.js';
 import { LatestWorkspaceRefresh } from './workspaceRefresh.js';
 import {
+  readActivePlanReference,
+  requestsActivePlan,
+  resumeRequestedPlanSession,
+} from './planSessionSelection.js';
+import {
   LocodeRuntimeLifecycle,
   changedLocodeRuntimeConfigurationKeys,
   sameLocodeHostInitializationIntent,
@@ -1959,8 +1964,16 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const sessionId = nextHost.session.id;
     const record = await nextHost.db.sessions.get(sessionId);
     const storedPath = normalizeStoredPlanFilePath(record?.metadata?.[PLAN_FILE_PATH_METADATA_KEY]);
-    const targetPath = storedPath ?? (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
+    const activeFileId = optionsRef.current.getActiveFile?.()?.fileId;
+    const activeNode = activeFileId
+      ? await optionsRef.current.vfs.getNode(nextHost.projectId, activeFileId)
+      : undefined;
+    const activePlan =
+      activeNode?.fileType === 'md' && activeNode.docType === 'plan' ? activeNode : undefined;
+    const targetPath =
+      storedPath ?? activePlan?.path ?? (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
     const resolvedPath = await nextHost.session.updatePlanFilePath(targetPath);
+    nextHost.workspace.setPlanDocumentPath(resolvedPath);
     nextHost.session.enterPlanMode();
     if (storedPath === resolvedPath) {
       return resolvedPath;
@@ -2353,8 +2366,23 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!finishConsumer) return;
     setRunning(true);
     try {
+      const requestedFile = optionsRef.current.getActiveFile?.();
+      const planRequest = requestsActivePlan(text)
+        ? await readActivePlanReference({
+            vfs: optionsRef.current.vfs,
+            projectId: nextHost.projectId,
+            fileId: requestedFile?.fileId,
+            isDirty: requestedFile?.isDirty,
+          })
+        : undefined;
+      if (planRequest && (await resumeRequestedPlanSession(nextHost, planRequest.documentId))) {
+        await restoreConversation(nextHost);
+        await refreshSessions(nextHost);
+      }
       const executionPolicy = consumeLocodeAgentExecutionPolicy(nextHost.session.id);
-      await consumeRuntimeSubmission(nextHost, text, { ...options, executionPolicy });
+      await consumeRuntimeSubmission(nextHost, text, { ...options, executionPolicy, planRequest });
+    } catch (error) {
+      addRuntimeError('Run failed', error);
     } finally {
       finishConsumer();
       setRunning(false);
@@ -2370,6 +2398,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       autoTitle: boolean;
       attachments?: RuntimeAttachment[];
       executionPolicy?: AgentExecutionPolicy;
+      planRequest?: { documentId: string; path: string };
     },
   ) {
     const structuredTask = composeTaskRef.current;
@@ -2475,6 +2504,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         autoHydratedDatabaseContextRef.current,
         runtimeChatMode,
         designPlanFilePath,
+        options.planRequest,
       );
       const locodePrompt = structuredTask
         ? `${baseLocodePrompt}\n\n<locode_structured_task>\n${JSON.stringify(structuredTask)}\n</locode_structured_task>`
@@ -3646,6 +3676,7 @@ export function buildLocodePrompt(
   databaseContext?: LocodeDatabaseAutoHydrateResult | undefined,
   chatMode: ChatModeOption = DEFAULT_CHAT_MODE,
   designPlanFilePath?: string | undefined,
+  planRequest?: { documentId: string; path: string },
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
@@ -3671,6 +3702,11 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    activeFile?.docType ? `activeFileDocType: ${activeFile.docType}` : undefined,
+    planRequest ? `requestedPlanDocumentId: ${planRequest.documentId}` : undefined,
+    planRequest
+      ? 'Read this plan and bind its reviewed task scope with plan_host before continuous execution. Preserve the original local session ledger; resume pending receipts and plan synchronization before selecting the next batch. Continue ready work within scope while the IDE stays open. Merely viewing a file never changes the bound plan.'
+      : undefined,
     LOCODE_WORKFLOW_PROMPT_HINT,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     selectedDatabaseContext
@@ -3708,11 +3744,11 @@ function buildLocodeDesignModeInstructions(planFilePath?: string | undefined): s
     'mode: design',
     '本轮处于 Locode 设计模式。',
     planFilePath ? `planFilePath: ${planFilePath}` : undefined,
-    '计划文件会写入根目录的 runtime 当前 plan file；必须只生成或更新该 Markdown 计划文档。',
+    '必须只生成或更新 runtime 指定的该 Markdown 计划文档；允许文件树中的总体或子目录局部计划。',
     '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
     '禁止调用会写后台状态的工具，包括字典创建/更新、菜单同步、元数据同步、建表、保存草稿、发布表等；也不读取业务表样本。',
     '可以读取当前 Locode 上下文、工作区文件目录、相关页面/接口/菜单文件、隐藏 DB 上下文、菜单同步上下文，以及只读 SQL 预览。',
-    '计划文档必须结合当前系统上下文，覆盖：目标与边界、系统现状（应用信息、租户、元数据/数据库、菜单、文件目录）、页面功能点、接口调用说明、接口实现方式、实施步骤、验收标准。',
+    '按开发意向、规模、行业、熟悉度、具体风险和需求确定程度裁剪 SOP，建议可调整或跳过。普通 Markdown 记录目标与边界、稳定任务编号（### T01 标题）、完成条件与核对、状态、下一步、风险及待决问题；只展开本次相关工作。按需读取 skill://locode/references/sop-plan-guidance.md 与 skill://locode/assets/plan-template.md。',
     '不要输出可直接落地的代码片段；如需表达实现方式，只写接口契约、数据流或伪代码级说明。',
     '计划完成后调用 ExitPlanMode，通过 plan mode 的退出机制提交给用户确认。',
     '</locode-design-mode>',

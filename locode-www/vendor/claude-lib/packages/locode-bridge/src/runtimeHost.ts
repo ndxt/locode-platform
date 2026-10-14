@@ -85,8 +85,8 @@ import {
 import { resolveAgentApiPath } from './agentApi.js';
 import {
   LocodeBusinessProgressStore,
-  createLocodeProgressHostTools,
-  withLocodeProgressCheckpoint,
+  createLocodePlanHostTools,
+  withLocodePlanCheckpoint,
 } from './locodeBusinessProgressStore.js';
 import { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
@@ -189,6 +189,7 @@ export interface LocodeRuntimeHost {
   subagentStore: BrowserSubagentRunStore;
   runtimeIdentity: LocodeRuntimeIdentity;
   resumedPageWorkflowProtocolVersion?: string;
+  findPlanSession(planDocId: string): Promise<string | undefined>;
   createSession(
     options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
   ): Promise<AgentSession>;
@@ -326,6 +327,7 @@ export async function createLocodeRuntimeHost(
             topUnit: options.locodeContext.topUnit,
             userCode: options.locodeContext.userCode,
           },
+          engineId: options.engineId ?? 'claude',
           prepareStage: options.prepareArtifactStage,
           refreshWorkspace: options.refreshWorkspace,
           onSyncError: (_sessionId, error) =>
@@ -555,7 +557,7 @@ export async function createLocodeRuntimeHost(
         currentProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
         currentBuildId: runtimeIdentity.clientBuildId,
       });
-      return nextSession;
+      return progressStore?.guardSession(nextSession) ?? nextSession;
     };
 
     const session = await createSession({
@@ -580,6 +582,8 @@ export async function createLocodeRuntimeHost(
         return resumedPageWorkflowProtocolVersion;
       },
       createSession,
+      findPlanSession: (planDocId) =>
+        progressStore?.findPlanSession(planDocId) ?? Promise.resolve(undefined),
       async dispose() {
         try {
           await activeRuntime.dispose();
@@ -719,7 +723,7 @@ export function createLocodeRuntimeToolRegistry(
           !!registryOptions.locodeArtifactService,
         ),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
-        ...createLocodeProgressHostTools(registryOptions.progressStore),
+        ...createLocodePlanHostTools(registryOptions.progressStore),
         ...artifactTools,
       ]);
       const coreNames = new Set(coreTools.map((tool) => tool.name));
@@ -727,7 +731,7 @@ export function createLocodeRuntimeToolRegistry(
         .map((tool) => (coreNames.has(tool.name) ? tool : { ...tool, deferLoading: true }))
         .map((tool) =>
           registryOptions.progressStore
-            ? withLocodeProgressCheckpoint(tool, registryOptions.progressStore)
+            ? withLocodePlanCheckpoint(tool, registryOptions.progressStore)
             : tool,
         );
       if (registryOptions.chatMode !== 'design') {

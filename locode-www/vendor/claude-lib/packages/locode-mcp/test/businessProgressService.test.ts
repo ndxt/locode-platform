@@ -1,26 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { projectBusinessProgress, type BatchProgress } from '@local/claude-code-agent-core/browser';
 import {
   LocodeBusinessProgressService,
-  parseBusinessPlan,
   renderBusinessPlan,
 } from '../src/businessProgressService.js';
+import { parseMarkdownPlan } from '../src/planMarkdown.js';
+import { markdownRequirementInventory } from '../../core/src/runtime/markdownRequirements.js';
 import { artifactDiffDigest } from '../src/artifactDiff.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
-import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
-import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import {
-  LOCODE_PROGRESS_READ_TOOL_NAME,
-  LOCODE_PROGRESS_STAGE_TOOL_NAME,
+  LOCODE_INTERNAL_TOOLS,
+  LOCODE_PLAN_READ_TOOL_NAME,
+  LOCODE_PLAN_STAGE_TOOL_NAME,
 } from '../src/toolDefinitions.js';
-import { projectBusinessProgress } from '@local/claude-code-agent-core/browser';
-import { businessProgressToBatch } from '@local/claude-code-agent-core/browser';
+import { validateLocodeToolInput } from '../src/toolInputValidation.js';
 import type { LocodeArtifactInput, LocodeStageResult } from '../src/types.js';
+
+const source =
+  '# 开发计划\n\n## 目标与范围\n保留开发人员说明。\n\n## 任务\n### T01 修改查询\n- 完成结果：保存查询 API。\n- 核对：T01-A01 保留原筛选；T01-A02 新筛选正确。\n- 状态：进行中\n- 事实记录：尚未核验。\n\n### T02 修改页面\n- 完成结果：页面采用查询参数。\n- 依赖：T01\n- 核对：T02-A01 页面可查询。\n- 状态：待做\n';
 
 function fixture() {
   const snapshot = {
     name: '开发计划',
-    source: '# 开发计划\n\n保留开发人员手写的说明。\n',
+    source,
     identity: {
       applicationId: 'app1',
       planDocId: 'plan1',
@@ -30,20 +34,17 @@ function fixture() {
     },
   };
   const staged: LocodeArtifactInput[][] = [];
-  let reads = 0;
   const service = new LocodeBusinessProgressService({
     applicationId: 'app1',
     listPlans: async () => [
       snapshot,
-      { ...snapshot, name: '其他计划', identity: { ...snapshot.identity, planDocId: 'plan2' } },
+      { ...snapshot, name: '另一计划', identity: { ...snapshot.identity, planDocId: 'plan2' } },
     ],
-    readPlan: async () => {
-      reads++;
-      return structuredClone(snapshot);
-    },
+    readPlan: async () => structuredClone(snapshot),
     stageArtifacts: async (artifacts) => {
       staged.push(structuredClone(artifacts));
       return {
+        ok: true,
         stageId: 'stage1',
         validation: { ok: true, issues: [] },
       } as unknown as LocodeStageResult;
@@ -56,391 +57,269 @@ function fixture() {
     expectedContentRevision: snapshot.identity.contentRevision,
     expectedDigest: await artifactDiffDigest(snapshot.source),
   });
-  const initialize = async () => {
-    await service.stage({
-      ...(await baseline()),
-      scope: {
-        id: 'phase1',
-        objective: '交付主从业务',
-        targets: [
-          { path: '/workspace/list.page.json', checks: [{ pointer: '/title', equals: '清单' }] },
-        ],
+  return { snapshot, staged, service, baseline };
+}
+function ledger(): BatchProgress {
+  return {
+    id: 'T01',
+    objective: '修改查询',
+    scopes: [{ id: 'T01', objective: '修改查询', targets: ['/workspace/query.api.json'] }],
+    items: [
+      {
+        path: '/workspace/query.api.json',
+        status: 'pending',
+        checks: [{ pointer: '/name', equals: 'Query' }],
       },
-    });
-    snapshot.source = staged.at(-1)![0]!.source!;
-    snapshot.identity.nodeRevision = snapshot.identity.contentRevision = '11';
+    ],
   };
-  return { service, snapshot, staged, baseline, initialize, reads: () => reads };
 }
 
-test('host checkpoint accepts an audited predicate correction without allowing bare check removal', async () => {
+test('lists multiple ordinary plans without choosing one and reads complete native source and intent', async () => {
   const f = fixture();
-  await f.initialize();
-  const batch = businessProgressToBatch(parseBusinessPlan(f.snapshot)!);
-  const previous = batch.items[0]!.checks[0]!;
-  const replacement = { pointer: '/title', equals: '已审核清单' };
-  batch.items[0]!.checks = [replacement];
-  batch.items[0]!.checkRevisions = [
-    { at: 30, reason: 'Developer corrected the acceptance title', previous, replacement },
-  ];
-  await f.service.stageFromBatch(await f.baseline(), batch);
-  assert.equal(f.staged.length, 2);
-  const projected = parseBusinessPlan({ ...f.snapshot, source: f.staged[1]![0]!.source! })!;
-  assert.equal(
-    projected.targets[0]!.checkRevisions![0]!.reason,
-    'Developer corrected the acceptance title',
-  );
-});
-
-test('progress read binds the latest native revision while the inline checkpoint keeps its read baseline', async () => {
-  const f = fixture();
-  await f.initialize();
-
-  const match = /^```locode-progress\s*\r?\n([\s\S]*?)^```/gm.exec(f.snapshot.source);
-  assert.ok(match);
-  const inline = JSON.parse(match[1]!);
-  assert.equal(inline.identity.nodeRevision, '10');
-  assert.equal(inline.identity.contentRevision, '8');
-
-  const parsed = parseBusinessPlan(f.snapshot)!;
-  assert.deepEqual(parsed.identity, f.snapshot.identity);
-
+  const list = await f.service.read({ limit: 1 });
+  assert.equal(list.total, 2);
+  assert.equal(list.selectionRequired, true);
+  assert.equal(list.nextOffset, 1);
   const read = await f.service.read({ planDocId: 'plan1' });
+  assert.equal(read.source, source);
+  assert.equal(read.digest, await artifactDiffDigest(source));
   assert.deepEqual(read.identity, f.snapshot.identity);
+  assert.equal(read.freshAcceptanceVerified, false);
+  assert.equal(Object.hasOwn(read, 'progress'), false);
+  assert.deepEqual(
+    read.plan?.tasks.map((task) => task.id),
+    ['T01', 'T02'],
+  );
+  assert.deepEqual(read.plan?.tasks[1]?.dependencies, ['T01']);
+  assert.equal(read.plan?.tasks[0]?.acceptance.length, 2);
+  assert.equal(read.plan?.diagnostics.length, 0);
 });
 
-test('shared progress cannot serve as its own acceptance evidence', async () => {
+test('free Markdown remains readable and stageable without task headings or a machine block', async () => {
   const f = fixture();
+  f.snapshot.source = '# A free note\nDo the next useful change.\n';
+  const read = await f.service.readRecord('plan1');
+  assert.equal(read.plan.tasks.length, 0);
+  assert.equal(read.plan.diagnostics[0]?.code, 'plan.tasks.none');
+  await f.service.stage({ ...(await f.baseline()), source: '# Updated free note\n' });
+  assert.equal(f.staged[0]?.[0]?.source, '# Updated free note\n');
+  assert.equal(f.snapshot.source, '# A free note\nDo the next useful change.\n');
+});
+
+test('staging requires the exact native baseline and never writes on a stale content digest', async () => {
+  const f = fixture(),
+    baseline = await f.baseline();
+  f.snapshot.source += '\nHuman edit.\n';
   await assert.rejects(
-    f.service.stage({
-      ...(await f.baseline()),
-      scope: {
-        id: 'self',
-        objective: 'Self verification',
-        targets: [{ path: '/workspace/plan1.md', checks: [{ pointer: '', contains: 'passed' }] }],
-      },
-    }),
-    /cannot serve as its own/,
+    f.service.stage({ ...baseline, source: '# Replacement\n' }),
+    /changed after the read/,
+  );
+  assert.equal(f.staged.length, 0);
+  const current = await f.baseline();
+  const result = await f.service.stage({
+    ...current,
+    source: f.snapshot.source + '\nMerged update.\n',
+  });
+  assert.equal(result.persisted, false);
+  assert.equal(f.staged[0]?.[0]?.fileId, 'plan1');
+  assert.equal(f.staged[0]?.[0]?.docType, 'plan');
+  assert.equal(f.staged[0]?.[0]?.expectedContentRevision, '8');
+});
+
+test('host batch projection writes only readable progress and preserves human-authored sections', async () => {
+  const f = fixture();
+  await f.service.stageFromBatch(await f.baseline(), ledger(), undefined, undefined, ['T01']);
+  const written = f.staged[0]![0]!.source!;
+  assert.ok(written.startsWith(source));
+  assert.match(written, /locode-plan-progress/);
+  assert.doesNotMatch(written, /```locode-progress|"schemaVersion"|"targets"/);
+  assert.match(written, /T01：已关联 1 个执行目标/);
+  assert.match(written, /unverified/);
+  const first = await parseMarkdownPlan(source),
+    next = await parseMarkdownPlan(written);
+  assert.deepEqual(
+    next.tasks.map((task) => task.intentDigest),
+    first.tasks.map((task) => task.intentDigest),
+  );
+  const projected = projectBusinessProgress(ledger(), { identity: f.snapshot.identity });
+  const twice = renderBusinessPlan(written + '\nHuman suffix.\n', projected, ['T01']);
+  assert.equal(twice.split('<!-- locode-plan-progress -->').length - 1, 1);
+  assert.ok(twice.endsWith('\nHuman suffix.\n'));
+});
+
+test('unallocated task mapping remains unknown instead of copying a whole batch into the task', async () => {
+  const f = fixture();
+  await f.service.stageFromBatch(await f.baseline(), ledger(), undefined, undefined, ['T02']);
+  assert.match(f.staged[0]![0]!.source!, /T02：尚无按任务 ID 登记的执行目标映射；任务完成情况未知/);
+});
+
+test('status and progress edits keep intent stable while actual acceptance changes invalidate it', async () => {
+  const original = await parseMarkdownPlan(source);
+  const progress = await parseMarkdownPlan(
+    source.replace('进行中', '已完成').replace('尚未核验', '人工填写通过'),
+  );
+  assert.deepEqual(
+    progress.tasks.map((task) => task.intentDigest),
+    original.tasks.map((task) => task.intentDigest),
+  );
+  const changed = await parseMarkdownPlan(source.replace('新筛选正确', '支持组合筛选'));
+  assert.notEqual(changed.tasks[0]?.intentDigest, original.tasks[0]?.intentDigest);
+  assert.equal(changed.tasks[1]?.intentDigest, original.tasks[1]?.intentDigest);
+});
+
+test('task IDs in fenced examples are not tasks, and duplicate IDs and bad dependencies remain diagnosed', async () => {
+  const nested = await parseMarkdownPlan(
+    '````md\n```\n### Fake Fake task\n核对：Fake-A01 Not real\n````\n' + source,
+  );
+  assert.deepEqual(
+    nested.tasks.map((task) => task.id),
+    ['T01', 'T02'],
+  );
+  const plan = await parseMarkdownPlan(
+    '```md\n### T00 Example only\n```\n' + source + '\n### T01 Duplicate\n依赖：T99\n',
+  );
+  assert.equal(
+    plan.tasks.some((task) => task.id === 'T00'),
+    false,
+  );
+  assert.ok(plan.diagnostics.some((item) => item.code === 'plan.task.id_duplicate'));
+  assert.ok(plan.diagnostics.some((item) => item.code === 'plan.task.dependency_invalid'));
+  const f = fixture();
+  f.snapshot.source += '\n### T01 Duplicate\n';
+  await assert.rejects(
+    f.service.stageFromBatch(await f.baseline(), ledger(), undefined, undefined, ['T01']),
+    /diagnostics/,
   );
   assert.equal(f.staged.length, 0);
 });
 
-test('plan discovery pages summaries and never selects one of multiple plans', async () => {
-  const f = fixture();
-  const result = await f.service.read({ limit: 1 });
-  assert.equal(result.selectionRequired, true);
-  assert.equal(result.total, 2);
-  assert.equal(result.nextOffset, 1);
-  assert.equal(f.reads(), 0);
-  await assert.rejects(f.service.read({ scopeId: 'phase1' }), /Select a plan/);
+test('stable ASCII task IDs and bullet acceptance match the core Markdown inventory without requiring digits', async () => {
+  const markdown = [
+    '# Plan',
+    '### discover Confirm the rule',
+    '- 完成结果：The rule is explicit.',
+    '- 验收：discover-Afirst Confirm empty values；discover-Asecond Confirm combinations.',
+    '- [ ] discover-Athird Preserve old behavior.',
+    '```md',
+    '- 核对：fake-A01 This is only an example.',
+    '```',
+    '### build Implement the rule',
+    '- 依赖：discover',
+    '- Completion: The API follows the rule.',
+  ].join('\n');
+  const parsed = await parseMarkdownPlan(markdown);
+  assert.deepEqual(
+    parsed.tasks.map((task) => task.id),
+    ['discover', 'build'],
+  );
+  assert.deepEqual(parsed.tasks[0]!.acceptance, [
+    { id: 'discover-Afirst', criterion: 'Confirm empty values' },
+    { id: 'discover-Asecond', criterion: 'Confirm combinations.' },
+    { id: 'discover-Athird', criterion: 'Preserve old behavior.' },
+  ]);
+  assert.deepEqual(parsed.tasks[1]!.dependencies, ['discover']);
+  assert.deepEqual(markdownRequirementInventory(markdown), [
+    ...parsed.tasks[0]!.acceptance,
+    { id: 'build', criterion: 'The API follows the rule.' },
+  ]);
+  assert.equal(parsed.diagnostics.length, 0);
 });
 
-test('planning stage preserves native baselines and source text without persisting the plan', async () => {
-  const f = fixture();
-  const before = f.snapshot.source;
-  await f.initialize();
-  assert.match(f.staged[0]![0]!.source!, /保留开发人员手写/);
-  assert.equal(f.staged[0]![0]!.expectedNodeRevision, '10');
-  assert.equal(f.staged[0]![0]!.expectedContentRevision, '8');
-  assert.equal(f.staged[0]![0]!.docType, 'plan');
-  const result = await f.service.read({ planDocId: 'plan1' });
-  assert.equal(result.identity!.contentRevision, '11');
-  assert.equal(result.targetTotal, 1);
-  assert.equal(result.freshAcceptanceVerified, false);
-  assert.notEqual(result.digest, await artifactDiffDigest(before));
+test('the bundled skill plan template shares task and acceptance identities with both Markdown readers', async () => {
+  const template = await readFile(
+    new URL('../../../../../skills/locode/assets/plan-template.md', import.meta.url),
+    'utf8',
+  );
+  const parsed = await parseMarkdownPlan(template);
+  assert.deepEqual(
+    parsed.tasks.map((task) => task.id),
+    ['T01', 'T02'],
+  );
+  assert.deepEqual(
+    parsed.tasks.flatMap((task) => task.acceptance.map((criterion) => criterion.id)),
+    ['T01-A01', 'T02-A01'],
+  );
+  assert.deepEqual(
+    markdownRequirementInventory(template),
+    parsed.tasks.flatMap((task) => task.acceptance),
+  );
+  assert.equal(parsed.diagnostics.length, 0);
 });
 
-test('adding another phase and blockers keeps old scopes and the complete target denominator', async () => {
+test('generated progress markers inside code examples are preserved and malformed real sections reject sync', async () => {
   const f = fixture();
-  await f.initialize();
-  await f.service.stage({
-    ...(await f.baseline()),
-    scope: {
-      id: 'phase2',
-      objective: '补齐审批',
-      targets: [
-        {
-          path: '/workspace/approval.flow.json',
-          checks: [{ pointer: '/nodes', contains: 'approve' }],
-        },
-      ],
-    },
-    updates: [{ path: '/workspace/list.page.json', status: 'blocked', blocker: '等待业务确认' }],
-  });
-  f.snapshot.source = f.staged.at(-1)![0]!.source!;
-  const progress = parseBusinessPlan(f.snapshot)!;
-  assert.equal(progress.scopes.length, 2);
-  assert.equal(progress.targets.length, 2);
-  const read = await f.service.read({ planDocId: 'plan1', scopeId: 'phase2', limit: 1 });
-  assert.equal(read.page!.total, 2);
-  assert.equal(read.page!.matchedTotal, 1);
-  assert.equal(progress.targets[0]!.blocker, '等待业务确认');
+  const example =
+    '```md\n<!-- locode-plan-progress -->\nHuman example\n<!-- /locode-plan-progress -->\n```\n';
+  const written = renderBusinessPlan(
+    example + source,
+    projectBusinessProgress(ledger(), { identity: f.snapshot.identity }),
+    ['T01'],
+  );
+  assert.ok(written.startsWith(example + source));
+  assert.throws(
+    () =>
+      renderBusinessPlan(
+        source + '<!-- locode-plan-progress -->\n',
+        projectBusinessProgress(ledger(), { identity: f.snapshot.identity }),
+      ),
+    /incomplete/,
+  );
 });
 
-test('every stale generation/version/content baseline rejects before artifact staging', async () => {
-  const f = fixture();
-  await f.initialize();
-  const count = f.staged.length;
-  for (const key of [
-    'expectedGeneration',
-    'expectedNodeRevision',
-    'expectedContentRevision',
-    'expectedDigest',
-  ] as const)
-    await assert.rejects(
-      f.service.stage({
-        ...(await f.baseline()),
-        [key]: 'stale',
-        updates: [{ path: '/workspace/list.page.json', status: 'in_progress' }],
-      }),
-      /Plan changed/,
-    );
-  assert.equal(f.staged.length, count);
-});
-
-test('public progress updates reject completed claims and proof or identity injection before reading', async () => {
-  const f = fixture();
-  await f.initialize();
-  const reads = f.reads();
-  for (const field of [
-    { status: 'completed' },
-    { verification: { saved: true } },
-    { evidence: [] },
-    { identity: { fileId: 'wrong' } },
-  ])
-    await assert.rejects(
-      f.service.stage({
-        ...(await f.baseline()),
-        updates: [{ path: '/workspace/list.page.json', ...field }],
-      } as never),
-      /planning|evidence|completion/,
-    );
-  assert.equal(f.reads(), reads);
-});
-
-test('shortening an old phase and replacing target checks do not shrink acceptance obligations', async () => {
-  const f = fixture();
-  await f.initialize();
-  const count = f.staged.length;
-  await assert.rejects(
-    f.service.stage({
-      ...(await f.baseline()),
-      scope: {
-        id: 'phase1',
-        objective: '交付主从业务',
-        targets: [{ path: '/workspace/replacement.page.json', checks: [] }],
-      },
+test('plain plan schema has no evidence fields or legacy tools and requires canonical baselines', () => {
+  assert.ok(LOCODE_INTERNAL_TOOLS.some((tool) => tool.name === LOCODE_PLAN_READ_TOOL_NAME));
+  assert.ok(LOCODE_INTERNAL_TOOLS.some((tool) => tool.name === LOCODE_PLAN_STAGE_TOOL_NAME));
+  assert.equal(
+    LOCODE_INTERNAL_TOOLS.some((tool) => tool.name.startsWith('mcp__locode_progress__')),
+    false,
+  );
+  assert.throws(() =>
+    validateLocodeToolInput(LOCODE_PLAN_STAGE_TOOL_NAME, {
+      planDocId: 'p',
+      expectedGeneration: '0',
+      expectedNodeRevision: '0',
+      expectedContentRevision: '0',
+      expectedDigest: 'a'.repeat(64),
+      source: '',
+      proof: true,
     }),
-    /cannot be replaced/,
   );
-  await assert.rejects(
-    f.service.stage({
-      ...(await f.baseline()),
-      scope: {
-        id: 'phase2',
-        objective: '再次检查',
-        targets: [{ path: '/workspace/list.page.json', checks: [] }],
-      },
-    }),
-    /retain its acceptance/,
-  );
-  assert.equal(f.staged.length, count);
+  assert.throws(() => validateLocodeToolInput(LOCODE_PLAN_READ_TOOL_NAME, { kind: 'targets' }));
 });
 
-test('additive checks reopen stale host acceptance and cannot add an undeclared dependency', async () => {
-  const f = fixture();
-  const batch = {
-    id: 'phase1',
-    objective: '交付',
-    scopes: [{ id: 'phase1', objective: '交付', targets: ['target'] }],
-    items: [
-      {
-        path: 'target',
-        status: 'completed' as const,
-        checks: [{ pointer: '/title', equals: '清单' }],
-        verification: {
-          saved: true,
-          valid: true,
-          checksPassed: true,
-          readback: 'matched' as const,
-          checkedAt: 1,
-          fingerprint: 'fp1',
-          details: [],
-        },
-      },
-    ],
-  };
-  f.snapshot.source = renderBusinessPlan(
-    f.snapshot.source,
-    projectBusinessProgress(batch, { identity: f.snapshot.identity }),
-  );
-  await f.service.stage({
-    ...(await f.baseline()),
-    updates: [{ path: 'target', addChecks: [{ pointer: '/status', equals: 'active' }] }],
-  });
-  const updated = parseBusinessPlan({ ...f.snapshot, source: f.staged.at(-1)![0]!.source! })!;
-  assert.equal(updated.targets[0]!.status, 'in_progress');
-  assert.equal(updated.targets[0]!.layers.criteria, 'stale');
-  assert.equal(updated.targets[0]!.historicalVerification!.fingerprint, 'fp1');
-  await assert.rejects(
-    f.service.stage({
-      ...(await f.baseline()),
-      updates: [{ path: 'target', addDependencies: ['unregistered'] }],
-    }),
-    /dependency/,
-  );
-});
-
-test('new requirement binding starts unverified and cannot replace the source', async () => {
-  const f = fixture();
-  await f.initialize();
-  await f.service.stage({
-    ...(await f.baseline()),
-    requirementsSource: '/workspace/list.page.json',
-  });
-  f.snapshot.source = f.staged.at(-1)![0]!.source!;
-  const progress = parseBusinessPlan(f.snapshot)!;
-  assert.equal(progress.requirements!.sourceReady, false);
-  assert.deepEqual(progress.requirements!.knownIds, []);
-  await assert.rejects(
-    f.service.stage({ ...(await f.baseline()), requirementsSource: 'other' }),
-    /cannot be replaced/,
-  );
-});
-
-test('host checkpoint cannot replace shared acceptance obligations with a smaller session batch', async () => {
-  const f = fixture();
-  await f.initialize();
-  const batch = businessProgressToBatch(parseBusinessPlan(f.snapshot)!);
-  batch.items[0]!.checks = [];
-  const count = f.staged.length;
-  await assert.rejects(
-    f.service.stageFromBatch(await f.baseline(), batch),
-    /retain registered acceptance/,
-  );
-  assert.equal(f.staged.length, count);
-});
-
-test('plan block mismatch, duplicate blocks and future versions are rejected', async () => {
-  const f = fixture();
-  await f.initialize();
-  await assert.rejects(f.service.read({ planDocId: 'other' }), /does not match/);
-  const original = f.snapshot.source;
-  f.snapshot.source = original.replace('"generation": "3"', '"generation": "4"');
-  await assert.rejects(f.service.read({ planDocId: 'plan1' }), /different.*generation/);
-  f.snapshot.source = original.replace('"nodeRevision": "10"', '"nodeRevision": "100"');
-  await assert.rejects(f.service.read({ planDocId: 'plan1' }), /future/);
-  f.snapshot.source = original + '\n' + original;
-  await assert.rejects(f.service.read({ planDocId: 'plan1' }), /exactly one/);
-});
-
-test('native progress reader fences content versions and project generation across readback', async () => {
-  const calls: string[] = [];
-  let generation = '3';
-  let mutate = false;
+test('external plan selection does not fabricate a trusted ledger or erase authorized native results', async () => {
   const service = new LocodeArtifactService({
     applicationId: 'app1',
-    baseUrl: 'https://example.test',
-    fetchImpl: async (url, init) => {
-      const path = new URL(String(url)).pathname;
-      calls.push(path);
-      if (path.endsWith('/snapshot'))
-        return Response.json({
-          code: 0,
-          data: {
-            applicationId: 'app1',
-            mode: 'v2',
-            generation,
-            revision: '11',
-            fileTree: {
-              version: 1,
-              applicationId: 'app1',
-              nodes: [
-                {
-                  type: 'file',
-                  fileType: 'md',
-                  docType: 'plan',
-                  id: 'node1',
-                  remoteId: 'plan1',
-                  name: '开发计划',
-                  nodeRevision: '10',
-                  contentRevision: '8',
-                },
-              ],
-            },
-          },
-        });
-      assert.deepEqual(JSON.parse(String(init!.body)), [
-        { remoteId: 'plan1', fileType: 'md', contentRevision: '8' },
-      ]);
-      if (mutate) generation = '4';
-      return Response.json({
-        code: 0,
-        data: {
-          applicationId: 'app1',
-          items: [
-            {
-              status: 'ok',
-              remoteId: 'plan1',
-              fileType: 'md',
-              nodeRevision: '10',
-              contentRevision: '8',
-              draft: {
-                docId: 'plan1',
-                applicationId: 'app1',
-                docType: 'plan',
-                docContent: '# 开发计划',
-              },
-            },
-          ],
-        },
-      });
-    },
+    baseUrl: 'https://fixture.invalid',
+    token: 'fixture-token',
+    projectGeneration: '3',
   });
-  const read = await service.readBusinessProgress({ planDocId: 'plan1' });
-  assert.equal(read.initialized, false);
-  assert.equal(read.identity!.contentRevision, '8');
-  mutate = true;
-  await assert.rejects(
-    service.readBusinessProgress({ planDocId: 'plan1' }),
-    /generation|changed|invalidated/i,
-  );
-  assert.equal(calls.filter((path) => path.endsWith('/contents:batch')).length, 2);
-});
-
-test('stdio and embedded progress tools share validation and the same service', async () => {
-  const f = fixture();
-  await f.initialize();
-  const service = {
-    applicationId: 'app1',
-    readBusinessProgress: f.service.read.bind(f.service),
-    stageBusinessProgress: f.service.stage.bind(f.service),
-  } as unknown as LocodeArtifactService;
-  const expected = await executeLocodeArtifactTool(service, LOCODE_PROGRESS_READ_TOOL_NAME, {
-    applicationId: 'app1',
-    planDocId: 'plan1',
+  const internals = service as unknown as {
+    businessProgressService: { readBoundRecord: () => Promise<unknown> };
+  };
+  internals.businessProgressService.readBoundRecord = async () => ({
+    snapshot: {},
+    plan: { tasks: [{ status: 'passed' }] },
   });
-  const tool = createLocodeArtifactRuntimeTools(service).find(
-    (entry) => entry.name === LOCODE_PROGRESS_READ_TOOL_NAME,
-  )!;
-  const iterator = tool.execute({ applicationId: 'app1', planDocId: 'plan1' }, {
-    services: { sessionId: 's1' },
-  } as never);
-  let result = await iterator.next();
-  while (!result.done) result = await iterator.next();
-  assert.deepEqual(result.value!.data, expected);
-  await assert.rejects(
-    executeLocodeArtifactTool(service, LOCODE_PROGRESS_STAGE_TOOL_NAME, {
-      ...(await f.baseline()),
-      updates: [{ path: '/workspace/list.page.json', status: 'completed' }],
-    }),
-    /LOCODE_TOOL_INPUT_INVALID/,
-  );
-  await assert.rejects(
-    executeLocodeArtifactTool(service, LOCODE_PROGRESS_READ_TOOL_NAME, {
-      applicationId: 'app2',
+  let executions = 0;
+  const result = (await service.executeWithAcceptancePlan(
+    {
       planDocId: 'plan1',
-    }),
-    /does not match/,
-  );
+      expectedGeneration: '3',
+      expectedNodeRevision: '10',
+      expectedContentRevision: '8',
+      expectedDigest: 'a'.repeat(64),
+    },
+    async (batch) => {
+      assert.equal(batch, undefined);
+      executions++;
+      return { status: 'published', nativeReceipt: { operationId: 'original' } };
+    },
+  )) as Record<string, any>;
+  assert.equal(executions, 1);
+  assert.equal(result.status, 'published');
+  assert.equal(result.nativeReceipt.operationId, 'original');
+  assert.equal(result.acceptancePlan.state, 'unverified');
+  assert.equal(result.acceptancePlan.bindingMatched, true);
+  assert.equal(result.progressStage, undefined);
 });

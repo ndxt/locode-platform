@@ -1,6 +1,6 @@
 # 开发工件的生成与修改链路
 
-所属领域：shenbi。状态：当前编排规则。更新日期/代码核验：2026-10-14；基线 `b9177d40d`。真源：[Locode Skills](../../../locode-www/skills/AGENTS.md)、[共用工件服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)。工具合同在[MCP](../../mcp/Description/contracts.md)。
+所属领域：shenbi。状态：当前编排规则。更新日期/代码核验：2026-10-14；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[Locode Skills](../../../locode-www/skills/AGENTS.md)、[共用工件服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)。工具合同在[MCP](../../mcp/Description/contracts.md)。
 
 ## 当前流程
 
@@ -13,6 +13,16 @@
 7. 列举并验证保存测试/当前行为；静态、发布、运行与业务 acceptance 各记自己的范围。
 
 需求→本体→工件是可选路径；无本体仍须支持基本生成。本体 inferred/计划 ID/source 字段不等于有权批准或下游已采用，要求真实绑定和来源版本。
+
+## 计划驱动的持续工件开发
+
+当前合同与维护真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)，第一期代码已接线，集成/真实模型验收单列。文件树普通Markdown `plan`为唯一用户入口；总体与局部可选，用正文实际ID/链接关联。独立工作台/命令、正文进度JSON和旧工具调用已移除，保留原用户正文、内部执行账本与未知回执。
+
+开始工作读取指定计划的完整source和native基线，以真实任务/验收ID登记本地batch/scopes/requirementAllocations，并通过单一plan_host bind_plan的bind action关联原会话。SOP按意向、规模、行业、熟悉度、具体风险和需求确定程度提供可裁剪建议，本体可选；专业保存链继续遵循上节。依赖就绪的下一小批自动连续推进，正常持久化不调用停止型checkpoint。
+
+关键工具和批边界先持久真实IndexedDB账本；远端副作用沿原pending身份保护。工件保存/独立readback/verify后，绑定登记pendingPlanSync，将实际观测只写计划的标记Markdown执行进展区，保留人工正文。计划read/stage核native基线，提交前保存原stage恢复身份，committed后独立读回预期正文/修订，才清pending。工件成功而计划失败只补计划，已派发unknown只读原operation；明确未派发/拒绝和未知分别处理。
+
+用户手改任务意图或背景时先重读评审并核绑定，不自动删原冻结意图/验收分母。恢复核owner、原engine/session，Web Locks约束同origin/owner的绑定plan/session send；不是跨设备或多计划全局工件锁。刷新/中断后用户继续才send，关闭页面后台续跑永久不在需求中。已有业务/恢复证据保留原范围，不因新计划格式关闭历史验收。
 
 ## API create/edit 的写前合同
 

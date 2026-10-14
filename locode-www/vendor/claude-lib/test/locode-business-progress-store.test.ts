@@ -5,23 +5,20 @@ import {
   type BatchProgress,
 } from '../packages/core/src/browser.js';
 import { artifactDiffDigest } from '../packages/locode-mcp/src/artifactDiff.js';
-import {
-  parseBusinessPlan,
-  renderBusinessPlan,
-} from '../packages/locode-mcp/src/businessProgressService.js';
+import { renderBusinessPlan } from '../packages/locode-mcp/src/businessProgressService.js';
+import { parseMarkdownPlan } from '../packages/locode-mcp/src/planMarkdown.js';
 import {
   LocodeBusinessProgressStore,
-  mergeBusinessBatches,
-  createLocodeProgressHostTools,
-  withLocodeProgressCheckpoint,
+  createLocodePlanHostTools,
+  withLocodePlanCheckpoint,
 } from '../packages/locode-bridge/src/locodeBusinessProgressStore.js';
 import { createTestContainer, runTool } from './helpers.js';
 
 const owner = { applicationId: 'app-1', topUnit: 'tenant-1', userCode: 'developer' };
 const batch = (): BatchProgress => ({
-  id: 'phase-1',
+  id: 'T01',
   objective: 'Build orders',
-  scopes: [{ id: 'phase-1', objective: 'Build orders', targets: ['orders.api.json'] }],
+  scopes: [{ id: 'T01', objective: 'Build orders', targets: ['orders.api.json'] }],
   items: [
     {
       path: 'orders.api.json',
@@ -30,7 +27,6 @@ const batch = (): BatchProgress => ({
     },
   ],
 });
-
 function fixture() {
   const storage = createMemoryStorageAdapter();
   let snapshot = {
@@ -42,30 +38,39 @@ function fixture() {
       contentRevision: '4',
     },
     name: 'Plan',
-    source: '# Reviewed plan\n',
+    source:
+      '# Orders plan\n\n## Goal\nBuild orders.\n\n## Tasks\n### T01 Build orders\nResult: Save the orders API.\n\n### T02 Later page\nResult: Build the page later.\n',
   };
   let stagedSource = '';
-  let unknown = false;
+  let replyLost = false;
   const service = {
     readBusinessProgressRecord: vi.fn(async () => ({
       snapshot: structuredClone(snapshot),
-      progress: parseBusinessPlan(snapshot),
+      plan: await parseMarkdownPlan(snapshot.source),
       digest: await artifactDiffDigest(snapshot.source),
     })),
-    stageBusinessProgressFromBatch: vi.fn(async (_baseline, ledger, evidence) => {
+    stageBusinessProgressFromBatch: vi.fn(async (_baseline, ledger, evidence, _signal, taskIds) => {
       stagedSource = renderBusinessPlan(
         snapshot.source,
         projectBusinessProgress(ledger, { identity: snapshot.identity, evidence }),
+        taskIds,
       );
-      return { ok: true, stageId: 'stage-1' };
+      return {
+        ok: true,
+        stageId: 'stage-' + service.stageBusinessProgressFromBatch.mock.calls.length,
+      };
     }),
     commitStage: vi.fn(async () => {
       snapshot = {
         ...snapshot,
-        identity: { ...snapshot.identity, nodeRevision: '4', contentRevision: '5' },
+        identity: {
+          ...snapshot.identity,
+          nodeRevision: String(Number(snapshot.identity.nodeRevision) + 1),
+          contentRevision: String(Number(snapshot.identity.contentRevision) + 1),
+        },
         source: stagedSource,
       };
-      if (unknown) throw new Error('Response lost after native commit');
+      if (replyLost) throw new Error('Response lost after native commit');
       return { committed: [{ fileId: 'plan-1' }] };
     }),
     resolveUncertainStage: vi.fn(async () => ({ status: 'committed' })),
@@ -73,308 +78,462 @@ function fixture() {
   };
   const prepareStage = vi.fn(async () => undefined);
   const refreshWorkspace = vi.fn(async () => undefined);
-  const create = (boundOwner = owner) =>
+  const create = (boundOwner = owner, engineId = 'claude') =>
     new LocodeBusinessProgressStore({
       storage,
       service: service as never,
       owner: boundOwner,
+      engineId,
       prepareStage,
       refreshWorkspace,
     });
-  const baseline = async () => ({
+  const baseline = async (selectedTaskIds = ['T01']) => ({
     planDocId: snapshot.identity.planDocId,
+    selectedTaskIds,
     expectedGeneration: snapshot.identity.generation,
     expectedNodeRevision: snapshot.identity.nodeRevision,
     expectedContentRevision: snapshot.identity.contentRevision,
     expectedDigest: await artifactDiffDigest(snapshot.source),
   });
-  const checkpoint = (store: LocodeBusinessProgressStore, ledger = batch()) =>
+  const persist = (store: LocodeBusinessProgressStore, ledger = batch()) =>
     store.storage.writeAgentMetadata(
       'batch-progress-session-1',
       { version: 1, batch: ledger },
       'session-1',
     );
+  const change = (source: string) => {
+    snapshot = {
+      ...snapshot,
+      source,
+      identity: {
+        ...snapshot.identity,
+        contentRevision: String(Number(snapshot.identity.contentRevision) + 1),
+      },
+    };
+  };
   return {
+    storage,
+    service,
     create,
     baseline,
-    checkpoint,
-    service,
-    storage,
+    persist,
     prepareStage,
     refreshWorkspace,
+    change,
     snapshot: () => snapshot,
-    change: () => {
-      snapshot = {
-        ...snapshot,
-        source: snapshot.source + '\nReviewed correction',
-        identity: { ...snapshot.identity, contentRevision: '6' },
-      };
-    },
     loseReply: () => {
-      unknown = true;
+      replyLost = true;
+    },
+    restoreReplies: () => {
+      replyLost = false;
     },
   };
 }
 
-describe('selected shared plan checkpoint integration', () => {
-  it('automatically persists current host evidence and restores it only as history', async () => {
+describe('ordinary Markdown plan binding and durable plan-only synchronization', () => {
+  it('never selects a plan implicitly and retains the complete local ledger', async () => {
     const f = fixture();
     const store = f.create();
-    const ledger = batch();
-    ledger.items[0]!.verification = {
-      saved: true,
-      valid: true,
-      checksPassed: true,
-      readback: 'matched',
-      fingerprint: 'current-api',
-      checkedAt: 100,
-      details: [],
-    };
-    ledger.businessEvidence = [
-      {
-        target: 'orders.api.json',
-        layer: 'runtime',
-        source: 'test-run',
-        evidenceId: 'actual-host-run-1',
-        fingerprint: 'current-api',
-        checkedAt: 110,
-        state: 'passed',
-      },
-    ];
-    await store.bind('session-1', await f.baseline(), ledger);
-    await f.checkpoint(store, ledger);
-    expect(parseBusinessPlan(f.snapshot())!.targets[0]!.layers.runtime).toBe('passed');
-    expect(parseBusinessPlan(f.snapshot())!.targets[0]!.evidence).toEqual(ledger.businessEvidence);
-    await f.storage.writeAgentMetadata('batch-progress-session-1', { version: 1 });
-    const resumed = (await f.create().storage.readAgentMetadata('batch-progress-session-1'))!
-      .batch as BatchProgress;
-    expect(resumed.businessEvidence).toMatchObject([
-      { evidenceId: 'actual-host-run-1', historical: true },
-    ]);
-    expect(
-      projectBusinessProgress(resumed, { identity: f.snapshot().identity }).targets[0]!.layers
-        .runtime,
-    ).toBe('stale');
-  });
-  it('preserves the current local receipt over an imported observation for the same target and layer', async () => {
-    const local = batch();
-    const remote = batch();
-    const proof = {
-      target: 'orders.api.json',
-      layer: 'runtime' as const,
-      source: 'test-run' as const,
-      evidenceId: 'current',
-      fingerprint: 'current-api',
-      checkedAt: 110,
-      state: 'failed' as const,
-    };
-    local.businessEvidence = [proof];
-    remote.businessEvidence = [{ ...proof, evidenceId: 'older', state: 'passed' }];
-    expect((await mergeBusinessBatches(local, remote)).businessEvidence).toEqual([proof]);
-  });
-  it('keeps a proven commit recoverable when the current document read fails', async () => {
-    const f = fixture();
-    const original = f.create();
-    await original.bind('session-1', await f.baseline(), batch());
-    f.loseReply();
-    await f.checkpoint(original);
-    f.service.readBusinessProgressRecord.mockRejectedValueOnce(
-      new Error('Current plan body is unavailable'),
-    );
-    const resumed = f.create();
-    await f.checkpoint(resumed);
-    expect(await resumed.status('session-1')).toMatchObject({
-      state: 'conflict',
-      lastOperation: { stageId: 'stage-1', status: 'committed' },
-    });
-    expect(await resumed.status('session-1')).not.toHaveProperty('pendingStageId');
-    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
-    await expect(resumed.bind('session-1', await f.baseline(), batch())).resolves.toBeDefined();
-  });
-  it('retains a proven commit as history when the plan changes before recovery, without replay', async () => {
-    const f = fixture();
-    const original = f.create();
-    await original.bind('session-1', await f.baseline(), batch());
-    f.loseReply();
-    await f.checkpoint(original);
-    f.change();
-    const recovered = f.create();
-    await f.checkpoint(recovered);
-    const status = await recovered.status('session-1');
-    expect(status).toMatchObject({
-      state: 'conflict',
-      lastOperation: { stageId: 'stage-1', status: 'committed' },
-    });
-    expect(status).not.toHaveProperty('pendingStageId');
-    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
-    expect(f.service.resolveUncertainStage).toHaveBeenCalledWith('stage-1', false);
-    await expect(recovered.bind('session-1', await f.baseline(), batch())).resolves.toBeDefined();
-    expect(await recovered.status('session-1')).toMatchObject({
-      state: 'ready',
-      lastOperation: { stageId: 'stage-1', status: 'committed' },
-    });
-  });
-  it('closes a proven undispatched/rejected operation without resending it and permits explicit rebinding', async () => {
-    const f = fixture();
-    const store = f.create();
-    await store.bind('session-1', await f.baseline(), batch());
-    f.service.commitStage.mockRejectedValueOnce(new Error('Native CAS rejected the operation'));
-    await f.checkpoint(store);
-    f.service.readArtifactStageDispatchState.mockResolvedValueOnce('not-dispatched-or-rejected');
-    await f.checkpoint(store);
-    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
-    expect(f.service.resolveUncertainStage).not.toHaveBeenCalled();
-    expect(await store.status('session-1')).toMatchObject({
-      state: 'conflict',
-      lastOperation: { stageId: 'stage-1', status: 'not-dispatched-or-rejected' },
-    });
-    await expect(store.bind('session-1', await f.baseline(), batch())).resolves.toBeDefined();
-  });
-  it('does not resurrect a corrected predicate from an older shared checkpoint', async () => {
-    const local = batch();
-    const remote = batch();
-    const previous = local.items[0]!.checks[0]!;
-    const replacement = { pointer: '/name', equals: 'renamed-orders' };
-    local.items[0]!.checks = [replacement];
-    local.items[0]!.checkRevisions = [
-      { at: 30, reason: 'Approved title changed', previous, replacement },
-    ];
-    expect((await mergeBusinessBatches(local, remote)).items[0]!.checks).toEqual([replacement]);
-    const restored = await mergeBusinessBatches(remote, local);
-    expect(restored.items[0]!.checks).toEqual([replacement]);
-    expect(restored.items[0]!.checkRevisions).toEqual(local.items[0]!.checkRevisions);
-  });
-  it('never selects or writes a plan implicitly', async () => {
-    const f = fixture();
-    const store = f.create();
-    await f.checkpoint(store);
+    await f.persist(store);
     expect(f.service.readBusinessProgressRecord).not.toHaveBeenCalled();
     expect(await store.status('session-1')).toEqual({ bound: false });
     expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(batch());
   });
-  it('uses exact native baselines and the existing stage/commit, then skips identical checkpoints', async () => {
+
+  it('persists selected task IDs and original session identity independently of the Markdown', async () => {
+    const f = fixture();
+    const store = f.create();
+    const local = batch();
+    local.items[0]!.expected = { originalFrozenIntent: true };
+    expect(await store.bind('session-1', await f.baseline(), local)).toEqual(local);
+    await f.persist(store, local);
+    expect(await f.create().findPlanSession('plan-1')).toBe('session-1');
+    expect(await f.create().status('session-1')).toMatchObject({
+      selectedTaskIds: ['T01'],
+      engineId: 'claude',
+    });
+    expect((await f.create().storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+      local,
+    );
+    expect(f.snapshot().source).not.toContain('locode-progress');
+    expect(f.snapshot().source).not.toContain('originalFrozenIntent');
+    expect(f.snapshot().source).toContain('### T02 Later page');
+  });
+
+  it('allows an empty Markdown plan to bind without inventing a batch or completion', async () => {
+    const f = fixture();
+    f.change('# Empty plan\n');
+    expect(await f.create().bind('session-1', await f.baseline([]))).toBeUndefined();
+    expect(await f.storage.readAgentMetadata('batch-progress-session-1')).toBeUndefined();
+    expect(f.service.commitStage).not.toHaveBeenCalled();
+  });
+
+  it('rejects duplicate, unknown and unspecified task scopes', async () => {
+    const f = fixture();
+    await expect(f.create().bind('session-1', await f.baseline(['T01', 'T01']))).rejects.toThrow(
+      /distinct/,
+    );
+    await expect(f.create().bind('session-1', await f.baseline(['missing']))).rejects.toThrow(
+      /absent/,
+    );
+    await expect(f.create().bind('session-1', await f.baseline([]))).rejects.toThrow(/Explicitly/);
+    expect(f.service.commitStage).not.toHaveBeenCalled();
+  });
+
+  it('requires exact baselines and tells another root to resume the original session', async () => {
+    const f = fixture();
+    const store = f.create();
+    const baseline = await f.baseline();
+    await expect(store.bind('session-1', { ...baseline, expectedDigest: 'wrong' })).rejects.toThrow(
+      /exact/,
+    );
+    await store.bind('session-1', baseline);
+    await expect(f.create().bind('session-2', baseline)).rejects.toThrow(
+      /original session: session-1/,
+    );
+  });
+
+  it('uses stage, commit and independent readback, then deduplicates unchanged batch saves', async () => {
     const f = fixture();
     const store = f.create();
     await store.bind('session-1', await f.baseline(), batch());
-    await f.checkpoint(store);
-    await f.checkpoint(store);
+    await f.persist(store);
+    await f.persist(store);
     expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(1);
+    expect(f.service.stageBusinessProgressFromBatch.mock.calls[0]![4]).toEqual(['T01']);
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
-    expect(f.prepareStage).toHaveBeenCalledTimes(2);
-    expect(f.refreshWorkspace).toHaveBeenCalledTimes(1);
-    expect(f.snapshot().source).toContain('# Reviewed plan');
     expect(await store.status('session-1')).toMatchObject({
       state: 'synchronized',
       identity: { contentRevision: '5' },
     });
+    expect(await store.status('session-1')).not.toHaveProperty('pendingPlanSync');
   });
-  it('stops on a changed plan without overwriting or losing the local ledger', async () => {
+
+  it('rebases a human edit to an unselected task and preserves that prose', async () => {
     const f = fixture();
     const store = f.create();
     await store.bind('session-1', await f.baseline(), batch());
-    f.change();
-    await f.checkpoint(store);
+    f.change(
+      f
+        .snapshot()
+        .source.replace('Build the page later.', 'Use the existing page and preserve its filters.'),
+    );
+    await f.persist(store);
+    expect(f.snapshot().source).toContain('Use the existing page and preserve its filters.');
+    expect(await store.status('session-1')).toMatchObject({ state: 'synchronized' });
+  });
+
+  it('stops selected intent changes before writes without discarding local work', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(
+      f
+        .snapshot()
+        .source.replace('Save the orders API.', 'Save orders with a new permission rule.'),
+    );
+    await f.persist(store);
     expect(f.service.stageBusinessProgressFromBatch).not.toHaveBeenCalled();
-    expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
+    expect(await store.status('session-1')).toMatchObject({
+      state: 'conflict',
+      pendingPlanSync: true,
+    });
     expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(batch());
   });
-  it('preserves uncertain stage across reconstructed hosts and uses read-only recovery', async () => {
+
+  it('rebinds reviewed task prose without reducing old targets, checks or frozen intent', async () => {
     const f = fixture();
-    const first = f.create();
-    await first.bind('session-1', await f.baseline(), batch());
+    const store = f.create();
+    const ledger = batch();
+    ledger.items[0]!.expected = { frozen: true };
+    await store.bind('session-1', await f.baseline(), ledger);
+    await f.persist(store, ledger);
+    f.change(
+      f
+        .snapshot()
+        .source.replace('Save the orders API.', 'Add the explicitly reviewed permission rule.'),
+    );
+    await expect(store.prepareContinuation('session-1')).rejects.toThrow(/intent changed/);
+    expect(await store.bind('session-1', await f.baseline(), ledger)).toEqual(ledger);
+    expect((await store.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+      ledger,
+    );
+  });
+
+  it('blocks TodoWrite verification after selected plan drift while allowing its inspector', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(
+      f.snapshot().source.replace('Save the orders API.', 'Use the changed business contract.'),
+    );
+    let calls = 0;
+    const raw = {
+      name: 'TodoWrite',
+      description: 'Test verifier',
+      inputSchema: { type: 'object' },
+      async *execute() {
+        calls++;
+        return { content: 'Actual verifier called' };
+      },
+    };
+    const tool = withLocodePlanCheckpoint(raw as never, store);
+    const container = createTestContainer({ cwd: process.cwd() });
+    container.sessionId = 'session-1';
+    container.appState.set((state) => ({ ...state, batchProgress: batch() }));
+    const { result } = await runTool(
+      tool,
+      { updates: [{ path: 'orders.api.json', status: 'verify' }] },
+      container,
+    );
+    expect(result.isError).toBe(true);
+    expect(calls).toBe(0);
+    expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
+    const inspected = await runTool(tool, { inspect: 'orders.api.json' }, container);
+    expect(inspected.result.isError).toBeUndefined();
+    expect(calls).toBe(1);
+  });
+
+  it('retains pendingPlanSync when staging fails and retries only the plan using the same ledger', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.service.stageBusinessProgressFromBatch.mockRejectedValueOnce(
+      new Error('Plan endpoint unavailable'),
+    );
+    await f.persist(store);
+    expect(await store.status('session-1')).toMatchObject({
+      state: 'pending',
+      pendingPlanSync: true,
+    });
+    expect(f.service.commitStage).not.toHaveBeenCalled();
+    await store.prepareContinuation('session-1');
+    expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(2);
+    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
+    expect(await store.status('session-1')).toMatchObject({ state: 'synchronized' });
+  });
+
+  it('restores uncertain plan commits through the original receipt without another POST', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
     f.loseReply();
-    await f.checkpoint(first);
-    expect(await first.status('session-1')).toMatchObject({
+    await f.persist(store);
+    expect(await store.status('session-1')).toMatchObject({
       state: 'unknown',
       pendingStageId: 'stage-1',
+      pendingPlanSync: true,
     });
-    await expect(first.detach('session-1')).rejects.toThrow(/uncertain/);
-    const resumed = f.create();
-    await f.checkpoint(resumed);
+    await expect(store.detach('session-1')).rejects.toThrow(/recovery/);
+    await f.create().prepareContinuation('session-1');
     expect(f.service.resolveUncertainStage).toHaveBeenCalledWith('stage-1', false);
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
     expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(1);
-    expect(await resumed.status('session-1')).toMatchObject({ state: 'synchronized' });
+    expect(await f.create().status('session-1')).toMatchObject({ state: 'synchronized' });
   });
-  it('restores complete shared obligations as history without frozen intent or fresh completion', async () => {
+
+  it('synchronizes a newer durable batch after recovering an older plan commit', async () => {
     const f = fixture();
     const store = f.create();
-    const original = batch();
-    original.items[0]!.status = 'completed';
-    original.items[0]!.verification = {
-      saved: true,
-      valid: true,
-      checksPassed: true,
-      readback: 'matched',
-      fingerprint: 'fresh-before-close',
-      checkedAt: 10,
-      details: [],
-      identity: { fileId: 'orders', fileType: 'api' },
-    };
-    original.items[0]!.expected = { privateFrozenIntent: true };
-    await store.bind('session-1', await f.baseline(), original);
-    await f.checkpoint(store, original);
-    // Recreate a client with only the binding metadata and a fresh empty session ledger.
-    await f.storage.writeAgentMetadata('batch-progress-session-1', { version: 1 });
-    const restored = (await f.create().storage.readAgentMetadata('batch-progress-session-1'))!
-      .batch as BatchProgress;
-    expect(restored.items).toHaveLength(1);
-    expect(restored.items[0]).toMatchObject({
-      status: 'in_progress',
-      lastSuccessfulVerification: { fingerprint: 'fresh-before-close' },
-    });
-    expect(restored.items[0]!.verification).toBeUndefined();
-    expect(restored.items[0]!.expected).toBeUndefined();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.loseReply();
+    await f.persist(store);
+    const newer = batch();
+    newer.items[0]!.status = 'in_progress';
+    await f.storage.writeAgentMetadata(
+      'batch-progress-session-1',
+      { version: 1, batch: newer },
+      'session-1',
+    );
+    f.restoreReplies();
+    await f.create().prepareContinuation('session-1');
+    expect(f.service.commitStage).toHaveBeenCalledTimes(2);
+    expect(f.service.resolveUncertainStage).toHaveBeenCalledWith('stage-1', false);
+    expect(f.snapshot().source).toContain('in_progress');
+    expect(await f.create().status('session-1')).toMatchObject({ state: 'synchronized' });
   });
-  it('retains both denominators and invalidates completion when shared acceptance adds obligations', async () => {
-    const local = batch();
-    local.items[0]!.status = 'completed';
-    local.items[0]!.verification = {
-      saved: true,
-      valid: true,
-      checksPassed: true,
-      readback: 'matched',
-      fingerprint: 'old',
-      checkedAt: 10,
-      details: [],
-    };
-    const remote = batch();
-    remote.items[0]!.checks.push({ pointer: '/auth', equals: true });
-    remote.scopes.push({ id: 'phase-2', objective: 'Add page', targets: ['orders.page.json'] });
-    remote.items.push({
-      path: 'orders.page.json',
-      status: 'pending',
-      checks: [{ pointer: '/name', equals: 'Page' }],
+
+  it('does not clear pendingPlanSync until committed Markdown is independently read back', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    const commit = f.service.commitStage.getMockImplementation()!;
+    f.service.commitStage.mockImplementationOnce(async () => {
+      const result = await commit();
+      f.service.readBusinessProgressRecord.mockRejectedValueOnce(new Error('Readback unavailable'));
+      return result;
     });
-    const restored = await mergeBusinessBatches(local, remote);
-    expect(restored.items).toHaveLength(2);
-    expect(restored.scopes).toHaveLength(2);
-    expect(restored.items[0]!.checks).toHaveLength(2);
-    expect(restored.items[0]!.status).toBe('in_progress');
-    expect(restored.items[0]!.verification).toBeUndefined();
+    await f.persist(store);
+    expect(await store.status('session-1')).toMatchObject({
+      pendingPlanSync: true,
+      lastOperation: { status: 'committed' },
+    });
+    await f.create().prepareContinuation('session-1');
+    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
+    expect(f.service.resolveUncertainStage).not.toHaveBeenCalled();
+    expect(await f.create().status('session-1')).not.toHaveProperty('pendingPlanSync');
   });
-  it('rejects binding reuse by a different tenant/user without native writes', async () => {
+
+  it('retains unknown receipts and blocks continuation and new plan writes', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.loseReply();
+    await f.persist(store);
+    f.service.resolveUncertainStage.mockResolvedValue({ status: 'unknown' });
+    await expect(f.create().prepareContinuation('session-1')).rejects.toThrow(/unknown/);
+    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
+    expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects tenant, user and engine substitution while retaining the local ledger', async () => {
     const f = fixture();
     await f.create().bind('session-1', await f.baseline(), batch());
-    const other = f.create({ ...owner, userCode: 'another-user' });
-    await expect(other.bind('session-1', await f.baseline(), batch())).rejects.toThrow(
-      /another application, tenant or user/,
-    );
-    await f.checkpoint(other);
-    expect(f.service.stageBusinessProgressFromBatch).not.toHaveBeenCalled();
-    expect(await other.status('session-1')).toMatchObject({ bound: false, state: 'conflict' });
+    await f.persist(f.create());
+    expect(await f.create({ ...owner, userCode: 'other' }).status('session-1')).toMatchObject({
+      bound: false,
+      state: 'conflict',
+    });
+    await expect(f.create(owner, 'pi').findPlanSession('plan-1')).rejects.toThrow(/engine/);
+    expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(batch());
   });
-  it('binds through the real host tool, checkpoints the parent and reports sync disposition', async () => {
+
+  it('detaches only synchronized plans and preserves their original batch and receipts', async () => {
     const f = fixture();
     const store = f.create();
-    const tool = withLocodeProgressCheckpoint(createLocodeProgressHostTools(store)[0]!, store);
+    await store.bind('session-1', await f.baseline(), batch());
+    await f.persist(store);
+    await store.detach('session-1');
+    expect(await store.findPlanSession('plan-1')).toBeUndefined();
+    expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(batch());
+  });
+
+  it('claims a plan exclusively when two fresh sessions bind inside their first sends', async () => {
+    const f = fixture();
+    const baseline = await f.baseline();
+    const held = new Set<string>();
+    const lockRequests: Array<{ name: string; ifAvailable: boolean }> = [];
+    vi.stubGlobal('navigator', {
+      locks: {
+        async request(
+          name: string,
+          options: { ifAvailable: boolean },
+          callback: (lock: { name: string } | null) => Promise<void>,
+        ) {
+          lockRequests.push({ name, ifAvailable: options.ifAvailable });
+          if (held.has(name)) return callback(null);
+          held.add(name);
+          try {
+            await callback({ name });
+          } finally {
+            held.delete(name);
+          }
+        },
+      },
+    });
+    let allowRead!: () => void;
+    let reading!: () => void;
+    const readStarted = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    const readRelease = new Promise<void>((resolve) => {
+      allowRead = resolve;
+    });
+    const originalRead = f.service.readBusinessProgressRecord.getMockImplementation()!;
+    f.service.readBusinessProgressRecord.mockImplementationOnce(async () => {
+      reading();
+      await readRelease;
+      return originalRead();
+    });
+    const firstStore = f.create();
+    const secondStore = f.create();
+    const makeSession = (id: string, store: LocodeBusinessProgressStore) =>
+      store.guardSession({
+        id,
+        async *send() {
+          await store.bind(id, baseline);
+          yield { type: 'bound' };
+        },
+      } as never);
+    const first = makeSession('fresh-1', firstStore).send('Use this plan')[Symbol.asyncIterator]();
+    const firstResult = first.next();
+    try {
+      await readStarted;
+      const second = makeSession('fresh-2', secondStore)
+        .send('Use this plan')
+        [Symbol.asyncIterator]();
+      await expect(second.next()).rejects.toThrow(/already running/);
+      expect(f.service.readBusinessProgressRecord).toHaveBeenCalledTimes(1);
+      expect(await secondStore.status('fresh-2')).toEqual({ bound: false });
+      const claims = lockRequests.filter((request) => request.name.startsWith('locode-plan-bind-'));
+      expect(claims).toHaveLength(2);
+      expect(claims[0]!.name).toBe(claims[1]!.name);
+      expect(claims.every((request) => request.ifAvailable)).toBe(true);
+      allowRead();
+      expect((await firstResult).done).toBe(false);
+      expect(await firstStore.findPlanSession('plan-1')).toBe('fresh-1');
+      await first.return?.();
+      const retry = makeSession('fresh-2', secondStore)
+        .send('Use this plan')
+        [Symbol.asyncIterator]();
+      await expect(retry.next()).rejects.toThrow(/original session: fresh-1/);
+      expect(f.service.commitStage).not.toHaveBeenCalled();
+    } finally {
+      allowRead();
+      await firstResult;
+      await first.return?.();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects a duplicate active send immediately and releases its local ownership after stopping', async () => {
+    const f = fixture();
+    await f.create().bind('session-1', await f.baseline());
+    let finish!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const session = {
+      id: 'session-1',
+      async *send() {
+        yield { type: 'test' };
+        await hold;
+      },
+    };
+    const original = f
+      .create()
+      .guardSession(session as never)
+      .send('continue')
+      [Symbol.asyncIterator]();
+    await original.next();
+    const duplicate = f
+      .create()
+      .guardSession(session as never)
+      .send('continue')
+      [Symbol.asyncIterator]();
+    await expect(duplicate.next()).rejects.toThrow(/already running/);
+    finish();
+    await original.next();
+    const resumed = f
+      .create()
+      .guardSession(session as never)
+      .send('continue')
+      [Symbol.asyncIterator]();
+    expect((await resumed.next()).done).toBe(false);
+    await resumed.return?.();
+  });
+
+  it('binds via the host tool and reports plan sync without changing business outcomes', async () => {
+    const f = fixture();
+    const store = f.create();
+    const tool = withLocodePlanCheckpoint(createLocodePlanHostTools(store)[0]!, store);
     const container = createTestContainer({ cwd: process.cwd() });
     container.sessionId = 'session-1';
     container.appState.set((state) => ({ ...state, batchProgress: batch() }));
     const { result } = await runTool(tool, { action: 'bind', ...(await f.baseline()) }, container);
     expect(result.isError).toBeUndefined();
     expect(result.data).toMatchObject({
-      businessProgressSynchronization: { state: 'synchronized' },
+      planSynchronization: { state: 'synchronized', selectedTaskIds: ['T01'] },
     });
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
   });

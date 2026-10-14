@@ -1,6 +1,6 @@
 ---
 name: locode
-description: Coordinate Locode application development from reviewed requirements through optional ontology, a durable plan, modules, domain artifacts, navigation, permissions and acceptance; also use for cross-artifact edits and validation.
+description: Coordinate Locode application development, tailor optional SOP guidance, and continue a selected Markdown plan across batches; route requirements, modules, domain artifacts, permissions and acceptance to their owning skills.
 ---
 
 # Locode
@@ -13,7 +13,7 @@ reference. Use actual workspace files and platform contracts, not remembered exa
 
 For requirement drafting, clarification or domain research, use `locode-requirements`. For an
 application or multi-stage business capability, read `references/business-delivery-workflow.md`:
-reviewed requirements → optional interactive ontology → the existing plan/ledger → owning modules
+reviewed requirements → optional interactive ontology → the selected Markdown plan → owning modules
 → dependency-ready DB/API/Page/Flow work → menus and requested role/API permissions → acceptance.
 Resolve module ownership before dependent generation, and database resource and design-document
 choices separately. Reuse confirmed decisions and authorization; unresolved choices block only
@@ -29,9 +29,14 @@ dependent work. These are developer workflows; Agent Bubble uses its application
 - A table, page, API or flow can be created or edited independently. Do not force other artifact
   types, model approval or new orchestration into that scope. Read existing targets and preserve
   unrelated content and manual changes. Model checks cover only model-dependent work.
-- For long, multi-stage or directory-wide work, first read `references/durable-task-workflow.md`.
-  Save the full plan at the workspace root before exhaustive discovery; process 1–3 targets at a
-  time. Synchronize each stage and the updated plan with backend readback before marking completion.
+- For planning or SOP guidance, read `references/sop-plan-guidance.md`. Tailor the plan to developer
+  intent, project size, industry, familiarity, work risk and requirement certainty. Guidance can be
+  reordered, deferred or skipped; ontology and a full process are optional.
+- For continuous, multi-stage or directory-wide work, read `references/durable-task-workflow.md`.
+  Use the developer's selected `plan` document in its actual folder; optional local plans may link
+  to an overall plan. Process 1–3 dependency-ready targets at a time and continue through batches
+  in the same run. Synchronize the changed artifacts and plain Markdown progress with backend
+  readback before marking completion. The internal execution ledger stays in browser storage.
   Keep requirement/model-to-artifact evidence. Todos, chat summaries and tool success alone do not
   prove delivery. Retained file references after compaction must preserve complete paths verbatim.
 
@@ -92,9 +97,10 @@ API, page and flow files follow `artifact_validate` → `artifact_diff` → `art
 artifactIndex to repair the exact fields. Schema errors show at most four issues; issueCount and
 issuesTruncated identify remaining errors without revealing rejected values. Validate again after
 repair; neither error diagnostics nor successful static checks prove runtime acceptance.
-Embedded Markdown plans/notes use the automatic synchronization checkpoint
-in `durable-task-workflow.md`: preserve the actual saved identity/type and compare the complete
-backend `source` before verification. A matching saved document needs no additional artifact commit.
+Selected plans use `mcp__locode_plan__read` / `mcp__locode_plan__stage` with current native baselines
+and ordinary Markdown updates. Review/commit the returned artifact stage, then independently read
+back the plan. Other Markdown notes use the automatic synchronization channel in
+`durable-task-workflow.md`; a matching saved note needs no additional artifact commit.
 Before editing an existing Markdown file, use workspace `Read` on its full current path in this
 run. Remote `file_read` supplies backend evidence but does not satisfy the host `Edit` read guard.
 For a new standalone workflow, first use `locode-flow` and `flow_layout` with explicit full
@@ -124,6 +130,7 @@ Read the applicable file before the corresponding operation; do not preload the 
 | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Designing a new multi-artifact business set                                                     | `references/minimal-dsl.md`: default file set, roles and cross-file mapping                                                                                                                                                                                                                              |
 | Development stages, module prerequisites, DB/document choice or role/API permission delivery    | `references/business-delivery-workflow.md`: business dependencies and review decisions                                                                                                                                                                                                                   |
+| Planning, optional SOP steps, risk/uncertainty or a module's continuous development             | `references/sop-plan-guidance.md`; use `assets/plan-template.md` as a small editable starting point                                                                                                                                                                                                      |
 | Ownership, built-in boundary or approval dependencies unclear                                   | `references/file-relationships.md`                                                                                                                                                                                                                                                                       |
 | Naming, permissions or id conventions need detail                                               | `references/naming.md`                                                                                                                                                                                                                                                                                   |
 | Live artifact writes, external stdio large-file transport, failed/uncertain commits             | `references/live-mcp-progressive-workflow.md`: use its environment-specific transport and recovery branch                                                                                                                                                                                                |

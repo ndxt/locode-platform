@@ -1,99 +1,70 @@
 import {
-  businessProgressToBatch,
-  listBusinessProgress,
   projectBusinessProgress,
   validateBusinessProgress,
   type BatchProgress,
   type BusinessProgress,
   type BusinessProgressEvidence,
   type BusinessProgressIdentity,
-  type BusinessProgressTarget,
 } from '@local/claude-code-agent-core/browser';
 import { artifactDiffDigest } from './artifactDiff.js';
+import {
+  findGeneratedPlanProgress,
+  parseMarkdownPlan,
+  type LocodeMarkdownPlan,
+} from './planMarkdown.js';
 import type { LocodeArtifactInput, LocodeStageResult } from './types.js';
 
 export interface LocodeBusinessPlanSnapshot {
   identity: BusinessProgressIdentity;
   name: string;
   source: string;
+  moduleId?: string;
+  path?: string;
 }
-
-type PlanningTarget = Pick<BusinessProgressTarget, 'path' | 'checks' | 'dependencies'>;
-export interface LocodeBusinessProgressStageInput {
+export interface LocodeBusinessPlanBaseline {
   planDocId: string;
   expectedGeneration: string;
   expectedNodeRevision: string;
   expectedContentRevision: string;
   expectedDigest: string;
-  /** A new phase adds obligations; existing phases and targets remain registered. */
-  scope?: { id: string; objective: string; targets: PlanningTarget[] };
-  updates?: Array<{
-    path: string;
-    status?: 'pending' | 'in_progress' | 'blocked';
-    addChecks?: BusinessProgressTarget['checks'];
-    addDependencies?: string[];
-    concern?: string | null;
-    blocker?: string | null;
-  }>;
-  /** Bound once to a registered source; its rows are populated by host readback. */
-  requirementsSource?: string;
 }
-
+export interface LocodeBusinessProgressStageInput extends LocodeBusinessPlanBaseline {
+  /** Complete Markdown after merging against the independently read baseline. */
+  source: string;
+}
 export interface LocodeBusinessProgressServiceOptions {
   applicationId: string;
   listPlans(): Promise<Array<Omit<LocodeBusinessPlanSnapshot, 'source'>>>;
   readPlan(planDocId: string): Promise<LocodeBusinessPlanSnapshot>;
   stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult>;
 }
+export interface LocodeBusinessPlanRecord {
+  snapshot: LocodeBusinessPlanSnapshot;
+  digest: string;
+  plan: LocodeMarkdownPlan;
+}
 
-export type LocodeBusinessPlanBaseline = Pick<
-  LocodeBusinessProgressStageInput,
-  | 'planDocId'
-  | 'expectedGeneration'
-  | 'expectedNodeRevision'
-  | 'expectedContentRevision'
-  | 'expectedDigest'
->;
-
-const marker = /^```locode-progress\s*\r?\n([\s\S]*?)^```[ \t]*(?:\r?\n|$)/gm;
-
-/** Shared plan storage; the existing artifact stage/commit owns all native writes and recovery. */
+/** Ordinary Markdown plans. The execution ledger stays in session storage. */
 export class LocodeBusinessProgressService {
   constructor(private readonly options: LocodeBusinessProgressServiceOptions) {}
-
-  /** Complete host record for ledger integration; public tools use the bounded read view. */
-  async readRecord(planDocId: string) {
+  async readRecord(planDocId: string): Promise<LocodeBusinessPlanRecord> {
     const snapshot = await this.snapshot(planDocId);
     return {
       snapshot,
-      progress: parseBusinessPlan(snapshot),
       digest: await artifactDiffDigest(snapshot.source),
+      plan: await parseMarkdownPlan(snapshot.source),
     };
   }
-
-  /** Explicit native plan/version binding; callers cannot replace the registered ledger. */
   async readBoundRecord(baseline: LocodeBusinessPlanBaseline) {
     const record = await this.readRecord(baseline.planDocId);
     await assertBaseline(record.snapshot, baseline);
-    if (!record.progress) throw new Error('The selected business plan has no registered progress.');
     return record;
   }
-
-  async read(
-    input: {
-      planDocId?: string;
-      kind?: 'targets' | 'scopes' | 'requirements';
-      offset?: number;
-      limit?: number;
-      scopeId?: string;
-    } = {},
-  ) {
+  async read(input: { planDocId?: string; offset?: number; limit?: number } = {}) {
     const offset = input.offset ?? 0;
     const limit = input.limit ?? 25;
     assertPage(offset, limit);
     if (!input.planDocId) {
-      if (input.scopeId || input.kind)
-        throw new Error('Select a plan document before paging its progress.');
       const plans = await this.options.listPlans();
       for (const plan of plans) this.assertPlanIdentity(plan.identity);
       const items = plans.slice(offset, offset + limit);
@@ -108,163 +79,54 @@ export class LocodeBusinessProgressService {
         plans: items,
       };
     }
-    const snapshot = await this.snapshot(input.planDocId);
-    const progress = parseBusinessPlan(snapshot);
+    const record = await this.readRecord(input.planDocId);
     return {
-      identity: snapshot.identity,
-      planName: snapshot.name,
-      digest: await artifactDiffDigest(snapshot.source),
-      initialized: !!progress,
-      // A persisted receipt is a record of its earlier check, never a fresh runtime acceptance.
-      observation: 'saved-plan-record' as const,
+      ...record,
+      identity: record.snapshot.identity,
+      planName: record.snapshot.name,
+      source: record.snapshot.source,
+      observation: 'saved-plan-document' as const,
       freshAcceptanceVerified: false,
-      ...(progress
-        ? {
-            objective: progress.objective,
-            activeScopeId: progress.activeScopeId,
-            targetTotal: progress.targets.length,
-            requirementTotal: progress.requirements?.knownIds.length ?? 0,
-            page: listBusinessProgress(progress, {
-              kind: input.kind ?? 'targets',
-              offset,
-              limit,
-              ...(input.scopeId ? { scopeId: input.scopeId } : {}),
-            }),
-          }
-        : {}),
     };
   }
-
-  /** Public planning updates cannot inject verification, evidence, identities or completed status. */
+  /** Editing Markdown cannot supply machine evidence or change the execution ledger. */
   async stage(input: LocodeBusinessProgressStageInput) {
-    assertPlanningInput(input);
+    assertStageInput(input);
     const snapshot = await this.snapshot(input.planDocId);
     await assertBaseline(snapshot, input);
-    const previous = parseBusinessPlan(snapshot);
-    if (!previous && !input.scope)
-      throw new Error('The first progress update requires an explicit complete phase scope.');
-    const batch: BatchProgress = previous
-      ? businessProgressToBatch(previous)
-      : {
-          id: input.scope!.id,
-          objective: input.scope!.objective,
-          scopes: [],
-          items: [],
-        };
-    if (input.scope) {
-      const scope = input.scope;
-      const existing = batch.scopes.find((entry) => entry.id === scope.id);
-      const proposed = {
-        id: scope.id,
-        objective: scope.objective,
-        targets: scope.targets.map((target) => target.path),
-      };
-      if (existing && (await artifactDiffDigest(existing)) !== (await artifactDiffDigest(proposed)))
-        throw new Error(
-          'An existing phase scope cannot be replaced or shortened. Add a new phase.',
-        );
-      for (const target of scope.targets) {
-        const current = batch.items.find((entry) => entry.path === target.path);
-        if (current) {
-          if (
-            (await artifactDiffDigest({
-              checks: current.checks,
-              dependencies: current.dependencies ?? [],
-            })) !==
-            (await artifactDiffDigest({
-              checks: target.checks,
-              dependencies: target.dependencies ?? [],
-            }))
-          )
-            throw new Error(
-              'An existing target must retain its acceptance checks and dependencies. Use additive updates.',
-            );
-        } else batch.items.push({ ...structuredClone(target), status: 'pending' });
-      }
-      if (!existing) batch.scopes.push(proposed);
-      batch.id = scope.id;
-      batch.objective = scope.objective;
-    }
-    for (const update of input.updates ?? []) {
-      const item = batch.items.find((entry) => entry.path === update.path);
-      if (!item) throw new Error('Progress update target is outside the registered denominator.');
-      const before = await artifactDiffDigest({
-        checks: item.checks,
-        dependencies: item.dependencies ?? [],
-      });
-      for (const check of update.addChecks ?? []) {
-        const digest = await artifactDiffDigest(check);
-        if (!(await Promise.all(item.checks.map(artifactDiffDigest))).includes(digest))
-          item.checks.push(structuredClone(check));
-      }
-      if (update.addDependencies)
-        item.dependencies = [...new Set([...(item.dependencies ?? []), ...update.addDependencies])];
-      if (
-        before !==
-        (await artifactDiffDigest({ checks: item.checks, dependencies: item.dependencies ?? [] }))
-      ) {
-        if (item.verification) item.lastSuccessfulVerification = structuredClone(item.verification);
-        item.verification = undefined;
-        item.reviewed = false;
-        if (item.status === 'completed') item.status = 'in_progress';
-      }
-      if (update.status) item.status = update.status;
-      if (update.concern !== undefined) item.concern = update.concern ?? undefined;
-      if (update.blocker !== undefined) item.blocker = update.blocker ?? undefined;
-    }
-    if (input.requirementsSource) {
-      if (batch.requirements && batch.requirements.source !== input.requirementsSource)
-        throw new Error('The registered requirement source cannot be replaced.');
-      if (!batch.items.some((item) => item.path === input.requirementsSource))
-        throw new Error('The requirement source must be a registered target.');
-      batch.requirements ??= { source: input.requirementsSource, knownIds: [], rows: [] };
-    }
-    const progress = projectBusinessProgress(batch, {
-      identity: snapshot.identity,
-      evidence: previous?.targets.flatMap((target) => target.evidence) ?? [],
-    });
-    return this.stageProjection(snapshot, progress);
+    return this.stageSource(snapshot, input.source);
   }
-
-  /** Trusted host integration only: bind genuine batch/readback receipts before staging a projection. */
+  /** Host-only projection of genuine ledger observations. */
   async stageFromBatch(
-    baseline: Pick<
-      LocodeBusinessProgressStageInput,
-      | 'planDocId'
-      | 'expectedGeneration'
-      | 'expectedNodeRevision'
-      | 'expectedContentRevision'
-      | 'expectedDigest'
-    >,
+    baseline: LocodeBusinessPlanBaseline,
     batch: BatchProgress,
     evidence?: BusinessProgressEvidence[],
     signal?: AbortSignal,
+    taskIds?: string[],
   ) {
     signal?.throwIfAborted();
-    const snapshot = await this.snapshot(baseline.planDocId);
-    await assertBaseline(snapshot, baseline);
+    const record = await this.readBoundRecord(baseline);
+    const selected = taskIds ?? [];
+    assertSelectedTasks(record.plan, selected);
     const progress = projectBusinessProgress(batch, {
-      identity: snapshot.identity,
+      identity: record.snapshot.identity,
       ...(evidence ? { evidence } : {}),
     });
-    const previous = parseBusinessPlan(snapshot);
-    if (previous) await assertRetainedScope(previous, progress);
     signal?.throwIfAborted();
-    return this.stageProjection(snapshot, progress);
+    return this.stageSource(
+      record.snapshot,
+      renderBusinessPlan(record.snapshot.source, progress, selected),
+      {
+        targetTotal: progress.targets.length,
+        requirementTotal: progress.requirements?.knownIds.length ?? 0,
+      },
+    );
   }
-
-  private async stageProjection(snapshot: LocodeBusinessPlanSnapshot, progress: BusinessProgress) {
-    if (
-      progress.targets.some(
-        (target) =>
-          target.identity?.fileId === snapshot.identity.planDocId ||
-          target.identity?.docId === snapshot.identity.planDocId ||
-          target.path.split(/[\\/]/).at(-1) === snapshot.identity.planDocId + '.md',
-      )
-    )
-      throw new Error(
-        'The shared progress document cannot serve as its own implementation or requirement evidence.',
-      );
+  private async stageSource(
+    snapshot: LocodeBusinessPlanSnapshot,
+    source: string,
+    counts: { targetTotal?: number; requirementTotal?: number } = {},
+  ) {
     const stage = await this.options.stageArtifacts([
       {
         fileType: 'md',
@@ -273,29 +135,27 @@ export class LocodeBusinessProgressService {
         name: snapshot.name,
         expectedNodeRevision: snapshot.identity.nodeRevision,
         expectedContentRevision: snapshot.identity.contentRevision,
-        source: renderBusinessPlan(snapshot.source, progress),
+        source,
       },
     ]);
     return {
       ...stage,
+      ...counts,
       planDocId: snapshot.identity.planDocId,
       identity: snapshot.identity,
-      targetTotal: progress.targets.length,
-      requirementTotal: progress.requirements?.knownIds.length ?? 0,
       persisted: false,
-      nextAction: 'Review the artifact stage and commit its existing stageId.',
+      nextAction:
+        'Review the artifact stage and commit its existing stageId, then independently read the plan.',
     };
   }
-
   private async snapshot(planDocId: string) {
     exact(planDocId);
     const snapshot = await this.options.readPlan(planDocId);
     this.assertPlanIdentity(snapshot.identity);
-    if (snapshot.identity.planDocId !== planDocId)
-      throw new Error('Plan document identity does not match.');
+    if (snapshot.identity.planDocId !== planDocId || typeof snapshot.source !== 'string')
+      throw new Error('Plan document identity or Markdown source does not match.');
     return snapshot;
   }
-
   private assertPlanIdentity(identity: BusinessProgressIdentity) {
     if (identity.applicationId !== this.options.applicationId)
       throw new Error('Plan belongs to another application.');
@@ -306,74 +166,73 @@ export class LocodeBusinessProgressService {
   }
 }
 
-export function parseBusinessPlan(
-  snapshot: LocodeBusinessPlanSnapshot,
-): BusinessProgress | undefined {
-  const blocks = [...snapshot.source.matchAll(marker)];
-  if (!blocks.length) return undefined;
-  if (blocks.length !== 1) throw new Error('Plan must contain exactly one locode-progress block.');
-  const progress = validateBusinessProgress(JSON.parse(blocks[0]![1]!));
-  if (
-    progress.identity.applicationId !== snapshot.identity.applicationId ||
-    progress.identity.planDocId !== snapshot.identity.planDocId ||
-    progress.identity.generation !== snapshot.identity.generation
-  )
-    throw new Error('Stored progress is bound to a different application, document or generation.');
-  if (
-    BigInt(progress.identity.nodeRevision) > BigInt(snapshot.identity.nodeRevision) ||
-    BigInt(progress.identity.contentRevision) > BigInt(snapshot.identity.contentRevision)
-  )
-    throw new Error('Stored progress contains future document versions.');
-  // JSON stores its read baseline; the response binds it to the independently read native versions.
-  progress.identity = { ...snapshot.identity };
-  return progress;
-}
-
-export function renderBusinessPlan(source: string, value: BusinessProgress): string {
+/** Update only designated generated prose. Preserve human-authored intent, tasks and decisions. */
+export function renderBusinessPlan(
+  source: string,
+  value: BusinessProgress,
+  selectedTaskIds: readonly string[] = [],
+): string {
   const progress = validateBusinessProgress(value);
-  const block = '```locode-progress\n' + JSON.stringify(progress, null, 2) + '\n```\n';
-  const existing = [...source.matchAll(marker)];
-  if (existing.length > 1) throw new Error('Plan contains multiple progress blocks.');
-  const document = existing.length
-    ? source.replace(marker, block)
-    : source.trimEnd() + '\n\n' + block;
-  const summary = [
-    '<!-- locode-progress-summary -->',
-    '### 开发进度（已保存的验收记录）',
+  const rows = progress.targets.map((target) => {
+    const checkedAt = target.verification?.checkedAt;
+    const native = target.identity
+      ? Object.entries(target.identity)
+          .map(([key, entry]) => `${key}=${entry}`)
+          .join(', ')
+      : '尚未取得';
+    return (
+      '| ' +
+      [
+        target.path,
+        target.status,
+        ...Object.values(target.layers),
+        checkedAt ? new Date(checkedAt).toISOString() : '尚未核验',
+        native,
+      ]
+        .map(markdown)
+        .join(' | ') +
+      ' |'
+    );
+  });
+  const taskRows = selectedTaskIds.map((taskId) => {
+    const scope = progress.scopes.find((entry) => entry.id === taskId);
+    const mapped =
+      scope?.targets.filter((path) => progress.targets.some((target) => target.path === path)) ??
+      [];
+    return `- ${markdown(taskId)}：${mapped.length ? `已关联 ${mapped.length} 个执行目标；任务验收仍按实际检查与未决项核对。` : '尚无按任务 ID 登记的执行目标映射；任务完成情况未知。'}`;
+  });
+  const body = [
+    '<!-- locode-plan-progress -->',
+    '## 执行进展',
     '',
-    `当前阶段：${markdown(progress.objective)}。完整目标：${progress.targets.length}；已登记需求：${progress.requirements?.knownIds.length ?? 0}。`,
+    `当前批次：${markdown(progress.objective)}。已登记目标：${progress.targets.length}；已登记需求：${progress.requirements?.knownIds.length ?? 0}。`,
+    ...taskRows,
     '',
-    '| 目标 | 工作状态 | 保存 | 结构 | 验收条款 | 发布 | 运行 |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
-    ...progress.targets.map(
-      (target) =>
-        '| ' +
-        [markdown(target.path), target.status, ...Object.values(target.layers)].join(' | ') +
-        ' |',
-    ),
+    '| 目标 | 工作状态 | 保存 | 结构 | 验收条款 | 发布 | 运行 | 核验时间 | 原生身份 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...rows,
     '',
-    '记录对应各自 checkedAt 与指纹；阅读计划不等于重新执行验收。',
-    '<!-- /locode-progress-summary -->',
+    ...progress.targets
+      .filter((target) => target.concern || target.blocker)
+      .map(
+        (target) =>
+          `- ${markdown(target.path)}：${markdown(target.concern ?? target.blocker ?? '')}`,
+      ),
+    '上述记录来自本次执行账本的观测；工作状态与静态、发布、运行验收分别记录。历史结果不代表当前验收，阅读或勾选计划不会产生通过证据。',
+    '<!-- /locode-plan-progress -->',
   ].join('\n');
-  const summaryPattern =
-    /<!-- locode-progress-summary -->[\s\S]*?<!-- \/locode-progress-summary -->/g;
-  if ([...document.matchAll(summaryPattern)].length > 1)
-    throw new Error('Plan contains multiple generated summaries.');
-  return (
-    (summaryPattern.test(document)
-      ? document.replace(summaryPattern, summary)
-      : document.trimEnd() + '\n\n' + summary) + '\n'
-  );
+  const region = findGeneratedPlanProgress(source);
+  return region
+    ? source.slice(0, region.start) + body + '\n' + source.slice(region.end)
+    : source + (source.endsWith('\n') ? '\n' : '\n\n') + body + '\n';
 }
 
 async function assertBaseline(
   snapshot: LocodeBusinessPlanSnapshot,
-  input: Pick<
-    LocodeBusinessProgressStageInput,
-    'expectedGeneration' | 'expectedNodeRevision' | 'expectedContentRevision' | 'expectedDigest'
-  >,
+  input: LocodeBusinessPlanBaseline,
 ) {
   if (
+    snapshot.identity.planDocId !== input.planDocId ||
     snapshot.identity.generation !== input.expectedGeneration ||
     snapshot.identity.nodeRevision !== input.expectedNodeRevision ||
     snapshot.identity.contentRevision !== input.expectedContentRevision ||
@@ -383,133 +242,42 @@ async function assertBaseline(
       'Plan changed after the read. Reload its exact identity and versions before staging.',
     );
 }
-
-async function assertRetainedScope(previous: BusinessProgress, next: BusinessProgress) {
-  for (const scope of previous.scopes) {
-    const current = next.scopes.find((entry) => entry.id === scope.id);
-    if (!current || (await artifactDiffDigest(current)) !== (await artifactDiffDigest(scope)))
-      throw new Error('Host projection must retain all existing phase scopes.');
-  }
-  if (previous.targets.some((target) => !next.targets.some((entry) => entry.path === target.path)))
-    throw new Error('Host projection must retain the complete target denominator.');
-  for (const target of previous.targets) {
-    const current = next.targets.find((entry) => entry.path === target.path)!;
-    const checks = await Promise.all(current.checks.map(artifactDiffDigest));
-    const revisions = await Promise.all((current.checkRevisions ?? []).map(artifactDiffDigest));
-    if (
-      (await Promise.all((target.checkRevisions ?? []).map(artifactDiffDigest))).some(
-        (revision) => !revisions.includes(revision),
-      )
-    )
-      throw new Error('Host projection must retain existing predicate correction audit.');
-    for (const check of target.checks) {
-      let digest = await artifactDiffDigest(check);
-      if (checks.includes(digest)) continue;
-      const seen = new Set<string>();
-      for (const revision of current.checkRevisions ?? []) {
-        if ((await artifactDiffDigest(revision.previous)) === digest && !seen.has(digest)) {
-          seen.add(digest);
-          digest = await artifactDiffDigest(revision.replacement);
-          if (checks.includes(digest)) break;
-        }
-      }
-      if (!checks.includes(digest))
-        throw new Error(
-          'Host projection must retain registered acceptance checks or their explicit predicate correction audit.',
-        );
-    }
-    if (target.dependencies?.some((path) => !current.dependencies?.includes(path)))
-      throw new Error('Host projection must retain registered acceptance checks and dependencies.');
-  }
+function assertSelectedTasks(plan: LocodeMarkdownPlan, taskIds: readonly string[]) {
   if (
-    previous.requirements &&
-    (previous.requirements.source !== next.requirements?.source ||
-      previous.requirements.knownIds.some((id) => !next.requirements?.knownIds.includes(id)))
+    new Set(taskIds).size !== taskIds.length ||
+    taskIds.some((id) => !plan.tasks.some((task) => task.id === id))
   )
-    throw new Error('Host projection must retain all registered requirements.');
+    throw new Error('Selected task IDs must be unique tasks in the current Markdown plan.');
   if (
-    previous.requirements &&
-    next.requirements &&
-    (await artifactDiffDigest(previous.requirements.rows)) !==
-      (await artifactDiffDigest(next.requirements.rows)) &&
-    (previous.requirements.sourceFingerprint === next.requirements.sourceFingerprint ||
-      !next.requirements.sourceReady)
+    plan.diagnostics.some(
+      (diagnostic) =>
+        diagnostic.severity === 'error' &&
+        (!diagnostic.taskId || taskIds.includes(diagnostic.taskId)),
+    )
   )
     throw new Error(
-      'Requirement rows can change only after fresh verification of their changed source.',
+      'Resolve selected Markdown task identity or dependency diagnostics before synchronizing progress.',
     );
 }
-
-function assertPlanningInput(input: LocodeBusinessProgressStageInput) {
-  const object = (value: unknown): value is Record<string, unknown> =>
-    !!value && typeof value === 'object' && !Array.isArray(value);
-  const keys = (value: unknown, allowed: string[]) => {
-    if (!object(value) || Object.keys(value).some((key) => !allowed.includes(key)))
-      throw new Error('Unknown planning field or attempted evidence injection.');
-  };
-  keys(input, [
+function assertStageInput(input: LocodeBusinessProgressStageInput) {
+  const allowed = [
     'planDocId',
     'expectedGeneration',
     'expectedNodeRevision',
     'expectedContentRevision',
     'expectedDigest',
-    'scope',
-    'updates',
-    'requirementsSource',
-  ]);
-  for (const key of [
-    'planDocId',
-    'expectedGeneration',
-    'expectedNodeRevision',
-    'expectedContentRevision',
-    'expectedDigest',
-  ] as const)
-    exact(input[key]);
+    'source',
+  ];
   if (
-    !input.scope &&
-    !(Array.isArray(input.updates) && input.updates.length) &&
-    !input.requirementsSource
+    !input ||
+    typeof input !== 'object' ||
+    Object.keys(input).some((key) => !allowed.includes(key))
   )
-    throw new Error('At least one planning change is required.');
-  if (input.scope) {
-    keys(input.scope, ['id', 'objective', 'targets']);
-    exact(input.scope.id);
-    exact(input.scope.objective);
-    if (
-      !Array.isArray(input.scope.targets) ||
-      !input.scope.targets.length ||
-      input.scope.targets.length > 1000
-    )
-      throw new Error('A phase needs 1–1000 targets.');
-    for (const target of input.scope.targets) {
-      keys(target, ['path', 'checks', 'dependencies']);
-      exact(target.path);
-      if (!Array.isArray(target.checks)) throw new Error('Acceptance checks must be explicit.');
-    }
-  }
-  if (input.updates !== undefined && (!Array.isArray(input.updates) || input.updates.length > 1000))
-    throw new Error('Invalid planning update count.');
-  const updated = new Set<string>();
-  for (const update of input.updates ?? []) {
-    keys(update, ['path', 'status', 'addChecks', 'addDependencies', 'concern', 'blocker']);
-    exact(update.path);
-    if (updated.has(update.path)) throw new Error('Duplicate target updates are not allowed.');
-    updated.add(update.path);
-    if (
-      update.status !== undefined &&
-      !['pending', 'in_progress', 'blocked'].includes(update.status)
-    )
-      throw new Error('Public planning cannot claim completion.');
-    for (const key of ['concern', 'blocker'] as const)
-      if (update[key] !== undefined && update[key] !== null) exact(update[key]);
-    if (update.addChecks !== undefined && !Array.isArray(update.addChecks))
-      throw new Error('Invalid additive checks.');
-    if (update.addDependencies !== undefined && !Array.isArray(update.addDependencies))
-      throw new Error('Invalid additive dependencies.');
-  }
-  if (input.requirementsSource !== undefined) exact(input.requirementsSource);
+    throw new Error('Unknown plan staging field.');
+  for (const key of allowed.filter((key) => key !== 'source'))
+    exact(input[key as keyof LocodeBusinessPlanBaseline]);
+  if (typeof input.source !== 'string') throw new Error('A complete Markdown source is required.');
 }
-
 function assertPage(offset: number, limit: number) {
   if (
     !Number.isSafeInteger(offset) ||

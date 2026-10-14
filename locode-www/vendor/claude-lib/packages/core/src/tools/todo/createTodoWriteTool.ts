@@ -127,7 +127,39 @@ export function createTodoWriteTool(): RuntimeTool {
               type: 'string',
               minLength: 1,
               description:
-                'Registered authoritative plan path. Exactly one task-requirements JSON block must contain {"requirements":[{"id":"stable-id","criterion":"full acceptance requirement","checks":[]}]}. Keep checks empty until allocated; a check uses target, pointer and equals/contains/equalsFrom. Never substitute text/targets for criterion/checks or switch sources to shrink scope.',
+                'Registered authoritative source path. A Markdown plan uses stable ### task IDs, completion statements and optional stable Acceptance criteria. Machine checks are registered in requirementAllocations in this local ledger, not in a JSON block in the plan. Object sources may provide a requirements array. Unallocated or missing requirements remain unresolved.',
+            },
+            requirementIds: {
+              type: 'array',
+              minItems: 1,
+              uniqueItems: true,
+              items: { type: 'string', minLength: 1 },
+              description:
+                'Explicit selected criterion IDs for the agreed plan scope. Omit to cover the whole source.',
+            },
+            requirementAllocations: {
+              type: 'array',
+              maxItems: 1000,
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', minLength: 1 },
+                  checks: {
+                    type: 'array',
+                    maxItems: 100,
+                    items: {
+                      ...checkSchema,
+                      properties: {
+                        ...checkSchema.properties,
+                        target: { type: 'string', minLength: 1 },
+                      },
+                      required: ['target', 'pointer'],
+                    },
+                  },
+                },
+                required: ['id', 'checks'],
+                additionalProperties: false,
+              },
             },
             targets: {
               type: 'array',
@@ -213,7 +245,17 @@ export function createTodoWriteTool(): RuntimeTool {
         list?: BatchListQuery;
         inspect?: string;
         todos?: Array<{ content: string; status: string }>;
-        batch?: { id: string; objective: string; targets: string[]; requirementSource?: string };
+        batch?: {
+          id: string;
+          objective: string;
+          targets: string[];
+          requirementSource?: string;
+          requirementIds?: string[];
+          requirementAllocations?: Array<{
+            id: string;
+            checks: Array<BatchCheck & { target: string }>;
+          }>;
+        };
         updates?: Array<{
           path: string;
           dependencies?: string[];
@@ -325,6 +367,42 @@ export function createTodoWriteTool(): RuntimeTool {
               'Requirement source is already bound; changing batch ID cannot replace the denominator.',
             );
           batch.requirements ??= { source: parsed.batch.requirementSource, knownIds: [], rows: [] };
+        }
+        if (parsed.batch.requirementIds || parsed.batch.requirementAllocations) {
+          if (!batch.requirements)
+            return toolError('Bind the requirement source before allocating checks.');
+          if (parsed.batch.requirementIds) {
+            if (
+              batch.requirements.selectedIds &&
+              canonical(batch.requirements.selectedIds) !== canonical(parsed.batch.requirementIds)
+            )
+              return toolError(
+                'The selected requirement scope changed; explicitly resume a reviewed task scope.',
+              );
+            batch.requirements.selectedIds = [...parsed.batch.requirementIds];
+          }
+          if (parsed.batch.requirementAllocations) {
+            const allocations = parsed.batch.requirementAllocations;
+            if (
+              new Set(allocations.map((row) => row.id)).size !== allocations.length ||
+              allocations.some((row) =>
+                row.checks.some(
+                  (check) =>
+                    check.target === batch!.requirements!.source ||
+                    !batch!.items.some((item) => item.path === check.target),
+                ),
+              )
+            )
+              return toolError(
+                'Requirement allocations need unique IDs and registered non-source targets.',
+              );
+            batch.requirements.allocations = structuredClone(allocations);
+          }
+          const source = batch.items.find((item) => item.path === batch!.requirements!.source);
+          if (!source) return toolError('Register the requirement source in the batch targets.');
+          source.status = 'in_progress';
+          source.verification = undefined;
+          batch.requirements.sourceFingerprint = undefined;
         }
       }
       if (parsed.updates?.length && !batch)

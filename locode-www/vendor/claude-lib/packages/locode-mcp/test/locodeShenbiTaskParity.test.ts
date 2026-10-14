@@ -12,7 +12,7 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
-  LOCODE_PROGRESS_READ_TOOL_NAME,
+  LOCODE_PLAN_READ_TOOL_NAME,
   LOCODE_RESEARCH_READ_TOOL_NAME,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
@@ -317,8 +317,8 @@ if (process.argv.includes('--b10-stdio-fixture')) {
       });
       assert.deepEqual(toJsonValue(browserContext), stdioContext);
 
-      const browserProgress = await runBrowser(LOCODE_PROGRESS_READ_TOOL_NAME, { planDocId });
-      const stdioProgress = await runStdio(LOCODE_PROGRESS_READ_TOOL_NAME, { planDocId });
+      const browserProgress = await runBrowser(LOCODE_PLAN_READ_TOOL_NAME, { planDocId });
+      const stdioProgress = await runStdio(LOCODE_PLAN_READ_TOOL_NAME, { planDocId });
       assert.deepEqual(toJsonValue(browserProgress), stdioProgress);
       assertSubset(browserProgress, {
         identity: {

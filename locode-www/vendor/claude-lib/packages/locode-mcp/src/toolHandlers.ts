@@ -19,10 +19,8 @@ import {
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
   LOCODE_PERMISSION_STAGE_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
-  LOCODE_PROGRESS_READ_TOOL_NAME,
-  LOCODE_PROGRESS_STAGE_TOOL_NAME,
-  LOCODE_PROGRESS_REVIEW_TOOL_NAME,
-  LOCODE_PROGRESS_VERIFY_TOOL_NAME,
+  LOCODE_PLAN_READ_TOOL_NAME,
+  LOCODE_PLAN_STAGE_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,
@@ -1137,34 +1135,16 @@ async function executeLocodeArtifactToolInternal(
       hostContext?.signal,
     );
   }
-  if (name === LOCODE_PROGRESS_READ_TOOL_NAME) {
+  if (name === LOCODE_PLAN_READ_TOOL_NAME) {
     const parsed = { ...validateLocodeToolInput(name, input) };
     delete parsed.applicationId;
     return service.readBusinessProgress(parsed);
   }
-  if (name === LOCODE_PROGRESS_STAGE_TOOL_NAME) {
+  if (name === LOCODE_PLAN_STAGE_TOOL_NAME) {
     const parsed = { ...validateLocodeToolInput(name, input) };
     delete parsed.applicationId;
     return service.stageBusinessProgress(
       parsed as unknown as import('./businessProgressService.js').LocodeBusinessProgressStageInput,
-    );
-  }
-  if (name === LOCODE_PROGRESS_REVIEW_TOOL_NAME) {
-    const parsed = { ...validateLocodeToolInput(name, input) };
-    assertExactProgressApplication(service, parsed);
-    delete parsed.applicationId;
-    return service.reviewBusinessProgress(
-      parsed as unknown as Parameters<LocodeArtifactService['reviewBusinessProgress']>[0],
-      hostContext?.signal,
-    );
-  }
-  if (name === LOCODE_PROGRESS_VERIFY_TOOL_NAME) {
-    const parsed = { ...validateLocodeToolInput(name, input) };
-    assertExactProgressApplication(service, parsed);
-    delete parsed.applicationId;
-    return service.verifyBusinessProgress(
-      parsed as unknown as Parameters<LocodeArtifactService['verifyBusinessProgress']>[0],
-      hostContext?.signal,
     );
   }
   if (name === LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME) {
@@ -1242,15 +1222,6 @@ async function executeLocodeArtifactToolInternal(
     return await service.commitFileOperationStage(parsed.stageId.trim());
   }
   throw new Error(`Unknown Locode tool: ${name}`);
-}
-
-function assertExactProgressApplication(
-  service: LocodeArtifactService,
-  input: Record<string, unknown>,
-) {
-  if (Object.hasOwn(input, 'applicationId') && input.applicationId !== service.applicationId) {
-    throw new Error('Progress verification requires the exact current application selector.');
-  }
 }
 
 export async function validateArtifactPublicationSkillReadiness(

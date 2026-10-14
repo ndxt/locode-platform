@@ -3,11 +3,14 @@ import { test } from 'node:test';
 import { app } from '../src/server.ts';
 import { createProxyMcpAdapter } from '../../../packages/web/src/proxyMcp.ts';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { createWebSkillRegistry } from '../src/webSkillRegistry.ts';
 
 test('conditional skill references are listed and read back from the canonical source', async () => {
   const selectedPaths = [
     'locode/references/artifact-identity.md',
     'locode/references/cross-domain-acceptance.md',
+    'locode/assets/plan-template.md',
     'locode-api/references/semantic-acceptance.md',
     'locode-db/references/semantic-acceptance.md',
     'locode-page/references/semantic-acceptance.md',
@@ -73,6 +76,98 @@ test('agent MCP resources include generated Web skill resources', async () => {
   assert.ok(uris.has('skill://locode-api/SKILL.md'));
   assert.ok(uris.has('skill://locode-api/references/_index.md'));
   assert.ok(uris.has('skill://locode-api/references/api-gateway-schema.md'));
+});
+
+test('the plan Markdown asset is identical through generic and MCP resource readers', async () => {
+  const uri = 'skill://locode/assets/plan-template.md';
+  const responses = await Promise.all(
+    ['/api/agent/skill-resource', '/api/agent/mcp/resource'].map((endpoint) =>
+      app.request(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ uri }),
+      }),
+    ),
+  );
+  assert.ok(responses.every((response) => response.status === 200));
+  const payloads = (await Promise.all(responses.map((response) => response.json()))) as Array<{
+    resource: string;
+  }>;
+  assert.deepEqual(payloads[0], payloads[1]);
+  const source = await readFile(
+    new URL('../../../../../skills/locode/assets/plan-template.md', import.meta.url),
+    'utf8',
+  );
+  assert.equal(payloads[0]!.resource.replaceAll('\r\n', '\n'), source.replaceAll('\r\n', '\n'));
+  const index = await app.request('/api/agent/skill-resource', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ uri: 'skill://locode/references/_index.md' }),
+  });
+  assert.equal(index.status, 200);
+  assert.match(
+    ((await index.json()) as { resource: string }).resource,
+    /skill:\/\/locode\/assets\/plan-template\.md/,
+  );
+});
+
+test('asset indexing exposes only in-skill Markdown templates and keeps traversal and scripts unreadable', async () => {
+  const skillRoot = resolve('fixture-skills', 'fixture');
+  const paths = [
+    'references/guide.md',
+    'assets/plan-template.md',
+    'assets/nested/example.md',
+    'assets/image.png',
+    'assets/run.ts',
+    'scripts/setup.md',
+    'assets/../../outside.md',
+  ];
+  const contents = new Map(paths.map((path) => [resolve(skillRoot, path), '# Fixture ' + path]));
+  const reads: string[] = [];
+  const globs: string[] = [];
+  const registry = createWebSkillRegistry({
+    provider: {
+      listSkills: async () => [{ name: 'fixture', skillRoot }],
+    } as never,
+    workspace: {
+      cwd: () => skillRoot,
+      glob: async (pattern: string) => {
+        globs.push(pattern);
+        return pattern === 'references/**/*'
+          ? ['references/guide.md']
+          : paths.filter((path) => !path.startsWith('references/'));
+      },
+      stat: async (path: string) => ({ exists: contents.has(path), isFile: true }),
+      readTextWithMetadata: async (path: string) => {
+        reads.push(path);
+        return { exists: contents.has(path), content: contents.get(path) ?? '' };
+      },
+    } as never,
+    instructionFiles: [],
+    locodeWwwRoot: skillRoot,
+    server: 'fixture-skills',
+  });
+  const listed = await registry.listResources();
+  const uris = new Set(listed.map((resource) => resource.uri));
+  assert.ok(uris.has('skill://fixture/assets/plan-template.md'));
+  assert.ok(uris.has('skill://fixture/assets/nested/example.md'));
+  assert.ok(uris.has('skill://fixture/references/guide.md'));
+  assert.ok(globs.includes('assets/**/*.md'));
+  const asset = await registry.readResource('skill://fixture/assets/plan-template.md');
+  assert.equal(asset.status, 200);
+  assert.equal(asset.resource, '# Fixture assets/plan-template.md');
+  for (const path of ['assets/image.png', 'assets/run.ts', 'scripts/setup.md']) {
+    assert.equal(uris.has('skill://fixture/' + path), false);
+    assert.equal((await registry.readResource('skill://fixture/' + path)).status, 404);
+  }
+  for (const path of [
+    'assets/../../outside.md',
+    'assets/%2e%2e/%2e%2e/outside.md',
+    'assets/..\\..\\outside.md',
+  ]) {
+    assert.equal((await registry.readResource('skill://fixture/' + path)).status, 400);
+  }
+  assert.deepEqual(reads, [resolve(skillRoot, 'assets/plan-template.md')]);
 });
 
 test('active engine Skill routes share resources and provide their own reader instructions', async () => {

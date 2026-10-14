@@ -14,7 +14,7 @@
 
 类型/状态：待验收/待业务计划。代表性v4只读双终态1175/1175、fullPostProtectionVerified=true，官方acceptance仍unverified、fullF06Acceptance=false，原因是没有真实登记acceptancePlan。原计划`0d53504c61dc4d5fbf4488e36818b2cf`完整identity1146、5目标/16要求/12未分配；两API runtime stale、其它三目标unverified、全部publication unverified。
 
-重开前由业务负责人补真实明确计划与逐要求分配，不能补造passed。沿原实际对象/版本只读登记核验，计划ledger、原生结果和范围保护分别验证；不能把1175个保护断言当全部油料需求分母。原首次SUBMIT业务800的requestId `eedcd474b6554531ab026dcd9e0b72a2`仍draft、明细保留、流程数0，**禁止重放原SUBMIT**。PAT真实请求IP修复不赋予重放授权；v2缺context/v3末断言false的原失败保持，v4成功不覆写。源：progress和field/f06-patfix-new-requests-terminal-readback-v{2,3,4}-20261013.json；代码：shared MCP approval/native verification与计划工作台。
+重开前由业务负责人补真实明确计划与逐要求分配，不能补造passed。沿原实际对象/版本只读登记核验，计划ledger、原生结果和范围保护分别验证；不能把1175个保护断言当全部油料需求分母。原首次SUBMIT业务800的requestId `eedcd474b6554531ab026dcd9e0b72a2`仍draft、明细保留、流程数0，**禁止重放原SUBMIT**。PAT真实请求IP修复不赋予重放授权；v2缺context/v3末断言false的原失败保持，v4成功不覆写。源：progress和field/f06-patfix-new-requests-terminal-readback-v{2,3,4}-20261013.json；代码：shared MCP approval/native verification与计划/本地验收账本；原acceptancePlan是历史条件，新MD合同不自动关闭该缺口。
 
 ## A04 F08应用业务覆盖
 
@@ -22,7 +22,7 @@
 
 ## A05 ER Browser正文覆盖
 
-类型/状态：待验收覆盖。选定f068 `f068997d8e364ed5b3e675bf0f0a1f06`真实草稿来源/候选/单件保存通过，原stage `locode-stage-mv6mozsq-fad4a51f25cfd`只一次commit、workspace1151/app129/generation1、仍unpublished；tableId `1aj61t98Sq-I8cVrvwlFng`来自原生回执，native/publicstdio全文一致。未取得该新f068 UserD Browser正文独立回读，不把此前Browser选择/错误拒绝变成这次正文证据。重开：合法Browser身份与同一真实版本可读，零DDL/DML/同步/发布。验收所选全文/摘要/来源一致、18未选正文及dirtyf57保持；testStats仅摘要不得计20份全文。来源原b03-live-source-*-v2-20261013.json；目标内容SHA `a647bff01f27098d9defded32b5e9c116c7e3922ef43aa17715be4c1774ca8a6`。
+类型/状态：待验收覆盖。选定f068 `f068997d8e364ed5b3e675bf0f0a1f06`真实草稿来源/候选/单件保存通过，原stage `locode-stage-mv6mozsq-fad4a51f25cfd`只一次commit、workspace1151/app129/generation1、仍unpublished；tableId `1aj61t98Sq-I8cVrvwlFng`来自原生回执，native/publicstdio全文一致。未取得该新f068 UserD Browser正文独立回读，不把此前Browser选择/错误拒绝变成这次正文证据。重开：合法Browser身份与同一真实版本可读，零DDL/DML/同步/发布。验收所选全文/摘要/来源一致、18未选正文及dirtyf57保持；testStats仅摘要不得计20份全文。来源原b03-live-source-\*-v2-20261013.json；目标内容SHA `a647bff01f27098d9defded32b5e9c116c7e3922ef43aa17715be4c1774ca8a6`。
 
 ## A06公司VERTICAL-001历史样例
 
@@ -48,9 +48,17 @@
 
 类型/状态：暂缓研究。固定配对/profile慢且存在非法输入接受；1/2/3并发结构交付2/3、1/3、2/3，无同质量收益。原生受限198观察不等于全API语义，异常意图尚未逐项判定。下一步仅在业务规则与交付质量修正、明确授权新的可比样本后，冻结全输入/源码/Skills/预算，完整计父子成本和真实质量。验收同目标3/3、非法输入/当前合同/完整业务层齐备再谈效率。旧失败不重评分，gold SHA与缺席项保持。代码入口及分母见[评测](Description/evaluation.md)。保持显式API pilot、默认3并发/一层，不扩profile或并发。
 
-## A09长期worker及真实恢复
+## A09真实恢复与单一执行所有者验证
 
-类型/状态：暂缓方向/条件覆盖。Max/Mini各14隔离恢复已通过；真实GLM同条件恢复、UI断开/重连单一执行所有者和长期压力未据此完成。原因：首轮候选范围未继续实施/完整真实环境不足。重开需明确执行所有权、暂停语义和数据范围；以隔离故障注入验证再开展授权真实模型，不能对已终态业务做故障写入。验收跨刷新/重建无双派发、未知回执只读恢复、用户停止/维护停止独立归因、完整分母与成本保持。来源：原recovery-matrix及agent改进计划。
+类型/状态：待验收覆盖。Max/Mini各14隔离恢复已通过；真实GLM同条件恢复、UI刷新/中断/重连后的单一执行所有者和IDE内长期连续运行压力未据此完成。原因：原候选恢复场景未取得完整真实环境证据。重开需明确原会话定位、执行所有权、暂停语义和数据范围；以隔离故障注入验证再开展授权真实模型，不能对已终态业务做故障写入。验收同浏览器本地持久会话跨刷新/重建无双派发、未知回执只读原operation、用户停止/维护停止独立归因、完整分母与成本保持。现在和以后均不需要关闭页面后后台工作；worker或后台检查点服务不是本项交付要求。来源：原recovery-matrix及agent改进计划；新计划实现与待验收范围见下节，不把原隔离测试当新方案验收。
+
+### 第一期 MD 计划实现与待验收范围
+
+当前真源为 [SOP计划契约](../sop/Description/contracts.md)、[维护入口](../sop/Description/development.md)和[执行计划](../sop/process/01-sop-phase-one-plan.md)。一期实现已接线：文件树普通plan MD、可裁剪SOP指导、plan read/stage、单plan_host bind_plan的bind/status/detach、本地完整BatchProgress与pendingPlanSync、原session/engine/owner索引及Web Locks；旧工作台/命令和正文JSON合同已移除。
+
+总体关联只用正文真实文档ID/链接，本期没有typed父字段/强制默认计划。正常小批持久化继续执行，unknown只读原operation，工件成功计划失败只恢复计划同步。MD不重建完整执行账本，Web Locks只约束同origin/owner的绑定plan/session send，不是跨设备或全局工件锁。
+
+待验收范围仍包括当前Browser集成、真实模型多批/刷新/中断恢复和长期压力；结果由执行计划最终核定，定向回归不自动关闭A09。现在及以后不要求页面关闭后的后台工作。A03/A06等原验收缺口和未知禁重放继续保留，新格式不能补造passed或改写历史分母。
 
 ## A10本体采用与治理责任
 

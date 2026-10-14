@@ -8,25 +8,25 @@
 2. 从下表进入所属模块README，再按任务阅读contracts/development/testing或专题。
 3. 修改前核对文档链接的代码/资源真源；未完成事项只在模块backlog登记。
 
-| 领域 | 功能与实现范围 |
-| --- | --- |
-| [platform](platform/README.md) | 总体架构、跨工件模型/引用/权限/生命周期和工程规则 |
-| [system](system/README.md) | 登录、租户/机构/角色、企业SSO、M2M/PAT、基础数据迁移 |
-| [application](application/README.md) | 应用/业务模块、workspace、目录与身份、Git/版本/导入恢复/发布、问题日志 |
-| [resource](resource/README.md) | 数据服务、ER、共享表草稿、元数据、字典/规则、权限表达式和资源事务 |
-| [page](page/README.md) | PageSchema、上下文/动作、PC/移动/React、草稿发布和运行 |
-| [dde](dde/README.md) | Gateway、API/算子、SQL/数据范围、JobRun、数据集成与治理底座 |
-| [workflow](workflow/README.md) | 定义/实例、审批、业务/页面绑定、待办/流水、可靠性 |
-| [ontology](ontology/README.md) | 本体模型、对象/动作/来源、绑定/生成/诊断/漂移 |
-| [frontend](frontend/README.md) | 编辑器宿主、插件协议、VFS客户端、预览、i18n/UI/性能 |
-| [shenbi](shenbi/README.md) | 开发Agent、上下文、Skills、任务/委派/恢复与分层评测 |
-| [mcp](mcp/README.md) | 外部开发stdio连接、工具请求/暂存/提交/回执 |
-| [business-assistant](business-assistant/README.md) | AgentBubble业务问答/导航/查询/待办/补参/办理/统计 |
-| [im](im/README.md) | 当前共享消息、会话、通知与应用/编辑器IM |
-| [sop](sop/README.md) | 开发过程建议、元模型、实践与条件试点，候选范围明确标注 |
-| [operations](operations/README.md) | 环境/配置、构建启停、代理、镜像部署、监控与恢复 |
-| [guides](guides/README.md) | 按任务的操作/研发阅读指南，链接领域规范 |
-| [product](product/README.md) | 当前介绍/展示材料，宣传文件不作研发事实真源 |
+| 领域                                               | 功能与实现范围                                                         |
+| -------------------------------------------------- | ---------------------------------------------------------------------- |
+| [platform](platform/README.md)                     | 总体架构、跨工件模型/引用/权限/生命周期和工程规则                      |
+| [system](system/README.md)                         | 登录、租户/机构/角色、企业SSO、M2M/PAT、基础数据迁移                   |
+| [application](application/README.md)               | 应用/业务模块、workspace、目录与身份、Git/版本/导入恢复/发布、问题日志 |
+| [resource](resource/README.md)                     | 数据服务、ER、共享表草稿、元数据、字典/规则、权限表达式和资源事务      |
+| [page](page/README.md)                             | PageSchema、上下文/动作、PC/移动/React、草稿发布和运行                 |
+| [dde](dde/README.md)                               | Gateway、API/算子、SQL/数据范围、JobRun、数据集成与治理底座            |
+| [workflow](workflow/README.md)                     | 定义/实例、审批、业务/页面绑定、待办/流水、可靠性                      |
+| [ontology](ontology/README.md)                     | 本体模型、对象/动作/来源、绑定/生成/诊断/漂移                          |
+| [frontend](frontend/README.md)                     | 编辑器宿主、插件协议、VFS客户端、预览、i18n/UI/性能                    |
+| [shenbi](shenbi/README.md)                         | 开发Agent、上下文、Skills、任务/委派/恢复与分层评测                    |
+| [mcp](mcp/README.md)                               | 外部开发stdio连接、工具请求/暂存/提交/回执                             |
+| [business-assistant](business-assistant/README.md) | AgentBubble业务问答/导航/查询/待办/补参/办理/统计                      |
+| [im](im/README.md)                                 | 当前共享消息、会话、通知与应用/编辑器IM                                |
+| [sop](sop/README.md)                               | 普通 MD 计划的 SOP 指导、IDE 连续开发、本地恢复实现与试点              |
+| [operations](operations/README.md)                 | 环境/配置、构建启停、代理、镜像部署、监控与恢复                        |
+| [guides](guides/README.md)                         | 按任务的操作/研发阅读指南，链接领域规范                                |
+| [product](product/README.md)                       | 当前介绍/展示材料，宣传文件不作研发事实真源                            |
 
 ## 按任务检索
 

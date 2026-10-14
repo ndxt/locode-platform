@@ -24,12 +24,17 @@ function fixture(rows = [requirement('REQ-1', page), requirement('REQ-2', api)])
     id: 'phase',
     objective: 'Full scope',
     scopes: [{ id: 'phase', objective: 'Full scope', targets: [page, api, plan] }],
-    requirements: { source: plan, knownIds: [], rows: [] },
+    requirements: {
+      source: plan,
+      knownIds: [],
+      rows: [],
+      allocations: rows.map((row) => ({ id: row.id, checks: row.checks })),
+    },
     items: [page, api, plan].map((path) => ({
       path,
       status: 'in_progress',
       reviewed: true,
-      checks: path === plan ? [{ pointer: '', contains: 'task-requirements' }] : [],
+      checks: path === plan ? [{ pointer: '', contains: '# Plan' }] : [],
     })),
   };
   const documents = new Map<string, unknown>([
@@ -37,7 +42,10 @@ function fixture(rows = [requirement('REQ-1', page), requirement('REQ-2', api)])
     [api, { required: true }],
     [
       plan,
-      `# Plan\n\n\u0060\u0060\u0060task-requirements\n${JSON.stringify({ requirements: rows })}\n\u0060\u0060\u0060\n`,
+      '# Plan\n\n' +
+        rows
+          .map((row) => `### ${row.id} ${row.criterion}\n完成结果：${row.criterion}\n`)
+          .join('\n'),
     ],
   ]);
   const calls: string[] = [];
@@ -64,8 +72,12 @@ function fixture(rows = [requirement('REQ-1', page), requirement('REQ-2', api)])
   const update = (next: typeof rows) => {
     documents.set(
       plan,
-      `# Plan\n\n\u0060\u0060\u0060task-requirements\n${JSON.stringify({ requirements: next })}\n\u0060\u0060\u0060\n`,
+      '# Plan\n\n' +
+        next
+          .map((row) => `### ${row.id} ${row.criterion}\n完成结果：${row.criterion}\n`)
+          .join('\n'),
     );
+    batch.requirements!.allocations = next.map((row) => ({ id: row.id, checks: row.checks }));
     batch.items.find((i) => i.path === plan)!.expected = documents.get(plan);
   };
   return { batch, documents, calls, tools, services, update };

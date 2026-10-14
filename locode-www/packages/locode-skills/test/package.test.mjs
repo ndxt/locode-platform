@@ -89,10 +89,12 @@ test('ontology skill validates files with the canonical schema and rejects unkno
   );
   const valid = join(
     repositoryRoot,
-    'document',
-    'model-design',
-    'process',
-    'm0',
+    'locode-platform-core',
+    'src',
+    'test',
+    'resources',
+    'ontology',
+    'pilot',
     'approval-pilot.ontology.json',
   );
   const invalid = join(tempRoot, 'invalid.ontology.json');

@@ -135,17 +135,7 @@ function fixture() {
       flowJsonDesc: { nodeList: [], transList: [] },
     },
     source:
-      '```task-requirements\n' +
-      JSON.stringify({
-        requirements: [
-          {
-            id: 'REQ-1',
-            criterion: 'Reviewed order approval',
-            checks: [{ target: flowPath, pointer: '/id', equals: 'flow1' }],
-          },
-        ],
-      }) +
-      '\n```\n',
+      '# Approval requirements\n\n### REQ-1 Reviewed order approval\n完成结果：Reviewed order approval\n',
     dependency: 'Independent approval policy',
     revision: '1',
     requirementRevision: '1',
@@ -426,7 +416,14 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
           ]
         : []),
     ],
-    requirements: { source: reqPath, knownIds: [], rows: [] },
+    requirements: {
+      source: reqPath,
+      knownIds: [],
+      rows: [],
+      allocations: [
+        { id: 'REQ-1', checks: [{ target: flowPath, pointer: '/id', equals: 'flow1' }] },
+      ],
+    },
   };
   await captureRequirements(batch, batch.items[0]!, f.state.source);
   batch.items[1]!.verification!.requirements = { 'REQ-1': batch.requirements!.rows[0]!.revision };
@@ -929,7 +926,7 @@ test('reject routing/return policies remain unverified instead of treating legit
   }
 });
 
-test('public MCP explicit native plan binding stages genuine evidence for review without automatically committing it', async () => {
+test('public ordinary plan selection preserves native approval readback with plan acceptance unverified', async () => {
   const f = fixture(),
     batch = await batchFor(f);
   f.state.plan = renderBusinessPlan(
@@ -957,12 +954,12 @@ test('public MCP explicit native plan binding stages genuine evidence for review
     ...input(),
     acceptancePlan,
   })) as Record<string, any>;
-  assert.equal(result.acceptancePlan.state, 'staged', JSON.stringify(result));
-  assert.equal(result.acceptance.evidence.state, 'passed');
-  assert.equal(result.progressStage.persisted, false);
+  assert.equal(result.acceptancePlan.state, 'unverified', JSON.stringify(result));
+  assert.equal(result.acceptancePlan.bindingMatched, true);
+  assert.equal(result.acceptance.evidence, undefined);
+  assert.ok(result.readback);
+  assert.equal(result.progressStage, undefined);
   assert.equal(f.state.plan, before);
-  const stage = await f.repository.get(result.progressStage.stageId);
-  assert.equal(stage?.state, 'pending');
   f.state.plan += '\nExternal plan edit';
   f.state.planRevision = '2';
   const stale = (await executeLocodeArtifactTool(f.service, name, {
@@ -1024,8 +1021,9 @@ test('actual MCP SDK transport enforces the same native plan proof and rejects c
       },
     });
     const result = proof.structuredContent?.result as Record<string, any>;
-    assert.equal(result.acceptance.evidence.state, 'passed');
-    assert.equal(result.acceptancePlan.state, 'staged');
+    assert.ok(result.readback);
+    assert.equal(result.acceptance.evidence, undefined);
+    assert.equal(result.acceptancePlan.state, 'unverified');
     const count = f.requests.length;
     const fabricated = await client.callTool({
       name,

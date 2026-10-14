@@ -3,14 +3,7 @@ import { acceptancePlanInputSchema } from './acceptancePlan.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
 import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
-import {
-  businessProgressReadSchema,
-  businessProgressStageSchema,
-} from './businessProgressSchema.js';
-import {
-  businessProgressReviewSchema,
-  businessProgressVerifySchema,
-} from './businessProgressVerificationSchema.js';
+import { planReadSchema, planStageSchema } from './planSchema.js';
 import {
   researchExtractSchema,
   researchFetchSchema,
@@ -23,10 +16,8 @@ export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
 export const LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME = 'mcp__locode_permission__read_context';
 export const LOCODE_PERMISSION_STAGE_TOOL_NAME = 'mcp__locode_permission__stage';
 export const LOCODE_PERMISSION_COMMIT_TOOL_NAME = 'mcp__locode_permission__commit';
-export const LOCODE_PROGRESS_READ_TOOL_NAME = 'mcp__locode_progress__read';
-export const LOCODE_PROGRESS_STAGE_TOOL_NAME = 'mcp__locode_progress__stage';
-export const LOCODE_PROGRESS_REVIEW_TOOL_NAME = 'mcp__locode_progress__review';
-export const LOCODE_PROGRESS_VERIFY_TOOL_NAME = 'mcp__locode_progress__verify';
+export const LOCODE_PLAN_READ_TOOL_NAME = 'mcp__locode_plan__read';
+export const LOCODE_PLAN_STAGE_TOOL_NAME = 'mcp__locode_plan__stage';
 export const LOCODE_RESEARCH_EXTRACT_TOOL_NAME = 'mcp__locode_research__extract';
 export const LOCODE_RESEARCH_FETCH_TOOL_NAME = 'mcp__locode_research__fetch';
 export const LOCODE_RESEARCH_SEARCH_TOOL_NAME = 'mcp__locode_research__search';
@@ -154,28 +145,16 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: researchReadSchema,
   },
   {
-    name: LOCODE_PROGRESS_READ_TOOL_NAME,
+    name: LOCODE_PLAN_READ_TOOL_NAME,
     description:
-      'List current application plan documents or page the selected shared business progress. Select planDocId explicitly; multiple plans are never chosen automatically. Returns native generation/node/content baselines, digest, complete denominator and bounded recorded evidence. Reading a saved record is not fresh publication or runtime acceptance.',
-    inputSchema: businessProgressReadSchema,
+      'List ordinary Markdown plan candidates or read the explicitly selected planDocId in full. Returns native identity, generation/node/content revisions, source digest and readable task intent with diagnostics. Multiple plans are never chosen automatically. Markdown status is not machine proof, and reading a plan does not establish current acceptance or restore a runtime ledger.',
+    inputSchema: planReadSchema,
   },
   {
-    name: LOCODE_PROGRESS_STAGE_TOOL_NAME,
+    name: LOCODE_PLAN_STAGE_TOOL_NAME,
     description:
-      'Stage additive planning changes in an explicitly selected plan document after progress_read. Requires its exact generation, node/content versions and digest. Retains all phases, targets, requirements and native evidence; cannot inject proof or claim completed. Add phases/checks/dependencies or update concerns/work status. Review and save using the existing artifact_commit stageId; staging itself does not save the plan.',
-    inputSchema: businessProgressStageSchema,
-  },
-  {
-    name: LOCODE_PROGRESS_REVIEW_TOOL_NAME,
-    description:
-      'Read current native identities, versions and complete-content digests for 1–3 explicitly selected registered plan targets and their entire requirement/dependency/reference closure (maximum 100). Requires exact progress_read plan baselines. Returns compact reviewedTargets and registered targetReviews without bodies or writes; inspect bodies with file_read when needed. No implicit target selection, completion, publication or runtime proof.',
-    inputSchema: businessProgressReviewSchema,
-  },
-  {
-    name: LOCODE_PROGRESS_VERIFY_TOOL_NAME,
-    description:
-      'After progress_review, verify the same selected targets against its exact reviewedTargets baselines and registered checks using independent complete native reads. Requirement/dependency closure must match exactly; clients cannot supply proof, checks or replacement content. Returns a saved/static observation and a reviewable artifact stage, never commits or runs business tests. Commit protects the plan only; observations retain checkedAt and do not promise an atomic closure snapshot or current runtime acceptance.',
-    inputSchema: businessProgressVerifySchema,
+      'Stage a complete ordinary Markdown source merged against the exact plan_read identity, generation/node/content revisions and digest. Preserve human-authored content and selected task identities when updating progress. Review and save with the existing artifact_commit stageId and independently read back. Staging never saves, executes business work or creates acceptance evidence; the local execution ledger remains separate.',
+    inputSchema: planStageSchema,
   },
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
@@ -1603,10 +1582,8 @@ const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
   LOCODE_PERMISSION_STAGE_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
-  LOCODE_PROGRESS_READ_TOOL_NAME,
-  LOCODE_PROGRESS_STAGE_TOOL_NAME,
-  LOCODE_PROGRESS_REVIEW_TOOL_NAME,
-  LOCODE_PROGRESS_VERIFY_TOOL_NAME,
+  LOCODE_PLAN_READ_TOOL_NAME,
+  LOCODE_PLAN_STAGE_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,

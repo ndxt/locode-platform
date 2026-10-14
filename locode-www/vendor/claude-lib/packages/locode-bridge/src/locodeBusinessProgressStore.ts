@@ -1,9 +1,8 @@
 import {
-  businessProgressToBatch,
   projectBusinessProgress,
+  type AgentSession,
   type BatchProgress,
   type BusinessProgressIdentity,
-  type BusinessProgressEvidence,
   type StorageAdapter,
 } from '@local/claude-code-agent-core/browser';
 import {
@@ -14,28 +13,68 @@ import {
 import type { RuntimeTool } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
-export interface LocodeProgressPlanBinding {
+export interface LocodePlanBinding {
   planDocId: string;
+  selectedTaskIds: string[];
   expectedGeneration: string;
   expectedNodeRevision: string;
   expectedContentRevision: string;
   expectedDigest: string;
 }
+type Owner = { applicationId: string; topUnit: string; userCode: string };
+interface PendingPlanSync {
+  projectionDigest: string;
+  stageId?: string;
+  intendedDigest?: string;
+  receiptCommitted?: boolean;
+}
 interface Binding {
-  owner: { applicationId: string; topUnit: string; userCode: string };
+  owner: Owner;
+  engineId: string;
   identity: BusinessProgressIdentity;
   digest: string;
+  selectedTaskIds: string[];
+  taskIntents: Record<string, string>;
+  contextDigest: string;
   projectionDigest?: string;
-  state: 'ready' | 'synchronized' | 'conflict' | 'unknown';
+  state: 'ready' | 'synchronized' | 'pending' | 'conflict' | 'unknown';
   error?: string;
-  pending?: { stageId: string; intendedDigest: string; projectionDigest: string };
+  pendingPlanSync?: PendingPlanSync;
   lastOperation?: {
     stageId: string;
     status: 'committed' | 'not-committed' | 'not-dispatched-or-rejected';
   };
 }
+const localOwners = new Set<string>();
 
-/** Decorates the existing session checkpoint storage; there is still only one batch ledger. */
+/** Same-origin browser locks reject duplicate sends rather than queueing another run. */
+async function acquireLocalLock(name: string): Promise<() => void> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    let grant!: (release: () => void) => void;
+    let reject!: (error: unknown) => void;
+    const acquired = new Promise<() => void>((resolve, fail) => {
+      grant = resolve;
+      reject = fail;
+    });
+    void navigator.locks
+      .request(name, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          reject(new Error('This plan or session is already running in another editor tab.'));
+          return;
+        }
+        await new Promise<void>((release) => grant(release));
+      })
+      .catch(reject);
+    return acquired;
+  }
+  // Non-browser runtimes/tests share a process; browsers without Web Locks cannot promise tab ownership.
+  if (typeof window !== 'undefined')
+    throw new Error('This browser cannot protect a plan run across tabs (Web Locks unavailable).');
+  if (localOwners.has(name)) throw new Error('This plan or session is already running.');
+  localOwners.add(name);
+  return () => localOwners.delete(name);
+}
+
 export class LocodeBusinessProgressStore {
   readonly storage: StorageAdapter;
   private readonly tails = new Map<string, Promise<unknown>>();
@@ -44,7 +83,8 @@ export class LocodeBusinessProgressStore {
     private readonly options: {
       storage: StorageAdapter;
       service: LocodeArtifactService;
-      owner: Binding['owner'];
+      owner: Owner;
+      engineId?: string;
       prepareStage?(scope: LocodeArtifactStageScope): Promise<void>;
       refreshWorkspace?(): Promise<unknown> | unknown;
       onSyncError?(sessionId: string, error: string): void;
@@ -55,10 +95,11 @@ export class LocodeBusinessProgressStore {
       get: (target, key) => {
         if (key === 'writeAgentMetadata')
           return async (id: string, metadata: Record<string, unknown>, sessionId?: string) => {
+            // The actual ledger is durable before attempting the separate platform plan save.
             await base.writeAgentMetadata(id, metadata, sessionId);
             if (
               sessionId &&
-              id === `batch-progress-${sessionId}` &&
+              id === 'batch-progress-' + sessionId &&
               metadata.version === 1 &&
               metadata.batch
             )
@@ -71,114 +112,145 @@ export class LocodeBusinessProgressStore {
                 ),
               );
           };
-        if (key === 'readAgentMetadata')
-          return async (id: string) => {
-            const saved = await base.readAgentMetadata(id);
-            if (!id.startsWith('batch-progress-')) return saved;
-            if (saved && saved.version !== 1) return saved;
-            const sessionId = id.slice('batch-progress-'.length);
-            return this.serial(sessionId, async () => {
-              const binding = await this.binding(sessionId);
-              if (!binding || binding.pending) return saved;
-              try {
-                const record = await options.service.readBusinessProgressRecord(
-                  binding.identity.planDocId,
-                );
-                this.assertBaseline(binding, record.snapshot.identity, record.digest);
-                if (!record.progress) return saved;
-                const remote = businessProgressToBatch(record.progress);
-                const merged = await mergeBusinessBatches(
-                  saved?.batch as BatchProgress | undefined,
-                  remote,
-                );
-                return { version: 1, batch: merged };
-              } catch (error) {
-                await this.failed(sessionId, binding, error, 'conflict');
-                return saved;
-              }
-            });
-          };
+        // Read the original local ledger. A Markdown plan never reconstructs frozen execution state.
         const value = Reflect.get(target, key, target);
         return typeof value === 'function' ? value.bind(target) : value;
       },
     });
   }
 
-  async bind(sessionId: string, input: LocodeProgressPlanBinding, local?: BatchProgress) {
-    return this.serial(sessionId, async () => {
-      const old = await this.binding(sessionId);
-      if (old?.pending)
-        throw new Error('Resolve the pending plan operation before changing its binding.');
-      await this.options.prepareStage?.({ fileIds: [input.planDocId] });
-      const record = await this.options.service.readBusinessProgressRecord(input.planDocId);
-      const identity = record.snapshot.identity;
-      if (
-        identity.applicationId !== this.options.owner.applicationId ||
-        identity.generation !== input.expectedGeneration ||
-        identity.nodeRevision !== input.expectedNodeRevision ||
-        identity.contentRevision !== input.expectedContentRevision ||
-        record.digest !== input.expectedDigest
-      )
-        throw new Error(
-          'Plan binding requires the exact application, generation and document read baseline.',
-        );
-      const remote = record.progress ? businessProgressToBatch(record.progress) : undefined;
-      const batch = remote
-        ? await mergeBusinessBatches(local, remote)
-        : local && structuredClone(local);
-      if (!batch)
-        throw new Error('Initialize a complete batch scope before binding an empty plan.');
-      if (
-        batch.items.some(
-          (item) =>
-            item.path.endsWith('/' + input.planDocId + '.md') ||
-            item.path === input.planDocId + '.md',
+  async findPlanSession(planDocId: string): Promise<string | undefined> {
+    const saved = await this.options.storage.readAgentMetadata(await this.indexKey(planDocId));
+    if (!saved || saved.detached) return;
+    if (
+      saved.version !== 1 ||
+      typeof saved.sessionId !== 'string' ||
+      saved.engineId !== this.engineId ||
+      (await artifactDiffDigest(saved.owner)) !== (await artifactDiffDigest(this.options.owner))
+    )
+      throw new Error('The plan session belongs to another application, tenant, user or engine.');
+    return saved.sessionId;
+  }
+
+  async bind(sessionId: string, input: LocodePlanBinding, local?: BatchProgress) {
+    if (
+      !input.planDocId ||
+      !Array.isArray(input.selectedTaskIds) ||
+      input.selectedTaskIds.some((id) => typeof id !== 'string' || !id.trim()) ||
+      new Set(input.selectedTaskIds).size !== input.selectedTaskIds.length
+    )
+      throw new Error('Select a native plan and distinct explicit task IDs.');
+    const release = await acquireLocalLock(
+      'locode-plan-bind-' + (await this.indexKey(input.planDocId)),
+    );
+    try {
+      return await this.serial(sessionId, async () => {
+        const old = await this.binding(sessionId);
+        if (old?.pendingPlanSync?.stageId)
+          throw new Error(
+            'Resolve the original pending plan operation before changing its binding.',
+          );
+        const originalSession = await this.findPlanSession(input.planDocId);
+        if (originalSession && originalSession !== sessionId)
+          throw new Error('Continue this plan in its original session: ' + originalSession);
+        await this.options.prepareStage?.({ fileIds: [input.planDocId] });
+        const record = await this.options.service.readBusinessProgressRecord(input.planDocId);
+        const identity = record.snapshot.identity;
+        if (
+          identity.planDocId !== input.planDocId ||
+          identity.applicationId !== this.options.owner.applicationId ||
+          identity.generation !== input.expectedGeneration ||
+          identity.nodeRevision !== input.expectedNodeRevision ||
+          identity.contentRevision !== input.expectedContentRevision ||
+          record.digest !== input.expectedDigest
         )
-      )
-        throw new Error('The shared progress document cannot verify itself as a batch target.');
-      await this.save(sessionId, {
-        owner: this.options.owner,
-        identity,
-        digest: record.digest,
-        state: 'ready',
-        ...(old?.lastOperation ? { lastOperation: old.lastOperation } : {}),
+          throw new Error(
+            'Plan binding requires its exact native identity and current read baseline.',
+          );
+        if (record.plan.tasks.length && !input.selectedTaskIds.length)
+          throw new Error('Explicitly select the task IDs for this run.');
+        const taskIntents = this.taskIntents(record.plan, input.selectedTaskIds);
+        const binding: Binding = {
+          owner: this.options.owner,
+          engineId: this.engineId,
+          identity,
+          digest: record.digest,
+          selectedTaskIds: [...input.selectedTaskIds],
+          taskIntents,
+          contextDigest: await artifactDiffDigest(record.plan.context),
+          state: 'ready',
+          ...(old?.pendingPlanSync ? { pendingPlanSync: old.pendingPlanSync } : {}),
+          ...(old?.lastOperation ? { lastOperation: old.lastOperation } : {}),
+        };
+        if (old && old.identity.planDocId !== input.planDocId) {
+          if (old.pendingPlanSync)
+            throw new Error(
+              'Synchronize or explicitly resolve the old plan before selecting another.',
+            );
+          await this.releaseIndex(sessionId, old.identity.planDocId);
+        }
+        await this.save(sessionId, binding);
+        await this.options.storage.writeAgentMetadata(
+          await this.indexKey(input.planDocId),
+          { version: 1, sessionId, owner: this.options.owner, engineId: this.engineId },
+          sessionId,
+        );
+        // Binding accepts an empty plan but never invents its batch, checks, intent or completion.
+        return local && structuredClone(local);
       });
-      return batch;
-    });
+    } finally {
+      release();
+    }
   }
 
   async status(sessionId: string) {
-    let binding: Binding | undefined;
     try {
-      binding = await this.binding(sessionId);
+      const binding = await this.binding(sessionId);
+      const metadata = binding
+        ? await this.options.storage.readAgentMetadata('batch-progress-' + sessionId)
+        : undefined;
+      const batch = metadata?.batch as BatchProgress | undefined;
+      const unmappedTaskIds = binding?.selectedTaskIds.filter(
+        (id) => !batch?.scopes.some((scope) => scope.id === id),
+      );
+      return binding
+        ? {
+            bound: true,
+            planDocId: binding.identity.planDocId,
+            sessionId,
+            engineId: binding.engineId,
+            selectedTaskIds: binding.selectedTaskIds,
+            taskScopeRegistered: binding.selectedTaskIds.length > 0 && !unmappedTaskIds?.length,
+            unmappedTaskIds,
+            identity: binding.identity,
+            state: binding.state,
+            ...(binding.error ? { error: binding.error } : {}),
+            ...(binding.pendingPlanSync
+              ? {
+                  pendingPlanSync: true,
+                  ...(binding.pendingPlanSync.stageId
+                    ? { pendingStageId: binding.pendingPlanSync.stageId }
+                    : {}),
+                }
+              : {}),
+            ...(binding.lastOperation ? { lastOperation: binding.lastOperation } : {}),
+          }
+        : { bound: false };
     } catch (error) {
       return {
         bound: false,
         state: 'conflict',
         error: error instanceof Error ? error.message : String(error),
-        automaticRetryAllowed: false,
       };
     }
-    return binding
-      ? {
-          bound: true,
-          planDocId: binding.identity.planDocId,
-          identity: binding.identity,
-          state: binding.state,
-          ...(binding.error ? { error: binding.error } : {}),
-          ...(binding.pending ? { pendingStageId: binding.pending.stageId } : {}),
-          ...(binding.lastOperation ? { lastOperation: binding.lastOperation } : {}),
-          automaticRetryAllowed: false,
-        }
-      : { bound: false };
   }
 
   async detach(sessionId: string) {
     return this.serial(sessionId, async () => {
-      if ((await this.binding(sessionId))?.pending)
-        throw new Error(
-          'An uncertain plan operation must retain its binding and recovery identity.',
-        );
+      const binding = await this.binding(sessionId);
+      if (binding?.pendingPlanSync)
+        throw new Error('The unsynchronized plan and original recovery identity must be retained.');
+      if (binding) await this.releaseIndex(sessionId, binding.identity.planDocId);
       await this.options.storage.writeAgentMetadata(
         this.key(sessionId),
         { version: 1, detached: true },
@@ -188,75 +260,139 @@ export class LocodeBusinessProgressStore {
     });
   }
 
+  /** User-initiated continuation recovers plan-only pending writes before allowing further mutations. */
+  async prepareContinuation(sessionId: string) {
+    const saved = await this.options.storage.readAgentMetadata('batch-progress-' + sessionId);
+    await this.serial(sessionId, async () => {
+      const binding = await this.binding(sessionId);
+      if (!binding) return;
+      if (binding.pendingPlanSync && saved?.batch) {
+        await this.sync(sessionId, structuredClone(saved.batch) as BatchProgress);
+        const recovered = await this.binding(sessionId);
+        if (recovered && recovered.state !== 'conflict' && recovered.state !== 'unknown')
+          await this.sync(sessionId, structuredClone(saved.batch) as BatchProgress);
+      }
+      const current = await this.binding(sessionId);
+      if (!current) return;
+      if (current.state === 'conflict' || current.pendingPlanSync)
+        throw new Error(
+          current.error ?? 'The plan progress is not synchronized; resolve its status.',
+        );
+      try {
+        const record = await this.options.service.readBusinessProgressRecord(
+          current.identity.planDocId,
+        );
+        await this.rebase(current, record);
+        current.state = current.projectionDigest ? 'synchronized' : 'ready';
+        delete current.error;
+        await this.save(sessionId, current);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.failed(
+          sessionId,
+          current,
+          error,
+          /task intent|plan context|native identity|selected task/i.test(message)
+            ? 'conflict'
+            : 'pending',
+        );
+        throw error;
+      }
+    });
+  }
+
+  guardSession(session: AgentSession): AgentSession {
+    const store = this;
+    return new Proxy(session, {
+      get(target, key) {
+        if (key === 'send')
+          return async function* (input: Parameters<AgentSession['send']>[0]) {
+            const scope = await artifactDiffDigest(store.options.owner);
+            const releaseSession = await acquireLocalLock(
+              'locode-session-run-' + scope + '-' + session.id,
+            );
+            let releasePlan: (() => void) | undefined;
+            try {
+              const binding = await store.binding(session.id);
+              if (binding)
+                releasePlan = await acquireLocalLock(
+                  'locode-plan-run-' + scope + '-' + binding.identity.planDocId,
+                );
+              await store.prepareContinuation(session.id);
+              yield* target.send(input);
+            } finally {
+              releasePlan?.();
+              releaseSession();
+            }
+          };
+        const value = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  }
+
   private async sync(sessionId: string, batch: BatchProgress) {
     const binding = await this.binding(sessionId);
     if (!binding || binding.state === 'conflict') return;
     try {
-      if (binding.pending) {
-        const disposition = await this.options.service.readArtifactStageDispatchState(
-          binding.pending.stageId,
-        );
-        if (disposition === 'not-dispatched-or-rejected') {
-          binding.lastOperation = { stageId: binding.pending.stageId, status: disposition };
-          delete binding.pending;
-          await this.failed(
-            sessionId,
-            binding,
-            new Error(
-              'Plan stage was not dispatched or was explicitly rejected; read and bind a reviewed new baseline.',
-            ),
-            'conflict',
+      if (binding.pendingPlanSync?.stageId) {
+        if (!binding.pendingPlanSync.receiptCommitted) {
+          const disposition = await this.options.service.readArtifactStageDispatchState(
+            binding.pendingPlanSync.stageId,
           );
-          return;
-        }
-        // This API is receipt-only unless explicitly passed confirmResolve=true.
-        const recovery = await this.options.service.resolveUncertainStage(
-          binding.pending.stageId,
-          false,
-        );
-        if (recovery.status === 'not-committed') {
-          binding.lastOperation = { stageId: binding.pending.stageId, status: 'not-committed' };
-          delete binding.pending;
-          await this.failed(
-            sessionId,
-            binding,
-            new Error(
-              'Native receipt proves the original plan operation was not committed; review and explicitly bind a new baseline.',
-            ),
-            'conflict',
+          if (disposition === 'not-dispatched-or-rejected') {
+            binding.lastOperation = {
+              stageId: binding.pendingPlanSync.stageId,
+              status: disposition,
+            };
+            delete binding.pendingPlanSync.stageId;
+            delete binding.pendingPlanSync.intendedDigest;
+            binding.state = 'pending';
+            await this.save(sessionId, binding);
+            return;
+          }
+          const recovery = await this.options.service.resolveUncertainStage(
+            binding.pendingPlanSync.stageId,
+            false,
           );
-          return;
-        }
-        if (recovery.status !== 'committed') {
-          await this.failed(
-            sessionId,
-            binding,
-            new Error('Plan write receipt is unresolved; review the retained stage.'),
-            'unknown',
-          );
-          return;
+          if (recovery.status === 'not-committed') {
+            binding.lastOperation = {
+              stageId: binding.pendingPlanSync.stageId,
+              status: 'not-committed',
+            };
+            delete binding.pendingPlanSync.stageId;
+            delete binding.pendingPlanSync.intendedDigest;
+            binding.state = 'pending';
+            await this.save(sessionId, binding);
+            return;
+          }
+          if (recovery.status !== 'committed')
+            throw new Error('Original plan write receipt remains unknown; only read its receipt.');
+          binding.pendingPlanSync.receiptCommitted = true;
+          binding.lastOperation = {
+            stageId: binding.pendingPlanSync.stageId,
+            status: 'committed',
+          };
+          await this.save(sessionId, binding);
         }
         await this.confirm(sessionId, binding);
         return;
       }
+      const projection = projectBusinessProgress(batch, {
+        identity: binding.identity,
+        evidence: batch.businessEvidence ?? [],
+      });
+      const projectionDigest = await artifactDiffDigest({ ...projection, identity: undefined });
+      if (projectionDigest === binding.projectionDigest && !binding.pendingPlanSync) return;
+      binding.pendingPlanSync = { projectionDigest };
+      binding.state = 'pending';
+      await this.save(sessionId, binding);
       const record = await this.options.service.readBusinessProgressRecord(
         binding.identity.planDocId,
       );
-      this.assertBaseline(binding, record.snapshot.identity, record.digest);
-      const evidence = mergeProgressEvidence(
-        record.progress?.targets.flatMap((target) =>
-          target.evidence.map((entry) => ({ ...entry, historical: true as const })),
-        ) ?? [],
-        batch.businessEvidence ?? [],
-      );
-      const projection = projectBusinessProgress(batch, {
-        identity: record.snapshot.identity,
-        evidence,
-      });
-      const projectionDigest = await artifactDiffDigest({ ...projection, identity: undefined });
-      if (projectionDigest === binding.projectionDigest) return;
+      await this.rebase(binding, record);
       const intendedDigest = await artifactDiffDigest(
-        renderBusinessPlan(record.snapshot.source, projection),
+        renderBusinessPlan(record.snapshot.source, projection, binding.selectedTaskIds),
       );
       await this.options.prepareStage?.({ fileIds: [binding.identity.planDocId] });
       const stage = await this.options.service.stageBusinessProgressFromBatch(
@@ -268,50 +404,55 @@ export class LocodeBusinessProgressStore {
           expectedDigest: binding.digest,
         },
         batch,
-        evidence,
+        batch.businessEvidence,
+        undefined,
+        binding.selectedTaskIds,
       );
       if (!stage.ok || !stage.stageId)
-        throw new Error('Shared progress did not produce a valid native artifact stage.');
-      binding.pending = { stageId: stage.stageId, intendedDigest, projectionDigest };
+        throw new Error('The plan update did not produce a valid stage.');
+      binding.pendingPlanSync = { stageId: stage.stageId, intendedDigest, projectionDigest };
       binding.state = 'unknown';
+      // Persist the original plan operation before dispatching it.
       await this.save(sessionId, binding);
-      await this.options.service.commitStage(stage.stageId);
+      const committed = await this.options.service.commitStage(stage.stageId);
+      if (!committed.committed?.some((entry) => entry.fileId === binding.identity.planDocId))
+        throw new Error('The original plan commit did not acknowledge the selected native plan.');
+      binding.pendingPlanSync.receiptCommitted = true;
+      binding.lastOperation = { stageId: stage.stageId, status: 'committed' };
+      await this.save(sessionId, binding);
       await this.confirm(sessionId, binding);
     } catch (error) {
-      await this.failed(sessionId, binding, error, binding.pending ? 'unknown' : 'conflict');
+      const message = error instanceof Error ? error.message : String(error);
+      const conflict =
+        /task intent|plan context|native identity|selected task|duplicate task/i.test(message);
+      await this.failed(
+        sessionId,
+        binding,
+        error,
+        conflict ? 'conflict' : binding.pendingPlanSync?.stageId ? 'unknown' : 'pending',
+      );
     }
   }
 
   private async confirm(sessionId: string, binding: Binding) {
-    const pending = binding.pending;
-    if (!pending) throw new Error('Plan confirmation requires a retained pending operation.');
-    // The native commit/receipt is proven independently of the current document body.
-    // Retain that fact even when a later read is unavailable or finds another edit.
-    binding.lastOperation = { stageId: pending.stageId, status: 'committed' };
-    delete binding.pending;
-    binding.state = 'conflict';
-    await this.save(sessionId, binding);
+    const pending = binding.pendingPlanSync;
+    if (!pending?.stageId || !pending.receiptCommitted)
+      throw new Error('Plan confirmation requires the original committed operation.');
     const record = await this.options.service.readBusinessProgressRecord(
       binding.identity.planDocId,
     );
-    if (
-      record.snapshot.identity.generation !== binding.identity.generation ||
-      record.snapshot.identity.applicationId !== binding.identity.applicationId ||
-      record.digest !== pending.intendedDigest
-    ) {
-      await this.failed(
-        sessionId,
-        binding,
-        new Error(
-          'The native receipt confirms the original plan commit, but the current plan differs; read and explicitly bind a reviewed new baseline.',
-        ),
-        'conflict',
-      );
+    await this.rebase(binding, record);
+    if (record.digest !== pending.intendedDigest) {
+      // The original commit is known; a later human edit is preserved and needs a new plan-only sync.
+      binding.pendingPlanSync = { projectionDigest: pending.projectionDigest };
+      binding.state = 'pending';
+      binding.error =
+        'The original plan commit succeeded, but its current progress needs synchronization.';
+      await this.save(sessionId, binding);
       return;
     }
-    binding.identity = record.snapshot.identity;
-    binding.digest = record.digest;
     binding.projectionDigest = pending.projectionDigest;
+    delete binding.pendingPlanSync;
     delete binding.error;
     binding.state = 'synchronized';
     await this.save(sessionId, binding);
@@ -322,19 +463,50 @@ export class LocodeBusinessProgressStore {
     }
   }
 
-  private assertBaseline(binding: Binding, identity: BusinessProgressIdentity, digest: string) {
+  private taskIntents(
+    plan: Awaited<ReturnType<LocodeArtifactService['readBusinessProgressRecord']>>['plan'],
+    taskIds: string[],
+  ) {
     if (
-      Object.keys(binding.identity).some(
-        (key) =>
-          identity[key as keyof BusinessProgressIdentity] !==
-          binding.identity[key as keyof BusinessProgressIdentity],
-      ) ||
-      digest !== binding.digest
+      plan.diagnostics.some(
+        (diagnostic) =>
+          diagnostic.severity === 'error' &&
+          (!diagnostic.taskId || taskIds.includes(diagnostic.taskId)),
+      )
     )
       throw new Error(
-        'Shared plan changed; read and explicitly bind its new baseline before resuming automatic updates.',
+        'Resolve selected task identity or dependency diagnostics before continuing.',
       );
+    const result: Record<string, string> = {};
+    for (const id of taskIds) {
+      const tasks = plan.tasks.filter((task) => task.id === id);
+      if (tasks.length !== 1) throw new Error('The selected task is absent or duplicated: ' + id);
+      result[id] = tasks[0]!.intentDigest;
+    }
+    return result;
   }
+
+  private async rebase(
+    binding: Binding,
+    record: Awaited<ReturnType<LocodeArtifactService['readBusinessProgressRecord']>>,
+  ) {
+    if (
+      record.snapshot.identity.applicationId !== binding.identity.applicationId ||
+      record.snapshot.identity.planDocId !== binding.identity.planDocId ||
+      record.snapshot.identity.generation !== binding.identity.generation
+    )
+      throw new Error('The native identity of the selected plan changed.');
+    if (
+      (await artifactDiffDigest(this.taskIntents(record.plan, binding.selectedTaskIds))) !==
+      (await artifactDiffDigest(binding.taskIntents))
+    )
+      throw new Error('Selected task intent changed; review and bind the updated task scope.');
+    if ((await artifactDiffDigest(record.plan.context)) !== binding.contextDigest)
+      throw new Error('The plan context changed; review the updated scope and constraints.');
+    binding.identity = record.snapshot.identity;
+    binding.digest = record.digest;
+  }
+
   private async failed(
     sessionId: string,
     binding: Binding,
@@ -346,19 +518,36 @@ export class LocodeBusinessProgressStore {
     await this.save(sessionId, binding);
     this.options.onSyncError?.(sessionId, binding.error);
   }
+  private get engineId() {
+    return this.options.engineId ?? 'claude';
+  }
   private key(sessionId: string) {
-    return `locode-business-plan-${sessionId}`;
+    return 'locode-plan-binding-' + sessionId;
+  }
+  private async indexKey(planDocId: string) {
+    return (
+      'locode-plan-session-' + (await artifactDiffDigest(this.options.owner)) + '-' + planDocId
+    );
+  }
+  private async releaseIndex(sessionId: string, planDocId: string) {
+    if ((await this.findPlanSession(planDocId)) !== sessionId) return;
+    await this.options.storage.writeAgentMetadata(
+      await this.indexKey(planDocId),
+      { version: 1, detached: true },
+      sessionId,
+    );
   }
   private async binding(sessionId: string): Promise<Binding | undefined> {
     const saved = await this.options.storage.readAgentMetadata(this.key(sessionId));
-    if (!saved || saved.detached) return undefined;
+    if (!saved || saved.detached) return;
     const binding = saved.binding as Binding | undefined;
     if (
       saved.version !== 1 ||
       !binding ||
+      binding.engineId !== this.engineId ||
       (await artifactDiffDigest(binding.owner)) !== (await artifactDiffDigest(this.options.owner))
     )
-      throw new Error('Plan binding belongs to another application, tenant or user.');
+      throw new Error('Plan binding belongs to another application, tenant, user or engine.');
     return structuredClone(binding);
   }
   private save(sessionId: string, binding: Binding) {
@@ -382,20 +571,29 @@ export class LocodeBusinessProgressStore {
   }
 }
 
-export const LOCODE_PROGRESS_HOST_BIND_TOOL_NAME = 'mcp__locode_progress_host__bind_plan';
-export function createLocodeProgressHostTools(store?: LocodeBusinessProgressStore): RuntimeTool[] {
+export const LOCODE_PLAN_HOST_BIND_TOOL_NAME = 'mcp__locode_plan_host__bind_plan';
+export function createLocodePlanHostTools(store?: LocodeBusinessProgressStore): RuntimeTool[] {
   if (!store) return [];
   const version = { type: 'string', pattern: '^(0|[1-9][0-9]*)$' };
   return [
     {
-      name: LOCODE_PROGRESS_HOST_BIND_TOOL_NAME,
+      name: LOCODE_PLAN_HOST_BIND_TOOL_NAME,
       description:
-        'Select a previously read plan document for this editor session ledger. bind requires all exact native baselines and authorizes automatic progress updates through the existing artifact stage/commit. Imported records restore complete obligations and historical receipts, never fresh acceptance. status reads synchronization errors/pending stage; detach stops updates while retaining the ledger. Client session orchestration is host-only; external MCP uses canonical progress read/stage/commit.',
+        'Bind a previously read Markdown plan and explicit selectedTaskIds to this root session. ' +
+        'The exact native identity/digest authorizes plan-only Markdown progress synchronization after ' +
+        'durable batch updates. Local execution state stays in IndexedDB, never in the Markdown. ' +
+        'status reports pendingPlanSync and original receipt; detach preserves the ledger. ' +
+        'If another session already owns the plan, continue that original session instead.',
       inputSchema: {
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['bind', 'status', 'detach'] },
           planDocId: { type: 'string', minLength: 1 },
+          selectedTaskIds: {
+            type: 'array',
+            uniqueItems: true,
+            items: { type: 'string', minLength: 1 },
+          },
           expectedGeneration: version,
           expectedNodeRevision: version,
           expectedContentRevision: version,
@@ -409,6 +607,7 @@ export function createLocodeProgressHostTools(store?: LocodeBusinessProgressStor
             then: {
               required: [
                 'planDocId',
+                'selectedTaskIds',
                 'expectedGeneration',
                 'expectedNodeRevision',
                 'expectedContentRevision',
@@ -428,30 +627,27 @@ export function createLocodeProgressHostTools(store?: LocodeBusinessProgressStor
       },
       async *execute(input, context) {
         if (context.agentId)
-          return {
-            isError: true,
-            content: 'Only the parent session can bind its shared development plan.',
-          };
-        const value = input as LocodeProgressPlanBinding & { action: 'bind' | 'status' | 'detach' };
+          return { isError: true, content: 'Only the root session may bind its plan.' };
+        const value = input as LocodePlanBinding & { action: 'bind' | 'status' | 'detach' };
         const sessionId = context.services.sessionId;
         try {
           if (value.action === 'bind') {
             const decision = yield* context.services.permissionChannel.request({
-              requestId: `${context.toolUseId}-plan-binding`,
+              requestId: context.toolUseId + '-plan-binding',
               toolUseId: context.toolUseId,
-              toolName: LOCODE_PROGRESS_HOST_BIND_TOOL_NAME,
+              toolName: LOCODE_PLAN_HOST_BIND_TOOL_NAME,
               input,
-              message: 'Bind the selected plan and enable automatic development progress updates?',
+              message:
+                'Bind this plan/task scope and synchronize its progress during this IDE session?',
             });
             if (decision.behavior === 'deny')
               return { isError: true, content: decision.message ?? 'Plan binding declined.' };
-            const batch = await store.bind(
-              sessionId,
-              value,
-              context.services.appState.get().batchProgress,
-            );
-            context.services.appState.set((state) => ({ ...state, batchProgress: batch }));
-          } else if (value.action === 'detach') await store.detach(sessionId);
+            await store.bind(sessionId, value, context.services.appState.get().batchProgress);
+          } else if (value.action === 'detach') {
+            await store.detach(sessionId);
+          } else if (value.action !== 'status') {
+            throw new Error('Unknown plan binding action.');
+          }
           const data = await store.status(sessionId);
           return { content: JSON.stringify(data), data };
         } catch (error) {
@@ -462,27 +658,42 @@ export function createLocodeProgressHostTools(store?: LocodeBusinessProgressStor
   ];
 }
 
-/** Report sync disposition in the originating root tool result without relabeling its business outcome. */
-export function withLocodeProgressCheckpoint(
+/** Synchronize the durable root batch; never relabel a business result as acceptance. */
+export function withLocodePlanCheckpoint(
   tool: RuntimeTool,
   store: LocodeBusinessProgressStore,
 ): RuntimeTool {
   return {
     ...tool,
     async *execute(input, context) {
+      const changesLedger =
+        tool.name === 'TodoWrite' &&
+        typeof input === 'object' &&
+        input !== null &&
+        ['batch', 'updates', 'allocateDatabase'].some((key) => key in input);
+      if (
+        !context.agentId &&
+        (tool.taskEffect === 'save' || tool.taskEffect === 'prepare' || changesLedger)
+      ) {
+        try {
+          await store.prepareContinuation(context.services.sessionId);
+        } catch (error) {
+          return { isError: true, content: error instanceof Error ? error.message : String(error) };
+        }
+      }
       const result = yield* tool.execute(input, context);
       if (
         context.agentId ||
         result.isError ||
         (tool.name !== 'TodoWrite' &&
-          tool.name !== LOCODE_PROGRESS_HOST_BIND_TOOL_NAME &&
+          tool.name !== LOCODE_PLAN_HOST_BIND_TOOL_NAME &&
           tool.taskEffect !== 'save')
       )
         return result;
       const batch = context.services.appState.get().batchProgress;
       if (!batch) return result;
       await store.storage.writeAgentMetadata(
-        `batch-progress-${context.services.sessionId}`,
+        'batch-progress-' + context.services.sessionId,
         { version: 1, batch: structuredClone(batch) },
         context.services.sessionId,
       );
@@ -492,134 +703,10 @@ export function withLocodeProgressCheckpoint(
         ...result,
         data: {
           ...(result.data && typeof result.data === 'object' ? result.data : {}),
-          businessProgressSynchronization: synchronization,
+          planSynchronization: synchronization,
         },
-        content:
-          result.content + '\nShared plan synchronization: ' + JSON.stringify(synchronization),
+        content: result.content + '\nPlan synchronization: ' + JSON.stringify(synchronization),
       };
     },
   };
-}
-
-/** Imported records supply obligations and history, never fresh verification or frozen write intent. */
-export async function mergeBusinessBatches(
-  local: BatchProgress | undefined,
-  remote: BatchProgress,
-): Promise<BatchProgress> {
-  const merged = structuredClone(local ?? remote);
-  const evidence = mergeProgressEvidence(
-    (remote.businessEvidence ?? []).map((entry) => ({ ...entry, historical: true as const })),
-    local?.businessEvidence ?? [],
-  );
-  if (evidence.length) merged.businessEvidence = evidence;
-  if (!local)
-    for (const item of merged.items) {
-      if (item.verification) item.lastSuccessfulVerification = item.verification;
-      delete item.verification;
-      item.reviewed = false;
-      if (item.status === 'completed') item.status = 'in_progress';
-    }
-  if (!local) {
-    merged.settled = false;
-    return merged;
-  }
-  for (const scope of remote.scopes) {
-    const existing = merged.scopes.find((entry) => entry.id === scope.id);
-    if (existing && (await artifactDiffDigest(existing)) !== (await artifactDiffDigest(scope)))
-      throw new Error('Local and shared phase scopes conflict; neither denominator was discarded.');
-    if (!existing) merged.scopes.push(structuredClone(scope));
-  }
-  for (const incoming of remote.items) {
-    const existing = merged.items.find((item) => item.path === incoming.path);
-    if (!existing) {
-      const item = structuredClone(incoming);
-      if (item.verification) item.lastSuccessfulVerification = item.verification;
-      delete item.verification;
-      if (item.status === 'completed') item.status = 'in_progress';
-      merged.items.push(item);
-      continue;
-    }
-    const oldChecks = await Promise.all(existing.checks.map(artifactDiffDigest));
-    const additions = [];
-    for (const check of incoming.checks) {
-      if (oldChecks.includes(await artifactDiffDigest(check))) continue;
-      if (await correctedBy(check, existing.checkRevisions, existing.checks)) continue;
-      additions.push(check);
-    }
-    existing.checks = await removeCorrectedChecks(
-      existing.checks,
-      incoming.checkRevisions,
-      incoming.checks,
-    );
-    const auditDigests = await Promise.all((existing.checkRevisions ?? []).map(artifactDiffDigest));
-    for (const revision of incoming.checkRevisions ?? [])
-      if (!auditDigests.includes(await artifactDiffDigest(revision))) {
-        existing.checkRevisions ??= [];
-        existing.checkRevisions.push(structuredClone(revision));
-      }
-    const dependencies = [
-      ...new Set([...(existing.dependencies ?? []), ...(incoming.dependencies ?? [])]),
-    ];
-    if (
-      additions.length ||
-      existing.checks.length !== oldChecks.length ||
-      dependencies.length !== (existing.dependencies?.length ?? 0)
-    ) {
-      existing.checks.push(...structuredClone(additions));
-      existing.dependencies = dependencies;
-      if (existing.verification) existing.lastSuccessfulVerification = existing.verification;
-      delete existing.verification;
-      existing.reviewed = false;
-      if (existing.status === 'completed') existing.status = 'in_progress';
-    }
-  }
-  if (remote.requirements) {
-    if (
-      merged.requirements &&
-      (await artifactDiffDigest(merged.requirements)) !==
-        (await artifactDiffDigest(remote.requirements))
-    )
-      throw new Error(
-        'Requirement versions differ between local and shared records; review the source before merging.',
-      );
-    merged.requirements ??= structuredClone(remote.requirements);
-  }
-  merged.settled = false;
-  return merged;
-}
-
-/** A current host observation supersedes an imported receipt for the same target/layer. */
-function mergeProgressEvidence(
-  recorded: BusinessProgressEvidence[],
-  current: BusinessProgressEvidence[],
-): BusinessProgressEvidence[] {
-  const entries = new Map<string, BusinessProgressEvidence>();
-  for (const entry of [...recorded, ...current])
-    entries.set(JSON.stringify([entry.target, entry.layer]), structuredClone(entry));
-  return [...entries.values()];
-}
-
-async function correctedBy(
-  check: BatchProgress['items'][number]['checks'][number],
-  revisions: BatchProgress['items'][number]['checkRevisions'],
-  current: BatchProgress['items'][number]['checks'],
-) {
-  let digest = await artifactDiffDigest(check);
-  const seen = new Set<string>();
-  for (const revision of revisions ?? []) {
-    if ((await artifactDiffDigest(revision.previous)) !== digest || seen.has(digest)) continue;
-    seen.add(digest);
-    digest = await artifactDiffDigest(revision.replacement);
-  }
-  return seen.size > 0 && (await Promise.all(current.map(artifactDiffDigest))).includes(digest);
-}
-async function removeCorrectedChecks(
-  checks: BatchProgress['items'][number]['checks'],
-  revisions: BatchProgress['items'][number]['checkRevisions'],
-  current: BatchProgress['items'][number]['checks'],
-) {
-  const retained = [];
-  for (const check of checks)
-    if (!(await correctedBy(check, revisions, current))) retained.push(check);
-  return retained;
 }

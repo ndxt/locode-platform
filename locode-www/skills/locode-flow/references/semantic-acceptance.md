@@ -36,9 +36,9 @@ It does not establish every branch, parallel/multi-instance convergence or recov
 Composite/nonprimitive keys, incomplete metadata, absent permissions, missing source bindings,
 nonterminal state or concurrent source/version changes remain unverified.
 
-Runtime acceptance must bind the existing verified requirement/target/dependency ledger. An
-external MCP caller may select the native shared plan with `acceptancePlan` carrying `planDocId`,
-`expectedGeneration`, `expectedNodeRevision`, `expectedContentRevision` and `expectedDigest` from
-`mcp__locode_progress__read`. Genuine evidence produces a reviewable `progressStage`, never an
-automatic plan commit. Without current ledger/plan binding, native diagnosis can return readback
-but cannot mark the business task accepted. The tool itself performs no approval or business write.
+Runtime acceptance uses the current verified requirement/target/dependency ledger and actual native
+evidence. The tool itself performs no approval or business write. Keep its result in the owning
+service/local execution ledger, then reference the observed version, checks and evidence in the
+selected Markdown plan through `mcp__locode_plan__read` / `mcp__locode_plan__stage`; review/commit and
+read back. A plan-save failure does not rerun business behavior. Diagnosis alone cannot mark the
+business task accepted, and ordinary plan prose never creates runtime proof.

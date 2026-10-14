@@ -4,15 +4,7 @@ import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
 import { createLocodeApiWriterSkeleton } from './apiWriterSkeleton.js';
 import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
 import {
-  LocodeBusinessProgressVerificationService,
-  type LocodeBusinessProgressReviewInput,
-  type LocodeBusinessProgressReviewResult,
-  type LocodeBusinessProgressVerifyInput,
-} from './businessProgressVerificationService.js';
-import { bindBusinessAcceptanceEvidence } from './businessAcceptanceLedger.js';
-import {
   businessProgressEvidenceBindingFromBatch,
-  businessProgressToBatch,
   captureBusinessProgressRuntimeCase,
   savedTestArtifactFingerprint,
   savedTestCaseDefinitionFingerprint,
@@ -505,21 +497,19 @@ export class LocodeArtifactService {
     return this.businessProgressService.readRecord(planDocId);
   }
 
-  /** An explicit public binding selects the saved ledger; output is staged for review, never committed. */
+  /** Native effects retain their own verification. Ordinary Markdown cannot supply an execution ledger. */
   async executeWithAcceptancePlan(
     baseline: LocodeAcceptancePlanInput,
     execute: (batch: BatchProgress | undefined) => Promise<unknown>,
   ): Promise<unknown> {
-    let batch: BatchProgress | undefined;
     let bindingFailure: string | undefined;
     try {
-      const record = await this.businessProgressService.readBoundRecord(baseline);
-      batch = businessProgressToBatch(record.progress!);
+      await this.businessProgressService.readBoundRecord(baseline);
     } catch (error) {
       bindingFailure = errorToMessage(error);
     }
     // A stale proof binding cannot cancel or replay the caller's authorized native operation.
-    const result = await execute(batch);
+    const result = await execute(undefined);
     const output: Record<string, unknown> = isRecord(result) ? { ...result } : { result };
     if (
       isRecord(output.nextAction) &&
@@ -530,63 +520,18 @@ export class LocodeArtifactService {
         ...output.nextAction,
         input: { ...output.nextAction.input, acceptancePlan: structuredClone(baseline) },
       };
-    if (!batch)
-      return {
-        ...output,
-        acceptancePlan: {
-          state: 'unverified',
-          reason: bindingFailure,
-          automaticRetryAllowed: false,
-        },
-      };
-    let observed: BatchProgress | undefined;
-    try {
-      observed = bindBusinessAcceptanceEvidence(
-        batch,
-        result,
-        this.applicationId,
-        this.projectGeneration.require(),
-      );
-    } catch (error) {
-      return {
-        ...output,
-        acceptancePlan: {
-          state: 'unverified',
-          reason: errorToMessage(error),
-          automaticRetryAllowed: false,
-        },
-      };
-    }
-    if (!observed)
-      return {
-        ...output,
-        acceptancePlan: {
-          state: 'unverified',
-          reason: 'No current host acceptance receipt matches the selected registered plan.',
-          automaticRetryAllowed: false,
-        },
-      };
-    try {
-      const progressStage = await this.businessProgressService.stageFromBatch(baseline, observed);
-      return {
-        ...output,
-        acceptancePlan: {
-          state: 'staged',
-          planDocId: baseline.planDocId,
-          automaticRetryAllowed: false,
-        },
-        progressStage,
-      };
-    } catch (error) {
-      return {
-        ...output,
-        acceptancePlan: {
-          state: 'unverified',
-          reason: errorToMessage(error),
-          automaticRetryAllowed: false,
-        },
-      };
-    }
+    return {
+      ...output,
+      acceptancePlan: {
+        state: 'unverified',
+        planDocId: baseline.planDocId,
+        bindingMatched: !bindingFailure,
+        reason:
+          bindingFailure ??
+          'An ordinary Markdown plan does not contain a trusted execution ledger. Native operation results remain valid within their own scope; plan-wide acceptance is unverified.',
+        automaticRetryAllowed: false,
+      },
+    };
   }
 
   async extractResearchSource(
@@ -655,45 +600,6 @@ export class LocodeArtifactService {
 
   stageBusinessProgress(input: LocodeBusinessProgressStageInput) {
     return this.businessProgressService.stage(input);
-  }
-
-  reviewBusinessProgress(
-    input: LocodeBusinessProgressReviewInput,
-    signal?: AbortSignal,
-  ): Promise<LocodeBusinessProgressReviewResult> {
-    return this.businessProgressVerification().review(input, signal);
-  }
-
-  verifyBusinessProgress(input: LocodeBusinessProgressVerifyInput, signal?: AbortSignal) {
-    return this.businessProgressVerification().verify(input, signal);
-  }
-
-  private businessProgressVerification() {
-    return new LocodeBusinessProgressVerificationService({
-      applicationId: this.applicationId,
-      plans: this.businessProgressService,
-      artifacts: this,
-      readManifest: async () => {
-        const snapshot = await this.readWorkspaceSnapshotWhenSupported();
-        const manifest = isRecord(snapshot) && parseOptionalJsonObject(snapshot.fileTree);
-        if (
-          !isRecord(snapshot) ||
-          snapshot.mode !== 'v2' ||
-          !manifest ||
-          manifest.applicationId !== this.applicationId ||
-          !Array.isArray(manifest.nodes) ||
-          !manifest.nodes.every(isRecord)
-        )
-          throw new Error(
-            'Business verification requires a complete native Workspace V2 manifest.',
-          );
-        return {
-          applicationId: this.applicationId,
-          generation: this.projectGeneration.observe(snapshot.generation),
-          nodes: manifest.nodes as Record<string, unknown>[],
-        };
-      },
-    });
   }
 
   /** Internal host integration; this method is deliberately absent from the model tool schema. */
@@ -802,7 +708,8 @@ export class LocodeArtifactService {
     );
     if (!after || canonicalJson(before.identity) !== canonicalJson(after.identity))
       throw new Error('Plan changed during readback. Reload its exact native versions.');
-    return { ...after, source: draft.docContent };
+    const moduleId = firstString(draft, ['moduleId']);
+    return { ...after, source: draft.docContent, ...(moduleId ? { moduleId } : {}) };
   }
 
   async cleanupStages(): Promise<void> {

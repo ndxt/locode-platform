@@ -18,11 +18,9 @@ preserve manual cases. API case shapes and execution semantics are in
 - Run only within task authorization; a saved case can mutate real data. Uncertain writes
   require readback before retry. Static or simulated results do not establish live behavior,
   authorization or cleanup. Keep those evidence levels separate in the plan.
-- To return results to a shared plan, use its exact `progress_read` baseline as `acceptancePlan`.
-  A newly initialized plan needs genuine saved/static target, requirement-source and dependency
-  verification first. Use `mcp__locode_progress__review`, inspect its exact closure, then
-  `mcp__locode_progress__verify` with the returned reviewed baselines; review and explicitly
-  commit its stage. These tools cannot run cases or provide runtime proof. Then reread the plan
-  and run the selected saved cases once with `acceptancePlan`; review any returned progressStage
-  before committing it. Missing proof preserves the actual test result as unverified; repeating
-  a business run cannot repair a stale plan binding. Full requirements and unresolved layers stay.
+- Preserve the actual test result and current target version in the test service and browser
+  execution ledger. Read the selected Markdown plan with `mcp__locode_plan__read`, then merge a
+  short result/evidence reference into its corresponding task. Use `mcp__locode_plan__stage`
+  against the exact read baseline, review/commit the returned artifact stage and read back.
+  Plan-save conflict or failure never reruns a business case merely to rewrite progress. Static
+  checks do not provide runtime proof; failed or unobserved layers remain explicit.

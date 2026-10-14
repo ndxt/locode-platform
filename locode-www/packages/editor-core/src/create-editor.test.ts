@@ -2097,7 +2097,16 @@ describe('createEditor', () => {
     const content = await vfs.readFile('project-1', created.id);
     expect(created.fileType).toBe('md');
     expect(created.docType).toBe('plan');
-    expect(content).toBe('# 迭代计划\n\n## 目标\n\n## 任务拆解\n\n## 里程碑\n\n## 风险\n');
+    expect(content).toEqual(expect.any(String));
+    expect(content).toMatch(/^# 迭代计划\n/);
+    expect(content).toContain('总体计划：可选，填写实际文档 ID 或文档链接');
+    expect(content).toContain('### T01 第一项工作');
+    expect(content).toContain('- 核对：T01-A01 ');
+    expect(content).toContain('本次工作的具体风险');
+    expect(content).toContain('熟悉程度与需求确定程度');
+    expect(content).toContain('章节与建议步骤可按项目情况增删');
+    expect(content).toContain('尚未执行的核对记为未验证');
+    expect(content).not.toMatch(/```(?:locode-progress|task-requirements)/);
 
     const tree = await vfs.listTree('project-1');
     expect(tree.find((node) => node.id === created.id)?.docType).toBe('plan');

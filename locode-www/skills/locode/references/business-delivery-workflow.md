@@ -14,27 +14,19 @@ Agent Bubble uses current-user/current-application business capabilities, not th
    objects, relations, actions, states and roles. Retain decisions and source/element mappings.
    An undecided clause blocks dependent generation only. Without ontology, use requirements
    directly; never invent a model or require its approval to proceed.
-3. Use `skill://locode/references/durable-task-workflow.md` for the existing plan and ledger and
-   `skill://locode/references/cross-domain-acceptance.md` for requirement coverage. Bind dependencies
-   and required evidence layers; update the same plan from actual progress. A future SOP can
-   supply a selected stage recipe, but does not replace either authoritative source or ledger.
-   Discover `mcp__locode_progress__read` to list plan documents and select the actual `planDocId`.
-   Use the selected document's native generation, node/content revisions and digest with
-   `mcp__locode_progress__stage`; review and save its existing artifact stage. Additive phases,
-   targets and checks retain the original denominator. Public planning updates cannot inject
-   verification or claim completed; host readback records populate those layers. A persisted
-   plan receipt remains a record of its earlier check, not a fresh acceptance run.
-   For an initialized plan needing saved/static verification, discover
-   `mcp__locode_progress__review` and select 1–3 registered target paths with those exact plan
-   baselines. It reads the complete requirement/dependency/reference closure (maximum 100)
-   and returns compact native identities, versions, digests and registered checks; inspect
-   any needed complete bodies with `file_read`. After reviewing, pass the same target paths,
-   plan baselines and exact `reviewedTargets` to `mcp__locode_progress__verify`. The host
-   independently reads and validates the complete saved content and returns an artifact stage;
-   review and commit it explicitly. Clients cannot supply proof or replacement checks/content.
-   This records a checkedAt saved/static observation. Plan commit protects the plan only;
-   later publication/runtime acceptance must freshly check source, targets and dependencies.
-   Unallocated requirements and unsupported evidence layers remain unresolved.
+3. Use `skill://locode/references/sop-plan-guidance.md` to tailor helpful steps to the developer's
+   intent, scale, industry, familiarity, concrete risk and requirement certainty. Guidance is
+   optional and can be changed; confirmed deliverables and unperformed checks remain explicit.
+   Discover `mcp__locode_plan__read` to select the real `planDocId` and read its complete Markdown.
+   An overall plan supplies context; a selected local plan owns the current module's detailed work.
+   For continuous work, follow `skill://locode/references/durable-task-workflow.md`: bind that plan
+   and its task IDs to the session, record full execution state in the browser ledger, and continue
+   dependency-ready batches while the IDE is open. Use
+   `skill://locode/references/cross-domain-acceptance.md` for requirement coverage and current
+   evidence, without adding JSON blocks to the plan. After saved artifact readback, merge actual
+   progress into ordinary Markdown, stage against the exact read baseline, review/commit and read
+   back. Failed plan synchronization does not repeat successful artifact writes. Plan notes refer
+   to earlier observations; runtime acceptance still needs current source/target evidence.
 4. Resolve the actual owning business module before creating dependent tables, pages, APIs or
    workflows. Reuse a suitable confirmed module; when a new module is in scope, follow
    `skill://locode/references/live-mcp-progressive-workflow.md` for module preview/create/readback.

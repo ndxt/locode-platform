@@ -46,6 +46,7 @@ export interface LocodeWorkspaceChange {
 }
 
 export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
+  setPlanDocumentPath(path: string): void;
   listFiles(): Promise<DirEntry[]>;
   nodeIdForPath(path: string): Promise<string | undefined>;
   fileIdForPath(path: string): Promise<string | undefined>;
@@ -77,6 +78,7 @@ export function createLocodeWorkspaceAdapter({
   let workspaceChangeTimer: ReturnType<typeof setTimeout> | undefined;
   let mutationTail: Promise<void> = Promise.resolve();
   let disposed = false;
+  let planDocumentPath: string | undefined;
 
   async function enqueueWorkspaceMutation<T>(operation: () => Promise<T>): Promise<T> {
     const previous = mutationTail;
@@ -346,11 +348,11 @@ export function createLocodeWorkspaceAdapter({
           !node.remoteNodeRevision &&
           !node.remoteContentRevision;
         if (
-          (!newLocalMarkdown &&
-            !newLocalMarkdownParent &&
-            (node.syncStatus !== 'clean' ||
-              !node.remoteNodeRevision ||
-              (node.type === 'file' && (!node.remoteId || !node.remoteContentRevision))))
+          !newLocalMarkdown &&
+          !newLocalMarkdownParent &&
+          (node.syncStatus !== 'clean' ||
+            !node.remoteNodeRevision ||
+            (node.type === 'file' && (!node.remoteId || !node.remoteContentRevision)))
         )
           throw workspaceWriteConflict(
             `Selected artifact or directory is not synchronized: ${node.path}. New local Markdown may be staged for an explicit artifact commit; other drafts must be synchronized or resolved first. Unrelated drafts are not submitted.`,
@@ -565,6 +567,9 @@ export function createLocodeWorkspaceAdapter({
       };
     },
     readTextWithMetadata,
+    setPlanDocumentPath(path) {
+      planDocumentPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
+    },
     async writeTextAtomic(path, content, options) {
       if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
@@ -658,6 +663,9 @@ export function createLocodeWorkspaceAdapter({
           parsedContent,
           {
             ...(requestedFileId ? { id: requestedFileId } : {}),
+            ...(fullPath === planDocumentPath && fileInfo.fileType === 'md'
+              ? { docType: 'plan' }
+              : {}),
             expectedPathAbsent: options.expectedExists === false,
           },
         );

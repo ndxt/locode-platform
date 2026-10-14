@@ -1,5 +1,6 @@
 import type { BatchCheck, BatchItem, BatchProgress } from './batchProgress.js';
 import { canonical, fingerprint, validBatchReference } from './batchValues.js';
+import { markdownRequirementInventory } from './markdownRequirements.js';
 
 export interface BatchRequirement {
   id: string;
@@ -14,6 +15,9 @@ export interface BatchRequirements {
   rows: BatchRequirement[];
   sourceFingerprint?: string;
   error?: string;
+  /** Machine checks belong to the local execution ledger, never to the Markdown source. */
+  allocations?: Array<{ id: string; checks: BatchRequirement['checks'] }>;
+  selectedIds?: string[];
 }
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -21,13 +25,27 @@ const object = (value: unknown): value is Record<string, unknown> =>
 const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 
 /** Source extraction is explicit: no inferred rows from prose or model completion claims. */
-async function parseRequirements(actual: unknown, source: string): Promise<BatchRequirement[]> {
+async function parseRequirements(
+  actual: unknown,
+  source: string,
+  scope: BatchRequirements,
+): Promise<BatchRequirement[]> {
   let document = actual;
   if (typeof actual === 'string') {
-    const blocks = [...actual.matchAll(/^```task-requirements\s*\r?\n([\s\S]*?)^```\s*$/gm)];
-    if (blocks.length !== 1)
-      throw new Error('The source must contain exactly one task-requirements JSON block.');
-    document = JSON.parse(blocks[0]![1]!);
+    const inventory = markdownRequirementInventory(actual);
+    const sourceIds = new Set(inventory.map((row) => row.id));
+    if (scope.selectedIds?.some((id) => !sourceIds.has(id)))
+      throw new Error('Selected requirement is missing from the current Markdown source.');
+    if (scope.allocations?.some((row) => !sourceIds.has(row.id)))
+      throw new Error('Requirement allocation is outside the Markdown source.');
+    document = {
+      requirements: inventory
+        .filter((row) => !scope.selectedIds || scope.selectedIds.includes(row.id))
+        .map((row) => ({
+          ...row,
+          checks: scope.allocations?.find((allocation) => allocation.id === row.id)?.checks ?? [],
+        })),
+    };
   }
   if (
     !object(document) ||
@@ -96,7 +114,7 @@ export async function captureRequirements(
     return;
   }
   try {
-    const rows = await parseRequirements(actual, source.path);
+    const rows = await parseRequirements(actual, source.path, requirements);
     // A shorter or renamed manifest must not erase observed requirements.
     requirements.knownIds = [...new Set([...requirements.knownIds, ...rows.map((row) => row.id)])];
     requirements.rows = rows;

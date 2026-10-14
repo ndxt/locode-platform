@@ -167,11 +167,20 @@ export class WebSkillRegistry {
 
   private async indexSkillReferences(skill: WebSkillDefinition): Promise<IndexedResource[]> {
     if (!skill.skillRoot) return []
-    const files = await this.workspace.glob('references/**/*', { cwd: skill.skillRoot })
+    const groups = await Promise.all([
+      this.workspace.glob('references/**/*', { cwd: skill.skillRoot }),
+      this.workspace.glob('assets/**/*.md', { cwd: skill.skillRoot }),
+    ])
+    const files = [...new Set(groups.flat())]
     const resources: IndexedResource[] = []
     for (const file of files.sort((a, b) => a.localeCompare(b))) {
-      const relativeFile = toPosixPath(file)
-      const filePath = resolve(skill.skillRoot, file)
+      const relativeFile = normalizeSkillResourcePath(file)
+      if (
+        !relativeFile ||
+        (!relativeFile.startsWith('references/') && !/^assets\/.+\.md$/.test(relativeFile))
+      )
+        continue
+      const filePath = resolve(skill.skillRoot, relativeFile)
       const stat = await this.workspace.stat(filePath)
       if (!stat.exists || !stat.isFile) continue
       resources.push({
@@ -181,7 +190,7 @@ export class WebSkillRegistry {
         skillName: skill.name,
         relativePath: relativeFile,
         mimeType: mimeTypeForSkillResource(relativeFile),
-        description: `Skill ${skill.name} reference: ${relativeFile}`,
+        description: `Skill ${skill.name} ${relativeFile.startsWith('assets/') ? 'Markdown asset' : 'reference'}: ${relativeFile}`,
       })
     }
     return resources
@@ -257,7 +266,7 @@ export class WebSkillRegistry {
     return [
       `# ${skill.name} Reference Index`,
       '',
-      'Read only the smallest reference files needed for the current task.',
+      'Read only the smallest reference files or Markdown assets needed for the current task.',
       'Use the exact `skill://` URI shown here; do not invent alternate schema or reference names.',
       '',
       `- Skill file: \`${skill.skillFileUri}\``,

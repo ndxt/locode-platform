@@ -227,7 +227,13 @@ export function projectBusinessProgress(
     ...(reconciled.requirements
       ? {
           requirements: {
-            ...structuredClone(reconciled.requirements),
+            source: reconciled.requirements.source,
+            knownIds: [...reconciled.requirements.knownIds],
+            rows: structuredClone(reconciled.requirements.rows),
+            ...(reconciled.requirements.sourceFingerprint
+              ? { sourceFingerprint: reconciled.requirements.sourceFingerprint }
+              : {}),
+            ...(reconciled.requirements.error ? { error: reconciled.requirements.error } : {}),
             sourceReady: requirementSourceReady(reconciled),
           },
         }
@@ -579,13 +585,7 @@ function toBatch(progress: BusinessProgress): BatchProgress {
               replacement: structuredClone(revision.replacement),
               ...(revision.verification
                 ? {
-                    verification: {
-                      ...structuredClone(revision.verification),
-                      identity: revision.verification.identity as
-                        | Record<string, string>
-                        | undefined,
-                      details: [],
-                    },
+                    verification: restoreBusinessVerification(revision.verification),
                   }
                 : {}),
             })),
@@ -597,25 +597,26 @@ function toBatch(progress: BusinessProgress): BatchProgress {
       ...(target.blocker ? { blocker: target.blocker } : {}),
       ...(target.verification
         ? {
-            verification: {
-              ...structuredClone(target.verification),
-              identity: target.verification.identity as Record<string, string> | undefined,
-              details: [],
-            },
+            verification: restoreBusinessVerification(target.verification),
           }
         : {}),
       ...(target.historicalVerification
         ? {
-            lastSuccessfulVerification: {
-              ...structuredClone(target.historicalVerification),
-              identity: target.historicalVerification.identity as
-                | Record<string, string>
-                | undefined,
-              details: [],
-            },
+            lastSuccessfulVerification: restoreBusinessVerification(target.historicalVerification),
           }
         : {}),
     })),
+  };
+}
+
+function restoreBusinessVerification(
+  value: BusinessVerification,
+): NonNullable<BatchItem['verification']> {
+  const { identity, ...verification } = structuredClone(value);
+  return {
+    ...verification,
+    ...(identity ? { identity: identity as Record<string, string> } : {}),
+    details: [],
   };
 }
 

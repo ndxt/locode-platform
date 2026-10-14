@@ -82,10 +82,13 @@ existing IDs and document types in either route.
 When the request also includes modules or a development plan, load `locode` and
 `skill://locode/references/business-delivery-workflow.md` before dependent work. Discover the
 needed tools by exact `ToolSearch` `names`, including `mcp__locode_module__create` and
-`mcp__locode_progress__read`. A new business module uses one stable 22-character ID for preview,
+`mcp__locode_plan__read`. A new business module uses one stable 22-character ID for preview,
 authorized `confirmWrite:true` creation and independent readback; a folder is not a module.
-Progress read discovers existing native plans; it does not create one. Embedded `Write` cannot
+Plan read discovers existing native Markdown plans; it does not create one. Embedded `Write` cannot
 set `docType:"plan"`. The IDE's new-document entry can create a plan with that type; use a real
 available creation capability or retain plan creation as unresolved. Never relabel an existing
 requirement document to bypass this gap. Save the requested requirements and continue independent
 work without claiming the missing plan is created.
+Overall and optional local plans use `docType:"plan"` and the developer's chosen folders. Tailor
+SOP help using `skill://locode/references/sop-plan-guidance.md`; do not require ontology or a full
+process. A selected detailed plan can drive continuous same-session work while the IDE is open.

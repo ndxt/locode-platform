@@ -32,6 +32,23 @@ it('uses the same directory identity as MCP and refreshes without reconciling un
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  it('marks only the explicitly designated new Markdown plan with docType plan', async () => {
+    const { adapter, vfs } = createAdapter();
+    adapter.setPlanDocumentPath('/workspace/modules/plan.md');
+    await adapter.writeTextAtomic('/workspace/modules/plan.md', '# Module plan', {
+      createDirs: true,
+    });
+    expect(vfs.createFile).toHaveBeenLastCalledWith(
+      'app-1',
+      expect.any(String),
+      'plan',
+      'md',
+      '# Module plan',
+      expect.objectContaining({ docType: 'plan' }),
+    );
+    await adapter.writeTextAtomic('/workspace/notes.md', '# Notes', {});
+    expect(vfs.createFile.mock.calls.at(-1)?.[5]).not.toHaveProperty('docType');
+  });
   for (const remoteSearch of [false, true]) {
     it(`keeps Grep inside the exact file or directory (remote search: ${remoteSearch})`, async () => {
       const { adapter: local, vfs } = createAdapter({ globFixtures: true });

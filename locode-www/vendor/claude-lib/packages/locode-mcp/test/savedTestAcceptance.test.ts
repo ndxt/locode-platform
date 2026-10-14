@@ -106,21 +106,7 @@ function harness(
     },
   } as Record<string, unknown>;
   let source =
-    '```task-requirements\n' +
-    JSON.stringify({
-      requirements: [
-        {
-          id: 'REQ-1',
-          criterion: 'Order lookup is present',
-          checks: [
-            kind === 'api'
-              ? { target: '/workspace/orders.api.json', pointer: '/id', equals: 'api1' }
-              : { target: 'locode-db://draft/db1/draft1', pointer: '/tableName', equals: 'ORDERS' },
-          ],
-        },
-      ],
-    }) +
-    '\n```\n';
+    '# Order requirements\n\n### REQ-1 Order lookup\n完成结果：Order lookup is present\n';
   let revision = '1';
   let apiVersion = '1';
   let planSource: string | undefined;
@@ -370,7 +356,10 @@ function harness(
   };
 }
 
-async function registeredBatch(f: ReturnType<typeof harness>): Promise<BatchProgress> {
+async function registeredBatch(
+  f: ReturnType<typeof harness>,
+  requirementCheck = { target: '/workspace/orders.api.json', pointer: '/id', equals: 'api1' },
+): Promise<BatchProgress> {
   const sourceIdentity = { applicationId: 'app1', generation: '7', fileId: 'req1', fileType: 'md' };
   const apiIdentity = {
     applicationId: 'app1',
@@ -421,7 +410,12 @@ async function registeredBatch(f: ReturnType<typeof harness>): Promise<BatchProg
         },
       },
     ],
-    requirements: { source: '/workspace/requirements.md', knownIds: [], rows: [] },
+    requirements: {
+      source: '/workspace/requirements.md',
+      knownIds: [],
+      rows: [],
+      allocations: [{ id: 'REQ-1', checks: [requirementCheck] }],
+    },
   };
   await captureRequirements(batch, batch.items[0]!, f.source);
   batch.items[1]!.verification!.requirements = { 'REQ-1': batch.requirements!.rows[0]!.revision };
@@ -429,7 +423,11 @@ async function registeredBatch(f: ReturnType<typeof harness>): Promise<BatchProg
 }
 
 async function registeredDatabaseBatch(f: ReturnType<typeof harness>): Promise<BatchProgress> {
-  const batch = await registeredBatch(f);
+  const batch = await registeredBatch(f, {
+    target: 'locode-db://draft/db1/draft1',
+    pointer: '/tableName',
+    equals: 'ORDERS',
+  });
   const identity = {
     applicationId: 'app1',
     generation: '7',
@@ -522,7 +520,7 @@ const nativeSkills = {
   nativeSkillsReady: () => true,
 };
 
-test('stdio saved execution explicitly binds the native shared plan and returns a reviewable proof stage without committing it', async () => {
+test('stdio ordinary plan selection retains native saved execution but cannot supply a trusted ledger', async () => {
   const f = harness();
   const batch = await registeredBatch(f);
   const acceptancePlan = await nativeAcceptancePlan(f, batch);
@@ -535,15 +533,14 @@ test('stdio saved execution explicitly binds the native shared plan and returns 
   assert.equal(f.executions(), 1);
   assert.equal(f.commits(), 1, 'only the saved result metadata is committed');
   assert.equal(f.plan(), before, 'proof stage is not automatically persisted into the shared plan');
-  assert.equal(result.acceptancePlan.state, 'staged', JSON.stringify(result));
-  assert.equal(result.progressStage.persisted, false);
-  assert.equal(result.targetResults[0].acceptance.evidence.layer, 'runtime');
-  const stage = await f.repository.get(result.progressStage.stageId);
-  assert.ok(stage);
-  assert.equal(stage.state, 'pending');
+  assert.equal(result.acceptancePlan.state, 'unverified', JSON.stringify(result));
+  assert.equal(result.acceptancePlan.bindingMatched, true);
+  assert.equal(result.progressStage, undefined);
+  assert.equal(result.targetResults[0].acceptance.acceptance.state, 'unverified');
+  assert.equal(result.targetResults[0].runtimeRun.status, 'completed');
 });
 
-test('both native publication tools support the same explicit plan binding and stage only genuine confirmed readback', async () => {
+test('ordinary plan selection preserves both native publication operations without fabricating plan acceptance', async () => {
   for (const kind of ['api', 'db'] as const) {
     const f = harness('normal', kind);
     const batch = kind === 'api' ? await registeredBatch(f) : await registeredDatabaseBatch(f);
@@ -570,9 +567,9 @@ test('both native publication tools support the same explicit plan binding and s
     )) as Record<string, any>;
     assert.equal(f.publications() + f.dbPublications(), 1);
     assert.equal(f.commits(), 0);
-    assert.equal(result.acceptancePlan.state, 'staged', JSON.stringify(result));
-    assert.equal(result.acceptance.evidence.layer, 'published');
-    assert.equal(result.progressStage.persisted, false);
+    assert.equal(result.acceptancePlan.state, 'unverified', JSON.stringify(result));
+    assert.equal(result.acceptancePlan.bindingMatched, true);
+    assert.equal(result.progressStage, undefined);
   }
 });
 
@@ -613,7 +610,8 @@ test('plan changing after native execution prevents progress staging without rep
     { fileId: 'api1', acceptancePlan },
   )) as Record<string, any>;
   assert.equal(f.executions(), 1);
-  assert.equal(result.targetResults[0].acceptance.evidence.state, 'passed');
+  assert.equal(result.targetResults[0].acceptance.evidence, undefined);
+  assert.equal(result.targetResults[0].runtimeRun.status, 'completed');
   assert.equal(result.acceptancePlan.state, 'unverified');
   assert.equal(result.progressStage, undefined);
 });
@@ -677,7 +675,11 @@ test('fresh source changes and unknown native publication readback cannot create
   )) as Record<string, any>;
   assert.equal(unknown.publications(), 1);
   assert.equal(publication.acceptancePlan.state, 'unverified');
-  assert.equal(publication.acceptance.evidence, undefined);
+  assert.equal(
+    publication.acceptance,
+    undefined,
+    'ordinary Markdown selection supplies no trusted publication proof',
+  );
   assert.equal(publication.progressStage, undefined);
 });
 
@@ -692,7 +694,12 @@ test('explicit-plan publication preview retains the plan binding in its native c
   )) as Record<string, any>;
   assert.equal(f.publications(), 0);
   assert.equal(preview.progressStage, undefined);
-  assert.equal(preview.acceptance.evidence, undefined);
+  assert.equal(
+    preview.acceptance,
+    undefined,
+    'publication preview cannot supply acceptance evidence',
+  );
+  assert.equal(preview.acceptancePlan.state, 'unverified');
   assert.deepEqual(preview.nextAction.input.acceptancePlan, acceptancePlan);
 });
 
