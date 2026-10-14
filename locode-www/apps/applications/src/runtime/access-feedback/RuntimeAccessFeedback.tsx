@@ -44,7 +44,7 @@ export function RuntimeAccessFeedback({
       <div
         style={{
           width: '100%',
-          maxWidth: 700,
+          maxWidth: 800,
         }}
       >
         <Result
