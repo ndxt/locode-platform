@@ -114,7 +114,9 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   const computedRef = useRef<Record<string, any>>(computed);
   const refsRef = useRef<Record<string, any>>({});
   const dsStateRef = useRef<Record<string, DataSourceRuntimeState>>({});
-  const invokeMethodRef = useRef<(name: string, args: any[]) => Promise<void>>(async (name) => {
+  const invokeMethodRef = useRef<
+    (name: string, args: any[], executionOptions?: RuntimeActionExecutionOptions) => Promise<void>
+  >(async (name) => {
     throw new Error(`Method "${name}" not found`);
   });
 
@@ -124,23 +126,28 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   stateRef.current = state;
   computedRef.current = computed;
 
-  const getMethodExpressionContext = useCallback((): Record<
-    string,
-    (...args: any[]) => Promise<void>
-  > => {
-    const methods = pageRef.current.methods ?? {};
-    return Object.keys(methods).reduce<Record<string, (...args: any[]) => Promise<void>>>(
-      (output, name) => {
-        output[name] = (...args: any[]) => invokeMethodRef.current(name, args);
-        return output;
-      },
-      {},
-    );
-  }, []);
+  const getMethodExpressionContext = useCallback(
+    (
+      executionOptions?: RuntimeActionExecutionOptions,
+    ): Record<string, (...args: any[]) => Promise<void>> => {
+      const methods = pageRef.current.methods ?? {};
+      return Object.keys(methods).reduce<Record<string, (...args: any[]) => Promise<void>>>(
+        (output, name) => {
+          output[name] = (...args: any[]) => invokeMethodRef.current(name, args, executionOptions);
+          return output;
+        },
+        {},
+      );
+    },
+    [],
+  );
 
   const getContext = useCallback(
-    (extra?: Partial<ExpressionContext>): ExpressionContext => ({
-      ...getMethodExpressionContext(),
+    (
+      extra?: Partial<ExpressionContext>,
+      executionOptions?: RuntimeActionExecutionOptions,
+    ): ExpressionContext => ({
+      ...getMethodExpressionContext(executionOptions),
       state: stateRef.current,
       params: paramsRef.current,
       computed: computedRef.current,
@@ -173,7 +180,13 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
 
       return executeActions(
         actions,
-        getContext(contextExtra),
+        getContext(contextExtra, {
+          accessScope: executionOptions?.accessScope ?? 'operation',
+          accessScopeExplicit:
+            executionOptions?.accessScopeExplicit ??
+            adaptersRef.current.accessScopeExplicit ??
+            false,
+        }),
         dispatch,
         {
           methods: pageRef.current.methods ?? {},
@@ -185,6 +198,11 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
         },
         {
           scope: actionScope,
+          accessScope: executionOptions?.accessScope ?? 'operation',
+          accessScopeExplicit:
+            executionOptions?.accessScopeExplicit ??
+            adaptersRef.current.accessScopeExplicit ??
+            false,
           ...(executionOptions?.executionId !== undefined
             ? { executionId: executionOptions.executionId }
             : {}),
@@ -199,14 +217,17 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   );
 
   const invokeMethod = useCallback(
-    async (name: string, args: any[]) => {
+    async (name: string, args: any[], executionOptions?: RuntimeActionExecutionOptions) => {
       const method = pageRef.current.methods?.[name];
       if (!method) {
         throw new Error(`Method "${name}" not found`);
       }
 
       const resolvedParams = normalizeMethodInvokeParams(method, args);
-      const methodCtx = createMethodContext(getContext(), resolvedParams);
+      const methodCtx = createMethodContext(
+        getContext(undefined, executionOptions),
+        resolvedParams,
+      );
 
       await executeActions(
         method.body,
@@ -221,6 +242,11 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
           consoleLogs: pageRef.current.debug?.consoleLogs,
         },
         {
+          accessScope: executionOptions?.accessScope ?? 'operation',
+          accessScopeExplicit:
+            executionOptions?.accessScopeExplicit ??
+            adaptersRef.current.accessScopeExplicit ??
+            false,
           scope: {
             kind: 'method',
             id: `method:${name}`,
@@ -255,12 +281,28 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
     adaptersRef.current.onDebugEvent?.(event);
   }, []);
 
+  const executeDataSourceActions = useCallback(
+    (actions: ActionChain, extra?: Record<string, unknown>) =>
+      runActionChain(
+        actions,
+        extra,
+        undefined,
+        { kind: 'datasource', id: `datasource:${String(extra?.dataSource ?? 'runtime')}` },
+        {
+          accessScope: adaptersRef.current.accessScope ?? 'page',
+          accessScopeExplicit: adaptersRef.current.accessScopeExplicit ?? false,
+        },
+      ),
+    [runActionChain],
+  );
+
   const dsState = useDataSources(
     page.dataSources,
     state,
-    executeWithExtra,
+    executeDataSourceActions,
     getDataSourceRuntimeContext,
     {
+      accessScope: options.accessScope ?? 'page',
       ...(adaptersRef.current.fetcher ? { fetcher: adaptersRef.current.fetcher } : {}),
       onDebugEvent: handleRuntimeDebugEvent,
     },
@@ -288,7 +330,11 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
     ) =>
       executeActions(
         actions,
-        getContext(extra),
+        getContext(extra, {
+          accessScope:
+            id === 'onUnmount' ? 'operation' : (adaptersRef.current.accessScope ?? 'page'),
+          accessScopeExplicit: adaptersRef.current.accessScopeExplicit ?? false,
+        }),
         dispatch,
         {
           methods: lifecyclePage.methods ?? {},
@@ -298,6 +344,9 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
           consoleLogs: lifecyclePage.debug?.consoleLogs,
         },
         {
+          accessScope:
+            id === 'onUnmount' ? 'operation' : (adaptersRef.current.accessScope ?? 'page'),
+          accessScopeExplicit: adaptersRef.current.accessScopeExplicit ?? false,
           scope: {
             kind: 'lifecycle',
             id: `lifecycle:${id}`,

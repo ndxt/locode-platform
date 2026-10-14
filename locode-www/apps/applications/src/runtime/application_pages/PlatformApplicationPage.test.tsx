@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApplicationPageHostProvider } from '@shenbi/locode-runtime-components';
 import { PlatformApplicationPage } from './PlatformApplicationPage';
@@ -18,8 +18,22 @@ vi.mock('../RuntimePageView', async () => {
   const React = await import('react');
   const { ApplicationOutlet } = await import('@shenbi/locode-runtime-components');
   return {
-    RuntimePageView: ({ schema, params }: { schema: { name?: string }; params: unknown }) => {
+    RuntimePageView: ({
+      schema,
+      params,
+      fetcher,
+    }: {
+      schema: { name?: string };
+      params: unknown;
+      fetcher: typeof fetch;
+    }) => {
       const [value, setValue] = React.useState('');
+      React.useEffect(() => {
+        if (schema.name === 'framework-denied') {
+          const init: RequestInit & { runtimeAccessScope: 'page' } = { runtimeAccessScope: 'page' };
+          void fetcher('/api/frame', init).catch(() => undefined);
+        }
+      }, [schema.name, fetcher]);
       mocks.params(params);
       return (
         <div>
@@ -28,7 +42,7 @@ vi.mock('../RuntimePageView', async () => {
             value={value}
             onChange={(event) => setValue(event.target.value)}
           />
-          {schema.name === 'framework' ? <ApplicationOutlet /> : schema.name}
+          {schema.name?.startsWith('framework') ? <ApplicationOutlet /> : schema.name}
         </div>
       );
     },
@@ -50,6 +64,38 @@ const runtime = {
   gatewayExecutor: vi.fn(),
   pageId: 'frame',
 };
+
+it('shows only access feedback when denial intentionally removes a framework outlet', async () => {
+  mocks.load.mockResolvedValue({
+    applicationId: 'app',
+    schema: { name: 'framework-denied', body: { component: 'ApplicationOutlet' } },
+    raw: {},
+  });
+  render(
+    <ApplicationPageHostProvider value={{ outlet: <div>business content</div> }}>
+      <PlatformApplicationPage
+        {...runtime}
+        role="framework"
+        fetcher={vi.fn(async () => new Response('no auth', { status: 403 }))}
+      />
+    </ApplicationPageHostProvider>,
+  );
+  expect(await screen.findByTestId('runtime-access-feedback')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByLabelText('framework state')).not.toBeInTheDocument());
+  expect(screen.queryByText('business content')).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('框架页面必须且只能挂载一个 ApplicationOutlet'),
+  ).not.toBeInTheDocument();
+});
+
+it('offers the host login action when a platform definition reports a login failure', async () => {
+  const onLogin = vi.fn();
+  mocks.load.mockRejectedValue(new Error('请重新登录'));
+  render(<PlatformApplicationPage {...runtime} role="framework" onLogin={onLogin} />);
+  fireEvent.click(await screen.findByRole('button', { name: '重新登录' }));
+  expect(onLogin).toHaveBeenCalledOnce();
+  expect(screen.queryByLabelText('framework state')).not.toBeInTheDocument();
+});
 
 it('keeps a platform framework instance while its business outlet changes', async () => {
   const view = render(

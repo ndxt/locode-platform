@@ -296,11 +296,12 @@ export function createLocodeAuthorizedFetch(
       headers.set('x-auth-token', token);
     }
     if (
-      init?.body !== undefined &&
+      typeof init?.body === 'string' &&
       method.toUpperCase() !== 'GET' &&
       method.toUpperCase() !== 'DELETE' &&
       !headers.has('Content-Type')
     ) {
+      // Multipart, binary, form and stream bodies need their own transport content type.
       headers.set('Content-Type', 'application/json');
     }
 

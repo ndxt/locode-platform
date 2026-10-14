@@ -178,6 +178,9 @@ export default function Page({ React, locode }: ReactPageProps) {
     const headers = new Headers(init?.headers);
     expect(headers.get('x-auth-token')).toBe('token-1');
     expect(headers.get('x-demo')).toBe('yes');
+    expect((init as RequestInit & { runtimeAccessScope?: string }).runtimeAccessScope).toBe(
+      'operation',
+    );
     expect(localStorage.getItem('locode2_store')).toContain('token-2');
   });
 
@@ -261,6 +264,72 @@ export default function Page({ React, locode }: ReactPageProps) {
     expect(init?.method).toBe('POST');
     expect(init?.body).toBe(JSON.stringify({ status: 'ready' }));
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect((init as RequestInit & { runtimeAccessScope?: string }).runtimeAccessScope).toBe(
+      'operation',
+    );
+  });
+
+  it.each([
+    { helper: 'request', scope: 'page' },
+    { helper: 'gateway', scope: 'page' },
+    { helper: 'gateway', scope: 'operation' },
+  ])(
+    'passes explicit $helper $scope feedback scope without adding it to API data',
+    async ({ helper, scope }) => {
+      const fetcher = vi.fn(
+        async () =>
+          new Response(JSON.stringify({ code: 0, data: {} }), {
+            headers: { 'content-type': 'application/json' },
+          }),
+      );
+      render(
+        <ReactPageRuntimeView
+          fetcher={fetcher}
+          source={`export default function Page({ React, locode }) {
+      const [status, setStatus] = React.useState('loading');
+      React.useEffect(() => { locode.${helper}('demo', { accessScope: '${scope}', query: { choice: 1 } }).then(() => setStatus('done')); }, [locode]);
+      return <main>{status}</main>;
+    }`}
+        />,
+      );
+      expect(await screen.findByText('done')).toBeTruthy();
+      const [url, init] = fetcher.mock.calls[0] as unknown as [
+        string,
+        RequestInit & { runtimeAccessScope?: string },
+      ];
+      expect(init.runtimeAccessScope).toBe(scope);
+      expect(new URL(url).searchParams.get('choice')).toBe('1');
+      expect(new URL(url).searchParams.has('accessScope')).toBe(false);
+      expect(new Headers(init.headers).has('accessScope')).toBe(false);
+      expect(init.body).toBeUndefined();
+    },
+  );
+
+  it('keeps GET downloads operation-scoped even when the caller requests page scope', async () => {
+    const createObjectUrl = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:download');
+    try {
+      const fetcher = vi.fn(async () => new Response('download bytes'));
+      render(
+        <ReactPageRuntimeView
+          fetcher={fetcher}
+          source={`export default function Page({ React, locode }) {
+        const [status, setStatus] = React.useState('loading');
+        React.useEffect(() => { locode.downloadGateway('demo', { method: 'GET', accessScope: 'page' }).then(() => setStatus('downloaded')); }, [locode]);
+        return <main>{status}</main>;
+      }`}
+        />,
+      );
+      expect(await screen.findByText('downloaded')).toBeTruthy();
+      const [, init] = fetcher.mock.calls[0] as unknown as [
+        string,
+        RequestInit & { runtimeAccessScope?: string },
+      ];
+      expect(init.method).toBe('GET');
+      expect(init.runtimeAccessScope).toBe('operation');
+    } finally {
+      URL.createObjectURL = createObjectUrl;
+    }
   });
 
   it('renders top-level helper components that contain JSX', async () => {

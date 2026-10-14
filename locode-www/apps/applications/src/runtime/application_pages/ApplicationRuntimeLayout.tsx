@@ -397,6 +397,7 @@ export function ApplicationRuntimeLayout({
   );
 
   const [slotCounts, setSlotCounts] = useState({ outlet: 0, im: 0 });
+  const [frameworkAccessDenied, setFrameworkAccessDenied] = useState(false);
   const registerSlot = useCallback((slot: 'outlet' | 'im') => {
     setSlotCounts((value) => ({ ...value, [slot]: value[slot] + 1 }));
     return () => setSlotCounts((value) => ({ ...value, [slot]: Math.max(0, value[slot] - 1) }));
@@ -545,11 +546,13 @@ export function ApplicationRuntimeLayout({
               {...roleRuntime}
               pageId={frameworkReference.id}
               role="framework"
+              onAccessDenied={setFrameworkAccessDenied}
+              onLogin={onLogin}
             />
-            {slotCounts.outlet > 1 && (
+            {!frameworkAccessDenied && slotCounts.outlet > 1 && (
               <div role="alert">{applicationsText('applicationFrameworkOutletRequired')}</div>
             )}
-            {showIm && (
+            {!frameworkAccessDenied && showIm && (
               <Suspense fallback={null}>
                 <ApplicationIm
                   key={`${user?.userCode}:${topUnit}`}
@@ -561,28 +564,33 @@ export function ApplicationRuntimeLayout({
                 />
               </Suspense>
             )}
-            {showIm && imPlacement === 'header' && slotCounts.im !== 1 && (
-              <div role="alert">{applicationsText('applicationImSlotRequired')}</div>
-            )}
+            {!frameworkAccessDenied &&
+              showIm &&
+              imPlacement === 'header' &&
+              slotCounts.im !== 1 && (
+                <div role="alert">{applicationsText('applicationImSlotRequired')}</div>
+              )}
             <ApplicationSettingsDrawer
               open={appearanceOpen}
               onClose={() => setAppearanceOpen(false)}
               settings={settings}
               onChange={setSettings}
             />
-            {feedbackSession?.scope === feedbackScope && feedbackAvailable && (
-              <Suspense fallback={null}>
-                <RuntimeIssueFeedbackModal
-                  applicationId={applicationId!}
-                  topUnit={topUnit!}
-                  userCode={user?.userCode!}
-                  currentPageId={currentPageId}
-                  modules={modules}
-                  editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
-                  onClose={() => setFeedbackSession(null)}
-                />
-              </Suspense>
-            )}
+            {!frameworkAccessDenied &&
+              feedbackSession?.scope === feedbackScope &&
+              feedbackAvailable && (
+                <Suspense fallback={null}>
+                  <RuntimeIssueFeedbackModal
+                    applicationId={applicationId!}
+                    topUnit={topUnit!}
+                    userCode={user?.userCode!}
+                    currentPageId={currentPageId}
+                    modules={modules}
+                    editorTheme={settings.pageStyle === 'dark' ? 'dark' : 'classic'}
+                    onClose={() => setFeedbackSession(null)}
+                  />
+                </Suspense>
+              )}
           </>
         ) : (
           <div role="alert">{applicationsText('applicationPageConfigurationError')}</div>

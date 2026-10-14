@@ -1853,6 +1853,8 @@ describe('runtime/action-executor', () => {
     );
 
     expect(gatewayDownloader).toHaveBeenCalledWith('gateway-export', {
+      accessScope: 'operation',
+      accessScopeExplicit: true,
       method: 'GET',
       path: '',
       query: { blankCertType: '1' },
@@ -1914,6 +1916,8 @@ describe('runtime/action-executor', () => {
     );
 
     expect(gatewayDownloader).toHaveBeenCalledWith('export-api', {
+      accessScope: 'operation',
+      accessScopeExplicit: true,
       method: 'POST',
       path: '',
       query: { preview: '0' },

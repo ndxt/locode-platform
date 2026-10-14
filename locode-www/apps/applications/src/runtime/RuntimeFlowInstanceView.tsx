@@ -5,6 +5,9 @@ import { applicationsText } from '../i18n';
 import { FileUploadRuntimeContext } from './file-upload-context';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import { LocodeFlowInstanceApi } from '../../../locode-shell/src/locode/flow-instance-resources';
+import { useRuntimeAccessGuard } from './access-feedback/RuntimeAccessBoundary';
+import { classifyRuntimeAccessError } from './access-feedback/access-error';
+import { accessFeedbackText } from './access-feedback/access-feedback-text';
 
 export function RuntimeFlowInstanceView({
   data,
@@ -14,6 +17,7 @@ export function RuntimeFlowInstanceView({
 }: ComponentProps<typeof FlowInstanceView> & { flowInstId?: string; flowCode?: string }) {
   useCurrentLocale();
   const { apiPrefix } = useContext(FileUploadRuntimeContext);
+  const accessGuard = useRuntimeAccessGuard();
   const api = useMemo(() => new LocodeFlowInstanceApi(new LocodeApiClient(apiPrefix)), [apiPrefix]);
   const instanceId = flowInstId?.trim();
   const definitionCode = flowCode?.trim();
@@ -33,20 +37,26 @@ export function RuntimeFlowInstanceView({
         if (!cancelled) setLoaded({ key: requestKey, data: result });
       },
       (error) => {
-        if (!cancelled)
-          setLoaded({
-            key: requestKey,
-            error:
-              error instanceof Error
-                ? error.message
-                : applicationsText('theFlowInstanceViewFailedToLoad'),
-          });
+        if (cancelled) return;
+        const handled = accessGuard.reportError(error, 'operation');
+        setLoaded({
+          key: requestKey,
+          error: handled
+            ? accessFeedbackText(
+                classifyRuntimeAccessError(error) === 'login'
+                  ? 'operationLogin'
+                  : 'operationForbidden',
+              )
+            : error instanceof Error
+              ? error.message
+              : applicationsText('theFlowInstanceViewFailedToLoad'),
+        });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [api, data, instanceId, definitionCode, requestKey]);
+  }, [accessGuard, api, data, instanceId, definitionCode, requestKey]);
 
   const current = data == null && loaded?.key === requestKey ? loaded : undefined;
   const loading = data == null && Boolean(instanceId) && !current;

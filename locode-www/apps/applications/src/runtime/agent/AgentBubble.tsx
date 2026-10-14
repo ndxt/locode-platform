@@ -28,6 +28,9 @@ import { useAgentRuntimeContext } from './agent-runtime-context';
 import { getConversationDraft } from './conversation-draft';
 import { buildFileDownloadUrl, buildFilePreviewUrl, uploadLocodeFile } from '../file-upload-api';
 import { FileUploadRuntimeContext } from '../file-upload-context';
+import { useRuntimeAccessGuard } from '../access-feedback/RuntimeAccessBoundary';
+import { classifyRuntimeAccessError } from '../access-feedback/access-error';
+import { accessFeedbackText } from '../access-feedback/access-feedback-text';
 import { AgentNavigationCard } from './AgentNavigationCard';
 import { AgentFormPanel, type AgentFormPanelHandle } from './AgentFormPanel';
 
@@ -89,6 +92,7 @@ export function AgentBubble({
   const { t } = useTranslation('agentChat');
   const { fetcher, basePath, applicationId, capabilityStore, navigate } = useAgentRuntimeContext();
   const fileUploadContext = useContext(FileUploadRuntimeContext);
+  const accessGuard = useRuntimeAccessGuard();
   const client = useMemo(
     () => createAgentRuntimeClient({ fetcher, ...(basePath ? { basePath } : {}) }),
     [basePath, fetcher],
@@ -374,15 +378,18 @@ export function AgentBubble({
         );
         return;
       }
-      for (const { file, localId } of pending) {
+      for (const [index, { file, localId }] of pending.entries()) {
+        let fileUploadPending = true;
         try {
           const locodeFile = await uploadLocodeFile(file, {
+            fetcher: accessGuard.operationFetcher,
             apiPrefix: fileUploadContext.apiPrefix,
             applicationId: fileUploadContext.applicationId ?? applicationId,
             topUnit: fileUploadContext.topUnit,
             folderPath: 'agent-runtime',
             uploadMode: 'whole',
           });
+          fileUploadPending = false;
           if (!locodeFile.fileId) {
             throw new Error(applicationsText('theLocodeUploadAPIDidNotReturn'));
           }
@@ -406,6 +413,20 @@ export function AgentBubble({
             ),
           );
         } catch (error) {
+          if (fileUploadPending && accessGuard.reportError(error, 'operation')) {
+            const pendingIds = new Set(pending.slice(index).map((item) => item.localId));
+            const errorMessage = accessFeedbackText(
+              classifyRuntimeAccessError(error) === 'login'
+                ? 'operationLogin'
+                : 'operationForbidden',
+            );
+            setAttachments((items) =>
+              items.map((item) =>
+                pendingIds.has(item.id) ? { ...item, status: 'error', error: errorMessage } : item,
+              ),
+            );
+            return;
+          }
           setAttachments((items) =>
             items.map((item) =>
               item.id === localId
@@ -417,6 +438,7 @@ export function AgentBubble({
       }
     },
     [
+      accessGuard,
       allowUpload,
       applicationId,
       disabled,

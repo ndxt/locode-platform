@@ -20,6 +20,7 @@ export interface LocodeFileInfo {
 
 export interface FileUploadRuntimeOptions {
   apiPrefix?: string | undefined;
+  fetcher?: typeof fetch | undefined;
   applicationId?: string | undefined;
   topUnit?: string | undefined;
   libraryId?: string | undefined;
@@ -44,6 +45,11 @@ export interface FileUploadMeta {
 
 export interface FileUploadDependencies {
   computeFileMd5?: ((file: File, chunkSize?: number) => Promise<string>) | undefined;
+}
+
+export interface LocodeFileContent {
+  blob: Blob;
+  fileName?: string | undefined;
 }
 
 const DEFAULT_FOLDER_PATH = 'static';
@@ -106,11 +112,27 @@ function normalizeResponseCode(code: unknown): number | undefined {
   return undefined;
 }
 
+function createFileApiError(
+  message: string,
+  payload: unknown,
+  status?: number,
+): Error & { status?: number; code?: unknown; payload: unknown } {
+  const error = new Error(message) as Error & {
+    status?: number;
+    code?: unknown;
+    payload: unknown;
+  };
+  if (status !== undefined) error.status = status;
+  error.code = isRecord(payload) ? payload.code : undefined;
+  error.payload = payload;
+  return error;
+}
+
 function unwrapResponse<T>(payload: unknown): T {
   if (isRecord(payload) && Object.prototype.hasOwnProperty.call(payload, 'code')) {
     const code = normalizeResponseCode(payload.code);
     if (code !== 0) {
-      throw new Error(extractErrorMessage(payload));
+      throw createFileApiError(extractErrorMessage(payload), payload, code);
     }
     return payload.data as T;
   }
@@ -133,10 +155,12 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
     }
   }
   if (!response.ok) {
-    throw new Error(
+    throw createFileApiError(
       isRecord(payload)
         ? extractErrorMessage(payload)
         : applicationsText('requestFailedStatus', { value0: response.status }),
+      payload,
+      response.status,
     );
   }
   return unwrapResponse<T>(payload);
@@ -145,7 +169,7 @@ async function readJsonResponse<T>(response: Response): Promise<T> {
 async function requestJson<T>(
   path: string,
   init: RequestInit = {},
-  options: Pick<FileUploadRuntimeOptions, 'apiPrefix'> = {},
+  options: Pick<FileUploadRuntimeOptions, 'apiPrefix' | 'fetcher'> = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
@@ -154,7 +178,7 @@ async function requestJson<T>(
     headers.set('x-auth-token', token);
   }
 
-  const response = await fetch(resolveFileApiPath(path, options.apiPrefix), {
+  const response = await (options.fetcher ?? fetch)(resolveFileApiPath(path, options.apiPrefix), {
     credentials: 'include',
     ...init,
     headers,
@@ -235,7 +259,7 @@ export function createFileUploadMeta(
 
 export async function fetchFileInfo(
   fileId: string,
-  options: Pick<FileUploadRuntimeOptions, 'apiPrefix'> = {},
+  options: Pick<FileUploadRuntimeOptions, 'apiPrefix' | 'fetcher'> = {},
 ): Promise<LocodeFileInfo> {
   return requestJson<LocodeFileInfo>(
     `/file/info/file/${encodeURIComponent(fileId)}`,
@@ -246,13 +270,50 @@ export async function fetchFileInfo(
 
 export async function deleteFileInfo(
   fileId: string,
-  options: Pick<FileUploadRuntimeOptions, 'apiPrefix'> = {},
+  options: Pick<FileUploadRuntimeOptions, 'apiPrefix' | 'fetcher'> = {},
 ): Promise<void> {
   await requestJson<void>(
     `/file/info/file/${encodeURIComponent(fileId)}`,
     { method: 'DELETE' },
     options,
   );
+}
+
+export async function fetchFileContent(
+  fileId: string,
+  mode: 'preview' | 'download',
+  options: Pick<FileUploadRuntimeOptions, 'apiPrefix' | 'fetcher'> = {},
+): Promise<LocodeFileContent> {
+  const headers = new Headers();
+  const token = getAccessToken();
+  if (token) headers.set('x-auth-token', token);
+  const path =
+    mode === 'preview'
+      ? buildFilePreviewUrl(fileId, options.apiPrefix)
+      : buildFileDownloadUrl(fileId, options.apiPrefix);
+  const response = await (options.fetcher ?? fetch)(path, { credentials: 'include', headers });
+  if (!response.ok) {
+    await readJsonResponse<unknown>(response);
+  }
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const encodedName = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plainName = /filename\s*=\s*(?:"([^"]*)"|([^;]*))/i.exec(disposition);
+  let fileName = plainName?.[1] ?? plainName?.[2]?.trim();
+  if (encodedName) {
+    try {
+      fileName = decodeURIComponent(encodedName.trim());
+    } catch {
+      // A malformed encoded filename does not prevent the file content from downloading.
+    }
+  }
+  const basename = fileName?.split(/[\\/]/).pop();
+  fileName = basename
+    ? Array.from(basename, (character) => {
+        const code = character.charCodeAt(0);
+        return code < 32 || code === 127 ? '_' : character;
+      }).join('')
+    : undefined;
+  return { blob: await response.blob(), ...(fileName ? { fileName } : {}) };
 }
 
 async function uploadWholeFile(
@@ -333,7 +394,7 @@ async function uploadRangeFile(
       headers.set('x-auth-token', token);
     }
     headers.set('Accept', 'application/json');
-    const response = await fetch(
+    const response = await (options.fetcher ?? fetch)(
       resolveFileApiPath(
         appendQuery('/file/upload/range', {
           ...meta,

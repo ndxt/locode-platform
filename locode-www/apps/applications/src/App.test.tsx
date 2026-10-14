@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, parseRuntimeRouteContext } from './App';
+import type { GatewayExecutor, GatewayDownloader } from '@shenbi/engine';
 import {
   APPLICATION_LAYOUT_SETTINGS_STORAGE_KEY,
   DEFAULT_APPLICATION_LAYOUT_SETTINGS,
@@ -101,8 +102,8 @@ vi.mock('./runtime/RuntimePageView', async () => {
     RuntimePageView: (props: {
       schema: { name?: string };
       fetcher: typeof fetch;
-      gatewayExecutor: () => Promise<unknown>;
-      gatewayDownloader?: () => Promise<unknown>;
+      gatewayExecutor: GatewayExecutor;
+      gatewayDownloader?: GatewayDownloader;
       applicationId?: string | undefined;
       fileLoader?: (fileId: string) => Promise<{ name?: string }>;
       params?: Record<string, unknown>;
@@ -113,11 +114,33 @@ vi.mock('./runtime/RuntimePageView', async () => {
     }) => {
       const [localValue, setLocalValue] = React.useState('');
       React.useEffect(() => {
-        void props.fetcher('/api/runtime-check');
-        void props.gatewayExecutor();
-        void props.gatewayDownloader?.();
+        void props.fetcher('/api/runtime-check').catch(() => undefined);
+        void props
+          .gatewayExecutor('primary-query', {
+            method: 'GET',
+            path: '',
+            query: {},
+            params: {},
+            body: undefined,
+            headers: {},
+            accessScope: 'page',
+            accessScopeExplicit: false,
+          })
+          .catch(() => undefined);
+        void props
+          .gatewayDownloader?.('initial-export', {
+            method: 'GET',
+            path: '',
+            query: {},
+            params: {},
+            body: undefined,
+            headers: {},
+            accessScope: 'operation',
+            accessScopeExplicit: true,
+          })
+          .catch(() => undefined);
         if (props.schema.name === '包含子页面') {
-          void props.fileLoader?.('child-page');
+          void props.fileLoader?.('child-page').catch(() => undefined);
         }
       }, [
         props.fetcher,
@@ -141,6 +164,25 @@ vi.mock('./runtime/RuntimePageView', async () => {
             value={localValue}
             onChange={(event) => setLocalValue(event.currentTarget.value)}
           />
+          <button
+            type="button"
+            onClick={() => {
+              void props
+                .gatewayExecutor('save-operation', {
+                  method: 'POST',
+                  path: '',
+                  query: {},
+                  params: {},
+                  body: { input: localValue },
+                  headers: {},
+                  accessScope: 'operation',
+                  accessScopeExplicit: true,
+                })
+                .catch(() => undefined);
+            }}
+          >
+            测试保存操作
+          </button>
           {props.schema.name === '第二个移动页面' ? (
             <button
               type="button"
@@ -184,6 +226,15 @@ vi.mock('@shenbi/editor-plugin-react-page/runtime', () => ({
       data-testid="react-page-runtime"
     >
       {props.source}
+      <button
+        type="button"
+        onClick={() => {
+          const init: RequestInit & { runtimeAccessScope: 'page' } = { runtimeAccessScope: 'page' };
+          void props.fetcher?.('/api/react-runtime-check', init).catch(() => undefined);
+        }}
+      >
+        执行 React 请求
+      </button>
     </div>
   ),
 }));
@@ -440,6 +491,192 @@ describe('applications App', () => {
       applicationId: 'app-from-page',
     });
     expect(window.location.hash).toBe('#/swagger/app-from-page');
+  });
+
+  it.each([
+    { label: '普通查询页', direct: false, surface: 'pc' },
+    { label: '直接访问页', direct: true, surface: 'pc' },
+    { label: '移动缓存页', direct: false, surface: 'mobile' },
+  ])('$label 的 Gateway 拒绝显示公共提示并卸载业务页面', async ({ direct, surface }) => {
+    window.history.replaceState(
+      null,
+      '',
+      `/applications/#${direct ? '/page/page-1' : '/app/app-from-page/page/page-1'}`,
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      applicationId: 'app-from-page',
+      topUnit: 'app-unit',
+      surface,
+      schema: { id: 'page-1', name: '空白证入库查询', surface, body: [] },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+    const error = Object.assign(
+      new Error('查询失败：no auth: 入库查询(P5r46zx8).7c97fab4; need role: ckry, SYSADMIN.'),
+      { httpStatus: 403 },
+    );
+    mocks.gatewayExecutor.mockResolvedValue({
+      status: 403,
+      error,
+      data: { error: error.message },
+      logs: [],
+    });
+    renderHashApp();
+    expect(await screen.findByTestId('runtime-access-feedback')).toHaveAttribute(
+      'data-access-kind',
+      'forbidden',
+    );
+    await waitFor(() => expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument());
+    expect(document.body.textContent).not.toMatch(/no auth|need role|7c97fab4|SYSADMIN/);
+    expect(screen.getByRole('button', { name: '返回上一页' })).toBeInTheDocument();
+  });
+
+  it('React 页的 HTTP 200 权限失败也使用相同公共提示', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/react-page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'react-page-1',
+      applicationId: 'app-from-page',
+      topUnit: 'app-unit',
+      reactPageSource: 'React 业务表单',
+      schema: { id: 'react-page-1', name: '基础数据迁移工作台', body: [] },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+    mocks.runtimeFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: 403, message: 'no auth: internal-id; need role: SYSADMIN' }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    renderHashApp();
+    fireEvent.click(await screen.findByRole('button', { name: '执行 React 请求' }));
+    expect(await screen.findByTestId('runtime-access-feedback')).toHaveAttribute(
+      'data-access-kind',
+      'forbidden',
+    );
+    expect(screen.queryByTestId('react-page-runtime')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/no auth|SYSADMIN|internal-id/);
+  });
+
+  it('保存操作无权限时保留页面及已填内容，之后仍可继续操作', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'unit',
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      applicationId: 'app-from-page',
+      schema: { id: 'page-1', name: '可访问业务页面', body: [] },
+      raw: {},
+    });
+    const error = Object.assign(new Error('no auth: save; need role: SYSADMIN'), {
+      httpStatus: 403,
+    });
+    mocks.gatewayExecutor.mockImplementation(async (id: string) =>
+      id === 'save-operation'
+        ? { status: 403, error, data: { error: error.message }, logs: [] }
+        : { status: 200, data: {}, logs: [] },
+    );
+    renderHashApp();
+    const input = await screen.findByLabelText('本地状态-可访问业务页面');
+    fireEvent.change(input, { target: { value: '保留的输入' } });
+    fireEvent.click(screen.getByRole('button', { name: '测试保存操作' }));
+    expect(
+      await screen.findByText('当前账号暂无执行此操作的权限，请联系管理员。'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('runtime-page')).toBeInTheDocument();
+    expect(input).toHaveValue('保留的输入');
+    expect(screen.queryByTestId('runtime-access-feedback')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/no auth|need role|SYSADMIN/);
+    mocks.gatewayExecutor.mockResolvedValue({ status: 200, data: {}, logs: [] });
+    fireEvent.click(screen.getByRole('button', { name: '测试保存操作' }));
+    await waitFor(() =>
+      expect(
+        mocks.gatewayExecutor.mock.calls.filter(([id]) => id === 'save-operation'),
+      ).toHaveLength(2),
+    );
+    expect(input).toHaveValue('保留的输入');
+  });
+
+  it('应用预加载的权限错误保留实际状态并显示公共提示', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimeApplication.mockRejectedValueOnce(
+      Object.assign(new Error('application detail refused'), { httpStatus: 403 }),
+    );
+    renderHashApp();
+    expect(await screen.findByTestId('runtime-access-feedback')).toHaveAttribute(
+      'data-access-kind',
+      'forbidden',
+    );
+    expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
+    expect(screen.queryByText('application detail refused')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+  });
+
+  it('会话恢复后重读应用详情并解除上次预加载拒绝', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    mocks.loadLocodeRuntimeApplication
+      .mockRejectedValueOnce(
+        Object.assign(new Error('application session expired'), { httpStatus: 401 }),
+      )
+      .mockResolvedValue({
+        applicationId: 'app-from-page',
+        appName: '应用一',
+        topUnit: 'app-unit',
+        raw: {},
+      });
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      applicationId: 'app-from-page',
+      schema: { id: 'page-1', name: '恢复的业务页面', body: [] },
+      raw: {},
+    });
+    mocks.refreshSession.mockResolvedValueOnce(true);
+    renderHashApp();
+    expect(await screen.findByTestId('runtime-access-feedback')).toHaveAttribute(
+      'data-access-kind',
+      'login',
+    );
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent('locode-auth-required', { detail: { requestKey: 'app-detail' } }),
+      ),
+    );
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('恢复的业务页面');
+    expect(screen.queryByTestId('runtime-access-feedback')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledTimes(2);
+    expect(mocks.refreshSession).toHaveBeenCalledOnce();
+  });
+
+  it('页面定义本身被拒绝时不展示原始服务器权限详情', async () => {
+    window.history.replaceState(null, '', '/applications/?pageId=page-1');
+    mocks.loadLocodeRuntimePageDetail.mockRejectedValue(
+      Object.assign(new Error('no auth: page-1; need role: SYSADMIN'), { status: 403 }),
+    );
+    renderApp();
+    expect(await screen.findByTestId('runtime-access-feedback')).toHaveAttribute(
+      'data-access-kind',
+      'forbidden',
+    );
+    expect(screen.queryByTestId('runtime-page')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/no auth|need role|SYSADMIN/);
   });
 
   it('loads and renders a page by pageId with the authorized runtime fetcher', async () => {
@@ -2104,7 +2341,11 @@ describe('applications App', () => {
       Object.assign(new Error('permission denied'), { status: 403 }),
     );
     renderApp();
-    expect(await screen.findByText('permission denied')).toBeInTheDocument();
+    expect(await screen.findByTestId('runtime-access-feedback')).toHaveAttribute(
+      'data-access-kind',
+      'forbidden',
+    );
+    expect(screen.queryByText('permission denied')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('账号')).not.toBeInTheDocument();
     expect(mocks.refreshSession).not.toHaveBeenCalled();
   });
@@ -2265,7 +2506,7 @@ describe('applications App', () => {
 
   it.each([
     [{ runtimePageError: 'definition' }, '页面不存在或尚未发布'],
-    [{ status: 403 }, '无权访问此页面'],
+    [{ status: 403 }, '暂时无法访问此页面'],
   ])(
     'distinguishes missing formal definitions and permission failures: %s',
     async (details, title) => {

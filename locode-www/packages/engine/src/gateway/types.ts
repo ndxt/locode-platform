@@ -1,3 +1,5 @@
+import type { RuntimeAccessScope } from '../runtime/access-error';
+
 // ---------------------------------------------------------------------------
 // Gateway Runtime — Type Definitions
 // ---------------------------------------------------------------------------
@@ -31,6 +33,10 @@ export interface GatewayDocument {
 
 /** Incoming HTTP request context */
 export interface GatewayRequest {
+  /** Client-only permission feedback intent; never sent as an API parameter or HTTP header. */
+  accessScope?: RuntimeAccessScope | undefined;
+  /** Explicit operations (for example downloads) cannot be promoted to learned page queries. */
+  accessScopeExplicit?: boolean | undefined;
   method: string;
   path: string;
   query: Record<string, string>;

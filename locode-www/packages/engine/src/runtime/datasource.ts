@@ -4,16 +4,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { compileJSFunction } from '../compiler/expression';
 import { resolveValue } from './action-executor';
 import {
+  isRuntimeAccessHandledError,
+  type RuntimeAccessScope,
+  type RuntimeFetcher,
+  type RuntimeRequestInit,
+} from './access-error';
+import {
   appendQuery,
   clearTimerRecord,
   getStatePathValue,
   safeJsonSnapshot,
   toExpressionDataSources,
 } from './shared';
-import {
-  createRuntimeDebugRequestId,
-  type RuntimeDebugEventHandler,
-} from './debug-events';
+import { createRuntimeDebugRequestId, type RuntimeDebugEventHandler } from './debug-events';
 
 interface DataSourceRuntimeState {
   data: any;
@@ -25,7 +28,8 @@ type DataSourceRuntimeContext = Pick<ExpressionContext, 'params' | 'computed' | 
 
 interface DataSourceRuntimeOptions {
   onDebugEvent?: RuntimeDebugEventHandler;
-  fetcher?: typeof fetch;
+  fetcher?: RuntimeFetcher;
+  accessScope?: RuntimeAccessScope | undefined;
 }
 
 const EMPTY_DS_ENTRY: DataSourceRuntimeState = {
@@ -49,7 +53,9 @@ function createExpressionContext(
   };
 }
 
-function createInitialDsState(dataSources: PageSchema['dataSources']): Record<string, DataSourceRuntimeState> {
+function createInitialDsState(
+  dataSources: PageSchema['dataSources'],
+): Record<string, DataSourceRuntimeState> {
   const output: Record<string, DataSourceRuntimeState> = {};
   for (const name of Object.keys(dataSources ?? {})) {
     output[name] = { ...EMPTY_DS_ENTRY };
@@ -123,7 +129,11 @@ export function useDataSources(
       const params = resolveValue(def.api.params ?? {}, ctx) as Record<string, any>;
       const data = resolveValue(def.api.data, ctx);
       const requestUrl = method === 'GET' ? appendQuery(url, params) : url;
-      const requestInit: RequestInit = { method, headers };
+      const requestInit: RuntimeRequestInit = {
+        method,
+        headers,
+        runtimeAccessScope: options?.accessScope ?? 'page',
+      };
       if (method !== 'GET' && data != null) {
         requestInit.body = JSON.stringify(data);
       }
@@ -142,7 +152,9 @@ export function useDataSources(
           method,
           url: requestUrl,
           headers,
-          ...(params && Object.keys(params).length > 0 ? { query: params as Record<string, unknown> } : {}),
+          ...(params && Object.keys(params).length > 0
+            ? { query: params as Record<string, unknown> }
+            : {}),
           ...(method !== 'GET' ? { data } : {}),
           dataSource: name,
         },
@@ -195,7 +207,9 @@ export function useDataSources(
               method,
               url: requestUrl,
               headers,
-              ...(params && Object.keys(params).length > 0 ? { query: params as Record<string, unknown> } : {}),
+              ...(params && Object.keys(params).length > 0
+                ? { query: params as Record<string, unknown> }
+                : {}),
               ...(method !== 'GET' ? { data } : {}),
               dataSource: name,
             },
@@ -204,6 +218,10 @@ export function useDataSources(
         }
       } catch (fetchError) {
         if ((fetchError as any)?.name === 'AbortError') {
+          return;
+        }
+        if (isRuntimeAccessHandledError(fetchError)) {
+          error = fetchError;
           return;
         }
 
@@ -228,7 +246,9 @@ export function useDataSources(
               method,
               url: requestUrl,
               headers,
-              ...(params && Object.keys(params).length > 0 ? { query: params as Record<string, unknown> } : {}),
+              ...(params && Object.keys(params).length > 0
+                ? { query: params as Record<string, unknown> }
+                : {}),
               ...(method !== 'GET' ? { data } : {}),
               dataSource: name,
             },
@@ -254,7 +274,14 @@ export function useDataSources(
         }
       }
     },
-    [executeActions, getRuntimeContext, options?.onDebugEvent, state],
+    [
+      executeActions,
+      getRuntimeContext,
+      options?.accessScope,
+      options?.onDebugEvent,
+      options?.fetcher,
+      state,
+    ],
   );
 
   useEffect(() => {
@@ -266,7 +293,8 @@ export function useDataSources(
       const depKey = safeJsonSnapshot(depValues);
       const initialized = initializedRef.current[name] === true;
       const shouldAutoRun = Boolean(def.auto) && !initialized;
-      const shouldDepsRun = initialized && (def.deps?.length ?? 0) > 0 && depKey !== prevDepKeyRef.current[name];
+      const shouldDepsRun =
+        initialized && (def.deps?.length ?? 0) > 0 && depKey !== prevDepKeyRef.current[name];
 
       const trigger = () => {
         void runDataSource(name, def);

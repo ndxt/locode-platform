@@ -18,6 +18,8 @@ export interface ReactPageLocodeContext {
 export type ReactPageRequestMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 export interface ReactPageRequestOptions {
+  /** Client-side feedback scope; only an explicitly declared page read can replace the page. */
+  accessScope?: 'page' | 'operation' | undefined;
   method?: ReactPageRequestMethod | undefined;
   query?: Record<string, unknown> | undefined;
   body?: unknown;
@@ -30,6 +32,7 @@ export type ReactPageRequestHandler = <T = unknown>(
 ) => Promise<T>;
 
 export interface ReactPageGatewayRequest {
+  accessScope?: 'page' | 'operation' | undefined;
   method?: ReactPageRequestMethod | undefined;
   query?: Record<string, unknown> | undefined;
   body?: unknown;

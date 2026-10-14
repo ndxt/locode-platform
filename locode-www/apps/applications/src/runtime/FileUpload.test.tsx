@@ -3,10 +3,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileUpload } from './FileUpload';
 import { FileUploadRuntimeContext } from './file-upload-context';
+import { RuntimeAccessBoundary } from './access-feedback/RuntimeAccessBoundary';
+import { accessFeedbackText } from './access-feedback/access-feedback-text';
+import { message } from 'antd';
 import {
   buildFileDownloadUrl,
   buildFilePreviewUrl,
   deleteFileInfo,
+  fetchFileContent,
   fetchFileInfo,
   uploadLocodeFile,
 } from './file-upload-api';
@@ -21,6 +25,9 @@ vi.mock('./file-upload-api', () => ({
       `${apiPrefix}/file/download/file/${encodeURIComponent(fileId)}`,
   ),
   deleteFileInfo: vi.fn().mockResolvedValue(undefined),
+  fetchFileContent: vi
+    .fn()
+    .mockImplementation(() => Promise.resolve({ blob: new Blob(['file content']) })),
   fetchFileInfo: vi.fn().mockResolvedValue({
     fileId: 'file-1',
     fileName: 'avatar.png',
@@ -30,7 +37,18 @@ vi.mock('./file-upload-api', () => ({
 }));
 
 describe('FileUpload', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const NativeURL = URL;
+    vi.stubGlobal(
+      'URL',
+      class extends NativeURL {
+        static createObjectURL = vi.fn(() => 'blob:guarded-file');
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  });
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -52,7 +70,8 @@ describe('FileUpload', () => {
   });
 
   it('opens the preview url when clicking a text list item name', async () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockImplementation(() => opened as unknown as Window);
 
     render(
       <FileUploadRuntimeContext.Provider
@@ -66,16 +85,30 @@ describe('FileUpload', () => {
     fireEvent.click(fileName);
 
     await waitFor(() => {
-      expect(open).toHaveBeenCalledWith(
-        '/apis/file/download/preview/file-1',
-        '_blank',
-        'noopener,noreferrer',
+      expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+      expect(opened.opener).toBeNull();
+      expect(opened.location.href).toBe('blob:guarded-file');
+      expect(fetchFileContent).toHaveBeenCalledWith(
+        'file-1',
+        'preview',
+        expect.objectContaining({ fetcher: expect.any(Function) }),
       );
     });
   });
 
   it('opens the original download url from the download action', async () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    let downloadName = '';
+    let downloadUrl = '';
+    vi.mocked(fetchFileContent).mockResolvedValueOnce({
+      blob: new Blob(['bytes']),
+      fileName: '服务器材料.pdf',
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadName = this.download;
+      downloadUrl = this.href;
+    });
 
     render(
       <FileUploadRuntimeContext.Provider
@@ -88,11 +121,8 @@ describe('FileUpload', () => {
     const downloadButton = await screen.findByTitle('Download file');
     fireEvent.click(downloadButton);
 
-    expect(open).toHaveBeenCalledWith(
-      '/apis/file/download/file/file-1',
-      '_blank',
-      'noopener,noreferrer',
-    );
+    await waitFor(() => expect(downloadName).toBe('服务器材料.pdf'));
+    expect(downloadUrl).toBe('blob:guarded-file');
   });
 
   it('keeps the upload list hidden when showUploadList is false', async () => {
@@ -126,7 +156,6 @@ describe('FileUpload', () => {
   });
 
   it('calls custom onDownload before opening the source file', async () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     const onDownload = vi.fn();
 
     render(
@@ -142,11 +171,7 @@ describe('FileUpload', () => {
 
     await waitFor(() => {
       expect(onDownload).toHaveBeenCalledWith(expect.objectContaining({ uid: 'file-1' }));
-      expect(open).toHaveBeenCalledWith(
-        '/apis/file/download/file/file-1',
-        '_blank',
-        'noopener,noreferrer',
-      );
+      expect(fetchFileContent).toHaveBeenCalledWith('file-1', 'download', expect.anything());
     });
   });
 
@@ -265,7 +290,10 @@ describe('FileUpload', () => {
     render(<FileUpload value="file-1" onChange={onChange} deleteOnRemove />);
     fireEvent.click(await screen.findByTitle('Remove file'));
     await waitFor(() =>
-      expect(deleteFileInfo).toHaveBeenCalledWith('file-1', { apiPrefix: '/apis/locode' }),
+      expect(deleteFileInfo).toHaveBeenCalledWith('file-1', {
+        apiPrefix: '/apis/locode',
+        fetcher: expect.any(Function),
+      }),
     );
     expect(onChange).toHaveBeenCalledWith('');
   });
@@ -357,5 +385,152 @@ describe('FileUpload', () => {
     expect(container.querySelector('a[href]')).toBeNull();
     expect(buildFileDownloadUrl).not.toHaveBeenCalled();
     expect(buildFilePreviewUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(['upload', 'download', 'delete'] as const)(
+    'keeps inputs and files when %s is denied, with one public operation toast',
+    async (operation) => {
+      const rawMessage = 'No auth: private backend role detail';
+      const failure = Object.assign(new Error(rawMessage), { status: 403 });
+      const toast = vi.spyOn(message, 'error').mockImplementation(() => undefined as never);
+      const warning = vi.spyOn(message, 'warning').mockImplementation(() => undefined as never);
+      if (operation === 'upload') vi.mocked(uploadLocodeFile).mockRejectedValueOnce(failure);
+      if (operation === 'download') vi.mocked(fetchFileContent).mockRejectedValueOnce(failure);
+      if (operation === 'delete') vi.mocked(deleteFileInfo).mockRejectedValueOnce(failure);
+      const onChange = vi.fn();
+      const { container } = render(
+        <RuntimeAccessBoundary fetcher={vi.fn()} pageName="材料登记">
+          {() => (
+            <div>
+              <input aria-label="未提交说明" defaultValue="保留未提交输入" />
+              <FileUpload
+                value="file-1"
+                multiple={operation === 'upload'}
+                onChange={onChange}
+                deleteOnRemove
+              />
+            </div>
+          )}
+        </RuntimeAccessBoundary>,
+      );
+      fireEvent.change(screen.getByLabelText('未提交说明'), {
+        target: { value: '用户刚写的未提交说明' },
+      });
+      if (operation === 'upload') {
+        fireEvent.change(container.querySelector('input[type="file"]')!, {
+          target: { files: [new File(['content'], '材料.pdf')] },
+        });
+      } else {
+        fireEvent.click(
+          await screen.findByTitle(operation === 'download' ? 'Download file' : 'Remove file'),
+        );
+      }
+      await waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
+      expect(warning).toHaveBeenCalledWith({
+        key: 'runtime-access-operation',
+        content: accessFeedbackText('operationForbidden'),
+      });
+      expect(screen.queryByTestId('runtime-access-feedback')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('未提交说明')).toHaveValue('用户刚写的未提交说明');
+      expect(await screen.findByText('avatar.png')).toBeInTheDocument();
+      expect(screen.queryByText(rawMessage)).not.toBeInTheDocument();
+      expect(toast).not.toHaveBeenCalled();
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('closes the reserved preview window on a denied request without a raw toast', async () => {
+    const opened = { opener: {}, location: { href: 'about:blank' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockImplementation(() => opened as unknown as Window);
+    const toast = vi.spyOn(message, 'error').mockImplementation(() => undefined as never);
+    const warning = vi.spyOn(message, 'warning').mockImplementation(() => undefined as never);
+    vi.mocked(fetchFileContent).mockRejectedValueOnce(
+      Object.assign(new Error('No auth: internal'), { status: 403 }),
+    );
+    render(
+      <RuntimeAccessBoundary fetcher={vi.fn()}>
+        {() => <FileUpload value="file-1" />}
+      </RuntimeAccessBoundary>,
+    );
+    fireEvent.click(await screen.findByText('avatar.png'));
+    await waitFor(() => expect(warning).toHaveBeenCalledOnce());
+    expect(screen.queryByTestId('runtime-access-feedback')).not.toBeInTheDocument();
+    expect(screen.getByText('avatar.png')).toBeInTheDocument();
+    expect(opened.close).toHaveBeenCalledOnce();
+    expect(opened.location.href).toBe('about:blank');
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each(['upload', 'delete'] as const)(
+    'keeps ordinary %s failure feedback and storage value',
+    async (operation) => {
+      const failure = new Error('storage temporarily unavailable');
+      const toast = vi.spyOn(message, 'error').mockImplementation(() => undefined as never);
+      if (operation === 'upload') vi.mocked(uploadLocodeFile).mockRejectedValueOnce(failure);
+      else vi.mocked(deleteFileInfo).mockRejectedValueOnce(failure);
+      const onChange = vi.fn();
+      const { container } = render(
+        <RuntimeAccessBoundary fetcher={vi.fn()}>
+          {() => (
+            <FileUpload
+              value={operation === 'upload' ? undefined : 'file-1'}
+              onChange={onChange}
+              deleteOnRemove
+            />
+          )}
+        </RuntimeAccessBoundary>,
+      );
+      if (operation === 'upload') {
+        fireEvent.change(container.querySelector('input[type="file"]')!, {
+          target: { files: [new File(['content'], '材料.pdf')] },
+        });
+      } else fireEvent.click(await screen.findByTitle('Remove file'));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(failure.message));
+      expect(screen.queryByTestId('runtime-access-feedback')).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('loads picture thumbnails once through the guard and revokes them on unmount', async () => {
+    const { container, rerender, unmount } = render(
+      <FileUpload value="file-1" listType="picture" />,
+    );
+    await waitFor(() => expect(container.querySelector('img')?.src).toBe('blob:guarded-file'));
+    expect(container.querySelector('img')?.src).not.toContain('/file/download/');
+    expect(fetchFileContent).toHaveBeenCalledTimes(1);
+    rerender(<FileUpload value="file-1" listType="picture" />);
+    expect(fetchFileContent).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:guarded-file');
+  });
+
+  it('preserves controlled remove delegation and value when its operation is denied', async () => {
+    const onChange = vi.fn();
+    const onRemove = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('No auth: callback role'), { status: 403 }));
+    const warning = vi.spyOn(message, 'warning').mockImplementation(() => undefined as never);
+    const toast = vi.spyOn(message, 'error').mockImplementation(() => undefined as never);
+    render(
+      <RuntimeAccessBoundary fetcher={vi.fn()}>
+        {() => (
+          <FileUpload
+            value="file-1"
+            fileAccessMode="controlled"
+            deleteOnRemove
+            onChange={onChange}
+            onRemove={onRemove}
+          />
+        )}
+      </RuntimeAccessBoundary>,
+    );
+    fireEvent.click(await screen.findByTitle('Remove file'));
+    await waitFor(() => expect(warning).toHaveBeenCalledOnce());
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(deleteFileInfo).not.toHaveBeenCalled();
+    expect(screen.getByText('file-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('runtime-access-feedback')).not.toBeInTheDocument();
+    expect(toast).not.toHaveBeenCalled();
   });
 });

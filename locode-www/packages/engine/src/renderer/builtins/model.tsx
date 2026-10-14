@@ -11,6 +11,7 @@ import {
 import type { ActionChain, PageSchema, PropValue } from '@shenbi/schema';
 import { useDesignRuntime } from '../../runtime/design-runtime';
 import { usePageRuntime } from '../../runtime/page-runtime';
+import { isRuntimeAccessHandledError } from '../../runtime/access-error';
 import { compileSchema } from '../../compiler/schema';
 import { NodeRenderer } from '../node-renderer';
 import type { NestedModuleInvoker } from '../../types/contracts';
@@ -188,6 +189,8 @@ export function Model(props: ModelProps): ReactElement | null {
         ? `页面模块嵌套超过 ${MAX_MODEL_DEPTH} 层: ${fileId}`
         : undefined;
   const [loadedFileId, setLoadedFileId] = useState<string>();
+  const loadedFileIdRef = useRef(loadedFileId);
+  loadedFileIdRef.current = loadedFileId;
   const [schema, setSchema] = useState<PageSchema | null>(null);
   const canonicalFileId = loadedFileId === fileId ? schema?.id || fileId : fileId;
   const modelFileChain = useMemo(
@@ -232,8 +235,12 @@ export function Model(props: ModelProps): ReactElement | null {
     }
 
     let isMounted = true;
+    if (loadedFileIdRef.current !== fileId) {
+      setSchema(null);
+    }
+    setError(null);
     setLoading(true);
-    fileLoader(fileId)
+    fileLoader(fileId, { accessScope: 'operation' })
       .then((s) => {
         if (isMounted) {
           if (parentChain.includes(s.id || fileId)) {
@@ -246,7 +253,9 @@ export function Model(props: ModelProps): ReactElement | null {
       })
       .catch((err) => {
         if (isMounted) {
-          setError(err instanceof Error ? err : new Error(String(err)));
+          setError(
+            isRuntimeAccessHandledError(err) || err instanceof Error ? err : new Error(String(err)),
+          );
         }
       })
       .finally(() => {
@@ -277,6 +286,9 @@ export function Model(props: ModelProps): ReactElement | null {
   }
 
   if (error) {
+    if (isRuntimeAccessHandledError(error)) {
+      return wrapInShell(createDesignPlaceholder(error.message));
+    }
     return wrapInShell(
       createElement('div', { style: { padding: 8, color: 'red' } }, `加载失败: ${error.message}`),
     );
@@ -344,6 +356,8 @@ function ModelRuntimeContent(props: ModelContentProps): ReactElement | null {
 
   // 子页面的 params = 子页面 Schema 中声明的默认值 + 宿主传入的覆盖值
   const runtime = usePageRuntime(schema, {
+    accessScope: 'operation',
+    accessScopeExplicit: true,
     params: hostParams,
     onEmit,
     ...(parentCtx.runtime.fetcher ? { fetcher: parentCtx.runtime.fetcher } : {}),

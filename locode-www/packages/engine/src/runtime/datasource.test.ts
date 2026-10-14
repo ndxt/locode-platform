@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
 import { useDataSources } from './datasource';
+import { createRuntimeAccessHandledError } from './access-error';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,7 +23,11 @@ function renderDataSourceHook(
   dataSources: PageSchema['dataSources'],
   state: Record<string, any>,
   executeActions: (actions: any, extra?: any) => Promise<void>,
-  getRuntimeContext?: () => { params?: Record<string, any>; computed?: Record<string, any>; refs?: Record<string, any> },
+  getRuntimeContext?: () => {
+    params?: Record<string, any>;
+    computed?: Record<string, any>;
+    refs?: Record<string, any>;
+  },
   options?: { onDebugEvent?: (event: unknown) => void },
 ) {
   let latest: Record<string, any> = {};
@@ -31,7 +36,11 @@ function renderDataSourceHook(
     defs: PageSchema['dataSources'];
     runtimeState: Record<string, any>;
     onExecute: (actions: any, extra?: any) => Promise<void>;
-    getContext?: () => { params?: Record<string, any>; computed?: Record<string, any>; refs?: Record<string, any> };
+    getContext?: () => {
+      params?: Record<string, any>;
+      computed?: Record<string, any>;
+      refs?: Record<string, any>;
+    };
     hookOptions?: { onDebugEvent?: (event: unknown) => void };
   }) {
     latest = useDataSources(
@@ -53,7 +62,11 @@ function renderDataSourceHook(
         defs: PageSchema['dataSources'];
         runtimeState: Record<string, any>;
         onExecute: (actions: any, extra?: any) => Promise<void>;
-        getContext?: () => { params?: Record<string, any>; computed?: Record<string, any>; refs?: Record<string, any> };
+        getContext?: () => {
+          params?: Record<string, any>;
+          computed?: Record<string, any>;
+          refs?: Record<string, any>;
+        };
         hookOptions?: { onDebugEvent?: (event: unknown) => void };
       } = {
         defs,
@@ -68,9 +81,7 @@ function renderDataSourceHook(
         harnessProps.hookOptions = options;
       }
 
-      root.render(
-        createElement(Harness, harnessProps),
-      );
+      root.render(createElement(Harness, harnessProps));
     });
   };
 
@@ -106,6 +117,31 @@ describe('runtime/datasource', () => {
     vi.restoreAllMocks();
   });
 
+  it('handled access failure skips datasource business errors and still runs cleanup', async () => {
+    const error = createRuntimeAccessHandledError('forbidden');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(error));
+    const executeActions = vi.fn().mockResolvedValue(undefined);
+    const defs: PageSchema['dataSources'] = {
+      users: {
+        auto: true,
+        api: { url: '/users' },
+        onError: [{ type: 'message', level: 'error', content: 'raw no auth' }],
+        onFinally: [{ type: 'setState', key: 'loading', value: false }],
+      },
+    };
+    const harness = renderDataSourceHook(defs, {}, executeActions);
+    await harness.mount();
+    await harness.flush();
+    expect(executeActions).toHaveBeenCalledExactlyOnceWith(defs.users?.onFinally, {
+      dataSource: 'users',
+      response: null,
+      error,
+    });
+    expect(harness.getLatest().users.loading).toBe(false);
+    expect(harness.getLatest().users.error).toBe(null);
+    await harness.unmount();
+  });
+
   it('auto 为 true 时会在初始化自动请求', async () => {
     const fetchMock = vi.fn().mockResolvedValue(createResponse({ list: [1, 2] }));
     vi.stubGlobal('fetch', fetchMock);
@@ -117,7 +153,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, {}, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      {},
+      vi.fn(async () => {}),
+    );
     await harness.mount();
     await harness.flush();
 
@@ -142,7 +182,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, { keyword: 'a' }, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      { keyword: 'a' },
+      vi.fn(async () => {}),
+    );
     await harness.mount();
     await harness.flush();
 
@@ -165,7 +209,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, { keyword: 'test' }, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      { keyword: 'test' },
+      vi.fn(async () => {}),
+    );
     await harness.mount();
     await harness.flush();
 
@@ -225,7 +273,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, {}, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      {},
+      vi.fn(async () => {}),
+    );
     await harness.mount();
     await harness.flush();
 
@@ -293,24 +345,36 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, {}, vi.fn(async () => {}), undefined, {
-      onDebugEvent,
-    });
+    const harness = renderDataSourceHook(
+      defs,
+      {},
+      vi.fn(async () => {}),
+      undefined,
+      {
+        onDebugEvent,
+      },
+    );
     await harness.mount();
     await harness.flush();
     expect(harness.getLatest().users.data).toEqual({ list: [1] });
     expect(onDebugEvent).toHaveBeenCalledTimes(2);
-    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      source: 'datasource',
-      phase: 'start',
-      request: expect.objectContaining({ dataSource: 'users' }),
-    }));
-    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      source: 'datasource',
-      phase: 'success',
-      status: 200,
-      response: { list: [1] },
-    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        source: 'datasource',
+        phase: 'start',
+        request: expect.objectContaining({ dataSource: 'users' }),
+      }),
+    );
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: 'datasource',
+        phase: 'success',
+        status: 200,
+        response: { list: [1] },
+      }),
+    );
     await harness.unmount();
   });
 
@@ -330,7 +394,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, {}, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      {},
+      vi.fn(async () => {}),
+    );
     await harness.mount();
     await harness.flush();
 
@@ -356,7 +424,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, { keyword: 'a' }, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      { keyword: 'a' },
+      vi.fn(async () => {}),
+    );
     await harness.mount();
 
     await harness.rerender(defs, { keyword: 'b' });
@@ -384,7 +456,11 @@ describe('runtime/datasource', () => {
       },
     };
 
-    const harness = renderDataSourceHook(defs, { keyword: 'a', other: 1 }, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      { keyword: 'a', other: 1 },
+      vi.fn(async () => {}),
+    );
     await harness.mount();
 
     await harness.rerender(defs, { keyword: 'b', other: 1 });
@@ -483,7 +559,11 @@ describe('runtime/datasource', () => {
     const filters: Record<string, any> = { keyword: 'a' };
     filters.self = filters;
 
-    const harness = renderDataSourceHook(defs, { filters }, vi.fn(async () => {}));
+    const harness = renderDataSourceHook(
+      defs,
+      { filters },
+      vi.fn(async () => {}),
+    );
     await harness.mount();
     await harness.flush();
 

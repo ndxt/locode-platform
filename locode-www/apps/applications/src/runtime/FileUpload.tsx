@@ -1,18 +1,26 @@
 import { applicationsText } from '../i18n';
 import { useCurrentLocale } from '@shenbi/i18n';
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Button, Image, Modal, Upload, message, type UploadFile, type UploadProps } from 'antd';
 import {
-  buildFileDownloadUrl,
-  buildFilePreviewUrl,
   deleteFileInfo,
+  fetchFileContent,
   fetchFileInfo,
   uploadLocodeFile,
   type FileUploadMode,
   type LocodeFileInfo,
 } from './file-upload-api';
 import { FileUploadRuntimeContext } from './file-upload-context';
+import { useRuntimeAccessGuard } from './access-feedback/RuntimeAccessBoundary';
 
 export interface FileUploadDisplayInfo {
   fileId: string;
@@ -57,15 +65,14 @@ function getFileName(fileInfo: LocodeFileInfo, fallback: string): string {
 function createDoneUploadFile(
   fileInfo: LocodeFileInfo,
   fallbackId: string,
-  apiPrefix?: string,
+  thumbUrl?: string,
 ): UploadFile {
   const fileId = fileInfo.fileId || fallbackId;
   return {
     uid: fileId,
     name: getFileName(fileInfo, fileId),
     status: 'done',
-    url: buildFileDownloadUrl(fileId, apiPrefix),
-    thumbUrl: buildFilePreviewUrl(fileId, apiPrefix),
+    ...(thumbUrl ? { thumbUrl } : {}),
     response: fileInfo,
   } as UploadFile;
 }
@@ -82,6 +89,10 @@ function isFileLike(value: unknown): value is File {
     typeof value.name === 'string' &&
     typeof value.slice === 'function'
   );
+}
+
+function isImageFile(fileName: string): boolean {
+  return /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(fileName);
 }
 
 function resolveShowUploadListConfig(
@@ -124,6 +135,7 @@ export function FileUpload({
 }: FileUploadProps) {
   useCurrentLocale();
   const runtimeContext = useContext(FileUploadRuntimeContext);
+  const accessGuard = useRuntimeAccessGuard();
   const resolvedApiPrefix = apiPrefix ?? runtimeContext.apiPrefix;
   const resolvedApplicationId = applicationId ?? runtimeContext.applicationId;
   const resolvedTopUnit = topUnit ?? runtimeContext.topUnit;
@@ -152,6 +164,37 @@ export function FileUpload({
     title: '',
     url: '',
   });
+  const objectUrls = useRef(new Set<string>());
+  const mounted = useRef(true);
+  const releaseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const createContentUrl = useCallback((blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    objectUrls.current.add(url);
+    return url;
+  }, []);
+  const releaseContentUrl = useCallback((url: string) => {
+    if (objectUrls.current.delete(url)) URL.revokeObjectURL(url);
+  }, []);
+  const releaseContentUrlLater = useCallback(
+    (url: string) => {
+      const timer = setTimeout(() => {
+        releaseTimers.current.delete(timer);
+        releaseContentUrl(url);
+      }, 60_000);
+      releaseTimers.current.add(timer);
+    },
+    [releaseContentUrl],
+  );
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      releaseTimers.current.forEach(clearTimeout);
+      releaseTimers.current.clear();
+      objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrls.current.clear();
+    };
+  }, []);
 
   const emitValue = useCallback(
     (nextList: UploadFile[]) => {
@@ -177,83 +220,172 @@ export function FileUpload({
       return;
     }
     let cancelled = false;
+    const thumbnailUrls: string[] = [];
     Promise.all(
       ids.map(async (fileId) => {
         try {
-          return await fetchFileInfo(fileId, { apiPrefix: resolvedApiPrefix });
-        } catch {
-          return { fileId, fileName: fileId };
+          const info = await fetchFileInfo(fileId, {
+            apiPrefix: resolvedApiPrefix,
+            fetcher: accessGuard.operationFetcher,
+          });
+          let thumbnailUrl: string | undefined;
+          if (!cancelled && listType !== 'text' && isImageFile(getFileName(info, fileId))) {
+            try {
+              const content = await fetchFileContent(fileId, 'preview', {
+                apiPrefix: resolvedApiPrefix,
+                fetcher: accessGuard.operationFetcher,
+              });
+              if (!cancelled) {
+                thumbnailUrl = createContentUrl(content.blob);
+                thumbnailUrls.push(thumbnailUrl);
+              }
+            } catch (error) {
+              if (!cancelled) accessGuard.reportError(error, 'operation');
+            }
+          }
+          return { info, thumbnailUrl };
+        } catch (error) {
+          if (!cancelled) accessGuard.reportError(error, 'operation');
+          return { info: { fileId, fileName: fileId }, thumbnailUrl: undefined };
         }
       }),
     ).then((fileInfos) => {
       if (!cancelled) {
         setFileList(
-          fileInfos.map((info, index) =>
-            createDoneUploadFile(info, ids[index]!, resolvedApiPrefix),
+          fileInfos.map(({ info, thumbnailUrl }, index) =>
+            createDoneUploadFile(info, ids[index]!, thumbnailUrl),
           ),
         );
       }
     });
     return () => {
       cancelled = true;
+      thumbnailUrls.forEach(releaseContentUrl);
     };
-  }, [controlledAccess, displayNames, resolvedApiPrefix, uploadedNames, valueKey]);
+  }, [
+    accessGuard,
+    controlledAccess,
+    createContentUrl,
+    displayNames,
+    listType,
+    releaseContentUrl,
+    resolvedApiPrefix,
+    uploadedNames,
+    valueKey,
+  ]);
 
   const handlePreview = useCallback<NonNullable<UploadProps['onPreview']>>(
     async (file) => {
-      await onPreview?.(file);
-      if (controlledAccess) return;
-      const fileId = String(file.uid);
-      if (listType === 'text') {
-        const url = String(file.thumbUrl || buildFilePreviewUrl(fileId, resolvedApiPrefix));
-        window.open(url, '_blank', 'noopener,noreferrer');
-        return;
+      const opened =
+        !controlledAccess && listType === 'text' ? window.open('about:blank', '_blank') : null;
+      if (opened) opened.opener = null;
+      try {
+        await onPreview?.(file);
+        if (controlledAccess) return;
+        const content = await fetchFileContent(String(file.uid), 'preview', {
+          apiPrefix: resolvedApiPrefix,
+          fetcher: accessGuard.operationFetcher,
+        });
+        if (!mounted.current) {
+          opened?.close();
+          return;
+        }
+        const url = createContentUrl(content.blob);
+        if (listType === 'text') {
+          if (opened) opened.location.href = url;
+          releaseContentUrlLater(url);
+          return;
+        }
+        if (preview.url) releaseContentUrl(preview.url);
+        setPreview({ open: true, title: String(file.name ?? ''), url });
+      } catch (error) {
+        opened?.close();
+        if (!accessGuard.reportError(error, 'operation'))
+          message.error(
+            error instanceof Error ? error.message : applicationsText('theFileAPIRequestFailed'),
+          );
       }
-      const url = String(
-        file.thumbUrl || file.url || buildFilePreviewUrl(fileId, resolvedApiPrefix),
-      );
-      setPreview({
-        open: true,
-        title: String(file.name ?? ''),
-        url,
-      });
     },
-    [controlledAccess, listType, onPreview, resolvedApiPrefix],
+    [
+      accessGuard,
+      controlledAccess,
+      createContentUrl,
+      listType,
+      onPreview,
+      preview.url,
+      releaseContentUrl,
+      releaseContentUrlLater,
+      resolvedApiPrefix,
+    ],
   );
 
   const handleDownload = useCallback<NonNullable<UploadProps['onDownload']>>(
-    (file) => {
-      onDownload?.(file);
-      if (controlledAccess) return;
-      const fileId = String(file.uid);
-      const url = String(file.url || buildFileDownloadUrl(fileId, resolvedApiPrefix));
-      window.open(url, '_blank', 'noopener,noreferrer');
+    async (file) => {
+      try {
+        await onDownload?.(file);
+        if (controlledAccess) return;
+        const content = await fetchFileContent(String(file.uid), 'download', {
+          apiPrefix: resolvedApiPrefix,
+          fetcher: accessGuard.operationFetcher,
+        });
+        if (!mounted.current) return;
+        const url = createContentUrl(content.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = content.fileName || String(file.name ?? file.uid);
+        link.click();
+        releaseContentUrlLater(url);
+      } catch (error) {
+        if (!accessGuard.reportError(error, 'operation'))
+          message.error(
+            error instanceof Error ? error.message : applicationsText('theFileAPIRequestFailed'),
+          );
+      }
     },
-    [controlledAccess, onDownload, resolvedApiPrefix],
+    [
+      accessGuard,
+      controlledAccess,
+      createContentUrl,
+      onDownload,
+      releaseContentUrlLater,
+      resolvedApiPrefix,
+    ],
   );
 
   const handleRemove = useCallback<NonNullable<UploadProps['onRemove']>>(
     async (file) => {
-      const customResult = await onRemove?.(file);
-      if (customResult === false) {
-        return false;
-      }
-      if (deleteOnRemove && !controlledAccess) {
-        try {
-          await deleteFileInfo(String(file.uid), { apiPrefix: resolvedApiPrefix });
-        } catch (error) {
+      try {
+        const customResult = await onRemove?.(file);
+        if (customResult === false) return false;
+        if (deleteOnRemove && !controlledAccess) {
+          await deleteFileInfo(String(file.uid), {
+            apiPrefix: resolvedApiPrefix,
+            fetcher: accessGuard.operationFetcher,
+          });
+        }
+      } catch (error) {
+        if (!accessGuard.reportError(error, 'operation'))
           message.error(
             error instanceof Error ? error.message : applicationsText('fileDeletionFailed'),
           );
-          return false;
-        }
+        return false;
       }
       const nextList = fileList.filter((item) => item.uid !== file.uid);
+      if (file.thumbUrl) releaseContentUrl(file.thumbUrl);
       setFileList(nextList);
       emitValue(nextList);
       return true;
     },
-    [controlledAccess, deleteOnRemove, emitValue, fileList, onRemove, resolvedApiPrefix],
+    [
+      accessGuard,
+      controlledAccess,
+      deleteOnRemove,
+      emitValue,
+      fileList,
+      onRemove,
+      releaseContentUrl,
+      resolvedApiPrefix,
+    ],
   );
 
   const handleCustomRequest = useCallback<NonNullable<UploadProps['customRequest']>>(
@@ -267,6 +399,7 @@ export function FileUpload({
       try {
         const fileInfo = await uploadLocodeFile(actualFile, {
           apiPrefix: resolvedApiPrefix,
+          fetcher: accessGuard.operationFetcher,
           applicationId: resolvedApplicationId,
           topUnit: resolvedTopUnit,
           libraryId: resolvedLibraryId,
@@ -275,12 +408,19 @@ export function FileUpload({
           chunkSize,
           onProgress,
         });
+        if (!mounted.current) return;
         const fileId = fileInfo.fileId ?? actualFile.name;
         const fileName = getFileName(fileInfo, actualFile.name);
         uploadedNames.set(fileId, fileName);
         const nextFile = controlledAccess
           ? createControlledUploadFile(fileId, fileName)
-          : createDoneUploadFile(fileInfo, fileId, resolvedApiPrefix);
+          : createDoneUploadFile(
+              fileInfo,
+              fileId,
+              listType !== 'text' && isImageFile(fileName)
+                ? createContentUrl(actualFile)
+                : undefined,
+            );
         setFileList((previous) => {
           const baseList =
             resolvedMaxCount === 1 ? [] : previous.filter((item) => item.uid !== nextFile.uid);
@@ -292,15 +432,19 @@ export function FileUpload({
         onSuccess?.(fileInfo);
         message.success(applicationsText('uploadSuccessful'));
       } catch (error) {
-        message.error(error instanceof Error ? error.message : applicationsText('uploadFailed'));
+        if (!accessGuard.reportError(error, 'operation'))
+          message.error(error instanceof Error ? error.message : applicationsText('uploadFailed'));
         onError?.(error as Error);
       }
     },
     [
+      accessGuard,
       chunkSize,
       controlledAccess,
+      createContentUrl,
       emitValue,
       folderPath,
+      listType,
       resolvedApiPrefix,
       resolvedApplicationId,
       resolvedLibraryId,
@@ -364,7 +508,10 @@ export function FileUpload({
           open={preview.open}
           title={preview.title}
           width="auto"
-          onCancel={() => setPreview((current) => ({ ...current, open: false }))}
+          onCancel={() => {
+            if (preview.url) releaseContentUrl(preview.url);
+            setPreview({ open: false, title: '', url: '' });
+          }}
         >
           <Image preview={false} src={preview.url} style={{ maxHeight: '80vh' }} />
         </Modal>

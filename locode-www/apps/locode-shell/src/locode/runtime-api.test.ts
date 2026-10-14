@@ -16,6 +16,57 @@ function createClient(request: unknown): RuntimeClient {
 }
 
 describe('locode runtime page loader', () => {
+  it.each([
+    [
+      'multipart',
+      () => {
+        const body = new FormData();
+        body.append('file', new File(['ok'], 'report.txt'));
+        return body;
+      },
+    ],
+    ['blob', () => new Blob(['ok'], { type: 'application/octet-stream' })],
+    ['array buffer', () => new Uint8Array([1, 2]).buffer],
+    ['typed array', () => new Uint8Array([1, 2])],
+    ['URL encoded form', () => new URLSearchParams({ fileId: 'file-1' })],
+    ['stream', () => new ReadableStream()],
+  ] as const)(
+    'does not override the browser content type for a %s body',
+    async (_kind, createBody) => {
+      const baseFetch = vi.fn().mockResolvedValue(new Response('{}'));
+      const runtimeFetch = createLocodeAuthorizedFetch(baseFetch);
+      const body = createBody();
+      await runtimeFetch('/file/upload/whole', { method: 'POST', body });
+      const init = baseFetch.mock.calls[0]?.[1] as RequestInit;
+      expect(new Headers(init.headers).has('Content-Type')).toBe(false);
+      expect(init.body).toBe(body);
+      expect(init.credentials).toBe('include');
+    },
+  );
+
+  it('retains the default JSON header for serialized request bodies', async () => {
+    const baseFetch = vi.fn().mockResolvedValue(new Response('{}'));
+    await createLocodeAuthorizedFetch(baseFetch)('/dde/run/save', {
+      method: 'POST',
+      body: '{"value":1}',
+    });
+    expect(new Headers(baseFetch.mock.calls[0]?.[1]?.headers).get('Content-Type')).toBe(
+      'application/json',
+    );
+  });
+
+  it('keeps an explicitly provided content type', async () => {
+    const baseFetch = vi.fn().mockResolvedValue(new Response('{}'));
+    await createLocodeAuthorizedFetch(baseFetch)('/file/upload/range', {
+      method: 'POST',
+      body: 'raw bytes',
+      headers: { 'Content-Type': 'application/octet-stream' },
+    });
+    expect(new Headers(baseFetch.mock.calls[0]?.[1]?.headers).get('Content-Type')).toBe(
+      'application/octet-stream',
+    );
+  });
+
   it('keeps agent runtime fetch actions out of the locode backend proxy', async () => {
     const baseFetch = vi.fn().mockResolvedValue(new Response('{}')) as unknown as typeof fetch;
     const runtimeFetch = createLocodeAuthorizedFetch(baseFetch);
@@ -607,13 +658,11 @@ export default function Page() {
 
 describe('runtime resource identity transport', () => {
   it('passes app scope outside business params and adopts canonical page identity', async () => {
-    const request = vi
-      .fn()
-      .mockResolvedValue({
-        pageId: 'artifact-page',
-        applicationId: 'app-a',
-        pageDefinition: { id: 'node-page', body: [] },
-      });
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'artifact-page',
+      applicationId: 'app-a',
+      pageDefinition: { id: 'node-page', body: [] },
+    });
     const result = await loadLocodeRuntimePageDraftDetail('node-page', createClient(request), {
       applicationId: 'app-a',
     });

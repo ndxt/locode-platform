@@ -62,6 +62,9 @@ import {
 import { type LoginDirectoryOption } from './builtin_pages/login/default';
 import { resolveCapabilityTenant, useCapabilityStore } from './runtime/agent/use-capability-store';
 import { RuntimePageView } from './runtime/RuntimePageView';
+import { RuntimeAccessBoundary } from './runtime/access-feedback/RuntimeAccessBoundary';
+import { RuntimeAccessFeedback } from './runtime/access-feedback/RuntimeAccessFeedback';
+import { classifyRuntimeAccessError } from './runtime/access-feedback/access-error';
 import {
   buildRuntimePagePath,
   buildRuntimePageSearch,
@@ -95,7 +98,7 @@ interface PageLoadState {
   draftPreview?: boolean;
   emptyEntry?: boolean;
   error?: string;
-  errorKind?: 'definition' | 'draft' | 'permission' | 'load';
+  errorKind?: 'definition' | 'draft' | 'permission' | 'login' | 'load';
 }
 
 interface ApplicationPreloadState {
@@ -103,6 +106,7 @@ interface ApplicationPreloadState {
   applicationId?: string;
   application?: LocodeApplicationDetail;
   error?: string;
+  failure?: unknown;
 }
 
 /** 未登录时按应用所属租户拉取的企业登录目录（/sys/user-directory/list/{topUnit}?canLogin=true） */
@@ -173,24 +177,32 @@ function RuntimeSpin({ description }: { description: string }) {
 function RuntimeErrorResult({
   message,
   kind,
+  onLogin,
 }: {
   message?: string | undefined;
   kind?: PageLoadState['errorKind'];
+  onLogin?: (() => void) | undefined;
 }) {
   useCurrentLocale();
+  const navigate = useNavigate();
+  if (kind === 'permission' || kind === 'login') {
+    return (
+      <RuntimeAccessFeedback
+        kind={kind === 'login' ? 'login' : 'forbidden'}
+        onBack={() => navigate(-1)}
+        onLogin={onLogin}
+      />
+    );
+  }
   const title =
     kind === 'definition'
       ? applicationsText('pageDoesNotExistOrHasNot')
       : kind === 'draft'
         ? applicationsText('pageDraftDoesNotExistOrHas')
-        : kind === 'permission'
-          ? applicationsText('youDoNotHaveAccessToThis')
-          : applicationsText('pageFailedToLoad');
+        : applicationsText('pageFailedToLoad');
   return (
     <Result
-      status={
-        kind === 'permission' ? '403' : kind === 'definition' || kind === 'draft' ? '404' : '500'
-      }
+      status={kind === 'definition' || kind === 'draft' ? '404' : '500'}
       title={title}
       subTitle={
         message === title
@@ -934,6 +946,7 @@ export function App() {
             loading: false,
             applicationId,
             error: extractErrorMessage(error),
+            failure: error,
           });
         }
       });
@@ -941,7 +954,13 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [directPageRoute, documentsRoute, routeContext.applicationId]);
+  }, [
+    directPageRoute,
+    documentsRoute,
+    routeContext.applicationId,
+    auth.state.user?.userCode,
+    sessionRevision,
+  ]);
 
   // 未登录时按应用所属租户拉取企业登录目录，替代全局 LDAP 目录列表
   useEffect(() => {
@@ -1065,7 +1084,7 @@ export function App() {
         let resolvedPageId = routeContext.pageId;
 
         if (applicationPreload.error) {
-          throw new Error(applicationPreload.error);
+          throw applicationPreload.failure ?? new Error(applicationPreload.error);
         }
 
         if (resolvedPageId) {
@@ -1138,13 +1157,16 @@ export function App() {
       } catch (error) {
         if (!cancelled) {
           const failure = error as { runtimePageError?: string; status?: number } | null;
+          const accessKind = classifyRuntimeAccessError(error);
           const errorKind =
             failure?.runtimePageError === 'definition'
               ? 'definition'
               : failure?.runtimePageError === 'draft'
                 ? 'draft'
-                : failure?.status === 401 || failure?.status === 403
-                  ? 'permission'
+                : accessKind
+                  ? accessKind === 'login'
+                    ? 'login'
+                    : 'permission'
                   : 'load';
           setLoadState({ loading: false, error: extractErrorMessage(error), errorKind });
         }
@@ -1164,6 +1186,7 @@ export function App() {
     applicationPreload.loading,
     applicationPreload.application,
     applicationPreload.error,
+    applicationPreload.failure,
     directPageRoute,
     documentsRoute,
     location,
@@ -1613,43 +1636,56 @@ export function App() {
             loadState.application?.appName ??
             applicationsText('applicationPage')}
         </h1>
-        {reactPageSource !== undefined ? (
-          <Suspense fallback={<RuntimeSpin description={applicationsText('loadingPage')} />}>
-            <ReactPageRuntimeView
-              key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
-              source={reactPageProject?.source ?? reactPageSource}
-              entryFileName={reactPageProject?.entryFileName}
-              modules={reactPageProject?.modules}
-              fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
-              pageId={loadState.pageId ?? loadState.page?.id}
-              appId={directPageRoute ? undefined : runtimeShellApplicationId}
-              fetcher={runtimeFetch}
-              params={{
-                ...loadState.page?.params,
-                ...decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams),
-              }}
-            />
-          </Suspense>
-        ) : (
-          <RuntimePageView
-            capabilityStore={capabilityStore}
-            key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
-            schema={loadState.page!}
-            fetcher={runtimeFetch}
-            gatewayExecutor={gatewayExecutor}
-            gatewayDownloader={gatewayDownloader}
-            {...(!directPageRoute && runtimeShellApplicationId
-              ? { applicationId: runtimeShellApplicationId }
-              : {})}
-            topUnit={loadState.topUnit}
-            fileLoader={fileLoader}
-            params={decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams)}
-            surface={loadState.pageDetail?.surface}
-            onBackResult={(result) =>
-              rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
-            }
-          />
-        )}
+        <RuntimeAccessBoundary
+          key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
+          pageName={loadState.page?.name}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+          gatewayDownloader={gatewayDownloader}
+          fileLoader={fileLoader}
+          onBack={() => navigate(-1)}
+          onLogin={requestLogin}
+        >
+          {(access) =>
+            reactPageSource !== undefined ? (
+              <Suspense fallback={<RuntimeSpin description={applicationsText('loadingPage')} />}>
+                <ReactPageRuntimeView
+                  key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
+                  source={reactPageProject?.source ?? reactPageSource}
+                  entryFileName={reactPageProject?.entryFileName}
+                  modules={reactPageProject?.modules}
+                  fileName={`${loadState.page?.name ?? loadState.pageId ?? 'react-page'}.page.tsx`}
+                  pageId={loadState.pageId ?? loadState.page?.id}
+                  appId={directPageRoute ? undefined : runtimeShellApplicationId}
+                  fetcher={access.fetcher}
+                  params={{
+                    ...loadState.page?.params,
+                    ...decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams),
+                  }}
+                />
+              </Suspense>
+            ) : (
+              <RuntimePageView
+                capabilityStore={capabilityStore}
+                key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
+                schema={loadState.page!}
+                fetcher={access.fetcher}
+                gatewayExecutor={access.gatewayExecutor!}
+                gatewayDownloader={access.gatewayDownloader}
+                {...(!directPageRoute && runtimeShellApplicationId
+                  ? { applicationId: runtimeShellApplicationId }
+                  : {})}
+                topUnit={loadState.topUnit}
+                fileLoader={access.fileLoader}
+                params={decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams)}
+                surface={loadState.pageDetail?.surface}
+                onBackResult={(result) =>
+                  rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
+                }
+              />
+            )
+          }
+        </RuntimeAccessBoundary>
       </main>
     );
   };
@@ -1700,28 +1736,41 @@ export function App() {
         <h1 className="runtime-page-title">
           {entry.page.name ?? entry.application?.appName ?? applicationsText('applicationPage')}
         </h1>
-        <RuntimePageView
-          capabilityStore={capabilityStore}
-          key={entry.routeIdentity}
-          schema={entry.page}
+        <RuntimeAccessBoundary
+          key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${entry.routeIdentity}`}
+          pageName={entry.page.name}
           fetcher={runtimeFetch}
           gatewayExecutor={gatewayExecutor}
           gatewayDownloader={gatewayDownloader}
-          {...(!entry.directPageRoute && entry.applicationId
-            ? { applicationId: entry.applicationId }
-            : {})}
-          topUnit={entry.topUnit}
           fileLoader={fileLoader}
-          params={decodePageParameterValues(entry.page.paramsSchema, entry.pageParams ?? {})}
-          surface={entry.pageDetail?.surface}
-          active={active}
-          routeResult={routeResult?.result}
-          routeResultVersion={routeResult?.version}
-          onBackResult={(result) => rememberMobileRouteBackResult(entry.routeIdentity, result)}
-          onRouteResultConsumed={(version) =>
-            consumeMobileRouteResult(entry.routeIdentity, version)
-          }
-        />
+          onBack={() => navigate(-1)}
+          onLogin={requestLogin}
+        >
+          {(access) => (
+            <RuntimePageView
+              capabilityStore={capabilityStore}
+              key={entry.routeIdentity}
+              schema={entry.page}
+              fetcher={access.fetcher}
+              gatewayExecutor={access.gatewayExecutor!}
+              gatewayDownloader={access.gatewayDownloader}
+              {...(!entry.directPageRoute && entry.applicationId
+                ? { applicationId: entry.applicationId }
+                : {})}
+              topUnit={entry.topUnit}
+              fileLoader={access.fileLoader}
+              params={decodePageParameterValues(entry.page.paramsSchema, entry.pageParams ?? {})}
+              surface={entry.pageDetail?.surface}
+              active={active}
+              routeResult={routeResult?.result}
+              routeResultVersion={routeResult?.version}
+              onBackResult={(result) => rememberMobileRouteBackResult(entry.routeIdentity, result)}
+              onRouteResultConsumed={(version) =>
+                consumeMobileRouteResult(entry.routeIdentity, version)
+              }
+            />
+          )}
+        </RuntimeAccessBoundary>
       </main>
     );
   };
@@ -1771,7 +1820,7 @@ export function App() {
       return (
         <ApplicationRuntimeLayout
           configuration={applicationPreload.application?.appSetUp}
-          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
           frameworkPage={
             defaultUnconfiguredPageReference(
               applicationPreload.application?.appSetUp?.frameworkPage,
@@ -1814,7 +1863,7 @@ export function App() {
         return (
           <ApplicationRuntimeLayout
             configuration={applicationPreload.application?.appSetUp}
-            key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+            key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
             frameworkPage={
               defaultUnconfiguredPageReference(
                 applicationPreload.application?.appSetUp?.frameworkPage,
@@ -1855,7 +1904,7 @@ export function App() {
       return (
         <ApplicationRuntimeLayout
           configuration={applicationPreload.application?.appSetUp}
-          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
           frameworkPage={
             defaultUnconfiguredPageReference(
               applicationPreload.application?.appSetUp?.frameworkPage,
@@ -1900,7 +1949,7 @@ export function App() {
     return (
       <ApplicationRuntimeLayout
         configuration={applicationPreload.application?.appSetUp}
-        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
         frameworkPage={
           defaultUnconfiguredPageReference(
             applicationPreload.application?.appSetUp?.frameworkPage,
@@ -1941,7 +1990,11 @@ export function App() {
           {loadState.emptyEntry ? (
             <Result status="info" title={applicationsText('applicationEmptyEntry')} />
           ) : (
-            <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
+            <RuntimeErrorResult
+              message={loadState.error}
+              kind={loadState.errorKind}
+              onLogin={requestLogin}
+            />
           )}
         </div>
       );
@@ -1950,7 +2003,7 @@ export function App() {
     return (
       <ApplicationRuntimeLayout
         configuration={applicationPreload.application?.appSetUp}
-        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
         frameworkPage={
           defaultUnconfiguredPageReference(
             applicationPreload.application?.appSetUp?.frameworkPage,
@@ -1983,7 +2036,11 @@ export function App() {
           {loadState.emptyEntry ? (
             <Result status="info" title={applicationsText('applicationEmptyEntry')} />
           ) : (
-            <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
+            <RuntimeErrorResult
+              message={loadState.error}
+              kind={loadState.errorKind}
+              onLogin={requestLogin}
+            />
           )}
         </div>
       </ApplicationRuntimeLayout>
@@ -1998,7 +2055,7 @@ export function App() {
     return (
       <ApplicationRuntimeLayout
         configuration={applicationPreload.application?.appSetUp}
-        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
         frameworkPage={
           defaultUnconfiguredPageReference(
             applicationPreload.application?.appSetUp?.frameworkPage,
@@ -2039,7 +2096,7 @@ export function App() {
   return (
     <ApplicationRuntimeLayout
       configuration={applicationPreload.application?.appSetUp}
-      key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}`}
+      key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
       frameworkPage={
         defaultUnconfiguredPageReference(
           applicationPreload.application?.appSetUp?.frameworkPage,

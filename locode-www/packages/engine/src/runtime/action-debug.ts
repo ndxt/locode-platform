@@ -1,5 +1,6 @@
 import { captureDebugValue } from './debug-capture';
 import type { ExpressionContext } from '@shenbi/schema';
+import type { RuntimeAccessScope } from './access-error';
 
 export type RuntimeActionScopeKind =
   | 'unknown'
@@ -80,6 +81,9 @@ export interface RuntimeActionDebugController {
 }
 
 export interface RuntimeActionExecutionOptions {
+  /** Preserve request intent independently of method/debug scope changes. */
+  accessScope?: RuntimeAccessScope | undefined;
+  accessScopeExplicit?: boolean | undefined;
   generation?: unknown;
   executionId?: string;
   scope?: RuntimeActionScope;

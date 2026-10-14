@@ -70,6 +70,62 @@ describe('runtime/page-runtime', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('root initialization, including expression method calls, is page scope; UI calls are operations', async () => {
+    const gatewayExecutor = vi.fn().mockResolvedValue({ status: 200, data: {}, logs: [] });
+    const page: PageSchema = {
+      body: [],
+      methods: { query: { body: [{ type: 'callGateway', gatewayFileId: 'main-list' }] } },
+      lifecycle: {
+        onLoad: [{ type: 'callMethod', name: 'query' }],
+        onMount: [{ type: 'script', code: 'return ctx.query();' }],
+        onUnmount: [{ type: 'callMethod', name: 'query' }],
+      },
+    };
+    const harness = renderPageRuntimeHook(page, { gatewayExecutor });
+    await harness.mount();
+    await harness.flush();
+    expect(gatewayExecutor.mock.calls.map(([, request]) => request.accessScope)).toEqual([
+      'page',
+      'page',
+    ]);
+    await act(async () =>
+      harness.getLatest().executeActions([{ type: 'callMethod', name: 'query' }]),
+    );
+    expect(gatewayExecutor.mock.calls[2]?.[1].accessScope).toBe('operation');
+    await harness.unmount();
+    expect(gatewayExecutor.mock.calls[3]?.[1].accessScope).toBe('operation');
+  });
+
+  it.each(['page', 'operation'] as const)(
+    'automatic datasource and callback inherit runtime %s scope',
+    async (accessScope) => {
+      const fetcher = vi.fn().mockResolvedValue(createResponse([]));
+      const gatewayExecutor = vi.fn().mockResolvedValue({ status: 200, data: {}, logs: [] });
+      const page: PageSchema = {
+        body: [],
+        dataSources: {
+          main: {
+            auto: true,
+            api: { url: '/main' },
+            onSuccess: [{ type: 'callGateway', gatewayFileId: 'summary' }],
+          },
+        },
+      };
+      const harness = renderPageRuntimeHook(page, { fetcher, gatewayExecutor, accessScope });
+      await harness.mount();
+      await harness.flush();
+      expect(fetcher).toHaveBeenCalledWith(
+        '/main',
+        expect.objectContaining({ runtimeAccessScope: accessScope }),
+      );
+      expect(gatewayExecutor).toHaveBeenCalledWith(
+        'summary',
+        expect.objectContaining({ accessScope, accessScopeExplicit: false }),
+      );
+      await harness.unmount();
+    },
+  );
+
   it('observes actual lifecycle failures once, retains diagnostics and never retries', async () => {
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const observer = vi.fn();

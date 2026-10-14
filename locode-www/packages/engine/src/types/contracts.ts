@@ -10,6 +10,7 @@ import type {
   SchemaNode,
 } from '@shenbi/schema';
 import type { GatewayRequest } from '../gateway/types';
+import type { RuntimeFetcher, RuntimeRequestContext } from '../runtime/access-error';
 
 export interface CompiledExpression {
   fn: (ctx: ExpressionContext) => any;
@@ -72,7 +73,7 @@ export interface NestedModuleInvoker {
 
 export interface PageRuntime {
   /** Host HTTP adapter inherited by nested Model runtimes. */
-  fetcher?: typeof fetch | undefined;
+  fetcher?: RuntimeFetcher | undefined;
   state: Record<string, any>;
   dispatch: (action: StateAction) => void;
   executeActions: (
@@ -168,7 +169,9 @@ export interface ShenbiContextValue {
   /** Runtime router adapter supplied by host applications; nested Model pages inherit it. */
   router?: RuntimeRouterAdapter | undefined;
   /** 加载子页面 Schema 的加载器，由宿主环境（如编辑器或预览桌面）提供 */
-  fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
+  fileLoader?:
+    | ((fileId: string, context?: RuntimeRequestContext) => Promise<PageSchema>)
+    | undefined;
   /** 加载 Gateway 文档的加载器，嵌套页面（Model）需继承此配置以支持 callGateway 动作 */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   /** 执行 Gateway 文件的执行器，宿主可接到后端 /dde/runDraft|run 接口 */

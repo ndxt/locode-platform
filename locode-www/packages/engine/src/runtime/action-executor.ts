@@ -1,4 +1,10 @@
 import { captureDebugValue } from './debug-capture';
+import {
+  isRuntimeAccessHandledError,
+  type RuntimeAccessScope,
+  type RuntimeFetcher,
+  type RuntimeRequestInit,
+} from './access-error';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type {
@@ -78,7 +84,10 @@ export interface ExecutorOptions {
   message?: MessageAdapter;
   notification?: NotificationAdapter;
   confirm?: ConfirmAdapter;
-  fetcher?: typeof fetch;
+  fetcher?: RuntimeFetcher;
+  /** Inherited by nested action execution, independently from debugger scope. */
+  accessScope?: RuntimeAccessScope | undefined;
+  accessScopeExplicit?: boolean | undefined;
   /** Load a Gateway document by file ID (for callGateway actions) */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
   /** Execute a Gateway file remotely (for shell-backed callGateway debug/run actions) */
@@ -138,7 +147,7 @@ function toArray<T>(value: T[] | undefined): T[] {
   return Array.isArray(value) ? value : [];
 }
 
-function getFetcher(options: ExecutorOptions): typeof fetch {
+function getFetcher(options: ExecutorOptions): RuntimeFetcher {
   if (options.fetcher) {
     return options.fetcher;
   }
@@ -621,6 +630,10 @@ function createNestedExecutionOptions(
   patch: Partial<RuntimeActionExecutionOptions>,
 ): RuntimeActionExecutionOptions {
   return {
+    ...(parent.accessScope !== undefined ? { accessScope: parent.accessScope } : {}),
+    ...(parent.accessScopeExplicit !== undefined
+      ? { accessScopeExplicit: parent.accessScopeExplicit }
+      : {}),
     ...(parent.executionId !== undefined ? { executionId: parent.executionId } : {}),
     ...(parent.scope !== undefined ? { scope: parent.scope } : {}),
     ...(parent.pathPrefix !== undefined ? { pathPrefix: parent.pathPrefix } : {}),
@@ -824,10 +837,16 @@ export async function executeActions(
     if (!options.actionDebugController?.isCancelled?.()) dispatchCurrent(action);
   };
   const executionId = executionOptions.executionId ?? createRuntimeActionExecutionId();
+  const accessScope = executionOptions.accessScope ?? options.accessScope ?? 'operation';
+  const accessScopeExplicit =
+    executionOptions.accessScopeExplicit ?? options.accessScopeExplicit ?? false;
+  options = { ...options, accessScope, accessScopeExplicit };
   const scope = executionOptions.scope ?? DEFAULT_ACTION_SCOPE;
   const pathPrefix = executionOptions.pathPrefix;
   const depth = executionOptions.depth ?? 0;
   const nestedBaseOptions: RuntimeActionExecutionOptions = {
+    accessScope,
+    accessScopeExplicit,
     executionId,
     scope,
     depth,
@@ -978,7 +997,8 @@ export async function executeActions(
           });
 
           try {
-            const requestInit: RequestInit = {
+            const requestInit: RuntimeRequestInit = {
+              runtimeAccessScope: accessScope,
               method,
               headers: headers as HeadersInit,
             };
@@ -1045,6 +1065,7 @@ export async function executeActions(
             });
           } catch (error) {
             fetchError = error;
+            if (isRuntimeAccessHandledError(error)) throw error;
             const errorCtx: ExpressionContext = { ...ctx, error };
             await executeIfPresent(
               action.onError,
@@ -1330,6 +1351,7 @@ export async function executeActions(
                 }
               : undefined;
           } catch (error) {
+            if (isRuntimeAccessHandledError(error)) throw error;
             const errorCtx: ExpressionContext = { ...ctx, error, errorInfo: error };
             await executeIfPresent(
               action.onError,
@@ -1408,7 +1430,8 @@ export async function executeActions(
           ) => any;
           try {
             await scriptRunner(ctx);
-          } catch {
+          } catch (error) {
+            if (isRuntimeAccessHandledError(error)) throw error;
             // 自定义脚本异常不阻塞主流程
           }
           break;
@@ -1558,6 +1581,8 @@ export async function executeActions(
           const actionMethod = normalizeGatewayHttpMethod(action.method);
           const filenameValue = resolveValue(action.filename, ctx);
           const request: GatewayRequest & { filename?: string | undefined } = {
+            accessScope: 'operation',
+            accessScopeExplicit: true,
             method: actionMethod ?? 'GET',
             path: '',
             query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
@@ -1587,6 +1612,7 @@ export async function executeActions(
                 )
               : undefined;
           } catch (error: any) {
+            if (isRuntimeAccessHandledError(error)) throw error;
             const errorCtx: ExpressionContext = { ...ctx, error };
             if (action.onError && action.onError.length > 0) {
               await executeActions(action.onError, errorCtx, dispatch, options, {
@@ -1661,6 +1687,7 @@ export async function executeActions(
                 const doc = await options.gatewayLoader(fileId);
                 runtime = createGatewayRuntime(doc as unknown as GatewayDocument);
               } catch (error) {
+                if (isRuntimeAccessHandledError(error)) throw error;
                 if (!options.gatewayExecutor) {
                   throw error;
                 }
@@ -1668,6 +1695,8 @@ export async function executeActions(
             }
             const actionMethod = normalizeGatewayHttpMethod(action.method);
             const gwRequest: GatewayRequest = {
+              accessScope,
+              accessScopeExplicit,
               method: actionMethod ?? runtime?.httpMethod ?? 'GET',
               path: runtime?.path ?? '',
               query: (resolveValue(action.params ?? {}, ctx) ?? {}) as Record<string, string>,
@@ -1756,6 +1785,7 @@ export async function executeActions(
               traceLogs: result.logs,
             });
           } catch (error: any) {
+            if (isRuntimeAccessHandledError(error)) throw error;
             const errorCtx: ExpressionContext = { ...ctx, error };
             if (action.onError && action.onError.length > 0) {
               await executeActions(action.onError, errorCtx, dispatch, options, {
@@ -1836,6 +1866,7 @@ export async function executeActions(
               }),
             );
           } catch (error: any) {
+            if (isRuntimeAccessHandledError(error)) throw error;
             const catchCtx: ExpressionContext = { ...ctx, error };
             await executeIfPresent(
               action.catch,

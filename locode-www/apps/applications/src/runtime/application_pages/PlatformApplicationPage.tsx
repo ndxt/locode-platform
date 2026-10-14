@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef, type ReactNode } from 'react';
 import { Result, Spin } from 'antd';
 import type { ApplicationPageRole, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
@@ -10,6 +10,10 @@ import { LocodeApiClient } from '../../../../locode-shell/src/locode/client';
 import { RuntimePageView, type RuntimePageViewProps } from '../RuntimePageView';
 import { useApplicationPageHost } from '@shenbi/locode-runtime-components';
 import { applicationsText } from '../../i18n';
+import { RuntimeAccessBoundary } from '../access-feedback/RuntimeAccessBoundary';
+import { RuntimeAccessFeedback } from '../access-feedback/RuntimeAccessFeedback';
+import { classifyRuntimeAccessError } from '../access-feedback/access-error';
+import type { GatewayExecutor, GatewayDownloader } from '@shenbi/engine';
 
 const ReactPageRuntimeView = lazy(async () => ({
   default: (await import('@shenbi/editor-plugin-react-page/runtime')).ReactPageRuntimeView,
@@ -44,6 +48,8 @@ export interface PlatformApplicationPageProps {
   gatewayDownloader?: RuntimePageViewProps['gatewayDownloader'];
   fileLoader?: RuntimePageViewProps['fileLoader'];
   params?: Record<string, unknown> | undefined;
+  onAccessDenied?: ((denied: boolean) => void) | undefined;
+  onLogin?: (() => void) | undefined;
 }
 
 export function PlatformApplicationPage({
@@ -57,11 +63,20 @@ export function PlatformApplicationPage({
   gatewayDownloader,
   fileLoader,
   params,
+  onAccessDenied,
+  onLogin,
 }: PlatformApplicationPageProps) {
   const host = useApplicationPageHost();
   const rootRef = useRef<HTMLDivElement>(null);
   const [slotError, setSlotError] = useState<string>();
-  const [state, setState] = useState<{ detail?: LocodeRuntimePageDetail; error?: string }>({});
+  const [state, setState] = useState<{
+    detail?: LocodeRuntimePageDetail;
+    error?: string;
+    accessKind?: 'login' | 'forbidden' | undefined;
+  }>({});
+  useEffect(() => {
+    onAccessDenied?.(Boolean(state.accessKind));
+  }, [pageId, draftPreview, state.accessKind, onAccessDenied]);
   useEffect(() => {
     let active = true;
     setState({});
@@ -81,7 +96,11 @@ export function PlatformApplicationPage({
         if (active) setState({ detail });
       })
       .catch((error) => {
-        if (active) setState({ error: error instanceof Error ? error.message : String(error) });
+        if (active)
+          setState({
+            error: error instanceof Error ? error.message : String(error),
+            accessKind: classifyRuntimeAccessError(error),
+          });
       });
     return () => {
       active = false;
@@ -92,6 +111,11 @@ export function PlatformApplicationPage({
     if (role !== 'framework' || !state.detail) return;
     const validate = () => {
       const node = rootRef.current;
+      // A denied runtime is deliberately unmounted; its missing outlet is not a template error.
+      if (node?.querySelector('[data-runtime-access-feedback]')) {
+        setSlotError(undefined);
+        return;
+      }
       if (
         !node ||
         (state.detail?.reactPageSource !== undefined &&
@@ -113,6 +137,14 @@ export function PlatformApplicationPage({
     validate();
     return () => observer.disconnect();
   }, [role, state.detail, host?.imEnabled, host?.imPlacement]);
+  if (state.accessKind)
+    return (
+      <RuntimeAccessFeedback
+        kind={state.accessKind}
+        onBack={() => window.history.back()}
+        onLogin={onLogin}
+      />
+    );
   if (state.error)
     return (
       <Result
@@ -156,6 +188,36 @@ export function PlatformApplicationPage({
       onRefreshCaptcha: host?.login?.onRefreshCaptcha,
     },
   };
+  const renderPage = (access: {
+    fetcher: typeof fetch;
+    gatewayExecutor?: GatewayExecutor | undefined;
+    gatewayDownloader?: GatewayDownloader | undefined;
+    fileLoader?: RuntimePageViewProps['fileLoader'];
+  }): ReactNode =>
+    detail.reactPageSource !== undefined ? (
+      <Suspense fallback={<Spin spinning />}>
+        <ReactPageRuntimeView
+          source={detail.reactPageProject?.source ?? detail.reactPageSource}
+          modules={detail.reactPageProject?.modules}
+          entryFileName={detail.reactPageProject?.entryFileName}
+          pageId={pageId}
+          appId={applicationId}
+          fetcher={access.fetcher}
+          params={hostParams}
+        />
+      </Suspense>
+    ) : (
+      <RuntimePageView
+        schema={detail.schema}
+        fetcher={access.fetcher}
+        gatewayExecutor={access.gatewayExecutor!}
+        gatewayDownloader={access.gatewayDownloader}
+        applicationId={applicationId}
+        topUnit={topUnit}
+        fileLoader={access.fileLoader}
+        params={hostParams}
+      />
+    );
   return (
     <div ref={rootRef} data-application-page-role={role} data-application-role-ready="true">
       {slotError && (
@@ -165,29 +227,22 @@ export function PlatformApplicationPage({
           subTitle={slotError}
         />
       )}
-      {detail.reactPageSource !== undefined ? (
-        <Suspense fallback={<Spin spinning />}>
-          <ReactPageRuntimeView
-            source={detail.reactPageProject?.source ?? detail.reactPageSource}
-            modules={detail.reactPageProject?.modules}
-            entryFileName={detail.reactPageProject?.entryFileName}
-            pageId={pageId}
-            appId={applicationId}
-            fetcher={fetcher}
-            params={hostParams}
-          />
-        </Suspense>
+      {role === 'login' ? (
+        renderPage({ fetcher, gatewayExecutor, gatewayDownloader, fileLoader })
       ) : (
-        <RuntimePageView
-          schema={detail.schema}
+        <RuntimeAccessBoundary
+          key={`${pageId}:${draftPreview ? 'draft' : 'published'}`}
+          pageName={detail.pageName ?? detail.schema.name}
           fetcher={fetcher}
           gatewayExecutor={gatewayExecutor}
           gatewayDownloader={gatewayDownloader}
-          applicationId={applicationId}
-          topUnit={topUnit}
           fileLoader={fileLoader}
-          params={hostParams}
-        />
+          onBack={() => window.history.back()}
+          onDenied={() => onAccessDenied?.(true)}
+          onLogin={onLogin}
+        >
+          {renderPage}
+        </RuntimeAccessBoundary>
       )}
     </div>
   );

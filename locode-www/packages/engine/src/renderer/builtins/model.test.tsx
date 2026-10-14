@@ -5,6 +5,8 @@ import { createMockResolver } from '../../__mocks__/resolver';
 import { createMockRuntime } from '../../__mocks__/runtime';
 import { ShenbiContext } from '../node-renderer';
 import { Model } from './model';
+import type { GatewayExecutor, NestedModuleInvoker } from '../../types/contracts';
+import { createRuntimeAccessHandledError } from '../../runtime/access-error';
 
 function renderModel(
   props: Record<string, unknown>,
@@ -17,6 +19,7 @@ function renderModel(
     router?: Record<string, any>;
     fetcher?: typeof fetch;
     components?: Record<string, any>;
+    gatewayExecutor?: GatewayExecutor;
   } = {},
 ) {
   const runtime = createMockRuntime();
@@ -37,6 +40,7 @@ function renderModel(
             : {}),
           ...(options.message ? { message: options.message } : {}),
           ...(options.router ? { router: options.router } : {}),
+          ...(options.gatewayExecutor ? { gatewayExecutor: options.gatewayExecutor } : {}),
         },
       },
       createElement(Model, props),
@@ -100,10 +104,137 @@ describe('Model builtin', () => {
         '/flow/options',
         '/flow/selected',
       ]);
+      expect(
+        fetcher.mock.calls.map(
+          ([, init]) => (init as { runtimeAccessScope?: string } | undefined)?.runtimeAccessScope,
+        ),
+      ).toEqual(['operation', 'operation']);
       expect(rawFetch).not.toHaveBeenCalled();
     } finally {
       view.unmount();
       rawFetch.mockRestore();
+    }
+  });
+
+  it('loads a nested definition with explicit operation intent', async () => {
+    const fileLoader = vi
+      .fn()
+      .mockResolvedValue({ id: 'page.child', body: { component: 'Child' } });
+    renderModel(
+      { fileId: 'page.child' },
+      {
+        mode: 'runtime',
+        fileLoader,
+        components: { Child: () => createElement('div', null, '已加载子页面') },
+      },
+    );
+    await screen.findByText('已加载子页面');
+    expect(fileLoader).toHaveBeenCalledExactlyOnceWith('page.child', { accessScope: 'operation' });
+  });
+
+  it('nested initialization and invoked methods stay explicit operations for a parent main API', async () => {
+    const gatewayExecutor = vi.fn().mockResolvedValue({ status: 200, data: {}, logs: [] });
+    const nestedModuleRegistry = new Map<string, NestedModuleInvoker>();
+    renderModel(
+      { fileId: 'page.child', 'data-shenbi-node-id': 'child' },
+      {
+        mode: 'runtime',
+        gatewayExecutor,
+        nestedModuleRegistry,
+        fileLoader: async () => ({
+          id: 'page.child',
+          body: [],
+          methods: { query: { body: [{ type: 'callGateway', gatewayFileId: 'main-list' }] } },
+          lifecycle: { onMount: [{ type: 'callMethod', name: 'query' }] },
+        }),
+      },
+    );
+    await waitFor(() => expect(gatewayExecutor).toHaveBeenCalledTimes(1));
+    await act(async () => nestedModuleRegistry.get('child')?.invokeMethod('query'));
+    expect(
+      gatewayExecutor.mock.calls.map(([id, request]) => [
+        id,
+        request.accessScope,
+        request.accessScopeExplicit,
+      ]),
+    ).toEqual([
+      ['main-list', 'operation', true],
+      ['main-list', 'operation', true],
+    ]);
+  });
+
+  it.each([false, true])(
+    'cleans up handled definition denial with a friendly terminal state (crossRealm=%s)',
+    async (crossRealm) => {
+      const handled = createRuntimeAccessHandledError('forbidden', '无操作权限', 'operation');
+      const error = crossRealm ? { ...handled, message: handled.message } : handled;
+      const fileLoader = vi.fn().mockRejectedValue(error);
+      renderModel({ fileId: 'page.denied' }, { mode: 'runtime', fileLoader });
+      await waitFor(() => expect(screen.queryByTestId('shenbi-model-loading')).toBeNull());
+      expect(fileLoader).toHaveBeenCalledExactlyOnceWith('page.denied', {
+        accessScope: 'operation',
+      });
+      expect(screen.queryByText(/加载失败/)).toBeNull();
+      expect(screen.getByText('无操作权限')).toBeTruthy();
+    },
+  );
+
+  it('switching to a denied definition never displays the previous module or an endless skeleton', async () => {
+    const error = createRuntimeAccessHandledError('forbidden', '无法使用新模块', 'operation');
+    const fileLoader = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'page.allowed', body: { component: 'Child' } })
+      .mockRejectedValueOnce(error);
+    const context = {
+      runtime: createMockRuntime(),
+      resolver: createMockResolver({
+        Child: () => createElement('input', { defaultValue: 'old module input' }),
+      }),
+      mode: 'runtime' as const,
+      fileLoader,
+    };
+    const content = (fileId: string) =>
+      createElement(ShenbiContext, { value: context }, createElement(Model, { fileId }));
+    const view = render(content('page.allowed'));
+    await screen.findByDisplayValue('old module input');
+    view.rerender(content('page.denied'));
+    await screen.findByText('无法使用新模块');
+    expect(screen.queryByDisplayValue('old module input')).toBeNull();
+    expect(screen.queryByTestId('shenbi-model-loading')).toBeNull();
+    expect(screen.queryByText(/加载失败/)).toBeNull();
+    expect(fileLoader).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a legally loaded child form when its initialization operation is denied', async () => {
+    const error = createRuntimeAccessHandledError('forbidden', '无操作权限', 'operation');
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const gatewayExecutor = vi.fn().mockRejectedValue(error);
+    try {
+      renderModel(
+        { fileId: 'page.child' },
+        {
+          mode: 'runtime',
+          gatewayExecutor,
+          components: { Child: () => createElement('input', { defaultValue: 'child form value' }) },
+          fileLoader: async () => ({
+            id: 'page.child',
+            body: { component: 'Child' },
+            lifecycle: { onMount: [{ type: 'callGateway', gatewayFileId: 'child-options' }] },
+          }),
+        },
+      );
+      await screen.findByDisplayValue('child form value');
+      await waitFor(() =>
+        expect(errorLog).toHaveBeenCalledWith('[shenbi] onMount lifecycle failed', error),
+      );
+      expect(screen.getByDisplayValue('child form value')).toBeTruthy();
+      expect(screen.queryByText(/加载失败/)).toBeNull();
+      expect(gatewayExecutor).toHaveBeenCalledWith(
+        'child-options',
+        expect.objectContaining({ accessScope: 'operation', accessScopeExplicit: true }),
+      );
+    } finally {
+      errorLog.mockRestore();
     }
   });
 

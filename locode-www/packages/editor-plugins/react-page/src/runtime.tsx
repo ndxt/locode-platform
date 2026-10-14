@@ -267,12 +267,14 @@ function createReactPageRequestHandler(
       headers.set('Content-Type', 'application/json');
     }
 
-    const response = await fetcher(url.toString(), {
+    const requestInit: RequestInit & { runtimeAccessScope: 'page' | 'operation' } = {
       method,
       credentials: 'include',
       headers,
+      runtimeAccessScope: options.accessScope ?? 'operation',
       ...(shouldSendBody ? { body: JSON.stringify(options.body) } : {}),
-    });
+    };
+    const response = await fetcher(url.toString(), requestInit);
     const nextToken = response.headers.get('x-auth-token');
     if (nextToken) {
       setLocodeAccessToken(nextToken);
@@ -300,6 +302,7 @@ function createReactPageGatewayHandler(request: ReactPageRequestHandler): ReactP
       query: gatewayRequest.query,
       body: gatewayRequest.body,
       headers: gatewayRequest.headers,
+      accessScope: gatewayRequest.accessScope,
     });
 }
 
@@ -324,12 +327,14 @@ function createReactPageGatewayDownloader(
     if (shouldSendBody && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    const response = await fetcher(url.toString(), {
+    const requestInit: RequestInit & { runtimeAccessScope: 'operation' } = {
       method,
       credentials: 'include',
       headers,
+      runtimeAccessScope: 'operation',
       ...(shouldSendBody ? { body: JSON.stringify(gatewayRequest.body) } : {}),
-    });
+    };
+    const response = await fetcher(url.toString(), requestInit);
     if (!response.ok) {
       const payload = await readReactPageResponsePayload(response);
       throw new Error(extractReactPageApiErrorMessage(payload, `请求失败：${response.status}`));

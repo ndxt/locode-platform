@@ -22,6 +22,22 @@
 `usePageRuntime` 的 `onLifecycleError(error, lifecycle)` 可供宿主记录实际生命周期失败。
 引擎保留错误日志，观察回调失败也单独记录，不自动重试生命周期或业务请求。
 
+宿主已展示访问权限提示并卸载业务页面时，可用 `createRuntimeAccessHandledError` 标记请求失败。
+动作执行器跳过该错误的页面 `onError`、校验错误回调和 `tryCatch.catch`，重新抛出以终止后续动作，
+仍执行 `onFinally` / `finally` 清理。自动数据源结束该请求并保留清理，不触发业务错误回调。
+引擎只识别显式 `runtimeAccessHandled` 标记，不自行判断 HTTP 状态或修改登录恢复、权限规则。
+
+权限提示范围通过 `RuntimeActionExecutionOptions.accessScope` 单独传递：根页面的
+`onLoad/onMount/onShow` 及自动数据源默认为 `page`，UI 事件、watcher 和直接方法调用默认为
+`operation`，嵌套 Model 的初始化和文件定义读取也使用 `operation`。子动作和方法保留入口范围，
+不因调试 scope 切换为 method 而丢失。宿主可根据曾以页面级调用过的 Gateway ID 识别主查询重查；
+`accessScopeExplicit: true` 的请求不能被提升，`downloadGateway` 始终明确为操作级。
+
+Gateway 请求的 `accessScope/accessScopeExplicit`、fetch 的 `RuntimeRequestInit.runtimeAccessScope`
+及文件加载的可选第二参数仅供宿主选择公共整页提示或友好操作提示，不作为 API 参数、body 或 HTTP
+headers 发送。既有单参数文件加载器与原生 fetch 仍可作为适配器。操作级已处理错误同样中断成功和
+后续动作，保留 finally；页面状态与表单输入由宿主保留，不自动重放写请求。
+
 Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 SchemaNode（例如 Tooltip 包裹文字）。渲染时通过 resolver 转为 ReactNode，不修改原始列数据；普通文本及 React 元素保持原样。
 
 命名 `Form.Item` 的 `required: true` 同时提供基础必填校验。已有数组 `rules`（包括空数组）
