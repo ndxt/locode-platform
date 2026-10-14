@@ -134,3 +134,47 @@ test('浮动模式在隐藏重开和页面刷新后保持', async ({ page }) => 
   );
   await expect(page.locator('.locode-agent-panel .composer textarea')).toBeVisible();
 });
+
+test('停靠助手达到拖动上限后宽度保持不变，窗口缩小后发送按钮仍在可见面板内', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await openFixture(page, workspaceId('docked-width-boundary'));
+  const frame = page.locator('[data-auxiliary-panel-mode="docked"]');
+  const handle = frame.locator('[data-auxiliary-panel-docked-resize="true"]');
+  const composer = frame.locator('.composer textarea');
+  const send = frame.locator('.send-button');
+  const draft = '拖动到边界时仍保留此未发送消息';
+  await composer.fill(draft);
+
+  await dragBy(page, handle, -1000, 0, { x: 2, y: 100 });
+  const limit = await frame.boundingBox();
+  if (!limit) throw new Error('Docked frame has no bounds at the drag limit');
+  await dragBy(page, handle, -200, 0, { x: 2, y: 100 });
+  const afterExtraDrag = await frame.boundingBox();
+  if (!afterExtraDrag) throw new Error('Docked frame has no bounds after further dragging');
+  expect(afterExtraDrag.x).toBeCloseTo(limit.x, 0);
+  expect(afterExtraDrag.width).toBeCloseTo(limit.width, 0);
+
+  const assertSendFits = async () => {
+    const [panelBounds, sendBounds, containerBounds] = await Promise.all([
+      frame.boundingBox(),
+      send.boundingBox(),
+      page.locator('[data-shenbi-main-container]').boundingBox(),
+    ]);
+    if (!panelBounds || !sendBounds || !containerBounds) throw new Error('Missing layout bounds');
+    expect(panelBounds.x + panelBounds.width).toBeLessThanOrEqual(
+      containerBounds.x + containerBounds.width + 1,
+    );
+    expect(sendBounds.x + sendBounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+    expect(sendBounds.y + sendBounds.height).toBeLessThanOrEqual(
+      panelBounds.y + panelBounds.height,
+    );
+    await expect(send).toBeVisible();
+    await expect(composer).toHaveValue(draft);
+  };
+  await assertSendFits();
+  await page.setViewportSize({ width: 960, height: 900 });
+  await expect
+    .poll(async () => (await frame.boundingBox())?.width ?? Infinity)
+    .toBeLessThan(limit.width);
+  await assertSendFits();
+});

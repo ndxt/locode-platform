@@ -369,14 +369,14 @@ export function FloatingAuxiliaryPanelFrame({
       className={
         floating
           ? 'absolute left-0 top-0 z-[115] flex flex-col overflow-visible'
-          : 'relative h-full shrink-0 flex flex-col border-l border-border-ide'
+          : 'relative h-full min-w-0 shrink-0 flex flex-col border-l border-border-ide'
       }
     >
       <div
         className={
           floating
             ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border-ide bg-bg-panel shadow-2xl'
-            : 'flex min-h-0 flex-1 flex-col overflow-hidden'
+            : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
         }
       >
         {floatable ? (
@@ -409,7 +409,7 @@ export function FloatingAuxiliaryPanelFrame({
           </h2>
         )}
 
-        <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
+        <div className="flex-1 min-h-0 min-w-0 overflow-hidden">{children}</div>
       </div>
 
       {floating
@@ -427,6 +427,7 @@ export function FloatingAuxiliaryPanelFrame({
 
       {!floating ? (
         <div
+          data-auxiliary-panel-docked-resize="true"
           className="absolute left-0 top-0 bottom-0 w-1 -ml-[2px] cursor-col-resize hover:bg-primary z-20 transition-colors"
           onMouseDown={onDockedResizeStart}
         />

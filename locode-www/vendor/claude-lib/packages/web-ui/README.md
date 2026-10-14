@@ -27,6 +27,18 @@ The slot accepts host-owned React content without adding host-specific configura
 adds a retry action for the failed state; the host owns fetching and runtime initialization.
 Hosts without an asynchronous catalog can omit the status and use the normal ready selector.
 
+The chat header keeps the engine and model selectors together in a single row with a 1:2 width
+ratio. Runtime controls occupy a second row and shrink proportionally instead of wrapping into
+additional rows. Model labels truncate when space is limited; menus remain available without
+clipping. Catalog retry stays beside the model selector.
+
+The composer footer keeps the mode selector, tool icons, and Send/Stop button in one row. Tool
+icons and Send/Stop retain their size while the mode selector and shortcut hint yield space.
+At very narrow widths, the tools scroll horizontally within their own space without overlapping
+the Send/Stop button.
+The shortcut hint hides in narrow composers and remains available in the Send button tooltip;
+the Send/Stop button stays at the bottom right.
+
 Compaction cards use `metadata.outcome`, falling back to legacy `metadata.compacted`.
 Records without an explicit outcome remain neutral and do not imply successful compaction.
 

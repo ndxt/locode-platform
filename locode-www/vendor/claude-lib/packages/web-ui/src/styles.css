@@ -1055,7 +1055,10 @@ button:disabled {
   color: inherit;
 }
 
-.turn-limit-hint { font-size: 12px; opacity: 0.75; }
+.turn-limit-hint {
+  font-size: 12px;
+  opacity: 0.75;
+}
 
 .permission-actions {
   display: flex;
@@ -1960,7 +1963,6 @@ button:disabled {
 .composer-actions {
   justify-content: flex-end;
   margin-top: 8px;
-  flex-wrap: wrap;
 }
 
 .attachment-strip {
@@ -3548,6 +3550,7 @@ button:disabled {
 
 .chat-header {
   min-height: 108px;
+  container-type: inline-size;
   padding: 14px 18px 12px;
   display: flex;
   flex-direction: column;
@@ -3558,16 +3561,24 @@ button:disabled {
   background: #fffaf3;
 }
 
-.chat-header .chat-title-row,
-.chat-header .chat-model-row {
+.chat-header .chat-title-row {
   width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
+}
+
+.chat-header .chat-model-row {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 8px;
 }
 
 .chat-header .chat-title-row > div {
@@ -3579,7 +3590,7 @@ button:disabled {
 
 .chat-header .chat-title-row strong {
   min-width: 0;
-  max-width: 220px;
+  max-width: 100%;
   font-size: 13px;
   line-height: 1.25;
   overflow: hidden;
@@ -3588,7 +3599,7 @@ button:disabled {
 }
 
 .chat-session-title {
-  flex: 1 1 120px;
+  flex: 1 1 0;
 }
 
 .chat-session-title input {
@@ -3622,6 +3633,7 @@ button:disabled {
   flex-direction: row;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
 }
 
 .chat-history-menu {
@@ -3747,13 +3759,54 @@ button:disabled {
 
 .chat-header .model-selector {
   width: auto;
-  min-width: 200px;
-  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-header .model-selector-trigger {
+  flex: 1 1 auto;
+}
+
+.chat-header .model-selector-trigger > span:not(.model-modality-icon) {
+  flex: 1 1 auto;
+}
+
+@container (max-width: 240px) {
+  .chat-header .chat-title-row {
+    gap: 4px;
+  }
+
+  .chat-header .chat-title-row .chat-header-actions {
+    gap: 4px;
+  }
+
+  .chat-header .chat-title-row .icon-button {
+    width: 28px;
+    height: 28px;
+  }
+
+  .chat-header .chat-session-title.empty {
+    display: none;
+  }
+}
+
+.chat-header .model-selector-retry {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  margin: 0;
+  padding: 0;
+}
+
+.chat-header .model-selector-retry span {
+  display: none;
 }
 
 .agent-engine-selector {
   height: 32px;
-  flex: 0 0 auto;
+  min-width: 0;
   border: 1px solid #d8d2c7;
   border-radius: 8px;
   padding: 0 7px;
@@ -3775,9 +3828,12 @@ button:disabled {
   color: #276044;
   font-size: 10px;
   font-weight: 850;
+  flex: 0 0 17px;
 }
 
 .agent-engine-selector select {
+  width: 100%;
+  min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
@@ -3814,18 +3870,18 @@ button:disabled {
 }
 
 .chat-runtime-controls {
+  grid-column: 1 / -1;
+  width: 100%;
   min-width: 0;
   display: flex;
-  flex: 0 1 auto;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
 .runtime-toggle {
-  height: 30px;
-  width: 100px;
+  height: 32px;
+  flex: 1 1 100px;
   min-width: 0;
   border: 1px solid #d8d2c7;
   border-radius: 8px;
@@ -3866,6 +3922,14 @@ button:disabled {
   font-size: inherit;
 }
 
+.chat-header .chat-model-row .runtime-toggle span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
 .runtime-toggle i::after {
   content: '';
   position: absolute;
@@ -3888,8 +3952,9 @@ button:disabled {
 }
 
 .thinking-effort-control {
-  height: 30px;
-  width: 82px;
+  height: 32px;
+  min-width: 0;
+  flex: 0.82 1 82px;
   border: 1px solid #d8d2c7;
   border-radius: 8px;
   padding: 2px;
@@ -3900,7 +3965,7 @@ button:disabled {
 
 .thinking-effort-control button {
   min-width: 0;
-  height: 24px;
+  height: 26px;
   border: 0;
   border-radius: 6px;
   padding: 0;
@@ -3909,6 +3974,9 @@ button:disabled {
   cursor: pointer;
   font-size: 11px;
   font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .thinking-effort-control button.selected {
@@ -3955,7 +4023,14 @@ button:disabled {
 }
 
 .chat-event-count {
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 20%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-header .chat-model-row .chat-event-count {
+  flex: 0 1 auto;
 }
 
 .chat-timeline {
@@ -4012,23 +4087,33 @@ button:disabled {
 }
 
 .composer-actions {
+  min-width: 0;
   min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-top: 0;
   padding: 7px 9px 9px;
 }
 
 .composer-tools {
+  min-width: 0;
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .composer-mode-select {
+  width: 100px;
   height: 30px;
-  min-width: 74px;
+  min-width: 72px;
+  flex: 0 1 100px;
   border: 1px solid #d8d2c7;
   border-radius: 9px;
   padding: 0 24px 0 10px;
@@ -4053,11 +4138,14 @@ button:disabled {
 .composer-tools .icon-button {
   width: 30px;
   height: 30px;
+  min-height: 30px;
+  flex: 0 0 30px;
   border-radius: 9px;
 }
 
 .composer-hint {
   min-width: 0;
+  flex: 0 1 auto;
   margin-left: auto;
   text-align: right;
   white-space: nowrap;
@@ -4072,8 +4160,16 @@ button:disabled {
   width: 36px;
   min-width: 36px;
   height: 36px;
+  flex: 0 0 36px;
+  margin-left: auto;
   border-radius: 10px;
   padding: 0;
+}
+
+@container (max-width: 380px) {
+  .composer-hint {
+    display: none;
+  }
 }
 
 .send-button.stop-button {
@@ -4303,7 +4399,10 @@ button:disabled {
 }
 
 /* Message timestamps sit outside bubbles and never compete with message content. */
-.chat-bubble-row.user-bubble-row { flex-direction: column; align-items: flex-end; }
+.chat-bubble-row.user-bubble-row {
+  flex-direction: column;
+  align-items: flex-end;
+}
 .chat-bubble-row > .message-meta,
 .assistant-message > .message-meta,
 .tool-group-timed > .message-meta {
@@ -4314,5 +4413,9 @@ button:disabled {
   line-height: 16px;
   justify-content: flex-start;
 }
-.assistant-message { flex-direction: column; }
-.tool-group-timed { min-width: 0; }
+.assistant-message {
+  flex-direction: column;
+}
+.tool-group-timed {
+  min-width: 0;
+}

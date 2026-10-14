@@ -97,6 +97,7 @@ export function Composer({
   const atMenuOpen = atQuery !== undefined && !commandMenuOpen;
   const visibleCommandSuggestions = commandSuggestions.slice(0, 7);
   const menuSuggestions = commandMenuOpen ? visibleCommandSuggestions : atSuggestions;
+  const composerHint = commandArgumentHint ?? t('composer.shortcut');
 
   useEffect(() => {
     setActiveIndex(0);
@@ -315,14 +316,19 @@ export function Composer({
               <Slash size={16} />
             </button>
           </div>
-          <span className="composer-hint">{commandArgumentHint ?? t('composer.shortcut')}</span>
+          <span className="composer-hint" title={composerHint}>
+            {composerHint}
+          </span>
           <button
             className={
               running ? 'primary-button send-button stop-button' : 'primary-button send-button'
             }
             disabled={running ? false : !canSend}
             onClick={running ? onStop : onSend}
-            title={running ? t('composer.stop') : t('composer.send')}
+            aria-label={running ? t('composer.stop') : t('composer.send')}
+            title={
+              running ? t('composer.stop') : `${t('composer.send')} · ${t('composer.shortcut')}`
+            }
           >
             {running ? <Square size={15} /> : <Play size={17} />}
           </button>
