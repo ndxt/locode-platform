@@ -149,7 +149,7 @@ final class ProjectSnapshotReferences {
         JSONObject node = (JSONObject) ProjectImportDeclaredPath.value(definition.body(), path.substring(0, config));
         String kind = node.containsKey("kind") ? node.getString("kind") : backendKind(node.getString("type"));
         return switch (StringUtils.defaultString(kind)) {
-            case "sql-query", "sql-run", "schema-inspect", "commit" -> "D";
+            case "sql-query", "sql-run", "schema-inspect", "serial-number", "commit" -> "D";
             case "redis-read", "redis-write" -> "R";
             case "es-query", "es-write" -> "E";
             default -> null;
@@ -165,6 +165,10 @@ final class ProjectSnapshotReferences {
         if (config < 0) return "R";
         JSONObject node = (JSONObject) ProjectImportDeclaredPath.value(definition.body(), path.substring(0, config));
         String kind = node.containsKey("kind") ? node.getString("kind") : backendKind(node.getString("type"));
+        if ("serial-number".equals(kind)) {
+            JSONObject serialConfig = object(node.get(node.containsKey("kind") ? "config" : "callParams"));
+            return serialConfig != null && "view".equals(serialConfig.get("optTye")) ? "R" : "W";
+        }
         return Set.of("sql-run", "redis-write", "es-write", "commit").contains(StringUtils.defaultString(kind)) ? "W" : "R";
     }
 
@@ -199,7 +203,7 @@ final class ProjectSnapshotReferences {
             switch (StringUtils.defaultString(kind)) {
                 case "call-module", "job-submit", "job-run-query" -> collector.add("api", config.get("optApiId"), path + ".optApiId", null);
                 case "query", "update", "record-match" -> collector.add("table", config.get("tableId"), path + ".tableId", null);
-                case "sql-query", "sql-run", "schema-inspect", "redis-read", "redis-write", "es-query", "es-write" ->
+                case "sql-query", "sql-run", "schema-inspect", "serial-number", "redis-read", "redis-write", "es-query", "es-write" ->
                     collector.add("service", config.get("databaseId"), path + ".databaseId", null);
                 case "commit" -> literalList("service", config.get("databaseCodes"), path + ".databaseCodes", collector);
                 case "dictionary" -> collector.add("catalog", config.get("catalog"), path + ".catalog", null);

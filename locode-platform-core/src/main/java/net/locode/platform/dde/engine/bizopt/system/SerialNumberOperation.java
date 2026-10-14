@@ -12,6 +12,11 @@ import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
 import net.locode.platform.foundation.service.OptFlowNoInfoManager;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
+import com.centit.support.common.ObjectException;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +46,9 @@ public class SerialNumberOperation implements BizOperation {
     @Autowired
     private MessageSource messageSource;
 
+    @Autowired
+    private MetaDataCache metaDataCache;
+
     /**
      * 序列号操作
      * codeCode: "序列号代码（必填）",
@@ -51,6 +59,10 @@ public class SerialNumberOperation implements BizOperation {
      * isBaseDate: "是否使用自定义基准日期，默认false",
      * codeBaseDate: "自定义基准日期，默认当前时间",
      * template: "序列号模板，支持变量替换"
+     * databaseId: "可选，流水号与业务数据使用同一个 DDE 数据库资源事务；留空沿用平台默认流水号",
+     * serialTable: "资源模式的流水池表名，含 OWNER_CODE/CODE_CODE/CODE_DATE/CUR_NO 等标准列",
+     * minValue: "资源模式已使用序号下限，默认0；只提高已有池下限，不重置",
+     * maxValue: "资源模式序号上限，默认Long.MAX_VALUE；达到上限拒绝分配"
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -86,7 +98,30 @@ public class SerialNumberOperation implements BizOperation {
         }
 
         long lsh = 0L;
-        if ("new".equals(optTye)) {
+        String databaseId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "databaseId", null);
+        if (StringUtils.isNotBlank(databaseId)) {
+            DataService databaseInfo = metaDataCache.getDataService(databaseId);
+            if (databaseInfo == null || !DataService.TYPE_DATABASE.equals(databaseInfo.getServiceType())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("dde.614.serial_resource_invalid", databaseId));
+            }
+            String serialTable = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "serialTable", "LOCODE_OPT_NUMBER_POOL");
+            long minValue = ResourceSerialNumber.parseBound(
+                OptNodeParamUtil.getParam(bizOptNode, varTrans, "minValue"), "minValue", 0);
+            long maxValue = ResourceSerialNumber.parseBound(
+                OptNodeParamUtil.getParam(bizOptNode, varTrans, "maxValue"), "maxValue", Long.MAX_VALUE);
+            Date resourceDate = switch (baseDateType) {
+                case "M" -> DatetimeOpt.truncateToMonth(codeBaseDate);
+                case "D" -> DatetimeOpt.truncateToDay(codeBaseDate);
+                case "Y" -> DatetimeOpt.truncateToYear(codeBaseDate);
+                case "W" -> DatetimeOpt.truncateToWeek(codeBaseDate);
+                case "N" -> OptFlowNoInfoManager.DefaultCodeDate;
+                default -> throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("dde.614.serial_parameter_invalid", "baseDateType"));
+            };
+            lsh = ResourceSerialNumber.allocate(AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo),
+                serialTable, ownCode, codeCode, resourceDate, minValue, maxValue, optTye, dataOptContext);
+        } else if ("new".equals(optTye)) {
             lsh = switch (baseDateType) {
                 case "M" -> optFlowNoInfoManager.newNextLshBaseMonth(ownCode, codeCode, codeBaseDate);
                 case "D" -> optFlowNoInfoManager.newNextLshBaseDay(ownCode, codeCode, codeBaseDate);

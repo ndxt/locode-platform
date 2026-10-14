@@ -18,6 +18,10 @@ Source: `packages/schema/contracts/gateway`
 - `isBaseDate`: boolean; default=false - 是否使用自定义基准日期，默认false
 - `codeBaseDate`: string; default=; setter=typedValue, valueKinds=constant|template; dependsOn={"field":"isBaseDate","value":true} - 自定义基准日期，默认当前时间
 - `template`: string; default=lsh - 序列号模板，支持变量替换
+- `databaseId`: string; setter=typedValue, valueKinds=constant|template - 可选数据库资源；配置后流水号与该资源业务写入使用同一事务，留空沿用平台流水号
+- `serialTable`: string; default=LOCODE_OPT_NUMBER_POOL; setter=typedValue, valueKinds=constant|template - 资源流水池表名；必须有 OWNER_CODE、CODE_CODE、CODE_DATE、CUR_NO、CREATE_TIME、LAST_CODE_TIME 列及三列主键
+- `minValue`: number; default=0; setter=typedValue, valueKinds=constant|template - 资源模式已使用序号下限，默认0；只提高下限，不重置已有流水号
+- `maxValue`: number; setter=typedValue, valueKinds=constant|template - 资源模式序号上限；留空为Long.MAX_VALUE，达到上限后拒绝分配
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
