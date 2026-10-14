@@ -31,6 +31,7 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
@@ -465,15 +466,18 @@ export function createLocodeArtifactRuntimeTools(
           yield* noToolEvents();
         }
         try {
-          const runtimeInput = await hydrateRuntimeArtifactsFromPaths(
-            definition.name,
-            input,
-            context.services?.workspace,
-            context.services?.currentDirectory ?? '',
-            options.trustedReactPageCodeUseCase,
-            options.allowReactPageFiles === true,
-            options,
-          );
+          const runtimeInput =
+            definition.name === LOCODE_API_SKELETON_TOOL_NAME
+              ? input
+              : await hydrateRuntimeArtifactsFromPaths(
+                  definition.name,
+                  input,
+                  context.services?.workspace,
+                  context.services?.currentDirectory ?? '',
+                  options.trustedReactPageCodeUseCase,
+                  options.allowReactPageFiles === true,
+                  options,
+                );
           const savedInput =
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
               ? validateLocodeToolInput(LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME, runtimeInput)

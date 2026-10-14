@@ -38,6 +38,45 @@ import {
 } from './fixtures/locode-api-writer-pilot.js';
 
 describe('Locode API typed profile', () => {
+  it('delivers a create-only authoring skeleton from the bound contract without inventing business nodes or output', async () => {
+    const pilot = setup();
+    const result = await pilot.delegate(pilot.successChild);
+    expect(result.isError).not.toBe(true);
+    const context = JSON.parse(pilot.deliveries[0]!);
+    expect(context.authoringSkeleton).toMatchObject({
+      authoringOnly: true,
+      nativeSaved: false,
+      businessLogic: 'pending',
+      api: {
+        id: pilot.order.target.fileId,
+        name: pilot.order.target.name,
+        type: 'api-gateway',
+        meta: {
+          moduleId: pilot.order.moduleId,
+          taskType: 'P',
+          routeUrl: pilot.order.request.path,
+          requestBodyType: 'obj',
+        },
+        extProps: {
+          params: pilot.order.contract.parameters,
+          requestBody: pilot.order.contract.requestBody,
+          responses: pilot.order.contract.responses,
+          'x-agent': { execution: { effect: 'read' } },
+        },
+        edges: [],
+      },
+    });
+    expect(context.authoringSkeleton.api.nodes.map((node: { kind: string }) => node.kind)).toEqual([
+      'start',
+      'end',
+    ]);
+    expect(context.authoringSkeleton.api.nodes[1].config).toEqual({});
+    expect(context.authoringSkeletonDigest).toMatch(/^[a-f0-9]{64}$/);
+    const edit = setup('edit');
+    await edit.delegate(edit.successChild);
+    expect(JSON.parse(edit.deliveries[0]!)).not.toHaveProperty('authoringSkeleton');
+  });
+
   it('discovers the API pilot only for an explicit delegation phrase instead of ordinary API work', async () => {
     const tools = createLocodeApiRuntimeToolFactory().createTools();
     const active = new Set<string>();

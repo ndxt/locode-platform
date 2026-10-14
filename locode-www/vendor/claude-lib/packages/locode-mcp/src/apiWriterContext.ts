@@ -77,7 +77,14 @@ export async function readLocodeApiWriterContext(
     const targetDraft = await client
       .request<unknown>(`/dde/info/draft/${encodeURIComponent(order.target.fileId)}`)
       .catch((error: unknown) => {
-        if (error instanceof LocodeBackendError && error.httpStatus === 404) return null;
+        if (
+          error instanceof LocodeBackendError &&
+          (error.httpStatus === 404 ||
+            (error.httpStatus === 200 &&
+              error.failureKind === 'business' &&
+              error.businessCode === 404))
+        )
+          return null;
         throw error;
       });
     if (order.target.mode === 'create') {

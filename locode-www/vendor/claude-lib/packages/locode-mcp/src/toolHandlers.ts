@@ -85,6 +85,7 @@ import {
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
@@ -932,6 +933,16 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
       ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
     });
+  }
+  if (name === LOCODE_API_SKELETON_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    const gate = await validateRequiredSkillReadiness(
+      ['locode', 'locode-api'],
+      skillProvider,
+      true,
+    );
+    if (gate) return gate;
+    return await service.createApiSkeleton(parsed.work_order);
   }
   if (name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

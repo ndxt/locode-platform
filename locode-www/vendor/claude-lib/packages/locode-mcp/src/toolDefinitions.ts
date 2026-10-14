@@ -1,6 +1,7 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
 import { acceptancePlanInputSchema } from './acceptancePlan.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
+import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import {
   businessProgressReadSchema,
@@ -75,6 +76,7 @@ export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
 export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
 export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
 export const LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME = 'mcp__locode_api__read_contract_context';
+export const LOCODE_API_SKELETON_TOOL_NAME = 'mcp__locode_api__skeleton';
 export const LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME =
   'mcp__locode_api__save_contract_metadata';
 export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
@@ -1154,6 +1156,17 @@ const LOCODE_BASE_TOOLS: Array<{
     },
   },
   {
+    name: LOCODE_API_SKELETON_TOOL_NAME,
+    description:
+      'Build a deterministic authoring-only Gateway API skeleton from one reviewed create work_order. Read locode and locode-api Skills first. Fresh authenticated native reads check application generation, actual module, target absence and reviewed dependency versions. Returns fixed reviewed identity/request metadata with start/end nodes and pending business logic; no business edges, native save, publication or runtime acceptance. Edit work orders are rejected.',
+    inputSchema: {
+      type: 'object',
+      properties: { work_order: LOCODE_API_WRITER_WORK_ORDER_SCHEMA },
+      required: ['work_order'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
     description:
       'Read one Locode Gateway API draft with canonicalMetadata and infer request/response schemas from its nodes, request references, SQL, and database metadata. Inference is advisory, not a saved contract: review nodeSchemas, schemaSources, unresolvedNodes, and warnings before submitting explicit reviewedMetadata. Published documentation is derived by the backend from canonical fields.',
@@ -1584,6 +1597,7 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,

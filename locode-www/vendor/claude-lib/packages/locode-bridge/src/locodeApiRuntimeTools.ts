@@ -12,6 +12,7 @@ import {
 } from '@local/claude-code-agent-runtime/browser';
 import {
   artifactDiffDigest,
+  createLocodeApiWriterSkeleton,
   parseLocodeApiWriterWorkOrder,
   LOCODE_API_WRITER_WORK_ORDER_SCHEMA,
   type LocodeApiWriterWorkOrder,
@@ -162,13 +163,24 @@ export function createLocodeApiRuntimeToolFactory(
               );
             const references = await compileReferences(order, options.readSkillResource);
             const nativeHash = await artifactDiffDigest(native);
-            const hash = await artifactDiffDigest({ order, nativeHash, references });
+            const authoringSkeleton =
+              order.target.mode === 'create' ? createLocodeApiWriterSkeleton(order) : undefined;
+            const authoringSkeletonDigest = authoringSkeleton
+              ? await artifactDiffDigest(authoringSkeleton)
+              : undefined;
+            const hash = await artifactDiffDigest({
+              order,
+              nativeHash,
+              references,
+              ...(authoringSkeletonDigest ? { authoringSkeletonDigest } : {}),
+            });
             const delivery = JSON.stringify({
               workOrder: order,
               workOrderHash: hash,
               nativeContextHash: nativeHash,
               nativeContext: native,
               references,
+              ...(authoringSkeleton ? { authoringSkeleton, authoringSkeletonDigest } : {}),
             });
             if (delivery.length > 30_000)
               return failure(

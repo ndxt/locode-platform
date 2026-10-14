@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-14T00:58:26.882Z",
+  "scope": {
+    "applicationId": "TestOnt01",
+    "topUnit": "Toftxj8v",
+    "moduleId": "B15UserD20261010Module",
+    "expectedIdentity": {
+      "userCode": "Uuxbgvbt",
+      "loginName": "UserD"
+    }
+  },
+  "state": "read-only-field-partial-native-absence-unavailable",
+  "helperAttempts": [
+    {
+      "version": 1,
+      "classification": "helper-guard-too-narrow-for-existing-5173-proxy",
+      "toolCalls": 0,
+      "directNativeGETs": 0,
+      "liveProductFailure": false
+    },
+    {
+      "version": 2,
+      "classification": "helper-used-internal-names-instead-of-existing-public-wire-names",
+      "skeletonDiscovered": true,
+      "toolCalls": 0,
+      "directNativeGETs": 0,
+      "liveProductFailure": false
+    },
+    {
+      "version": 3,
+      "classification": "native-missing-draft-returned-business-500",
+      "toolCalls": 2,
+      "directNativeGETs": 5,
+      "liveProductFailure": true
+    }
+  ],
+  "sources": [
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\shenbi-i06-readonly-skeleton-result-20261014.json",
+      "sha256": "86819e6c0a36b97ce98b5be091122536ae4f31463944eb29aa234fb2646224c1"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\shenbi-i06-readonly-skeleton-result-v2-20261014.json",
+      "sha256": "bb0357340baa1811f78f99a37f33cb00226317c81b3ec781e0b834768763304c"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\shenbi-i06-readonly-skeleton-result-v3-20261014.json",
+      "sha256": "9d83f87ba1bda9ccdf6d530fd5c2ae3ac074f77354155d7ee7536a4a2e374f7d"
+    },
+    {
+      "path": "C:\\Users\\codef\\AppData\\Local\\Temp\\shenbi-i06-readonly-draft-absence-diagnostic-20261014.json",
+      "sha256": "20ccb4b472cb146960c98b2dab01fc51576f5bc751177d974282df7c4d985ba7"
+    }
+  ],
+  "latestAttempt": {
+    "schemaVersion": 1,
+    "preparedOnly": false,
+    "applicationId": "TestOnt01",
+    "moduleId": "B15UserD20261010Module",
+    "identityExpected": {
+      "userCode": "Uuxbgvbt",
+      "loginName": "UserD",
+      "topUnit": "Toftxj8v"
+    },
+    "assertions": {
+      "explicitRootRunAuthorizationFlag": true,
+      "freshExpectedCLIHashProvided": true,
+      "explicitTempOutput": true,
+      "freshBuiltCLIHash": true,
+      "codexLocodeEnvSection": true,
+      "configuration.LOCODE_BASE_URL.present": true,
+      "configuration.LOCODE_BASE_URL.text": true,
+      "configuration.LOCODE_API_PREFIX.present": true,
+      "configuration.LOCODE_API_PREFIX.text": true,
+      "configuration.LOCODE_AUTH_MODE.present": true,
+      "configuration.LOCODE_AUTH_MODE.text": true,
+      "configuration.LOCODE_AUTH_TOKEN.present": true,
+      "configuration.LOCODE_AUTH_TOKEN.text": true,
+      "existingPAT": true,
+      "configuredLocalBackend": true,
+      "configuredAuthMode": true,
+      "configuredAPIPrefix": true,
+      "skeletonDiscovered": true,
+      "requiredReadToolsDiscovered": true,
+      "skeletonReviewedWorkOrderSchema": true,
+      "toolAllowlist": true,
+      "toolBudget": true,
+      "toolReceipt.skill_read": true,
+      "structuredReceipt.skill_read": true,
+      "skill.locode": true,
+      "skill.locode-api": true,
+      "directNativeBudget": true,
+      "directNativeAllowlist": true,
+      "nativeHTTP200": true,
+      "nativeEnvelope": false,
+      "authenticatedUserD": true,
+      "nativeApplicationAndTenant": true,
+      "nativeGeneration": true,
+      "nativeCompleteModuleArray": true,
+      "nativeModulesScoped": true,
+      "existingBusinessModule": true,
+      "nativeWorkspaceV2": true,
+      "nativeWorkspaceIdentity": true,
+      "targetAbsentInManifest": true
+    },
+    "steps": [
+      {
+        "kind": "tool",
+        "name": "skill_read",
+        "failed": false
+      },
+      {
+        "kind": "tool",
+        "name": "skill_read",
+        "failed": false
+      },
+      {
+        "kind": "nativeGET",
+        "route": "/sys/auth/currentUser",
+        "httpStatus": 200
+      },
+      {
+        "kind": "nativeGET",
+        "route": "/app/info/TestOnt01",
+        "httpStatus": 200
+      },
+      {
+        "kind": "nativeGET",
+        "route": "/app/module/list/TestOnt01",
+        "httpStatus": 200
+      },
+      {
+        "kind": "nativeGET",
+        "route": "/app/workspace/TestOnt01/snapshot",
+        "httpStatus": 200
+      },
+      {
+        "kind": "nativeGET",
+        "route": "/dde/info/draft/b7df3d4fdc935883c67de8bd86ac1adc",
+        "httpStatus": 200
+      }
+    ],
+    "toolCalls": 2,
+    "directNativeGETs": 5,
+    "nativeWritesRequested": 0,
+    "modelCalls": 0,
+    "businessCalls": 0,
+    "stageCalls": 0,
+    "publicationCalls": 0,
+    "automaticRetries": 0,
+    "stderrBytesDiscarded": 0,
+    "protocolErrorCount": 0,
+    "wholePlanAccepted": false,
+    "target": {
+      "fileId": "b7df3d4fdc935883c67de8bd86ac1adc",
+      "name": "I06ReadonlySkeleton_b0d24b0be8c0d8d2",
+      "path": "/workspace/I06ReadonlySkeleton_b0d24b0be8c0d8d2.api.json",
+      "mode": "create",
+      "base": {
+        "exists": false
+      }
+    },
+    "startedAt": "2026-10-14T00:54:34.221Z",
+    "helperSha256": "009b08c5d059a2955bbb3ad58f7916554ec5e84976d346c1480ad7a6042a6c62",
+    "cliSha256": "41ce47a1026241309ebd5bc38198c375af046383436b597e310c998fb4332a98",
+    "state": "readonly-checks-failed",
+    "credentialsInMemoryOnly": true,
+    "discovery": {
+      "toolCount": 79,
+      "skeletonFound": true,
+      "skeletonSchemaDigest": "7cf0eaf40cee8fd4c0e52e48f3cdfe021ae0216f8addcb210d442386e99457f4",
+      "chineseRuntimeSearch": "not-exposed-in-public-stdio",
+      "authorizationExpanded": false
+    },
+    "skills": [
+      {
+        "name": "locode",
+        "characters": 15364,
+        "sourceSha256": "f234cbadb86a24383c6143d8c3aa57186acdb7bd00fb5509b914959c4ccc38f6"
+      },
+      {
+        "name": "locode-api",
+        "characters": 3281,
+        "sourceSha256": "195ea2096d9f3f2e5a1582c762d6a2cb236bf729470ea172fcd7bc7fedc39179"
+      }
+    ],
+    "failure": {
+      "step": "fresh-native-scope-before",
+      "code": "I06_CHECK_nativeEnvelope"
+    },
+    "finishedAt": "2026-10-14T00:54:35.802Z"
+  },
+  "diagnostic": {
+    "readOnly": true,
+    "correspondingAttempt": "v3",
+    "targetFileId": "b7df3d4fdc935883c67de8bd86ac1adc",
+    "method": "GET",
+    "route": "/dde/info/draft/b7df3d4fdc935883c67de8bd86ac1adc",
+    "httpStatus": 200,
+    "businessCode": 500,
+    "hasData": false,
+    "dataNull": false,
+    "errorClassification": "other-or-generic",
+    "additionalDiagnosticGETs": 1,
+    "modelCalls": 0,
+    "nativeWritesRequested": 0
+  },
+  "coverage": {
+    "newPublicSkeletonDiscovery": true,
+    "bundledLocodeAndApiSkillsLoaded": true,
+    "freshUserDIdentity": true,
+    "freshNativeApplicationTenantGeneration": true,
+    "existingNativeModule": true,
+    "currentWorkspaceV2": true,
+    "randomTargetAbsentFromManifest": true,
+    "nativeTargetAbsenceConfirmed": false,
+    "publicContextRead": false,
+    "fileSearchExactAND": false,
+    "skeletonInvoked": false,
+    "skeletonMetadataContractDigests": false,
+    "postReadDirectoryAndScopeUnchanged": false,
+    "chineseRuntimeSearch": "not_exposed_in_public_stdio"
+  },
+  "boundaries": {
+    "credentialsOnlyInMemory": true,
+    "configuredProxyUnchanged": true,
+    "helperFailuresNotFormalProductRegressionFailures": true,
+    "nativeWritesRequested": 0,
+    "stageCalls": 0,
+    "publicationCalls": 0,
+    "businessCalls": 0,
+    "modelCalls": 0,
+    "automaticBusinessReplays": 0,
+    "additionalDiagnosticGETs": 1,
+    "cliImplicitNativeReadCount": "not_instrumented",
+    "wholePlanAccepted": false
+  },
+  "sourceObservation": {
+    "backendController": "locode-platform-core/src/main/java/net/locode/platform/dde/controller/OptApiInfoController.java:192",
+    "nativeReader": "locode-www/vendor/claude-lib/packages/locode-mcp/src/apiWriterContext.ts:83",
+    "finding": "Draft controller dereferences the returned draft without a missing-record guard. The context reader requires explicit null/HTTP404 absence and does not convert generic business500 to absence.",
+    "nativeExceptionClass": "not_observed_from_safe_response"
+  }
+}

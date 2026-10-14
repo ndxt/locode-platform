@@ -192,6 +192,10 @@ public class OptApiInfoController extends ResourceBaseController {
     public OptApiDraft getOptApiDraft(@PathVariable String optApiId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+        if (optApiDraft == null) {
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                    I18nSupport.getMessage("dde.604.api_not_found", optApiId));
+        }
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
         return optApiDraft;

@@ -38,6 +38,21 @@ work order, current native baseline and selected contract resources. For edit mo
 `mcp__locode_api__read_target` once. Use this bound context instead of the ordinary authoring
 workflow's broad discovery or native `context_get`/save operations, which are unavailable here.
 
+In create mode reuse `authoringSkeleton.api` and its digest from this bound context. The shared
+compiler fills the reviewed target identity, module, request method/route, complete canonical
+metadata and a known object request-body root. Array and other unresolved roots remain pending
+until supported handling is confirmed. Complete the business nodes, connections and
+explicit end output; the disconnected skeleton is authoring material, not a passing API. An
+unresolved `requestBodyRoot` remains a blocker for evidence, never a reason to choose a default.
+Edit mode does not supply a create skeleton and must preserve the exact read target.
+
+The parent or an external development MCP client can obtain the same authoring scaffold with
+`mcp__locode_api__skeleton` and `{ work_order }`, after loading locode/locode-api. It independently
+rechecks native application/module/target absence and selected dependency versions, and returns
+the scaffold digest and real baseline hashes. It performs no workspace write, native save,
+publication or business execution. Its availability does not select the API profile by default;
+the bound child already has the scaffold and should not call this parent tool again.
+
 Read [api-contract-metadata.md](api-contract-metadata.md) for the platform's metadata rules,
 reusing its full text if already delivered. Read [api-gateway-schema.md](api-gateway-schema.md)
 only when its necessary rules are not already present in the bound context; follow the exact

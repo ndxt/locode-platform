@@ -1,5 +1,17 @@
 # Locode MCP
 
+`mcp__locode_api__skeleton` accepts one reviewed create `work_order`, using the same typed
+contract as the ShenBi API writer. Read `locode` and `locode-api` Skills in the current session
+first. It independently reads actual application/module/workspace scope, verifies project
+generation and target absence, and checks the reviewed dependency identities and versions.
+Browser RuntimeTool and MCP call the same service and deterministic builder. The result retains
+the reviewed identity and canonical request/response metadata, with start/end nodes and pending
+business logic; it includes content comparison `nativeContextHash`/`workOrderHash`/`skeletonDigest` and the observed
+scope. `authoringOnly: true`, `nativeSaved: false` and `businessLogic: "pending"` remain explicit.
+This tool does not read local workspace drafts, save, stage, publish or execute a business request.
+Fill the pending graph fields, then use the existing validate/diff/reviewed-stage workflow; neither
+hash grants permission or replaces those later checks. Edit work orders are rejected.
+
 `mcp__locode_progress__review` reads an initialized plan's explicitly selected 1–3 targets and
 their entire registered requirement/dependency/reference closure (maximum 100, never truncated).
 Exact `progress_read` plan baselines select the record. The response contains native identities,

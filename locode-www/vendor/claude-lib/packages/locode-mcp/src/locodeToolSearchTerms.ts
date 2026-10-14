@@ -42,6 +42,7 @@ const operationTerms: Readonly<Record<string, readonly string[]>> = {
   db__preview_publish_table_sql: ['建表语句', '预览SQL'],
   db__publish_table: ['发布表', '执行DDL'],
   api__read_contract_context: ['读取接口', '查看合同', '入参响应', '接口元数据'],
+  api__skeleton: ['接口骨架', '生成接口骨架', '接口模板'],
   api__save_contract_metadata: ['保存合同', '保存接口元数据'],
   flow__list_instances: ['实例', '流程实例', '查询审批', '查询流程'],
   flow__get_instance_graph: ['实例', '流程图', '实例图', '节点进度'],

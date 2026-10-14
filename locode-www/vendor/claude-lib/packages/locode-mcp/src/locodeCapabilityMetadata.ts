@@ -6,6 +6,7 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_PROGRESS_VERIFY_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
@@ -74,6 +75,7 @@ export function locodeToolEffects(name: string): LocodeToolEffects {
   name = resolveLegacyLocodeToolName(name);
   if (!definitionsByName.has(name)) throw new Error(`Unknown Locode capability: ${name}`);
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) return { workspace: 'none', external: 'none' };
+  if (name === LOCODE_API_SKELETON_TOOL_NAME) return { workspace: 'none', external: 'read' };
   if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME)
     return {
       workspace: 'none',

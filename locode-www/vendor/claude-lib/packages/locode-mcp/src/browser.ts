@@ -7,6 +7,7 @@ export type {
 export { LocodePermissionService } from './permissionService.js';
 export * from './apiWriterWorkOrder.js';
 export * from './apiWriterContext.js';
+export * from './apiWriterSkeleton.js';
 export * from './approvalReadbackService.js';
 export { createLocodeResearchPlatformFileReader } from './researchPlatformFiles.js';
 export { createLocodeResearchRuntimeSearchProvider } from './researchRuntimeClient.js';

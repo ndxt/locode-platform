@@ -35,6 +35,7 @@ export type {
 export { LocodePermissionService } from './permissionService.js';
 export * from './apiWriterWorkOrder.js';
 export * from './apiWriterContext.js';
+export * from './apiWriterSkeleton.js';
 export * from './approvalReadbackService.js';
 export { artifactDiffDigest } from './artifactDiff.js';
 export { LocodeBusinessAcceptanceService } from './businessAcceptanceService.js';
@@ -138,6 +139,7 @@ export {
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,

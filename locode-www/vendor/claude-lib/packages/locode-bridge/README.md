@@ -6,6 +6,12 @@ API 专用 writer 的候选先通过现有身份/请求响应绑定和正式 Gat
 旧草稿不能关闭该阻碍。成功接受的新候选仍使旧 validate/diff 失效，最终版本须重新
 完成 canonical 检查。此能力只作用于现有显式 API pilot，不授予原生保存、发布或业务执行。
 
+create 工单的已认证上下文还交付共享 `authoringSkeleton` 与 digest，固定目标身份、
+模块/路由和完整请求响应/effect元数据，业务节点、连线与结束输出继续待实现。它与
+开发MCP只读 `mcp__locode_api__skeleton` 复用同一编译器；新骨架不会替换edit原图，也
+不会把 HTTP 方法当作effect依据。已有30000字符上下文预算、native freshness、CAS、
+父代理最终验收及API pilot规则保持；尚无真实模型对照时不宣称token或耗时收益。
+
 同项目运行中的宿主初始化延期到界面消费链的完整 finally 结束，再应用最新配置；
 相同配置、工作区和会话选择不会因 running 状态变化而重建。项目切换、运行时失效
 和面板卸载仍会取消旧运行，但先等待会话、运行时及界面消费清理，再关闭 Trace
