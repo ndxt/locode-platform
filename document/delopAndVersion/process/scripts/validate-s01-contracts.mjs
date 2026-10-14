@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const schemaRoot = path.join(root, 'document/delopAndVersion/Description/contracts');
+const archiveSchemaPath = path.join(
+  root,
+  'locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json',
+);
 const fixtureRoot = path.join(root, 'locode-platform-core/src/test/resources/project-version-v2');
 const pnpmRoot = path.join(root, 'locode-www/node_modules/.pnpm');
 const ajvEntry = fs.readdirSync(pnpmRoot).find((name) => name.startsWith('ajv@8.'));
@@ -15,7 +19,7 @@ const require = createRequire(import.meta.url);
 const Ajv = require(path.join(pnpmRoot, ajvEntry, 'node_modules/ajv')).default;
 const ajv = new Ajv({ allErrors: true, strict: false });
 const readJson = (filename) => JSON.parse(fs.readFileSync(filename, 'utf8'));
-const archiveSchema = ajv.compile(readJson(path.join(schemaRoot, 'manifest-v2.schema.json')));
+const archiveSchema = ajv.compile(readJson(archiveSchemaPath));
 const commandSchema = ajv.compile(readJson(path.join(schemaRoot, 'version-command.schema.json')));
 const endpointSchemas = new Map(['snapshotPlan', 'exportPlan', 'importPlan', 'snapshotExecute',
   'objectCommit', 'releasePlan', 'releaseExecute', 'importExecute', 'restorePlan', 'restoreExecute', 'retry'].map((name) =>

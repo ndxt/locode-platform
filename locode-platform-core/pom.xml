@@ -299,11 +299,6 @@
     <build>
         <resources>
             <resource><directory>src/main/resources</directory></resource>
-            <resource>
-                <directory>../document/delopAndVersion/Description/contracts</directory>
-                <targetPath>project-version</targetPath>
-                <includes><include>manifest-v2.schema.json</include></includes>
-            </resource>
         </resources>
         <plugins>
             <plugin>

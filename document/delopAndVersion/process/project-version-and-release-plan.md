@@ -131,7 +131,7 @@ SSH 明确排除，不是二期待办。二期不提前建框架；真正进入�
 
 **交接：** DTO 和迁移位置、对象引用矩阵、活动调用清单、每类 fixture 的用途。下一会话不要另设计第二套 ID 和 API 合同。
 
-**S01 交付位置：** [归档/API 合同](../Description/s01-archive-and-api-contract.md)、[领域与引用矩阵](../Description/s01-domain-and-reference-matrix.md)、[持久化与操作合同](../Description/s01-persistence-and-operation-contract.md)、[调用与写入门禁](../Description/s01-active-callers-and-write-gates.md)、[schema](../Description/contracts/manifest-v2.schema.json)、[fixtures](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 和 [校验脚本](scripts/validate-s01-contracts.mjs)。具体结果以进度记录为准。
+**S01 交付位置：** [归档/API 合同](../Description/s01-archive-and-api-contract.md)、[领域与引用矩阵](../Description/s01-domain-and-reference-matrix.md)、[持久化与操作合同](../Description/s01-persistence-and-operation-contract.md)、[调用与写入门禁](../Description/s01-active-callers-and-write-gates.md)、[schema](../../../locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json)、[fixtures](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 和 [校验脚本](scripts/validate-s01-contracts.mjs)。具体结果以进度记录为准。
 
 ## S02 Git 配置与 TestDB 设置
 

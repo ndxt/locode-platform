@@ -14,7 +14,7 @@ import net.locode.platform.framework.common.I18nSupport;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Loads the single S01 contract packaged by Maven from document/, without a copied schema. */
+/** Loads the canonical S01 contract from the module's classpath resources. */
 final class ProjectArchiveSchema {
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);

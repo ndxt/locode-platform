@@ -271,7 +271,7 @@ S0 为方案确认，原实施表从 S01 开始。源码、测试、部署和验
 | 领域/引用矩阵 | [s01-domain-and-reference-matrix.md](../Description/s01-domain-and-reference-matrix.md)：1～4 实体与状态、真实引用路径、复合主键、5/6 排除断言、后续领域验证入口 |
 | 持久化/操作合同 | [s01-persistence-and-operation-contract.md](../Description/s01-persistence-and-operation-contract.md)：identity/revision/generation、状态、幂等回执、来源映射、最小迁移位置与真实长度约束 |
 | 替换/写入清单 | [s01-active-callers-and-write-gates.md](../Description/s01-active-callers-and-write-gates.md)：旧接口替换、活动 Workspace/领域/MCP 写入口、Outbox 门禁、OAuth 独立用途、文档和技能清理 |
-| 机器格式 | [manifest schema](../Description/contracts/project-manifest-v2.schema.json)、[command schema](../Description/contracts/version-command.schema.json)，采用 formatVersion 2 |
+| 机器格式 | [manifest schema](../../../locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json)、[command schema](../Description/contracts/version-command.schema.json)，采用 formatVersion 2 |
 | 合成向量 | [fixtures README](../../../locode-platform-core/src/test/resources/project-version-v2/README.md)、FULL/PARTIAL 两包、commands/expectations；不是 TestDB OA 或生产 codec 输出 |
 | 校验工具 | [validate-s01-contracts.mjs](scripts/validate-s01-contracts.mjs)，使用已有前端 Ajv 8 与 Node 标准库，无新依赖 |
 | 主文档同步 | [详细方案](../Description/project-version-and-release-design.md)、[分会话计划](project-version-and-release-plan.md)，已同步用户确认、直接接口替换与最终状态合同 |
