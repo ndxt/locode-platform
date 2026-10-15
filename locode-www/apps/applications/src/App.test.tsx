@@ -98,6 +98,7 @@ vi.mock('../../locode-shell/src/locode/client', () => ({
 
 vi.mock('./runtime/RuntimePageView', async () => {
   const React = await import('react');
+  const { useNavigate } = await import('react-router-dom');
   return {
     RuntimePageView: (props: {
       schema: { name?: string };
@@ -112,6 +113,7 @@ vi.mock('./runtime/RuntimePageView', async () => {
       routeResultVersion?: number;
       onBackResult?: (result: unknown) => void;
     }) => {
+      const navigate = useNavigate();
       const [localValue, setLocalValue] = React.useState('');
       React.useEffect(() => {
         void props.fetcher('/api/runtime-check').catch(() => undefined);
@@ -183,6 +185,11 @@ vi.mock('./runtime/RuntimePageView', async () => {
           >
             测试保存操作
           </button>
+          {props.schema.name === '移动列表页' ? (
+            <button type="button" onClick={() => navigate('/app/app-from-page/page/page-2')}>
+              打开第二页
+            </button>
+          ) : null}
           {props.schema.name === '第二个移动页面' ? (
             <button
               type="button"
@@ -765,7 +772,8 @@ describe('applications App', () => {
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       renderHashApp();
       await screen.findByTestId(react ? 'react-page-runtime' : 'runtime-page');
-      if (!direct) {
+      const usesApplicationShell = !direct && surface !== 'mobile';
+      if (usesApplicationShell) {
         expect(await screen.findByTestId('application-im')).toHaveAttribute(
           'data-placement',
           'header',
@@ -774,6 +782,7 @@ describe('applications App', () => {
         await screen.findByText('主题设置');
       } else {
         expect(screen.queryByTestId('application-im')).not.toBeInTheDocument();
+        expect(screen.queryByText('User')).not.toBeInTheDocument();
       }
       expect(screen.queryByText('反馈 Issue')).not.toBeInTheDocument();
       expect(
@@ -1085,6 +1094,97 @@ describe('applications App', () => {
     expect(window.location.href).toBe('http://localhost:3000/applications/page/mobile-page');
   });
 
+  it('renders mobile pages on application routes without the PC shell', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/app/app-from-page/page/mobile-page?unit=page-unit',
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'mobile-page',
+      pageName: '移动运行页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: 'mobile-page',
+        name: '移动运行页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      appSetUp: { im: { enabled: true, placement: 'header' } },
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page).toHaveTextContent('移动运行页');
+    expect(page).toHaveAttribute('data-application-id', 'app-from-page');
+    expect(document.querySelector('.admin-sider')).not.toBeInTheDocument();
+    expect(document.querySelector('.admin-layout')).not.toBeInTheDocument();
+    expect(screen.queryByText('User')).not.toBeInTheDocument();
+    expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('application-im')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
+  });
+  it('keeps the PC shell off when returning from a PC page to a mobile page', async () => {
+    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/mobile-page');
+    const mobileDetail = {
+      pageId: 'mobile-page',
+      pageName: '移动运行页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile' as const,
+      schema: {
+        id: 'mobile-page',
+        name: '移动运行页',
+        surface: 'mobile' as const,
+        body: [],
+      },
+      raw: {},
+    };
+    const pcDetail = {
+      pageId: 'pc-page',
+      pageName: '电脑页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: { id: 'pc-page', name: '电脑页面', body: [] },
+      raw: {},
+    };
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) =>
+      pageId === 'pc-page' ? pcDetail : mobileDetail,
+    );
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      appSetUp: { im: { enabled: true, placement: 'header' } },
+      raw: {},
+    });
+
+    renderHashApp();
+    expect(await screen.findByRole('heading', { name: '移动运行页' })).toBeInTheDocument();
+    expect(document.querySelector('.admin-layout')).not.toBeInTheDocument();
+
+    act(() => {
+      window.location.hash = '#/app/app-from-page/page/pc-page';
+    });
+    expect(await screen.findByRole('heading', { name: '电脑页面' })).toBeInTheDocument();
+    expect(document.querySelector('.admin-layout')).toBeInTheDocument();
+
+    act(() => {
+      window.location.hash = '#/app/app-from-page/page/mobile-page';
+    });
+    expect(await screen.findByRole('heading', { name: '移动运行页' })).toBeInTheDocument();
+    expect(document.querySelector('.admin-layout')).not.toBeInTheDocument();
+  });
   it('renders mobile draft previews from hash direct-page routes without the PC shell', async () => {
     window.history.replaceState(
       null,
@@ -1881,7 +1981,7 @@ describe('applications App', () => {
     });
     expect(getActiveRuntimeMain()).not.toHaveAttribute('data-runtime-mobile-transition');
 
-    fireEvent.click(await screen.findByText('第二页'));
+    fireEvent.click(await screen.findByText('打开第二页'));
 
     await waitFor(() => {
       expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
@@ -1922,7 +2022,7 @@ describe('applications App', () => {
 
     await screen.findByTestId('runtime-page');
     expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
-    fireEvent.click(await screen.findByText('第二页'));
+    fireEvent.click(await screen.findByText('打开第二页'));
 
     await waitFor(() => {
       expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
@@ -1972,7 +2072,7 @@ describe('applications App', () => {
       target: { value: 'keep-list-state' },
     });
 
-    fireEvent.click(await screen.findByText('第二页'));
+    fireEvent.click(await screen.findByText('打开第二页'));
     await waitFor(() => {
       expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
     });
@@ -2019,7 +2119,7 @@ describe('applications App', () => {
       target: { value: 'keep-before-refresh' },
     });
 
-    fireEvent.click(await screen.findByText('第二页'));
+    fireEvent.click(await screen.findByText('打开第二页'));
     await waitFor(() => {
       expect(getActiveRuntimePage()).toHaveTextContent('第二个移动页面');
     });
@@ -2524,7 +2624,6 @@ describe('applications App', () => {
   );
   it.each([
     [undefined, 'right-bottom'],
-    ['mobile', 'left-bottom'],
     [undefined, 'header'],
   ])(
     'mounts optional IM once across page navigation (%s, %s), and removes it on logout',
@@ -2571,6 +2670,36 @@ describe('applications App', () => {
       expect(mocks.imUnmount).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('does not mount application IM for mobile pages on application routes', async () => {
+    window.history.replaceState(null, '', '/app/app-1/page/page-1');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      topUnit: 'tenant',
+      appSetUp: { im: { enabled: true, placement: 'left-bottom' } },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      applicationId: 'app-1',
+      topUnit: 'tenant',
+      surface: 'mobile',
+      schema: {
+        version: '1.0.0',
+        name: '移动页面',
+        surface: 'mobile',
+        dataSource: {},
+        methods: {},
+        nodes: [],
+      },
+      raw: {},
+    });
+    renderApp();
+    await screen.findByTestId('runtime-page');
+    expect(screen.queryByTestId('application-im')).not.toBeInTheDocument();
+    expect(screen.queryByText('User')).not.toBeInTheDocument();
+    expect(mocks.imUnmount.mock.calls.length).toBe(mocks.imMount.mock.calls.length);
+  });
 
   it.each([undefined, { im: { enabled: false } }, { im: { enabled: 'true' } }])(
     'leaves IM disabled for absent or invalid configuration: %s',

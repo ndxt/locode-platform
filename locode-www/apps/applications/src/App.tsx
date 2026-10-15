@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from 'react';
 import { Button, Layout, Result, Space, Spin } from 'antd';
 import {
@@ -90,6 +91,8 @@ interface PageLoadState {
   loading: boolean;
   page?: PageSchema;
   pageDetail?: LocodeRuntimePageDetail;
+  /** 目标页 surface。失败时没有 schema，仍要靠它决定是否套 PC 应用框架。 */
+  surface?: PageSchema['surface'];
   application?: LocodeApplicationDetail;
   pageId?: string;
   applicationId?: string;
@@ -1061,12 +1064,20 @@ export function App() {
       const shouldKeepPreviousPage =
         isSamePreviewSource && (directPageRoute ? Boolean(previous.page) : isSameApplication);
       if (!shouldKeepPreviousPage) {
-        return { loading: true };
+        return {
+          loading: true,
+          ...(mobilePageCacheEntriesRef.current.some(
+            (entry) => entry.routeIdentity === routeIdentity,
+          )
+            ? { surface: 'mobile' }
+            : {}),
+        };
       }
       return {
         loading: true,
         ...(previous.page ? { page: previous.page } : {}),
         ...(previous.pageDetail ? { pageDetail: previous.pageDetail } : {}),
+        ...(previous.surface ? { surface: previous.surface } : {}),
         ...(previous.application ? { application: previous.application } : {}),
         ...(previous.pageId ? { pageId: previous.pageId } : {}),
         ...(previous.applicationId ? { applicationId: previous.applicationId } : {}),
@@ -1146,6 +1157,7 @@ export function App() {
             loading: false,
             page: pageDetail.schema,
             pageDetail,
+            ...(pageDetail.surface ? { surface: pageDetail.surface } : {}),
             ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
             ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
             ...(topUnit ? { topUnit } : {}),
@@ -1168,7 +1180,12 @@ export function App() {
                     ? 'login'
                     : 'permission'
                   : 'load';
-          setLoadState({ loading: false, error: extractErrorMessage(error), errorKind });
+          setLoadState((previous) => ({
+            loading: false,
+            error: extractErrorMessage(error),
+            errorKind,
+            ...(previous.surface ? { surface: previous.surface } : {}),
+          }));
         }
       }
     }
@@ -1197,10 +1214,15 @@ export function App() {
     routeContext.pageId,
     routeContext.swaggerRoute,
     routeContext.unit,
+    routeIdentity,
     runtimePageParams,
   ]);
 
-  const loadedRuntimeSurface = loadState.pageDetail?.surface ?? loadState.page?.surface;
+  const loadedRuntimeSurface =
+    loadState.pageDetail?.surface ??
+    loadState.page?.surface ??
+    loadState.surface;
+  const renderWithoutApplicationShell = directPageRoute || loadedRuntimeSurface === 'mobile';
   const loadedRuntimeRouteIdentity = useMemo(() => {
     if (!loadState.page) {
       return undefined;
@@ -1576,9 +1598,9 @@ export function App() {
   const sourceIssueNo = runtimeViewParams.sourceIssueNo;
   const sourceIssueTaskId = runtimeViewParams.sourceIssueTaskId;
   const sourceIdeOrigin = runtimeViewParams.sourceIdeOrigin;
-  const issueReturnAction =
+  const renderIssueReturnAction = (floating: boolean) =>
     runtimeShellApplicationId && runtimeShellPageId && sourceIssueNo && sourceIssueTaskId ? (
-      <Space className={`runtime-issue-actions ${directPageRoute ? 'is-floating' : 'is-header'}`}>
+      <Space className={`runtime-issue-actions ${floating ? 'is-floating' : 'is-header'}`}>
         <Button
           size="small"
           onClick={() =>
@@ -1605,7 +1627,7 @@ export function App() {
     );
     const className = [
       'runtime-page-shell',
-      directPageRoute ? 'runtime-direct-page-shell' : '',
+      renderWithoutApplicationShell ? 'runtime-direct-page-shell' : '',
       transitionClassName,
     ]
       .filter(Boolean)
@@ -1630,7 +1652,7 @@ export function App() {
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
       >
-        {issueReturnAction}
+        {renderIssueReturnAction(renderWithoutApplicationShell)}
         <h1 className="runtime-page-title">
           {loadState.page?.name ??
             loadState.application?.appName ??
@@ -1701,7 +1723,7 @@ export function App() {
       : '';
     const className = [
       'runtime-page-shell',
-      entry.directPageRoute ? 'runtime-direct-page-shell' : '',
+      'runtime-direct-page-shell',
       transitionClassName,
       visible ? '' : 'runtime-mobile-route-cache-hidden',
     ]
@@ -1732,7 +1754,7 @@ export function App() {
             : undefined
         }
       >
-        {issueReturnAction}
+        {renderIssueReturnAction(true)}
         <h1 className="runtime-page-title">
           {entry.page.name ?? entry.application?.appName ?? applicationsText('applicationPage')}
         </h1>
@@ -1793,7 +1815,10 @@ export function App() {
       : [...scopedEntries, activeEntry];
 
     return (
-      <div className="runtime-mobile-route-cache" data-runtime-mobile-route-cache="true">
+      <div
+        className="runtime-mobile-route-cache runtime-direct-page-shell"
+        data-runtime-mobile-route-cache="true"
+      >
         {entries.map((entry) => {
           const active = entry.routeIdentity === activeEntry.routeIdentity;
           const exitingPeer = entry.routeIdentity === transitionPeerIdentity;
@@ -1810,290 +1835,7 @@ export function App() {
       </div>
     );
   };
-
-  if (loadState.loading || (!loadState.page && !loadState.error && !loadState.emptyEntry)) {
-    if (shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
-      if (directPageRoute) {
-        return renderMobileRouteCache(cachedMobileRouteEntry, 'enter');
-      }
-
-      return (
-        <ApplicationRuntimeLayout
-          configuration={applicationPreload.application?.appSetUp}
-          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-          frameworkPage={
-            defaultUnconfiguredPageReference(
-              applicationPreload.application?.appSetUp?.frameworkPage,
-              DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-            ) as ApplicationPageReference
-          }
-          roleRuntime={{
-            applicationId: runtimeShellApplicationId,
-            topUnit: imApplication?.topUnit,
-            draftPreview: routeContext.draftPreview,
-            fetcher: runtimeFetch,
-            gatewayExecutor,
-            gatewayDownloader,
-            fileLoader,
-            params: runtimePageParams,
-          }}
-          imEnabled={imConfig.enabled}
-          imPlacement={imConfig.placement}
-          topUnit={imApplication?.topUnit}
-          applicationId={runtimeShellApplicationId}
-          applicationName={runtimeShellApplicationName}
-          logoFileId={runtimeShellLogoFileId}
-          currentPageId={runtimeShellPageId}
-          onCurrentMenuNameChange={handleCurrentMenuNameChange}
-          user={auth.state.user!}
-          onLogout={logout}
-          onLogin={requestLogin}
-        >
-          {renderMobileRouteCache(cachedMobileRouteEntry, 'enter')}
-        </ApplicationRuntimeLayout>
-      );
-    }
-
-    if (shouldRenderMobileExitingPage) {
-      if (cachedMobilePreviousEntry) {
-        if (directPageRoute) {
-          return renderMobileRouteCache(cachedMobilePreviousEntry, 'exit');
-        }
-
-        return (
-          <ApplicationRuntimeLayout
-            configuration={applicationPreload.application?.appSetUp}
-            key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-            frameworkPage={
-              defaultUnconfiguredPageReference(
-                applicationPreload.application?.appSetUp?.frameworkPage,
-                DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-              ) as ApplicationPageReference
-            }
-            roleRuntime={{
-              applicationId: runtimeShellApplicationId,
-              topUnit: imApplication?.topUnit,
-              draftPreview: routeContext.draftPreview,
-              fetcher: runtimeFetch,
-              gatewayExecutor,
-              gatewayDownloader,
-              fileLoader,
-              params: runtimePageParams,
-            }}
-            imEnabled={imConfig.enabled}
-            imPlacement={imConfig.placement}
-            topUnit={imApplication?.topUnit}
-            applicationId={runtimeShellApplicationId}
-            applicationName={runtimeShellApplicationName}
-            logoFileId={runtimeShellLogoFileId}
-            currentPageId={runtimeShellPageId}
-            onCurrentMenuNameChange={handleCurrentMenuNameChange}
-            user={auth.state.user!}
-            onLogout={logout}
-            onLogin={requestLogin}
-          >
-            {renderMobileRouteCache(cachedMobilePreviousEntry, 'exit')}
-          </ApplicationRuntimeLayout>
-        );
-      }
-
-      if (directPageRoute) {
-        return renderRuntimePageShell('exit');
-      }
-
-      return (
-        <ApplicationRuntimeLayout
-          configuration={applicationPreload.application?.appSetUp}
-          key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-          frameworkPage={
-            defaultUnconfiguredPageReference(
-              applicationPreload.application?.appSetUp?.frameworkPage,
-              DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-            ) as ApplicationPageReference
-          }
-          roleRuntime={{
-            applicationId: runtimeShellApplicationId,
-            topUnit: imApplication?.topUnit,
-            draftPreview: routeContext.draftPreview,
-            fetcher: runtimeFetch,
-            gatewayExecutor,
-            gatewayDownloader,
-            fileLoader,
-            params: runtimePageParams,
-          }}
-          imEnabled={imConfig.enabled}
-          imPlacement={imConfig.placement}
-          topUnit={imApplication?.topUnit}
-          applicationId={runtimeShellApplicationId}
-          applicationName={runtimeShellApplicationName}
-          logoFileId={runtimeShellLogoFileId}
-          currentPageId={runtimeShellPageId}
-          onCurrentMenuNameChange={handleCurrentMenuNameChange}
-          user={auth.state.user!}
-          onLogout={logout}
-          onLogin={requestLogin}
-        >
-          {renderRuntimePageShell('exit')}
-        </ApplicationRuntimeLayout>
-      );
-    }
-
-    if (directPageRoute) {
-      return (
-        <div className="runtime-direct-page-shell">
-          <RuntimeSpin description={applicationsText('loadingPage')} />
-        </div>
-      );
-    }
-
-    return (
-      <ApplicationRuntimeLayout
-        configuration={applicationPreload.application?.appSetUp}
-        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-        frameworkPage={
-          defaultUnconfiguredPageReference(
-            applicationPreload.application?.appSetUp?.frameworkPage,
-            DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-          ) as ApplicationPageReference
-        }
-        roleRuntime={{
-          applicationId: runtimeShellApplicationId,
-          topUnit: imApplication?.topUnit,
-          draftPreview: routeContext.draftPreview,
-          fetcher: runtimeFetch,
-          gatewayExecutor,
-          gatewayDownloader,
-          fileLoader,
-          params: runtimePageParams,
-        }}
-        imEnabled={imConfig.enabled}
-        imPlacement={imConfig.placement}
-        topUnit={imApplication?.topUnit}
-        applicationId={runtimeShellApplicationId}
-        applicationName={runtimeShellApplicationName}
-        logoFileId={runtimeShellLogoFileId}
-        currentPageId={runtimeShellPageId}
-        onCurrentMenuNameChange={handleCurrentMenuNameChange}
-        user={auth.state.user!}
-        onLogout={logout}
-        onLogin={requestLogin}
-      >
-        <RuntimeSpin description={applicationsText('loadingPage')} />
-      </ApplicationRuntimeLayout>
-    );
-  }
-
-  if (loadState.error || !loadState.page) {
-    if (directPageRoute) {
-      return (
-        <div className="runtime-center">
-          {loadState.emptyEntry ? (
-            <Result status="info" title={applicationsText('applicationEmptyEntry')} />
-          ) : (
-            <RuntimeErrorResult
-              message={loadState.error}
-              kind={loadState.errorKind}
-              onLogin={requestLogin}
-            />
-          )}
-        </div>
-      );
-    }
-
-    return (
-      <ApplicationRuntimeLayout
-        configuration={applicationPreload.application?.appSetUp}
-        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-        frameworkPage={
-          defaultUnconfiguredPageReference(
-            applicationPreload.application?.appSetUp?.frameworkPage,
-            DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-          ) as ApplicationPageReference
-        }
-        roleRuntime={{
-          applicationId: runtimeShellApplicationId,
-          topUnit: imApplication?.topUnit,
-          draftPreview: routeContext.draftPreview,
-          fetcher: runtimeFetch,
-          gatewayExecutor,
-          gatewayDownloader,
-          fileLoader,
-          params: runtimePageParams,
-        }}
-        imEnabled={imConfig.enabled}
-        imPlacement={imConfig.placement}
-        topUnit={imApplication?.topUnit}
-        applicationId={runtimeShellApplicationId}
-        applicationName={runtimeShellApplicationName}
-        logoFileId={runtimeShellLogoFileId}
-        currentPageId={runtimeShellPageId}
-        onCurrentMenuNameChange={handleCurrentMenuNameChange}
-        user={auth.state.user!}
-        onLogout={logout}
-        onLogin={requestLogin}
-      >
-        <div className="runtime-center runtime-center-in-shell">
-          {loadState.emptyEntry ? (
-            <Result status="info" title={applicationsText('applicationEmptyEntry')} />
-          ) : (
-            <RuntimeErrorResult
-              message={loadState.error}
-              kind={loadState.errorKind}
-              onLogin={requestLogin}
-            />
-          )}
-        </div>
-      </ApplicationRuntimeLayout>
-    );
-  }
-
-  if (currentMobilePageCacheEntry) {
-    if (directPageRoute) {
-      return renderMobileRouteCache(currentMobilePageCacheEntry, 'enter');
-    }
-
-    return (
-      <ApplicationRuntimeLayout
-        configuration={applicationPreload.application?.appSetUp}
-        key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
-        frameworkPage={
-          defaultUnconfiguredPageReference(
-            applicationPreload.application?.appSetUp?.frameworkPage,
-            DEFAULT_FRAMEWORK_PAGE_REFERENCE,
-          ) as ApplicationPageReference
-        }
-        roleRuntime={{
-          applicationId: runtimeShellApplicationId,
-          topUnit: imApplication?.topUnit,
-          draftPreview: routeContext.draftPreview,
-          fetcher: runtimeFetch,
-          gatewayExecutor,
-          gatewayDownloader,
-          fileLoader,
-          params: runtimePageParams,
-        }}
-        imEnabled={imConfig.enabled}
-        imPlacement={imConfig.placement}
-        topUnit={imApplication?.topUnit}
-        applicationId={runtimeShellApplicationId}
-        applicationName={runtimeShellApplicationName}
-        logoFileId={runtimeShellLogoFileId}
-        currentPageId={runtimeShellPageId}
-        onCurrentMenuNameChange={handleCurrentMenuNameChange}
-        user={auth.state.user!}
-        onLogout={logout}
-        onLogin={requestLogin}
-      >
-        {renderMobileRouteCache(currentMobilePageCacheEntry, 'enter')}
-      </ApplicationRuntimeLayout>
-    );
-  }
-
-  if (directPageRoute) {
-    return renderRuntimePageShell('enter');
-  }
-
-  return (
+  const renderApplicationShell = (content: ReactNode) => (
     <ApplicationRuntimeLayout
       configuration={applicationPreload.application?.appSetUp}
       key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
@@ -2125,7 +1867,72 @@ export function App() {
       onLogout={logout}
       onLogin={requestLogin}
     >
-      {renderRuntimePageShell('enter')}
+      {content}
     </ApplicationRuntimeLayout>
   );
+
+  if (loadState.loading || (!loadState.page && !loadState.error && !loadState.emptyEntry)) {
+    if (shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
+      return renderMobileRouteCache(cachedMobileRouteEntry, 'enter');
+    }
+
+    if (shouldRenderMobileExitingPage) {
+      if (cachedMobilePreviousEntry) {
+        return renderMobileRouteCache(cachedMobilePreviousEntry, 'exit');
+      }
+      return renderRuntimePageShell('exit');
+    }
+
+    if (renderWithoutApplicationShell) {
+      return (
+        <div className="runtime-direct-page-shell">
+          <RuntimeSpin description={applicationsText('loadingPage')} />
+        </div>
+      );
+    }
+
+    return renderApplicationShell(<RuntimeSpin description={applicationsText('loadingPage')} />);
+  }
+
+  if (loadState.error || !loadState.page) {
+    if (renderWithoutApplicationShell) {
+      return (
+        <div className="runtime-center">
+          {loadState.emptyEntry ? (
+            <Result status="info" title={applicationsText('applicationEmptyEntry')} />
+          ) : (
+            <RuntimeErrorResult
+              message={loadState.error}
+              kind={loadState.errorKind}
+              onLogin={requestLogin}
+            />
+          )}
+        </div>
+      );
+    }
+
+    return renderApplicationShell(
+      <div className="runtime-center runtime-center-in-shell">
+        {loadState.emptyEntry ? (
+          <Result status="info" title={applicationsText('applicationEmptyEntry')} />
+        ) : (
+          <RuntimeErrorResult
+            message={loadState.error}
+            kind={loadState.errorKind}
+            onLogin={requestLogin}
+          />
+        )}
+      </div>,
+    );
+  }
+
+  if (currentMobilePageCacheEntry) {
+    return renderMobileRouteCache(currentMobilePageCacheEntry, 'enter');
+  }
+
+  if (directPageRoute) {
+    return renderRuntimePageShell('enter');
+  }
+
+  return renderApplicationShell(renderRuntimePageShell('enter'));
 }
