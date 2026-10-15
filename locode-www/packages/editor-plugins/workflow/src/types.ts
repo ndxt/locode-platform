@@ -293,6 +293,10 @@ export interface FlowInstanceListQuery extends Record<string, unknown> {
 export interface FlowInstanceListItem extends Record<string, unknown> {
   flowInstId?: string | undefined;
   flowCode?: string | undefined;
+  flowVersion?: number | string | undefined;
+  flowPublishTime?: string | undefined;
+  userName?: string | undefined;
+  unitName?: string | undefined;
   flowOptName?: string | undefined;
   flowOptTag?: string | undefined;
   instState?: string | undefined;
@@ -308,6 +312,8 @@ export interface FlowInstanceListItem extends Record<string, unknown> {
 export interface FlowInstanceDetail extends Record<string, unknown> {
   flowInstId?: string | undefined;
   flowCode?: string | undefined;
+  flowVersion?: number | string | undefined;
+  flowPublishTime?: string | undefined;
   flowOptName?: string | undefined;
   flowOptTag?: string | undefined;
   flowName?: string | undefined;

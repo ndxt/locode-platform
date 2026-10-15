@@ -264,6 +264,20 @@ export function InstanceConfigPanel({ context }: InstanceConfigPanelProps) {
             </label>
             <label className="flow-inspector__field">
               <span className="flow-inspector__field-label">
+                {workflowText('instanceListView.columns.title.flowVersion')}
+              </span>
+              <input
+                className="flow-inspector__input"
+                value={
+                  instanceDetail?.flowVersion == null
+                    ? '-'
+                    : `v${instanceDetail.flowVersion}_${instanceDetail.flowPublishTime || '-'}`
+                }
+                readOnly
+              />
+            </label>
+            <label className="flow-inspector__field">
+              <span className="flow-inspector__field-label">
                 {workflowText('instanceConfigPanel.InstanceConfigPanel.users')}
               </span>
               <Select

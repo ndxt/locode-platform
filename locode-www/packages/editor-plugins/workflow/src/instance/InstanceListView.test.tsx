@@ -9,6 +9,48 @@ import { InstanceListView } from './InstanceListView';
 afterEach(cleanup);
 
 describe('InstanceListView initialization', () => {
+  it('shows directory names and the bound workflow version after the business ID', async () => {
+    const execute = vi.fn(async (command: string) => {
+      if (command === commands.getModuleContext) return { applicationId: 'app1' };
+      if (command === commands.listUsers) return [{ userCode: 'u1', userName: '张三' }];
+      if (command === commands.listUnits) return [{ unitCode: 'unit1', unitName: '江苏省商务厅' }];
+      if (command === commands.listInstances)
+        return {
+          rows: [
+            {
+              flowInstId: 'inst1',
+              flowOptName: '测试实例',
+              flowOptTag: 'CASE1',
+              userCode: 'u1',
+              unitCode: 'unit1',
+              flowVersion: 2,
+              flowPublishTime: '2026-10-01 09:00:00',
+              instState: 'C',
+            },
+          ],
+          total: 1,
+        };
+      return [];
+    });
+    render(
+      <App>
+        <InstanceListView
+          {...({
+            pluginContext: { commands: { execute } },
+            tab: { params: { flowCode: 'flow1', flowName: '测试流程' } },
+          } as unknown as InstanceListViewProps)}
+        />
+      </App>,
+    );
+    expect(await screen.findByText('v2_2026-10-01 09:00:00')).toBeTruthy();
+    const row = screen.getByText('CASE1').closest('tr')!;
+    expect(row.textContent).toContain('张三');
+    expect(row.textContent).toContain('江苏省商务厅');
+    expect(row.textContent).not.toContain('unit1');
+    const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+    expect(headers.indexOf('流程版本')).toBe(headers.indexOf('业务号') + 1);
+  });
+
   it.each([false, true])(
     'loads application context before querying (StrictMode=%s)',
     async (strict) => {
