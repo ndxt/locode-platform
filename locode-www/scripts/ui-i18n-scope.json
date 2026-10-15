@@ -6,6 +6,7 @@
     "apps/locode-shell/src/App.tsx",
     "apps/locode-shell/src/locode",
     "apps/mobile-agent",
+    "apps/mobile-shell",
     "apps/preview/src",
     "packages/agent-pi/src",
     "packages/agent-runtime/src",
@@ -453,6 +454,41 @@
     },
     {
       "file": "apps/mobile-agent/src/styles.ts",
+      "text": "#ffffff",
+      "reason": "CSS 颜色值，用于样式配置，不是可见文字。"
+    },
+    {
+      "file": "apps/mobile-shell/src/locale.tsx",
+      "text": "#756b61",
+      "reason": "CSS 颜色值，用于样式配置，不是可见文字。"
+    },
+    {
+      "file": "apps/mobile-shell/src/locale.tsx",
+      "text": "中文",
+      "reason": "语言选择器的语言自称，固定显示中文/English 以便用户识别可选语言。"
+    },
+    {
+      "file": "apps/mobile-shell/src/locale.tsx",
+      "text": "en-US",
+      "reason": "受支持语言代码，用于偏好/来源资源索引，属于技术协议值。"
+    },
+    {
+      "file": "apps/mobile-shell/src/locale.tsx",
+      "text": "English",
+      "reason": "语言选择器的语言自称，固定显示中文/English 以便用户识别可选语言。"
+    },
+    {
+      "file": "apps/mobile-shell/src/locale.tsx",
+      "text": "zh-CN",
+      "reason": "受支持语言代码，用于偏好/来源资源索引，属于技术协议值。"
+    },
+    {
+      "file": "apps/mobile-shell/src/session.tsx",
+      "text": "Shell session is unavailable",
+      "reason": "会话上下文缺失时抛给开发者的不变式，不会展示给登录用户。"
+    },
+    {
+      "file": "apps/mobile-shell/src/styles.ts",
       "text": "#ffffff",
       "reason": "CSS 颜色值，用于样式配置，不是可见文字。"
     },

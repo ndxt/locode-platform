@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Locode",
+    "slug": "locode-mobile-shell",
+    "scheme": "locode",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "net.locode.mobileshell",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "net.locode.mobileshell",
+      "usesCleartextTraffic": true
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}

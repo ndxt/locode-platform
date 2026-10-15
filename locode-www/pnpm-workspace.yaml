@@ -15,3 +15,7 @@ allowBuilds:
 overrides:
   react: 19.2.7
   react-dom: 19.2.7
+  # React Native 0.85 ships renderer 19.2.3. The workspace React 19.2.7 is for web.
+  '@shenbi/mobile-shell>react': 19.2.3
+  '@shenbi/mobile-agent>react': 19.2.3
+  'react-native>react': 19.2.3
