@@ -18,6 +18,13 @@ Workflow files use the shared Files panel for creation, opening, copying, moving
 deletion. The workflow plugin contributes the flow canvas, file context and inspector panels, and
 instance workbench views. Open the instance list from the flow editor's `流程实例` button.
 
+The instance list resolves initiator and organization codes against the existing directories.
+Its workflow version column follows the business ID and displays `v{flowVersion}_{flowPublishTime}`.
+The shell matches publication metadata by flow code and the instance's pinned version; missing
+publication times display `-` and never use the latest version's publication date.
+The instance configuration panel shows the same version format below its business ID. Its
+publication time is read from the pinned published definition and retained on runtime refreshes.
+
 Interactive-node page selectors use “不指定” for the existing unspecified option. The optional
 read-only page uses the same label. Node page configuration is passed to the task list as parameters;
 the task list decides which page to open and can use its category or its own logic when no page is

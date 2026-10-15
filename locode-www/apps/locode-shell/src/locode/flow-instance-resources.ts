@@ -180,6 +180,7 @@ function normalizeProgressResponse(
 }
 
 export class LocodeFlowInstanceApi {
+  private readonly flowPublicationCache = new Map<string, Promise<string | undefined>>();
   private readonly userOptionsCache = new Map<string, Promise<FlowUserOption[]>>();
   private readonly unitOptionsCache = new Map<string, Promise<FlowUnitOption[]>>();
   private readonly nodeRecordsCache = new Map<
@@ -236,7 +237,34 @@ export class LocodeFlowInstanceApi {
     const response = await this.client.request<unknown>('/flow/manager', {
       query: payload,
     });
-    return normalizePagedList(response);
+    const result = normalizePagedList(response);
+    const flowCodes = [
+      ...new Set(
+        result.rows.map((row) => row.flowCode).filter((code): code is string => Boolean(code)),
+      ),
+    ];
+    const publishTimes = new Map<string, string>();
+    await Promise.all(
+      flowCodes.map(async (flowCode) => {
+        const versions = await this.client.request<unknown>(
+          `/flow/define/versions/${encodePath(flowCode)}`,
+          { query: { pageSize: -1 }, cache: 'no-store' },
+        );
+        for (const version of normalizePagedList(versions).rows) {
+          if (version.flowCode !== flowCode || version.applicationId !== payload.applicationId)
+            continue;
+          const time = readString(version, ['flowPublishTime']);
+          if (time) publishTimes.set(`${flowCode}:${version.flowVersion}`, time);
+        }
+      }),
+    );
+    return {
+      ...result,
+      rows: result.rows.map((row) => ({
+        ...row,
+        flowPublishTime: publishTimes.get(`${row.flowCode}:${row.flowVersion}`),
+      })),
+    };
   }
 
   async createInstance(payload: FlowInstanceCreateInput): Promise<void> {
@@ -466,6 +494,36 @@ export class LocodeFlowInstanceApi {
     return request;
   }
 
+  private async withFlowPublicationTime(instance: Record<string, unknown> | undefined) {
+    if (!instance) return undefined;
+    const flowCode = readString(instance, ['flowCode']);
+    const version = Number(instance.flowVersion);
+    const applicationId = readString(instance, ['applicationId']);
+    if (!flowCode || !applicationId || !Number.isInteger(version) || version < 1) return instance;
+    const key = `${applicationId}:${flowCode}:${version}`;
+    let request = this.flowPublicationCache.get(key);
+    if (!request) {
+      request = this.client
+        .request<unknown>(`/flow/define/detail/${encodePath(flowCode)}/${version}`)
+        .then((definition) => {
+          if (
+            !isRecord(definition) ||
+            definition.flowCode !== flowCode ||
+            definition.applicationId !== applicationId ||
+            Number(definition.flowVersion) !== version
+          )
+            return undefined;
+          return readString(definition, ['flowPublishTime']);
+        })
+        .catch(() => {
+          this.flowPublicationCache.delete(key);
+          return undefined;
+        });
+      this.flowPublicationCache.set(key, request);
+    }
+    return { ...instance, flowPublishTime: await request };
+  }
+
   async getInstanceGraph(payload: {
     flowInstId?: string | undefined;
     flowCode?: string | undefined;
@@ -479,7 +537,9 @@ export class LocodeFlowInstanceApi {
       ]);
 
       const instance = isRecord(instanceResponse) ? instanceResponse : undefined;
-      const flowInst = isRecord(instance?.flowInst) ? instance.flowInst : undefined;
+      const flowInst = await this.withFlowPublicationTime(
+        isRecord(instance?.flowInst) ? instance.flowInst : undefined,
+      );
       const viewFlowInst = isRecord(instance?.viewFlowInst) ? instance.viewFlowInst : undefined;
       const resolvedFlowCode =
         payload.flowCode ??
@@ -505,7 +565,9 @@ export class LocodeFlowInstanceApi {
       ]);
 
     const instance = isRecord(instanceResponse) ? instanceResponse : undefined;
-    const flowInst = isRecord(instance?.flowInst) ? instance.flowInst : undefined;
+    const flowInst = await this.withFlowPublicationTime(
+      isRecord(instance?.flowInst) ? instance.flowInst : undefined,
+    );
     const viewFlowInst = isRecord(instance?.viewFlowInst) ? instance.viewFlowInst : undefined;
     const resolvedFlowCode =
       payload.flowCode ?? (flowInst ? readString(flowInst, ['flowCode', 'FLOW_CODE']) : undefined);

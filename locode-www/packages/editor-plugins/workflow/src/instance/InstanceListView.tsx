@@ -988,6 +988,18 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
       },
       {
         get title() {
+          return workflowText('instanceListView.columns.title.flowVersion');
+        },
+        dataIndex: 'flowVersion',
+        width: 180,
+        ellipsis: true,
+        render: (value, row) => {
+          const text = value == null ? '-' : `v${value}_${row.flowPublishTime || '-'}`;
+          return <span title={text}>{text}</span>;
+        },
+      },
+      {
+        get title() {
           return workflowText('instanceListView.columns.title.state');
         },
         dataIndex: 'instState',
@@ -1001,7 +1013,14 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         },
         dataIndex: 'userCode',
         align: 'center',
-        width: 100,
+        width: 120,
+        render: (value, row) =>
+          row.userName ||
+          users.find((user) => getString(user.userCode || user.value) === getString(value))
+            ?.userName ||
+          userOptions.find((user) => user.value === getString(value))?.label ||
+          value ||
+          '-',
       },
       {
         get title() {
@@ -1009,6 +1028,16 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         },
         dataIndex: 'unitCode',
         align: 'center',
+        width: 180,
+        ellipsis: true,
+        render: (value, row) =>
+          row.unitName ||
+          units.find((unit) => getString(unit.unitCode || unit.value) === getString(value))
+            ?.unitName ||
+          units.find((unit) => getString(unit.unitCode || unit.value) === getString(value))
+            ?.label ||
+          value ||
+          '-',
       },
       {
         get title() {
@@ -1076,7 +1105,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
         ),
       },
     ],
-    [commandAccess, flowCode, operate, remove, stateMap, locale],
+    [commandAccess, flowCode, operate, remove, stateMap, locale, users, userOptions, units],
   );
 
   if (!flowCode) {
@@ -1192,7 +1221,7 @@ export function InstanceListView({ pluginContext, tab }: InstanceListViewProps) 
           dataSource={rows}
           columns={columns}
           pagination={pagination}
-          scroll={{ x: 1560 }}
+          scroll={{ x: 1850 }}
           rowSelection={{
             type: 'checkbox',
             columnTitle: '',

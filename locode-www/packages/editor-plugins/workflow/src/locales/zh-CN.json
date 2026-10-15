@@ -623,6 +623,7 @@
   "instanceListView.columns.title.instanceId": "实例号",
   "instanceListView.columns.title.instanceName": "实例名称",
   "instanceListView.columns.title.businessId": "业务号",
+  "instanceListView.columns.title.flowVersion": "流程版本",
   "instanceListView.columns.title.state": "状态",
   "instanceListView.columns.title.initiator": "发起人",
   "instanceListView.columns.title.organization": "机构",

@@ -96,7 +96,8 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "b.ROLE_CODE, b.TASK_ASSIGNED, '引擎分配' as AUTH_DESC, c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE," +
         "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
         "c.OPT_CODE as OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, b.GRANTOR, b.last_updator," +
-        "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
+        "b.LAST_UPDATE_TIME, coalesce(a.LAST_UPDATE_TIME, a.CREATE_TIME) as FLOW_LAST_UPDATE_TIME, " +
+        "b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, a.USER_CODE as CREATOR_CODE, " +
         "b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
         "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time,a.create_time as flow_create_time,b.prev_node_inst_id,b.run_token " +
         "from f_flow_node_instance b join f_flow_instance a on (a.FLOW_INST_ID = b.FLOW_INST_ID) " +
@@ -104,14 +105,15 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         "where b.NODE_INST_ID = ?";
 
     // ===== 4 个非方言任务查询（static / grantor / dynamic / unit）共享的 SQL 片段 =====
-    // 投影 37 列，仅 3 列按方法不同：USER_CODE 来源、AUTH_DESC 文案、GRANTOR 来源。
+    // 仅 3 列按方法不同：USER_CODE 来源、AUTH_DESC 文案、GRANTOR 来源。
     private static String taskSelectColumns(String userCodeExpr, String authDescExpr, String grantorExpr) {
         return "select a.FLOW_INST_ID, a.FLOW_CODE, a.FLOW_VERSION, a.FLOW_OPT_NAME, " +
             "a.FLOW_OPT_TAG, b.NODE_INST_ID, b.UNIT_CODE, " + userCodeExpr + ", b.ROLE_TYPE, " +
             "b.ROLE_CODE, " + authDescExpr + ", c.NODE_CODE, c.NODE_NAME, c.NODE_TYPE, " +
             "c.OPT_TYPE as NODE_OPT_TYPE, c.OPT_PARAM, b.CREATE_TIME, b.deadline_time as node_Expire_Time, " +
             "c.OPT_CODE as OPT_API_ID, c.EXPIRE_OPT, c.STAGE_CODE, " + grantorExpr + ", b.last_updator, " +
-            "b.LAST_UPDATE_TIME, b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, " +
+            "b.LAST_UPDATE_TIME, coalesce(a.LAST_UPDATE_TIME, a.CREATE_TIME) as FLOW_LAST_UPDATE_TIME, " +
+            "b.NODE_STATE as INST_STATE, c.MODULE_ID, a.MODULE_ID as MODEL_ID, a.APPLICATION_ID, " +
             "a.USER_CODE as CREATOR_CODE, b.warning_time as node_warning_Time, a.warning_time as flow_warning_Time, " +
             "a.deadline_time as flow_Expire_Time, c.Time_Limit as promise_Time, a.create_time as flow_create_time, " +
             "b.prev_node_inst_id, b.run_token, a.pre_inst_id ";
@@ -274,17 +276,18 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             String aword = lexer.getAWord();
             while(StringUtils.isNotBlank(aword)){
                 Pair<String, SimpleTableField> fieldPair = findField(tabA, tabB, tabC, aword);
-                if(fieldPair!=null){
+                String expression = "flowLastUpdateTime".equals(aword) ? flowUpdateSortSql(hasAlias)
+                    : fieldPair == null ? null
+                    : (hasAlias ? fieldPair.getLeft() : "") + fieldPair.getRight().getColumnName();
+                if(expression!=null){
                     if(!orderSql.isEmpty()){
                         orderSql.append(", ");
                     }
-                    if(hasAlias)
-                        orderSql.append(fieldPair.getLeft());
-                    orderSql.append(fieldPair.getRight().getColumnName());
+                    orderSql.append(expression);
                 }
                 aword = lexer.getAWord();
                 if(Strings.CI.equalsAny(aword, "desc", "asc", "nulls", "first", "last")){
-                    if(fieldPair!=null){
+                    if(expression!=null){
                         orderSql.append(" ").append(aword);
                     }
                     aword = lexer.getAWord();
@@ -300,6 +303,10 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
         }
 
         String sortField = StringBaseOpt.objectToString(filterMap.get(GeneralJsonObjectDao.TABLE_SORT_FIELD));
+        if ("flowLastUpdateTime".equals(sortField)) {
+            String direction = StringBaseOpt.objectToString(filterMap.get(GeneralJsonObjectDao.TABLE_SORT_ORDER));
+            return flowUpdateSortSql(hasAlias) + ("asc".equalsIgnoreCase(direction) ? " asc" : " desc");
+        }
         Pair<String, SimpleTableField> fieldPair = findField(tabA, tabB, tabC, sortField);
         if(fieldPair!=null){
             String sf= hasAlias? fieldPair.getLeft() + fieldPair.getRight().getColumnName()
@@ -312,6 +319,10 @@ public class UserTaskListDao extends BaseDaoImpl<NodeInstance, String> {
             return sf;
         }
         return hasAlias? "b.CREATE_TIME desc" : "CREATE_TIME desc";
+    }
+
+    private String flowUpdateSortSql(boolean hasAlias) {
+        return hasAlias ? "coalesce(a.LAST_UPDATE_TIME, a.CREATE_TIME)" : "FLOW_LAST_UPDATE_TIME";
     }
 
     @Transactional

@@ -9,6 +9,89 @@ function createClient(handler: LocodeApiClient['request']): LocodeApiClient {
 }
 
 describe('LocodeFlowInstanceApi', () => {
+  it('keeps pinned-version publication time in the instance configuration after runtime refresh', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/flow/manager/instance/inst1')
+        return {
+          flowInst: {
+            flowInstId: 'inst1',
+            flowCode: 'flow1',
+            flowVersion: 2,
+            applicationId: 'app1',
+          },
+        };
+      if (path === '/flow/define/detail/flow1/2')
+        return {
+          flowCode: 'flow1',
+          flowVersion: 2,
+          applicationId: 'app1',
+          flowPublishTime: '2026-10-01 09:00:00',
+        };
+      return [];
+    });
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+    const first = await api.getInstanceGraph({ flowInstId: 'inst1' });
+    const refreshed = await api.getInstanceGraph({ flowInstId: 'inst1', runtimeOnly: true });
+    expect(first.flowInst?.flowPublishTime).toBe('2026-10-01 09:00:00');
+    expect(refreshed.flowInst?.flowPublishTime).toBe('2026-10-01 09:00:00');
+    expect(request.mock.calls.filter(([path]) => path.startsWith('/flow/define/'))).toEqual([
+      ['/flow/define/detail/flow1/2'],
+    ]);
+  });
+
+  it('matches publication times to each instance version rather than the latest version', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/flow/manager')
+        return {
+          objList: [
+            { flowInstId: 'old', flowCode: 'flow1', flowVersion: 2 },
+            { flowInstId: 'new', flowCode: 'flow1', flowVersion: 5 },
+            { flowInstId: 'missing', flowCode: 'flow1', flowVersion: 3 },
+          ],
+          pageDesc: { totalRows: 3, pageNo: 1, pageSize: 20 },
+        };
+      return {
+        objList: [
+          {
+            flowCode: 'flow1',
+            applicationId: 'app1',
+            flowVersion: 5,
+            flowPublishTime: '2026-10-15 09:00:00',
+          },
+          {
+            flowCode: 'flow1',
+            applicationId: 'app1',
+            flowVersion: 2,
+            flowPublishTime: '2026-10-01 09:00:00',
+          },
+          {
+            flowCode: 'flow1',
+            applicationId: 'other',
+            flowVersion: 3,
+            flowPublishTime: '2026-10-02 09:00:00',
+          },
+        ],
+      };
+    });
+    const api = new LocodeFlowInstanceApi(
+      createClient(request as unknown as LocodeApiClient['request']),
+    );
+    const result = await api.listInstances({ applicationId: 'app1', flowCode: 'flow1' });
+    expect(result.rows.map((row) => row.flowPublishTime)).toEqual([
+      '2026-10-01 09:00:00',
+      '2026-10-15 09:00:00',
+      undefined,
+    ]);
+    expect(result.total).toBe(3);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith('/flow/define/versions/flow1', {
+      query: { pageSize: -1 },
+      cache: 'no-store',
+    });
+  });
+
   it('dedupes user and unit option requests for the same tenant', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/sys/user') {

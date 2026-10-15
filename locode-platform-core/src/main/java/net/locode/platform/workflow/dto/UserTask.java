@@ -65,6 +65,9 @@ public class UserTask  {
     private String expireOpt;
     private Date lastUpdateTime;
 
+    /** 流程实例最近更新时间；首次办理前使用流程创建时间。 */
+    private Date flowLastUpdateTime;
+
     @DictionaryMap(value="userCode", fieldName="lastUpdateUserName")
     private String lastUpdateUser;
 
@@ -108,6 +111,7 @@ public class UserTask  {
         this.expireOpt = other.getExpireOpt();
         this.modelId = other.getModuleId();
         this.lastUpdateTime = other.getLastUpdateTime();
+        this.flowLastUpdateTime = other.getFlowLastUpdateTime();
 
         this.lastUpdateUser = other.getLastUpdateUser();
         this.grantor = other.getGrantor();

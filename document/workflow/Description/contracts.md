@@ -12,3 +12,7 @@ A/C/D/R/E/S/F分别是开始/业务/自动/路由/同步/子流程/结束。路�
 PageBinding挂在业务节点optParam，URL传真实任务身份和业务主键；页面先调用业务API再提交流程。流程不承接业务表，业务侧三表对账见 [示例](../examples/README.md)。失败先核实真实业务与节点状态，不以重复提交代替恢复。
 
 11类DDE流程入口字段/枚举真源 [Gateway fixtures](../../../locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/)和Java Operation。taskList要求主体/租户，flowQuery/flowStats使用统一条件与白名单，viewFlow支持nodeList/flowGraph/lastUpdateNode及默认30m timeSpan。阅读模板见 [specification](../examples/workflow-specification.json)，不是运行真源。
+
+待办任务的 `lastUpdateTime` 是当前节点更新时间，新节点尚未办理时可能为空。
+`flowLastUpdateTime` 是流程实例最近更新时间，首次办理前使用流程创建时间；待办支持按该字段在数据库分页前排序。
+行政审批办理列表的“更新时间”读取 `flowLastUpdateTime`，不再读取当前节点的更新时间。
