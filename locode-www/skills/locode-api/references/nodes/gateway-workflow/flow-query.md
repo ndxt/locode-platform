@@ -16,7 +16,7 @@ Source: `packages/schema/contracts/gateway`
 - `sortOrder`: enum; default=desc; enum=asc | desc; setter=enum - 排序方向
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable - 页码，默认1
 - `pageSize`: number; default=20; setter=typedValue, valueKinds=constant|template|variable - 每页数量，默认20
-- `isReturnPageInfo`: boolean; default=false - 是否返回分页信息
+- `isReturnPageInfo`: boolean; default=false - flow/node/definition：false 时节点数据集根为 JSONArray，内部脚本可对 bizModel.getDataSet('node_query') 使用 Array.isArray、length、索引和 map；true 时内部数据集为 Java PageQueryResult，脚本先取 var q = bizModel.getDataSet('node_query')，列表用 q.getObjList()，分页用 q.getPageDesc().getTotalRows()、q.getPageDesc().getPageNo() 和 q.getPageDesc().getPageSize()。内部不要读取 q.objList/q.pageDesc；只有 HTTP 序列化后的 JSON 才使用 {objList,pageDesc} 字段（node_query 替换为实际节点 ID）
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -33,4 +33,4 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `records`: 查询结果; array
+- `records`: 查询结果（数组或分页对象）; any - records 是连线端口名，不是数据集包装字段；false 时为根数组，true 时内部 Java PageQueryResult 用 getObjList()/getPageDesc()，HTTP JSON 才为 {objList,pageDesc}；不使用节点 ID.records，不把 JavaBean 当普通 JSON 对象或用 JSON.parse 整体转换

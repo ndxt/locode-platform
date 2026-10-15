@@ -1175,12 +1175,22 @@ function buildRunUpdates(
     if (event.detail) continue;
     const id = `${event.traceId}:${event.runId}`;
     const existing = runs.get(id);
-    const status = runStatusFor(event);
+    const terminal = authoritativeRunTerminal(event);
+    const status = terminal?.status ?? runStatusFor(event);
     const candidateStatus = status ?? existing?.status ?? 'running';
-    const effectiveStatus =
-      existing && shouldPreserveRunStatus(existing.status, candidateStatus)
-        ? existing.status
-        : candidateStatus;
+    const statusState = mergeRunStatus(existing, {
+      status: candidateStatus,
+      endedAt: status && status !== 'running' ? event.timestamp : undefined,
+      statusBasis: status
+        ? {
+            kind: terminal?.kind ?? 'observation',
+            event: event.event,
+            source: event.source,
+            sourceSequence: event.sourceSequence,
+            timestamp: event.timestamp,
+          }
+        : undefined,
+    });
     const updated: WebAgentTraceRunRecord = {
       id,
       traceId: event.traceId,
@@ -1193,12 +1203,11 @@ function buildRunUpdates(
       agentId: event.agentId,
       engineId: engineIdFrom(event.data),
       level,
-      status: effectiveStatus,
+      ...statusState,
       startedAt:
         existing && Date.parse(existing.startedAt) < Date.parse(event.timestamp)
           ? existing.startedAt
           : event.timestamp,
-      endedAt: effectiveStatus !== 'running' && status ? event.timestamp : existing?.endedAt,
       updatedAt: event.timestamp || now.toISOString(),
       eventCount: (existing?.eventCount ?? 0) + 1,
       errorCode: errorCodeFrom(event.data) ?? existing?.errorCode,
@@ -1213,19 +1222,132 @@ function mergeRunRecord(
   next: WebAgentTraceRunRecord,
 ): WebAgentTraceRunRecord {
   if (!existing) return next;
-  const preserveTerminal = shouldPreserveRunStatus(existing.status, next.status);
   return {
     ...existing,
     ...next,
+    ...mergeRunStatus(existing, next),
     startedAt:
       Date.parse(existing.startedAt) <= Date.parse(next.startedAt)
         ? existing.startedAt
         : next.startedAt,
-    status: preserveTerminal ? existing.status : next.status,
-    endedAt: next.endedAt ?? existing.endedAt,
     eventCount: existing.eventCount + next.eventCount,
     errorCode: next.errorCode ?? existing.errorCode,
   };
+}
+
+type RunStatusState = Pick<WebAgentTraceRunRecord, 'status' | 'endedAt' | 'statusBasis'>;
+
+function mergeRunStatus(
+  existing: RunStatusState | undefined,
+  next: RunStatusState,
+): RunStatusState {
+  const selected = selectRunStatus(existing, next);
+  return { status: selected.status, endedAt: selected.endedAt, statusBasis: selected.statusBasis };
+}
+
+function selectRunStatus(
+  existing: RunStatusState | undefined,
+  next: RunStatusState,
+): RunStatusState {
+  if (!existing) return next;
+  const previousBasis = existing.statusBasis;
+  const nextBasis = next.statusBasis;
+  if (!nextBasis) return existing;
+  const previousTerminal = previousBasis && previousBasis.kind !== 'observation';
+  const nextTerminal = nextBasis.kind !== 'observation';
+  if (previousTerminal && !nextTerminal) return existing;
+  if (nextTerminal) {
+    if (!previousTerminal) return next;
+    const previousRank = previousBasis.kind === 'subagent-terminal' ? 2 : 1;
+    const nextRank = nextBasis.kind === 'subagent-terminal' ? 2 : 1;
+    if (previousRank !== nextRank) return nextRank > previousRank ? next : existing;
+    // A real run emits one terminal. Conflicting terminal evidence must not wash
+    // an actual failure into success, regardless of arrival order.
+    if ((existing.status === 'completed') !== (next.status === 'completed')) {
+      return next.status === 'completed' ? existing : next;
+    }
+    return Date.parse(nextBasis.timestamp) < Date.parse(previousBasis.timestamp) ? next : existing;
+  }
+  if (!previousBasis) {
+    // An old summary with no evidence is not proof of a recovered request.
+    return shouldPreserveRunStatus(existing.status, next.status) ? existing : next;
+  }
+  if (Date.parse(nextBasis.timestamp) < Date.parse(previousBasis.timestamp)) return existing;
+  if (next.status === 'running') return next;
+  return shouldPreserveRunStatus(existing.status, next.status) ? existing : next;
+}
+
+function authoritativeRunTerminal(event: WebAgentTraceEventRecord):
+  | {
+      status: WebAgentTraceRunRecord['status'];
+      kind: NonNullable<WebAgentTraceRunRecord['statusBasis']>['kind'];
+    }
+  | undefined {
+  const category = stringValue(event.data?.category);
+  const payload = asPlainRecord(event.data?.data);
+  const ownRun = Boolean(
+    event.rootRunId &&
+    (event.runId === event.rootRunId
+      ? !event.parentRunId
+      : event.parentRunId && event.parentRunId !== event.runId),
+  );
+  if (!event.terminal || !ownRun) return;
+  if (
+    category === 'run' &&
+    ((event.source === 'core.runtime' &&
+      ['agent.run.completed', 'agent.run.failed'].includes(event.event)) ||
+      (event.source === 'pi-runtime' &&
+        ['run.completed', 'run.failed', 'run.aborted', 'run.incomplete'].includes(event.event)))
+  ) {
+    const name = event.event;
+    const reason = stringValue(payload?.stopReason) ?? '';
+    const code = errorCodeFrom(event.data)?.toUpperCase() ?? '';
+    const diagnostics = traceDiagnostics(payload);
+    let status: WebAgentTraceRunRecord['status'] = 'error';
+    if (name.endsWith('.completed') && event.level !== 'error') status = 'completed';
+    else if (/timeout/i.test(reason) || /TIMEOUT|TIMED_OUT/.test(code)) status = 'timeout';
+    else if (
+      name === 'run.aborted' ||
+      /^(aborted|interrupted|cancelled|canceled)$/.test(reason) ||
+      diagnostics.transportEnd === 'client_abort'
+    )
+      status = 'aborted';
+    else if (
+      name === 'run.incomplete' ||
+      /^(incomplete|stream_closed|missing_terminal)$/.test(reason) ||
+      diagnostics.protocolOutcome === 'missing_terminal'
+    )
+      status = 'incomplete';
+    return { status, kind: 'engine-terminal' };
+  }
+  if (
+    category === 'subagent' &&
+    event.source === 'core.subagent-coordinator' &&
+    event.event === 'subagent.run.terminal' &&
+    event.parentRunId &&
+    event.runId !== event.rootRunId
+  ) {
+    const status = stringValue(payload?.status);
+    if (status === 'completed') return { status: 'completed', kind: 'subagent-terminal' };
+    if (status === 'incomplete') return { status: 'incomplete', kind: 'subagent-terminal' };
+    if (status === 'canceled' || status === 'interrupted')
+      return { status: 'aborted', kind: 'subagent-terminal' };
+    if (status === 'failed' || status === 'conflicted')
+      return { status: 'error', kind: 'subagent-terminal' };
+  }
+  if (
+    category === 'run' &&
+    event.source === 'locode.bridge' &&
+    event.event === 'locode.run.preflight_failed' &&
+    !event.parentRunId &&
+    event.runId === event.rootRunId &&
+    event.sessionId &&
+    event.sessionId === event.rootSessionId &&
+    payload?.phase === 'preflight' &&
+    payload.stopReason === 'error'
+  )
+    return { status: 'error', kind: 'preflight-terminal' };
+  return;
 }
 
 function shouldPreserveRunStatus(
@@ -1719,6 +1841,8 @@ function runStatusFor(
   const transportEnd = diagnostics.transportEnd;
   const errorCode = errorCodeFrom(data)?.toUpperCase() ?? '';
   const authoritativeStatus = stringValue(payload?.status);
+  if (category === 'subagent' && event.source === 'core.subagent-coordinator') return undefined;
+  if (category === 'model' && /^model\.request[._]started$/.test(name)) return 'running';
   if (
     (category === 'run' || category === 'model') &&
     (/timeout/i.test(name) || /TIMEOUT|TIMED_OUT/.test(errorCode))

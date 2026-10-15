@@ -230,6 +230,14 @@ export interface WebAgentTraceRunRecord {
   updatedAt: string;
   eventCount: number;
   errorCode?: string;
+  /** Evidence for the current status; request diagnostics are not an engine run terminal. */
+  statusBasis?: {
+    kind: 'observation' | 'engine-terminal' | 'subagent-terminal' | 'preflight-terminal';
+    event: string;
+    source: string;
+    sourceSequence: number;
+    timestamp: string;
+  };
 }
 
 export interface WebAgentTraceEventRecord {

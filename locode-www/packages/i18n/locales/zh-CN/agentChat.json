@@ -527,7 +527,7 @@
     "retries": "重试",
     "transport": "传输",
     "protocol": "协议",
-    "error": "错误",
+    "error": "诊断码（可能早于停止）",
     "mirrorLocal": "镜像 本地",
     "mirrorServer": "/ 服务端",
     "mirrorPending": "/\r\n            待同步",

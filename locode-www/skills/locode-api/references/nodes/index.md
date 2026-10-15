@@ -40,7 +40,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `join` -> `gateway-data-proc/join.md` - 类似数据库 JOIN 操作，对两个数据集进行左右连接; ports: left:in:array, right:in:array, output:out:array
 - `map` -> `gateway-data-proc/map.md` - 将对象或数组中的内容通过表达式映射生成新对象或数组; ports: input:in:any, output:out:any
 - `minus` -> `gateway-data-proc/minus.md` - 求两个集合的差集数据，筛选主数据中主键不在从数据集中的记录; ports: main:in:array, sub:in:array, output:out:array
-- `script` -> `gateway-data-proc/script.md` - 利用 Nashorn（Java 嵌入式 JavaScript 引擎）通过 JS 脚本进行处理; ports: input:in:any, output:out:any
+- `script` -> `gateway-data-proc/script.md` - 使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果; ports: input:in:any, output:out:any
 - `signature` -> `gateway-data-proc/signature.md` - 对文件或数据进行数字签名与验签，支持 SM2_WITH_SM3 算法; ports: input:in:any, output:out:any
 - `sort` -> `gateway-data-proc/sort.md` - 将指定的数据根据排序字段进行排序; ports: input:in:array, output:out:array
 - `sort-as-tree` -> `gateway-data-proc/sort-as-tree.md` - 按照父子关系进行树形排序，生成深度优先遍历的列表; ports: input:in:array, output:out:array
@@ -123,12 +123,12 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 - `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例; ports: params:in:object, flowId:out:object
 - `flow-dispatch` -> `gateway-workflow/flow-dispatch.md` - 流程分发; ports: flowId:in:string, result:out:object
-- `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: params:in:object, records:out:array
+- `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: params:in:object, records:out:any
 - `flow-runtime` -> `gateway-workflow/flow-runtime.md` - 流程运行时操作; ports: flowId:in:string, result:out:object
 - `flow-script` -> `gateway-workflow/flow-script.md` - 流程脚本运行，支持在流程中执行自定义脚本; ports: input:in:object, output:out:object
 - `flow-stats` -> `gateway-workflow/flow-stats.md` - 按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量; ports: params:in:object, stats:out:array
 - `flow-status` -> `gateway-workflow/flow-status.md` - 管理流程实例状态（停止/暂停/激活/删除）与节点状态（暂停/激活/强制修改）; ports: flowId:in:string, status:out:object
 - `submit-flow` -> `gateway-workflow/submit-flow.md` - 提交流程实例; ports: flowId:in:string, result:out:object
-- `task-list` -> `gateway-workflow/task-list.md` - 获取任务列表; ports: params:in:object, tasks:out:array
+- `task-list` -> `gateway-workflow/task-list.md` - 获取任务列表; ports: params:in:object, tasks:out:any
 - `task-manager` -> `gateway-workflow/task-manager.md` - 管理任务; ports: task:in:object, result:out:object
 - `view-flow` -> `gateway-workflow/view-flow.md` - 按当前租户查看流程实例的节点时序列表或流程状态图; ports: flowId:in:string, view:out:object
