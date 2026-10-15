@@ -32,12 +32,14 @@ export function locodeSkillsManifestPlugin(options = {}) {
     configureServer(server) {
       server.watcher.add(canonicalRoot);
     },
-    handleHotUpdate(context) {
+    hotUpdate(context) {
       if (!isManifestSource(context.file, canonicalRoot)) return undefined;
-      const module = context.server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ID);
+      const module = this.environment.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ID);
       if (!module) return [];
-      context.server.moduleGraph.invalidateModule(module);
-      return [module];
+      this.environment.moduleGraph.invalidateModule(module);
+      // Refresh the server cache for the next page load without replacing the
+      // active page's manifest or propagating into a running Agent's host.
+      return [];
     },
   };
 }

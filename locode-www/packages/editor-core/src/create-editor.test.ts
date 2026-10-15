@@ -2081,8 +2081,10 @@ describe('createEditor', () => {
 
   it('creates markdown plan documents with the plan template and persists docType', async () => {
     const vfs = createMemoryVFS(createSchema('page-a'));
+    const tabManager = new TabManager();
     const editor = createEditor({
       initialSchema: createSchema('empty'),
+      tabManager,
       vfs,
       projectId: 'project-1',
     });
@@ -2110,6 +2112,37 @@ describe('createEditor', () => {
 
     const tree = await vfs.listTree('project-1');
     expect(tree.find((node) => node.id === created.id)?.docType).toBe('plan');
+    await editor.commands.execute('tab.open', { fileId: created.id });
+    expect(tabManager.getTab(created.id)).toMatchObject({ fileType: 'md', docType: 'plan' });
+  });
+
+  it('refreshes a Markdown tab display subtype from VFS without saving or changing its content', async () => {
+    const content = '# 手写计划\n保留原正文。\n';
+    const vfs = createMemoryVFS(content);
+    const readNode = vfs.getNode.bind(vfs);
+    let docType = 'requirement';
+    vi.spyOn(vfs, 'getNode').mockImplementation(async (...args) => {
+      const node = await readNode(...args);
+      return node ? { ...node, docType } : undefined;
+    });
+    const write = vi.spyOn(vfs, 'writeFile');
+    const tabManager = new TabManager();
+    const editor = createEditor({ tabManager, vfs, projectId: 'project-1' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    expect(tabManager.getTab('demo')).toMatchObject({ docType: 'requirement' });
+
+    docType = 'plan';
+    await editor.commands.execute('tab.reloadFromVfs', { fileId: 'demo', source: 'external' });
+
+    expect(tabManager.getTab('demo')).toMatchObject({
+      fileId: 'demo',
+      fileType: 'md',
+      docType: 'plan',
+      isDirty: false,
+    });
+    expect(editor.sessions.getSession('demo')?.workingContent).toBe(content);
+    expect(await vfs.readFile('project-1', 'demo')).toBe(content);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('keeps the requirement markdown template when docType is requirement or absent', async () => {

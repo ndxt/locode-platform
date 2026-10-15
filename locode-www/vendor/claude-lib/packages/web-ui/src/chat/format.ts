@@ -11,6 +11,8 @@ interface PatchHunk {
 
 export function eventLabel(event: AgentStreamEvent): string {
   switch (event.type) {
+    case 'user_input_status':
+      return `user input: ${event.status}`;
     case 'session_init':
       return `session: ${event.tools.length} tools`;
     case 'context_usage':

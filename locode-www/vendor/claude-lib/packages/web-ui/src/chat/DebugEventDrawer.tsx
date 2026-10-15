@@ -1,7 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from '@shenbi/i18n/core';
 import { Bug, Copy, Download, Pause, Play, Search, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { eventLabel, formatEvent } from './format.js';
 import type {
   AgentDebugSnapshot,
@@ -40,6 +40,7 @@ export function DebugEventDrawer({
   const [tool, setTool] = useState('all');
   const [model, setModel] = useState('all');
   const [follow, setFollow] = useState(true);
+  const [page, setPage] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const selectedTraceId = debug?.selectedTraceId ?? debug?.activeTraceId;
   const selectedRunId =
@@ -101,6 +102,14 @@ export function DebugEventDrawer({
   useEffect(() => {
     if (!open || !follow) return;
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [follow, open, page, rawEvents.length, traceEvents.length]);
+  useEffect(
+    () => setPage(0),
+    [selectedTraceId, selectedRunId, query, source, level, eventType, agent, tool, model],
+  );
+  useEffect(() => {
+    if (open && follow)
+      setPage(Math.max(0, Math.ceil((traceEvents.length + rawEvents.length) / 100) - 1));
   }, [follow, open, rawEvents.length, traceEvents.length]);
 
   if (!open) return null;
@@ -113,6 +122,15 @@ export function DebugEventDrawer({
   ).size;
   const retryCount = Math.max(0, requestAttemptCount - modelRequestCount);
   const visibleCount = traceEvents.length + rawEvents.length;
+  const pageSize = 100;
+  const pageCount = Math.max(1, Math.ceil(visibleCount / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const start = currentPage * pageSize;
+  const pageTraceEvents = traceEvents.slice(start, start + pageSize);
+  const pageRawEvents = rawEvents.slice(
+    Math.max(0, start - traceEvents.length),
+    Math.max(0, start + pageSize - traceEvents.length),
+  );
   const traceWideEvents = (debug?.events ?? []).filter(
     (event) => event.traceId === selectedTraceId,
   );
@@ -375,48 +393,49 @@ export function DebugEventDrawer({
         </select>
       </div>
 
+      {pageCount > 1 ? (
+        <div className="debug-drawer-pagination">
+          <button
+            type="button"
+            className="text-button"
+            disabled={currentPage === 0}
+            onClick={() => {
+              setFollow(false);
+              setPage(currentPage - 1);
+            }}
+          >
+            {i18n.t('debug.previousEvents', { ns: 'agentChat' })}
+          </button>
+          <span>
+            {i18n.t('debug.eventPage', {
+              ns: 'agentChat',
+              page: currentPage + 1,
+              pages: pageCount,
+              count: visibleCount,
+            })}
+          </span>
+          <button
+            type="button"
+            className="text-button"
+            disabled={currentPage + 1 === pageCount}
+            onClick={() => {
+              setFollow(false);
+              setPage(currentPage + 1);
+            }}
+          >
+            {i18n.t('debug.nextEvents', { ns: 'agentChat' })}
+          </button>
+        </div>
+      ) : null}
       <div className="debug-event-list" ref={listRef}>
         {visibleCount === 0 ? (
           <div className="muted">{i18n.t('debug.empty', { ns: 'agentChat' })}</div>
         ) : null}
-        {traceEvents.map((record) => (
-          <details
-            className={`event-row ${record.level === 'error' ? 'error' : ''}`}
-            key={record.eventId}
-          >
-            <summary>
-              <span className={`event-level event-level-${record.level}`}>{record.level}</span>
-              <span>{record.type}</span>
-              <span className="event-source">{record.source}</span>
-              <time>{formatTimestamp(record.timestamp)}</time>
-            </summary>
-            <div className="event-identifiers">
-              {record.runId ? <span>run={record.runId}</span> : null}
-              {record.turnId ? <span>turn={record.turnId}</span> : null}
-              {record.modelRequestId ? <span>model={record.modelRequestId}</span> : null}
-              {record.toolUseId ? <span>tool={record.toolUseId}</span> : null}
-              {record.spanId ? <span>span={record.spanId}</span> : null}
-              {record.parentSpanId ? <span>parentSpan={record.parentSpanId}</span> : null}
-            </div>
-            <pre>{safeStringify(record)}</pre>
-            <button className="text-button" onClick={() => void copyText(safeStringify(record))}>
-              <Copy size={12} /> {i18n.t('debug.copyEvent', { ns: 'agentChat' })}{' '}
-            </button>
-          </details>
+        {pageTraceEvents.map((record) => (
+          <TraceEventRow key={record.eventId} record={record} />
         ))}
-        {rawEvents.map((record) => (
-          <details
-            className={isErrorEvent(record) ? 'event-row error' : 'event-row'}
-            key={record.id}
-          >
-            <summary>
-              <span className="event-level event-level-info">raw</span>
-              <span>{eventLabel(record.event)}</span>
-              <span className="event-source">runtime</span>
-              <time>{formatTimestamp(new Date(record.createdAt).toISOString())}</time>
-            </summary>
-            <pre>{formatEvent(record.event)}</pre>
-          </details>
+        {pageRawEvents.map((record) => (
+          <RawEventRow key={record.id} record={record} />
         ))}
       </div>
 
@@ -424,9 +443,10 @@ export function DebugEventDrawer({
         <button
           className="secondary-button"
           onClick={() => onExport(selectedTraceId)}
-          disabled={!selectedTraceId}
+          disabled={!selectedTraceId || debug?.exporting === true}
         >
-          <Download size={14} /> {i18n.t('debug.export', { ns: 'agentChat' })}{' '}
+          <Download size={14} />{' '}
+          {i18n.t(debug?.exporting ? 'debug.exporting' : 'debug.export', { ns: 'agentChat' })}{' '}
         </button>
         <button
           className="secondary-button danger"
@@ -448,6 +468,65 @@ export function DebugEventDrawer({
     </div>
   );
 }
+
+const TraceEventRow = memo(function TraceEventRow({ record }: { record: AgentTraceEventView }) {
+  const [expanded, setExpanded] = useState(false);
+  const formatted = useMemo(
+    () => (expanded ? safeStringify(record) : undefined),
+    [expanded, record],
+  );
+  return (
+    <details
+      className={`event-row ${record.level === 'error' ? 'error' : ''}`}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>
+        <span className={`event-level event-level-${record.level}`}>{record.level}</span>
+        <span>{record.type}</span>
+        <span className="event-source">{record.source}</span>
+        <time>{formatTimestamp(record.timestamp)}</time>
+      </summary>
+      {expanded ? (
+        <>
+          <div className="event-identifiers">
+            {record.runId ? <span>run={record.runId}</span> : null}
+            {record.turnId ? <span>turn={record.turnId}</span> : null}
+            {record.modelRequestId ? <span>model={record.modelRequestId}</span> : null}
+            {record.toolUseId ? <span>tool={record.toolUseId}</span> : null}
+            {record.spanId ? <span>span={record.spanId}</span> : null}
+            {record.parentSpanId ? <span>parentSpan={record.parentSpanId}</span> : null}
+          </div>
+          <pre>{formatted}</pre>
+          <button className="text-button" onClick={() => void copyText(formatted ?? '')}>
+            <Copy size={12} /> {i18n.t('debug.copyEvent', { ns: 'agentChat' })}
+          </button>
+        </>
+      ) : null}
+    </details>
+  );
+});
+
+const RawEventRow = memo(function RawEventRow({ record }: { record: RuntimeEventRecord }) {
+  const [expanded, setExpanded] = useState(false);
+  const formatted = useMemo(
+    () => (expanded ? formatEvent(record.event) : undefined),
+    [expanded, record],
+  );
+  return (
+    <details
+      className={isErrorEvent(record) ? 'event-row error' : 'event-row'}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>
+        <span className="event-level event-level-info">raw</span>
+        <span>{eventLabel(record.event)}</span>
+        <span className="event-source">runtime</span>
+        <time>{formatTimestamp(new Date(record.createdAt).toISOString())}</time>
+      </summary>
+      {expanded ? <pre>{formatted}</pre> : null}
+    </details>
+  );
+});
 
 function filterTraceEvents(
   events: AgentTraceEventView[],

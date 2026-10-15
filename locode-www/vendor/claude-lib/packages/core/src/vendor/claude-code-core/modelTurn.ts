@@ -79,6 +79,7 @@ export async function* runModelTurn(input: {
     measurement?: CompactMeasurement,
   ): Promise<AgentStreamEvent>;
   persistTranscript(): Promise<void>;
+  onRequestStarted?(): Promise<AgentStreamEvent[]>;
 }): AsyncGenerator<AgentStreamEvent, TurnResult> {
   const { container, tools, messages, agentId, parentToolUseId, agentPrompt } = input;
   const createdAt = Date.now();
@@ -206,6 +207,7 @@ export async function* runModelTurn(input: {
   }
 
   let promptTooLongRetried = false;
+  let requestStarted = false;
   while (true) {
     try {
       for await (const event of container.adapters.model.stream({
@@ -232,6 +234,10 @@ export async function* runModelTurn(input: {
         },
         trace: input.trace,
       })) {
+        if (!requestStarted) {
+          requestStarted = true;
+          for (const status of (await input.onRequestStarted?.()) ?? []) yield status;
+        }
         if (event.type === 'scheduler_status') {
           yield { ...event, agentId };
           continue;

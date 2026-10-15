@@ -15,6 +15,10 @@ import type {
 } from '@shenbi/editor-core';
 import { FILE_TYPE_EXTENSIONS, toWorkspaceRelativePath } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
+import {
+  parseLocodePlanCreateInput,
+  type LocodePlanDocumentCreator,
+} from './locodePlanCreationTools.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
@@ -49,6 +53,7 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
   /** Convert a known tool path to the actual project-relative file path. */
   toProjectRelativePath(path: string): string;
   setPlanDocumentPath(path: string): void;
+  createPlanDocument: LocodePlanDocumentCreator;
   listFiles(): Promise<DirEntry[]>;
   nodeIdForPath(path: string): Promise<string | undefined>;
   fileIdForPath(path: string): Promise<string | undefined>;
@@ -384,6 +389,133 @@ export function createLocodeWorkspaceAdapter({
     };
   }
 
+  async function writeWorkspaceText(
+    path: string,
+    content: string,
+    options: Parameters<WorkspaceAdapter['writeTextAtomic']>[2],
+    forcedPlanId?: string,
+  ) {
+    if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
+    const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
+    const nodePath = toNodePath(fullPath, workspaceRoot);
+    if (!nodePath) throw new Error('Cannot write the workspace root.');
+    const parsedContent = parseLocodeFileContent(content, fullPath);
+    return await enqueueWorkspaceMutation(async () => {
+      invalidateNodeSnapshot();
+      const existingNode = await findNodeByWorkspacePath(fullPath);
+      const exists = existingNode !== undefined;
+      if (options.expectedExists !== undefined && options.expectedExists !== exists) {
+        throw workspaceWriteConflict('File existence changed since it was read.');
+      }
+      if (existingNode) {
+        if (existingNode.type !== 'file') {
+          throw workspaceWriteConflict(`Cannot write a directory: ${fullPath}`);
+        }
+        const versionedBefore = vfs.readFileVersioned
+          ? await vfs.readFileVersioned(projectId, existingNode.id)
+          : undefined;
+        const currentNode = versionedBefore?.node ?? existingNode;
+        const currentContent =
+          versionedBefore?.content ?? (await vfs.readFile(projectId, existingNode.id));
+        const currentText = stringifyFileContent(currentContent);
+        const currentVersion =
+          versionedBefore === undefined
+            ? versionForNode(currentNode)
+            : versionForLocalRevision(currentNode.id, versionedBefore.localRevision);
+        if (options.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        if (
+          options.expectedContentHash !== undefined &&
+          options.expectedContentHash !== hashText(currentText)
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        if (
+          options.expectedMtimeMs !== undefined &&
+          options.expectedMtimeMs !== currentNode.updatedAt
+        ) {
+          throw workspaceWriteConflict('File has changed since it was read.');
+        }
+        const guarded =
+          options.expectedExists !== undefined ||
+          options.expectedVersion !== undefined ||
+          options.expectedContentHash !== undefined ||
+          options.expectedMtimeMs !== undefined;
+        if (guarded && (!vfs.writeFileAtomic || versionedBefore === undefined)) {
+          throw workspaceCasUnavailable(fullPath);
+        }
+        const written = vfs.writeFileAtomic
+          ? await vfs.writeFileAtomic(projectId, existingNode.id, parsedContent, {
+              expectedLocalRevision: versionedBefore?.localRevision,
+            })
+          : undefined;
+        if (!written) await vfs.writeFile(projectId, existingNode.id, parsedContent);
+        const writtenNode = written?.node ?? currentNode;
+        await emitWorkspaceChange({
+          operation: 'write',
+          fileId: existingNode.id,
+          path: toWorkspaceRelativePath(writtenNode.path),
+          fileType: existingNode.fileType,
+          content: parsedContent,
+        });
+        return {
+          mtimeMs: writtenNode.updatedAt,
+          contentHash: hashText(content),
+          version:
+            written === undefined
+              ? versionForNode(writtenNode)
+              : versionForLocalRevision(writtenNode.id, written.localRevision),
+        };
+      }
+
+      if (options.expectedExists === true) {
+        throw workspaceWriteConflict('File existence changed since it was read.');
+      }
+      const fileInfo = inferLocodeFile(fullPath);
+      const parentNodePath = dirnameNodePath(nodePath);
+      const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
+      const requestedFileId =
+        forcedPlanId ??
+        (parsedContent && typeof parsedContent === 'object' && !Array.isArray(parsedContent)
+          ? extractRequestedFileId(parsedContent as Record<string, unknown>)
+          : undefined);
+      const created = await vfs.createFile(
+        projectId,
+        parentId,
+        fileInfo.name,
+        fileInfo.fileType,
+        parsedContent,
+        {
+          ...(requestedFileId ? { id: requestedFileId } : {}),
+          ...((forcedPlanId || fullPath === planDocumentPath) && fileInfo.fileType === 'md'
+            ? { docType: 'plan' }
+            : {}),
+          expectedPathAbsent: options.expectedExists === false,
+        },
+      );
+      const versionedCreated = vfs.readFileVersioned
+        ? await vfs.readFileVersioned(projectId, created.id)
+        : undefined;
+      const persistedNode = versionedCreated?.node ?? created;
+      await emitWorkspaceChange({
+        operation: 'create',
+        fileId: created.id,
+        path: toWorkspaceRelativePath(persistedNode.path),
+        fileType: created.fileType,
+        content: parsedContent,
+      });
+      return {
+        mtimeMs: persistedNode.updatedAt,
+        contentHash: hashText(content),
+        version:
+          versionedCreated === undefined
+            ? versionForNode(persistedNode)
+            : versionForLocalRevision(persistedNode.id, versionedCreated.localRevision),
+      };
+    });
+  }
+
   const adapter: LocodeWorkspaceAdapter = {
     toProjectRelativePath(path) {
       return toWorkspaceRelativePath(
@@ -577,125 +709,34 @@ export function createLocodeWorkspaceAdapter({
     setPlanDocumentPath(path) {
       planDocumentPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
     },
-    async writeTextAtomic(path, content, options) {
-      if (isSkillResourceUri(path)) throw new Error('Skill resources are read-only.');
-      const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
-      const nodePath = toNodePath(fullPath, workspaceRoot);
-      if (!nodePath) throw new Error('Cannot write the workspace root.');
-      const parsedContent = parseLocodeFileContent(content, fullPath);
-      return await enqueueWorkspaceMutation(async () => {
-        invalidateNodeSnapshot();
-        const existingNode = await findNodeByWorkspacePath(fullPath);
-        const exists = existingNode !== undefined;
-        if (options.expectedExists !== undefined && options.expectedExists !== exists) {
-          throw workspaceWriteConflict('File existence changed since it was read.');
-        }
-        if (existingNode) {
-          if (existingNode.type !== 'file') {
-            throw workspaceWriteConflict(`Cannot write a directory: ${fullPath}`);
-          }
-          const versionedBefore = vfs.readFileVersioned
-            ? await vfs.readFileVersioned(projectId, existingNode.id)
-            : undefined;
-          const currentNode = versionedBefore?.node ?? existingNode;
-          const currentContent =
-            versionedBefore?.content ?? (await vfs.readFile(projectId, existingNode.id));
-          const currentText = stringifyFileContent(currentContent);
-          const currentVersion =
-            versionedBefore === undefined
-              ? versionForNode(currentNode)
-              : versionForLocalRevision(currentNode.id, versionedBefore.localRevision);
-          if (options.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
-            throw workspaceWriteConflict('File has changed since it was read.');
-          }
-          if (
-            options.expectedContentHash !== undefined &&
-            options.expectedContentHash !== hashText(currentText)
-          ) {
-            throw workspaceWriteConflict('File has changed since it was read.');
-          }
-          if (
-            options.expectedMtimeMs !== undefined &&
-            options.expectedMtimeMs !== currentNode.updatedAt
-          ) {
-            throw workspaceWriteConflict('File has changed since it was read.');
-          }
-          const guarded =
-            options.expectedExists !== undefined ||
-            options.expectedVersion !== undefined ||
-            options.expectedContentHash !== undefined ||
-            options.expectedMtimeMs !== undefined;
-          if (guarded && (!vfs.writeFileAtomic || versionedBefore === undefined)) {
-            throw workspaceCasUnavailable(fullPath);
-          }
-          const written = vfs.writeFileAtomic
-            ? await vfs.writeFileAtomic(projectId, existingNode.id, parsedContent, {
-                expectedLocalRevision: versionedBefore?.localRevision,
-              })
-            : undefined;
-          if (!written) await vfs.writeFile(projectId, existingNode.id, parsedContent);
-          const writtenNode = written?.node ?? currentNode;
-          await emitWorkspaceChange({
-            operation: 'write',
-            fileId: existingNode.id,
-            path: toWorkspaceRelativePath(writtenNode.path),
-            fileType: existingNode.fileType,
-            content: parsedContent,
-          });
-          return {
-            mtimeMs: writtenNode.updatedAt,
-            contentHash: hashText(content),
-            version:
-              written === undefined
-                ? versionForNode(writtenNode)
-                : versionForLocalRevision(writtenNode.id, written.localRevision),
-          };
-        }
-
-        if (options.expectedExists === true) {
-          throw workspaceWriteConflict('File existence changed since it was read.');
-        }
-        const fileInfo = inferLocodeFile(fullPath);
-        const parentNodePath = dirnameNodePath(nodePath);
-        const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
-        const requestedFileId =
-          parsedContent && typeof parsedContent === 'object' && !Array.isArray(parsedContent)
-            ? extractRequestedFileId(parsedContent as Record<string, unknown>)
-            : undefined;
-        const created = await vfs.createFile(
-          projectId,
-          parentId,
-          fileInfo.name,
-          fileInfo.fileType,
-          parsedContent,
+    writeTextAtomic: writeWorkspaceText,
+    async createPlanDocument(input) {
+      const value = parseLocodePlanCreateInput(input);
+      const documentId = globalThis.crypto.randomUUID().replace(/-/g, '');
+      const fullPath = resolveWorkspacePath(value.path, workspaceRoot, workspaceRoot);
+      try {
+        await writeWorkspaceText(
+          fullPath,
+          value.source,
           {
-            ...(requestedFileId ? { id: requestedFileId } : {}),
-            ...(fullPath === planDocumentPath && fileInfo.fileType === 'md'
-              ? { docType: 'plan' }
-              : {}),
-            expectedPathAbsent: options.expectedExists === false,
+            expectedExists: false,
+            createDirs: true,
           },
+          documentId,
         );
-        const versionedCreated = vfs.readFileVersioned
-          ? await vfs.readFileVersioned(projectId, created.id)
-          : undefined;
-        const persistedNode = versionedCreated?.node ?? created;
-        await emitWorkspaceChange({
-          operation: 'create',
-          fileId: created.id,
-          path: toWorkspaceRelativePath(persistedNode.path),
-          fileType: created.fileType,
-          content: parsedContent,
-        });
+      } catch (error) {
+        // createFile may have persisted its node before its Outbox setup failed. Preserve
+        // that exact identity instead of inviting another create with a replacement ID.
+        invalidateNodeSnapshot();
+        const node = await findNodeByWorkspacePath(fullPath);
+        if (node?.id !== documentId || node.docType !== 'plan') throw error;
         return {
-          mtimeMs: persistedNode.updatedAt,
-          contentHash: hashText(content),
-          version:
-            versionedCreated === undefined
-              ? versionForNode(persistedNode)
-              : versionForLocalRevision(persistedNode.id, versionedCreated.localRevision),
+          documentId,
+          path: value.path,
+          warning: error instanceof Error ? error.message : String(error),
         };
-      });
+      }
+      return { documentId, path: value.path };
     },
     async listDir(path): Promise<DirEntry[]> {
       const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);

@@ -14,7 +14,7 @@ const familyTerms: Readonly<Record<string, readonly string[]>> = {
   flow: ['流程', '审批', '工作流'],
   research: ['需求', '领域', '资料', '来源', '正文', '规范'],
   ontology: ['本体', '领域模型', '业务模型', '对象', '动作'],
-  progress: ['计划', '进度', '需求追踪', '验收'],
+  plan: ['计划', '进度', '需求追踪', '验收'],
   menu: ['菜单', '入口', '导航'],
   permission: ['权限', '角色', '授权', '菜单权限', '接口权限'],
   test: ['测试', '验收', '用例'],
@@ -55,10 +55,8 @@ const operationTerms: Readonly<Record<string, readonly string[]>> = {
   research__read: ['读取来源', '来源分页'],
   ontology__validate: ['校验', '本体校验', '校验模型'],
   ontology__drift: ['模型漂移', '模型差异'],
-  progress__read: ['读取计划', '查看进度'],
-  progress__stage: ['更新计划', '更新进度'],
-  progress__review: ['评审', '复核'],
-  progress__verify: ['核验', '验证进度'],
+  plan__read: ['读取计划', '查看进度'],
+  plan__stage: ['更新计划', '更新进度'],
   test__read_page_test_context: ['页面测试', '页面用例'],
   test__validate_page_static: ['页面测试', '校验页面'],
   test__save_page_test_cases: ['页面测试', '保存页面用例'],
@@ -72,6 +70,12 @@ export function locodeToolSearchTerms(name: string): readonly string[] {
   const match = /^mcp__locode_([a-z_]+)__([a-z_]+)$/.exec(name);
   if (!match || !familyTerms[match[1]!]) return [];
   return [
-    ...new Set([...familyTerms[match[1]!]!, ...(operationTerms[`${match[1]}__${match[2]}`] ?? [])]),
+    ...new Set([
+      // Skills use readable operation labels such as ontology_schema. These are
+      // discovery keywords for the registered tool, never executable aliases.
+      `${match[1]}_${match[2]}`,
+      ...familyTerms[match[1]!]!,
+      ...(operationTerms[`${match[1]}__${match[2]}`] ?? []),
+    ]),
   ];
 }

@@ -17,6 +17,7 @@ import {
 import { useTailFollow } from './useTailFollow.js';
 import { reconcileToolPermissions } from './toolPermissionStatus.js';
 import type { PermissionRequestEvent, TimelineItem } from './types.js';
+import { WorkspacePathDisplayContext } from './workspacePathDisplay.js';
 
 export { buildTimelineAutoFollowSignature } from './timelineBlocks.js';
 export { getNextTailFollowState, isNearBottom } from './tailFollow.js';
@@ -35,6 +36,7 @@ export function ChatTimeline({
   onResolvePermission,
   onRetryLastError,
   onOpenFile,
+  workspaceRoot,
 }: {
   items: TimelineItem[];
   running: boolean;
@@ -52,6 +54,7 @@ export function ChatTimeline({
   ): void;
   onRetryLastError(): void;
   onOpenFile(path: string): void;
+  workspaceRoot?: string;
 }) {
   const { t } = useTranslation('agentChat');
   const liveContext = useMemo(
@@ -71,6 +74,17 @@ export function ChatTimeline({
     [items],
   );
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
+  const historicalRecordIds = useMemo(() => {
+    let boundary = -1;
+    for (let i = renderItems.length - 1; i >= 0; i--) {
+      const item = renderItems[i];
+      if (item?.type === 'user' && !item.agentId && !item.inputKind) {
+        boundary = i;
+        break;
+      }
+    }
+    return new Set(renderItems.slice(0, Math.max(0, boundary)).map((item) => item.id));
+  }, [renderItems]);
   const working = running && pendingPermissions.length === 0;
   const activeThinkingItemId = useMemo(
     () => getActiveThinkingItemId(renderItems, working),
@@ -78,11 +92,15 @@ export function ChatTimeline({
   );
   const retryableErrorItemId = useMemo(() => {
     if (!canRetryLastError) return undefined;
-    return [...renderItems]
-      .reverse()
-      .find((item) => item.type === 'runtime_error' || (item.type === 'result' && item.isError))
-      ?.id;
-  }, [canRetryLastError, renderItems]);
+    const currentRecords = renderItems
+      .filter((item) => !historicalRecordIds.has(item.id) && !item.agentId)
+      .reverse();
+    const terminal = currentRecords.find((item) => item.type === 'result');
+    if (terminal?.type === 'result' && !terminal.isError) return undefined;
+    return currentRecords.find(
+      (item) => item.type === 'runtime_error' || (item.type === 'result' && item.isError),
+    )?.id;
+  }, [canRetryLastError, historicalRecordIds, renderItems]);
   const autoFollowSignature = useMemo(
     () => buildTimelineAutoFollowSignature(renderItems, working),
     [renderItems, working],
@@ -104,59 +122,62 @@ export function ChatTimeline({
   );
 
   return (
-    <div className="chat-timeline-shell">
-      {showContextSummary && liveContext && (
-        <div className="chat-current-context">
-          <ContextUsageSummary usage={liveContext} />
-        </div>
-      )}
-      <div
-        className="chat-timeline"
-        ref={scrollRef}
-        onScroll={handleTimelineScroll}
-        onWheel={handleTimelineWheel}
-        onTouchStart={handleTimelineTouchStart}
-        onTouchMove={handleTimelineTouchMove}
-      >
-        {blocks.length === 0 && (
-          <div className="empty-chat">
-            <MessageSquare size={20} />
-            <span>{t('timeline.empty')}</span>
+    <WorkspacePathDisplayContext.Provider value={workspaceRoot}>
+      <div className="chat-timeline-shell">
+        {showContextSummary && liveContext && (
+          <div className="chat-current-context">
+            <ContextUsageSummary usage={liveContext} />
           </div>
         )}
-        {rowCount > 0 && (
-          <div className="chat-timeline-list">
-            {blocks.map((block) =>
-              block.type === 'tool_group' ? (
-                <ToolGroupCard key={block.id} items={block.items} />
-              ) : (
-                <TimelineItemView
-                  key={block.item.id}
-                  item={block.item}
-                  permissionActive={
-                    block.item.type === 'permission' &&
-                    activePermissionRequestIds.has(block.item.requestId)
-                  }
-                  activeThinkingItemId={activeThinkingItemId}
-                  onResolvePermission={onResolvePermission}
-                  retryableErrorItemId={retryableErrorItemId}
-                  onRetryLastError={onRetryLastError}
-                  onOpenFile={onOpenFile}
-                />
-              ),
-            )}
-            {working && (
-              <RunningIndicator startedAt={runStartedAt} elapsedOffsetMs={runElapsedOffsetMs} />
-            )}
-          </div>
+        <div
+          className="chat-timeline"
+          ref={scrollRef}
+          onScroll={handleTimelineScroll}
+          onWheel={handleTimelineWheel}
+          onTouchStart={handleTimelineTouchStart}
+          onTouchMove={handleTimelineTouchMove}
+        >
+          {blocks.length === 0 && (
+            <div className="empty-chat">
+              <MessageSquare size={20} />
+              <span>{t('timeline.empty')}</span>
+            </div>
+          )}
+          {rowCount > 0 && (
+            <div className="chat-timeline-list">
+              {blocks.map((block) =>
+                block.type === 'tool_group' ? (
+                  <ToolGroupCard key={block.id} items={block.items} />
+                ) : (
+                  <TimelineItemView
+                    key={block.item.id}
+                    item={block.item}
+                    historical={historicalRecordIds.has(block.item.id)}
+                    permissionActive={
+                      block.item.type === 'permission' &&
+                      activePermissionRequestIds.has(block.item.requestId)
+                    }
+                    activeThinkingItemId={activeThinkingItemId}
+                    onResolvePermission={onResolvePermission}
+                    retryableErrorItemId={retryableErrorItemId}
+                    onRetryLastError={onRetryLastError}
+                    onOpenFile={onOpenFile}
+                  />
+                ),
+              )}
+              {working && (
+                <RunningIndicator startedAt={runStartedAt} elapsedOffsetMs={runElapsedOffsetMs} />
+              )}
+            </div>
+          )}
+        </div>
+        {rowCount > 0 && canScrollToBottom && !followingTail && (
+          <button className="scroll-to-bottom-button" type="button" onClick={scrollToBottom}>
+            <ArrowDown size={15} />
+            <span>{t('timeline.scrollToBottom')}</span>
+          </button>
         )}
       </div>
-      {rowCount > 0 && canScrollToBottom && !followingTail && (
-        <button className="scroll-to-bottom-button" type="button" onClick={scrollToBottom}>
-          <ArrowDown size={15} />
-          <span>{t('timeline.scrollToBottom')}</span>
-        </button>
-      )}
-    </div>
+    </WorkspacePathDisplayContext.Provider>
   );
 }

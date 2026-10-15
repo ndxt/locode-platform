@@ -106,6 +106,45 @@ test('free Markdown remains readable and stageable without task headings or a ma
   assert.equal(f.snapshot.source, '# A free note\nDo the next useful change.\n');
 });
 
+test('dependency sentence punctuation is presentation and preserves the original Markdown', async () => {
+  for (const value of ['T01。', 'T01.', 'T01．']) {
+    const f = fixture();
+    f.snapshot.source = source.replace('- 依赖：T01\n', `- 依赖：${value}\n`);
+    const read = await f.service.read({ planDocId: 'plan1' });
+    assert.equal(read.source, f.snapshot.source);
+    assert.ok(read.plan.tasks[1]!.body.includes(`- 依赖：${value}`));
+    assert.ok(read.plan.tasks[1]!.intent.includes(`- 依赖：${value}`));
+    assert.deepEqual(read.plan.tasks[1]!.dependencies, ['T01']);
+    assert.deepEqual(read.plan.diagnostics, []);
+    await f.service.stageFromBatch(await f.baseline(), ledger(), undefined, undefined, ['T02']);
+    assert.ok(f.staged[0]![0]!.source!.startsWith(f.snapshot.source));
+  }
+  for (const value of ['无。', 'none.', '—。']) {
+    const plan = await parseMarkdownPlan(source.replace('- 依赖：T01\n', `- 依赖：${value}\n`));
+    assert.deepEqual(plan.tasks[1]!.dependencies, []);
+    assert.deepEqual(plan.diagnostics, []);
+  }
+});
+
+test('dependency list punctuation never hides an unknown or self-referencing task', async () => {
+  const suffix = '\n### T03 Integrate\n- 依赖：T01；T02。\n';
+  const valid = await parseMarkdownPlan(source + suffix);
+  assert.deepEqual(valid.tasks[2]!.dependencies, ['T01', 'T02']);
+  assert.deepEqual(valid.diagnostics, []);
+  for (const value of ['T99。', 'T02。', 'T01.unknown']) {
+    const f = fixture();
+    f.snapshot.source = source.replace('- 依赖：T01\n', `- 依赖：${value}\n`);
+    const read = await f.service.read({ planDocId: 'plan1' });
+    assert.ok(read.plan.diagnostics.some((item) => item.code === 'plan.task.dependency_invalid'));
+    await assert.rejects(
+      f.service.stageFromBatch(await f.baseline(), ledger(), undefined, undefined, ['T02']),
+      /diagnostics/,
+    );
+    assert.equal(f.staged.length, 0);
+    assert.equal(read.source, f.snapshot.source);
+  }
+});
+
 test('staging requires the exact native baseline and never writes on a stale content digest', async () => {
   const f = fixture(),
     baseline = await f.baseline();
@@ -165,6 +204,66 @@ test('status and progress edits keep intent stable while actual acceptance chang
   const changed = await parseMarkdownPlan(source.replace('新筛选正确', '支持组合筛选'));
   assert.notEqual(changed.tasks[0]?.intentDigest, original.tasks[0]?.intentDigest);
   assert.equal(changed.tasks[1]?.intentDigest, original.tasks[1]?.intentDigest);
+});
+
+test('manual progress logs keep context stable without hiding real task or constraint changes', async () => {
+  for (const title of ['进度记录', '成果与验证记录', 'Progress log', '进度记录 ###']) {
+    const before = `${source}\n## ${title}\n- T01：已保存草稿，尚未发布。\n`;
+    const after = `${before}- T02：核对回写，结构检查通过，运行仍未验证。\n`;
+    const original = await parseMarkdownPlan(before);
+    const updated = await parseMarkdownPlan(after);
+    assert.equal(updated.context, original.context, title);
+    assert.deepEqual(
+      updated.tasks.map((task) => task.intentDigest),
+      original.tasks.map((task) => task.intentDigest),
+    );
+    assert.notEqual(
+      (await parseMarkdownPlan(`${after}\n## 风险与约束\n保留原权限，禁止扩展范围。\n`)).context,
+      original.context,
+    );
+    assert.notEqual(
+      (await parseMarkdownPlan(`${after}\n### 新约束\n必须由用户发布。\n`)).context,
+      original.context,
+    );
+    const changed = await parseMarkdownPlan(after.replace('新筛选正确', '支持组合筛选'));
+    assert.notEqual(changed.tasks[0]?.intentDigest, original.tasks[0]?.intentDigest);
+    const duplicate = await parseMarkdownPlan(`${after}\n### T01 Duplicate\n依赖：T99\n`);
+    assert.ok(duplicate.diagnostics.some((item) => item.code === 'plan.task.id_duplicate'));
+    assert.ok(duplicate.diagnostics.some((item) => item.code === 'plan.task.dependency_invalid'));
+  }
+});
+
+test('progress log recognition respects headings, fenced examples and the next real section', async () => {
+  const before = `${source}\n## 进度记录\n- 尚未核验。\n\`\`\`md\n## 风险\n只是记录中的例子。\n\`\`\`\n## 约束\n保留身份校验。\n`;
+  const original = await parseMarkdownPlan(before);
+  assert.equal(
+    (await parseMarkdownPlan(before.replace('只是记录中的例子。', '更新记录中的例子。'))).context,
+    original.context,
+  );
+  assert.notEqual(
+    (await parseMarkdownPlan(before.replace('保留身份校验。', '增加另一条真实约束。'))).context,
+    original.context,
+  );
+  for (const heading of [
+    '### 进度记录',
+    '## 进度记录与范围调整',
+    '## 调整记录',
+    '## 进度记录#',
+    '## Progress log###',
+  ]) {
+    const plan = `${source}\n${heading}\n必须先审阅。\n`;
+    const original = await parseMarkdownPlan(plan);
+    const changed = await parseMarkdownPlan(plan.replace('必须先审阅。', '允许新的范围。'));
+    assert.notEqual(
+      JSON.stringify([original.context, original.tasks.map((task) => task.intentDigest)]),
+      JSON.stringify([changed.context, changed.tasks.map((task) => task.intentDigest)]),
+    );
+  }
+  const example = `\`\`\`md\n## 进度记录\n只是文档范例。\n\`\`\`\n${source}`;
+  assert.notEqual(
+    (await parseMarkdownPlan(example)).context,
+    (await parseMarkdownPlan(example.replace('只是文档范例。', '修改范例内容。'))).context,
+  );
 });
 
 test('task IDs in fenced examples are not tasks, and duplicate IDs and bad dependencies remain diagnosed', async () => {
@@ -322,4 +421,26 @@ test('external plan selection does not fabricate a trusted ledger or erase autho
   assert.equal(result.acceptancePlan.state, 'unverified');
   assert.equal(result.acceptancePlan.bindingMatched, true);
   assert.equal(result.progressStage, undefined);
+});
+
+test('Chinese status and progress prose changes preserve task intent without creating evidence', async () => {
+  for (const label of ['状态', '进度']) {
+    const before = source.replace('- 状态：进行中', `- ${label}：进行中（批次2）`);
+    const after = before.replace(
+      `- ${label}：进行中（批次2）`,
+      `- ${label}：已完成。本体草稿 v17 已独立回读，结构校验无 error。`,
+    );
+    const previous = await parseMarkdownPlan(before);
+    const current = await parseMarkdownPlan(after);
+    assert.equal(current.tasks[0]!.intentDigest, previous.tasks[0]!.intentDigest);
+    assert.equal(current.tasks[0]!.status, '已完成。本体草稿 v17 已独立回读，结构校验无 error。');
+    assert.deepEqual(current.tasks[0]!.acceptance, previous.tasks[0]!.acceptance);
+    assert.deepEqual(current.tasks[0]!.dependencies, previous.tasks[0]!.dependencies);
+    const f = fixture();
+    f.snapshot.source = after;
+    const read = await f.service.read({ planDocId: 'plan1' });
+    assert.equal(read.source, after);
+    assert.equal(read.freshAcceptanceVerified, false);
+    assert.equal(Object.hasOwn(read, 'progress'), false);
+  }
 });

@@ -849,6 +849,32 @@ describe('browser agent trace recorder', () => {
     ]);
   });
 
+  it('reports invalid export contracts instead of silently falling back to event arrays', async () => {
+    const valid = {
+      traceId: 'trace-1',
+      eventCount: 0,
+      detailEventCount: 0,
+      ndjson: '',
+      detailNdjson: '',
+    };
+    for (const payload of [
+      { events: [], serverEvents: [], detailEvents: [] },
+      { ...valid, traceId: 'another-trace' },
+      { ...valid, eventCount: -1 },
+      { ...valid, detailEventCount: 0.5 },
+      { ...valid, ndjson: [] },
+    ]) {
+      const result = await exportAgentTraceBundle({
+        db: createDb(),
+        traceId: 'trace-1',
+        fetchImpl: vi.fn(async () => Response.json(payload)),
+      });
+      expect(result.warnings).toEqual([
+        'Sidecar trace unavailable: Invalid trace export response.',
+      ]);
+    }
+  });
+
   it('exports a redacted ZIP and degrades when sidecar evidence is unavailable', async () => {
     const db = createDb();
     await db.agentTraceRuns.put({

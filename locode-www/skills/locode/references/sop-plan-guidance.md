@@ -3,6 +3,9 @@
 Use for creating/revising a development plan, recommending a next step, or continuous work on a
 selected business module. The file-tree `plan` document is the shared human-readable authority.
 Present help and reminders in ShenBi conversation; no separate progress workbench is required.
+An application/module framework, roadmap or planning request follows this route even when the
+developer also chooses ontology. Retain that choice while tailoring the other steps; planning alone
+does not authorize implementation, model confirmation or publication.
 
 ## Select a plan and its scope
 
@@ -19,6 +22,26 @@ stable storage identity and task IDs through moves, renames, reordering and word
 plan references its overall plan by the real document ID; task IDs are unique within that plan.
 Read the parent plan's relevant goals/constraints, then details only for the next working batch.
 Do not automatically copy every local task into the overall plan or overwrite another person's plan.
+
+## Create a new plan with its actual type
+
+For a new plan in embedded ShenBi, discover the browser-only `mcp__locode_plan_host__create_plan`.
+Pass the project-relative `.md` `path`, complete plain Markdown `source` and `expectedAbsent:true`.
+For example, use `path:"docs/请假审批-研发框架.md"`; preserve a developer-selected location. This
+root-session capability creates `docType:"plan"` explicitly. Ordinary `Write` creates a requirement
+document by default; a plan title, filename or Markdown body cannot change that stored type.
+
+The create tool refuses an existing path, including an existing requirement document. Resolve and
+read an existing plan, then use plan read/stage; do not overwrite or silently reclassify another
+document. The IDE plan entry is also available; external MCP uses its advertised Markdown artifact
+transport with explicit `docType:"plan"`, rather than a browser-only host tool.
+
+Retain the returned `documentId`/path/type. Only `saved:true` establishes that the create tool has
+confirmed backend persistence/readback. If `created:true` but synchronization/readback is pending,
+keep that same ID and inspect its actual native `file_read` source/type or original workspace Outbox;
+do not call create again or allocate another ID. After confirmed saving, use `mcp__locode_plan__read`
+on the actual plan ID for its complete source and native baseline. Creating a plan neither binds
+its tasks nor starts implementation; follow the developer's requested next action.
 
 ## Tailor guidance to the actual work
 
@@ -57,6 +80,13 @@ Markdown plan still supports reading/editing; detail its execution tasks/checks 
 work requiring those IDs.
 Reference bulky tool/test output with identity, time, version/environment
 and the observed check; do not paste it into the plan.
+
+For short human progress observations use `## 进度记录`, the template's `## 成果与验证记录`, or
+`## Progress log`. This section ends at the next Markdown heading and is excluded from the shared
+plan context digest; it never supplies machine evidence. Keep scope changes, constraints and
+decisions in their own sections, where changes still require review. Task IDs, completion clauses
+and acceptance changes remain protected. An existing conflicted binding still needs a fresh native
+read and explicit user-approved rebinding; do not silently accept a changed digest.
 
 Keep the plan ordinary Markdown. Do not introduce `locode-progress` or `task-requirements` JSON
 blocks as its format or as prerequisites for continuous work. Machine predicates and operation

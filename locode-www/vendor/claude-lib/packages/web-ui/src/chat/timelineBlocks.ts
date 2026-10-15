@@ -63,7 +63,7 @@ function timelineItemAutoFollowSignature(
     case 'thinking':
       return `thinking:${item.id}:${item.id === activeThinkingItemId ? item.text.length : 0}:${item.redacted ? 1 : 0}`;
     case 'user':
-      return `user:${item.id}:${item.text.length}:${item.attachments.length}`;
+      return `user:${item.id}:${item.text.length}:${item.attachments.length}:${item.queuedStatus ?? ''}`;
     case 'tool':
       return `tool:${item.id}:${item.toolName}:${item.status}:${item.progress.length}:${item.preview === undefined ? 0 : 1}:${item.result === undefined ? 0 : 1}:${item.isError ? 1 : 0}`;
     case 'file_read':

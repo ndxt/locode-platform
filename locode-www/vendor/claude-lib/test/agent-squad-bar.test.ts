@@ -3,6 +3,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { changeLanguage } from '@shenbi/i18n';
 import {
   AgentSquadBar,
   type AgentSubagentRunView,
@@ -22,9 +23,75 @@ afterEach(async () => {
   }
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('AgentSquadBar', () => {
+  it('shows child network retries while collapsed and cancels only that child once', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-10-15T03:30:00Z');
+    vi.setSystemTime(start);
+    await changeLanguage('en-US');
+    const waiting = run('network-child', 'Curie', 'queued', start, {
+      retryReason: 'network',
+      schedulerRequestId: 'child-request',
+      attempt: 3,
+      retryAt: new Date(start + 20_000).toISOString(),
+    });
+    const snapshot: AgentSubagentSquadSnapshot = {
+      runs: [
+        waiting,
+        run('rate-child', 'Turing', 'waiting_rate_limit', start, {
+          retryAt: new Date(start + 30_000).toISOString(),
+          limitingDimension: 'requests_per_minute',
+        }),
+      ],
+      availableModels: [],
+      primaryModel: 'primary',
+      roleModels: {},
+    };
+    const onCancel = vi.fn();
+    const onCancelAll = vi.fn();
+    const props = {
+      enabled: true,
+      snapshot,
+      onCancel,
+      onCancelAll,
+      onRoleModelChange: vi.fn(),
+      onOpen: vi.fn(),
+      onCloseThread: vi.fn(),
+    };
+    const container = await renderSquad(props);
+    expect(container.querySelector('.agent-squad-panel')).toBeNull();
+    expect(container.querySelector('.retry-wait-notice')?.textContent).toContain('Sub-agent Curie');
+    expect(container.textContent).toContain('Retrying in 20s (attempt 3)');
+    vi.setSystemTime(start + 15_100);
+    await act(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(container.textContent).toContain('Retrying in 5s');
+    const stop = container.querySelector<HTMLButtonElement>('.retry-wait-notice button')!;
+    expect(stop.textContent).toBe("Stop this sub-agent's retries");
+    await act(() => {
+      stop.click();
+      stop.click();
+    });
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onCancel).toHaveBeenCalledWith('network-child');
+    expect(onCancelAll).not.toHaveBeenCalled();
+    await click(container.querySelector<HTMLButtonElement>('.agent-squad-summary'));
+    expect(container.querySelector('.state-queued .agent-run-meta')?.textContent).toContain(
+      'Network retry',
+    );
+    expect(
+      container.querySelector('.state-waiting_rate_limit .agent-run-meta')?.textContent,
+    ).toContain('Rate limited');
+    snapshot.runs = [
+      { ...waiting, state: 'running', retryReason: undefined, retryAt: undefined },
+      snapshot.runs[1]!,
+    ];
+    await act(() => mountedRoot?.render(createElement(AgentSquadBar, props)));
+    expect(container.querySelector('.retry-wait-notice')).toBeNull();
+  });
+
   it('stays hidden while the project-level feature is disabled and has no run history', async () => {
     const container = await renderSquad({ enabled: false });
     expect(container.innerHTML).toBe('');

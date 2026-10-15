@@ -3,6 +3,45 @@ import { buildFSTree } from './fs-tree-utils';
 import type { FSNodeMetadata } from './file-storage';
 
 describe('buildFSTree', () => {
+  it('preserves document types on root and nested tree nodes', () => {
+    const tree = buildFSTree([
+      {
+        id: 'requirements',
+        name: '需求',
+        type: 'file',
+        fileType: 'md',
+        docType: 'requirement',
+        parentId: null,
+        path: '/需求.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'plans',
+        name: '计划',
+        type: 'directory',
+        parentId: null,
+        path: '/计划',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'plan',
+        name: '研发计划',
+        type: 'file',
+        fileType: 'md',
+        docType: 'plan',
+        parentId: 'plans',
+        path: '/计划/研发计划.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+
+    expect(tree.find((node) => node.id === 'requirements')?.docType).toBe('requirement');
+    expect(tree.find((node) => node.id === 'plans')?.children?.[0]?.docType).toBe('plan');
+  });
+
   it('preserves api swagger metadata on tree nodes', () => {
     const nodes: FSNodeMetadata[] = [
       {

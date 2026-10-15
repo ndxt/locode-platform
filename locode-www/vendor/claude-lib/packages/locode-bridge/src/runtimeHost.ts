@@ -90,7 +90,12 @@ import {
 } from './locodeBusinessProgressStore.js';
 import { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
+import { restoreCurrentSessionId } from './currentSessionSelection.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
+import {
+  createLocodePlanCreationTools,
+  type LocodePlanDocumentCreator,
+} from './locodePlanCreationTools.js';
 import { normalizeWorkspaceAttachmentRecord } from './workspaceAttachmentPruning.js';
 import type { LocodeAgentContext } from './plugin.js';
 import {
@@ -198,6 +203,8 @@ export interface LocodeRuntimeHost {
 }
 
 export interface LocodeRuntimeHostOptions {
+  /** Explicit typed creation; never changes ordinary Markdown Write defaults. */
+  createPlanDocument?: LocodePlanDocumentCreator | undefined;
   engineId?: AgentEngineId | undefined;
   projectId: string;
   workspace: LocodeWorkspaceAdapter;
@@ -398,6 +405,7 @@ export async function createLocodeRuntimeHost(
     readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
   });
   const baseToolRegistry = createLocodeRuntimeToolRegistry({
+    createPlanDocument: options.createPlanDocument ?? options.workspace.createPlanDocument,
     readSkillResource: (uri: string) => skillResources.readResource(uri),
     locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
     locodeMenuMcpTools: options.locodeMenuMcpTools,
@@ -444,6 +452,7 @@ export async function createLocodeRuntimeHost(
         provider: options.provider,
         apiFormat: options.apiFormat,
         model: options.model,
+        networkRetryPolicy: 'continuous-5-10-20',
         traceRecorder,
         traceLevel: options.traceLevel,
         usageLog: {
@@ -500,7 +509,14 @@ export async function createLocodeRuntimeHost(
       sessionOptions: Pick<CreateSessionOptions, 'sessionId' | 'resume'> = {},
     ): Promise<AgentSession> => {
       const requestedSessionId =
-        sessionOptions.sessionId ?? `locode-session-${globalThis.crypto.randomUUID()}`;
+        sessionOptions.sessionId ??
+        (sessionOptions.resume !== false
+          ? await restoreCurrentSessionId(
+              { userCode: sessionUserCode, projectId: options.projectId, engineId },
+              (id) => db.sessions.get(id),
+            )
+          : undefined) ??
+        `locode-session-${globalThis.crypto.randomUUID()}`;
       const previousRecord = await db.sessions.get(requestedSessionId);
       const researchOwnerFingerprint = await resolveLocodeSessionResearchOwner(
         sessionUserCode,
@@ -615,7 +631,8 @@ export async function createLocodeRuntimeHost(
   }
 }
 
-type LocodeRuntimeToolRegistryOptions = {
+export type LocodeRuntimeToolRegistryOptions = {
+  createPlanDocument?: LocodePlanDocumentCreator | undefined;
   progressStore?: LocodeBusinessProgressStore;
   prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
@@ -725,6 +742,15 @@ export function createLocodeRuntimeToolRegistry(
         ),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
         ...createLocodePlanHostTools(registryOptions.progressStore),
+        ...createLocodePlanCreationTools({
+          createPlanDocument: registryOptions.createPlanDocument,
+          ...(registryOptions.locodeArtifactService
+            ? {
+                readPlanDocument: (documentId) =>
+                  registryOptions.locodeArtifactService!.readBusinessProgressRecord(documentId),
+              }
+            : {}),
+        }),
         ...artifactTools,
       ]);
       const coreNames = new Set(coreTools.map((tool) => tool.name));
@@ -773,7 +799,8 @@ function isRuntimeToolRegistryOptions(
     'chatMode' in value ||
     'runtimeIdentity' in value ||
     'skillProviderForSession' in value ||
-    'progressStore' in value
+    'progressStore' in value ||
+    'createPlanDocument' in value
   );
 }
 
@@ -916,29 +943,37 @@ async function ensureSessionRecord(input: {
   model?: string | undefined;
   metadata: Record<string, unknown>;
 }): Promise<void> {
-  const existing = await input.db.sessions.get(input.sessionId);
-  if (existing) {
-    await input.db.sessions.update(input.sessionId, {
+  await input.db.transaction('rw', input.db.sessions, async () => {
+    const existing = await input.db.sessions.get(input.sessionId);
+    if (existing) {
+      await ClaudeWebDatabase.waitFor(
+        resolveLocodeSessionResearchOwner(
+          typeof input.metadata.userCode === 'string' ? input.metadata.userCode : undefined,
+          existing,
+        ),
+      );
+      await input.db.updateSessionInfo(input.sessionId, {
+        engineId: input.metadata.engineId === 'pi' ? 'pi' : 'claude',
+        provider: input.provider,
+        model: input.model,
+        metadata: input.metadata,
+      });
+      return;
+    }
+    const now = new Date().toISOString();
+    await input.db.sessions.put({
+      sessionId: input.sessionId,
       engineId: input.metadata.engineId === 'pi' ? 'pi' : 'claude',
+      visibility: 'visible',
+      cwd: input.cwd,
+      createdAt: now,
+      updatedAt: now,
+      messageCount: 0,
       provider: input.provider,
       model: input.model,
-      metadata: { ...(existing.metadata ?? {}), ...input.metadata },
+      metadata: input.metadata,
+      messages: [],
     });
-    return;
-  }
-  const now = new Date().toISOString();
-  await input.db.sessions.put({
-    sessionId: input.sessionId,
-    engineId: input.metadata.engineId === 'pi' ? 'pi' : 'claude',
-    visibility: 'visible',
-    cwd: input.cwd,
-    createdAt: now,
-    updatedAt: now,
-    messageCount: 0,
-    provider: input.provider,
-    model: input.model,
-    metadata: input.metadata,
-    messages: [],
   });
 }
 

@@ -47,6 +47,14 @@ While execution is pending, the tool shows the authorization scope (once, simila
 the eventual tool result replaces the execution badge, while the permission card retains the decision.
 Older timelines containing a resolved permission beside a waiting tool are reconciled at render time.
 
+Hosts can pass `workspaceRoot` to `ChatPanel`, `ChatPanelView`, or `ChatTimeline` to display
+workspace file paths relative to that root in permissions, file operations, tool metadata and task
+outputs. Locode supplies its Agent workspace root so `/workspace/docs/example.md` appears as
+`docs/example.md`. This is presentation only, including restored history: tool inputs, events,
+permission decisions and file-open callbacks retain their original paths. File contents, patches,
+model prose and debug event records are not rewritten. A real project directory named `workspace`
+is preserved.
+
 ### Turn limit permission
 
 `AgentTurnLimit` renders a dedicated continuation card with an additional-turn count (defaults to

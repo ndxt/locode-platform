@@ -13,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Server,
+  Send,
   Slash,
   Square,
   Trash2,
@@ -29,6 +30,7 @@ import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js
 import { findCommandMatch } from './commands/commandSearch.js';
 import { commandDescription, commandDisabledReason } from './i18n.js';
 import type { ChatModeOption } from '../protocol.js';
+import type { ChatSnapshot } from './chatPanelTypes.js';
 
 export function Composer({
   engineLabel,
@@ -45,6 +47,8 @@ export function Composer({
   statusItems: _statusItems,
   running,
   canSend,
+  canQueueUserInput,
+  userInputQueue,
   onChatModeChange,
   onPromptChange,
   onAtQueryChange,
@@ -71,6 +75,8 @@ export function Composer({
   statusItems: string[];
   running: boolean;
   canSend: boolean;
+  canQueueUserInput?: boolean;
+  userInputQueue?: ChatSnapshot['userInputQueue'];
   onChatModeChange(mode: ChatModeOption): void;
   onPromptChange(value: string): void;
   onAtQueryChange(match: AtMentionMatch | undefined): void;
@@ -93,11 +99,14 @@ export function Composer({
     undefined,
   );
   const [activeIndex, setActiveIndex] = useState(0);
+  const retryingSupplement = !running && userInputQueue?.unconfirmedDraft === true;
   const commandMenuOpen = commandQuery !== undefined;
   const atMenuOpen = atQuery !== undefined && !commandMenuOpen;
   const visibleCommandSuggestions = commandSuggestions.slice(0, 7);
   const menuSuggestions = commandMenuOpen ? visibleCommandSuggestions : atSuggestions;
-  const composerHint = commandArgumentHint ?? t('composer.shortcut');
+  const composerHint =
+    commandArgumentHint ??
+    (running && canQueueUserInput ? t('composer.queueHint') : t('composer.shortcut'));
 
   useEffect(() => {
     setActiveIndex(0);
@@ -260,7 +269,10 @@ export function Composer({
               onCompleteCommand();
               return;
             }
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSend();
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              if (canSend) onSend();
+            }
           }}
           onPaste={(event) => {
             const files = filesFromClipboard(event.clipboardData);
@@ -270,7 +282,12 @@ export function Composer({
           }}
           placeholder={
             running
-              ? t('composer.runningPlaceholder', { agent: engineLabel })
+              ? t(
+                  canQueueUserInput
+                    ? 'composer.followUpPlaceholder'
+                    : 'composer.runningPlaceholder',
+                  { agent: engineLabel },
+                )
               : t('composer.placeholder', { agent: engineLabel })
           }
         />
@@ -319,21 +336,56 @@ export function Composer({
           <span className="composer-hint" title={composerHint}>
             {composerHint}
           </span>
-          <button
-            className={
-              running ? 'primary-button send-button stop-button' : 'primary-button send-button'
-            }
-            disabled={running ? false : !canSend}
-            onClick={running ? onStop : onSend}
-            aria-label={running ? t('composer.stop') : t('composer.send')}
-            title={
-              running ? t('composer.stop') : `${t('composer.send')} · ${t('composer.shortcut')}`
-            }
-          >
-            {running ? <Square size={15} /> : <Play size={17} />}
-          </button>
+          {(running && canQueueUserInput) || retryingSupplement ? (
+            <button
+              className="secondary-button composer-followup-button"
+              disabled={
+                !canSend || userInputQueue?.submitting || prompt.trimStart().startsWith('/')
+              }
+              onClick={onSend}
+              title={t(retryingSupplement ? 'composer.retryQueueHint' : 'composer.queueHint')}
+            >
+              <Send size={15} />
+              {t(
+                userInputQueue?.submitting
+                  ? 'composer.queueingInput'
+                  : retryingSupplement
+                    ? 'composer.retryQueueInput'
+                    : 'composer.queueInput',
+              )}
+            </button>
+          ) : null}
+          {!retryingSupplement && (
+            <button
+              className={
+                running ? 'primary-button send-button stop-button' : 'primary-button send-button'
+              }
+              disabled={running ? false : !canSend}
+              onClick={running ? onStop : onSend}
+              aria-label={running ? t('composer.stop') : t('composer.send')}
+              title={
+                running ? t('composer.stop') : `${t('composer.send')} · ${t('composer.shortcut')}`
+              }
+            >
+              {running ? <Square size={15} /> : <Play size={17} />}
+            </button>
+          )}
         </div>
       </div>
+      {retryingSupplement && (
+        <div className="composer-user-input-status" role="status">
+          {t('composer.retryQueueHint')}
+        </div>
+      )}
+      {userInputQueue?.error ? (
+        <div className="composer-user-input-status error" role="alert">
+          {userInputQueue.error}
+        </div>
+      ) : userInputQueue && userInputQueue.pendingCount > 0 ? (
+        <div className="composer-user-input-status" role="status">
+          {t('composer.pendingInputs', { count: userInputQueue.pendingCount })}
+        </div>
+      ) : null}
       {commandCompletion && !commandMenuOpen && (
         <div className="command-ghost">
           {t('composer.tabToComplete', { completion: commandCompletion })}

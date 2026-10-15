@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function fixture(count = 1, fileType: 'page' | 'db' = 'page') {
+async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docType?: string) {
   const projectId = `orphan-recovery-${Math.random()}`;
   const fileIds = Array.from({ length: count }, (_, index) => `page-${index + 1}`);
   const remoteNodes = new Map<string, WorkspaceSyncManifestNode>(
@@ -37,6 +37,7 @@ async function fixture(count = 1, fileType: 'page' | 'db' = 'page') {
         remoteId: `remote-${id}`,
         type: 'file',
         fileType,
+        ...(docType ? { docType } : {}),
         name: id,
         parentId: null,
         createdAt: 1,
@@ -454,6 +455,61 @@ describe('orphaned pending workspace files', () => {
     );
     expect(inspection.manifestOnly.map((node) => node.id)).toEqual([f.fileIds[1]]);
     expect(inspection.localNodeCount).toBe(1);
+  });
+
+  it.each([
+    ['requirement', 'plan'],
+    [undefined, 'plan'],
+    ['plan', undefined],
+  ])(
+    'reports docType-only differences (%s → %s) without changing local data',
+    async (local, remote) => {
+      const f = await fixture(1, 'md', local);
+      const id = f.fileIds[0]!;
+      const localBefore = await f.base.getNode(f.projectId, id);
+      expect(localBefore?.docType).toBe(local ?? 'requirement');
+      f.remoteNodes.set(id, { ...f.remoteNodes.get(id)!, docType: remote });
+      const stateBefore = await f.base.getFileSyncState(f.projectId, id);
+      f.request.mockClear();
+
+      const inspection = await f.adapter.inspectSharedFileTree(f.projectId);
+
+      expect(inspection.metadataDifferent).toEqual([
+        expect.objectContaining({
+          id,
+          reason: 'metadataDifferent',
+          detail: `文档类型: VFS ${local ?? 'requirement'} / Manifest ${remote ?? 'requirement'}`,
+        }),
+      ]);
+      expect(inspection.localOnly).toEqual([]);
+      expect(inspection.manifestOnly).toEqual([]);
+      expect(await f.base.getNode(f.projectId, id)).toEqual(localBefore);
+      expect(await f.base.getFileSyncState(f.projectId, id)).toEqual(stateBefore);
+      expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+      expect(f.commits).toEqual([]);
+      expect(f.request.mock.calls.every(([path]) => path.endsWith('/snapshot'))).toBe(true);
+    },
+  );
+
+  it.each(['plan', 'requirement', undefined])(
+    'does not report matching docType %s',
+    async (docType) => {
+      const f = await fixture(1, 'md', docType);
+      expect((await f.adapter.inspectSharedFileTree(f.projectId)).metadataDifferent).toEqual([]);
+    },
+  );
+
+  it('continues to skip a protected document whose remote docType differs', async () => {
+    const f = await fixture(1, 'md', 'requirement');
+    const id = f.fileIds[0]!;
+    await f.markPendingWithoutBody(id);
+    f.remoteNodes.set(id, { ...f.remoteNodes.get(id)!, docType: 'plan' });
+    const inspection = await f.adapter.inspectSharedFileTree(f.projectId);
+    expect(inspection.metadataDifferent).toEqual([]);
+    expect(inspection.skippedLocal).toEqual([expect.objectContaining({ id })]);
+    expect((await f.base.getNode(f.projectId, id))?.docType).toBe('requirement');
+    expect((await f.base.getFileSyncState(f.projectId, id))?.status).toBe('pending');
+    expect(f.commits).toEqual([]);
   });
 
   it('reports every pending file that has no durable command or local body', async () => {

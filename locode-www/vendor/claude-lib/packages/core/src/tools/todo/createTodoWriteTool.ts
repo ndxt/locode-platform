@@ -62,7 +62,12 @@ export function createTodoWriteTool(): RuntimeTool {
           description:
             'After genuine native DB creation/publication, resolve one pure planning .db.json item and locode-db://{draft,metadata,physical}/<resource>/pending. Host reads confirm the real draft/metadata IDs and tableName. Compatible already registered native layers retain their frozen intent and history. Ledger fingerprint CAS prevents stale or concurrent replacement. Affected layers require fresh verification; no saved content becomes expected. This is not a general rename/drop operation.',
           properties: {
-            workspaceTarget: { type: 'string', minLength: 1 },
+            workspaceTarget: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'Exact already registered unsaved .db.json aggregate path for this one table; never a locode-db URI. If no such item exists, this correction is inapplicable: inspect the ledger instead of inventing a file or repeating the invalid request.',
+            },
             resourceId: { type: 'string', minLength: 1 },
             draftTableId: { type: 'string', minLength: 1 },
             metadataTableId: { type: 'string', minLength: 1 },

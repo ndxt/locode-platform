@@ -5,9 +5,18 @@ require a separate plan. Use existing workspace, todo, artifact and database too
 alone does not implement automatic resume. In Web mode, read this resource at
 `skill://locode/references/durable-task-workflow.md`.
 
+Ordinary multi-step development and review remain autonomous within the user's authorized scope;
+they do not require a separate typed plan. `docType:"requirement"` is a general Markdown document
+type for requirements, design, proposals, planning notes and explanations. `docType:"plan"` marks
+a durable execution-plan carrier, not permission to execute it. Creating, reading, attaching,
+reviewing or editing a plan never starts implementation. Assistant mode supports explicit plan
+creation too; design mode restricts implementation and does not make every planning document an
+execution plan. Retain existing document types regardless of chat mode.
+
 ## Establish the plan before exhaustive discovery
 
-After reading the named inputs and a bounded application/file-tree summary, select or create a
+When the developer explicitly requests continuous execution according to a plan, read the named
+inputs and a bounded application/file-tree summary, then select or create a
 `docType:"plan"` Markdown document at the developer's chosen path. Read
 `references/sop-plan-guidance.md` for SOP tailoring and `assets/plan-template.md` when starting a plan.
 A project may have an overall plan and optional local plans; retain the selected plan's actual
@@ -19,7 +28,9 @@ The plan must contain:
 
 - Objective, explicit scope/exclusions, input file IDs/paths and observed revisions or hashes.
 - All known target documents, DB tables, APIs, pages and flows; stable identities, dependencies,
-  owning stages, and acceptance checks. Unknown identities stay pending until allocated/read.
+  owning stages, and acceptance checks. Unknown native IDs remain unfinished task/acceptance
+  obligations. Register confirmed native targets with the original intended checks before their
+  verification freezes intent; later append-only registration cannot replace earlier frozen items.
 - Per-target status: pending, in progress, completed or blocked; track semantic concerns separately.
 - Save/sync result, authoritative remote identity and revision/hash when available, validation and
   readback result, unresolved evidence, and the next executable batch.
@@ -38,7 +49,7 @@ all earlier targets and evidence; adding a phase never removes unfinished work f
 Checkpoint scope errors require inspecting the preserved record, never resetting it or replacing
 unfinished targets with unchecked todos.
 
-A Markdown plan and the browser runtime ledger have separate roles. The full ledger stores tool
+A selected execution plan and the browser runtime ledger have separate roles. The full ledger stores tool
 operations, stable targets, current batch state, verification and pending plan synchronization in
 IndexedDB; the shared plan stores human-readable scope, progress, risks and next steps. Before the
 first business batch, discover `mcp__locode_plan_host__bind_plan` and use its `action:"bind"` with
@@ -102,6 +113,14 @@ unchanged. Conflicting identity/intent/checks, ambiguous references, cycles or s
 pointing at old plans reject the operation. Fresh verification remains required; do not create an
 offline file or edit native storage to escape a blocked planning target.
 
+This is a single-table correction, not an allocator for invented per-table URI shapes. Its
+`workspaceTarget` must be the existing unsaved aggregate path. Shared pending layers with multiple
+aggregate owners are ambiguous and reject; preserve every table's unfinished obligations and read
+the DB reference before retrying an invalid allocation input. A later phase preserves old targets,
+checks and frozen intent. If no lawful correction applies, keep the old item blocked/concerned and
+report native identity/readback evidence plus the ledger limitation; appending real targets does
+not repair the old item or authorize resetting the task ledger.
+
 ## Bind dependent evidence
 
 Use `updates.dependencies` to append actual registered upstream target paths, including native
@@ -136,6 +155,12 @@ Inspect available tool schemas rather than inventing a generic document commit o
 
 ### Selected plan synchronization
 
+For a genuinely new embedded plan, first use `mcp__locode_plan_host__create_plan` with its
+project-relative `path`, complete `source` and `expectedAbsent:true`, as described in
+`sop-plan-guidance.md`. Wait for confirmed backend saving; if only locally created/pending, retain
+the same actual ID and recover synchronization without recreating it. Ordinary Write is not typed
+plan creation, and a new plan does not by itself authorize its implementation.
+
 Resolve the actual `planDocId` with `mcp__locode_plan__read` before a new binding or explicit edit.
 Its complete `source`, native generation, node/content revisions and `digest` provide the baseline.
 For an explicit edit, merge only the intended task/section changes into that source. Submit
@@ -164,8 +189,9 @@ sync; avoid another rewrite solely to record that readback.
    since Read, reread it before editing; preserve the guard rather than bypassing it.
    In the embedded editor, Write/Edit queues automatic workspace synchronization. A new Markdown
    file receives a host-allocated UUID32 and defaults to `docType:"requirement"`. Resolve the actual
-   first-save identity before dependent writes. Create new plans through a real advertised plan
-   creation capability or the IDE's plan entry; do not silently relabel an existing note as a plan.
+   first-save identity before dependent writes. Create new embedded plans through
+   `mcp__locode_plan_host__create_plan` or the IDE's plan entry; do not silently relabel an existing
+   note as a plan. Existing plans use plan read/stage with their actual native baseline.
    Do not allocate another ID or add a root ID to Markdown text.
 3. After synchronization, independently read the complete backend `file_read.source`, compare it
    with the intended checkpoint, and confirm the actual ID/type and current file-tree revision.

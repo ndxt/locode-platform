@@ -11,6 +11,22 @@ import {
   type AgentTraceContext,
 } from '../src/agentTrace.ts';
 
+interface TraceExportPayload {
+  traceId: string;
+  eventCount: number;
+  detailEventCount: number;
+  ndjson: string;
+  detailNdjson: string;
+}
+
+function traceEvents(ndjson: string): Array<{ name: string; data?: Record<string, unknown> }> {
+  return ndjson
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
 const routeTraceRoot = await mkdtemp(join(tmpdir(), 'agent-trace-routes-'));
 process.env.AGENT_TRACE_LEVEL = 'metadata';
 process.env.AGENT_TRACE_MAX_LEVEL = 'detailed';
@@ -79,19 +95,13 @@ test('trace API ingests, exports, and deletes redacted browser events', async ()
 
   const exported = await app.request(`/api/agent-traces/${traceId}/export`);
   assert.equal(exported.status, 200);
-  const payload = (await exported.json()) as {
-    traceId: string;
-    serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
-    serverDetailEvents: Array<{ name: string; data?: Record<string, unknown> }>;
-    ndjson: string;
-    detailNdjson: string;
-  };
+  const payload = (await exported.json()) as TraceExportPayload;
   assert.equal(payload.traceId, traceId);
-  assert.equal(payload.serverEvents[0]?.name, 'run.started');
+  assert.equal(traceEvents(payload.ndjson)[0]?.name, 'run.started');
   assert.doesNotMatch(payload.ndjson, /browser-secret/);
   assert.match(payload.ndjson, /<redacted>/);
   assert.doesNotMatch(payload.ndjson, /browser detail prompt/);
-  assert.equal(payload.serverDetailEvents[0]?.name, 'run.detail');
+  assert.equal(traceEvents(payload.detailNdjson)[0]?.name, 'run.detail');
   assert.doesNotMatch(payload.detailNdjson, /browser detail prompt/);
   assert.doesNotMatch(payload.detailNdjson, /Users|workspace|account\.page|trace\.ts/);
   assert.doesNotMatch(payload.detailNdjson, /source\.page|destination\.page|target\.page/);
@@ -251,8 +261,8 @@ test('trace API acknowledges mirror batches idempotently', async () => {
   );
 
   const exported = await app.request(`/api/agent-traces/${traceId}/export`);
-  const payload = (await exported.json()) as { serverEvents: unknown[] };
-  assert.equal(payload.serverEvents.length, 1);
+  const payload = (await exported.json()) as TraceExportPayload;
+  assert.equal(traceEvents(payload.ndjson).length, 1);
   await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
 });
 
@@ -311,8 +321,8 @@ test('trace API retries only unacknowledged events after a partial batch', async
     rejected: 0,
   });
   const exported = await app.request(`/api/agent-traces/${traceId}/export`);
-  const payload = (await exported.json()) as { serverEvents: unknown[] };
-  assert.equal(payload.serverEvents.length, 2);
+  const payload = (await exported.json()) as TraceExportPayload;
+  assert.equal(traceEvents(payload.ndjson).length, 2);
   await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
 });
 
@@ -410,16 +420,13 @@ test('both model proxy routes correlate headers and flag streams without a termi
 
       const exported = await app.request(`/api/agent-traces/${traceId}/export`);
       assert.equal(exported.status, 200);
-      const payload = (await exported.json()) as {
-        serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
-        serverDetailEvents: Array<{ name: string }>;
-      };
-      const terminal = payload.serverEvents.find(
+      const payload = (await exported.json()) as TraceExportPayload;
+      const terminal = traceEvents(payload.ndjson).find(
         (event) => event.name === 'model.proxy.incomplete',
       );
       assert.equal(terminal?.data?.transportEnd, 'eof');
       assert.equal(terminal?.data?.protocolOutcome, 'missing_terminal');
-      assert.ok(payload.serverDetailEvents.length > 0);
+      assert.ok(traceEvents(payload.detailNdjson).length > 0);
       await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
     }
   } finally {
@@ -460,11 +467,10 @@ test('model proxy records a normal provider terminal event without detail in met
     assert.doesNotMatch(output, /MODEL_STREAM_INCOMPLETE/);
 
     const exported = await app.request(`/api/agent-traces/${traceId}/export`);
-    const payload = (await exported.json()) as {
-      serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
-      serverDetailEvents: unknown[];
-    };
-    const terminal = payload.serverEvents.find((event) => event.name === 'model.proxy.completed');
+    const payload = (await exported.json()) as TraceExportPayload;
+    const terminal = traceEvents(payload.ndjson).find(
+      (event) => event.name === 'model.proxy.completed',
+    );
     assert.equal(terminal?.data?.transportEnd, 'terminal');
     assert.equal(terminal?.data?.protocolOutcome, 'completed');
     assert.ok(Number(terminal?.data?.providerChunkCount) > 0);
@@ -472,10 +478,10 @@ test('model proxy records a normal provider terminal event without detail in met
     assert.equal(terminal?.data?.stopReason, 'stop');
     assert.ok(Number(terminal?.data?.firstTokenLatencyMs) >= 0);
     assert.equal(
-      payload.serverEvents.filter((event) => event.name === 'model.provider.chunk').length,
+      traceEvents(payload.ndjson).filter((event) => event.name === 'model.provider.chunk').length,
       0,
     );
-    assert.equal(payload.serverDetailEvents.length, 0);
+    assert.equal(traceEvents(payload.detailNdjson).length, 0);
     await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
   } finally {
     restoreEnv('OPENAI_BASE_URL', previousBaseUrl);
@@ -522,20 +528,18 @@ test('metadata trace summarizes a high-volume provider stream without per-chunk 
     await response.text();
 
     const exported = await app.request(`/api/agent-traces/${traceId}/export`);
-    const payload = (await exported.json()) as {
-      serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
-      serverDetailEvents: unknown[];
-      ndjson: string;
-    };
-    const terminal = payload.serverEvents.find((event) => event.name === 'model.proxy.completed');
+    const payload = (await exported.json()) as TraceExportPayload;
+    const terminal = traceEvents(payload.ndjson).find(
+      (event) => event.name === 'model.proxy.completed',
+    );
     assert.ok(Number(terminal?.data?.providerChunkCount) >= 8_000);
     assert.equal(
-      payload.serverEvents.filter((event) => event.name === 'model.provider.chunk').length,
+      traceEvents(payload.ndjson).filter((event) => event.name === 'model.provider.chunk').length,
       0,
     );
-    assert.ok(payload.serverEvents.length < 50);
+    assert.ok(traceEvents(payload.ndjson).length < 50);
     assert.ok(Buffer.byteLength(payload.ndjson, 'utf8') < 1024 * 1024);
-    assert.equal(payload.serverDetailEvents.length, 0);
+    assert.equal(traceEvents(payload.detailNdjson).length, 0);
   } finally {
     await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
     restoreEnv('OPENAI_BASE_URL', previousBaseUrl);
@@ -598,10 +602,10 @@ test('model proxy streams non-terminal scheduler status while recovering from 42
     assert.equal(events.at(-1)?.type, 'message_stop');
 
     const exported = await app.request(`/api/agent-traces/${traceId}/export`);
-    const payload = (await exported.json()) as {
-      serverEvents: Array<{ name: string; data?: Record<string, unknown> }>;
-    };
-    const terminal = payload.serverEvents.find((event) => event.name === 'model.proxy.completed');
+    const payload = (await exported.json()) as TraceExportPayload;
+    const terminal = traceEvents(payload.ndjson).find(
+      (event) => event.name === 'model.proxy.completed',
+    );
     const modelEvents = events.filter((event) => event.type !== 'scheduler_status');
     assert.equal(terminal?.data?.streamEvents, modelEvents.length);
     assert.equal(terminal?.data?.schedulerStatusEvents, schedulerEvents.length);

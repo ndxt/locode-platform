@@ -62,9 +62,20 @@ function appendUserMessage(
 
   items.push({
     type: 'user',
-    id: `history_user_${message.id}`,
+    id:
+      typeof message.metadata?.queuedUserInputId === 'string'
+        ? `queued_input_${message.metadata.queuedUserInputId}`
+        : `history_user_${message.id}`,
     text: stripAttachmentSections(message.content),
     attachments: attachmentsFromMetadata(message.metadata),
+    ...(typeof message.metadata?.queuedUserInputId === 'string'
+      ? { queuedUserInputId: message.metadata.queuedUserInputId }
+      : {}),
+    ...(message.metadata?.queuedUserInputId || runtime === 'queued_user_input'
+      ? { inputKind: 'followup' as const }
+      : runtime || message.metadata?.isMeta === true
+        ? { inputKind: 'runtime' as const }
+        : {}),
     createdAt,
     updatedAt: createdAt,
   });

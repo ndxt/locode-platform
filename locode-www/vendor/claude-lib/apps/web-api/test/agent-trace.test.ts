@@ -186,6 +186,221 @@ test('public and detailed trace errors omit paths, payloads, stacks, and secrets
   }
 });
 
+test('detailed errors preserve nested Error transport diagnostics without arbitrary cause fields', () => {
+  const socket = Object.assign(new Error('socket closed'), {
+    code: 'ECONNRESET',
+    errno: -4077,
+    syscall: 'read',
+    headers: { authorization: 'Bearer cause-header-secret' },
+    privateField: 'cause-private-value',
+  });
+  const transport = Object.assign(new Error('transport failed', { cause: socket }), {
+    code: 'UND_ERR_SOCKET',
+  });
+  const error = new TypeError('fetch failed', { cause: transport });
+  assert.deepEqual(toDetailedTraceError(error), {
+    name: 'TypeError',
+    message: 'fetch failed',
+    cause: {
+      name: 'Error',
+      message: 'transport failed',
+      code: 'UND_ERR_SOCKET',
+      cause: {
+        name: 'Error',
+        message: 'socket closed',
+        code: 'ECONNRESET',
+        errno: -4077,
+        syscall: 'read',
+      },
+    },
+  });
+  assert.doesNotMatch(
+    JSON.stringify(redactAgentTraceValue(error)),
+    /cause-header-secret|cause-private-value/,
+  );
+  assert.equal('cause' in toPublicTraceError(error), false);
+});
+
+test('plain-object causes use the same whitelist and existing error redaction', () => {
+  const error = {
+    message: 'fetch failed',
+    cause: {
+      name: 'TransportError',
+      message:
+        'connect token=cause-token https://private-user:private-password@provider.test/path?api_key=url-secret',
+      code: 'ETIMEDOUT',
+      errno: 'ETIMEDOUT',
+      syscall: 'connect',
+      headers: { authorization: 'Bearer cause-header-secret' },
+      request: { body: 'cause-request-body' },
+      endpoint: 'cause-private-endpoint',
+      arbitrary: 'cause-private-value',
+    },
+  };
+  const detailed = toDetailedTraceError(error);
+  assert.deepEqual(detailed.cause, {
+    name: 'TransportError',
+    message: 'connect token=<redacted> https://provider.test/path<redacted>',
+    code: 'ETIMEDOUT',
+    errno: 'ETIMEDOUT',
+    syscall: 'connect',
+  });
+  assert.doesNotMatch(
+    JSON.stringify(detailed),
+    /cause-token|private-user|private-password|url-secret|cause-header-secret|cause-request-body|cause-private/,
+  );
+});
+
+test('cause diagnostics stop at three levels and terminate circular chains', () => {
+  const fourth = new Error('fourth level must be omitted');
+  const third = new Error('third', { cause: fourth });
+  const second = new Error('second', { cause: third });
+  const first = new Error('first', { cause: second });
+  const detailed = toDetailedTraceError(new Error('root', { cause: first }));
+  assert.deepEqual(detailed.cause, {
+    name: 'Error',
+    message: 'first',
+    cause: {
+      name: 'Error',
+      message: 'second',
+      cause: {
+        name: 'Error',
+        message: 'third',
+        cause: '<cause-depth-limit>',
+      },
+    },
+  });
+  const cyclic = new Error('root');
+  cyclic.cause = new Error('nested', { cause: cyclic });
+  assert.deepEqual(toDetailedTraceError(cyclic).cause, {
+    name: 'Error',
+    message: 'nested',
+    cause: '<circular>',
+  });
+});
+
+test('cause diagnostics are bounded, redact all retained strings, and ignore throwing fields', () => {
+  const cause = {
+    name: 'N '.repeat(10_000),
+    message: 'word '.repeat(10_000),
+    code: 'ECONNRESET token=retained-field-secret',
+    errno: Number.POSITIVE_INFINITY,
+    get syscall() {
+      throw new Error('private getter message');
+    },
+    get cause() {
+      throw new Error('private nested getter');
+    },
+  };
+  const detailed = toDetailedTraceError(new Error('root', { cause }));
+  const fields = detailed.cause as Record<string, unknown>;
+  assert.ok(String(fields.name).length <= 128);
+  assert.ok(String(fields.message).length <= 512);
+  assert.equal(fields.code, 'ECONNRESET token=<redacted>');
+  assert.equal('errno' in fields, false);
+  assert.equal('syscall' in fields, false);
+  assert.equal('cause' in fields, false);
+  assert.ok(JSON.stringify(detailed).length < 1000);
+  assert.doesNotMatch(
+    JSON.stringify(detailed),
+    /retained-field-secret|private getter|private nested/,
+  );
+});
+
+test('root Error and plain-object getters cannot replace the original failure during diagnostics', () => {
+  for (const kind of ['Error', 'plain']) {
+    for (const key of [
+      'name',
+      'message',
+      'code',
+      'source',
+      'retryable',
+      'diagnostics',
+      'details',
+      'cause',
+      'traceId',
+      'modelRequestId',
+    ]) {
+      const error = kind === 'Error' ? new Error('fetch failed') : { message: 'fetch failed' };
+      Object.defineProperty(error, key, {
+        configurable: true,
+        enumerable: true,
+        get() {
+          throw new Error('private root getter value');
+        },
+      });
+      Object.defineProperty(error, Symbol.toPrimitive, {
+        get() {
+          throw new Error('private coercion getter');
+        },
+      });
+      let publicError: unknown;
+      let detailedError: unknown;
+      assert.doesNotThrow(() => {
+        publicError = toPublicTraceError(error);
+      }, `${kind}.${key} public`);
+      assert.doesNotThrow(() => {
+        detailedError = toDetailedTraceError(error);
+      }, `${kind}.${key} detailed`);
+      assert.doesNotMatch(
+        JSON.stringify([publicError, detailedError]),
+        /private root getter|private coercion/,
+      );
+    }
+  }
+  let extraReads = 0;
+  const plain = Object.defineProperty({ message: 'fetch failed' }, 'providerPrivateData', {
+    enumerable: true,
+    get() {
+      extraReads++;
+      throw new Error('unlisted private field');
+    },
+  });
+  assert.deepEqual(toDetailedTraceError(plain), { message: 'fetch failed' });
+  assert.equal(extraReads, 0);
+  assert.equal(toPublicTraceError(Object.create(null)).message, 'Error details unavailable.');
+});
+
+test('trace detail persistence and export retain safe transport cause fields', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-trace-cause-'));
+  try {
+    const store = new AgentTraceStore(
+      resolveAgentTraceConfig({ AGENT_TRACE_LEVEL: 'detailed', AGENT_TRACE_DIR: root }, root),
+    );
+    const error = new TypeError('fetch failed', {
+      cause: Object.assign(new Error('connect failed'), {
+        code: 'ECONNRESET',
+        errno: -4077,
+        syscall: 'read',
+        apiKey: 'cause-export-secret',
+      }),
+    });
+    const event = store.createEvent({
+      context: {
+        traceId: 'trace_cause',
+        runId: 'run_cause',
+        rootRunId: 'run_cause',
+        modelRequestId: 'model_cause',
+        level: 'detailed',
+      },
+      category: 'model',
+      name: 'model.stream.error',
+      level: 'error',
+      data: { error: toDetailedTraceError(error) },
+    });
+    store.append(event);
+    store.appendDetail([event]);
+    const exported = await store.exportTrace('trace_cause');
+    assert.ok(exported);
+    assert.match(exported.detailNdjson, /"code":"ECONNRESET"/);
+    assert.match(exported.detailNdjson, /"errno":-4077/);
+    assert.match(exported.detailNdjson, /"syscall":"read"/);
+    assert.doesNotMatch(exported.detailNdjson, /cause-export-secret|stack/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('metadata summarization keeps routing diagnostics but hashes payload content', () => {
   const summarized = summarizeAgentTracePayload({
     model: 'local-small-model',
@@ -286,10 +501,10 @@ test('trace store serializes appends and exports metadata and detail JSONL', asy
     const exported = await store.exportTrace('trace_test');
     assert.ok(exported);
     assert.deepEqual(
-      exported.serverEvents.map((event) => event.name),
+      exported.events.map((event) => event.name),
       ['model.request.started', 'model.request.completed'],
     );
-    assert.equal(exported.serverDetailEvents.length, 1);
+    assert.equal(exported.detailEvents.length, 1);
     assert.doesNotMatch(exported.ndjson + exported.detailNdjson, /Bearer hidden/);
     assert.match(exported.ndjson, /<redacted>/);
   } finally {

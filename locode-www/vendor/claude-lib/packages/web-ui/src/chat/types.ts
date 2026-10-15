@@ -51,6 +51,12 @@ export interface UserTimelineItem extends BaseTimelineItem {
   type: 'user';
   text: string;
   attachments: RuntimeAttachment[];
+  /** A continuation/reminder belongs to an existing root turn, not a new run boundary. */
+  inputKind?: 'followup' | 'runtime';
+  queuedUserInputId?: string;
+  queuedStatus?: 'queued' | 'applied';
+  appliedRunId?: string;
+  appliedModelRequestId?: string;
 }
 
 export interface AssistantTimelineItem extends BaseTimelineItem {

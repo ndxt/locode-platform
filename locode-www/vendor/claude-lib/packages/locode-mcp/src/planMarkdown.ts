@@ -24,7 +24,8 @@ export interface LocodeMarkdownPlan {
 
 const heading = /^###\s+([A-Za-z][A-Za-z0-9_-]*)\s+(.+?)\s*#*\s*$/;
 const field =
-  /^\s*(?:[-*+]\s+)?(状态|事实记录|工件与证据|下一步|Status|Facts|Evidence|Next)\s*[:：]/i;
+  /^\s*(?:[-*+]\s+)?(状态|进度|事实记录|工件与证据|下一步|Status|Facts|Evidence|Next)\s*[:：]/i;
+const progressLogHeading = /^##[ \t]+(?:进度记录|成果与验证记录|Progress log)(?:[ \t]+#+)?[ \t]*$/i;
 
 /** Extract stable readable task IDs. Markdown status is never machine evidence. */
 export async function parseMarkdownPlan(source: string): Promise<LocodeMarkdownPlan> {
@@ -45,18 +46,28 @@ export async function parseMarkdownPlan(source: string): Promise<LocodeMarkdownP
   const context: string[] = [];
   let current: { id: string; title: string; lines: string[] } | undefined;
   let fence: { character: string; length: number } | undefined;
+  let progressLog = false;
+  const append = (line: string) => {
+    if (current) current.lines.push(line);
+    else if (!progressLog) context.push(line);
+  };
   const finish = async () => {
     if (!current) return;
     const body = current.lines.join('\n');
     const intent = [current.id, current.title, ...current.lines.filter((line) => !field.test(line))]
       .join('\n')
       .trimEnd();
-    const status = body.match(/^\s*(?:[-*+]\s+)?(?:状态|Status)\s*[:：]\s*(.+)$/im)?.[1]?.trim();
+    const status = body
+      .match(/^\s*(?:[-*+]\s+)?(?:状态|进度|Status)\s*[:：]\s*(.+)$/im)?.[1]
+      ?.trim();
     const deps = body
       .match(/^\s*(?:[-*+]\s+)?(?:依赖|Dependencies)\s*[:：]\s*(.+)$/im)?.[1]
       ?.trim();
+    const dependencyList = deps?.replace(/[。．.]+$/u, '').trim();
     const dependencies =
-      !deps || /^(?:无|none|-|—)$/i.test(deps) ? [] : deps.split(/[，,、\s]+/).filter(Boolean);
+      !dependencyList || /^(?:无|none|-|—)$/i.test(dependencyList)
+        ? []
+        : dependencyList.split(/[，,、；;\s]+/).filter(Boolean);
     const acceptance: LocodeMarkdownPlanTask['acceptance'] = [];
     let criteriaFence: { character: string; length: number } | undefined;
     for (const line of current.lines) {
@@ -114,17 +125,21 @@ export async function parseMarkdownPlan(source: string): Promise<LocodeMarkdownP
       if (!fence) fence = { character: marker[0]!, length: marker.length };
       else if (marker[0] === fence.character && marker.length >= fence.length && !code[2]!.trim())
         fence = undefined;
-      (current?.lines ?? context).push(line);
+      append(line);
       continue;
     }
+    // Only the designated log is non-intent prose. Any real heading ends it,
+    // including task headings and nested constraints; fenced examples do not.
+    if (!fence && /^#{1,6}\s/.test(line)) progressLog = false;
     const task = !fence && line.match(heading);
     if (task) {
       await finish();
       current = { id: task[1]!, title: task[2]!, lines: [] };
     } else if (!fence && /^#{1,2}\s/.test(line)) {
       await finish();
-      context.push(line);
-    } else (current?.lines ?? context).push(line);
+      progressLog = progressLogHeading.test(line);
+      append(line);
+    } else append(line);
   }
   await finish();
   const ids = new Set<string>();

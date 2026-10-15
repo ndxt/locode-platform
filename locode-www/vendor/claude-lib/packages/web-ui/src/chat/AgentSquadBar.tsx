@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
+import { RetryWaitCountdown } from './RetryWaitNotice.js';
 import type {
   AgentSubagentRole,
   AgentSubagentRunState,
@@ -64,6 +65,7 @@ export function AgentSquadBar({
   const activeRuns = orderedRuns.filter((run) => ACTIVE_STATES.has(run.state));
   const runningRuns = activeRuns.filter((run) => !WAITING_STATES.has(run.state));
   const waitingRuns = activeRuns.filter((run) => WAITING_STATES.has(run.state));
+  const networkRetryRuns = waitingRuns.filter(isNetworkRetryWait);
   const doneRuns = orderedRuns.filter((run) => !ACTIVE_STATES.has(run.state));
   const successfulRuns = doneRuns.filter((run) => run.state === 'completed');
   const failedRuns = doneRuns.filter((run) => run.state === 'failed' || run.state === 'conflicted');
@@ -73,8 +75,16 @@ export function AgentSquadBar({
 
   useEffect(() => {
     if (activeRuns.length === 0) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    const update = () => setNow(Date.now());
+    update();
+    const timer = window.setInterval(update, 1_000);
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('focus', update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('focus', update);
+    };
   }, [activeRuns.length]);
 
   useLayoutEffect(() => {
@@ -157,6 +167,21 @@ export function AgentSquadBar({
           </button>
         )}
       </div>
+
+      {networkRetryRuns.length > 0 && (
+        <div className="agent-squad-retry-list">
+          {networkRetryRuns.map((run) => (
+            <RetryWaitCountdown
+              key={`${run.runId}:${run.schedulerRequestId}:${run.retryAt}`}
+              retryAt={Date.parse(run.retryAt!)}
+              attempt={run.attempt!}
+              scopeLabel={run.displayName}
+              now={now}
+              onStop={() => onCancel(run.runId)}
+            />
+          ))}
+        </div>
+      )}
 
       {expanded && (
         <div
@@ -317,7 +342,11 @@ function AgentRunSection({
               </div>
               <div className="agent-run-description">{run.description}</div>
               <div className="agent-run-meta">
-                <AgentState state={run.state} />
+                {isNetworkRetryWait(run) ? (
+                  <span className="agent-state state-queued">{t('retryWait.network')}</span>
+                ) : (
+                  <AgentState state={run.state} />
+                )}
                 {run.state === 'waiting_rate_limit' && run.retryAt && (
                   <span className="agent-rate-limit-countdown">
                     {t('subagent.squad.retryIn', {
@@ -397,7 +426,7 @@ function AgentRunSection({
               >
                 <ExternalLink size={14} />
               </button>
-              {active && (
+              {active && !isNetworkRetryWait(run) && (
                 <button
                   type="button"
                   className="icon-button"
@@ -412,6 +441,17 @@ function AgentRunSection({
         );
       })}
     </div>
+  );
+}
+
+function isNetworkRetryWait(run: AgentSubagentRunView): boolean {
+  return (
+    run.state === 'queued' &&
+    run.retryReason === 'network' &&
+    Boolean(run.schedulerRequestId) &&
+    typeof run.attempt === 'number' &&
+    run.attempt >= 1 &&
+    Number.isFinite(Date.parse(run.retryAt ?? ''))
   );
 }
 

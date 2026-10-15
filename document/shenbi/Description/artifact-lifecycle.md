@@ -1,6 +1,6 @@
 # 开发工件的生成与修改链路
 
-所属领域：shenbi。状态：当前编排规则。更新日期/代码核验：2026-10-14；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[Locode Skills](../../../locode-www/skills/AGENTS.md)、[共用工件服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)。工具合同在[MCP](../../mcp/Description/contracts.md)。
+所属领域：shenbi。状态：当前编排规则。更新日期/代码核验：2026-10-15；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[Locode Skills](../../../locode-www/skills/AGENTS.md)、[共用工件服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)。工具合同在[MCP](../../mcp/Description/contracts.md)。
 
 ## 当前流程
 
@@ -17,6 +17,8 @@
 ## 计划驱动的持续工件开发
 
 当前合同与维护真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)，第一期代码已接线，集成/真实模型验收单列。文件树普通Markdown `plan`为唯一用户入口；总体与局部可选，用正文实际ID/链接关联。独立工作台/命令、正文进度JSON和旧工具调用已移除，保留原用户正文、内部执行账本与未知回执。
+
+应用/模块研发框架、方案或计划请求先加载locode和SOP指导，选择本体时再按需加载ontology，保留其真实草稿/评审或发布状态。规划交付在Browser用 `mcp__locode_plan_host__create_plan`，提供项目相对path、完整source、expectedAbsent:true，显式新增plan；普通Write默认新MD为requirement。创建拒绝已有路径/改型，pending保留原ID与Outbox，独立后台读回确认才报告已保存。只规划不自动绑定执行或发布模型；后续明确要求持续开发才进入下一段。
 
 开始工作读取指定计划的完整source和native基线，以真实任务/验收ID登记本地batch/scopes/requirementAllocations，并通过单一plan_host bind_plan的bind action关联原会话。SOP按意向、规模、行业、熟悉度、具体风险和需求确定程度提供可裁剪建议，本体可选；专业保存链继续遵循上节。依赖就绪的下一小批自动连续推进，正常持久化不调用停止型checkpoint。
 

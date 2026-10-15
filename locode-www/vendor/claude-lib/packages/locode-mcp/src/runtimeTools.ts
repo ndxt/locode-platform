@@ -749,6 +749,7 @@ function runtimeToolDescription(
     ' Workflow .flow.json ownership belongs in attrs.moduleId; select an actual business module before writing and preserve it on update. ' +
     'A root moduleId or stage argument does not set the workflow draft owner. ' +
     ' Embedded Markdown Write/Edit queues automatic workspace synchronization; new .md documents default to requirement and receive a host-allocated ID. ' +
+    'For a new development plan in the browser IDE, discover mcp__locode_plan_host__create_plan and pass an explicit project-relative path, complete source and expectedAbsent:true; this creates docType plan without retyping an existing file. ' +
     'Resolve the actual saved ID/type with file_search/file_read and compare the complete backend source before source verification. ' +
     'A matching synchronized Markdown checkpoint needs no additional stage/commit. Do not allocate a replacement ID or force docType plan after Write. ' +
     'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and omit docType to preserve the stored type. ' +

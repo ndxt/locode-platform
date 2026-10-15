@@ -2179,6 +2179,7 @@ function registerTabCommands(
         preview,
         replacePreviewFileId,
       } = extractTabOpenArgs(args);
+      const input = isRecord(args) ? args : {};
       const version = activate ? ++activationVersion : activationVersion;
       const existingTab =
         tabManager.getTab(requestedId) ??
@@ -2196,6 +2197,13 @@ function registerTabCommands(
         eventBus.emit('tab:activated', { fileId: tab.fileId });
       };
       if (existingTab) {
+        if (
+          isFileTabState(existingTab) &&
+          typeof input.docType === 'string' &&
+          input.docType !== existingTab.docType
+        ) {
+          tabManager.updateTab(fileId, { docType: input.docType });
+        }
         if (!preview) tabManager.pinTab(fileId);
         if (activate) await activateTarget(existingTab);
         if (
@@ -2220,7 +2228,6 @@ function registerTabCommands(
           {},
         );
 
-      const input = isRecord(args) ? args : {};
       if (typeof input.resolveFile === 'function') {
         resolvers.set(
           fileId,
@@ -2237,11 +2244,17 @@ function registerTabCommands(
                 name: existingTab.fileName,
                 path: isFileTabState(existingTab) ? existingTab.filePath : fileId,
                 fileType: isFileTabState(existingTab) ? existingTab.fileType : ('page' as FileType),
+                docType: isFileTabState(existingTab) ? existingTab.docType : undefined,
               }
             : typeof input.fileName === 'string' &&
                 typeof input.filePath === 'string' &&
                 typeof input.fileType === 'string'
-              ? { name: input.fileName, path: input.filePath, fileType: input.fileType as FileType }
+              ? {
+                  name: input.fileName,
+                  path: input.filePath,
+                  fileType: input.fileType as FileType,
+                  docType: typeof input.docType === 'string' ? input.docType : undefined,
+                }
               : await vfs.getNode(projectId, fileId);
           if (!alive() || (!existingTab && load.activate && load.version !== activationVersion))
             return;
@@ -2262,6 +2275,7 @@ function registerTabCommands(
               fileName: node.name,
               filePath: node.path,
               fileType: node.fileType ?? 'page',
+              docType: node.docType,
               isDirty: false,
               loadState: 'loading',
             },
@@ -2309,6 +2323,7 @@ function registerTabCommands(
             fileName: targetNode.name,
             filePath: targetNode.path,
             fileType,
+            docType: targetNode.docType,
             isDirty: session.dirty,
             loadState: 'ready' as const,
             loadError: undefined,
@@ -2324,6 +2339,7 @@ function registerTabCommands(
               fileName: readyTab.fileName,
               filePath: readyTab.filePath,
               fileType,
+              docType: readyTab.docType,
               isDirty: session.dirty,
               loadState: 'ready',
               loadError: undefined,
@@ -2741,6 +2757,7 @@ function registerTabCommands(
       tabManager.updateTab(fileId, {
         filePath: node.path,
         fileType,
+        docType: node.docType,
         fileName: node.name,
         isDirty: false,
       });

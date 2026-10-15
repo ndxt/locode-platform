@@ -20,6 +20,8 @@ const DEFAULT_MAX_EVENTS = 50_000;
 const DEFAULT_DETAIL_BYTES = 1 * 1024 * 1024;
 const DEFAULT_DETAIL_HEAD_BYTES = 256 * 1024;
 const DEFAULT_MAX_PENDING_MIRROR_EVENTS = 5_000;
+const MAX_ERROR_TEXT_CHARS = 16_384;
+const MAX_ERROR_NAME_CHARS = 256;
 
 export interface BrowserAgentTraceRetentionOptions {
   days?: number;
@@ -1041,8 +1043,8 @@ export async function exportAgentTraceBundle(
     exportedAt,
     runCount: runs.length,
     clientEventCount: clientEvents.length,
-    serverEventCount: server?.events.length ?? 0,
-    serverDetailEventCount: server?.detailEvents.length ?? 0,
+    serverEventCount: server?.eventCount ?? 0,
+    serverDetailEventCount: server?.detailEventCount ?? 0,
     requestCount: requests.length,
     contentMode: sessionMode,
     warnings,
@@ -1051,12 +1053,9 @@ export async function exportAgentTraceBundle(
   zip.file('manifest.json', prettyJson(manifest));
   zip.file('runs.json', prettyJson(runs));
   zip.file('client-events.ndjson', recordsToNdjson(clientEvents));
-  zip.file('server-events.ndjson', server?.ndjson ?? recordsToNdjson(server?.events ?? []));
-  if (server?.detailNdjson || (server?.detailEvents.length ?? 0) > 0) {
-    zip.file(
-      'server-detail-events.ndjson',
-      server?.detailNdjson ?? recordsToNdjson(server?.detailEvents ?? []),
-    );
+  zip.file('server-events.ndjson', server?.ndjson ?? '');
+  if (server?.detailNdjson) {
+    zip.file('server-detail-events.ndjson', server.detailNdjson);
   }
   zip.file('ai-requests.json', prettyJson(requests));
   zip.file('session.json', prettyJson(session ?? null));
@@ -1073,10 +1072,11 @@ export async function exportAgentTraceBundle(
 }
 
 interface ServerTraceExport {
-  events: unknown[];
-  detailEvents: unknown[];
-  ndjson?: string;
-  detailNdjson?: string;
+  traceId: string;
+  eventCount: number;
+  detailEventCount: number;
+  ndjson: string;
+  detailNdjson: string;
 }
 
 async function fetchServerTrace(
@@ -1090,12 +1090,30 @@ async function fetchServerTrace(
   });
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`Trace export failed: ${response.status}`);
-  const payload = (await response.json()) as Record<string, unknown>;
+  const payload: unknown = await response.json();
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    !('traceId' in payload) ||
+    payload.traceId !== options.traceId ||
+    !('eventCount' in payload) ||
+    !Number.isSafeInteger(payload.eventCount) ||
+    (payload.eventCount as number) < 0 ||
+    !('detailEventCount' in payload) ||
+    !Number.isSafeInteger(payload.detailEventCount) ||
+    (payload.detailEventCount as number) < 0 ||
+    !('ndjson' in payload) ||
+    typeof payload.ndjson !== 'string' ||
+    !('detailNdjson' in payload) ||
+    typeof payload.detailNdjson !== 'string'
+  )
+    throw new Error('Invalid trace export response.');
   return {
-    events: arrayValue(payload.events ?? payload.serverEvents),
-    detailEvents: arrayValue(payload.detailEvents ?? payload.serverDetailEvents),
-    ndjson: stringValue(payload.ndjson),
-    detailNdjson: stringValue(payload.detailNdjson),
+    traceId: payload.traceId,
+    eventCount: payload.eventCount as number,
+    detailEventCount: payload.detailEventCount as number,
+    ndjson: payload.ndjson,
+    detailNdjson: payload.detailNdjson,
   };
 }
 
@@ -1244,6 +1262,20 @@ async function sanitizeUnknown(
   key = '',
   seen = new WeakSet<object>(),
 ): Promise<unknown> {
+  try {
+    return await sanitizeUnknownValue(value, mode, key, seen);
+  } catch {
+    // Diagnostics must not replace the original failure with an accessor/Proxy error.
+    return '[Unserializable]';
+  }
+}
+
+async function sanitizeUnknownValue(
+  value: unknown,
+  mode: 'metadata' | 'detailed',
+  key: string,
+  seen: WeakSet<object>,
+): Promise<unknown> {
   if (
     value === null ||
     value === undefined ||
@@ -1255,23 +1287,32 @@ async function sanitizeUnknown(
   if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'string') return sanitizeString(value, key, mode);
   if (value instanceof Date) return value.toISOString();
-  if (value instanceof Error) {
+  if (isNativeError(value)) {
+    if (seen.has(value)) return '[Circular]';
+    seen.add(value);
     const properties = ownEnumerableProperties(value);
+    const name = errorStringProperty(value, 'name', MAX_ERROR_NAME_CHARS) ?? 'Error';
+    const message = errorStringProperty(value, 'message') ?? 'Error details unavailable.';
     if (mode === 'metadata') {
       return {
-        name: value.name,
-        message: redactInlineSecrets(value.message),
-        ...(typeof properties.code === 'string' ? { code: properties.code } : {}),
-        ...(typeof properties.source === 'string' ? { source: properties.source } : {}),
+        name: redactInlineSecrets(name),
+        message: redactInlineSecrets(message),
+        ...(typeof properties.code === 'string'
+          ? { code: redactInlineSecrets(properties.code.slice(0, MAX_ERROR_NAME_CHARS)) }
+          : {}),
+        ...(typeof properties.source === 'string'
+          ? { source: redactInlineSecrets(properties.source.slice(0, MAX_ERROR_NAME_CHARS)) }
+          : {}),
         ...(typeof properties.retryable === 'boolean' ? { retryable: properties.retryable } : {}),
       };
     }
+    const stack = errorStringProperty(value, 'stack');
     return sanitizeUnknown(
       {
-        name: value.name,
-        message: value.message,
-        ...(value.stack ? { stack: value.stack } : {}),
         ...properties,
+        name,
+        message,
+        ...(stack ? { stack } : {}),
       },
       mode,
       'error',
@@ -1300,7 +1341,7 @@ async function sanitizeUnknown(
   }
   const input = value as Record<string, unknown>;
   const result: Record<string, unknown> = {};
-  for (const [childKey, childValue] of Object.entries(input)) {
+  for (const [childKey, childValue] of Object.entries(ownEnumerableProperties(input))) {
     if (childKey === 'sourceCounts') {
       result[childKey] = sanitizeToolCallSourceCounts(childValue);
       continue;
@@ -1450,6 +1491,8 @@ function stripUrlQuery(value: string): string {
       value,
       typeof location === 'undefined' ? 'http://localhost' : location.href,
     );
+    parsed.username = '';
+    parsed.password = '';
     parsed.search = '';
     parsed.hash = '';
     if (!/^[a-z][a-z\d+.-]*:/i.test(value)) return `${parsed.pathname}`;
@@ -1500,10 +1543,49 @@ function binarySize(value: unknown): number | undefined {
   return undefined;
 }
 
-function ownEnumerableProperties(error: Error): Record<string, unknown> {
+function isNativeError(value: unknown): value is Error {
+  if (!value || typeof value !== 'object') return false;
+  try {
+    // Cross-realm native Errors keep their internal brand and non-enumerable fields.
+    // A plain object's Symbol.toStringTag must not manufacture that brand.
+    return (
+      !(Symbol.toStringTag in value) && Object.prototype.toString.call(value) === '[object Error]'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function errorProperty(error: object, key: string): unknown {
+  try {
+    return (error as unknown as Record<string, unknown>)[key];
+  } catch {
+    return undefined;
+  }
+}
+
+function errorStringProperty(
+  error: Error,
+  key: string,
+  maxChars = MAX_ERROR_TEXT_CHARS,
+): string | undefined {
+  const value = errorProperty(error, key);
+  if (typeof value !== 'string') return;
+  return value.length <= maxChars ? value : `${value.slice(0, maxChars - 11)}[truncated]`;
+}
+
+function ownEnumerableProperties(error: object): Record<string, unknown> {
   const result: Record<string, unknown> = {};
-  for (const key of Object.keys(error))
-    result[key] = (error as unknown as Record<string, unknown>)[key];
+  let keys: string[];
+  try {
+    keys = Object.keys(error);
+  } catch {
+    return result;
+  }
+  for (const key of keys) {
+    const value = errorProperty(error, key);
+    if (value !== undefined) result[key] = value;
+  }
   return result;
 }
 
@@ -1820,10 +1902,6 @@ function recordsToNdjson(records: readonly unknown[]): string {
 
 function prettyJson(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
-}
-
-function arrayValue(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
 }
 
 function stringValue(value: unknown): string | undefined {

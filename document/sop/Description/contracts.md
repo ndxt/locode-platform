@@ -1,6 +1,6 @@
 # Markdown 研发计划与连续开发契约
 
-所属领域：sop。状态：第一期实现，待集成验收。更新/代码核验：2026-10-14。真源：[计划服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts)、[Markdown 解析](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/planMarkdown.ts)、[本地绑定](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts)。范围与状态见 [backlog](../backlog.md)。
+所属领域：sop。状态：第一期实现，待集成验收。更新/代码核验：2026-10-15。真源：[计划服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts)、[Markdown 解析](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/planMarkdown.ts)、[本地绑定](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts)。范围与状态见 [backlog](../backlog.md)。
 
 ## 1. 计划身份与用户入口
 
@@ -27,7 +27,13 @@
 
 ShenBi 依据意向、规模、行业、熟悉度、具体风险、需求确定程度裁剪步骤。行业用于发现待确认规则；风险影响核对范围；未知规则优先有界澄清，未来工作保持粗粒度。开发者可修改、合并、重排、暂缓、跳过建议或关闭提醒，条件未变不重复拒绝的建议。建议跳过不代表验收通过，也不扩大写入/发布权限。
 
-## 3. 计划 read / stage
+## 3. 新建计划与 read / stage
+
+ShenBi 收到应用/模块的研发框架、研发方案或研发计划请求时，先使用 locode 与 SOP 计划指导；即使同时选择本体增强后续生成，也不跳过这条规划路由。仅要求规划不授权实际实施、本体确认或发布。已选择的本体继续作为输入，已评审草稿按真实 review/hash/revisions 合同使用；不设“必须先发布本体才能开展任何生成”的通用门禁。
+
+新计划使用浏览器专用 `mcp__locode_plan_host__create_plan`，必填 `path`（项目相对 .md 路径）、完整普通 Markdown `source` 和 `expectedAbsent:true`。仅根会话通过现有许可后新增 `docType=plan`。普通 Write 新建 MD 默认是 requirement，标题/文件名/正文不会改变存储类型。已有路径（包括 requirement）拒绝，不覆盖或改型；既有 plan 继续使用 read/stage。
+
+创建返回实际 documentId/path/docType，只有独立后台读回已确认才返回 saved=true。若 created=true 但保存/读回待完成，保留原ID及pending，核原文档/Outbox同步，不再create或换ID。之后用实际ID进行plan read取得全文/native基线。创建不自动绑定任务或开始持续开发；该浏览器工具不公布为外部stdio工具，外部客户端使用其已有显式docType的Markdown工件传输。
 
 | 工具                      | 当前行为                                                                                                                                                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

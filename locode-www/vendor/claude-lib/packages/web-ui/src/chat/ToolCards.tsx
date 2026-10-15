@@ -9,32 +9,36 @@ import { formatUnknown } from './format.js';
 import { displayToolName } from './i18n.js';
 import { toolDisplayStatus } from './toolPermissionStatus.js';
 import { statusText as localizedStatusText } from './i18n.js';
+import { formatWorkspaceToolValue, useWorkspaceRoot } from './workspacePathDisplay.js';
 
 export const ToolCallCard = memo(function ToolCallCard({ item }: { item: ToolTimelineItem }) {
   const { t } = useTranslation('agentChat');
+  const workspaceRoot = useWorkspaceRoot();
   if (item.toolName === 'WebSearch') return <WebSearchCard item={item} />;
-  const result = summarizeToolResult(item, t);
+  const result = summarizeToolResult(item, t, workspaceRoot);
   return (
     <details className={`timeline-card tool-card ${statusClass(item.status)}`}>
       <summary>
         <TerminalSquare size={15} />
         <span title={item.toolName}>{displayToolName(item.toolName, t)}</span>
-        <span className="tool-summary">{summarizeToolInput(item, t)}</span>
+        <span className="tool-summary">{summarizeToolInput(item, t, workspaceRoot)}</span>
         <StatusPill status={toolDisplayStatus(item)} />
       </summary>
       <div className="card-grid">
         <span>{t('tools.input')}</span>
-        <pre>{formatUnknown(item.input)}</pre>
+        <pre>{formatUnknown(formatWorkspaceToolValue(item.input, workspaceRoot))}</pre>
         {item.progress.length > 0 && (
           <>
             <span>{t('tools.progress')}</span>
-            <pre>{formatUnknown(item.progress.at(-1))}</pre>
+            <pre>
+              {formatUnknown(formatWorkspaceToolValue(item.progress.at(-1), workspaceRoot))}
+            </pre>
           </>
         )}
         {item.preview !== undefined && (
           <>
             <span>{t('tools.preview')}</span>
-            <pre>{formatUnknown(item.preview)}</pre>
+            <pre>{formatUnknown(formatWorkspaceToolValue(item.preview, workspaceRoot))}</pre>
           </>
         )}
         {result && (
@@ -163,8 +167,10 @@ export const ToolGroupCard = memo(function ToolGroupCard({ items }: { items: Com
 
 const CompactToolRow = memo(function CompactToolRow({ item }: { item: ToolTimelineItem }) {
   const { t } = useTranslation('agentChat');
-  const inputSummary = summarizeToolInput(item, t);
-  const errorSummary = item.isError || item.status === 'error' ? summarizeToolResult(item, t) : '';
+  const workspaceRoot = useWorkspaceRoot();
+  const inputSummary = summarizeToolInput(item, t, workspaceRoot);
+  const errorSummary =
+    item.isError || item.status === 'error' ? summarizeToolResult(item, t, workspaceRoot) : '';
   return (
     <div
       className={`compact-tool-row ${statusClass(item.status)}${errorSummary ? ' has-detail' : ''}`}
@@ -190,12 +196,13 @@ export const FileReadCard = memo(function FileReadCard({
   compact?: boolean;
 }) {
   const { t } = useTranslation('agentChat');
+  const workspaceRoot = useWorkspaceRoot();
   if (compact) {
     return (
       <div className="compact-tool-row file-read-row">
         <FileCode2 size={14} />
         <strong>{t('tools.read')}</strong>
-        <span>{summarizeFileRead(item, t)}</span>
+        <span>{summarizeFileRead(item, t, workspaceRoot)}</span>
       </div>
     );
   }
@@ -206,7 +213,7 @@ export const FileReadCard = memo(function FileReadCard({
         <span>{t('tools.readFile')}</span>
         {item.truncated && <span className="status-pill warning">{t('tools.truncated')}</span>}
       </div>
-      <div className="file-read-path">{summarizeFileRead(item, t)}</div>
+      <div className="file-read-path">{summarizeFileRead(item, t, workspaceRoot)}</div>
     </article>
   );
 });

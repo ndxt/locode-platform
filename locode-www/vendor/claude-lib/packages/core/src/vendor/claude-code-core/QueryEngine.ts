@@ -2,6 +2,8 @@ import type { AgentDefinition } from '../../protocol/agents.js';
 import type {
   AgentExecutionPolicy,
   AgentStreamEvent,
+  EnqueueUserInput,
+  QueuedUserInput,
   RuntimeMessage,
   UserInput,
 } from '../../protocol/events.js';
@@ -19,6 +21,7 @@ import {
   verifyBatchTargets,
 } from '../../runtime/batchProgress.js';
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
+import { DurableUserInputQueue } from '../../runtime/userInputQueue.js';
 import { FileStateCache } from '../../runtime/fileState.js';
 import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
@@ -183,6 +186,7 @@ export class QueryEngine {
   private persistedSidechainMessages = 0;
   private transientAllowedTools?: string[];
   private sendBudget?: SendBudget;
+  private readonly userInputQueue: DurableUserInputQueue;
 
   constructor(options: QueryEngineOptions) {
     this.container = options.container;
@@ -197,6 +201,52 @@ export class QueryEngine {
     this.parentToolUseId = options.parentToolUseId;
     this.agentPrompt = options.agentPrompt;
     this.writerScopes = options.writerScopes ?? [];
+    this.userInputQueue = new DurableUserInputQueue({
+      sessionId: this.container.sessionId,
+      engineId: 'claude',
+      storage: this.container.adapters.storage,
+      prepare: async (input) => {
+        if (input.attachments?.length && !this.container.attachmentStore)
+          throw new Error('Attachment preparation is unavailable for this session.');
+        const prepared = await this.container.attachmentStore?.prepare(
+          input.text,
+          input.attachments,
+        );
+        if (input.attachments?.length && prepared?.records.length !== input.attachments.length)
+          throw new Error(
+            'Attachment preparation did not complete; preserve the draft attachments.',
+          );
+        return {
+          id: '',
+          role: 'user',
+          content: prepared?.text ?? input.text,
+          contentBlocks: prepared?.contentBlocks,
+          metadata: {
+            ...input.metadata,
+            ...(prepared?.records?.length ? { attachments: prepared.records } : {}),
+          },
+        };
+      },
+    });
+  }
+
+  async enqueueUserInput(input: EnqueueUserInput): Promise<QueuedUserInput> {
+    if (
+      this.agentId ||
+      this.container.metadata?.visibility === 'internal' ||
+      this.container.metadata?.parentSessionId
+    )
+      throw new Error('Additional user input belongs to a root session.');
+    return this.userInputQueue.enqueue(input);
+  }
+
+  async listUserInputQueue(): Promise<QueuedUserInput[]> {
+    if (this.agentId) throw new Error('Additional user input belongs to a root session.');
+    return this.userInputQueue.list();
+  }
+
+  waitForUserInputQueue(): Promise<void> {
+    return this.userInputQueue.waitForIdle();
   }
 
   getExecutionMetrics(): SubagentRunMetrics {
@@ -900,6 +950,13 @@ export class QueryEngine {
         }
 
         if (assistantToolCalls.length === 0) {
+          if (
+            !this.agentId &&
+            !this.container.abortController.signal.aborted &&
+            !this.container.appState.get().batchProgress?.checkpoint &&
+            (await this.userInputQueue.hasPending())
+          )
+            continue;
           if (!this.agentId && !backgroundBarrierUsed) {
             const background = this.container.subagentCoordinator
               .list(runTrace.rootRunId)
@@ -992,6 +1049,12 @@ export class QueryEngine {
                 continue;
               }
               finalText = assistant.text;
+              if (
+                disposition !== 'batch_checkpoint' &&
+                !this.container.abortController.signal.aborted &&
+                (await this.userInputQueue.hasPending())
+              )
+                continue;
               batch.settled = disposition !== 'batch_checkpoint';
               completedNormally = true;
               await this.persistTranscript();
@@ -1008,6 +1071,13 @@ export class QueryEngine {
             context: turnTrace,
             data: { stopReason, usage, toolCallCount: 0 },
           });
+          if (
+            !this.agentId &&
+            !this.container.abortController.signal.aborted &&
+            !this.container.appState.get().batchProgress?.checkpoint &&
+            (await this.userInputQueue.hasPending())
+          )
+            continue;
           completedNormally = true;
           yield makeFinalResult(assistant.text, false, stopReason, usage);
           await this.persistTranscript();
@@ -1138,6 +1208,13 @@ export class QueryEngine {
       parentSpanId: parentTrace.spanId,
     });
     this.activeTrace = trace;
+    const queuedIds = this.agentId
+      ? []
+      : await this.userInputQueue.prepareRequest(
+          this.messages,
+          () => this.persistTranscript(),
+          this.container.abortController.signal,
+        );
     emitAgentTrace(this.container.adapters.trace, {
       source: 'core.runtime',
       level: 'info',
@@ -1162,6 +1239,7 @@ export class QueryEngine {
         compactMessages: (compactOptions, measurement) =>
           this.compactMessages(compactOptions, measurement),
         persistTranscript: () => this.persistTranscript(),
+        onRequestStarted: () => this.userInputQueue.confirmRequest(queuedIds, trace),
       });
       let result!: TurnResult;
       while (true) {
@@ -2496,6 +2574,9 @@ export class QueryEngine {
       messages: this.messages,
       options,
       activeToolInputRecoveryGroupId: this.currentToolInputRecovery()?.groupId,
+      protectedMessageIds: this.agentId
+        ? undefined
+        : await this.userInputQueue.protectedMessageIds(),
       trace: this.activeTrace,
       measurement,
     });

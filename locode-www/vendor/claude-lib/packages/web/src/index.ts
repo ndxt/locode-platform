@@ -16,6 +16,7 @@ export {
   type WebAttachmentRecord,
   type WebBlobRecord,
   type WebSessionRecord,
+  type WebSessionInfoPatch,
   type WebPiSessionEntryRecord,
   type WebSidechainRecord,
   type WebWorkspaceEntryRecord,

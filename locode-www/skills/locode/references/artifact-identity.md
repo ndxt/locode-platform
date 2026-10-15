@@ -18,8 +18,11 @@ record the key-to-ID map before writes. For host-allocated ordinary documents, r
 first-save identity before dependent writes; do not allocate a second identity or replay creation.
 Embedded Markdown Write/Edit queues automatic workspace synchronization. A new `.md` document
 defaults to `docType:"requirement"` and uses the host's actual storage ID, even when its content is
-a task plan. New plans use an advertised `docType:"plan"` creation capability or the IDE's plan
-entry; do not relabel existing requirements to make them plans. Preserve the saved type and use
+a task plan. Embedded ShenBi creates new plans with `mcp__locode_plan_host__create_plan`
+(`path`, `source`, `expectedAbsent:true`), or the IDE's plan entry. Retain the returned actual ID;
+pending synchronization does not authorize another creation. Do not relabel existing requirements
+to make them plans. External Markdown artifact creation explicitly supplies `docType:"plan"`.
+Preserve the saved type and use
 `mcp__locode_plan__read` to resolve a selected plan's stable native identity, complete source and
 baseline before binding or staging progress. Read the complete backend source before claiming synchronization.
 Before `Edit`, also use workspace `Read` for that exact path in the current run; backend

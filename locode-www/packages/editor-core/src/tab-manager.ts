@@ -15,6 +15,8 @@ export interface FileTabState extends BaseTabState {
   kind: 'file';
   filePath: string;
   fileType: FileType;
+  /** Optional VFS document subtype for display; it does not control persistence. */
+  docType?: string | undefined;
   /** Transient UI state; a loading tab has no document session yet. */
   loadState?: 'loading' | 'ready' | 'error' | undefined;
   loadError?: string | undefined;

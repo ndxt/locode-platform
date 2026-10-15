@@ -47,17 +47,17 @@ export function RuntimeControls({
       )}
       {showThinking && (
         <>
-          <ThinkingEffortControl
-            value={thinkingEffort}
-            disabled={!thinkingEnabled || disabled}
-            onChange={onThinkingEffortChange}
-          />
           <SwitchButton
             label={t('runtime.think')}
             enabled={thinkingEnabled}
             disabled={disabled}
             title={t('runtime.useThinking')}
             onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
+          />
+          <ThinkingEffortControl
+            value={thinkingEffort}
+            disabled={!thinkingEnabled || disabled}
+            onChange={onThinkingEffortChange}
           />
         </>
       )}

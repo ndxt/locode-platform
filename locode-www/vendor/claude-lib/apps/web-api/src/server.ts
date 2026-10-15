@@ -2010,17 +2010,15 @@ async function exportAgentTraceResponse(context: Context) {
   try {
     const exported = await agentTraceStore.exportTrace(traceId);
     if (!exported) return context.json({ error: 'Agent trace not found.' }, 404);
-    const payload = JSON.stringify(exported);
-    if (Buffer.byteLength(payload) > agentTraceConfig.exportMaxBytes) {
-      return context.json(
-        {
-          error: `Agent trace export exceeds ${agentTraceConfig.exportMaxBytes} bytes.`,
-          code: 'AGENT_TRACE_EXPORT_TOO_LARGE',
-          maxBytes: agentTraceConfig.exportMaxBytes,
-        },
-        413,
-      );
-    }
+    // The store bounds raw trace files before reading them. JSON escaping is
+    // transport overhead; it must not apply that raw-byte limit a second time.
+    const payload = JSON.stringify({
+      traceId: exported.traceId,
+      eventCount: exported.events.length,
+      detailEventCount: exported.detailEvents.length,
+      ndjson: exported.ndjson,
+      detailNdjson: exported.detailNdjson,
+    });
     return new Response(payload, {
       headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
     });

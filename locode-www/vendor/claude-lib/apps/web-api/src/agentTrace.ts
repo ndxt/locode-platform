@@ -70,9 +70,7 @@ export interface AgentTraceRequestContext {
 export interface AgentTraceExport {
   traceId: string;
   events: AgentTraceEvent[];
-  serverEvents: AgentTraceEvent[];
   detailEvents: AgentTraceEvent[];
-  serverDetailEvents: AgentTraceEvent[];
   ndjson: string;
   detailNdjson: string;
 }
@@ -320,7 +318,9 @@ export function summarizeAgentTracePayload(
 
 export function toPublicTraceError(error: unknown, source = 'sidecar'): AgentTraceError {
   const value = errorRecord(error);
-  const message = sanitizeTraceErrorMessage(stringOrUndefined(value.message) ?? String(error));
+  const message = sanitizeTraceErrorMessage(
+    stringOrUndefined(value.message) ?? 'Error details unavailable.',
+  );
   const details = sanitizeTraceErrorDetails(value.details);
   return compactObject({
     name: redactShortString(stringOrUndefined(value.name)),
@@ -489,9 +489,7 @@ export class AgentTraceStore {
     return {
       traceId,
       events,
-      serverEvents: events,
       detailEvents,
-      serverDetailEvents: detailEvents,
       ndjson,
       detailNdjson,
     };
@@ -1186,39 +1184,64 @@ function redactAbsoluteUrl(value: string): string {
 }
 
 function errorRecord(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) {
-    const record = error as Error & {
-      code?: unknown;
-      source?: unknown;
-      retryable?: unknown;
-      diagnostics?: unknown;
-      details?: unknown;
-      traceId?: unknown;
-      modelRequestId?: unknown;
-    };
+  if (error && (typeof error === 'object' || typeof error === 'function')) {
+    const fields: Record<string, unknown> = {};
+    // Never spread unknown errors or read their accessors outside the guarded reader.
+    for (const key of [
+      'name',
+      'message',
+      'code',
+      'source',
+      'retryable',
+      'diagnostics',
+      'details',
+      'traceId',
+      'modelRequestId',
+    ])
+      fields[key] = readTraceCauseProperty(error, key);
     return compactObject({
-      name: record.name,
-      message: record.message,
-      stack: record.stack,
-      code: record.code,
-      source: record.source,
-      retryable: record.retryable,
-      diagnostics: record.diagnostics,
-      details: record.details,
-      cause:
-        record.cause instanceof Error
-          ? {
-              name: record.cause.name,
-              message: record.cause.message,
-              stack: record.cause.stack,
-            }
-          : record.cause,
-      traceId: record.traceId,
-      modelRequestId: record.modelRequestId,
+      ...fields,
+      cause: traceErrorCause(readTraceCauseProperty(error, 'cause'), 0, new WeakSet([error])),
     });
   }
-  if (error && typeof error === 'object') return { ...(error as Record<string, unknown>) };
   return { message: String(error) };
+}
+
+/** Keep bounded transport diagnostics, never arbitrary provider/request fields from a cause. */
+function traceErrorCause(
+  value: unknown,
+  depth: number,
+  seen: WeakSet<object>,
+): Record<string, unknown> | string | number | boolean | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'string') return sanitizeTraceErrorMessage(value);
+  if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)))
+    return value;
+  if (typeof value !== 'object') return undefined;
+  if (seen.has(value)) return '<circular>';
+  if (depth >= 3) return '<cause-depth-limit>';
+  seen.add(value);
+  const result: Record<string, unknown> = {};
+  for (const key of ['name', 'message', 'code', 'errno', 'syscall'] as const) {
+    const field = readTraceCauseProperty(value, key);
+    if (typeof field === 'string') {
+      const sanitized = sanitizeTraceErrorMessage(field);
+      result[key] = key === 'message' ? sanitized : sanitized.slice(0, 128);
+    } else if (key === 'errno' && typeof field === 'number' && Number.isFinite(field)) {
+      result[key] = field;
+    }
+  }
+  const cause = traceErrorCause(readTraceCauseProperty(value, 'cause'), depth + 1, seen);
+  seen.delete(value);
+  return compactObject({ ...result, cause });
+}
+
+function readTraceCauseProperty(value: object, key: string): unknown {
+  try {
+    return Reflect.get(value, key);
+  } catch {
+    return undefined;
+  }
 }
 
 function byteLength(value: Buffer | Uint8Array | ArrayBuffer): number {

@@ -72,6 +72,27 @@ function references(check: BatchCheck, path: string): boolean {
   return check.equalsFrom?.target === path;
 }
 
+function assertUnsharedPlanningTargets(
+  batch: BatchProgress,
+  workspaceTarget: string,
+  pending: string[],
+): void {
+  const aggregates = new Set(
+    batch.items
+      .filter((item) => item.path.endsWith('.db.json') && !item.path.includes('://'))
+      .map((item) => item.path),
+  );
+  // Scopes are cumulative obligations, not overriding layers of ownership.
+  // A narrower phase cannot disambiguate a shared pending identity in another scope.
+  for (const scope of batch.scopes) {
+    if (!scope.targets.some((path) => pending.includes(path))) continue;
+    if (scope.targets.some((path) => aggregates.has(path) && path !== workspaceTarget))
+      throw new Error(
+        'Database pending targets have ambiguous aggregate ownership across .db.json plans; preserve all targets and inspect the original per-table scope before allocation.',
+      );
+  }
+}
+
 function assertCompatibleChecks(checks: BatchCheck[], expected: unknown): void {
   for (const check of checks) {
     if (expected !== undefined && !check.equalsFrom) {
@@ -176,6 +197,7 @@ export async function allocateDatabasePlanningTargets(
     assertPlanning(item);
     return item;
   });
+  assertUnsharedPlanningTargets(batch, input.workspaceTarget, pending);
   const actual = layers.map((layer) =>
     target(layer, input.resourceId, layer === 'draft' ? input.draftTableId : input.metadataTableId),
   );

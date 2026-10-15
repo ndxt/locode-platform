@@ -24,7 +24,8 @@ const queries = [
   ['选择数据库连接资源', 'mcp__locode_db__list_resources'],
   ['整理需求附件提取正文', 'mcp__locode_research__extract'],
   ['生成页面并校验', 'mcp__locode_artifact__validate'],
-  ['根据需求更新开发计划', 'mcp__locode_progress__stage'],
+  ['根据需求更新开发计划', 'mcp__locode_plan__stage'],
+  ['读取计划', 'mcp__locode_plan__read'],
   ['领域本体模型校验', 'mcp__locode_ontology__validate'],
   ['配置角色菜单权限', 'mcp__locode_permission__read_context'],
 ] as const;
@@ -63,6 +64,50 @@ describe('Chinese Locode capability discovery', () => {
       ).toBe(false);
     });
   }
+
+  it.each([
+    ['ontology_schema', 'mcp__locode_ontology__schema'],
+    ['ontology_validate', 'mcp__locode_ontology__validate'],
+    ['ontology_scope', 'mcp__locode_ontology__scope'],
+    ['ontology__schema', 'mcp__locode_ontology__schema'],
+    ['mcp__locode_ontology__schema', 'mcp__locode_ontology__schema'],
+    ['file_read', 'mcp__locode_file__read'],
+    ['plan_read', 'mcp__locode_plan__read'],
+    ['plan_stage', 'mcp__locode_plan__stage'],
+  ])('discovers the current tool %s as %s', async (query, name) => {
+    const f = catalog();
+    await f.run({ query });
+    expect([...f.active]).toContain(name);
+    expect(f.active.size).toBeLessThanOrEqual(8);
+    expect(f.tools.some((tool) => tool.name === query)).toBe(query === name);
+  });
+
+  it('keeps short labels as discovery terms and rejects them as exact executable names', async () => {
+    const f = catalog();
+    const result = await f.run({ query: 'ontology schema', names: ['ontology_schema'] });
+    expect([...f.active]).toEqual([]);
+    expect(result.data).toMatchObject({ activated: [], unavailable: ['ontology_schema'] });
+    expect(f.tools.some((tool) => tool.name.startsWith('mcp__locode_progress__'))).toBe(false);
+    expect(
+      f.tools
+        .filter((tool) => tool.name.startsWith('mcp__locode_plan__'))
+        .map((tool) => tool.name)
+        .sort(),
+    ).toEqual(['mcp__locode_plan__read', 'mcp__locode_plan__stage']);
+  });
+
+  it('retains earlier activations while discovering later ontology candidates in bounded batches', async () => {
+    const f = catalog();
+    const first = await f.run({ query: 'ontology' });
+    const initial = [...f.active];
+    expect(initial).toHaveLength(8);
+    expect(first.data).toMatchObject({ hasMore: true });
+    await f.run({ query: 'ontology' });
+    expect(initial.every((name) => f.active.has(name))).toBe(true);
+    expect(f.active.has('mcp__locode_ontology__schema')).toBe(true);
+    expect(f.active.has('mcp__locode_ontology__scope')).toBe(true);
+    expect(f.active.has('mcp__locode_ontology__validate')).toBe(true);
+  });
 
   it('bounds broad Chinese discovery and never adds keyword aliases as tool names', async () => {
     const f = catalog(2);

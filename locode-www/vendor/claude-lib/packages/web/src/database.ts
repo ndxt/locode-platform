@@ -64,6 +64,10 @@ export interface WebSessionRecord {
   messages: unknown[];
 }
 
+export type WebSessionInfoPatch = Partial<
+  Pick<WebSessionRecord, 'engineId' | 'provider' | 'model' | 'updatedAt' | 'metadata'>
+>;
+
 export interface WebPiSessionEntryRecord {
   id: string;
   sessionId: string;
@@ -141,6 +145,8 @@ export interface WebSubagentRunRecord {
   state: WebSubagentRunState;
   latestActivity?: string;
   retryAt?: string;
+  retryReason?: 'network';
+  schedulerRequestId?: string;
   limitingDimension?: string;
   attempt?: number;
   queueWaitMs?: number;
@@ -401,6 +407,27 @@ export class ClaudeWebDatabase extends Dexie {
         'id, traceId, runId, projectId, sessionId, agentId, modelRequestId, source, level, event, timestamp, [traceId+timestamp], [runId+timestamp], [projectId+timestamp], [sessionId+timestamp], [source+timestamp], [level+timestamp], [event+timestamp]',
       subagentRuns:
         'id, runId, rootRunId, parentRunId, traceId, projectId, sessionId, rootSessionId, agentId, engineId, role, state, createdAt, updatedAt, [projectId+updatedAt], [sessionId+updatedAt], [rootSessionId+updatedAt], [traceId+updatedAt], [state+updatedAt]',
+    });
+  }
+
+  /** Preserve structured transcript values; Dexie update/modify deep-clones Error as {}. */
+  async updateSessionInfo(
+    sessionId: string,
+    update:
+      | WebSessionInfoPatch
+      | ((current: Readonly<WebSessionRecord>) => WebSessionInfoPatch | undefined),
+  ): Promise<boolean> {
+    return this.transaction('rw', this.sessions, async () => {
+      const current = await this.sessions.get(sessionId);
+      if (!current) return false;
+      const patch = typeof update === 'function' ? update(current) : update;
+      if (!patch) return false;
+      await this.sessions.put({
+        ...current,
+        ...patch,
+        metadata: { ...current.metadata, ...patch.metadata },
+      });
+      return true;
     });
   }
 

@@ -38,6 +38,8 @@ export interface ModelRequest {
   tools: RuntimeToolSchema[];
   toolChoice?: unknown;
   thinking?: ThinkingRuntimeOptions;
+  /** The IDE proxy owns continuous network waits; upstream adapters must not nest network retries. */
+  networkRetryPolicy?: 'continuous-5-10-20';
   signal?: AbortSignal;
   metadata?: Record<string, unknown>;
   trace?: AgentTraceContext;
@@ -70,6 +72,8 @@ export type ModelStreamEvent =
       limit?: number;
       poolId?: string;
       errorCode?: string;
+      retryReason?: 'network';
+      requestId?: string;
     }
   | { type: 'message_start'; messageId: string; raw?: unknown }
   | { type: 'text_delta'; text: string; raw?: unknown }

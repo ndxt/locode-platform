@@ -356,7 +356,11 @@ export class SubagentCoordinator implements SubagentControl {
           else if (leaf.type === 'scheduler_status') {
             pending.schedulerState = leaf.state;
             pending.schedulerActivity = activityForEvent(event);
-            pending.run.retryAt = leaf.state === 'waiting_rate_limit' ? leaf.retryAt : undefined;
+            const networkWait = leaf.retryReason === 'network' && leaf.phase === 'retrying';
+            pending.run.retryAt =
+              leaf.state === 'waiting_rate_limit' || networkWait ? leaf.retryAt : undefined;
+            pending.run.retryReason = networkWait ? 'network' : undefined;
+            pending.run.schedulerRequestId = networkWait ? leaf.requestId : undefined;
             pending.run.limitingDimension =
               leaf.state === 'waiting_rate_limit' ? leaf.limitingDimension : undefined;
             if (leaf.attempt !== undefined) pending.run.attempt = leaf.attempt;
@@ -465,6 +469,9 @@ export class SubagentCoordinator implements SubagentControl {
     } finally {
       snapshotPermissionWait(pending);
       pending.run.attentionRequired = undefined;
+      pending.run.retryAt = undefined;
+      pending.run.retryReason = undefined;
+      pending.run.schedulerRequestId = undefined;
       deadline.stop();
       if (pending.executionDeadline === deadline) pending.executionDeadline = undefined;
       pending.events.close();
@@ -883,6 +890,9 @@ function writerBlockerActivity(blocker: WriterLease, runs: Map<string, SubagentR
 function activityForEvent(event: AgentStreamEvent): string {
   if (event.type === 'subagent_event') return activityForEvent(event.event);
   if (event.type === 'scheduler_status') {
+    if (event.retryReason === 'network' && event.phase === 'retrying') {
+      return `Network retry waiting${event.retryAt ? ` until ${event.retryAt}` : ''}`;
+    }
     if (event.state === 'waiting_rate_limit') {
       return `Rate limited${event.retryAt ? ` until ${event.retryAt}` : ''}`;
     }

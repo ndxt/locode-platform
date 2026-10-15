@@ -1,6 +1,6 @@
 # SOP 第一期开发布线与维护
 
-所属领域：sop。状态：第一期实现已接线，待集成验收。更新/代码核验：2026-10-14。目标合同见 [contracts](contracts.md)，过程与最终测试结果见 [执行计划](../process/01-sop-phase-one-plan.md)，未完成工作见 [backlog](../backlog.md)。
+所属领域：sop。状态：第一期实现已接线，待集成验收。更新/代码核验：2026-10-15。目标合同见 [contracts](contracts.md)，过程与最终测试结果见 [执行计划](../process/01-sop-phase-one-plan.md)，未完成工作见 [backlog](../backlog.md)。
 
 ## 当前实现与所有者
 
@@ -15,6 +15,8 @@
 | 入口与分发            | [Bridge 插件](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/plugin.tsx)、[宿主](../../../locode-www/apps/preview/src/preview-plugin-registry.tsx)、[Skills manifest](../../../locode-www/packages/locode-skills/src/manifest.mjs) | 文件树唯一用户入口，旧工作台/命令/活跃caller同步移除                                |
 
 文件中的类名 BusinessProgress 延续内部投影职责，不表示仍有原 JSON 计划产品。普通计划正文自由读写；自动观测只更新指定 Markdown 执行进展区。可选总体关联在正文 ID/链接中表达，本期未加后端父字段/默认总体设置。
+
+应用/模块规划请求先路由 locode 与 sop-plan-guidance，再按用户选择加载本体Skill。Browser新增计划走 `mcp__locode_plan_host__create_plan(path,source,expectedAbsent:true)`，显式创建plan并核实际ID/type/readback；普通Write的新MD默认requirement。创建拒绝已有路径且不改型，pending保存继续原ID/Outbox，不为补证另建。已有plan保留read/stage，创建计划不等于绑定或实施授权。选定已评审草稿与published discovery按各自合同使用，不把发布推广为所有生成的前置条件。
 
 ## 开发与持续运行规则
 

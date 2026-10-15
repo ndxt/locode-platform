@@ -4,6 +4,51 @@ import { vi } from 'vitest';
 import { EditorTabs } from './EditorTabs';
 
 describe('EditorTabs', () => {
+  it('uses the table-design yellow for plan tabs while preserving requirement blue and icon shapes', () => {
+    render(
+      <EditorTabs
+        tabs={[
+          {
+            kind: 'file',
+            fileId: 'plan',
+            filePath: '/plan.md',
+            fileType: 'md',
+            docType: 'plan',
+            fileName: 'Plan',
+            isDirty: false,
+          },
+          {
+            kind: 'file',
+            fileId: 'requirement',
+            filePath: '/requirement.md',
+            fileType: 'md',
+            docType: 'requirement',
+            fileName: 'Requirement',
+            isDirty: false,
+          },
+          {
+            kind: 'file',
+            fileId: 'db',
+            filePath: '/tables.db.json',
+            fileType: 'db',
+            fileName: 'Tables',
+            isDirty: false,
+          },
+        ]}
+        activeTabId="plan"
+      />,
+    );
+    const plan = screen.getByText('Plan').closest('.group')!.querySelector('svg')!;
+    const requirement = screen.getByText('Requirement').closest('.group')!.querySelector('svg')!;
+    const database = screen.getByText('Tables').closest('.group')!.querySelector('svg')!;
+    expect(plan.parentElement).toHaveStyle({ color: '#facc15' });
+    expect(database.parentElement).toHaveStyle({ color: '#facc15' });
+    expect(requirement.parentElement).toHaveStyle({ color: '#38bdf8' });
+    expect(plan).toHaveClass('lucide-file-text');
+    expect(requirement).toHaveClass('lucide-file-text');
+    expect(database).toHaveClass('lucide-database');
+  });
+
   it('closes tabs to the right of the context tab and disables the action on the last tab', () => {
     const onCloseRightTabs = vi.fn();
     render(

@@ -26,6 +26,7 @@ import {
   type ModelPricingMetadata,
 } from './aiUsage.js';
 import type { ClaudeWebDatabase, WebAiRequestLogRecord, WebAiRequestStatus } from './database.js';
+import { withContinuousNetworkRetry } from './modelNetworkRetry.js';
 
 type ModelRequest = Parameters<ModelAdapter['stream']>[0];
 type ModelStreamEvent = ModelAdapter['stream'] extends (
@@ -60,9 +61,22 @@ export interface ProxyModelAdapterOptions {
   /** Alias used by browser hosts that expose the recorder as a concrete service. */
   traceRecorder?: AgentTraceSinkLike;
   traceLevel?: AgentTraceLevel;
+  /** IDE-only opt-in: retry connection failures before semantic output in the same model request. */
+  networkRetryPolicy?: 'continuous-5-10-20';
 }
 
 export function createProxyModelAdapter(options: ProxyModelAdapterOptions = {}): ModelAdapter {
+  const adapter = createSingleProxyModelAdapter(options);
+  return options.networkRetryPolicy === 'continuous-5-10-20'
+    ? withContinuousNetworkRetry(adapter, (request) => ({
+        ...request,
+        trace: resolveRequestTrace(request, options),
+        networkRetryPolicy: options.networkRetryPolicy,
+      }))
+    : adapter;
+}
+
+function createSingleProxyModelAdapter(options: ProxyModelAdapterOptions): ModelAdapter {
   const endpoint = options.endpoint ?? '/api/model/stream';
   return {
     contextProjection: (request) =>

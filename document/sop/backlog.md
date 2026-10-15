@@ -1,12 +1,12 @@
-# SOP 唯一遗留工作
+# SOP 工作与试点问题清单
 
-更新日期：2026-10-14。状态：第一期实现、自动化及本地入口/资源验证完成，真实模型验收与试点待完成。方案/执行及本轮测试结果在 [实施计划](process/01-sop-phase-one-plan.md)，当前合同在 [contracts](Description/contracts.md)。不将历史隔离测试或构建自动视为新流程现场验收。
+更新日期：2026-10-15。状态：第一期实现、自动化及本地入口/资源验证完成，TestOnt02 真实试点进行中。方案/执行及本轮测试结果在 [实施计划](process/01-sop-phase-one-plan.md)，当前合同在 [contracts](Description/contracts.md)。不将历史隔离测试或构建自动视为新流程现场验收。
 
 ## SOP-01 第一期集成与真实持续开发验收
 
 类型/状态：待验收。当前事实：普通MD模板/六因素指导、plan read/stage、root计划绑定、IndexedDB完整batch与pendingPlanSync、原会话索引和Web Locks保护已实现；旧工作台/命令/JSON计划合同已移除。
 
-已完成范围：本地Node Agent构建/更新，IDE入口及真实Skill/模板读取，Browser-stdio定向协议、公开导出、确定性故障及并发恢复回归。未完成范围：Max/Mini各自真实模型多批及实际业务刷新/中断恢复、长期运行最终结果；其它环境发布未在本次执行。本文件不预填长期压力通过。
+已完成范围：本地Node Agent构建/更新，IDE入口及真实Skill/模板读取，Browser-stdio定向协议、公开导出、确定性故障及并发恢复回归，以及 TestOnt02 部分真实 Max 续接和原生层核验。未完成范围：Max/Mini各自完整真实模型多批及实际业务刷新/中断恢复、长期运行最终结果；其它环境发布未在本次执行。本文件不预填长期压力通过。
 
 下一步：固定真实计划/任务与当前授权小切片，按 [testing](Description/testing.md)核工件及MD两次保存、未知只读原receipt、手工修改、重复send和原会话继续。先确定性故障注入，再实际Browser/模型；不重放历史业务。
 
@@ -16,11 +16,117 @@
 
 ## SOP-02 双核心试点与内容维护
 
-类型/状态：待试点。当前事实：指导模板及恢复机制已有实现，没有两个自然迭代的净收益证据；owner、试点条件和成本记录待安排。
+类型/状态：TestOnt02 首次试点进行中，双核心完整验收待完成。当前事实：指导模板及恢复机制已有实现，没有两个自然迭代的净收益证据；两个自然迭代的成本对照仍待记录。
 
 下一步：选择真实模块/存量迭代，同时使用裁剪指导和连续开发，记录指导/MD维护/失败返工/续接/模型环境成本。总体关联仅正文ID/链接，独立局部计划允许；无本体/跳过建议仍可专业开发。
 
 验收：两个迭代无新增严重遗漏/权限问题，维护负担可接受，实际成本/收益可解释。未取得指标不判净收益，采纳率和勾选数不评分；无改善先缩提示或停止扩展。
+
+## TestOnt02 试点问题与改进清单
+
+本清单保留本次试点发现的平台问题、用户反馈、使用问题、业务交付缺口和修复成果。编号长期保留；问题解决后更新状态和证据，不删除条目。以下时间均为北京时间，业务执行事实截至 2026-10-15 13:52；V7–V10 对应本轮已确认并实施的平台修复已加载及验证完成，不等同于 46 项试点问题全部关闭。PILOT-026 的真实人工追加消息及其余现场、业务交付缺口仍待验收。用户已手动停止本轮，后续开发仍由用户手工继续，没有自动恢复执行。
+
+当前用户范围是先核实 T03、T05、T06，不进入 T07。两张表的六个原生层结构核验已通过；ER 设计文档仍没有表成员和图节点，T03 发布与 API 发布、运行验收尚未完成。不能据此宣称 T05 总体或 T01–T11 全部完成。
+
+状态口径：**已加载**指本机活动代码已更新；**现场验证**必须有真实模型、UI 或原生回读证据；**待验收**仍保留未完成项。正常权限、身份、冻结范围、CAS 或验收保护不记为平台故障。用户咨询单独记录，不自动扩大为实施授权。
+
+### 已修复的平台与引擎问题
+
+| 编号 | 来源和问题 | 处理与当前状态 | 验证和剩余工作 |
+| --- | --- | --- | --- |
+| PILOT-001 | 用户反馈：助手模式创建的计划类型和黄色图标不正确 | 专用 `create_plan` 路径及 `docType=plan` 支持已加载；原计划类型和图标已现场修正，正文保留 | 原生文档类型和文件树、过滤、标签页已核验；新模型从零调用创建入口仍待现场验收 |
+| PILOT-002 | 用户反馈：界面显示内部工作区路径，不便阅读 | 已改为项目相对路径显示；内部 `/workspace/` 路由保留 | 本机 UI 已验证；后续观察附件、恢复和工具结果显示是否一致 |
+| PILOT-003 | 监控发现：短工具名和计划关键词检索不充分 | 已补工具检索关键词，未增加可执行别名 | V1、V2；后续统计真实误选和重复检索，不能把模型正文当已执行工具 |
+| PILOT-004 | 监控发现：中文依赖编号末尾标点导致识别失败 | 已修正依赖解析 | 14 项服务与 21 项宿主测试；属于 V1，不重复相加 |
+| PILOT-005 | 监控发现：本体发布被错误引导到 `api/flow` 发布工具 | 已修窄 Skill 指导和发布工具描述；草稿评审、生成、发布分别说明 | 24 项 publication 与 4 项 Skill 测试；现有 Agent 仍无原生本体发布工具，T03 见 PILOT-030 |
+| PILOT-006 | 用户反馈：权限下拉菜单选项点中了下方输入区 | 已修复下拉布局与展开自动滚动，已加载并完成 UI 验证 | V4：25 项测试；中英文长选项、面板顶部和底部均验证 |
+| PILOT-007 | 用户反馈：运行中 Ctrl/Cmd+Enter 可能丢失输入草稿 | 已加忙碌态快捷键保护，保留草稿；后续运行中追加入口亦已加载 | 原 6 项 DOM 回归及 38 项关联测试保留；追加消息的实现与真实现场待验收范围见 PILOT-026 |
+| PILOT-008 | 现场事故：更新 Skills 触发 HMR 并中断运行 | 已加载 Skills 虚拟 manifest 热更新保护；09:23 由 Codex 应用 Skill 文件触发的事故已确认 | 10 项 hook 测试与真实 Vite watcher/WebSocket 集成；原会话 146 条消息已恢复；运行中仍不改活动源码或 Skills |
+| PILOT-009 | 用户反馈及事故恢复：刷新后没有自动选回原会话 | 已加载当前会话选择恢复；按本标签、原生用户、应用和引擎定位，并校验原记录 owner | 18 项新增、23 项关联测试；受控刷新后选回原会话，未自动发送或恢复执行；未单独实现租户字段隔离 |
+| PILOT-010 | 用户要求：调整子代理、思考和强度控件顺序 | 已改为“子代理 → 思考 → 深度”，保留原配置值 | 38 项关联 UI 测试与浏览器验证；运行中的禁用保护保留 |
+| PILOT-011 | 用户反馈及网络事故：瞬时连接错误后容易整轮终止 | Max/Mini 主代理和子代理已加载 5 秒、10 秒、之后每 20 秒的网络退避 | V1；同一 request/run 不重放工具，已有语义输出后不自动重试，子代理仍受 maxRunMs 限制；新真实网络事故下的完整自恢复待验收 |
+| PILOT-012 | 监控发现：同资源多表的旧 pending 目标可能发生歧义分配 | 已加载 DB 分配歧义保护，保留原目标义务和阻塞原因 | 38 项 DB、4 项 Skill、2 项 append 合同测试；不是清除旧无效目标或自动完成验收，见 PILOT-020、032 |
+| PILOT-013 | 现场缺陷：仅修改计划“进度”字段却触发任务意图变更 | 已将“进度”按非意图字段处理，实际目标、依赖、验收变化仍受保护 | V1–V3；旧绑定已冲突时仍须正常审阅和用户许可，不自动接受新 hash |
+| PILOT-014 | 现场缺陷：计划冲突在 send 前置检查处阻止模型进入恢复流程 | 已加载精确冲突恢复入口；允许读取、讨论和审阅，写入与委派继续检查原 root 身份 | V2；11:28 真实模型已启动，11:33 原生计划读取、11:34 用户许可后的 bind 成功；未知回执、所有权及 Web Locks 不降级 |
+| PILOT-015 | 用户要求：用“重试/继续”代替长恢复指令 | 已加载宿主恢复上下文；先读原账本，再保留全量需求追加局部工作，不因 checkpoint 自动要求重绑 | V3；13:32 用户“继续”后登记 6 个规范 DB 目标成功，21 条冻结需求保留，六层结构核验随后通过 |
+
+### 故障观察与待定位事项
+
+| 编号 | 来源和问题 | 当前判断 | 后续处理 |
+| --- | --- | --- | --- |
+| PILOT-016 | 09:52 另一次 Vite 热更新中断运行 | trace 和 watcher 链路已确认，最初写入来源仍未知；263 条消息已由历史恢复 | 保留事故证据；有新事件再沿源文件时间、watcher、host disposal 关联定位，不把已知 09:23 原因套到本次 |
+| PILOT-017 | 09:57、10:03、10:05 的模型 `fetch failed` | 实际模型 trace 为泛化传输错误；同 runtime 独立无凭据 origin GET 探测 6 次有 1 次 `ECONNRESET`，不能把探测 code 当成失败模型请求已捕获的根因 | 观察 PILOT-011 的真实网络重试效果并补 PILOT-037 诊断；尚未证实 DNS、代理或模型 5 秒超时，区分网络等待、部分输出中断和真实 run 失败 |
+| PILOT-018 | 修复加载初期启动出现 `spawn pnpm ENOENT` 和代理连接拒绝 | 本机启动问题已恢复；5173、8890、3100 及原 Java 服务已验证，登录和代理读取正常 | 历史启动报错不重复报警；后续重启按仓库构建及依赖安装要求执行 |
+| PILOT-033 | 13:43 起计划 Edit 反复返回 `AGENT_WRITE_CONFLICT` | 已用真实 Read→Edit→checkpointFileIntent 与 progressStore 同步稳定复现：写前 intent 持久化触发机器区同步，先改同一计划，令本次写入的 CAS 基线失效；修复已加载 | 历史隔离 8 项真实集成、161 项相关、最终 71 项定向回归及 Bridge 类型检查保留；本轮 V7 含 67 项活动 progress 回归。写前 intent 立即落盘，仅延后派生计划同步；保留外部并发 CAS、原写失败和未知回执不重放保护。真实模型再次编辑计划仍待用户继续；context 冲突见 PILOT-040 |
+| PILOT-037 | 网络错误的根因诊断字段丢失 | Error.cause 原序列化丢 code/errno/syscall 和更深 cause；修复已加载，独立审阅补齐根 getter 抛错的安全读取 | 历史 37 项 Trace 测试与定向类型检查通过；白名单、3 层限深、循环/长度限制及脱敏保留。新真实网络失败下的字段覆盖待观察；真实模型 trace 与独立探测证据分开，不从泛化错误推断代理或 DNS 故障 |
+| PILOT-038 | 完整 Trace UI 导出曾超时 | 隔离已复现 5000 记录首次挂载 5000 个详情节点并格式化全部 JSON；100 条分页、跟随最新页、展开后才格式化及独立导出进行中状态已加载 | 5000 条 UI 定向夹具及完整 ZIP 回归通过，导出范围未被分页裁剪。原 30 秒超时的唯一根因未确证；另一次现场 413 已由 PILOT-043 独立定位并修复，真实完整导出证据见 V8 |
+| PILOT-039 | locode-shell 全量严格类型检查存在历史欠项 | 实施计划记录 145 项既有严格类型错误、本轮新增 0 项；该数是历史检查结果，本次未重跑全量 | 另行按当前基线清理并执行完整检查；本轮 Bridge/隔离定向 type-check 通过不代表全仓通过 |
+| PILOT-040 | 13:50 仅追加人工“进度记录”却触发 `The plan context changed` | 已用真实 native 计划前后快照确认：全部任务意图未变，仅 `## 进度记录` 增加批次核对回写，解析器将该记录纳入背景/约束 digest，造成误判；精确章节解析修复已加载 | 历史 17 项 MCP 服务、67 项宿主测试及独立审阅的 closing hash 边界回归保留，本轮活动 progress 亦通过。目标、风险、约束及任务变更仍受保护；旧绑定冲突后仍正常原生审阅和用户 permission，不自动接受或迁移 hash；真实模型续接待用户操作 |
+| PILOT-043 | 当前 Trace 完整导出被服务端 413 拒绝 | UI 实际警告 `Trace export failed: 413`；只读 GET 确认 `AGENT_TRACE_EXPORT_TOO_LARGE`、上限 20971520 字节。磁盘 metadata 4635148 + detail 3552381 字节；接口重复返回解析数组及完整 NDJSON，转义后响应超限。唯一 NDJSON 导出格式及 web 调用方/manifest 计数已加载 | 实际同 Trace 导出从 413 变为 200；ZIP 977077 字节、warnings 为空，client 5945/server 3920/detail 2970/request 73，两份 server raw 与加载前逐字节一致，见 V8。保留完整 NDJSON 和真实 raw 上限，没有删除、截断或单纯抬限；会话导出中 5 条错误 metadata 差异尚在审计，不宣称整份 session JSON 逐字一致 |
+| PILOT-044 | 本轮加载操作事故：停服校验失败后编排仍继续应用补丁 | Codex 停服校验因路径字符串判断错误失败，编排却未立即中止，随后发生空闲态 HMR；已承认操作失误，再停止 3 个服务后完成构建，原 Java 服务未动。没有运行中 Agent 被中断，也没有业务源数据改变 | Temp 加载器已增加同进程写入前端口关卡，并验证服务仍监听时拒绝应用；后续任何前置依赖失败必须立即中止。此条记录操作事故，不归因用户或混同已知旧 HMR；加载与会话保留核验见 V7–V8 |
+| PILOT-045 | 既有跨 realm Error 的导出字段遗漏 | 已用真实 `exportAgentTraceBundle`、`vm` 跨 realm Error 与独立 fake IndexedDB 复现：`instanceof Error` 为 false，非枚举 message/stack 被旧 browser 导出序列化为 `{}`。导出 serializer 及回归已按正确停服流程增量加载，与 PILOT-037 的 cause 诊断增强分别处理 | 仅两个文件，无 storage/transcript/原会话回填；web build、活动 37 项及独立审阅 36 项通过，包含 URL userinfo 脱敏、Error getter/brand、循环和长度边界，见 V9。现场同样 5 条 metadata.data Error 导出差异仍存在，正在短程源码审计，不能宣称现场差异已修复或 IndexedDB 数据丢失 |
+| PILOT-046 | 会话元信息更新可能丢失已持久 Error 的非枚举字段 | **已确认机制、修复并加载**。Dexie `sessions.update` 经 `modify→deepClone` 仅复制可枚举属性，`runtimeHost.ensureSessionRecord` 元信息更新可使已持久 Error.message/stack 丢失。真实 Max runtime、真实 IndexedDB storage、假模型及真实 tool error 在随机 fake IndexedDB 库已复现：live 和首次写后仍有 native Error，元信息 update 后 read/resume 的 data 变为 `{}`；消息 ID、正文哈希不变，resume 没有发送模型，模型调用仍为原 2 次 | 已在 web DB 读写事务内重读最新 record、以原生 put 保存，并替换全部生产会话元信息更新调用者；9 文件正式补丁及单行测试 import 修正均正确停服、通过同进程 0 监听端口关卡后加载。活动默认配置及源码 alias 各 34 项、独立复核同范围通过，Web/Bridge 构建及 AppWeb noEmit 通过，见 V10。原生计划、ER、原会话保持，未回填历史错误；原试点 5 条差异的具体 update 时点仍未定位，不声称历史差异已补回。此项与 PILOT-045 导出缺陷分别修复，V7–V9 和原 ZIP 证据保留 |
+
+### 正常保护与 Agent 使用问题
+
+| 编号 | 来源和现象 | 分类与证据 | 改进或观察要求 |
+| --- | --- | --- | --- |
+| PILOT-019 | 11:35 多次 T05 局部登记失败 | 正常冻结范围保护：三次实际错误为 `The selected requirement scope changed; explicitly resume a reviewed task scope.`，新 requirementIds 缩小了原分母 | 本轮通过 omit requirementIds 保留完整范围后已成功；允许新增局部 batch/scope ID，不放宽全局范围保护 |
+| PILOT-020 | DB 原目标、分配或核验被拒绝 | 多项为输入不合法：workspaceTarget 使用 `locode-db://`，或目标仍为 `/pending`；分配需要真实 `.db.json` 目标和原生身份 | 保留旧义务、blocked/concern 和真实回执；使用已审阅的规范层目标，禁止重复建表或清账本 |
+| PILOT-021 | 13:33–13:43 多次补充、修订结构检查 | `checks` 只追加；`reviseChecks` 才能带理由精确替换旧谓词。公开 verificationLayer 和宿主验收使用同一原生快照，无隐藏字段错位证据；稀疏重建和错误 pointer 造成反复核验 | 六层最终通过；后续完善读取完整层证据和检查修订的引导，记录这段返工成本，不删除全局义务来获得通过 |
+| PILOT-022 | validate 用错 action、Write 缺 content、Edit 匹配或未完整读取、scope 缺 moduleId | 已观察到多项模型自行纠错；完整 Read、真实 ID 与写保护合同有效 | 归入 Agent 工具使用质量；重复出现时审查提示和检索，不绕过保护或替模型编造身份 |
+| PILOT-023 | 模型展示 `analyze_image`、错误工具名或伪调用文本 | 早前 38 个真实工具调用名称与宿主一致，无 dispatch 串参证据；正文中的 `analyze_image` 不能计为平台结构调用或子代理 | 按结构化 start/end、实际执行标记和原生证据统计；继续观察工具选择与重复检索质量 |
+
+### 用户反馈与交互完善
+
+| 编号 | 用户反馈或诉求 | 当前状态 | 下一步与完成判据 |
+| --- | --- | --- | --- |
+| PILOT-024 | 红色错误很多，最后一次成功却停止，原因难理解 | 原因已说明：旧错误保留；11:37 list 成功后另有显式 checkpoint，任务未全部完成。真实 root 终态恢复与历史记录区分已加载；Mini 亦同步真实 stopReason/errors，追加消息和运行提醒不被误认作新一轮 | V7 含 15 项终态回归；恢复原会话后实际显示“本轮已由你停止”，截图已保留。任意 abort 不推断为人工 Stop，历史失败和真实错误不隐藏；新真实 checkpoint UI 仍随用户后续试点观察 |
+| PILOT-025 | 咨询运行中能否调整子代理、思考和深度 | 当前主运行或子代理活动时仍锁定，排序调整已完成；运行中切换尚未实现 | 保留为用户咨询和候选改进；先明确下一请求生效、在途任务与配置一致性的交互，不自动取消运行态保护 |
+| PILOT-026 | 用户明确要求：执行过程中追加提示语（消息） | **本轮必修功能，优先级 P1，已加载，真实人工追加现场待验收**。Max/Mini 公共接口、持久队列与 UI 已实现；31 项核心、52 项关联 UI 隔离回归及 V7 活动整合验证通过，范围重叠不累加 | 手动提交后显示已接收/待处理/已加入模型请求，在当前 run 下一安全模型请求注入一次；不并发 send、不重放在途工具或越过待授权。“已加入请求”不表示业务已执行。停止/错误/压缩/刷新后已保存未消费消息保留，由用户手动继续；失败草稿及稳定重试 ID 仅保留在当前面板内存，不承诺刷新恢复失败草稿。回执可能已保存但丢失时，原草稿即使已 Stop 也仅同 ID 重试入队，不转成重复普通 send。仍需用户亲自在真实运行中追加、观察生效边界与停止恢复，不关闭现场验收项 |
+| PILOT-027 | 要求观察子代理的实际分工、速度和效果 | 开关开启且 delegate 可用，但截至本轮观测仍无真实 child/spawn/并行重叠 | 记录实际分工、并行重叠、模型与工具耗时、网络/授权/压缩等待、原生验收和合并返工；没有使用就不宣称收益 |
+| PILOT-028 | 空 ER 界面让用户以为没有生成表 | 文案修复已加载；实际 UI 已显示“当前设计文档尚未关联表”，并明确“不表示物理数据库没有表”，截图已保留 | 定向组件/启动回归通过；仅改变文案，不查询、生成或关联业务表。原设计文档 content/ref 加载前后完全一致，PILOT-029 仍待用户完成 |
+| PILOT-036 | 计划类型修正后，目录差异检查漏看 docType | 差异比较漏检修复已加载，历史 24 项真实 VFS adapter 测试及独立审阅通过 | clean/pending/recovery 与正文保护保留，不自动重分类业务文件；本轮计划 docType/ref/正文未改变。新真实差异场景仍待观察，黄色图标正确不能替代差异检查验收 |
+| PILOT-041 | 用户澄清 DOC_TYPE 的目标与命名 | `requirement` 泛指需求、设计、规划等普通文档；`plan` 传递可执行计划与阶段回写意图。语义指导与肯定执行请求识别修复已加载，文件类型与用户执行授权分别处理 | 明确要求按计划实施才进入原会话持续推进；查看、附件、评审或仅编写规划不自动实施，已有 ready 绑定不因继续而重复 bind。普通复杂工作可自主多步，无需强制建 plan；内部类型值及现存业务文档不迁移，真实自然语言场景随试点继续验收 |
+| PILOT-042 | 用户咨询助手/设计模式的用途，并明确生成计划不能强制切换模式 | 文档类型与操作限制是两个维度。助手已有专用创建 plan 入口；设计模式限制本轮只能规划，是可选操作约束，不是 plan 文档类型的前置条件。用户随后确认现状无需修改 | 保持现有创建入口与模式合同，不为“解耦”另行重构或改名；助手直接创建 plan 已有回归，执行仍按用户指令与指定文档决定。既有 Max 计划模式与 Locode 工具过滤 14 项定向测试保留，Mini design 1 项亦已实际通过；真实模型模式场景仍随试点观察 |
+| PILOT-034 | 要求分类保存发现的问题、用户反馈和本次测试成果 | 本清单作为唯一状态入口；已解决项和验收证据保留，自动监控后续同步更新 | 新实质发现、修复准备、加载和验收更新原编号；同因重复事件合并，状态变化不抹去事故和测试历史 |
+| PILOT-035 | 继续观察，但反复改台账却没有实际进展时提醒停止 | 已纳入监控重点；六层核验通过后，13:43–13:50 主要为计划编辑冲突和重试，ER 关联仍空，已提醒用户手动停止 | 保留已通过成果；按 PILOT-033 定位后决定修复与复验，由用户操作停止或重试，Codex 不代发消息 |
+
+### 业务交付和验收缺口
+
+| 编号 | 当前缺口 | 原生事实与状态 | 下一步与完成判据 |
+| --- | --- | --- | --- |
+| PILOT-029 | 所选 ER 设计文档尚未关联两张表 | 文档 `9c4d235868712784a4921e766ae7949c`，VFS `e22731d6b19c5af5b8ce458c0e324e5c`；13:51 回读仍 `tables=[]`、`graph.nodes=[]`，六层核验通过不等于设计文档已保存 | 按用户选择的原文档、实际表身份和版本完成关联及原生保存回读；保留已有布局和编辑。Codex 监控不代生成、关联、反向工程或重复建表 |
+| PILOT-030 | T03 本体评审与发布尚未闭环 | 原生本体 `68e1341555bb4d89b53e448c66cc6021`、模块 `ec26343ccf0f08fc2b71c4` 为 v17 草稿，未取得发布回执；现有 Agent 工具无原生 publish | 用户在 IDE 完成评审和发布后核真实回执/版本；validate、reviewed draft 生成或 api/flow 发布不替代本体发布。是否增加 Agent 发布能力另行决定 |
+| PILOT-031 | T06 六个 API 的发布和运行验收 | `leave-submit`、`leave-my-requests`、`leave-my-todo-approvals`、`leave-approve`、`leave-reject`、`leave-dept-statistics` 已保存草稿，尚未完成发布和运行验收 | 核静态结果、保存回读、发布回执与业务运行结果；遵守先不进入 T07 的范围，不能用 saved/completed 替代这些验收 |
+| PILOT-032 | 原无效 placeholder、全量需求及任务 ID 映射未收尾 | 当前原账本保留 21 条需求和旧目标；追加六层后共 28 个目标。13:43 原生计划机器区仍显示 T01–T11 未按任务 ID 映射，原 pending/unavailable 没有自动消失 | 审阅合法分配和映射路径，保留旧证据及义务；目标核验通过与总体任务完成分别记录，不从 MD 重建或清空 IndexedDB |
+
+### 已验证成果与证据索引
+
+| 证据 | 已完成范围 | 结果与限制 |
+| --- | --- | --- |
+| V1 原 13 项修复合并加载 | 最终 manifest 含 13 个 patch、51 个源文件；213 项定向测试，Bridge type-check/build、browser boundary | 已加载；独立重建比对与会话保留通过。213 不是长期模型验收，不能与下面重叠测试相加 |
+| V2 计划冲突恢复入口 | 103 项活动测试：progress 50、search 31、plan-create 22；Bridge build、隔离直接 tsc、独立审阅 | 已加载；真实模型能进入审阅并完成用户许可后的 bind，所有权、身份、未知回执和写保护保留 |
+| V3 checkpoint 与短重试恢复上下文 | 128 项活动测试：progress 63、prompt 12、title 15、DB allocation 38；Bridge build、隔离 tsc、独立审阅、served Vite module 与 agentproxy 200 | 已加载；“继续”真实恢复后保留冻结分母并追加局部范围，不自动 bind/send；计划正常保存 |
+| V4 权限菜单命中修复 | 25 项测试及真实 UI 命中检查 | 已加载并现场验证；对应 PILOT-006 |
+| V5 原生数据库结构核验 | LEAVE_REQUEST：13 列，draft `FOiljcRDTjesu3Fgdb4mWg`、metadata `EWEB4B4-YBF7LaWaB6MjVw`；LEAVE_APPROVAL_RECORD：9 列，draft `pIfiqKxNRsmu-pk7gbPh6A`、metadata `AyrqEoL7ORL43bDdxRhP3g` | `TestOnt02:H2` 两表的 draft/metadata/physical 六目标均 completed，static/receipt/structure checks passed；原生计划更新时间 13:43:58、10363 字符。发布和运行验收列仍 unverified，ER 仍空 |
+| V6 原会话和人工正文保留 | 原 session `locode-session-e4a7eff3-44da-4a52-b54d-9434a39b71a8`；13:32 用户亲自继续；13:41 正常压缩 205→183 条消息 | 修复加载和恢复未自动发消息、重绑或清账本；13:42 原生计划比较确认人工正文未变。后续获授权的进度 Edit 需单独核对，不能沿用旧 hash 宣称未变化 |
+| V7 本轮统一加载与活动整合验证 | 12 个 patch、74 个文件已加载；core、node、mcp、web、agent-runtime、Pi、WebUI、Bridge 构建全部通过，webAPI noEmit、core/node browser 边界检查通过。活动整合 124 项：queue 31、outcome 15、Panel 5、queue UI 5、progress 67、5000 记录完整 ZIP 1 | 恢复同一 session 的 162 条历史，顺序、消息 ID 和正文一致，保持停止；“本轮已由你停止”及 ER 新空状态文案已有实际 UI 截图。原生计划 12040 字符、ref、docType 和 ER content/ref 加载前后完全一致；未自动 run/send/bind，也未清账本。与历史测试及 52 项关联 UI 测试重叠，不累加为新总数；不代表长期模型及 PILOT-026 人工现场验收完成，也不包含尚在修复的 PILOT-045 |
+| V8 当前 Trace 完整导出与保留核验 | 实际同 Trace export 从 413 变为 200；下载 ZIP 977077 字节，SHA256 `37CC898BA75A868AA03E9244889C3172EC9664A36358C563F8626E6CD15E2088`。manifest 计数 client 5945/server 3920/detail 2970/request 73，warnings `[]`；两份 server raw 与加载前逐字节一致 | ZIP 可读回并核对计数，完整导出成功不等于完整 IndexedDB 执行账本备份。162 条会话的同序 ID 和正文一致，但 5 条错误的 metadata.data 导出差异仍在审计；不声称整份 session JSON 逐字一致，不推断源存储丢失或回填。已另用跨 realm Error 确定性复现导出缺陷，现场差异是否同因见 PILOT-045 |
+| V9 PILOT-045 增量加载与最终只读复核 | patch SHA256 `D723BBB008771BEFFACB2D70026D73047CB4ECFED67530D59F5C898036C00A31`；写前停服并通过临时加载器端口关卡（0 个监听）后应用。web build 和活动 37 项：new Error 9、web 27、5000 记录完整 ZIP 1，通过；独立审阅 36 项通过，范围重叠不相加。最终累计 13 个 patch、75 个唯一文件（本增量叠加一个已有源文件，新增一个测试文件） | 仅导出 serializer 与回归改变，URL userinfo 脱敏、getter/brand、循环和长度保护通过，无存储、transcript 或原会话回填。最终真实 ZIP 977076 字节，SHA256 `6CBF7B10840AC5B6E7E75AE7B26E0D40C2CA25AB95B15EC3CEBC64700D1CE61C`；client 5945/server 3920/detail 2970/request 73，warnings `[]`，server 原始字节仍一致。162 条消息同 ID 顺序及正文稳定，同样 5 条 metadata.data Error 差异仍在审计，未宣称现场差异修复；原生计划 12040 字符及 ER 全部 value/ref 再核完全一致，IDE 当前标签页 tab5 自动恢复原 session 并保持停止，登录态正常 |
+| V10 PILOT-046 加载与最终保留核验 | 正式 patch SHA256 `C12A67FB19AD2EA2BE90022FB57EB85107510D65F27DCDF22043C34E998A170D`，fixture 单行修正 SHA256 `39B262B58BC97D04348529AD692FF7E7D4FB809B3DD6F0BFD389BA53B22F35D4`；两次均正确停服并通过同进程 0 监听端口关卡后加载。累计 15 个 patch（含 1 次测试修正）、14 组修复、82 个唯一文件。活动 Web/Bridge build、AppWeb noEmit 通过；默认配置 6 个 suite 的 34/34 项于 15:31:20 通过，source alias 34/34 项通过；独立默认/source 各 34 项为同范围验证，不相加 | 默认测试最初因 fixture 源码与产物 class 不同导致 spy 挂起，已 Ctrl+C 并以单行公共 import 修正，不是产品故障。加载后第三份真实 ZIP 977073 字节，SHA256 `F3C583A2F498473E9B05E4C57B8EF7B3EF1EF3CBAEA4CAB211F4839107E48AA0`，client 5945/server 3920/detail 2970/request 73、warnings `[]`；server 原始字节与备份一致，session.json 与 V9 第二份导出全部相同（162 条）。与最初轮前仍为原 5 条 metadata 差异，没有回填；原生计划 12040 字符、source/ref 及 ER content/ref 全等，UI 自动恢复同一原 session 并保持停止。平台补丁验证完成不替代真实人工追加消息及业务验收 |
+
+本机证据目录：`C:/Users/codef/AppData/Local/Temp/locode-sop-safe-load-20261015-1050/load-manifest.json`、`locode-plan-recovery-20261015`、`locode-retry-guidance-safe-load-20261015`。V2 patch SHA256 为 `C235B11AED2FBF1F185AE10073D62514D650DCD471F04C98727ADB982A3943D7`；V3 为 `7B909812C992834E6BA5E92FA8C3C1A85A72AD6627DEE352A918449118C645C1`。旧 context SHA7718…、SHA4E7F…已废弃，禁止叠加或重新应用。
+
+V7–V8 本轮备份与加载证据目录：`C:/Users/codef/AppData/Local/Temp/locode-pilot-repair-safe-load-20261015-1432`。其中 `loaded-source-manifest.json`、`services-after.json` 记录加载及服务状态，`native-plan-before.json`、`native-plan-before.md`、`native-er-before.json` 保存原生基线；`server-events-before.jsonl`、`server-detail-before.jsonl`、`complete-trace-after.zip` 与 `complete-export-after-verification.json` 用于原始日志和导出核验。`session-and-client-trace-before.zip` 不是完整本地执行账本备份。
+
+V9 证据亦存于同一目录：`delta-045-loaded.json`、`complete-export-final-verification.json`、`complete-trace-final.zip`、`services-final.json`。V7 的 12 patch/74 文件与 V8 的第一次 ZIP 保留为历史，不用最终增量结果覆盖；序列化回归通过不等于现场 5 条差异已经归因或修复。
+
+V10 最终证据同目录：`final-source-manifest-046.json`、`verification-046-final.json`、`delta-046-loaded.json`、`delta-046-fixture-loaded.json`、`complete-export-046-verification.json`、`complete-trace-046.zip`、`services-046-final.json`；82 个源文件哈希已全部核对。最终 [UI 截图](C:/Users/codef/.codex/visualizations/2026/10/14/01a138fa-eb33-7833-bf33-8cfd57ff6fde/pilot-repairs-complete-20261015.jpg) 已实际保存并目视核验，包含同一原会话的人工停止状态和 ER 文档尚未关联表的说明。V7–V9 各次加载、导出及原始日志证据均保留，不用新补丁推定或改写原试点错误数据。
+
+运行证据：trace 目录 `locode-www/.agent-runtime/traces/2026-10-15`。历史轮 `trace_2737e105-2b79-4f65-ab4d-13f0a24f075b` 于 11:37:27.548 以 `batch_checkpoint` 结束；最近业务轮 `trace_da7af655-21d9-4bc3-bc80-82a1110d7e37`、run `run_a4ba30f6-58c9-4e7b-bac9-812db8246196` 从 13:32:52 继续，13:52 由用户停止。本轮加载后恢复同一会话的 162 条历史并保持停止，没有自动发送或继续。完整新游标以本机 `C:/Users/codef/.codex/automations/testont02/monitor-state.json` 为准，不能拿旧消息数判断新会话丢失。
+
+维护时先记录来源与分类，再更新同一编号的事实、状态、证据和下一步。代码、隔离测试、已加载及真实现场覆盖分别填写；没有新增证据不重复报警。涉及活动源码或 Skills 的修复只在隔离目录准备，等真实终态及持久化完成后按既有授权安全加载。常规文档维护不改变试点业务计划、账本、权限或工件。
 
 ## 明确边界
 

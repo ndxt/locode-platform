@@ -129,6 +129,10 @@ AGENT_TRACE_LEVEL=metadata
 
 Logs are append-only JSONL under `.agent-runtime/traces/YYYY-MM-DD/`. Metadata uses `<traceId>.jsonl`; detailed or automatically retained failure evidence uses `<traceId>.detail.jsonl`. Secrets, credential headers, URL tokens, base64 data, and binary attachment bytes are redacted before writing.
 
+Detailed error causes retain only `name`, `message`, `code`, `errno`, `syscall`, and the next `cause`, up to three cause objects. Circular/deeper causes use explicit markers; messages are bounded to 512 characters and other strings to 128 after existing redaction. Arbitrary cause fields, request data, headers, and stacks are excluded. These diagnostics support future incident analysis; they do not establish the cause of an earlier `fetch failed` incident.
+
+Root Error/plain-object fields use guarded allowlist reads as well; throwing getters are omitted and missing messages use a fixed diagnostic fallback without coercing the original error. Unlisted provider properties and stacks are not inspected.
+
 In production, same-origin clients can always read the effective `GET /api/agent-traces/config` response. The default response explicitly reports an `off` maximum with `enforceMaxLevel: true`, allowing the browser to distinguish a privacy clamp from an unavailable sidecar. An explicit `AGENT_TRACE_LEVEL=metadata|detailed` also becomes a server-enforced minimum, so a client cannot turn model-stream capture off through request headers. `AGENT_TRACE_API_ENABLED=1` is a separate switch for browser event ingestion, export, and deletion; leave it unset if only server-side model traces are required. `AGENT_TRACE_MAX_LEVEL` remains the hard ceiling for both request capture and browser ingestion.
 
 The model stream routes accept and echo these correlation headers:
@@ -139,6 +143,15 @@ The model stream routes accept and echo these correlation headers:
 - `x-locode-agent-trace-level`
 
 The trace API exposes `GET /api/agent-traces/config`, batched `POST /api/agent-traces/events`, `GET /api/agent-traces/:traceId/export`, `DELETE /api/agent-traces/:traceId`, and collection cleanup through `DELETE /api/agent-traces`. Collection cleanup only removes recognized trace JSONL/detail files beneath the configured trace root; it never accepts a client file path. Development enables the full API by default. Production always exposes same-origin config; ingestion/export/delete additionally require `AGENT_TRACE_API_ENABLED=1`. Cross-origin API callers must be local or explicitly allowlisted. Inspect local logs from the repository root with `pnpm agent:logs -- --latest` or `pnpm agent:logs -- --trace <traceId>`.
+
+Trace export has one wire contract: `{ traceId, eventCount, detailEventCount, ndjson, detailNdjson }`.
+The NDJSON strings are the complete retained metadata/detail streams; event arrays and `server*`
+aliases are not returned. `AGENT_TRACE_EXPORT_MAX_BYTES` (default 20 MiB) bounds the combined raw
+trace files before they are read, rather than counting JSON transport escaping or duplicate copies.
+Truly oversized raw traces still return 413 / `AGENT_TRACE_EXPORT_TOO_LARGE`; exports are never
+truncated to fit. The browser validates the trace identity and required fields, writes those streams
+directly into the ZIP, and uses the supplied parsed-event counts in its manifest. An unavailable or
+invalid sidecar export produces an explicit warning and cannot be reported as complete server evidence.
 
 ## Application knowledge ownership
 

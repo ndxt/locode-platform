@@ -1,5 +1,12 @@
 # Reviewed generation helpers
 
+Use these helpers only when the developer selected the reviewed-draft generation route and the
+current approved review/hash/revisions are available. They are not an ontology publication receipt.
+If the selected plan requires a published model, keep that publication task pending/blocked until
+the native published version is confirmed; reading this reference does not change its completion
+condition. Later tasks follow their actual plan dependencies. Continue only independent work or a
+developer-authorized plan adjustment, not a silent change from required publication to draft readiness.
+
 For a reviewed design transition, use `ontology_candidates` to discover candidate IDs and their review status when needed. Select only the relevant accepted action/lifecycle candidates explicitly; do not bulk-select candidates or treat acceptance as publication. Call `ontology_transition_draft` with moduleId, lifecycleId, transitionId, verified storage binding (serviceId/tableId/tableName), storedKeyExpression referencing a loaded record, and optional candidateIds. Both the browser runtime and external MCP use the same handler.
 
 The tool loads the approved design, checks the selected candidates, generates a conditional state update, and rereads review/revision evidence to reject changes observed during generation. It returns designReviewId, designContentHash, draftRevisions, candidateEvidence, trace and blockers. This is not an atomic database snapshot: revalidate metadata and review evidence before integrating or publishing the artifact.

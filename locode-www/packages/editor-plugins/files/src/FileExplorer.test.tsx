@@ -632,7 +632,7 @@ describe('FileExplorer', () => {
     expect(screen.getByText('手机')).toBeInTheDocument();
     expect(screen.getByText('模型')).toBeInTheDocument();
     expect(screen.getByText('表结构')).toBeInTheDocument();
-    expect(screen.getByText('需求')).toBeInTheDocument();
+    expect(screen.getByText('普通文档')).toBeInTheDocument();
     expect(screen.getByText('计划')).toBeInTheDocument();
     expect(screen.queryByText('字典')).not.toBeInTheDocument();
     expect(screen.queryByText('数据表')).not.toBeInTheDocument();
@@ -971,7 +971,7 @@ describe('FileExplorer', () => {
       '流程',
       '模型',
       '表结构',
-      '需求',
+      '普通文档',
       '计划',
     ]) {
       const item = screen.getByText(label).closest('button');
@@ -993,12 +993,12 @@ describe('FileExplorer', () => {
     expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow');
   });
 
-  it('新建文件菜单包含需求与计划，创建计划文档携带 docType', async () => {
+  it('新建文件菜单包含普通文档与计划，创建计划文档携带 docType', async () => {
     const { onCreateFile } = renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
     const planItem = await screen.findByText('计划');
-    expect(screen.getByText('需求')).toBeInTheDocument();
+    expect(screen.getByText('普通文档')).toBeInTheDocument();
     fireEvent.click(planItem);
 
     const input = await screen.findByRole('textbox');
@@ -1008,11 +1008,11 @@ describe('FileExplorer', () => {
     expect(onCreateFile).toHaveBeenCalledWith(null, '迭代计划', 'md', undefined, 'plan');
   });
 
-  it('新建文件菜单包含需求文档，创建需求文档携带 requirement docType', async () => {
+  it('新建普通文档仍携带 requirement docType，正文用途不改变存储类型', async () => {
     const { onCreateFile } = renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
-    fireEvent.click(await screen.findByText('需求'));
+    fireEvent.click(await screen.findByText('普通文档'));
 
     const input = await screen.findByRole('textbox');
     fireEvent.change(input, { target: { value: '需求说明' } });
@@ -1032,7 +1032,7 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('数据库')).not.toBeInTheDocument();
   });
 
-  it('按计划过滤只显示计划文档，无 docType 的遗留 md 归入需求', async () => {
+  it('按计划过滤只显示计划文档，无 docType 的 md 归入普通文档', async () => {
     renderExplorer({
       tree: mdDocTypeTree,
       activeFileId: undefined,
@@ -1051,10 +1051,10 @@ describe('FileExplorer', () => {
     expect(document.querySelector('[data-node-id="page-x"]')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
-    fireEvent.click(await screen.findByText('需求'));
+    fireEvent.click(await screen.findByText('普通文档'));
 
     await waitFor(() => {
-      expect(screen.getByTitle('当前过滤：需求')).toBeInTheDocument();
+      expect(screen.getByTitle('当前过滤：普通文档')).toBeInTheDocument();
     });
     expect(document.querySelector('[data-node-id="md-req"]')).not.toBeNull();
     expect(document.querySelector('[data-node-id="md-legacy"]')).not.toBeNull();

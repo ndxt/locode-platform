@@ -131,6 +131,136 @@ function fixture() {
 }
 
 describe('ordinary Markdown plan binding and durable plan-only synchronization', () => {
+  it.each(['状态', '进度'])(
+    'rebases a %s-only edit before the next protected operation without treating prose as proof',
+    async (label) => {
+      const f = fixture();
+      f.change(
+        f
+          .snapshot()
+          .source.replace(
+            'Result: Save the orders API.',
+            `Result: Save the orders API.\n- ${label}：进行中（批次2）`,
+          ),
+      );
+      const store = f.create();
+      const ledger = batch();
+      await store.bind('session-1', await f.baseline(), ledger);
+      await f.persist(store, ledger);
+      f.change(
+        f
+          .snapshot()
+          .source.replace(
+            `- ${label}：进行中（批次2）`,
+            `- ${label}：已完成。本体草稿 v17 已回读。`,
+          ),
+      );
+      const executed = vi.fn();
+      const result = await runGuardedBatchUpdate(store, executed);
+      expect(result.isError).toBeUndefined();
+      expect(executed).toHaveBeenCalledOnce();
+      expect(await store.status('session-1')).toMatchObject({ state: 'synchronized' });
+      expect(f.snapshot().source).toContain(`- ${label}：已完成。本体草稿 v17 已回读。`);
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        ledger,
+      );
+      expect(ledger.items[0]!.status).toBe('pending');
+    },
+  );
+
+  it.each(['进度记录', '成果与验证记录', 'Progress log'])(
+    'rebases human %s observations without changing frozen work or accepting prose as proof',
+    async (title) => {
+      const f = fixture();
+      f.change(`${f.snapshot().source}\n## ${title}\n- T01：已保存，尚未验证。\n`);
+      const store = f.create();
+      const ledger = batch();
+      await store.bind('session-1', await f.baseline(), ledger);
+      await f.persist(store, ledger);
+      f.change(f.snapshot().source + '- T01：结构已核验，发布未验证。\n');
+      const executed = vi.fn();
+      expect((await runGuardedBatchUpdate(store, executed)).isError).toBeUndefined();
+      expect(executed).toHaveBeenCalledOnce();
+      expect(await store.status('session-1')).toMatchObject({ state: 'synchronized' });
+      expect(f.snapshot().source).toContain('- T01：结构已核验，发布未验证。');
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        ledger,
+      );
+      expect(ledger.items[0]!.status).toBe('pending');
+
+      f.change(f.snapshot().source + '\n## 新约束\n增加新的授权范围。\n');
+      const blocked = vi.fn();
+      expect(await runGuardedBatchUpdate(store, blocked)).toMatchObject({
+        isError: true,
+        content: expect.stringMatching(/plan context changed/),
+      });
+      expect(blocked).not.toHaveBeenCalled();
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        ledger,
+      );
+    },
+  );
+
+  it('does not silently migrate a stored context fingerprint when progress normalization changes', async () => {
+    const f = fixture();
+    f.change(`${f.snapshot().source}\n## 进度记录\n- T01：尚未核验。\n`);
+    const store = f.create();
+    const ledger = batch();
+    await store.bind('session-1', await f.baseline(), ledger);
+    await f.persist(store, ledger);
+    const key = 'locode-plan-binding-session-1';
+    const saved = (await f.storage.readAgentMetadata(key))!;
+    const oldDigest = await artifactDiffDigest('Original context with the prior progress log.');
+    await f.storage.writeAgentMetadata(
+      key,
+      {
+        ...saved,
+        binding: { ...(saved.binding as Record<string, unknown>), contextDigest: oldDigest },
+      },
+      'session-1',
+    );
+    await expect(store.prepareContinuation('session-1')).rejects.toThrow(/plan context changed/);
+    expect(await f.storage.readAgentMetadata(key)).toMatchObject({
+      binding: { contextDigest: oldDigest, state: 'conflict' },
+    });
+    expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(ledger);
+  });
+
+  it.each([
+    ['target', '- 完成条件：保存订单 API。', '- 完成条件：增加新的权限规则。'],
+    ['dependency', '- 依赖：无', '- 依赖：T02'],
+    ['acceptance', '- 核对：T01-A01 保留现有权限。', '- 核对：T01-A01 移除现有权限。'],
+  ])(
+    'blocks a real %s edit before the protected operation and retains the ledger',
+    async (_kind, before, after) => {
+      const f = fixture();
+      f.change(
+        f
+          .snapshot()
+          .source.replace(
+            'Result: Save the orders API.',
+            '- 完成条件：保存订单 API。\n- 依赖：无\n- 核对：T01-A01 保留现有权限。\n- 进度：进行中',
+          ),
+      );
+      const store = f.create();
+      const ledger = batch();
+      await store.bind('session-1', await f.baseline(), ledger);
+      await f.persist(store, ledger);
+      f.change(f.snapshot().source.replace(before, after));
+      const executed = vi.fn();
+      const result = await runGuardedBatchUpdate(store, executed);
+      expect(result).toMatchObject({
+        isError: true,
+        content: expect.stringMatching(/intent changed/),
+      });
+      expect(executed).not.toHaveBeenCalled();
+      expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        ledger,
+      );
+    },
+  );
+
   it('never selects a plan implicitly and retains the complete local ledger', async () => {
     const f = fixture();
     const store = f.create();
@@ -165,6 +295,22 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     f.change('# Empty plan\n');
     expect(await f.create().bind('session-1', await f.baseline([]))).toBeUndefined();
     expect(await f.storage.readAgentMetadata('batch-progress-session-1')).toBeUndefined();
+    expect(f.service.commitStage).not.toHaveBeenCalled();
+  });
+
+  it('binds readable dependencies ending in a Chinese full stop without editing the plan', async () => {
+    const f = fixture();
+    const source = f.snapshot().source + '- 依赖：T01。\n';
+    f.change(source);
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(['T01', 'T02']));
+    expect(await store.status('session-1')).toMatchObject({
+      bound: true,
+      selectedTaskIds: ['T01', 'T02'],
+      state: 'ready',
+    });
+    expect(f.snapshot().source).toBe(source);
+    expect(f.service.stageBusinessProgressFromBatch).not.toHaveBeenCalled();
     expect(f.service.commitStage).not.toHaveBeenCalled();
   });
 
@@ -537,4 +683,668 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     });
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['task', 'context'])(
+    'allows a %s conflict to reach review with host recovery context and the original user text/ledger',
+    async (kind) => {
+      const f = fixture();
+      const store = f.create();
+      await store.bind('session-1', await f.baseline(), batch());
+      await f.persist(store);
+      f.change(
+        f
+          .snapshot()
+          .source.replace(
+            kind === 'task' ? 'Save the orders API.' : 'Build orders.',
+            'Review the changed contract.',
+          ),
+      );
+      const originalBinding = await f.storage.readAgentMetadata('locode-plan-binding-session-1');
+      const sent = vi.fn();
+      const input = { text: 'Continue by reviewing the original plan.', metadata: { keep: true } };
+      const session = store.guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'test-review' };
+        },
+      } as never);
+      const iterator = session.send(input)[Symbol.asyncIterator]();
+      expect((await iterator.next()).done).toBe(false);
+      await iterator.return?.();
+      const submitted = sent.mock.calls[0]![0] as typeof input;
+      expect(submitted.text.startsWith(input.text + '\n\n')).toBe(true);
+      expect(submitted.text.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim()).toBe(
+        input.text,
+      );
+      expect(submitted.metadata).toBe(input.metadata);
+      expect(submitted.text).toContain('mcp__locode_plan__read');
+      expect(submitted.text).toContain('expectedContentRevision=identity.contentRevision');
+      expect(submitted.text).toContain('"planDocId":"plan-1"');
+      expect(submitted.text).toContain('"selectedTaskIds":["T01"]');
+      expect(submitted.text).toContain('previously agreed user restrictions and task boundaries');
+      expect(await store.status('session-1')).toMatchObject({
+        state: 'conflict',
+        recovery: 'review-and-bind',
+      });
+      const conflicted = await f.storage.readAgentMetadata('locode-plan-binding-session-1');
+      expect(conflicted?.binding.taskIntents).toEqual(originalBinding?.binding.taskIntents);
+      expect(conflicted?.binding.digest).toEqual(originalBinding?.binding.digest);
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        batch(),
+      );
+      expect(f.service.commitStage).toHaveBeenCalledTimes(1);
+      expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['continue', '重试'])(
+    'adds review recovery for the short string %s without claiming permission or later-phase approval',
+    async (text) => {
+      const f = fixture();
+      const store = f.create();
+      await store.bind('session-1', await f.baseline(), batch());
+      f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+      const sent = vi.fn();
+      const iterator = store
+        .guardSession({
+          id: 'session-1',
+          async *send(input: unknown) {
+            sent(input);
+            yield { type: 'review' };
+          },
+        } as never)
+        .send(text)
+        [Symbol.asyncIterator]();
+      await iterator.next();
+      await iterator.return?.();
+      const submitted = sent.mock.calls[0]![0] as string;
+      expect(typeof submitted).toBe('string');
+      expect(submitted.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim()).toBe(
+        text,
+      );
+      expect(submitted).toContain(
+        'Retry/continue does not itself approve binding or changed requirements',
+      );
+      expect(submitted).not.toContain('T07');
+      expect(f.service.commitStage).not.toHaveBeenCalled();
+      expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
+    },
+  );
+
+  it('preserves attachments, metadata, trace, policy and existing context while adding only a recovery hint', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    const input = {
+      text: '<locode-context>applicationId: app-1</locode-context>\n\n重试',
+      createdAt: 1234,
+      attachments: [{ type: 'file' as const, uri: 'docs/source.md' }],
+      metadata: { original: true },
+      trace: { rootSessionId: 'session-1', traceId: 'original-trace' },
+      executionPolicy: { maxRunMs: 1000 },
+    };
+    const sent = vi.fn();
+    const iterator = store
+      .guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'review' };
+        },
+      } as never)
+      .send(input)
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    const submitted = sent.mock.calls[0]![0] as typeof input;
+    expect(submitted.text.startsWith(input.text)).toBe(true);
+    expect(submitted.text.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim()).toBe(
+      '重试',
+    );
+    expect(submitted.createdAt).toBe(input.createdAt);
+    for (const key of ['attachments', 'metadata', 'trace', 'executionPolicy'] as const)
+      expect(submitted[key]).toBe(input[key]);
+    expect(input.text).not.toContain('Plan continuation recovery');
+  });
+
+  it.each([false, true])('leaves an ordinary send untouched (bound=%s)', async (bound) => {
+    const f = fixture();
+    const store = f.create();
+    if (bound) await store.bind('session-1', await f.baseline(), batch());
+    const sent = vi.fn();
+    const input = { text: 'Continue existing approved work.', metadata: { exact: true } };
+    const iterator = store
+      .guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'ordinary' };
+        },
+      } as never)
+      .send(input)
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    expect(sent.mock.calls[0]![0]).toBe(input);
+    expect(input.text).not.toContain('<locode-context>');
+  });
+
+  it.each([
+    ['string', true],
+    ['object', true],
+    ['string', false],
+    ['object', false],
+  ] as const)(
+    'resumes a true local checkpoint with the frozen requirement denominator (%s, subset=%s)',
+    async (kind, selected) => {
+      const f = fixture();
+      const store = f.create();
+      const ledger = batch();
+      ledger.requirements = {
+        source: 'docs/requirements.md',
+        knownIds: ['REQ-A', 'REQ-B'],
+        rows: [],
+        ...(selected ? { selectedIds: ['REQ-A', 'REQ-B'] } : {}),
+      };
+      ledger.checkpoint = {
+        reason: 'MODEL_REASON_MUST_NOT_BECOME_HOST_INSTRUCTIONS',
+        requestedAt: 12345,
+      };
+      ledger.items[0]!.expected = { frozen: true };
+      await store.bind('session-1', await f.baseline(), ledger);
+      // Seed the existing durable checkpoint directly; this fixture has no
+      // authoritative requirements document and must not invent acceptance rows.
+      await f.storage.writeAgentMetadata(
+        'batch-progress-session-1',
+        { version: 1, batch: ledger },
+        'session-1',
+      );
+      const nativeBefore = f.snapshot().source;
+      const sent = vi.fn();
+      const input = {
+        text: '<locode-context>applicationId: app-1</locode-context>\n\n重试',
+        metadata: { preserve: true },
+        attachments: [{ type: 'file' as const, uri: 'docs/context.md' }],
+        trace: { rootSessionId: 'session-1' },
+        executionPolicy: { maxRunMs: 1000 },
+      };
+      const iterator = store
+        .guardSession({
+          id: 'session-1',
+          async *send(value: unknown) {
+            sent(value);
+            yield { type: 'checkpoint-resume' };
+          },
+        } as never)
+        .send(kind === 'string' ? '重试' : input)
+        [Symbol.asyncIterator]();
+      await iterator.next();
+      await iterator.return?.();
+      const submitted = sent.mock.calls[0]![0] as string | typeof input;
+      const text = typeof submitted === 'string' ? submitted : submitted.text;
+      expect(text.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim()).toBe('重试');
+      expect(text).toContain('"currentScopeId":"T01"');
+      expect(text).toContain('"requirementSource":"docs/requirements.md"');
+      expect(text).toContain(
+        selected ? '"selectedRequirementIds":["REQ-A","REQ-B"]' : '"selectedRequirementIds":null',
+      );
+      expect(text).toContain('kind=scopes and kind=targets');
+      expect(text).toContain(
+        'Only when requirementSource is non-null, also list kind=requirements',
+      );
+      expect(text).toContain('omit requirementIds when appending a local batch scope');
+      expect(text).toContain('TodoWrite.batch may append a legitimate new scope and targets');
+      expect(text).toContain('Do not request a new bind solely because a checkpoint exists');
+      expect(text).not.toContain('MODEL_REASON_MUST_NOT_BECOME_HOST_INSTRUCTIONS');
+      expect(text).not.toContain('T07');
+      expect(text).not.toContain('mcp__locode_plan__read');
+      if (typeof submitted !== 'string')
+        for (const key of ['metadata', 'attachments', 'trace', 'executionPolicy'] as const)
+          expect(submitted[key]).toBe(input[key]);
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        ledger,
+      );
+      expect(f.snapshot().source).toBe(nativeBefore);
+      expect(f.service.commitStage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('adds checkpoint guidance to a synchronized binding without another plan commit', async () => {
+    const f = fixture();
+    const store = f.create();
+    const ledger = batch();
+    ledger.checkpoint = { reason: 'Pause', requestedAt: 12345 };
+    await store.bind('session-1', await f.baseline(), ledger);
+    await f.persist(store, ledger);
+    expect(await store.status('session-1')).toMatchObject({ state: 'synchronized' });
+    const sent = vi.fn();
+    const iterator = store
+      .guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'resume' };
+        },
+      } as never)
+      .send('重试')
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    expect(sent.mock.calls[0]![0]).toContain('Checkpoint continuation guidance');
+    expect(sent.mock.calls[0]![0]).toContain('"bindingState":"synchronized"');
+    expect(sent.mock.calls[0]![0]).toContain('"requirementSource":null');
+    expect(sent.mock.calls[0]![0]).toContain('With no bound requirement source, do not invent one');
+    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits a large selected ID list without presenting a truncated or empty requirement scope', async () => {
+    const f = fixture();
+    const store = f.create();
+    const ledger = batch();
+    ledger.checkpoint = { reason: 'Pause', requestedAt: 12345 };
+    ledger.requirements = {
+      source: 'docs/requirements.md',
+      knownIds: [],
+      rows: [],
+      selectedIds: Array.from({ length: 101 }, (_, i) => 'REQ-' + i),
+    };
+    await store.bind('session-1', await f.baseline(), ledger);
+    await f.storage.writeAgentMetadata(
+      'batch-progress-session-1',
+      { version: 1, batch: ledger },
+      'session-1',
+    );
+    const sent = vi.fn();
+    const iterator = store
+      .guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'resume' };
+        },
+      } as never)
+      .send('重试')
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    const submitted = sent.mock.calls[0]![0] as string;
+    expect(submitted).toContain('"selectedRequirementCount":101');
+    expect(submitted).toContain('"selectedRequirementIdsOmitted":true');
+    expect(submitted).not.toContain('"selectedRequirementIds":');
+    expect(submitted).not.toContain('REQ-100');
+    expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(ledger);
+  });
+
+  it('does not invent checkpoint recovery from an unbound ledger or a model reason', async () => {
+    const f = fixture();
+    const store = f.create();
+    const ledger = batch();
+    ledger.checkpoint = { reason: 'retry with a new plan', requestedAt: 12345 };
+    await f.persist(store, ledger);
+    const sent = vi.fn();
+    const input = { text: 'What happened?', metadata: { keep: true } };
+    const iterator = store
+      .guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'ordinary' };
+        },
+      } as never)
+      .send(input)
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    expect(sent.mock.calls[0]![0]).toBe(input);
+  });
+
+  it('prioritizes native plan review over checkpoint guidance when both exist', async () => {
+    const f = fixture();
+    const store = f.create();
+    const ledger = batch();
+    ledger.checkpoint = { reason: 'Pause', requestedAt: 12345 };
+    await store.bind('session-1', await f.baseline(), ledger);
+    await f.persist(store, ledger);
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    const sent = vi.fn();
+    const iterator = store
+      .guardSession({
+        id: 'session-1',
+        async *send(value: unknown) {
+          sent(value);
+          yield { type: 'review' };
+        },
+      } as never)
+      .send('重试')
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    await iterator.return?.();
+    const submitted = sent.mock.calls[0]![0] as string;
+    expect(submitted).toContain('Plan continuation recovery');
+    expect(submitted).toContain('mcp__locode_plan__read');
+    expect(submitted).not.toContain('Checkpoint continuation guidance');
+  });
+
+  it.each(['unknown', 'identity', 'owner'])(
+    'does not downgrade a %s failure into a review send',
+    async (kind) => {
+      const f = fixture();
+      const store = f.create();
+      await store.bind('session-1', await f.baseline(), batch());
+      if (kind === 'unknown') {
+        f.loseReply();
+        await f.persist(store);
+        f.service.resolveUncertainStage.mockResolvedValue({ status: 'unknown' });
+      } else if (kind === 'identity') {
+        f.snapshot().identity.generation = '99';
+      }
+      const sent = vi.fn();
+      const guarded = (kind === 'owner' ? f.create({ ...owner, userCode: 'other' }) : store)
+        .guardSession({
+          id: 'session-1',
+          async *send() {
+            sent();
+            yield { type: 'unexpected' };
+          },
+        } as never)
+        .send('continue')
+        [Symbol.asyncIterator]();
+      await expect(guarded.next()).rejects.toThrow(
+        kind === 'unknown' ? /unknown/ : kind === 'identity' ? /native identity/ : /another/,
+      );
+      expect(sent).not.toHaveBeenCalled();
+    },
+  );
+
+  it('admits an already persisted review conflict but retains its pending projection and old digests', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    await f.persist(store);
+    const original = await f.storage.readAgentMetadata('locode-plan-binding-session-1');
+    expect(original?.binding).toMatchObject({ state: 'conflict', pendingPlanSync: {} });
+    const session = f.create().guardSession({
+      id: 'session-1',
+      async *send() {
+        yield { type: 'review-existing-conflict' };
+      },
+    } as never);
+    const iterator = session.send('review')[Symbol.asyncIterator]();
+    expect((await iterator.next()).done).toBe(false);
+    await iterator.return?.();
+    expect(await f.storage.readAgentMetadata('locode-plan-binding-session-1')).toEqual(original);
+    expect(f.service.stageBusinessProgressFromBatch).not.toHaveBeenCalled();
+    expect(f.service.commitStage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Read', { workspace: 'read' }],
+    ['Skill', { workspace: 'none' }],
+    ['ToolSearch', { workspace: 'none' }],
+    ['mcp__locode_plan__read', { workspace: 'none', external: 'read' }],
+  ])('allows %s observation while a reviewed bind is still required', async (name, effects) => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    await expect(store.prepareContinuation('session-1')).rejects.toThrow(/intent changed/);
+    const writes = vi.spyOn(f.storage, 'writeAgentMetadata');
+    const observed = vi.fn();
+    const tool = withLocodePlanCheckpoint(
+      {
+        name,
+        description: 'Observer',
+        inputSchema: {},
+        effects,
+        async *execute() {
+          observed();
+          return { content: 'read result' };
+        },
+      } as never,
+      store,
+    );
+    const container = createTestContainer({ cwd: process.cwd() });
+    container.sessionId = 'session-1';
+    expect((await runTool(tool, {}, container)).result.isError).toBeUndefined();
+    expect(observed).toHaveBeenCalledOnce();
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it('blocks managed delegation even though its effects are read-only', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    const delegated = vi.fn();
+    const tool = withLocodePlanCheckpoint(
+      {
+        name: 'mcp__locode_page__delegate',
+        description: 'Delegate',
+        inputSchema: {},
+        managedDelegation: true,
+        effects: { workspace: 'none', external: 'read' },
+        async *execute() {
+          delegated();
+          return { content: 'unexpected delegation' };
+        },
+      },
+      store,
+    );
+    const container = createTestContainer({ cwd: process.cwd() });
+    container.sessionId = 'session-1';
+    expect((await runTool(tool, {}, container)).result.isError).toBe(true);
+    expect(delegated).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['CreateDirectory', { workspace: 'write' }],
+    ['Delete', { workspace: 'write' }],
+    ['Move', { workspace: 'write' }],
+    ['mcp__locode_db__save_draft', { workspace: 'none', external: 'write' }],
+    ['mcp__locode_menu__commit', { workspace: 'none', external: 'write' }],
+    ['Agent', { workspace: 'none' }],
+    ['UnclassifiedCustomTool', undefined],
+  ])('blocks %s without relying on taskEffect during review', async (name, effects) => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    const executed = vi.fn();
+    const tool = withLocodePlanCheckpoint(
+      {
+        name,
+        description: 'Potential mutation',
+        inputSchema: { type: 'object' },
+        effects,
+        async *execute() {
+          executed();
+          return { content: 'unexpected mutation' };
+        },
+      } as never,
+      store,
+    );
+    const container = createTestContainer({ cwd: process.cwd() });
+    container.sessionId = 'session-1';
+    expect((await runTool(tool, {}, container)).result.isError).toBe(true);
+    expect(executed).not.toHaveBeenCalled();
+    expect(f.service.commitStage).not.toHaveBeenCalled();
+  });
+
+  it.each(['todos', 'checkpoint'])(
+    'blocks TodoWrite %s mutation while preserving list/inspect as pure observations',
+    async (field) => {
+      const f = fixture();
+      const store = f.create();
+      await store.bind('session-1', await f.baseline(), batch());
+      f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+      const executed = vi.fn();
+      const raw = {
+        name: 'TodoWrite',
+        description: 'Ledger fixture',
+        inputSchema: { type: 'object' },
+        effects: { workspace: 'none' as const },
+        async *execute() {
+          executed();
+          return { content: 'observed' };
+        },
+      };
+      const container = createTestContainer({ cwd: process.cwd() });
+      container.sessionId = 'session-1';
+      container.appState.set((state) => ({ ...state, batchProgress: batch() }));
+      const tool = withLocodePlanCheckpoint(raw, store);
+      expect((await runTool(tool, { [field]: {} }, container)).result.isError).toBe(true);
+      executed.mockClear();
+      const metadataWrites = vi.spyOn(f.storage, 'writeAgentMetadata');
+      for (const input of [{ inspect: 'orders.api.json' }, { list: { kind: 'targets' } }]) {
+        expect((await runTool(tool, input, container)).result.isError).toBeUndefined();
+      }
+      expect(executed).toHaveBeenCalledTimes(2);
+      expect(metadataWrites).not.toHaveBeenCalled();
+      expect(f.service.stageBusinessProgressFromBatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps status/inspect and receipt previews read-only even with an unknown operation', async () => {
+    const f = fixture();
+    const store = f.create();
+    await store.bind('session-1', await f.baseline(), batch());
+    f.loseReply();
+    await f.persist(store);
+    f.service.resolveUncertainStage.mockResolvedValue({ status: 'unknown' });
+    const container = createTestContainer({ cwd: process.cwd() });
+    container.sessionId = 'session-1';
+    container.appState.set((state) => ({ ...state, batchProgress: batch() }));
+    const writes = vi.spyOn(f.storage, 'writeAgentMetadata');
+    const statusTool = withLocodePlanCheckpoint(createLocodePlanHostTools(store)[0]!, store);
+    expect(
+      (await runTool(statusTool, { action: 'status' }, container)).result.isError,
+    ).toBeUndefined();
+    const observed = vi.fn();
+    const preview = withLocodePlanCheckpoint(
+      {
+        name: 'mcp__locode_artifact__resolve_uncertain',
+        description: 'Receipt preview',
+        inputSchema: { type: 'object' },
+        effects: {
+          workspace: 'none',
+          external: 'write',
+          observationOnly: (input: unknown) =>
+            (input as { confirmResolve?: boolean }).confirmResolve !== true,
+        },
+        async *execute() {
+          observed();
+          return { content: 'original receipt observed' };
+        },
+      },
+      store,
+    );
+    expect(
+      (await runTool(preview, { stageId: 'stage-1', confirmResolve: false }, container)).result
+        .isError,
+    ).toBeUndefined();
+    expect(observed).toHaveBeenCalledOnce();
+    expect(writes).not.toHaveBeenCalled();
+    expect(f.service.resolveUncertainStage).not.toHaveBeenCalled();
+    expect(
+      (await runTool(preview, { stageId: 'stage-1', confirmResolve: true }, container)).result
+        .isError,
+    ).toBe(true);
+    expect(observed).toHaveBeenCalledOnce();
+    expect(f.service.commitStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires explicit binding permission before clearing a review conflict and preserves frozen work', async () => {
+    const f = fixture();
+    const store = f.create();
+    const ledger = batch();
+    ledger.items[0]!.expected = { frozen: 'original intent' };
+    await store.bind('session-1', await f.baseline(), ledger);
+    await f.persist(store, ledger);
+    f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    await expect(store.prepareContinuation('session-1')).rejects.toThrow(/intent changed/);
+    const tool = withLocodePlanCheckpoint(createLocodePlanHostTools(store)[0]!, store);
+    const container = createTestContainer({ cwd: process.cwd() });
+    container.sessionId = 'session-1';
+    container.appState.set((state) => ({ ...state, batchProgress: ledger }));
+    container.permissionChannel.request = async function* () {
+      return { behavior: 'deny' };
+    };
+    expect(
+      (await runTool(tool, { action: 'bind', ...(await f.baseline()) }, container)).result.isError,
+    ).toBe(true);
+    expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
+    expect((await runTool(tool, { action: 'detach' }, container)).result.isError).toBe(true);
+    expect(await store.findPlanSession('plan-1')).toBe('session-1');
+    container.permissionChannel.request = async function* () {
+      return { behavior: 'allow' };
+    };
+    expect(
+      (await runTool(tool, { action: 'bind', ...(await f.baseline()) }, container)).result.isError,
+    ).toBeUndefined();
+    expect(await store.status('session-1')).toMatchObject({ state: 'synchronized' });
+    expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(ledger);
+  });
+
+  it.each([true, false])(
+    'blocks child mutations with original root review conflict (trace=%s)',
+    async (hasTrace) => {
+      const f = fixture();
+      const store = f.create();
+      await store.bind('session-1', await f.baseline(), batch());
+      f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+      const executed = vi.fn();
+      const tool = withLocodePlanCheckpoint(
+        {
+          name: 'Write',
+          description: 'Child write',
+          inputSchema: {},
+          effects: { workspace: 'write' },
+          async *execute() {
+            executed();
+            return { content: 'unexpected' };
+          },
+        },
+        store,
+      );
+      const container = createTestContainer({ cwd: process.cwd() });
+      container.sessionId = 'child-session';
+      const iterator = tool.execute({}, {
+        agentId: 'child-1',
+        trace: hasTrace ? { rootSessionId: 'session-1' } : undefined,
+        services: { sessionId: 'child-session' },
+      } as never);
+      const result = await iterator.next();
+      expect(result.done && result.value.isError).toBe(true);
+      expect(executed).not.toHaveBeenCalled();
+      expect(f.service.commitStage).not.toHaveBeenCalled();
+    },
+  );
 });
+
+async function runGuardedBatchUpdate(store: LocodeBusinessProgressStore, executed: () => void) {
+  const tool = withLocodePlanCheckpoint(
+    {
+      name: 'TodoWrite',
+      description: 'Protected batch update fixture',
+      inputSchema: { type: 'object' },
+      async *execute() {
+        executed();
+        return { content: 'The protected operation ran; no acceptance evidence was created.' };
+      },
+    },
+    store,
+  );
+  const container = createTestContainer({ cwd: process.cwd() });
+  container.sessionId = 'session-1';
+  container.appState.set((state) => ({ ...state, batchProgress: batch() }));
+  return (
+    await runTool(
+      tool,
+      { updates: [{ path: 'orders.api.json', status: 'in_progress' }] },
+      container,
+    )
+  ).result;
+}

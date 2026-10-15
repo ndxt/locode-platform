@@ -186,6 +186,62 @@ function fixture() {
   };
 }
 
+it.each(['shared-table-scopes', 'aggregate-only-scope', 'narrower-scope-does-not-override'])(
+  'rejects ambiguous multi-table pending ownership in %s before any native read',
+  async (mode) => {
+    const f = fixture();
+    const other = '/workspace/OTHER_TABLE.db.json';
+    f.batch.items.push({ path: other, status: 'pending', checks: [] });
+    if (mode === 'shared-table-scopes') {
+      f.batch.scopes[1]!.targets.push(...planned);
+      f.batch.scopes.push({
+        id: 'other-table',
+        objective: 'Separate table',
+        targets: [other, ...planned],
+      });
+    } else f.batch.scopes[0]!.targets.push(other);
+    if (mode === 'narrower-scope-does-not-override') f.batch.scopes[1]!.targets.push(...planned);
+    const before = structuredClone(f.state);
+    const result = await f.execute();
+    expect(result.isError).toBe(true);
+    expect(result.errorCode).toBe('DATABASE_PLANNING_ALLOCATION_REJECTED');
+    expect(result.content).toMatch(/ambiguous aggregate ownership/);
+    expect(f.calls).toEqual([]);
+    expect(f.state).toEqual(before);
+  },
+);
+
+it('keeps independently scoped plans for another resource unchanged during a single-table allocation', async () => {
+  const f = fixture();
+  const other = '/workspace/OTHER_TABLE.db.json';
+  const otherPending = ['draft', 'metadata', 'physical'].map(
+    (layer) => `locode-db://${layer}/other-db/pending`,
+  );
+  const otherItems = [other, ...otherPending].map((path) => ({
+    path,
+    status: 'pending' as const,
+    checks: [],
+  }));
+  const otherScope = {
+    id: 'other-table',
+    objective: 'Separate resource',
+    targets: [other, ...otherPending],
+  };
+  f.batch.items.push(...structuredClone(otherItems));
+  f.batch.scopes[1]!.targets.push(...planned);
+  f.batch.scopes.push(structuredClone(otherScope));
+  const result = await f.execute();
+  expect(result.isError).not.toBe(true);
+  expect(f.calls).toEqual([native[0], native[1], native[0], native[1]]);
+  expect(f.state.batchProgress.scopes.find((scope) => scope.id === otherScope.id)).toEqual(
+    otherScope,
+  );
+  expect(
+    f.state.batchProgress.items.filter((item) => otherScope.targets.includes(item.path)),
+  ).toEqual(otherItems);
+  expect(f.state.batchProgress.databaseAllocations!.at(-1)!.completionAssigned).toBe(false);
+});
+
 it('atomically allocates four pure plans to three host-confirmed layers without weakening scope', async () => {
   const f = fixture();
   const before = structuredClone(f.batch);

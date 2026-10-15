@@ -278,8 +278,9 @@ interface SharedFileTreeModuleState {
   source: 'workspaceSync' | 'workspace' | 'empty';
   workspaceRevision?: string | undefined;
 }
+type LocalSharedFileTreeInspectionNode = SharedFileTreeDiffItem & Pick<FSNodeMetadata, 'docType'>;
 interface LocalSharedFileTreeInspectionNodes {
-  nodes: SharedFileTreeDiffItem[];
+  nodes: LocalSharedFileTreeInspectionNode[];
   skippedLocal: SharedFileTreeDiffItem[];
   presentFileIds: Set<string>;
 }
@@ -1150,7 +1151,7 @@ function localSharedNodeToDiffItem(
   node: FSNodeMetadata,
   reason: SharedFileTreeDiffItem['reason'],
   detail?: string | undefined,
-): SharedFileTreeDiffItem {
+): LocalSharedFileTreeInspectionNode {
   return {
     id: node.id,
     name: node.name,
@@ -1158,12 +1159,13 @@ function localSharedNodeToDiffItem(
     source: reason === 'metadataDifferent' ? 'both' : 'local',
     reason,
     ...(node.type === 'file' && node.fileType ? { fileType: node.fileType } : {}),
+    ...(node.type === 'file' && node.docType ? { docType: node.docType } : {}),
     parentId: node.parentId,
     ...(detail ? { detail } : {}),
   };
 }
 function getSharedFileTreeMetadataDifferenceDetail(
-  localNode: SharedFileTreeDiffItem,
+  localNode: LocalSharedFileTreeInspectionNode,
   manifestNode: SharedFileTreeNode,
 ): string | undefined {
   const details: string[] = [];
@@ -1185,6 +1187,15 @@ function getSharedFileTreeMetadataDifferenceDetail(
   ) {
     details.push(
       `文件类型: VFS ${localNode.fileType ?? 'unknown'} / Manifest ${manifestNode.fileType}`,
+    );
+  }
+  if (
+    localNode.type === 'file' &&
+    manifestNode.type === 'file' &&
+    (localNode.docType ?? null) !== (manifestNode.docType ?? null)
+  ) {
+    details.push(
+      `文档类型: VFS ${localNode.docType ?? 'unknown'} / Manifest ${manifestNode.docType ?? 'unknown'}`,
     );
   }
   return details.length > 0 ? details.join('；') : undefined;
@@ -6934,7 +6945,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
   ): Promise<LocalSharedFileTreeInspectionNodes> {
     const nodes = await this.baseVfs.listTree(projectId);
-    const sharedNodes: SharedFileTreeDiffItem[] = [];
+    const sharedNodes: LocalSharedFileTreeInspectionNode[] = [];
     const skippedLocal: SharedFileTreeDiffItem[] = [];
     const presentFileIds = new Set<string>();
     const stateById = new Map(

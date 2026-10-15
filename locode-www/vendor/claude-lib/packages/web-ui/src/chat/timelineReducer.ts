@@ -18,6 +18,7 @@ import type {
 import type { LatestContextUsage } from './commands/commandTypes.js';
 import { applyToolPermissionDecision } from './toolPermissionStatus.js';
 import { toolResultStatus } from './toolResultStatus.js';
+import { transcriptToTimelineItems } from './transcriptTimeline.js';
 
 export interface TimelineState {
   order: string[];
@@ -133,6 +134,31 @@ export function reduceTimelineEvent(
     createdAt = event.createdAt!;
   }
   switch (event.type) {
+    case 'user_input_status': {
+      const message = transcriptToTimelineItems([event.message]).find(
+        (item) => item.type === 'user',
+      );
+      if (!message || message.type !== 'user') return items;
+      const id = `queued_input_${event.id}`;
+      const index = items.findIndex((item) => item.id === id);
+      const previous = index >= 0 ? items[index] : undefined;
+      if (
+        previous?.type === 'user' &&
+        previous.queuedStatus === 'applied' &&
+        event.status === 'queued'
+      )
+        return items;
+      const item = {
+        ...message,
+        id,
+        inputKind: 'followup' as const,
+        queuedUserInputId: event.id,
+        queuedStatus: event.status,
+        appliedRunId: event.appliedRunId,
+        appliedModelRequestId: event.appliedModelRequestId,
+      };
+      return index < 0 ? [...items, item] : items.map((value, at) => (at === index ? item : value));
+    }
     case 'session_init':
       return [
         ...items,

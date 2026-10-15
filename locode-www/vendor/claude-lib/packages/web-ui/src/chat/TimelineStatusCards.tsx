@@ -8,6 +8,7 @@ import {
   GitCompare,
   ListChecks,
   Loader2,
+  PauseCircle,
   Sparkles,
   TerminalSquare,
   Trash2,
@@ -29,6 +30,11 @@ import {
   statusClass,
 } from './timelineRenderUtils.js';
 import type { TimelineItem } from './types.js';
+import {
+  formatWorkspacePath,
+  formatWorkspacePathText,
+  useWorkspaceRoot,
+} from './workspacePathDisplay.js';
 
 export const FileChangeCard = memo(function FileChangeCard({
   item,
@@ -38,14 +44,16 @@ export const FileChangeCard = memo(function FileChangeCard({
   onOpenFile(path: string): void;
 }) {
   const { t } = useTranslation('agentChat');
+  const workspaceRoot = useWorkspaceRoot();
+  const filePath = formatWorkspacePath(item.filePath, workspaceRoot);
   const isDelete = item.mode === 'delete_file' || item.mode === 'delete_directory';
   const isDirectoryCreate = item.mode === 'create_directory';
   const isMove = item.mode === 'move_file' || item.mode === 'move_directory';
   const canOpenFile = !isDelete && !isDirectoryCreate && item.mode !== 'move_directory';
   const pathLabel =
     isMove && item.sourcePath && item.destinationPath
-      ? `${item.sourcePath} -> ${item.destinationPath}`
-      : item.filePath;
+      ? `${formatWorkspacePath(item.sourcePath, workspaceRoot)} -> ${formatWorkspacePath(item.destinationPath, workspaceRoot)}`
+      : filePath;
   return (
     <details className="timeline-card file-card">
       <summary>
@@ -61,7 +69,7 @@ export const FileChangeCard = memo(function FileChangeCard({
       </summary>
       {canOpenFile && (
         <button className="text-button file-card-open" onClick={() => onOpenFile(item.filePath)}>
-          {t('fileChange.openFile', { filePath: item.filePath })}
+          {t('fileChange.openFile', { filePath })}
         </button>
       )}
       {item.structuredPatch && (
@@ -97,6 +105,7 @@ export const SubagentCard = memo(function SubagentCard({
   item: Extract<TimelineItem, { type: 'subagent' }>;
 }) {
   const { t } = useTranslation('agentChat');
+  const workspaceRoot = useWorkspaceRoot();
   return (
     <details
       className={`timeline-card subagent-card ${statusClass(item.status)}`}
@@ -121,7 +130,15 @@ export const SubagentCard = memo(function SubagentCard({
         {item.latestActivity && (
           <>
             <span>{t('subagent.latest')}</span>
-            <strong title={item.latestEventType}>{compactText(item.latestActivity, 120)}</strong>
+            <strong title={item.latestEventType}>
+              {compactText(
+                item.latestEventType?.startsWith('file_') ||
+                  item.latestEventType === 'directory_create_applied'
+                  ? formatWorkspacePathText(item.latestActivity, workspaceRoot)
+                  : item.latestActivity,
+                120,
+              )}
+            </strong>
           </>
         )}
         {typeof item.durationMs === 'number' && (
@@ -143,6 +160,7 @@ export const TaskCard = memo(function TaskCard({
   item: Extract<TimelineItem, { type: 'task' }>;
   onOpenFile(path: string): void;
 }) {
+  const workspaceRoot = useWorkspaceRoot();
   return (
     <article className={`timeline-card task-card ${statusClass(item.status)}`}>
       <div className="card-title">
@@ -152,7 +170,7 @@ export const TaskCard = memo(function TaskCard({
       </div>
       {item.outputFile && (
         <button className="text-button" onClick={() => onOpenFile(item.outputFile!)}>
-          {item.outputFile}
+          {formatWorkspacePath(item.outputFile, workspaceRoot)}
         </button>
       )}
     </article>
@@ -174,8 +192,10 @@ export const ContextUsageBar = memo(function ContextUsageBar({
 
 export const SystemCard = memo(function SystemCard({
   item,
+  historical,
 }: {
   item: Extract<TimelineItem, { type: 'system' }>;
+  historical?: boolean;
 }) {
   const { t } = useTranslation('agentChat');
   const title = item.titleI18nKey ? t(item.titleI18nKey, item.titleI18nOptions) : item.title;
@@ -185,6 +205,7 @@ export const SystemCard = memo(function SystemCard({
       <div className="card-title">
         <CheckCircle2 size={15} />
         <span className="card-main">
+          {historical && <small>{t('timeline.historicalRecord')}</small>}
           <span>{title}</span>
           {detail && <small>{detail}</small>}
         </span>
@@ -198,9 +219,11 @@ export const SystemCard = memo(function SystemCard({
 export const RuntimeErrorCard = memo(function RuntimeErrorCard({
   item,
   onRetry,
+  historical,
 }: {
   item: Extract<TimelineItem, { type: 'runtime_error' }>;
   onRetry?: (() => void) | undefined;
+  historical?: boolean;
 }) {
   const { t } = useTranslation('agentChat');
   const primaryCode = runtimeErrorPrimaryCode(item.error) ?? item.code;
@@ -209,7 +232,10 @@ export const RuntimeErrorCard = memo(function RuntimeErrorCard({
     <details className="timeline-card error-card" open>
       <summary>
         <AlertTriangle size={15} />
-        <span className="card-summary-text">{title}</span>
+        <span className="card-summary-text">
+          {historical && <small>{t('timeline.historicalRecord')} · </small>}
+          {title}
+        </span>
         {onRetry ? (
           <RetryButton
             onRetry={(event) => {
@@ -264,26 +290,45 @@ function runtimeErrorPrimaryCode(value: unknown): string | undefined {
 export const ResultCard = memo(function ResultCard({
   item,
   onRetry,
+  historical,
 }: {
   item: Extract<TimelineItem, { type: 'result' }>;
   onRetry?: (() => void) | undefined;
+  historical?: boolean;
 }) {
   const { t } = useTranslation('agentChat');
   const summary = formatResultSummary(item, t);
   const incomplete = item.stopReason === 'incomplete';
+  const checkpoint = !item.isError && item.stopReason === 'batch_checkpoint';
+  const stoppedByUser = item.isError && item.errors?.length === 1 && item.errors[0] === 'Stopped by user.';
+  const interrupted = item.stopReason === 'aborted';
   return (
     <article
       className={item.isError ? 'timeline-card result-card error' : 'timeline-card result-card'}
     >
       <div className="card-title">
-        {item.isError ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
+        {checkpoint || interrupted || stoppedByUser ? (
+          <PauseCircle size={15} />
+        ) : item.isError ? (
+          <XCircle size={15} />
+        ) : (
+          <CheckCircle2 size={15} />
+        )}
         <span className="card-main">
+          <small>
+            {historical ? t('timeline.historicalRecord') : t('timeline.currentRunResult')}
+          </small>
           <span>
-            {incomplete
-              ? t('timeline.incompleteAnswer')
-              : item.isError
-                ? t('timeline.runFailed')
-                : t('timeline.runComplete')}
+            {stoppedByUser
+              ? t('timeline.stoppedByUser')
+              : checkpoint ? t('timeline.batchCheckpoint')
+              : interrupted
+                ? t('timeline.runInterrupted')
+                : incomplete
+                  ? t('timeline.incompleteAnswer')
+                  : item.isError
+                    ? t('timeline.runFailed')
+                    : t('timeline.runComplete')}
           </span>
           {summary && <small>{summary}</small>}
           {typeof item.costUsd === 'number' && (
@@ -294,6 +339,7 @@ export const ResultCard = memo(function ResultCard({
         <TimelineTime createdAt={item.createdAt} />
         <CardChevron />
       </div>
+      {checkpoint && <div className="card-note">{t('timeline.batchCheckpointDetail')}</div>}
       {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
       {item.traceId ? <div className="card-note">Trace: {item.traceId}</div> : null}
     </article>

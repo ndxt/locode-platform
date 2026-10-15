@@ -49,6 +49,18 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 - `@local/claude-code-agent-runtime/node`：Node convenience layer，包含 `createNodeWorkspaceAdapter`、`createLocalStorageAdapter`、文件系统 Agents/Skills provider，以及按需加载的附件、memory、WebFetch Node 实现。
 - 根入口 `@local/claude-code-agent-runtime`：保持 Node 兼容，等价于 Node convenience layer；浏览器代码不要依赖根入口。
 
+### IDE 模型连接重试
+
+`createProxyModelAdapter({ networkRetryPolicy: 'continuous-5-10-20' })` 在同一模型请求尚未输出文本、
+思考、工具调用或 WebSearch 内容时，对临时网络错误依次等待 5 秒、10 秒、之后每次 20 秒重试。
+`message_start` 与调度状态不算内容；失败握手不产生重复的空助手消息。调度事件用
+`retryReason: 'network'`、稳定的 `requestId`、从 1 开始的 `attempt` 与绝对时间 `retryAt` 表达等待，
+重试发出前为 `resumed`；原请求的 AbortSignal 立即停止等待与请求，不另发用户消息或重放工具。
+
+该策略由 ShenBi IDE 的 Max/Mini 共享宿主启用，普通和计划会话一致。上游关闭叠加的有限网络重试，
+429/Retry-After 保持原有限调度策略；认证、协议解析与业务错误不进入连续重试。已出现语义内容的
+流中断保持 incomplete/error 终态。其他调用者不传此选项时保持原策略。子 Agent 的既有执行时限仍生效。
+
 ### 上下文来源观测（Claude / Max 引擎）
 
 `context_usage.breakdown` 仍是实际出站投影的六类估算：system、tool schema、message、tool
@@ -292,6 +304,12 @@ Markdown 通过完整本地文本与独立后台 `source` 比较，约束使用�
 - `subagent_start` / `subagent_event` / `subagent_result`：展示子 agent 进度。
 - `runtime_error`：展示可恢复错误。
 - `result`：一次 `session.send(...)` 的最终状态。
+
+运行中的用户补充通过 `session.enqueueUserInput({clientMessageId,text,createdAt?,attachments?,metadata?})` 保存到本会话持久队列，不再调用 `send()`。宿主收到回执后才清草稿；相同 ID/内容可核回执，不同内容不得复用 ID。附件沿原服务 prepare 并保存为消息块/附件记录；入队失败保留原草稿和附件。slash 控制及 `trace`/`executionPolicy` 不能通过补充消息修改当前运行。
+
+`session.listUserInputQueue()` 返回本会话/引擎的 `queued`/`applied` 记录；`user_input_status` 事件带原始 message、真实 `appliedRunId` 和 `appliedModelRequestId`。`applied` 只表示“已加入本轮请求”，不表示模型采纳或业务完成。补充在在途工具结束后的安全模型边界加入同一 run，不重派发工具或代替权限决定；同请求网络重试不再次注入。Stop、失败或显式 checkpoint 保留未消费内容，刷新不自动发送，下次用户手动继续时再使用。正常结束有已确认队列才在原 run 内继续；结束竞态入队只保存。
+
+队列使用独立 `user-input-queue-<sessionId>` 元数据记录，正文先持久追加稳定 message ID，请求实际开始后再确认 applied。两次保存之间中断时按原消息 ID 复用；未确认的消息在 Max/Mini 压缩时保留原文，不从摘要重建队列。宿主沿原 Session、owner 和写保护调用这两个方法，不重入计划 continuation、不授予权限或创建新 run。
 
 计划模式的浏览器要求：
 
@@ -709,6 +727,8 @@ const session = await runtime.createSession({
 ### StorageAdapter
 
 `StorageAdapter` 用于存储会话记录。内置的 `createLocalStorageAdapter({ rootDir })` 会写入 `index.json`，并为每个会话写入一个 JSON 文件。`writeTranscript` 会存储当前完整消息快照，因此恢复会话时不会重复旧消息。`listSessions({ cwd })` 和 `getLatestSession({ cwd })` 可帮助宿主构建会话选择器，或恢复最新的工作区会话。
+
+浏览器会话元信息统一通过 `ClaudeWebDatabase.updateSessionInfo` 局部更新；它在同一读写事务内读取最新记录、合并元信息并原生保存，保留消息里的结构化 Error 等值。条件更新使用同步回调读取事务内的最新记录，不能展开事务外旧 metadata。`writeTranscript` 的摘要合并与写入使用相同事务边界，避免并发检查点和标题/宿主元信息互相覆盖。此规则只保护后续写入，不回填已丢失的历史诊断。
 
 ## 文件编辑语义
 

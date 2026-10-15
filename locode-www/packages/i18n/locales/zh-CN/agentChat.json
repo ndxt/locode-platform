@@ -1,4 +1,13 @@
 {
+  "retryWait": {
+    "countdown": "请求暂时失败，{{seconds}} 秒后自动重试（第 {{attempt}} 次）。",
+    "retrying": "正在重试（第 {{attempt}} 次）…",
+    "stop": "停止重试",
+    "stopping": "正在停止重试…",
+    "subagent": "子代理 {{name}}：",
+    "stopChild": "停止该子代理重试",
+    "network": "网络重试"
+  },
   "turnLimit": {
     "title": "继续执行授权",
     "message": "本段已达到 {{count}} 轮，当前运行累计 {{total}} 轮。进度已保留。",
@@ -115,6 +124,12 @@
     }
   },
   "timeline": {
+    "stoppedByUser": "本轮已由你停止",
+    "historicalRecord": "先前运行记录",
+    "currentRunResult": "当前运行结果",
+    "batchCheckpoint": "本轮已在计划断点暂停",
+    "batchCheckpointDetail": "执行记录和本地断点已保留，等待你继续。这不代表全部研发任务或验收已完成。",
+    "runInterrupted": "本轮运行已中断",
     "empty": "开始一次工作区对话",
     "scrollToBottom": "滚动到底部",
     "agentWorking": "助手正在工作",
@@ -307,6 +322,16 @@
     }
   },
   "composer": {
+    "queueInput": "追加",
+    "queueingInput": "正在接收…",
+    "queueHint": "追加到当前会话，在下一次模型调用时加入；不打断当前工具或授权 · Ctrl/Cmd + Enter",
+    "followUpPlaceholder": "补充信息或调整说明，发送后在下一次模型调用时加入…",
+    "inputQueued": "已接收，等待下一次模型调用；停止后仍保留。",
+    "inputApplied": "已加入本轮模型请求；不代表已经执行或完成。",
+    "supplementaryMessage": "补充消息",
+    "pendingInputs": "{{count}} 条补充消息等待下一次模型调用；停止后仍保留，需由你手动继续。",
+    "inputQueueSaveFailed": "补充消息未确认保存，草稿与附件已保留：{{reason}}",
+    "inputQueueReadFailed": "补充消息队列读取失败，原记录保留：{{reason}}",
     "runningPlaceholder": "{{agent}} 正在运行；可使用 /context",
     "placeholder": "消息 {{agent}}...",
     "modeLabel": "聊天模式",
@@ -329,7 +354,9 @@
     "keyboardClose": "关闭",
     "send": "发送消息",
     "stop": "停止当前运行",
-    "shortcut": "Ctrl/Cmd + Enter"
+    "shortcut": "Ctrl/Cmd + Enter",
+    "retryQueueInput": "重试保存补充",
+    "retryQueueHint": "这份草稿是保存结果尚未确认的补充消息。重试将复用原消息编号保存，不会启动运行；保存后请手动继续。"
   },
   "commands": {
     "unavailableWhileRunning": "助手运行时不可用",
@@ -476,6 +503,11 @@
     "declinedQuestionMessage": "用户拒绝回答问题。"
   },
   "debug": {
+    "previousEvents": "上一页事件",
+    "nextEvents": "下一页事件",
+    "eventPage": "第 {{page}} / {{pages}} 页 · 共 {{count}} 条",
+    "exporting": "正在生成导出包…",
+    "exportReady": "导出包已生成，已交给浏览器下载。",
     "title": "Agent 调试",
     "pauseFollow": "暂停自动跟随",
     "resumeFollow": "恢复自动跟随",

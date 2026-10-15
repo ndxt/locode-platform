@@ -1,0 +1,346 @@
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { JSDOM } from 'jsdom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatSnapshot } from '../packages/web-ui/src/chat/chatPanelTypes.js';
+import type { WebUiEvent, WebUiEventBus } from '../packages/web-ui/src/protocol.js';
+import type {
+  AgentStreamEvent,
+  EnqueueUserInput,
+  QueuedUserInput,
+  RuntimeAttachment,
+} from '../packages/core/src/protocol/events.js';
+import {
+  LocodeAgentPanel,
+  type LocodeAgentPanelProps,
+} from '../packages/locode-bridge/src/LocodeAgentPanel.js';
+
+const state = vi.hoisted(() => ({
+  createHost: vi.fn(),
+  snapshot: undefined as ChatSnapshot | undefined,
+  bus: undefined as WebUiEventBus | undefined,
+  attachment: { type: 'file', name: 'notes.txt', uri: 'attachment://notes' },
+}));
+vi.mock('../packages/locode-bridge/src/runtimeHost.js', () => ({
+  createLocodeRuntimeHost: state.createHost,
+  listRuntimeAttachmentHistory: vi.fn(async () => []),
+  runtimeAttachmentsFromFiles: vi.fn(async () => [state.attachment]),
+}));
+vi.mock('../packages/locode-bridge/src/locodeWorkspaceAdapter.js', () => ({
+  isLocodeDatabaseSnapshotReference: () => false,
+  createLocodeWorkspaceAdapter: () => ({
+    cwd: () => '/workspace',
+    listFiles: async () => [],
+    dispose() {},
+  }),
+}));
+vi.mock('@local/claude-code-agent-web-ui', async () => ({
+  ...(await import('../packages/web-ui/src/index.js')),
+  ChatPanel: ({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) => {
+    state.snapshot = snapshot;
+    state.bus = bus;
+    return createElement('pre', null, JSON.stringify(snapshot.items));
+  },
+}));
+
+let root: Root | undefined;
+let container: HTMLDivElement;
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+  vi.stubGlobal('window', dom.window);
+  vi.stubGlobal('document', dom.window.document);
+  vi.stubGlobal('sessionStorage', dom.window.sessionStorage);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        defaultProvider: 'openai',
+        defaultModel: 'fixture',
+        providers: [{ provider: 'openai', models: ['fixture'] }],
+      }),
+    ),
+  );
+  container = document.createElement('div');
+  document.body.append(container);
+});
+afterEach(async () => {
+  if (root) await act(async () => root?.unmount());
+  root = undefined;
+  container.remove();
+  state.createHost.mockReset();
+  state.snapshot = undefined;
+  state.bus = undefined;
+  vi.unstubAllGlobals();
+});
+
+async function publish(event: WebUiEvent) {
+  await act(async () => state.bus!.publish(event));
+}
+async function mount(host: ReturnType<typeof fakeHost>) {
+  state.createHost.mockResolvedValue(host);
+  const props = {
+    options: {
+      getProjectId: () => 'app',
+      getLocodeContext: () => ({ applicationId: 'app', topUnit: 'tenant', userCode: 'alice' }),
+      vfs: {},
+    },
+    pluginContext: { persistence: { getJSON: async () => undefined, setJSON: async () => {} } },
+  } as unknown as LocodeAgentPanelProps;
+  root = createRoot(container);
+  await act(async () => root!.render(createElement(LocodeAgentPanel, props)));
+  await publish({ type: 'chat.prompt.change', value: 'Original development request' });
+  await publish({ type: 'chat.send' });
+  expect(state.snapshot?.running, JSON.stringify(state.snapshot?.items)).toBe(true);
+  expect(state.snapshot?.pendingPermissions).toHaveLength(1);
+}
+
+describe('Locode Panel running supplementary input', () => {
+  it('queues in the original session without send/permission replay, and preserves pending input after Stop', async () => {
+    const host = fakeHost();
+    await mount(host);
+    await publish({
+      type: 'chat.attachFiles',
+      files: [new File(['x'], 'notes.txt')],
+      source: 'uploaded',
+    });
+    await publish({ type: 'chat.prompt.change', value: 'Use the selected ER design document' });
+    await publish({ type: 'chat.send' });
+    expect(host.session.send).toHaveBeenCalledOnce();
+    expect(host.session.enqueueUserInput).toHaveBeenCalledOnce();
+    expect(host.session.enqueueUserInput.mock.calls[0]![0]).toMatchObject({
+      text: 'Use the selected ER design document',
+      attachments: [state.attachment],
+    });
+    expect(state.snapshot?.prompt).toBe('');
+    expect(state.snapshot?.attachments).toEqual([]);
+    expect(state.snapshot?.userInputQueue?.pendingCount).toBe(1);
+    expect(state.snapshot?.pendingPermissions).toHaveLength(1);
+    expect(host.session.resolvePermission).not.toHaveBeenCalled();
+    await publish({ type: 'chat.stop' });
+    expect(host.session.interrupt).toHaveBeenCalledWith('Stopped by user.');
+    expect(state.snapshot?.running).toBe(false);
+    expect(state.snapshot?.userInputQueue?.pendingCount).toBe(1);
+    expect(host.session.send).toHaveBeenCalledOnce();
+  });
+  it('keeps a failed-save draft and attachment, reuses its ID, and does not clear newer typing on a delayed acknowledgement', async () => {
+    const host = fakeHost();
+    await mount(host);
+    const save = host.session.enqueueUserInput.getMockImplementation()!;
+    host.session.enqueueUserInput.mockRejectedValueOnce(new Error('receipt lost'));
+    await publish({
+      type: 'chat.attachFiles',
+      files: [new File(['x'], 'notes.txt')],
+      source: 'uploaded',
+    });
+    await publish({ type: 'chat.prompt.change', value: 'Preserve this supplement' });
+    await publish({ type: 'chat.send' });
+    expect(state.snapshot?.prompt).toBe('Preserve this supplement');
+    expect(state.snapshot?.attachments).toEqual([state.attachment]);
+    expect(state.snapshot?.userInputQueue?.error).toContain('receipt lost');
+    let acknowledge!: () => void;
+    host.session.enqueueUserInput.mockImplementationOnce(
+      (input) =>
+        new Promise((resolve) => {
+          acknowledge = () => resolve(save(input));
+        }),
+    );
+    await publish({ type: 'chat.send' });
+    expect(state.snapshot?.userInputQueue?.submitting).toBe(true);
+    await publish({ type: 'chat.prompt.change', value: 'A newer draft' });
+    await act(async () => acknowledge());
+    expect(state.snapshot?.prompt).toBe('A newer draft');
+    expect(state.snapshot?.attachments).toEqual([state.attachment]);
+    const ids = host.session.enqueueUserInput.mock.calls.map(([input]) => input.clientMessageId);
+    expect(ids[0]).toBe(ids[1]);
+    expect(host.session.send).toHaveBeenCalledOnce();
+    expect(state.snapshot?.pendingPermissions).toHaveLength(1);
+    await publish({ type: 'chat.stop' });
+  });
+  it('uses the original stream applied event to update one user card without a new run', async () => {
+    const host = fakeHost();
+    await mount(host);
+    await publish({ type: 'chat.prompt.change', value: 'Supplement to apply' });
+    await publish({ type: 'chat.send' });
+    const queued = host.queue[0]!;
+    await act(async () =>
+      host.deliver({
+        type: 'user_input_status',
+        ...queued,
+        status: 'applied',
+        appliedAt: 20,
+        appliedRunId: 'same-root',
+        appliedModelRequestId: 'next-model-request',
+      }),
+    );
+    const cards = state.snapshot!.items.filter(
+      (item) => item.type === 'user' && item.queuedUserInputId === queued.id,
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ queuedStatus: 'applied', appliedRunId: 'same-root' });
+    expect(state.snapshot?.userInputQueue?.pendingCount).toBe(0);
+    expect(host.session.send).toHaveBeenCalledOnce();
+    await publish({ type: 'chat.stop' });
+  });
+
+  it('does not submit an unconfirmed supplement as a new run when Stop races its acknowledgement', async () => {
+    const host = fakeHost();
+    await mount(host);
+    const save = host.session.enqueueUserInput.getMockImplementation()!;
+    let acknowledge!: () => void;
+    host.session.enqueueUserInput.mockImplementationOnce(
+      (input) =>
+        new Promise((resolve) => {
+          acknowledge = () => resolve(save(input));
+        }),
+    );
+    await publish({ type: 'chat.prompt.change', value: 'An in-flight supplement' });
+    await publish({ type: 'chat.send' });
+    await publish({ type: 'chat.stop' });
+    expect(state.snapshot?.running).toBe(false);
+    expect(state.snapshot?.canSend).toBe(false);
+    await publish({ type: 'chat.send' });
+    expect(host.session.send).toHaveBeenCalledOnce();
+    await act(async () => acknowledge());
+    expect(state.snapshot?.prompt).toBe('');
+    expect(state.snapshot?.userInputQueue?.pendingCount).toBe(1);
+    expect(host.session.send).toHaveBeenCalledOnce();
+  });
+
+  it('retries a committed supplement with the same ID after a lost receipt and Stop instead of sending it twice', async () => {
+    const host = fakeHost();
+    await mount(host);
+    const save = host.session.enqueueUserInput.getMockImplementation()!;
+    host.session.enqueueUserInput.mockImplementationOnce(async (input) => {
+      await save(input);
+      throw new Error('committed but receipt lost');
+    });
+    await publish({
+      type: 'chat.attachFiles',
+      files: [new File(['x'], 'notes.txt')],
+      source: 'uploaded',
+    });
+    await publish({ type: 'chat.prompt.change', value: 'Exactly one durable supplement' });
+    await publish({ type: 'chat.send' });
+    expect(host.queue).toHaveLength(1);
+    expect(state.snapshot?.prompt).toBe('Exactly one durable supplement');
+    await publish({ type: 'chat.stop' });
+    expect(state.snapshot?.running).toBe(false);
+    expect(state.snapshot?.userInputQueue?.unconfirmedDraft).toBe(true);
+    await publish({ type: 'chat.send' });
+    expect(host.session.send).toHaveBeenCalledOnce();
+    expect(host.session.enqueueUserInput).toHaveBeenCalledTimes(2);
+    expect(host.session.enqueueUserInput.mock.calls[0]![0].clientMessageId).toBe(
+      host.session.enqueueUserInput.mock.calls[1]![0].clientMessageId,
+    );
+    expect(host.queue).toHaveLength(1);
+    expect(state.snapshot?.prompt).toBe('');
+    expect(state.snapshot?.attachments).toEqual([]);
+    expect(state.snapshot?.userInputQueue).toMatchObject({
+      pendingCount: 1,
+      unconfirmedDraft: false,
+    });
+  });
+});
+
+function fakeHost() {
+  const queue: QueuedUserInput[] = [];
+  let release: ((event: AgentStreamEvent | undefined) => void) | undefined;
+  let stopped = false;
+  const session = {
+    id: 'original-session',
+    engineId: 'claude',
+    dispose: vi.fn(async () => {}),
+    send: vi.fn(async function* () {
+      yield {
+        type: 'permission_request',
+        requestId: 'original-permission',
+        toolName: 'Write',
+        input: {},
+        message: 'Keep this permission pending',
+      } as AgentStreamEvent;
+      while (!stopped) {
+        const event = await new Promise<AgentStreamEvent | undefined>((resolve) => {
+          release = resolve;
+        });
+        if (event) yield event;
+      }
+      yield {
+        type: 'result',
+        result: '',
+        isError: true,
+        errors: ['Stopped by user.'],
+        stopReason: 'error',
+      } as AgentStreamEvent;
+    }),
+    enqueueUserInput: vi.fn(async (input: EnqueueUserInput): Promise<QueuedUserInput> => {
+      const existing = queue.find((entry) => entry.id === input.clientMessageId);
+      if (existing) return existing;
+      const entry: QueuedUserInput = {
+        id: input.clientMessageId,
+        sessionId: 'original-session',
+        engineId: 'claude',
+        status: 'queued',
+        queuedAt: Date.now(),
+        message: {
+          id: `queued_user_${input.clientMessageId}`,
+          role: 'user',
+          content: input.text,
+          createdAt: input.createdAt,
+          metadata: {
+            runtime: 'queued_user_input',
+            queuedUserInputId: input.clientMessageId,
+            attachments: input.attachments as RuntimeAttachment[],
+          },
+        },
+      };
+      queue.push(entry);
+      return entry;
+    }),
+    listUserInputQueue: vi.fn(async () => queue),
+    interrupt: vi.fn(() => {
+      stopped = true;
+      release?.(undefined);
+    }),
+    resolvePermission: vi.fn(),
+    getMessages: async () => [],
+    listSubagents: () => [],
+    subscribeSubagents: () => () => {},
+  };
+  return {
+    projectId: 'app',
+    userCode: 'alice',
+    engineId: 'claude',
+    workspace: { cwd: () => '/workspace' },
+    session,
+    queue,
+    deliver: (event: AgentStreamEvent) => {
+      if (event.type === 'user_input_status') {
+        const index = queue.findIndex((entry) => entry.id === event.id);
+        if (index >= 0) queue[index] = event;
+      }
+      release?.(event);
+    },
+    runtime: { capabilities: {}, dispose: vi.fn(async () => {}) },
+    dispose: vi.fn(async () => {}),
+    createSession: vi.fn(),
+    db: {
+      sessions: { toArray: async () => [], get: async () => undefined },
+      aiRequestLogs: { where: () => ({ equals: () => ({ toArray: async () => [] }) }) },
+    },
+    subagentStore: { list: async () => [] },
+    traceRecorder: {
+      emit: async () => {},
+      flush: async () => {},
+      listRuns: async () => [],
+      getMirrorStatus: () => ({}),
+      getServerBuildId: () => undefined,
+    },
+    runtimeIdentity: {
+      clientBuildId: 'fixture',
+      hostInstanceId: 'fixture',
+      toolRegistryFingerprint: 'fixture',
+      pageWorkflowProtocolVersion: 'fixture',
+    },
+  };
+}

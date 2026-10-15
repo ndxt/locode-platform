@@ -7,6 +7,7 @@ import {
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolInputAdmissionError,
   ToolLoopGuard,
+  DurableUserInputQueue,
   admitRuntimeToolCall,
   partitionDelegationToolCalls,
   assertDirectedToolInputRecoveryCalls,
@@ -31,6 +32,8 @@ import {
   type AgentSession,
   type AgentSessionMode,
   type AgentStreamEvent,
+  type EnqueueUserInput,
+  type QueuedUserInput,
   type CompactSessionOptions,
   type CreateRuntimeOptions,
   type CreateSessionOptions,
@@ -428,6 +431,7 @@ export class PiAgentSession implements AgentSession {
   private runAbortController?: AbortController;
   private sequence = 0;
   private compactionCount = 0;
+  private readonly userInputQueue: DurableUserInputQueue;
 
   private emitTrace(
     context: AgentTraceContext,
@@ -490,6 +494,30 @@ export class PiAgentSession implements AgentSession {
       ...(input.sessionOptions.metadata ?? {}),
       engineId: 'pi',
     };
+    this.userInputQueue = new DurableUserInputQueue({
+      sessionId: this.id,
+      engineId: 'pi',
+      storage: this.storage,
+      prepare: async (input) => {
+        if (input.attachments?.length && !this.attachmentStore)
+          throw new Error('Attachment preparation is unavailable for this session.');
+        const prepared = await this.attachmentStore?.prepare(input.text, input.attachments);
+        if (input.attachments?.length && prepared?.records.length !== input.attachments.length)
+          throw new Error(
+            'Attachment preparation did not complete; preserve the draft attachments.',
+          );
+        return {
+          id: '',
+          role: 'user',
+          content: prepared?.text ?? input.text,
+          contentBlocks: prepared?.contentBlocks,
+          metadata: {
+            ...input.metadata,
+            ...(prepared?.records?.length ? { attachments: prepared.records } : {}),
+          },
+        };
+      },
+    });
     this.appState = {
       permissionMode:
         input.sessionOptions.permissionMode ?? input.runtimeOptions.permissionMode ?? 'default',
@@ -831,6 +859,16 @@ export class PiAgentSession implements AgentSession {
         : incomplete
           ? MODEL_STREAM_INCOMPLETE_CODE
           : piRuntimeErrorCode(error);
+      const stopReason = aborted
+        ? 'aborted'
+        : incomplete
+          ? 'incomplete'
+          : code === 'unsupported_execution_policy'
+            ? 'unsupported_execution_policy'
+            : code === 'AGENT_TASK_STALLED'
+              ? 'task_stalled'
+              : 'error';
+      const errors = [message];
       try {
         await this.persist('message', trace);
       } catch (persistError) {
@@ -848,6 +886,8 @@ export class PiAgentSession implements AgentSession {
         durationMs: Date.now() - startedAt,
         data: {
           code,
+          stopReason,
+          errors,
           transportEnd: isStructuredModelError(originalError)
             ? originalError.diagnostics?.transportEnd
             : undefined,
@@ -878,16 +918,8 @@ export class PiAgentSession implements AgentSession {
           input,
         ),
         isError: true,
-        stopReason: aborted
-          ? 'aborted'
-          : incomplete
-            ? 'incomplete'
-            : code === 'unsupported_execution_policy'
-              ? 'unsupported_execution_policy'
-              : code === 'AGENT_TASK_STALLED'
-                ? 'task_stalled'
-                : 'error',
-        errors: [message],
+        stopReason,
+        errors,
         traceId: trace.traceId,
         runId: trace.runId,
         modelRequestId:
@@ -915,9 +947,25 @@ export class PiAgentSession implements AgentSession {
 
   async compact(options: CompactSessionOptions = {}): Promise<AgentStreamEvent> {
     this.assertIdle();
-    const event = this.compactHarness(this.harness, options);
+    const event = this.compactHarness(
+      this.harness,
+      options,
+      await this.userInputQueue.protectedMessageIds(),
+    );
     await this.persist('compaction');
     return event;
+  }
+
+  async enqueueUserInput(input: EnqueueUserInput): Promise<QueuedUserInput> {
+    this.assertActive();
+    if (this.metadata.visibility === 'internal' || this.metadata.parentSessionId)
+      throw new Error('Additional user input belongs to a root session.');
+    return this.userInputQueue.enqueue(input);
+  }
+
+  async listUserInputQueue(): Promise<QueuedUserInput[]> {
+    this.assertActive();
+    return this.userInputQueue.list();
   }
 
   interrupt(reason?: string): void {
@@ -1013,6 +1061,7 @@ export class PiAgentSession implements AgentSession {
     this.continuations.clear();
     this.forkPersistedCounts.clear();
     await this.harness.waitForIdle();
+    await this.userInputQueue.waitForIdle();
   }
 
   async persist(
@@ -1256,6 +1305,22 @@ export class PiAgentSession implements AgentSession {
       if (loopSignal.aborted) throw abortError(loopSignal.reason);
       const turnId = `turn_${randomId()}`;
       const modelRequestId = `model_${randomId()}`;
+      let queuedIds: string[] = [];
+      if (options.depth === 0) {
+        const messages = harness.getMessages();
+        try {
+          queuedIds = await this.userInputQueue.prepareRequest(
+            messages,
+            async () => {
+              harness.replaceMessages(messages);
+              await this.persist('message', options.trace);
+            },
+            loopSignal,
+          );
+        } finally {
+          harness.replaceMessages(messages);
+        }
+      }
       const turnTrace = createAgentTraceContext({
         ...options.trace,
         agentId: options.agentId ?? options.trace.agentId,
@@ -1287,10 +1352,14 @@ export class PiAgentSession implements AgentSession {
           name: 'started',
           data: { reason: 'auto' },
         });
-        const boundary = this.compactHarness(harness, {
-          reason: 'auto',
-          ...this.runtimeOptions.context?.compact,
-        });
+        const boundary = this.compactHarness(
+          harness,
+          {
+            reason: 'auto',
+            ...this.runtimeOptions.context?.compact,
+          },
+          await this.userInputQueue.protectedMessageIds(),
+        );
         yield boundary;
         if (
           boundary.type === 'compact_boundary' &&
@@ -1390,11 +1459,17 @@ export class PiAgentSession implements AgentSession {
         trace: modelTrace,
       });
       let completed!: PiAssistantTurn;
+      let requestConfirmed = false;
       const modelStartedAt = Date.now();
       if (state.executionMetrics) state.executionMetrics.modelRequests += 1;
       try {
         while (true) {
           const step = await turnStream.next();
+          if (!requestConfirmed && !step.done) {
+            requestConfirmed = true;
+            for (const event of await this.userInputQueue.confirmRequest(queuedIds, modelTrace))
+              yield event;
+          }
           if (step.done) {
             completed = step.value;
             break;
@@ -1504,6 +1579,7 @@ export class PiAgentSession implements AgentSession {
         });
         throw error;
       } finally {
+        await turnStream.return(undefined as never);
         if (state.executionMetrics) {
           state.executionMetrics.modelDurationMs += Math.max(0, Date.now() - modelStartedAt);
         }
@@ -1675,6 +1751,13 @@ export class PiAgentSession implements AgentSession {
         throw new PiPartialTurnError(error, completed, modelTrace);
       }
       if (completed.toolCalls.length === 0) {
+        if (
+          options.depth === 0 &&
+          !this.currentAbortSignal().aborted &&
+          !this.appState.batchProgress?.checkpoint &&
+          (await this.userInputQueue.hasPending())
+        )
+          continue;
         if (options.depth === 0 && this.appState.permissionMode !== 'plan') {
           await this.verifyBatchProgress(state);
           const batch = this.appState.batchProgress;
@@ -1714,10 +1797,23 @@ export class PiAgentSession implements AgentSession {
               await this.persist('message', turnTrace);
               continue;
             }
+            if (
+              disposition !== 'batch_checkpoint' &&
+              !this.currentAbortSignal().aborted &&
+              (await this.userInputQueue.hasPending())
+            )
+              continue;
             batch.settled = disposition !== 'batch_checkpoint';
             completed.stopReason = disposition;
           }
         }
+        if (
+          options.depth === 0 &&
+          !this.currentAbortSignal().aborted &&
+          !this.appState.batchProgress?.checkpoint &&
+          (await this.userInputQueue.hasPending())
+        )
+          continue;
         this.emitTrace(turnTrace, {
           level: 'info',
           category: 'turn',
@@ -2898,6 +2994,7 @@ export class PiAgentSession implements AgentSession {
   private compactHarness(
     harness: PiAgentHarness,
     options: CompactSessionOptions,
+    protectedMessageIds?: ReadonlySet<string>,
   ): AgentStreamEvent {
     const messages = harness.getMessages();
     const keep = Math.max(2, options.keepLastMessages ?? 8);
@@ -2912,7 +3009,11 @@ export class PiAgentSession implements AgentSession {
         },
       };
     }
-    const { summarized, retained } = partitionPiCompactionMessages(messages, keep);
+    const { summarized, retained } = partitionPiCompactionMessages(
+      messages,
+      keep,
+      protectedMessageIds,
+    );
     const maxSummaryChars = Math.max(1_000, options.summaryMaxChars ?? 12_000);
     const summary = summarizeMessages(summarized, maxSummaryChars);
     harness.replaceMessages([
@@ -3526,6 +3627,7 @@ function normalizeLegacyPiCompactionMessages(messages: RuntimeMessage[]): Runtim
 function partitionPiCompactionMessages(
   messages: RuntimeMessage[],
   keepLastMessages: number,
+  protectedMessageIds?: ReadonlySet<string>,
 ): { summarized: RuntimeMessage[]; retained: RuntimeMessage[] } {
   const toolOwnerIndexById = new Map<string, number>();
   for (let index = 0; index < messages.length; index += 1) {
@@ -3539,6 +3641,8 @@ function partitionPiCompactionMessages(
   }
 
   let retainedStart = Math.max(0, messages.length - keepLastMessages);
+  for (let index = 0; index < retainedStart; index++)
+    if (protectedMessageIds?.has(messages[index]!.id)) retainedStart = index;
   while (true) {
     let earlierOwnerIndex = retainedStart;
     for (let index = retainedStart; index < messages.length; index += 1) {

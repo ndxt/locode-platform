@@ -1,5 +1,11 @@
 import type { AgentDefinitionView, PermissionMode } from '../protocol/agents.js';
-import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../protocol/events.js';
+import type {
+  AgentStreamEvent,
+  EnqueueUserInput,
+  QueuedUserInput,
+  RuntimeMessage,
+  UserInput,
+} from '../protocol/events.js';
 import type { PermissionDecision } from '../protocol/permissions.js';
 import type { SkillDefinitionView } from '../protocol/skills.js';
 import type { RuntimeAdapters, ThinkingRuntimeOptions } from '../adapters/types.js';
@@ -156,6 +162,8 @@ export interface AgentSession {
   enterPlanMode(): void;
   updatePlanFilePath(planFilePath: string): Promise<string>;
   send(input: string | UserInput): AsyncIterable<AgentStreamEvent>;
+  enqueueUserInput(input: EnqueueUserInput): Promise<QueuedUserInput>;
+  listUserInputQueue(): Promise<QueuedUserInput[]>;
   compact(options?: CompactSessionOptions): Promise<AgentStreamEvent>;
   interrupt(reason?: string): void;
   getMessages(): Promise<RuntimeMessage[]>;

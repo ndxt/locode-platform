@@ -19,6 +19,7 @@ import type { TimelineItem } from './types.js'
 
 export const TimelineItemView = memo(function TimelineItemView({
   item,
+  historical,
   permissionActive,
   activeThinkingItemId,
   onResolvePermission,
@@ -27,6 +28,7 @@ export const TimelineItemView = memo(function TimelineItemView({
   onOpenFile,
 }: {
   item: TimelineItem
+  historical?: boolean
   permissionActive: boolean
   activeThinkingItemId?: string
   onResolvePermission(requestId: string, decision: PermissionDecision, options?: { allowAll?: boolean }): void
@@ -65,11 +67,12 @@ export const TimelineItemView = memo(function TimelineItemView({
     case 'context':
       return <ContextUsageBar item={item} />
     case 'system':
-      return <SystemCard item={item} />
+      return <SystemCard item={item} historical={historical} />
     case 'runtime_error':
       return (
         <RuntimeErrorCard
           item={item}
+          historical={historical}
           onRetry={item.id === retryableErrorItemId ? onRetryLastError : undefined}
         />
       )
@@ -77,6 +80,7 @@ export const TimelineItemView = memo(function TimelineItemView({
       return (
         <ResultCard
           item={item}
+          historical={historical}
           onRetry={item.id === retryableErrorItemId ? onRetryLastError : undefined}
         />
       )
@@ -90,6 +94,7 @@ export const TimelineItemView = memo(function TimelineItemView({
 function areTimelineItemPropsEqual(
   previous: {
     item: TimelineItem
+    historical?: boolean
     permissionActive: boolean
     activeThinkingItemId?: string
     onResolvePermission(requestId: string, decision: PermissionDecision, options?: { allowAll?: boolean }): void
@@ -99,6 +104,7 @@ function areTimelineItemPropsEqual(
   },
   next: {
     item: TimelineItem
+    historical?: boolean
     permissionActive: boolean
     activeThinkingItemId?: string
     onResolvePermission(requestId: string, decision: PermissionDecision, options?: { allowAll?: boolean }): void
@@ -108,6 +114,7 @@ function areTimelineItemPropsEqual(
   },
 ): boolean {
   if (previous.item !== next.item) return false
+  if (previous.historical !== next.historical) return false
   if (previous.item.type === 'thinking') {
     return previous.activeThinkingItemId === next.activeThinkingItemId
   }

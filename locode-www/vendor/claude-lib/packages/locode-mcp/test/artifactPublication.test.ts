@@ -11,7 +11,7 @@ import {
   executeLocodeArtifactTool,
   executeLocodeArtifactToolWithActivity,
 } from '../src/toolHandlers.js';
-import { LOCODE_ARTIFACT_PUBLISH_TOOL_NAME } from '../src/toolDefinitions.js';
+import { LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, LOCODE_INTERNAL_TOOLS } from '../src/toolDefinitions.js';
 import { isMcpPersistentWriteToolCall } from '../src/activity.js';
 
 const input: LocodeArtifactPublicationInput = { fileId: 'native/one', fileType: 'api' };
@@ -98,6 +98,31 @@ function fixture(
       ),
   };
 }
+
+test('publication descriptors reject ontology type substitution in browser and external contracts', async () => {
+  const external = LOCODE_INTERNAL_TOOLS.find(
+    (tool) => tool.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  )!;
+  const runtime = createLocodeArtifactRuntimeTools({} as LocodeArtifactService).find(
+    (tool) => tool.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  )!;
+  for (const tool of [external, runtime]) {
+    assert.ok(tool.description.includes('does not publish ontology'));
+    assert.ok(tool.description.includes('plan_read'));
+    assert.doesNotMatch(tool.description, /\bprogress_read\b/);
+    const properties = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
+    assert.deepEqual(properties.fileType!.enum, ['api', 'page', 'mobile', 'flow']);
+  }
+  const mismatch = fixture({ statuses: [[]] });
+  await assert.rejects(
+    mismatch.run({ ...confirmed, fileId: 'ontology-document' }),
+    /identity is missing/,
+  );
+  assert.equal(
+    mismatch.calls.some((call) => call.method === 'POST'),
+    false,
+  );
+});
 
 test('workflow publication uses native identity, reviewed digest and fresh runnable status', async () => {
   const flow = workflowDraft;

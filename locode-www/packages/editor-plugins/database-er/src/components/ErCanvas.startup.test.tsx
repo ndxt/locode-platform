@@ -1489,9 +1489,9 @@ describe('ER canvas startup feedback', () => {
     });
     render(<ERCanvasRenderer context={context(doc, execute)} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('连接超时');
-    expect(screen.queryByText('此数据库暂无表')).not.toBeInTheDocument();
+    expect(screen.queryByText('当前设计文档尚未关联表')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
-    expect(await screen.findByText('此数据库暂无表')).toBeInTheDocument();
+    expect(await screen.findByText('当前设计文档尚未关联表')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -1560,7 +1560,7 @@ describe('ER canvas startup feedback', () => {
     await act(async () => first.reject(new Error('旧请求失败')));
     expect(screen.queryByText('旧请求失败')).not.toBeInTheDocument();
     await act(async () => second.resolve(loaded({ ...doc, nodes: [] }, 'second')));
-    expect(await screen.findByText('此数据库暂无表')).toBeInTheDocument();
+    expect(await screen.findByText('当前设计文档尚未关联表')).toBeInTheDocument();
     expect(screen.getByTestId('canvas-nodes')).not.toHaveTextContent('users');
   });
 

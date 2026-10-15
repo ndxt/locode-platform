@@ -22,7 +22,15 @@ export {
   runtimeAttachmentsFromFiles,
   type LocodeRuntimeHost,
   type LocodeRuntimeHostOptions,
+  type LocodeRuntimeToolRegistryOptions,
 } from './runtimeHost.js';
+export {
+  createLocodePlanCreationTools,
+  LOCODE_PLAN_HOST_CREATE_TOOL_NAME,
+  type LocodePlanDocumentCreator,
+  type LocodePlanDocumentCreateInput,
+  type LocodeCreatedPlanDocument,
+} from './locodePlanCreationTools.js';
 
 export {
   LOCODE_DICTIONARY_WORKBENCH_VIEW_ID,

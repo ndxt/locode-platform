@@ -1,12 +1,20 @@
 # Context and artifact handoff
 
-Use summary → selected object full → bounded neighborhood. `version` is the current response field; do not require a fabricated `ontologyVersion`. Preserve available source versions, but do not claim missing metadata was verified. Respect truncation and application scope throughout retrieval.
+Resolve the evidence path first. For a selected draft, read its actual file ID/source and preserve
+the required review/hash/revisions; use supported reviewed-draft generation contracts. An inferred
+draft can guide a plan or reviewable mappings, but does not supply missing approval evidence.
+For published discovery, use summary → selected object full → bounded neighborhood. Publication is
+not a blanket gate on all planning or artifact generation, and choosing ontology does not authorize
+publishing it. Retain the selected draft rather than substituting a different published model.
+
+`version` is the published response field; do not require a fabricated `ontologyVersion`. Preserve available source versions, but do not claim missing metadata was verified. Respect truncation and application scope throughout retrieval.
 
 When the published storage ID is unknown, discover the current module with `ontology_scope` first. Follow `nextOffset` while `hasMore` is true; the default page size is 50. Keep the same module and restart if publications or permissions change, because pagination is not a cross-request snapshot. Then select the relevant ontology and use summary/full rather than fetching every model definition.
 
 When an application uses ontology, hand the consuming skill a compact record:
 
-- Accessible ontologyId and returned version; selected object/action identifiers.
+- Selected draft file ID/review/hash/revisions, or accessible published ontologyId/returned version;
+  selected object/action identifiers. Keep these two evidence paths distinct.
 - Identity, relevant properties, relationships, implementation/projection artifact IDs.
 - Source evidence and unconfirmed assumptions; diagnostics and truncation if present.
 

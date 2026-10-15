@@ -1,6 +1,6 @@
 # 开发任务、验收与恢复契约
 
-所属领域：shenbi。状态：当前合同。更新日期/代码核验：2026-10-14；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
+所属领域：shenbi。状态：当前合同。更新日期/代码核验：2026-10-15；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
 
 ## 完整范围与需求来源
 
@@ -52,6 +52,8 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 第一期实现已接线，集成与真实模型覆盖待核定。当前真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)。文件树普通Markdown `plan`为唯一用户入口，独立进度工作台/命令、正文 `locode-progress` JSON及旧活跃工具合同已移除；BatchProgress仍结构化。总体关联可在正文写实际文档ID/链接，没有新typed父字段或强制默认计划。
 
 `mcp__locode_plan__read`分页列候选或按planDocId读完整source/native基线/digest/任务诊断；`mcp__locode_plan__stage`以planDocId、expectedGeneration/expectedNodeRevision/expectedContentRevision/expectedDigest及合并后的source返回未保存artifact stage，评审提交原stage后独立读回。客户端不得用正文注入机器结果。
+
+Browser新增计划使用 `mcp__locode_plan_host__create_plan`，必填项目相对path、普通MD source、expectedAbsent:true；root沿现有许可新增docType=plan。已有任何同路径文档均拒绝，不覆盖或改型。普通Write默认新MD为requirement，不能靠命名声明为plan。只有后台独立读回确认才saved=true；已created但pending时保留documentId/Outbox，不能再次create或换ID。新建计划不产生任务绑定或实施授权，既有plan继续read/stage；外部stdio不提供浏览器host工具。
 
 浏览器根会话单一 `mcp__locode_plan_host__bind_plan`支持action bind/status/detach；bind使用真实planDocId、selectedTaskIds及read返回的exact baseline，保存owner、原engine/session和task/context意图摘要。绑定不会从MD生成batch或passed；实际scopes/验收映射分别登记，status报告taskScopeRegistered及未映射ID。dirty人工内容仍按宿主保护，任务意图/背景变化先conflict并重读评审，不自动清空原账本。detach保留计划/账本，有pending时拒绝丢弃。
 

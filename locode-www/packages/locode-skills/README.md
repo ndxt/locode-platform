@@ -96,6 +96,12 @@ SHA-256 摘要共用同一实现，因此构建不会改写受版本控制的文
 插件只向 `virtual:locode-skills-manifest` 注入清单 JSON，并监听 canonical Skill 源文件，
 不会把完整 Skill 内容打入浏览器产物。
 
+开发环境使用 Vite 6 的 `hotUpdate` 钩子：Skill 源文件修改、新增或删除时，仅使所在
+environment 的虚拟清单缓存失效，不向当前页面传播 HMR。已打开页面保留原清单快照，
+须在 Agent 运行结束后安全刷新才加载新清单。该保护不冻结服务端动态读取的 Skill 正文，
+也不保护其他源码变更、手动刷新或服务重启；运行期间仍不得更新使用中的 Skill 指导。
+非 Skill 文件保留 Vite 原有热更新行为。缺失必需的 `SKILL.md` 会在下次加载清单时报错。
+
 ## 生成契约参考的维护
 
 在 `locode-www` 运行 `pnpm skills:check-contracts`。检查器在临时目录按当前 schema

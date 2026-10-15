@@ -4,6 +4,13 @@ Use these rules to interpret live tool results or to manually validate offline f
 
 ## Live Locode Validation
 
+Before native IDs exist, retain each table's task and acceptance IDs as unfinished plan obligations.
+After create/read confirms an identity, register its returned canonical URI and checks derived
+from the original requirements/design before the corresponding target's first intent capture and
+verification. A table read after saving proves identity, not that its prior write met the intended
+contract. Adding a table-name segment or a `pending` suffix does not create a native identity, and
+raw resource IDs inside a fabricated URI may violate canonical encoding.
+
 Tool success alone is not verification. Read `db_read_context` with explicit `resourceId`, `tableId` and `verificationLayer: "draft" | "metadata" | "physical"` for fresh native structure. Draft uses draftTableId; metadata and physical use metadataTableId. Physical resolves the real table name from that metadata identity, then reads JDBC structure; never substitutes a SELECT or a synchronization write.
 
 Register the returned `locode-db://<layer>/<encoded-resource>/<encoded-native-id>` target in TodoWrite. This host-supported resource target is not a workspace file; never pass it to file read/write/stage tools. Register exact `/columns` equality against the complete intended sorted column array; metadata also requires `/relations` equality, including `[]` when no relations are required. Compare the full contract from requirements and approved design, not a copied read result or count-only checks. Fix an incorrect check using audited reviseChecks with its source/reason; never weaken it merely to finish.
@@ -50,6 +57,24 @@ reads draft and metadata identities twice and compares the whole ledger fingerpr
 atomic replacement. It requires the same resource and table name; metadata/physical bind the real
 metadata ID and draft binds the real draft ID. These IDs need not match. Identity confirmation
 does not verify physical structure or acceptance.
+
+`workspaceTarget` must name the exact already registered unsaved `.db.json` aggregate, never a
+`locode-db://` layer URI. If that item or the three exact pending targets are absent, this narrow
+correction is inapplicable. Inspect the retained ledger instead of repeating the rejected input,
+creating a placeholder file, renaming targets or deleting frozen evidence to make it pass.
+
+TodoWrite can append a real target or later phase, but it retains every earlier item and check.
+Appending a new canonical target does not repair an old identity, reset its frozen intent or make
+the old obligation complete. If the old/frozen ledger has no lawful correction, preserve its
+blocked/concern state, cite the independent native evidence and report the unresolved limitation;
+do not rebuild the ledger or infer completion from the newly appended target.
+
+Pending targets are shared identities within a resource, not per-table identifiers. If any phase
+scope lists a chosen pending layer with another `.db.json` aggregate, allocation rejects before
+native reads. Scopes retain cumulative obligations: a narrower phase does not override a broader
+ambiguous scope. This conservatively rejects mixed multi-aggregate planning scopes; it is not a
+general multi-table rebinding mechanism. Preserve the original scope evidence rather than changing
+scope labels solely to force eligibility.
 
 Only the old four items must be pure planning: pending or unavailable-verifier blocked, unreviewed,
 with no frozen expected content, saved/native evidence, successful verification, decision history or

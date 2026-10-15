@@ -44,9 +44,14 @@ export function ErCanvasLoadStatus({
             ? erText('ui.loadingDatabaseStructure2')
             : error
               ? erText('ui.failedToLoadDatabaseStructure')
-              : erText('ui.thisDatabaseHasNoTablesYet')}
+              : erText('ui.thisDesignDocumentHasNoTableReferencesYet')}
         </strong>
         <span className="er-canvas-load-status__detail">{loading ? name : error || name}</span>
+        {empty && !loading && !error ? (
+          <span className="er-canvas-load-status__detail">
+            {erText('ui.emptyDesignDocumentDoesNotDescribePhysicalTables')}
+          </span>
+        ) : null}
         {error && !loading ? (
           <button type="button" className="er-canvas-load-status__retry" onClick={onRetry}>
             <RotateCw size={14} aria-hidden="true" />

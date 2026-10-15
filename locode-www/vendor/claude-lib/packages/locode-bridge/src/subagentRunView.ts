@@ -31,6 +31,8 @@ export function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunV
     lastMilestone: record.lastMilestone,
     latestActivity: hasLegacyEmptySummary ? undefined : record.latestActivity,
     retryAt: record.retryAt,
+    retryReason: record.retryReason,
+    schedulerRequestId: record.schedulerRequestId,
     limitingDimension: record.limitingDimension,
     attempt: record.attempt,
     queueWaitMs: record.queueWaitMs,

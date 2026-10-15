@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSnapshot } from '../packages/web-ui/src/chat/chatPanelTypes.js';
+import { readCurrentSessionId } from '../packages/locode-bridge/src/currentSessionSelection.js';
 import {
   LocodeAgentPanel,
   type LocodeAgentPanelProps,
@@ -42,6 +43,7 @@ beforeEach(() => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.window.document);
+  vi.stubGlobal('sessionStorage', dom.window.sessionStorage);
   vi.stubGlobal(
     'fetch',
     vi.fn(async () =>
@@ -62,6 +64,38 @@ afterEach(async () => {
 });
 
 describe('Locode Panel native session owner', () => {
+  it('remembers the published session across Panel remount without sending a message', async () => {
+    const first = fakeHost('alice');
+    const second = fakeHost('alice');
+    state.createHost.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const props = {
+      options: {
+        getProjectId: () => 'same-app',
+        getLocodeContext: () => ({
+          applicationId: 'same-app',
+          topUnit: 'tenant',
+          userCode: 'alice',
+        }),
+        vfs: {},
+      },
+      pluginContext: { persistence: { getJSON: async () => undefined, setJSON: async () => {} } },
+    } as unknown as LocodeAgentPanelProps;
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(LocodeAgentPanel, props)));
+    const scope = { userCode: 'alice', projectId: 'same-app', engineId: 'claude' as const };
+    expect(readCurrentSessionId(scope)).toBe(first.session.id);
+    await act(async () => root?.unmount());
+    expect(readCurrentSessionId(scope)).toBe(first.session.id);
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(LocodeAgentPanel, props)));
+    expect(readCurrentSessionId(scope)).toBe(first.session.id);
+    expect(container.textContent).toContain('alice private history');
+    expect(first.session.send).not.toHaveBeenCalled();
+    expect(second.session.send).not.toHaveBeenCalled();
+  });
+
   it('filters foreign and unknown saved titles, retires a previous user host, and clears restored history during a same-app login change', async () => {
     const first = fakeHost('alice');
     const second = fakeHost('bob');
@@ -130,10 +164,13 @@ function fakeHost(userCode: string) {
     projectId: 'same-app',
     userCode,
     engineId: 'claude',
-    workspace: {},
+    workspace: { cwd: () => '/workspace' },
     session: {
       id: `${userCode}-session`,
       dispose: vi.fn(async () => {}),
+      send: vi.fn(),
+      enqueueUserInput: vi.fn(),
+      listUserInputQueue: async () => [],
       getMessages: async () => [
         { id: 'private-message', role: 'user', content: `${userCode} private history` },
       ],

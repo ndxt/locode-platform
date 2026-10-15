@@ -1083,7 +1083,11 @@ async function fetchAnthropicResponse(input: {
           error: structured,
         };
       }
-      if (attempt < maxRetries && isRetryableNetworkError(error)) {
+      if (
+        input.request.networkRetryPolicy !== 'continuous-5-10-20' &&
+        attempt < maxRetries &&
+        isRetryableNetworkError(error)
+      ) {
         const retryError = await delayForRetry({
           options: input.options,
           request: input.request,
@@ -1097,7 +1101,11 @@ async function fetchAnthropicResponse(input: {
         attempt += 1;
         continue;
       }
-      if (input.options.fallbackModel && !usingFallback) {
+      if (
+        input.request.networkRetryPolicy !== 'continuous-5-10-20' &&
+        input.options.fallbackModel &&
+        !usingFallback
+      ) {
         usingFallback = true;
         model = input.options.fallbackModel;
         attempt = 0;

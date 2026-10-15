@@ -1063,6 +1063,7 @@ button:disabled {
 .permission-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 8px;
@@ -1110,7 +1111,7 @@ button:disabled {
 .permission-allow-split {
   position: relative;
   display: inline-flex;
-  align-items: stretch;
+  align-items: flex-start;
 }
 
 .permission-allow-main {
@@ -1120,6 +1121,8 @@ button:disabled {
 
 .permission-allow-menu {
   position: relative;
+  width: 30px;
+  flex: 0 0 30px;
 }
 
 .permission-allow-toggle {
@@ -1132,9 +1135,11 @@ button:disabled {
 }
 
 .permission-allow-options {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
+  /* Keep expanded options in the card's layout so timeline scrolling can reveal them. */
+  position: relative;
+  width: 132px;
+  margin-top: 6px;
+  transform: translateX(calc(30px - 100%));
   z-index: 12;
   min-width: 132px;
   border: 1px solid #d8d2c7;
@@ -1877,6 +1882,38 @@ button:disabled {
   gap: 8px;
 }
 
+.debug-drawer-pagination {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #ddd6cc;
+  font-size: 11px;
+}
+
+.composer-followup-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.composer-user-input-status,
+.queued-user-input-status {
+  padding: 5px 2px;
+  font-size: 12px;
+  color: #5e746b;
+  overflow-wrap: anywhere;
+}
+
+.composer-user-input-status.error {
+  color: #9d3028;
+}
+
 .debug-event-list {
   min-height: 0;
   overflow: auto;
@@ -1936,6 +1973,44 @@ button:disabled {
 
 .debug-drawer-footer .danger {
   color: #9d3028;
+}
+
+.retry-wait-notice {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 16px 0;
+  padding: 10px 12px;
+  border: 1px solid #e5d6b9;
+  border-radius: 12px;
+  background: #fff9eb;
+  color: #6c5124;
+}
+
+.retry-wait-notice [role='status'] {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.retry-wait-notice button {
+  flex: 0 0 auto;
+}
+
+.agent-squad-retry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  max-height: min(144px, 20vh);
+  margin-top: 6px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.agent-squad-retry-list > .retry-wait-notice {
+  margin: 0;
 }
 
 .composer {
@@ -3152,7 +3227,10 @@ button:disabled {
 .agent-squad-shell {
   position: relative;
   z-index: 20;
-  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   margin: 8px 16px 0;
   color: #27332d;
 }

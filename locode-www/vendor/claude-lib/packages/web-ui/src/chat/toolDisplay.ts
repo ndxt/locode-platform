@@ -1,6 +1,11 @@
 import { formatUnknown } from './format.js';
 import type { FileReadTimelineItem, ToolTimelineItem } from './types.js';
 import type { AgentChatTranslator } from './i18n.js';
+import {
+  formatWorkspacePath,
+  formatWorkspacePathText,
+  formatWorkspaceToolValue,
+} from './workspacePathDisplay.js';
 
 const compactTools = new Set([
   'Read',
@@ -26,12 +31,16 @@ export function isCompactToolName(toolName: string): boolean {
   );
 }
 
-export function summarizeToolInput(item: ToolTimelineItem, t?: AgentChatTranslator): string {
+export function summarizeToolInput(
+  item: ToolTimelineItem,
+  t?: AgentChatTranslator,
+  workspaceRoot?: string,
+): string {
   if (item.toolName === 'WebSearch') {
     const input = asRecord(item.input);
     return stringField(input, 'query') ?? t?.('tools.webSearchFallback') ?? 'web search';
   }
-  const input = asRecord(item.input);
+  const input = asRecord(formatWorkspaceToolValue(item.input, workspaceRoot));
   if (!input) return compactText(formatUnknown(item.input), 100);
   const sourcePath = stringField(input, 'source_path');
   const destinationPath = stringField(input, 'destination_path');
@@ -47,10 +56,14 @@ export function summarizeToolInput(item: ToolTimelineItem, t?: AgentChatTranslat
   if (pattern) return pattern;
   if (url) return url;
   if (command) return command;
-  return compactText(formatUnknown(item.input), 100);
+  return compactText(formatUnknown(input), 100);
 }
 
-export function summarizeToolResult(item: ToolTimelineItem, t?: AgentChatTranslator): string {
+export function summarizeToolResult(
+  item: ToolTimelineItem,
+  t?: AgentChatTranslator,
+  workspaceRoot?: string,
+): string {
   if (item.toolName === 'WebSearch' && !item.isError && item.status !== 'incomplete') {
     const result = asRecord(item.result);
     const progress = asRecord(item.progress.at(-1));
@@ -68,24 +81,37 @@ export function summarizeToolResult(item: ToolTimelineItem, t?: AgentChatTransla
     return t?.('tools.searchingWeb') ?? 'searching the web';
   }
   if (item.result === undefined) {
-    if (item.preview !== undefined) return compactText(formatUnknown(item.preview), 120);
+    if (item.preview !== undefined)
+      return compactText(formatUnknown(formatWorkspaceToolValue(item.preview, workspaceRoot)), 120);
     const latestProgress = item.progress.at(-1);
-    return latestProgress === undefined ? '' : compactText(formatUnknown(latestProgress), 120);
+    return latestProgress === undefined
+      ? ''
+      : compactText(formatUnknown(formatWorkspaceToolValue(latestProgress, workspaceRoot)), 120);
   }
-  return compactText(formatUnknown(item.result), 180);
+  const result =
+    typeof item.result === 'string' &&
+    ['Write', 'Edit', 'MultiEdit', 'Move', 'Delete', 'CreateDirectory'].includes(item.toolName)
+      ? formatWorkspacePathText(item.result, workspaceRoot)
+      : formatUnknown(formatWorkspaceToolValue(item.result, workspaceRoot));
+  return compactText(result, 180);
 }
 
-export function summarizeFileRead(item: FileReadTimelineItem, t?: AgentChatTranslator): string {
+export function summarizeFileRead(
+  item: FileReadTimelineItem,
+  t?: AgentChatTranslator,
+  workspaceRoot?: string,
+): string {
+  const filePath = formatWorkspacePath(item.filePath, workspaceRoot);
   const endLine = item.startLine + Math.max(0, item.numLines - 1);
   const range = item.numLines > 1 ? `${item.startLine}-${endLine}` : `${item.startLine}`;
   const suffix = item.truncated ? (t?.('tools.truncatedSuffix') ?? ' truncated') : '';
   return (
     t?.('tools.fileRange', {
-      filePath: item.filePath,
+      filePath,
       range,
       totalLines: item.totalLines,
       suffix,
-    }) ?? `${item.filePath}:${range} of ${item.totalLines}${suffix}`
+    }) ?? `${filePath}:${range} of ${item.totalLines}${suffix}`
   );
 }
 

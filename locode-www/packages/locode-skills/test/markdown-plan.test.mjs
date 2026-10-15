@@ -60,3 +60,26 @@ test('portable bundle includes the editable plan asset and conditional SOP guida
   const result = spawnSync(process.execPath, [validator, skillsRoot], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+test('planning with ontology remains discoverable and routes to the same portable SOP guidance', () => {
+  const bundle = createSkillsBundle();
+  const planner = bundle.manifest.skills.find((skill) => skill.name === 'locode');
+  // The runtime shows at most 250 description characters before a Skill is loaded.
+  assert.ok(planner.description.slice(0, 250).includes('研发框架'));
+  const uri = 'skill://locode/references/sop-plan-guidance.md';
+  const instructions = readFileSync(join(skillsRoot, 'AGENTS.md'), 'utf8');
+  const ontology = bundle.filesBySkill
+    .get('locode-ontology')
+    .find((file) => file.relativePath === 'SKILL.md')
+    .content.toString('utf8');
+  for (const entry of [instructions, ontology]) assert.ok(entry.includes(uri));
+  const [owner, ...path] = uri.slice('skill://'.length).split('/');
+  const guidance = bundle.filesBySkill
+    .get(owner)
+    .find((file) => file.relativePath === path.join('/'));
+  assert.ok(guidance, 'the planning route must resolve to a distributed resource');
+  const text = guidance.content.toString('utf8');
+  assert.ok(text.includes('mcp__locode_plan_host__create_plan'));
+  assert.ok(text.includes('expectedAbsent:true'));
+  assert.ok(text.includes('mcp__locode_plan__stage'));
+});

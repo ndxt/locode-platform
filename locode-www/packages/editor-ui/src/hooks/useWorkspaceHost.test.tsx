@@ -1759,6 +1759,62 @@ describe('useWorkspaceHost', () => {
     expect(vfs.deleteFile).not.toHaveBeenCalled();
   });
 
+  it('preserves document types while copying another file into the tree', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const plan: FSNodeMetadata = {
+      id: 'plan',
+      name: '研发计划',
+      type: 'file',
+      fileType: 'md',
+      docType: 'plan',
+      parentId: null,
+      path: '/研发计划.md',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const vfs = { ...createVfs(), listTree: vi.fn(async () => [plan]) };
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      vfs: vfs as unknown as VirtualFileSystemAdapter,
+      tabManager,
+      projectId: 'project-1',
+    });
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      fileEditor: editor,
+      shellSnapshot: createSnapshot('shell'),
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+
+    await waitFor(() => expect(result.current.fsTree[0]?.docType).toBe('plan'));
+    act(() => {
+      editor.eventBus.emit('fs:nodeCopied', {
+        nodes: [
+          {
+            ...plan,
+            id: 'requirement-copy',
+            name: '需求副本',
+            docType: 'requirement',
+            path: '/需求副本.md',
+          },
+        ],
+      });
+    });
+
+    expect(result.current.fsTree.find((node) => node.id === 'plan')?.docType).toBe('plan');
+    expect(result.current.fsTree.find((node) => node.id === 'requirement-copy')?.docType).toBe(
+      'requirement',
+    );
+    expect(vfs.listTree).toHaveBeenCalledTimes(1);
+  });
+
   it('removes deleted files from filesystem query options immediately', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
@@ -3392,20 +3448,20 @@ describe('useWorkspaceHost', () => {
       );
     });
 
-    it('opens page files generically even when db commands exist', async () => {
+    it.each([
+      { fileId: 'page-1', fileType: 'page' },
+      { fileId: 'plan-1', fileType: 'md', docType: 'plan' },
+    ])('opens $fileType files generically and forwards document display metadata', async (node) => {
       const { result, executeMock } = renderDbHost({
         registryIds: ['locode.database.openTableDesignNode'],
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('page-1', { fileId: 'page-1', fileType: 'page' });
+        result.current.handleOpenFileFromTree(node.fileId, node);
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('tab.open', {
-          fileId: 'page-1',
-          fileType: 'page',
-        });
+        expect(executeMock).toHaveBeenCalledWith('tab.open', node);
       });
     });
 

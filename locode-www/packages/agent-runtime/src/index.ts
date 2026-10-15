@@ -58,6 +58,9 @@ export type {
   ToolExecutionResult,
   ToolRegistry,
   UserInput,
+  EnqueueUserInput,
+  QueuedUserInput,
+  UserInputStatusEvent,
   WorkspaceAdapter,
 } from '@local/claude-code-agent-runtime/browser';
 

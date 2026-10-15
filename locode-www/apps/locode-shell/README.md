@@ -36,6 +36,7 @@ Shell 入口在 Vite `hot.data` 中保留公开 React root，热更新只废弃�
 - Workspace snapshot/changes/commit/reconcile 使用真实 `generation`、`projectRevision` 十进制字符串；目录的 `revision/baseRevision` 独立计数。新任务创建时冻结 `expectedGeneration` 到 payload 和 Outbox 元数据，重试及回执核对保留原代数。项目写门禁拒绝属于永久业务阻断。
 - 已打开编辑实例看到 generation 改变即停止写入，保留本地正文、队列及请求身份。冷启动发现旧队列/待同步内容缺少代数证据或与服务器不同，也不得补填当前代数。仅没有待同步和冲突内容的新实例可接受新代数；完整目录、降低后的目录 revision、全部正文缓存失效及 generation 锚点由同一 IndexedDB 事务提交，并在事务内再次核对队列、冲突和文件状态。
 - 目录修复检查回传 generation，确认及原批次重试使用该检查的 `expectedGeneration`，跨代检查结果不能重新贴当前值执行。
+- VFS/Manifest 目录差异检查包含文件的 `docType`，即使 `fileType=md` 未变也报告计划/需求类型差异；检查只读，不重分类文档、不补发正文，pending/冲突草稿继续列为保护项。
 
 - 文件移动和排序将 `pendingChange: metadata` 与本地目录修改一同持久化；重排兄弟节点、离线重启均恢复为目录操作，不读取或重写正文。正文保存使用 `content`；旧待同步记录缺少分类时按正文处理，避免遗漏实际修改。
 - Outbox 入队在同一 IndexedDB 事务核对本地版本及已有任务，拒绝过期、重复和已确认版本。同步回执仅确认对应版本；目录回执保留正文摘要。React 源码模块按所属页面串行聚合，避免并发保存遗漏模块确认。

@@ -412,7 +412,9 @@ export function EditorTabs({
                 key={tab.fileId}
                 label={displayedLabel}
                 icon={Icon}
-                iconColor={isFileTabState(tab) ? getFileColor(tab.fileType) : undefined}
+                iconColor={
+                  isFileTabState(tab) ? getFileColor(tab.fileType, tab.docType) : undefined
+                }
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
                 isPreview={tab.isPreview === true}

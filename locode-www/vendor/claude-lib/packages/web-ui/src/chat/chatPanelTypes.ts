@@ -49,6 +49,13 @@ export interface ChatSnapshot {
   statusItems: string[];
   contextUsage?: ChatContextUsage;
   canSend: boolean;
+  canQueueUserInput?: boolean;
+  userInputQueue?: {
+    pendingCount: number;
+    submitting: boolean;
+    unconfirmedDraft?: boolean;
+    error?: string;
+  };
   canRetryLastError?: boolean;
   canClearSessionHistory: boolean;
   currentSessionId?: string;
@@ -107,6 +114,8 @@ export interface AgentSubagentRunView {
   lastMilestone?: string;
   latestActivity?: string;
   retryAt?: string;
+  retryReason?: 'network';
+  schedulerRequestId?: string;
   limitingDimension?: string;
   attempt?: number;
   queueWaitMs?: number;
@@ -227,6 +236,7 @@ export interface AgentDebugSnapshot {
   runs: AgentTraceRunView[];
   events: AgentTraceEventView[];
   loading?: boolean;
+  exporting?: boolean;
   warning?: string;
   mirror?: {
     localEvents: number;

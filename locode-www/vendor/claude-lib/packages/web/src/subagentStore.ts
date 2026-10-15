@@ -50,6 +50,8 @@ export interface SubagentRunSnapshotLike {
   completedAt?: string | number;
   currentActivity?: string;
   retryAt?: string;
+  retryReason?: 'network';
+  schedulerRequestId?: string;
   limitingDimension?: string;
   attempt?: number;
   queueWaitMs?: number;
@@ -201,7 +203,17 @@ export class BrowserSubagentRunStore {
           (state === 'conflicted' ? stringArray(result?.blockers)[0] : undefined) ??
           existing?.latestActivity,
         retryAt:
-          state === 'waiting_rate_limit' ? (snapshot.retryAt ?? existing?.retryAt) : undefined,
+          state === 'queued' && snapshot.retryReason === 'network'
+            ? snapshot.retryAt
+            : state === 'waiting_rate_limit'
+              ? (snapshot.retryAt ?? existing?.retryAt)
+              : undefined,
+        retryReason:
+          state === 'queued' && snapshot.retryReason === 'network' ? 'network' : undefined,
+        schedulerRequestId:
+          state === 'queued' && snapshot.retryReason === 'network'
+            ? snapshot.schedulerRequestId
+            : undefined,
         limitingDimension:
           state === 'waiting_rate_limit'
             ? (snapshot.limitingDimension ?? existing?.limitingDimension)
@@ -334,13 +346,37 @@ export class BrowserSubagentRunStore {
         const nested = asRecord(input.event);
         const nextState = stateFromNestedEvent(nested) ?? existing.state;
         const activity = activityFromEvent(nested) ?? existing.latestActivity;
+        const scheduler = nested?.type === 'scheduler_status';
+        const networkWaiting =
+          scheduler &&
+          nested.retryReason === 'network' &&
+          nested.phase === 'retrying' &&
+          nextState === 'queued';
         return await this.upsertSnapshot(
           {
             ...snapshotFromRecord(existing),
             state: nextState,
             currentActivity: activity,
-            retryAt: stringValue(nested?.retryAt) ?? existing.retryAt,
-            limitingDimension: stringValue(nested?.limitingDimension) ?? existing.limitingDimension,
+            retryAt: scheduler
+              ? networkWaiting || nextState === 'waiting_rate_limit'
+                ? stringValue(nested?.retryAt)
+                : undefined
+              : existing.retryAt,
+            retryReason: scheduler
+              ? networkWaiting
+                ? 'network'
+                : undefined
+              : existing.retryReason,
+            schedulerRequestId: scheduler
+              ? networkWaiting
+                ? stringValue(nested?.requestId)
+                : undefined
+              : existing.schedulerRequestId,
+            limitingDimension: scheduler
+              ? nextState === 'waiting_rate_limit'
+                ? stringValue(nested?.limitingDimension)
+                : undefined
+              : existing.limitingDimension,
             attempt: numberValue(nested?.attempt) ?? existing.attempt,
             queueWaitMs: numberValue(nested?.queueWaitMs) ?? existing.queueWaitMs,
             schedulerPoolId: stringValue(nested?.poolId) ?? existing.schedulerPoolId,
@@ -365,6 +401,10 @@ export class BrowserSubagentRunStore {
       records.map((record) => ({
         ...record,
         state: 'interrupted' as const,
+        retryAt: undefined,
+        retryReason: undefined,
+        schedulerRequestId: undefined,
+        limitingDimension: undefined,
         errorCode: 'AGENT_HOST_RESTARTED',
         errorMessage: 'The browser host restarted before this subagent completed.',
         completedAt: now,
@@ -414,6 +454,8 @@ function snapshotFromRecord(record: WebSubagentRunRecord): SubagentRunSnapshotLi
     completedAt: record.completedAt,
     currentActivity: record.latestActivity,
     retryAt: record.retryAt,
+    retryReason: record.retryReason,
+    schedulerRequestId: record.schedulerRequestId,
     limitingDimension: record.limitingDimension,
     attempt: record.attempt,
     queueWaitMs: record.queueWaitMs,
@@ -485,6 +527,9 @@ function activityFromEvent(event: Record<string, unknown> | undefined): string |
   }
   if (type === 'scheduler_status') {
     const phase = stringValue(event?.phase) ?? 'running';
+    if (event?.retryReason === 'network' && phase === 'retrying') {
+      return 'Waiting for network retry';
+    }
     const dimension = stringValue(event?.limitingDimension);
     return dimension ? `${phase}: ${dimension}` : phase.replaceAll('_', ' ');
   }

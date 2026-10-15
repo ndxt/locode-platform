@@ -93,6 +93,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       path: node.path,
       updatedAt: node.updatedAt,
     };
+    if (node.docType) result.docType = node.docType;
     if (node.apiTaskType) result.apiTaskType = node.apiTaskType;
     if (node.remoteId) result.remoteId = node.remoteId;
     if (node.fileType) {

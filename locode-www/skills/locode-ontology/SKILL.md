@@ -1,19 +1,24 @@
 ---
 name: locode-ontology
-description: Designs and reviews Locode business ontology models and consumes published object/action context when generating artifacts for an application that uses ontology.
+description: Design or review Locode ontology models and use selected drafts or published object/action context for model-based artifact generation.
 ---
 
 # Locode Ontology
 
 Use for business modelling or generation from an existing ontology. Ontology remains optional when the task does not require it. Model objects, actions, relationships, states and permissions from requirements; implementations may be pending. Never invent API bindings, hide actions in extension fields, or require implemented actions for model review/publication. Publication is not execution authorization.
 
+For an application/module development framework, roadmap or plan (研发框架、研发方案、研发计划),
+load `locode` and `skill://locode/references/sop-plan-guidance.md` first. Choosing ontology to improve
+later generation is a planning decision, not a request to publish a model or to skip SOP tailoring.
+Keep the selected model in that plan. A task limited to a model's design/edit/review stays here.
+
 ## Select the evidence path
 
 - **Design or review a draft:** read the selected document by its actual file ID, source requirements and revision. Follow `references/objects-actions.md` for model semantics and incremental editing; validate through `ontology_schema`, `ontology_validate` and `ontology_drift`. An unpublished draft can guide design; its diagnostics are not a published contract.
 - **Discover published context:** obtain ontologyId from `ontology_scope` in the current application/module (explicit moduleId if the route lacks it). Use `ontology_summary` for a business keyword, then selected `ontology_full` and only needed `ontology_neighborhood`. Read `references/context-generation.md` for pagination, version consistency and handoff. Tool schemas define parameter limits; do not load all models by default.
-- **Generate or compare artifacts from a model:** read `references/context-generation.md`, keeping actual input revision/hash or published version, requirement source, element ID and target field/node mapping. Reading the model alone does not prove adoption. Use the consuming API/DB/Page/Flow Skill for its schema and save workflow.
+- **Generate or compare artifacts from a model:** read `references/context-generation.md`, keeping actual input revision/hash or published version, requirement source, element ID and target field/node mapping. Use the selected draft's required review/hash/revisions for supported reviewed-draft routes; publication is required only for published-context discovery or an operation whose real contract requires it. Reading the model alone does not prove adoption. Use the consuming API/DB/Page/Flow Skill for its schema and save workflow.
 - **Use reviewed draft generators:** read `references/reviewed-generation.md` for the supported lifecycle/approval/query tools and their explicit limits. Generated drafts are neither saved artifacts nor execution receipts.
-- **Confirm or publish:** read `references/validation-security.md`. Structural validity, semantic checks, source freshness, bindings, approval and publication evidence remain separate.
+- **Confirm or publish:** read `references/validation-security.md`. Current ontology publication uses the IDE Model Review panel after current design approval; neither Browser nor stdio exposes a native ontology publish tool. Never pass an ontology document as `api` or `flow` to artifact publication. An unavailable publication route stays awaiting developer publication/blocked, not completed. Structural validity, semantic checks, source freshness, bindings, approval and publication evidence remain separate.
 
 ## Preserve scope and evidence
 

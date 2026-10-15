@@ -2,6 +2,16 @@
 
 Browser-safe, lightweight Pi-derived Agent runtime for Locode.
 
+Max and Mini share the durable `AgentSession.enqueueUserInput` / `listUserInputQueue`
+contract. A running user supplement is saved before acknowledgment, then joins the
+next safe model request in the original root run. `user_input_status: applied` means
+added to that actual request, with its run/request IDs; it grants no permission and
+does not prove model adoption or business success. Pending entries and their stable
+message IDs survive compaction, Stop, failure, checkpoint and reconstruction. Only a
+new manual send resumes a stopped run; enqueue never starts another send. Attachment
+preparation/save failures retain the caller's draft. See the shared runtime README
+for the full queue receipt and two-stage persistence contract.
+
 It reuses Locode's model proxy, VFS, permissions, attachments, LSP, WebFetch,
 Skills, and RuntimeTools. External MCP adapters and ordinary multi-agent
 orchestration are intentionally unavailable. Locode business tools registered

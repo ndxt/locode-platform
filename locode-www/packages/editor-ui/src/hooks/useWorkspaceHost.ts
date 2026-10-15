@@ -192,6 +192,7 @@ function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSN
       name: node.name,
       type: node.type,
       ...(node.fileType ? { fileType: node.fileType } : {}),
+      ...(node.docType ? { docType: node.docType } : {}),
       parentId,
       path: node.path,
       createdAt: node.updatedAt ?? 0,
@@ -1896,6 +1897,7 @@ export function useWorkspaceHost({
           ...(node?.fileName ? { fileName: node.fileName } : {}),
           ...(node?.filePath ? { filePath: node.filePath } : {}),
           ...(node?.fileType ? { fileType: node.fileType } : {}),
+          ...(node?.docType ? { docType: node.docType } : {}),
           ...(isTableDesignNode && hasHostCommand('locode.database.openTableDesignNode')
             ? {
                 // Resolve without activating: core owns the loading tab and last-click ordering.

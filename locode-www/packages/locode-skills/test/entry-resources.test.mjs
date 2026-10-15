@@ -68,6 +68,7 @@ const domainReferences = {
   ],
   locode: [
     'references/business-delivery-workflow.md',
+    'references/sop-plan-guidance.md',
     'references/minimal-dsl.md',
     'references/artifact-identity.md',
     'references/cross-domain-acceptance.md',
@@ -149,6 +150,24 @@ test('registered entries and current domain references are readable', () => {
       }
     }
   }
+});
+
+test('ontology guidance keeps native publication distinct from reviewed-draft generation', () => {
+  const bundle = createSkillsBundle();
+  const publication = assertReadableResource(
+    bundle,
+    'locode-ontology',
+    'references/validation-security.md',
+  );
+  const generation = assertReadableResource(
+    bundle,
+    'locode-ontology',
+    'references/reviewed-generation.md',
+  );
+  assert.ok(publication.includes('mcp__locode_artifact__publish'));
+  assert.ok(publication.includes('Model Review panel'));
+  assert.ok(generation.includes('not an ontology publication receipt'));
+  assert.ok(generation.includes('actual plan dependencies'));
 });
 
 function literalReferencePaths(content) {

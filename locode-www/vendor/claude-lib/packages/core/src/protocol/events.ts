@@ -42,6 +42,31 @@ export type UserInput =
       executionPolicy?: AgentExecutionPolicy;
     };
 
+/** A user-authored supplement; it cannot change the active run's execution policy. */
+export interface EnqueueUserInput {
+  clientMessageId: string;
+  text: string;
+  createdAt?: number;
+  attachments?: RuntimeAttachment[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface QueuedUserInput {
+  id: string;
+  sessionId: string;
+  engineId: 'claude' | 'pi';
+  status: 'queued' | 'applied';
+  queuedAt: number;
+  message: RuntimeMessage;
+  appliedAt?: number;
+  appliedRunId?: string;
+  appliedModelRequestId?: string;
+}
+
+export interface UserInputStatusEvent extends QueuedUserInput {
+  type: 'user_input_status';
+}
+
 export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool';
 
 export interface RuntimeMessage {
@@ -60,6 +85,7 @@ export interface RuntimeMessage {
 
 export type AgentStreamEvent =
   | SessionInitEvent
+  | UserInputStatusEvent
   | ContextUsageEvent
   | SchedulerStatusEvent
   | AssistantTextDeltaEvent
@@ -264,6 +290,8 @@ export interface SchedulerStatusEvent {
   limit?: number;
   poolId?: string;
   errorCode?: string;
+  retryReason?: 'network';
+  requestId?: string;
   agentId?: string;
 }
 

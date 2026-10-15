@@ -6,6 +6,7 @@ export { createOpenAICompatibleModelAdapter } from './adapters/model.js';
 export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.js';
 export { createManualPermissionAdapter } from './adapters/permissions.js';
 export { createMemoryStorageAdapter } from './adapters/memoryStorage.js';
+export { DurableUserInputQueue } from './runtime/userInputQueue.js';
 export {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
@@ -191,6 +192,9 @@ export type {
   RuntimeMessage,
   RuntimeContentBlock,
   UserInput,
+  EnqueueUserInput,
+  QueuedUserInput,
+  UserInputStatusEvent,
   AgentExecutionPolicy,
   RuntimeAttachment,
 } from './protocol/events.js';

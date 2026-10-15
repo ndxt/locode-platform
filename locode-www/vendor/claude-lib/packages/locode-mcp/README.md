@@ -596,12 +596,23 @@ The standalone validator consumes generated workflow-flow-intent.mjs from this s
 
 `mcp__locode_plan__read` accepts `planDocId`, or `offset`/`limit` for native candidates. Reading a
 selected plan returns complete `source`, `identity`, `digest` and `plan.tasks/context/diagnostics`.
-Tasks use readable headings such as `### T01 Build orders`, optional `状态`/`依赖` and stable
+Tasks use readable headings such as `### T01 Build orders`, optional `状态`/`进度`/`依赖` and stable
 `核对：T01-A01 ...` criteria. Bullet field lines are supported. A free Markdown document without
 task headings remains readable/editable, with a diagnostic rather than an invented task list.
 Duplicate task IDs and unresolved dependencies are diagnosed. Task `intentDigest` excludes
-status, fact/evidence/next-step lines and the generated progress section. No Markdown success
-claim produces `BatchProgress`, machine proof or fresh acceptance.
+status/progress (`状态`/`进度`), fact/evidence/next-step lines and the generated progress section.
+No Markdown success claim produces `BatchProgress`, machine proof or fresh acceptance.
+
+The exact second-level headings `## 进度记录`, `## 成果与验证记录` (the bundled template) and
+`## Progress log` designate human progress observations, excluded from the shared context digest.
+The log ends at the next real Markdown heading, including a task or nested constraint heading;
+headings in fenced examples do not end it. All source remains readable and preserved. Put goals,
+scope changes, decisions and constraints in their own sections: they still invalidate the binding,
+as do real task/acceptance changes. Broader or similarly named headings are not progress logs.
+
+An existing stored intent fingerprint is never silently replaced when normalization changes.
+An incompatible or conflicted binding requires review and explicit rebinding with the current
+native baseline; the original execution ledger, unknown writes and saved receipts remain intact.
 
 `mcp__locode_plan__stage` requires `planDocId`, `expectedGeneration`, `expectedNodeRevision`,
 `expectedContentRevision`, `expectedDigest` and complete merged `source`. Preserve human prose

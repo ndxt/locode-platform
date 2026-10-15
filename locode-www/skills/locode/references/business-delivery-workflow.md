@@ -18,6 +18,9 @@ Agent Bubble uses current-user/current-application business capabilities, not th
    intent, scale, industry, familiarity, concrete risk and requirement certainty. Guidance is
    optional and can be changed; confirmed deliverables and unperformed checks remain explicit.
    Discover `mcp__locode_plan__read` to select the real `planDocId` and read its complete Markdown.
+   If a requested new plan is absent, embedded ShenBi uses `mcp__locode_plan_host__create_plan`
+   with project-relative `path`, complete `source` and `expectedAbsent:true`; read back the actual
+   saved ID/type. Ordinary Write does not create a typed plan, and pending sync must not recreate it.
    An overall plan supplies context; a selected local plan owns the current module's detailed work.
    For continuous work, follow `skill://locode/references/durable-task-workflow.md`: bind that plan
    and its task IDs to the session, record full execution state in the browser ledger, and continue

@@ -60,13 +60,13 @@ test('metadata trace API re-summarizes events and rejects detail ingestion', asy
     assert.equal(exportResponse.status, 200);
     const exported = (await exportResponse.json()) as {
       ndjson: string;
-      events: Array<{ context?: { level?: string }; data?: Record<string, unknown> }>;
-      detailEvents: unknown[];
+      detailEventCount: number;
     };
-    assert.equal(exported.events[0]?.context?.level, 'metadata');
-    assert.equal(exported.events[0]?.data?.model, 'local-model');
+    const firstEvent = JSON.parse(exported.ndjson.trim().split('\n')[0]!);
+    assert.equal(firstEvent.context?.level, 'metadata');
+    assert.equal(firstEvent.data?.model, 'local-model');
     assert.doesNotMatch(exported.ndjson, /private browser prompt/);
-    assert.equal(exported.detailEvents.length, 0);
+    assert.equal(exported.detailEventCount, 0);
   } finally {
     await app.request(`/api/agent-traces/${traceId}`, { method: 'DELETE' });
     await rm(traceRoot, { recursive: true, force: true });

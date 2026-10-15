@@ -6,6 +6,7 @@ import { ChatTimeline } from './ChatTimeline.js';
 import type { ChatSnapshot } from './chatPanelTypes.js';
 import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js';
 import { Composer } from './Composer.js';
+import { RetryWaitNotice } from './RetryWaitNotice.js';
 import { DebugEventDrawer } from './DebugEventDrawer.js';
 import { AgentSquadBar } from './AgentSquadBar.js';
 import type { ModelSelection } from './modelOptions.js';
@@ -35,6 +36,7 @@ export function ChatPanel({
   onRetryModelOptions,
   showContextSummary = true,
   showEventCount = true,
+  workspaceRoot,
 }: {
   snapshot: ChatSnapshot;
   bus: WebUiEventBus;
@@ -42,6 +44,7 @@ export function ChatPanel({
   onRetryModelOptions?(): void;
   showContextSummary?: boolean;
   showEventCount?: boolean;
+  workspaceRoot?: string;
 }) {
   const onDebugVisibilityChange = useCallback(
     (open: boolean) => bus.publish({ type: 'chat.debug.visibility', open }),
@@ -54,6 +57,7 @@ export function ChatPanel({
       onRetryModelOptions={onRetryModelOptions}
       showContextSummary={showContextSummary}
       showEventCount={showEventCount}
+      workspaceRoot={workspaceRoot}
       onChatModeChange={(mode) => bus.publish({ type: 'chat.mode.select', mode })}
       onEngineChange={(engineId) => bus.publish({ type: 'chat.engine.select', engineId })}
       onModelSelectionChange={(selection) => bus.publish({ type: 'chat.model.select', selection })}
@@ -116,6 +120,7 @@ export function ChatPanel({
 export function ChatPanelView({
   showContextSummary = true,
   showEventCount = true,
+  workspaceRoot,
   items,
   engineId,
   engineOptions,
@@ -124,6 +129,8 @@ export function ChatPanelView({
   pendingPermissions,
   pendingPermission,
   running,
+  canQueueUserInput,
+  userInputQueue,
   runStartedAt,
   runElapsedOffsetMs,
   hostStatus,
@@ -195,6 +202,7 @@ export function ChatPanelView({
 }: ChatSnapshot & {
   showContextSummary?: boolean;
   showEventCount?: boolean;
+  workspaceRoot?: string;
   onChatModeChange(mode: ChatModeOption): void;
   onEngineChange(engineId: ChatSnapshot['engineId']): void;
   onModelSelectionChange(selection: ModelSelection): void;
@@ -264,6 +272,10 @@ export function ChatPanelView({
     ),
   );
   const permissionQueue = pendingPermissions ?? (pendingPermission ? [pendingPermission] : []);
+  // The elapsed timer pauses for permissions; the root prompt remains the same run boundary.
+  const retryRun = [...items]
+    .reverse()
+    .find((item) => item.type === 'user' && !item.agentId && !item.inputKind);
 
   return (
     <aside className="chat-pane">
@@ -312,6 +324,7 @@ export function ChatPanelView({
         onCancelAll={onCancelAllSubagents}
       />
       <ChatTimeline
+        workspaceRoot={workspaceRoot}
         showContextSummary={showContextSummary}
         contextUsage={contextUsage}
         currentSessionId={currentSessionId}
@@ -325,7 +338,17 @@ export function ChatPanelView({
         onRetryLastError={onRetryLastError}
         onOpenFile={onOpenFile}
       />
+      {running && (
+        <RetryWaitNotice
+          key={`${engineId}:${currentSessionId ?? ''}:${retryRun?.id ?? runStartedAt ?? ''}`}
+          events={rawEvents}
+          runStartedAt={retryRun?.createdAt ?? runStartedAt}
+          onStop={onStop}
+        />
+      )}
       <Composer
+        canQueueUserInput={canQueueUserInput}
+        userInputQueue={userInputQueue}
         engineLabel={
           engineOptions.find((option) => option.id === engineId)?.label ??
           (engineId === 'pi' ? 'ShenBi Mini' : 'ShenBi Max')

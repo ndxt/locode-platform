@@ -13,11 +13,23 @@ export const UserMessageCard = memo(function UserMessageCard({
 }: {
   item: Extract<TimelineItem, { type: 'user' }>;
 }) {
+  const { t } = useTranslation('agentChat');
   return (
     <article className="chat-bubble-row user-bubble-row">
       <MessageMeta createdAt={item.createdAt} />
       <div className="timeline-message user-message">
         <pre>{item.text}</pre>
+        {item.inputKind === 'followup' && (
+          <div className="queued-user-input-status" role="status">
+            {t(
+              item.queuedStatus === 'applied'
+                ? 'composer.inputApplied'
+                : item.queuedStatus === 'queued'
+                  ? 'composer.inputQueued'
+                  : 'composer.supplementaryMessage',
+            )}
+          </div>
+        )}
         {item.attachments.length > 0 && (
           <div className="attachment-summary">
             {item.attachments

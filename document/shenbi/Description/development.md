@@ -1,6 +1,6 @@
 # Agent、Skills 与 MCP 的开发维护
 
-所属领域：shenbi。状态：现行维护规则；团队责任/常态巡检为候选，见[遗留](../backlog.md)。更新日期/代码核验：2026-10-14；历史基线 `b9177d40d`；本期计划实现核对同日工作区。
+所属领域：shenbi。状态：现行维护规则；团队责任/常态巡检为候选，见[遗留](../backlog.md)。更新日期/代码核验：2026-10-15；历史基线 `b9177d40d`；本期计划实现核对同日工作区。
 
 ## 唯一真源
 
@@ -48,8 +48,11 @@
 - Max/Mini 的公共会话/能力协议、batch 与停止/恢复语义；不把单引擎能力写成共有能力。
 - Bridge单一plan_host bind_plan的bind/status/detach、owner/engine/session索引、Web Locks及本地pendingPlanSync；unknown先读原operation，不把本地恢复写成跨设备共享。
 - 计划read/stage及artifact CAS/receipt调用方；自动投影只更新标记Markdown执行区，人工意图变化先核冲突；Browser-only绑定不公布成stdio工具。
+- Browser-only create_plan的path/source/expectedAbsent与显式plan类型、真实ID/保存读回及原Outbox恢复；已有路径拒绝覆盖/改型，普通Write仍默认requirement，不按文件名推类型。
 - TodoWrite普通MD requirementSource、选定requirementIds和本地requirementAllocations；源/目标分别verify，完整账本/pending不由正文重建。
 - locode的sop-plan-guidance、durable-task/business-delivery、验收references/模板及分发检查；可跳过提醒，无强制本体/过程实例。
 - SOP当前合同、ShenBi架构/遗留；[testing](testing.md)保留历史范围，本期[SOP矩阵](../../sop/Description/testing.md)与[执行记录](../../sop/process/01-sop-phase-one-plan.md)另记新结果。
 
 正常小批持久化不中断send，真实checkpoint/用户停止/策略限制另处理；恢复由用户继续原会话。关闭页面后台续跑永久不在需求中，不加worker/checkpoint服务或旧格式兼容路径。定向测试、服务部署、真实模型长期运行与净收益分别报告，代码接线不自动证明全部验收。
+
+规划请求（研发框架/方案/计划）在共享Skill指导与locode入口路由到SOP，选择本体仍保留该路线；纯本体局改不扩成完整项目。相关ontology入口区分选定草稿的评审/hash/revisions与published discovery，不加入通用发布硬门禁，也不绕过实际生成/发布工具的证据要求。

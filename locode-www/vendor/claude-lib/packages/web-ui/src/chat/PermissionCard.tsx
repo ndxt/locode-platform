@@ -7,7 +7,10 @@ import {
   TerminalSquare,
 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
-import { ASK_USER_QUESTION_TOOL_NAME, AGENT_TURN_LIMIT_PERMISSION_NAME } from '@local/claude-code-agent-runtime/browser';
+import {
+  ASK_USER_QUESTION_TOOL_NAME,
+  AGENT_TURN_LIMIT_PERMISSION_NAME,
+} from '@local/claude-code-agent-runtime/browser';
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
 import { AskUserQuestionPanel } from './AskUserQuestionPanel.js';
 import { DiffPreview } from './DiffPreview.js';
@@ -17,6 +20,12 @@ import type { TimelineItem } from './types.js';
 import { displayToolName } from './i18n.js';
 import { permissionDisplayStatus } from './toolPermissionStatus.js';
 import { TurnLimitPermissionPanel } from './TurnLimitPermissionPanel.js';
+import {
+  formatWorkspacePathText,
+  formatWorkspaceToolValue,
+  isWorkspaceFileTool,
+  useWorkspaceRoot,
+} from './workspacePathDisplay.js';
 
 export const PermissionPanel = memo(function PermissionPanel({
   item,
@@ -28,6 +37,10 @@ export const PermissionPanel = memo(function PermissionPanel({
   onResolvePermission(decision: PermissionDecision, options?: { allowAll?: boolean }): void;
 }) {
   const { t } = useTranslation('agentChat');
+  const workspaceRoot = useWorkspaceRoot();
+  const message = isWorkspaceFileTool(item.toolName)
+    ? formatWorkspacePathText(item.message, workspaceRoot)
+    : item.message;
   const isUserQuestion = item.toolName === ASK_USER_QUESTION_TOOL_NAME;
   const isTurnLimit = item.toolName === AGENT_TURN_LIMIT_PERMISSION_NAME;
   const dangerous = isDangerousPermissionTool(item.toolName);
@@ -58,10 +71,14 @@ export const PermissionPanel = memo(function PermissionPanel({
         <span>{displayToolName(item.toolName, t)}</span>
         <StatusPill status={permissionDisplayStatus(item.decision, item.status)} />
       </summary>
-      {!isTurnLimit && <p>{item.message}</p>}
+      {!isTurnLimit && <p>{message}</p>}
       {isTurnLimit ? (
-        <TurnLimitPermissionPanel input={item.input} active={active} decision={item.decision}
-          onResolvePermission={onResolvePermission} />
+        <TurnLimitPermissionPanel
+          input={item.input}
+          active={active}
+          decision={item.decision}
+          onResolvePermission={onResolvePermission}
+        />
       ) : isUserQuestion ? (
         <AskUserQuestionPanel
           input={item.input}
@@ -90,6 +107,13 @@ export const PermissionPanel = memo(function PermissionPanel({
                 </button>
                 <details
                   className="permission-allow-menu"
+                  onToggle={(event) => {
+                    if (event.currentTarget.open) {
+                      event.currentTarget
+                        .querySelector<HTMLElement>('.permission-allow-options')
+                        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                    }
+                  }}
                   onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget)) {
                       event.currentTarget.open = false;
@@ -144,7 +168,7 @@ export const PermissionPanel = memo(function PermissionPanel({
                 <span>{t('permissions.showInput')}</span>
                 <ChevronRight size={14} className="card-chevron" />
               </summary>
-              <pre>{formatUnknown(item.input)}</pre>
+              <pre>{formatUnknown(formatWorkspaceToolValue(item.input, workspaceRoot))}</pre>
             </details>
           )}
         </>

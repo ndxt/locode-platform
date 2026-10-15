@@ -1,4 +1,13 @@
 {
+  "retryWait": {
+    "countdown": "Request temporarily failed. Retrying in {{seconds}}s (attempt {{attempt}}).",
+    "retrying": "Retrying (attempt {{attempt}})…",
+    "stop": "Stop retrying",
+    "stopping": "Stopping retries…",
+    "subagent": "Sub-agent {{name}}:",
+    "stopChild": "Stop this sub-agent's retries",
+    "network": "Network retry"
+  },
   "turnLimit": {
     "title": "Continue execution",
     "message": "This segment reached {{count}} turns ({{total}} total). Progress is preserved.",
@@ -115,6 +124,12 @@
     }
   },
   "timeline": {
+    "stoppedByUser": "Stopped by you",
+    "historicalRecord": "Earlier run record",
+    "currentRunResult": "Current run outcome",
+    "batchCheckpoint": "Paused at a plan checkpoint",
+    "batchCheckpointDetail": "Execution records and the local checkpoint are retained. Continue when ready. This does not mean all development or acceptance work is complete.",
+    "runInterrupted": "Run interrupted",
     "empty": "Start a workspace conversation",
     "scrollToBottom": "Scroll to bottom",
     "agentWorking": "Agent is working",
@@ -309,6 +324,16 @@
     }
   },
   "composer": {
+    "queueInput": "Add message",
+    "queueingInput": "Saving…",
+    "queueHint": "Add to this session at the next model request without interrupting tools or permissions · Ctrl/Cmd + Enter",
+    "followUpPlaceholder": "Add information or guidance for the next model request…",
+    "inputQueued": "Received; waiting for the next model request. Retained if this run stops.",
+    "inputApplied": "Included in this model request; this does not mean it has been acted on or completed.",
+    "supplementaryMessage": "Supplementary message",
+    "pendingInputs": "{{count}} supplementary messages are waiting for the next model request. If stopped, continue manually to process them.",
+    "inputQueueSaveFailed": "Saving this message is unconfirmed; the draft and attachments are retained: {{reason}}",
+    "inputQueueReadFailed": "Unable to read the message queue; original records are retained: {{reason}}",
     "runningPlaceholder": "{{agent}} is running; /context is available",
     "placeholder": "Message {{agent}}...",
     "modeLabel": "Chat mode",
@@ -331,7 +356,9 @@
     "keyboardClose": "to close",
     "send": "Send message",
     "stop": "Stop current run",
-    "shortcut": "Ctrl/Cmd + Enter"
+    "shortcut": "Ctrl/Cmd + Enter",
+    "retryQueueInput": "Retry saving supplement",
+    "retryQueueHint": "This draft is a supplement with an unconfirmed save. Retry saves it with the same message ID; it does not start a run. Continue manually after it is saved."
   },
   "commands": {
     "unavailableWhileRunning": "Unavailable while the agent is running",
@@ -479,6 +506,11 @@
     "declinedQuestionMessage": "User declined to answer questions."
   },
   "debug": {
+    "previousEvents": "Previous events",
+    "nextEvents": "Next events",
+    "eventPage": "Page {{page}} / {{pages}} · {{count}} events",
+    "exporting": "Exporting Trace…",
+    "exportReady": "The export bundle is ready and has been handed to the browser for download.",
     "title": "Agent debug",
     "pauseFollow": "Pause automatic follow",
     "resumeFollow": "Resume automatic follow",

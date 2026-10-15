@@ -157,6 +157,8 @@ export interface SubagentRun {
   completedAt?: string;
   currentActivity?: string;
   retryAt?: string;
+  retryReason?: 'network';
+  schedulerRequestId?: string;
   limitingDimension?: string;
   attempt?: number;
   queueWaitMs?: number;
@@ -178,6 +180,8 @@ export interface SubagentRunSummary {
   model?: string;
   currentActivity?: string;
   retryAt?: string;
+  retryReason?: 'network';
+  schedulerRequestId?: string;
   limitingDimension?: string;
   attentionRequired?: SubagentAttentionRequired;
   errorCode?: string;
@@ -297,6 +301,8 @@ export function summarizeSubagentRuns(runs: SubagentRun[]): SubagentRunSummary[]
       ? truncateSubagentText(run.currentActivity, 256)
       : undefined,
     retryAt: run.retryAt,
+    retryReason: run.retryReason,
+    schedulerRequestId: run.schedulerRequestId,
     limitingDimension: run.limitingDimension
       ? truncateSubagentText(run.limitingDimension, 128)
       : undefined,

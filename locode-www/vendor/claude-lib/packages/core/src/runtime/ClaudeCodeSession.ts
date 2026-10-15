@@ -1,4 +1,10 @@
-import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../protocol/events.js';
+import type {
+  AgentStreamEvent,
+  EnqueueUserInput,
+  QueuedUserInput,
+  RuntimeMessage,
+  UserInput,
+} from '../protocol/events.js';
 import type { PermissionDecision } from '../protocol/permissions.js';
 import type { RuntimeTool } from '../tools/types.js';
 import { QueryEngine } from '../vendor/claude-code-core/QueryEngine.js';
@@ -125,6 +131,16 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     };
   }
 
+  async enqueueUserInput(input: EnqueueUserInput): Promise<QueuedUserInput> {
+    this.assertActive();
+    return this.engine.enqueueUserInput(input);
+  }
+
+  async listUserInputQueue(): Promise<QueuedUserInput[]> {
+    this.assertActive();
+    return this.engine.listUserInputQueue();
+  }
+
   private async *sendStream(
     input: string | UserInput,
     iterator: () => AsyncGenerator<AgentStreamEvent, void>,
@@ -176,6 +192,7 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
         if (
           this.includePartialMessages ||
           event.type === 'assistant_message' ||
+          event.type === 'user_input_status' ||
           event.type === 'result'
         ) {
           yield event;
@@ -260,6 +277,7 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
           await activeSend.completion;
         }
       }
+      await this.engine.waitForUserInputQueue();
     });
     return this.disposePromise;
   }

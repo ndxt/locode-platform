@@ -25,12 +25,14 @@ export function createIndexedDbStorageAdapter(
     messages: RuntimeMessage[],
     metadata: TranscriptMetadata = {},
   ): Promise<void> {
-    const existing = await db.sessions.get(sessionId);
-    const nextMessages = cloneMessages(messages);
-    const summary = buildSessionSummary(sessionId, nextMessages, metadata, existing);
-    await db.sessions.put({
-      ...summary,
-      messages: nextMessages,
+    await db.transaction('rw', db.sessions, async () => {
+      const existing = await db.sessions.get(sessionId);
+      const nextMessages = cloneMessages(messages);
+      const summary = buildSessionSummary(sessionId, nextMessages, metadata, existing);
+      await db.sessions.put({
+        ...summary,
+        messages: nextMessages,
+      });
     });
   }
 

@@ -1,6 +1,6 @@
 ---
 name: locode
-description: Coordinate Locode application development, tailor optional SOP guidance, and continue a selected Markdown plan across batches; route requirements, modules, domain artifacts, permissions and acceptance to their owning skills.
+description: Plan Locode application/module work (研发框架、研发方案、研发计划), tailor optional SOP guidance, and coordinate artifacts or continuous work through the matching domain skills.
 ---
 
 # Locode
@@ -10,6 +10,13 @@ whose conditions apply below. A small edit does not require a full application d
 reference. Use actual workspace files and platform contracts, not remembered examples.
 
 ## Business Delivery Routing
+
+For an application/module development framework, roadmap or plan, first read
+`references/sop-plan-guidance.md`. Produce a tailored development plan even when the request also
+chooses ontology to improve later generation; load `locode-ontology` for that model-specific work.
+Planning alone does not authorize implementation, model approval or publication. Preserve an
+explicitly selected ontology and its actual source/review state; publication is not a blanket
+prerequisite for planning or supported generation from a reviewed draft.
 
 For requirement drafting, clarification or domain research, use `locode-requirements`. For an
 application or multi-stage business capability, read `references/business-delivery-workflow.md`:
@@ -32,8 +39,16 @@ dependent work. These are developer workflows; Agent Bubble uses its application
 - For planning or SOP guidance, read `references/sop-plan-guidance.md`. Tailor the plan to developer
   intent, project size, industry, familiarity, work risk and requirement certainty. Guidance can be
   reordered, deferred or skipped; ontology and a full process are optional.
-- For continuous, multi-stage or directory-wide work, read `references/durable-task-workflow.md`.
-  Use the developer's selected `plan` document in its actual folder; optional local plans may link
+- Ordinary Markdown stored as `docType:"requirement"` is a general document: requirements, designs,
+  proposals, planning notes and explanations may all use it. A `docType:"plan"` document is the
+  durable carrier for explicitly requested plan-driven execution and stage progress. Creating,
+  viewing, attaching, discussing or editing either type does not authorize implementation. Chat
+  mode does not determine a document's meaning or reclassify an existing document; assistant mode
+  can create a typed plan through the same explicit tool below.
+- For long, multi-stage or directory-wide work, read `references/durable-task-workflow.md`.
+  Ordinary multi-step development or review may proceed within the user's scope without creating
+  or binding a separate plan. When the developer explicitly asks to execute a selected plan,
+  use that `plan` document in its actual folder; optional local plans may link
   to an overall plan. Process 1–3 dependency-ready targets at a time and continue through batches
   in the same run. Synchronize the changed artifacts and plain Markdown progress with backend
   readback before marking completion. The internal execution ledger stays in browser storage.
@@ -97,7 +112,11 @@ API, page and flow files follow `artifact_validate` → `artifact_diff` → `art
 artifactIndex to repair the exact fields. Schema errors show at most four issues; issueCount and
 issuesTruncated identify remaining errors without revealing rejected values. Validate again after
 repair; neither error diagnostics nor successful static checks prove runtime acceptance.
-Selected plans use `mcp__locode_plan__read` / `mcp__locode_plan__stage` with current native baselines
+For a new plan in embedded ShenBi, use `mcp__locode_plan_host__create_plan` with project-relative
+`path`, complete Markdown `source` and `expectedAbsent:true`; it explicitly creates `docType:"plan"`.
+Ordinary `Write` defaults new Markdown to requirement. Do not infer plan type from its name or
+reclassify an existing document. Retain the actual returned ID; pending synchronization is not saved.
+Selected existing plans use `mcp__locode_plan__read` / `mcp__locode_plan__stage` with current native baselines
 and ordinary Markdown updates. Review/commit the returned artifact stage, then independently read
 back the plan. Other Markdown notes use the automatic synchronization channel in
 `durable-task-workflow.md`; a matching saved note needs no additional artifact commit.

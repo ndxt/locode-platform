@@ -1056,12 +1056,9 @@ export function WebAppShell() {
     if (!host || running) return
     const nextTitle = title.trim()
     if (!nextTitle) return
-    const record = await host.db.sessions.get(sessionId)
-    if (!record) return
-    await host.db.sessions.update(sessionId, {
+    await host.db.updateSessionInfo(sessionId, {
       updatedAt: new Date().toISOString(),
       metadata: {
-        ...(record.metadata ?? {}),
         [WEB_UI_TITLE_METADATA]: nextTitle,
         [WEB_UI_TITLE_SOURCE_METADATA]: 'user',
       },
@@ -1241,15 +1238,15 @@ export function WebAppShell() {
     title: string,
     source: WebUiTitleSource,
   ): Promise<void> {
-    const record = await nextHost.db.sessions.get(sessionId)
-    if (!record || titleSourceFromRecord(record) === 'user') return
-    await nextHost.db.sessions.update(sessionId, {
-      updatedAt: new Date().toISOString(),
-      metadata: {
-        ...(record.metadata ?? {}),
-        [WEB_UI_TITLE_METADATA]: title,
-        [WEB_UI_TITLE_SOURCE_METADATA]: source,
-      },
+    await nextHost.db.updateSessionInfo(sessionId, (current) => {
+      if (titleSourceFromRecord(current) === 'user') return
+      return {
+        updatedAt: new Date().toISOString(),
+        metadata: {
+          [WEB_UI_TITLE_METADATA]: title,
+          [WEB_UI_TITLE_SOURCE_METADATA]: source,
+        },
+      }
     })
   }
 

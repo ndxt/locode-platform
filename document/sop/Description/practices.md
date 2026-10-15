@@ -1,6 +1,6 @@
 # SOP 裁剪、指导与实践
 
-所属领域：sop。状态：第一期指导内容已接入 Skills，真实试点待开展。更新/代码核验：2026-10-14。真源：[计划指导](../../../locode-www/skills/locode/references/sop-plan-guidance.md)、[MD 模板](../../../locode-www/skills/locode/assets/plan-template.md)。合同见 [contracts](contracts.md)，覆盖见 [testing](testing.md)。
+所属领域：sop。状态：第一期指导内容已接入 Skills，真实试点待开展。更新/代码核验：2026-10-15。真源：[计划指导](../../../locode-www/skills/locode/references/sop-plan-guidance.md)、[MD 模板](../../../locode-www/skills/locode/assets/plan-template.md)。合同见 [contracts](contracts.md)，覆盖见 [testing](testing.md)。
 
 ## 六个裁剪因素
 
@@ -16,6 +16,8 @@
 | 需求确定程度   | 不明确时先有界确认/试验；明确时直接依赖就绪的实现与验收 |
 
 小修改可以合并分析和实现；普通业务可直接用需求，不强制本体。建议说明原因、预期成果及核对方式，由开发者合并、重排、后补、暂缓、取消或关闭指导。已拒绝且条件未变的建议不重复出现；跳过步骤不会产生未执行的验证结果。
+
+“根据需求制定研发框架，并用本体增强后续生成”首先是规划请求：保留用户选择的本体路线，同时给出当前范围、风险/不确定性、可裁剪步骤及下一步。不得只进入本体建模，也不把所有未决问题或本体发布变成完整开发的前置门禁。规划可使用所选草稿理解业务，受支持的草稿生成仍要求实际评审/hash/revisions证据；发布发现与运行另按真实合同。仅交付规划时不自动开展业务实现。
 
 ## 可组合内容
 

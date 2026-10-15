@@ -85,10 +85,12 @@ needed tools by exact `ToolSearch` `names`, including `mcp__locode_module__creat
 `mcp__locode_plan__read`. A new business module uses one stable 22-character ID for preview,
 authorized `confirmWrite:true` creation and independent readback; a folder is not a module.
 Plan read discovers existing native Markdown plans; it does not create one. Embedded `Write` cannot
-set `docType:"plan"`. The IDE's new-document entry can create a plan with that type; use a real
-available creation capability or retain plan creation as unresolved. Never relabel an existing
-requirement document to bypass this gap. Save the requested requirements and continue independent
-work without claiming the missing plan is created.
+set `docType:"plan"`. For a requested new embedded plan, load `locode` and use the browser-only
+`mcp__locode_plan_host__create_plan` with project-relative `path`, complete `source` and
+`expectedAbsent:true`; alternatively use the IDE's plan entry. Retain its actual document ID and
+require confirmed backend readback before reporting saved. Existing paths are refused, not silently
+reclassified; pending sync resumes the same ID instead of creating another document. A plan request
+is not implementation/model-publication authorization.
 Overall and optional local plans use `docType:"plan"` and the developer's chosen folders. Tailor
 SOP help using `skill://locode/references/sop-plan-guidance.md`; do not require ontology or a full
 process. A selected detailed plan can drive continuous same-session work while the IDE is open.

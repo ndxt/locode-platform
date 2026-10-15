@@ -15,9 +15,9 @@ export async function prepareLocodeDesignPlanFilePath(
   host.workspace.setPlanDocumentPath(resolvedPath);
   session.enterPlanMode();
   if (record?.metadata?.[LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY] !== path) {
-    await host.db.sessions.update(session.id, {
+    await host.db.updateSessionInfo(session.id, {
       updatedAt: new Date().toISOString(),
-      metadata: { ...record?.metadata, [LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY]: path },
+      metadata: { [LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY]: path },
     });
   }
   return path;

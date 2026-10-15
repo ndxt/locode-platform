@@ -30,6 +30,13 @@ or conflicting resource baselines requires retaining intent and reviewing in a n
 6. Draft save is not DDL. Use `db_preview_publish_table_sql` before `db_publish_table`, within confirmed authorization. Existing physical-only metadata sync uses `db_sync_metadata`.
 7. After create/save/sync/publish, independently reread the index and target context. Compare all intended fields, types, keys, required/default/reference settings; distinguish draft, metadata and physical evidence. For native batch verification read `references/validation-rules.md`; `db_read_context` with `verificationLayer` returns a supported resource target and complete structural evidence. Check `references/checklist.md`. Multi-stage work records real identity/version/readback in `skill://locode/references/durable-task-workflow.md` and synchronizes the plan. Empty SELECT success is not structure acceptance.
 
+Before native table IDs exist, keep each table's task and acceptance obligations in the plan;
+once an ID is confirmed, register its returned canonical URI and original design checks before
+that target's verification freezes its intent. A post-save ID read is not proof of the prior write's
+acceptance. Later registration preserves earlier targets; it cannot replace a frozen or erroneous
+planning item. If no lawful allocation applies, retain its blocked/concern state and report the
+native evidence and ledger limitation. Do not invent pending URIs/files or reset the ledger.
+
 If an existing full ledger mistakenly planned one unsaved `.db.json` and three same-resource
 `locode-db://{draft,metadata,physical}/<resource>/pending` targets, use the narrow
 `TodoWrite.allocateDatabase` contract in `references/validation-rules.md` after native creation and

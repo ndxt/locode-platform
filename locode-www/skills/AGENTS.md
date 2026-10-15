@@ -1,4 +1,4 @@
-使用locode skill创建项目
+Locode应用/模块的研发框架、研发方案、研发计划和后续开发编排先使用locode，并按需读取skill://locode/references/sop-plan-guidance.md；即使用户选择本体增强生成，也保留这条规划路由，再使用locode-ontology处理相关模型。仅整理需求或仅修改本体时仍使用对应专业Skill，不扩成完整项目。
 需求整理、领域资料检索、需求澄清和变更使用locode-requirements；完整应用开发由locode按业务交付流程路由。
 页面生成使用locode-page
 只有用户明确要求 React/TSX/代码页，或 JSON PageSchema 无法合理表达页面时，才使用 locode-react-page 生成 .page.tsx；默认仍使用 locode-page JSON。

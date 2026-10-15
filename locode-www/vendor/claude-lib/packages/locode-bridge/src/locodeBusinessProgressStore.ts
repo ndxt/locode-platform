@@ -10,7 +10,7 @@ import {
   renderBusinessPlan,
   type LocodeArtifactService,
 } from '@local/claude-code-agent-locode-mcp/browser';
-import type { RuntimeTool } from '@local/claude-code-agent-runtime/browser';
+import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
 export interface LocodePlanBinding {
@@ -46,6 +46,79 @@ interface Binding {
   };
 }
 const localOwners = new Set<string>();
+const TASK_INTENT_CONFLICT =
+  'Selected task intent changed; review and bind the updated task scope.';
+const PLAN_CONTEXT_CONFLICT = 'The plan context changed; review the updated scope and constraints.';
+
+function requiresPlanReview(binding: Binding): boolean {
+  return (
+    binding.state === 'conflict' &&
+    !binding.pendingPlanSync?.stageId &&
+    [TASK_INTENT_CONFLICT, PLAN_CONTEXT_CONFLICT].includes(binding.error ?? '')
+  );
+}
+
+function withPlanReviewContext(
+  input: Parameters<AgentSession['send']>[0],
+  binding: Binding,
+): Parameters<AgentSession['send']>[0] {
+  const context = [
+    '<locode-context>',
+    'Plan continuation recovery (host-observed; not approval of a changed business scope):',
+    JSON.stringify({
+      planDocId: binding.identity.planDocId,
+      selectedTaskIds: binding.selectedTaskIds,
+      state: binding.state,
+      recovery: 'review-and-bind',
+      reason: binding.error === TASK_INTENT_CONFLICT ? 'task-intent' : 'plan-context',
+    })
+      .replaceAll('<', '\\u003c')
+      .replaceAll('>', '\\u003e'),
+    'A brief retry/continue asks to recover this existing session and scope. Inspect mcp__locode_plan_host__bind_plan with action=status. Use ToolSearch to discover mcp__locode_plan__read, then call it with this planDocId to read the complete current native plan. Review its selected tasks against the prior approved requirements and user decisions.',
+    'Only the fresh native plan read supplies the bind baseline: expectedGeneration=identity.generation, expectedNodeRevision=identity.nodeRevision, expectedContentRevision=identity.contentRevision, expectedDigest=digest. Never guess these values from ordinary Read text, the old binding status identity, or a prior tool result. Keep the original selectedTaskIds unless the developer explicitly changes the scope.',
+    'Preserve the original local ledger, frozen targets/checks, evidence, and pending/unknown receipts. Do not detach, reset, infer acceptance from Markdown progress, or recreate saved artifacts.',
+    'If the changed business scope is unclear or unapproved, ask the developer. Otherwise request an explicit bind through the existing permission channel using the freshly read native identity, revisions, digest and selectedTaskIds. Retry/continue does not itself approve binding or changed requirements.',
+    'After an approved bind, continue only within all previously agreed user restrictions and task boundaries. This recovery context does not authorize a later phase or waive any dependency.',
+    '</locode-context>',
+  ].join('\n');
+  const text = (typeof input === 'string' ? input : input.text) + '\n\n' + context;
+  return typeof input === 'string' ? text : { ...input, text };
+}
+
+function withBatchCheckpointContext(
+  input: Parameters<AgentSession['send']>[0],
+  binding: Binding,
+  batch: BatchProgress,
+): Parameters<AgentSession['send']>[0] {
+  const selected = batch.requirements?.selectedIds;
+  const includeSelected =
+    !selected || (selected.length <= 100 && JSON.stringify(selected).length <= 4096);
+  const context = [
+    '<locode-context>',
+    'Checkpoint continuation guidance (host-observed local ledger; not acceptance evidence):',
+    JSON.stringify({
+      planDocId: binding.identity.planDocId,
+      selectedTaskIds: binding.selectedTaskIds,
+      bindingState: binding.state,
+      currentScopeId: batch.id,
+      requirementSource: batch.requirements?.source ?? null,
+      selectedRequirementCount: selected?.length ?? null,
+      ...(includeSelected
+        ? { selectedRequirementIds: selected ?? null }
+        : { selectedRequirementIdsOmitted: true }),
+      checkpointRequestedAt: batch.checkpoint!.requestedAt,
+    })
+      .replaceAll('<', '\\u003c')
+      .replaceAll('>', '\\u003e'),
+    'A brief retry/continue resumes work from this original ledger. First use TodoWrite list with kind=scopes and kind=targets (page all results), then inspect the relevant registered targets and dependency readiness. Only when requirementSource is non-null, also list kind=requirements and page all results. With no bound requirement source, do not invent one or infer it from plan task IDs. For other user requests, follow that request; this guidance is not itself a request to start implementation.',
+    'Preserve the complete requirement denominator, existing scopes/targets, frozen checks/content, evidence, and pending/unknown receipts. A local work focus must not replace the global selectedRequirementIds with a smaller list. If a requirement source is already bound, omit requirementIds when appending a local batch scope, or keep the exact full frozen list. Null selectedRequirementIds means no explicit subset was selected; do not invent one from plan task IDs. Omitted IDs are still frozen in the original ledger, not absent or an empty subset; omit requirementIds when appending and inspect the paged requirement inventory instead of reconstructing a shorter list.',
+    'TodoWrite.batch may append a legitimate new scope and targets; currentScopeId is only the active phase, not an immutable identity for the full ledger. Changing batch.id cannot reset or reduce existing selected requirements, known requirements, allocations or earlier targets. Continue only dependency-ready registered work; never clear the ledger, shrink old obligations or recreate already saved artifacts.',
+    'The plan binding is already ready. Do not request a new bind solely because a checkpoint exists. Preserve all previously agreed user restrictions and task boundaries; retry does not approve changed requirements, a later phase, publishing or permissions.',
+    '</locode-context>',
+  ].join('\n');
+  const text = (typeof input === 'string' ? input : input.text) + '\n\n' + context;
+  return typeof input === 'string' ? text : { ...input, text };
+}
 
 /** Same-origin browser locks reject duplicate sends rather than queueing another run. */
 async function acquireLocalLock(name: string): Promise<() => void> {
@@ -78,6 +151,8 @@ async function acquireLocalLock(name: string): Promise<() => void> {
 export class LocodeBusinessProgressStore {
   readonly storage: StorageAdapter;
   private readonly tails = new Map<string, Promise<unknown>>();
+  private readonly synchronizationHolds = new Map<string, number>();
+  private readonly deferredSynchronizations = new Set<string>();
 
   constructor(
     private readonly options: {
@@ -117,6 +192,51 @@ export class LocodeBusinessProgressStore {
         return typeof value === 'function' ? value.bind(target) : value;
       },
     });
+  }
+
+  /** Keep write-ahead intent durable without rewriting a plan inside that write's CAS window. */
+  async deferPlanSynchronization(sessionId: string): Promise<() => Promise<void>> {
+    await this.serial(sessionId, async () => {
+      this.synchronizationHolds.set(sessionId, (this.synchronizationHolds.get(sessionId) ?? 0) + 1);
+    });
+    let released = false;
+    return async () => {
+      if (released) return;
+      released = true;
+      try {
+        await this.serial(sessionId, async () => {
+          const remaining = (this.synchronizationHolds.get(sessionId) ?? 1) - 1;
+          if (remaining > 0) {
+            this.synchronizationHolds.set(sessionId, remaining);
+            return;
+          }
+          this.synchronizationHolds.delete(sessionId);
+          await this.flushDeferredSynchronization(sessionId);
+        });
+      } catch (error) {
+        // A derived progress failure must not replace the actual tool result or error.
+        // Keep the dirty marker so the next continuation can retry only this projection.
+        try {
+          this.options.onSyncError?.(
+            sessionId,
+            error instanceof Error ? error.message : String(error),
+          );
+        } catch {
+          /* Diagnostic observers cannot turn a committed artifact into a failed write. */
+        }
+      }
+    };
+  }
+
+  private async flushDeferredSynchronization(sessionId: string) {
+    if (!this.deferredSynchronizations.has(sessionId)) return;
+    const saved = await this.options.storage.readAgentMetadata('batch-progress-' + sessionId);
+    if (saved?.version !== 1 || !saved.batch)
+      throw new Error(
+        'The original durable batch is unavailable; retain its deferred plan update.',
+      );
+    await this.sync(sessionId, structuredClone(saved.batch) as BatchProgress);
+    this.deferredSynchronizations.delete(sessionId);
   }
 
   async findPlanSession(planDocId: string): Promise<string | undefined> {
@@ -225,6 +345,7 @@ export class LocodeBusinessProgressStore {
             identity: binding.identity,
             state: binding.state,
             ...(binding.error ? { error: binding.error } : {}),
+            ...(requiresPlanReview(binding) ? { recovery: 'review-and-bind' } : {}),
             ...(binding.pendingPlanSync
               ? {
                   pendingPlanSync: true,
@@ -262,8 +383,10 @@ export class LocodeBusinessProgressStore {
 
   /** User-initiated continuation recovers plan-only pending writes before allowing further mutations. */
   async prepareContinuation(sessionId: string) {
-    const saved = await this.options.storage.readAgentMetadata('batch-progress-' + sessionId);
     await this.serial(sessionId, async () => {
+      if (!this.synchronizationHolds.has(sessionId))
+        await this.flushDeferredSynchronization(sessionId);
+      const saved = await this.options.storage.readAgentMetadata('batch-progress-' + sessionId);
       const binding = await this.binding(sessionId);
       if (!binding) return;
       if (binding.pendingPlanSync && saved?.batch) {
@@ -312,14 +435,45 @@ export class LocodeBusinessProgressStore {
               'locode-session-run-' + scope + '-' + session.id,
             );
             let releasePlan: (() => void) | undefined;
+            let continuationInput = input;
             try {
               const binding = await store.binding(session.id);
               if (binding)
                 releasePlan = await acquireLocalLock(
                   'locode-plan-run-' + scope + '-' + binding.identity.planDocId,
                 );
-              await store.prepareContinuation(session.id);
-              yield* target.send(input);
+              try {
+                await store.prepareContinuation(session.id);
+              } catch (error) {
+                // The model must be able to read/review a drifted plan and request an
+                // explicit binding. Every mutation remains protected at tool execution.
+                // Ownership failures, unknown receipts and native identity drift still stop send.
+                const current = await store.binding(session.id);
+                if (
+                  !current ||
+                  !requiresPlanReview(current) ||
+                  !(error instanceof Error) ||
+                  error.message !== current.error
+                )
+                  throw error;
+                continuationInput = withPlanReviewContext(input, current);
+              }
+              if (continuationInput === input) {
+                const current = await store.binding(session.id);
+                if (
+                  current &&
+                  ['ready', 'synchronized'].includes(current.state) &&
+                  !current.pendingPlanSync?.stageId
+                ) {
+                  const saved = await store.options.storage.readAgentMetadata(
+                    'batch-progress-' + session.id,
+                  );
+                  const batch = saved?.batch as BatchProgress | undefined;
+                  if (saved?.version === 1 && batch?.checkpoint)
+                    continuationInput = withBatchCheckpointContext(input, current, batch);
+                }
+              }
+              yield* target.send(continuationInput);
             } finally {
               releasePlan?.();
               releaseSession();
@@ -332,6 +486,10 @@ export class LocodeBusinessProgressStore {
   }
 
   private async sync(sessionId: string, batch: BatchProgress) {
+    if (this.synchronizationHolds.has(sessionId)) {
+      this.deferredSynchronizations.add(sessionId);
+      return;
+    }
     const binding = await this.binding(sessionId);
     if (!binding || binding.state === 'conflict') return;
     try {
@@ -500,9 +658,9 @@ export class LocodeBusinessProgressStore {
       (await artifactDiffDigest(this.taskIntents(record.plan, binding.selectedTaskIds))) !==
       (await artifactDiffDigest(binding.taskIntents))
     )
-      throw new Error('Selected task intent changed; review and bind the updated task scope.');
+      throw new Error(TASK_INTENT_CONFLICT);
     if ((await artifactDiffDigest(record.plan.context)) !== binding.contextDigest)
-      throw new Error('The plan context changed; review the updated scope and constraints.');
+      throw new Error(PLAN_CONTEXT_CONFLICT);
     binding.identity = record.snapshot.identity;
     binding.digest = record.digest;
   }
@@ -583,6 +741,8 @@ export function createLocodePlanHostTools(store?: LocodeBusinessProgressStore): 
         'The exact native identity/digest authorizes plan-only Markdown progress synchronization after ' +
         'durable batch updates. Local execution state stays in IndexedDB, never in the Markdown. ' +
         'status reports pendingPlanSync and original receipt; detach preserves the ledger. ' +
+        'A task/context conflict allows only review: read the current plan and obtain explicit ' +
+        'permission to bind its exact baseline before resuming mutations. ' +
         'If another session already owns the plan, continue that original session instead.',
       inputSchema: {
         type: 'object',
@@ -670,24 +830,52 @@ export function withLocodePlanCheckpoint(
         tool.name === 'TodoWrite' &&
         typeof input === 'object' &&
         input !== null &&
-        ['batch', 'updates', 'allocateDatabase'].some((key) => key in input);
-      if (
-        !context.agentId &&
-        (tool.taskEffect === 'save' || tool.taskEffect === 'prepare' || changesLedger)
-      ) {
+        ['batch', 'updates', 'allocateDatabase', 'todos', 'checkpoint'].some((key) => key in input);
+      const bindingAction =
+        tool.name === LOCODE_PLAN_HOST_BIND_TOOL_NAME && typeof input === 'object' && input !== null
+          ? (input as { action?: unknown }).action
+          : undefined;
+      const bindingRecovery =
+        !context.agentId && (bindingAction === 'bind' || bindingAction === 'status');
+      const observesOnly = tool.effects?.observationOnly?.(input) === true;
+      const changesPlanScope =
+        tool.taskEffect === 'save' ||
+        tool.taskEffect === 'prepare' ||
+        changesLedger ||
+        tool.effects?.workspace === 'write' ||
+        tool.effects?.external === 'write' ||
+        tool.managedDelegation === true ||
+        tool.name === 'Agent' ||
+        (!tool.effects && tool.name !== 'TodoWrite');
+      if (!bindingRecovery && !observesOnly && changesPlanScope) {
         try {
-          await store.prepareContinuation(context.services.sessionId);
+          const rootSessionId = context.agentId
+            ? context.trace?.rootSessionId
+            : context.services.sessionId;
+          if (!rootSessionId)
+            throw new Error('Plan-protected child mutations require their original root session.');
+          await store.prepareContinuation(rootSessionId);
         } catch (error) {
           return { isError: true, content: error instanceof Error ? error.message : String(error) };
         }
       }
-      const result = yield* tool.execute(input, context);
+      const releaseSynchronization =
+        !context.agentId &&
+        !observesOnly &&
+        (tool.taskEffect || tool.effects?.workspace === 'write')
+          ? await store.deferPlanSynchronization(context.services.sessionId)
+          : undefined;
+      let result: ToolExecutionResult;
+      try {
+        result = yield* tool.execute(input, context);
+      } finally {
+        await releaseSynchronization?.();
+      }
       if (
         context.agentId ||
+        observesOnly ||
         result.isError ||
-        (tool.name !== 'TodoWrite' &&
-          tool.name !== LOCODE_PLAN_HOST_BIND_TOOL_NAME &&
-          tool.taskEffect !== 'save')
+        (!changesLedger && bindingAction !== 'bind' && tool.taskEffect !== 'save')
       )
         return result;
       const batch = context.services.appState.get().batchProgress;
