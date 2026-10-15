@@ -74,13 +74,14 @@ describe('locode agent prompt context', () => {
         fileType: 'db',
         resourceId: 'svc-selected',
         docId: 'doc-selected',
-        selectionSource: 'active-document',
+        selectionSource: 'developer-selection',
+        targets: {} as never,
       },
     );
 
     expect(prompt).toContain('activeFileId: home-page');
     expect(prompt).toContain(
-      'selectedDatabaseTarget: {"resourceId":"svc-selected","docId":"doc-selected","fileId":"design-file-1","source":"active-document"}',
+      'selectedDatabaseTarget: {"resourceId":"svc-selected","docId":"doc-selected","fileId":"design-file-1","source":"developer-selection"}',
     );
     expect(prompt).not.toContain('defaultDatabaseContext');
     expect(prompt.length).toBeLessThan(1100);
@@ -93,6 +94,8 @@ describe('locode agent prompt context', () => {
       {} as never,
       {
         selectionRequired: 'resource',
+        resource: { status: 'selection-required' },
+        document: { status: 'selection-required' },
         resources: [
           { serviceId: 'db-1', serviceName: 'First' },
           { serviceId: 'db-2', serviceName: 'Default', asDefault: 'T' },
@@ -110,7 +113,7 @@ describe('locode agent prompt context', () => {
     expect(prompt).not.toContain('selectedDatabaseTarget:');
   });
 
-  it('does not advertise a previous target after the developer activates another design document', () => {
+  it('keeps confirmed execution targets when the developer merely views another ER document', () => {
     const prompt = buildLocodePrompt(
       '在当前文档生成表',
       {
@@ -124,12 +127,13 @@ describe('locode agent prompt context', () => {
         fileType: 'db',
         resourceId: 'old-resource',
         docId: 'old-doc',
-        selectionSource: 'active-document',
+        selectionSource: 'developer-selection',
+        targets: {} as never,
       },
     );
     expect(prompt).toContain('activeFileId: new-doc');
-    expect(prompt).not.toContain('selectedDatabaseTarget:');
-    expect(prompt).not.toContain('old-resource');
+    expect(prompt).toContain('selectedDatabaseTarget:');
+    expect(prompt).toContain('old-resource');
   });
 
   it('preserves scoped authorization and design boundaries without a repeated tool catalogue', () => {
@@ -191,8 +195,8 @@ describe('locode agent prompt context', () => {
       { documentId: 'native-doc', path: '/module/plan.md' },
     );
     expect(prompt).toContain('requestedPlanDocumentId: native-doc');
-    expect(prompt).toContain('resume pending receipts');
-    expect(prompt).toContain('IDE stays open');
+    expect(prompt).toContain('resolve pending receipts');
+    expect(prompt).toContain('Reuse an existing ready or synchronized binding');
     expect(buildLocodePrompt('继续', options, {} as never)).not.toContain(
       'requestedPlanDocumentId:',
     );

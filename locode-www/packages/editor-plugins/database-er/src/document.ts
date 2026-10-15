@@ -403,8 +403,9 @@ export function normalizeDatabaseDocument(
   }
 
   if (content.type === 'database-er-module-table-design') {
-    assertLiveTableDesignStructure(content);
+    if (content.version !== 1) assertLiveTableDesignStructure(content);
     const source = migrateTableDesign(content);
+    assertLiveTableDesignStructure(source);
     const graph = source.graph;
     const layouts = new Map(
       (Array.isArray(graph.tables) ? graph.tables : [])

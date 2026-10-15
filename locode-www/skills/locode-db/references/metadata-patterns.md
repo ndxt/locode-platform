@@ -4,7 +4,25 @@ Use this reference before creating, modifying, synchronizing, or publishing Loco
 
 ## Live Locode Mode
 
-When a live Locode DB resource or hidden DB AI context is available, select the explicit resourceId and design docId, and use the hidden per-database context files as the working surface. Do not create a new folder or `.db.json` file for generated metadata.
+When live resources are available, resolve resourceId and design docId independently, and use the
+hidden database context for actual table facts. Do not create an offline file or folder as a
+substitute for live shared metadata. This does not prohibit a real native table-design document
+created through the supported artifact contract.
+
+For this application, zero databases requires binding, one may be used automatically, and multiple
+require an explicit session/plan choice or clarification. Default flags and the active ER tab do
+not choose a multi-database target. List all native design documents separately: zero stages one
+native empty document, one uses it, multiple require a developer choice. A document may contain
+several databases; do not filter candidates by the current database or infer docId from resourceId.
+Invalid or conflicting explicit choices never fall back to another candidate.
+
+Embedded mcp__locode_db_host__select_targets confirms and persists exact target identities and their
+source; get_selection reports actual candidates and unresolved dimensions. For zero design
+documents, mcp__locode_db__stage_design_document prepares an empty native V2 document with
+expectedNoDesignDocuments:true; the original artifact commit and readback establish saving.
+Its native absence/revision guard prevents concurrent automatic creation. On conflict relist;
+on unknown retain the original stage/operation and recover its receipt only. Creating the design
+document does not create tables, synchronize metadata or execute DDL.
 
 Use these Agent tools when available:
 

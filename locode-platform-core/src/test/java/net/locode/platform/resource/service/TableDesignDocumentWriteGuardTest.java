@@ -84,6 +84,76 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
+    void existingEmptyV1IsAReadOnlyBaselineForCanonicalSaveToTheSameDocument() {
+        Fixture f = new Fixture();
+        String stored = JSONObject.of("type", "database-er-module-table-design", "version", 1,
+                "resourceId", RESOURCE, "tables", new JSONArray(), "views", new JSONArray(),
+                "relations", new JSONArray(), "graph", JSONObject.of("nodes", new JSONArray(), "edges", new JSONArray())).toJSONString();
+        ApplicationDocument previous = f.target(stored);
+        Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(previous);
+        String proposed = f.content().toJSONString();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertEquals(proposed, f.guard.beforeWrite(f.target(null), proposed, "user"));
+            Assertions.assertEquals(stored, previous.getDocContent());
+            Mockito.verify(f.drafts).getTableStruct(SHARED);
+            Mockito.verifyNoMoreInteractions(f.drafts);
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), stored, "user"));
+        }
+    }
+
+    @Test
+    void existingV1SourcesRemainBaselinesWhileASecondResourceIsAddedWithFreshProof() {
+        Fixture f = new Fixture();
+        JSONObject proposed = f.content();
+        proposed.getJSONArray("resources").getJSONObject(0).put("resourceName", RESOURCE);
+        JSONObject stored = JSONObject.parseObject(proposed.toJSONString());
+        stored.put("version", 1); stored.put("resourceId", RESOURCE); stored.put("resourceName", RESOURCE);
+        stored.remove("resources"); stored.getJSONArray("tables").getJSONObject(0).remove("resourceId");
+        String original = stored.toJSONString();
+        Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(f.target(original));
+        String secondResource = "second-db"; String secondDraftId = "actual-second-draft";
+        ApplicationResources binding = new ApplicationResources(); binding.setApplicationId(APP); binding.setResourceId(secondResource);
+        Mockito.when(f.resources.listApplicationResources(APP, ApplicationResources.RES_TYPE_DATA_SERVICE, null))
+                .thenReturn(List.of(binding));
+        TableStruct secondDraft = new TableStruct(); secondDraft.setTableId(secondDraftId);
+        secondDraft.setServiceId(secondResource); secondDraft.setTableName("SECOND_TABLE");
+        secondDraft.setMetadataJson(JSONObject.parseObject(f.draft.getMetadataJson().toJSONString()));
+        Mockito.when(f.drafts.getTableStruct(secondDraftId)).thenReturn(secondDraft);
+        DataService database = new DataService(); database.setServiceId(secondResource); database.setServiceType(DataService.TYPE_DATABASE);
+        Mockito.when(f.metadata.getDatabaseInfo(secondResource)).thenReturn(database);
+        JSONObject second = JSONObject.parseObject(proposed.getJSONArray("tables").getJSONObject(0).toJSONString());
+        second.put("id", "second-node"); second.put("resourceId", secondResource); second.put("tableName", "SECOND_TABLE");
+        second.getJSONObject("sources").getJSONObject("draft").put("id", secondDraftId);
+        second.getJSONObject("sources").getJSONObject("draft").put("draftFingerprint", secondDraft.getDraftFingerprint());
+        proposed.getJSONArray("resources").add(JSONObject.of("resourceId", secondResource));
+        proposed.getJSONArray("tables").add(second);
+        proposed.getJSONObject("graph").getJSONArray("tables").add(JSONObject.of("id", "second-node", "position", JSONObject.of("x", 3, "y", 4)));
+        String submitted = proposed.toJSONString();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertEquals(submitted, f.guard.beforeWrite(f.target(null), submitted, "user"));
+            Assertions.assertEquals(original, f.documents.getDocumentById(DOC).getDocContent());
+            Mockito.verify(f.drafts).getTableStruct(secondDraftId);
+            Mockito.verify(f.drafts, Mockito.never()).getTableStruct(SHARED);
+            Mockito.verifyNoMoreInteractions(f.drafts);
+            f.source(proposed).put("draftFingerprint", "forged-change");
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), proposed.toJSONString(), "user"));
+        }
+    }
+
+    @Test
+    void unknownNonemptyV1ShapeCannotBeTreatedAsAnEmptyBaseline() {
+        Fixture f = new Fixture();
+        JSONObject stored = JSONObject.of("type", "database-er-module-table-design", "version", 1,
+                "resourceId", RESOURCE, "tables", new JSONArray(),
+                "graph", JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "unmapped")), "edges", new JSONArray()));
+        Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(f.target(stored.toJSONString()));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), f.content().toJSONString(), "user"));
+            Mockito.verifyNoInteractions(f.drafts, f.metadata);
+        }
+    }
+
+    @Test
     void metadataUsesPublicWireColumnsIncludingDatesAndRejectsForeignNativeOwnership() {
         Fixture f = new Fixture(); JSONObject content = f.content(); String metadataId = "native-metadata";
         MetaTable nativeTable = new MetaTable(); nativeTable.setTableId(metadataId);

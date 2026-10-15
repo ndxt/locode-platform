@@ -1,7 +1,12 @@
 import { sha256Hex } from './sha256.js';
 import type { LocodeWorkspaceNotCommittedProof } from './types.js';
 
-export type LocodeStageKind = 'artifact' | 'menu' | 'file-operation' | 'permission';
+export type LocodeStageKind =
+  | 'artifact'
+  | 'menu'
+  | 'file-operation'
+  | 'permission'
+  | 'design-document-slot';
 export type LocodeStageState =
   | 'pending'
   | 'running'
@@ -30,6 +35,8 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   preparedRequest?: Record<string, unknown>;
   /** Persisted before dispatch; a later invocation must read the native receipt, never replay. */
   workspaceCommitPending?: true;
+  /** Native owner for the first-design create slot; never supplied by a model. */
+  designDocumentOwnerFingerprint?: string;
   /** Persist before resolver IO; retries may only read the original operation outcome. */
   workspaceResolutionPending?: true;
   /** Permission PUT was dispatched; retries only read the original role/application state. */
@@ -82,6 +89,8 @@ export class MemoryStageRepository implements StageRepository {
     for (const [stageId, record] of this.records) {
       // Uncertain writes and fenced closures retain their original request/proof beyond normal TTL.
       if (
+        record.kind !== 'design-document-slot' &&
+        record.preparedRequest?.expectedNoDesignDocuments !== true &&
         record.workspaceCommitPending !== true &&
         record.permissionWritePending !== true &&
         record.menuWritePending !== true &&

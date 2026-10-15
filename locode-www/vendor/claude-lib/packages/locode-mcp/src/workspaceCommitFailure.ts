@@ -80,6 +80,8 @@ export function workspaceCommitFailure(
           'WORKSPACE_REVISION_AHEAD',
           'WORKSPACE_HISTORY_EXPIRED',
           'WORKSPACE_RECONCILIATION_CONFLICT',
+          'WORKSPACE_DESIGN_DISCOVERY_STALE',
+          'WORKSPACE_DESIGN_DOCUMENT_EXISTS',
         ].includes(backendCode)
       : backend?.httpStatus === 409 || backend?.businessCode === 409);
   const moduleFailure = rejected && /MODULE/.test(causeCode ?? backendCode ?? '');
@@ -90,8 +92,12 @@ export function workspaceCommitFailure(
       : moduleFailure
         ? 'select-module-restage'
         : 'repair-artifact-restage';
-  const guidance =
-    recovery === 'read-before-retry'
+  const designDiscoveryChanged =
+    backendCode === 'WORKSPACE_DESIGN_DISCOVERY_STALE' ||
+    backendCode === 'WORKSPACE_DESIGN_DOCUMENT_EXISTS';
+  const guidance = designDiscoveryChanged
+    ? '表设计候选已变化；先重新读取当前应用完整原生表设计文档列表。已有文档时选择实际文档，不要重复创建；候选仍为零时才重新审阅创建意图并暂存。保留原 stageId、fileId 和回执。'
+    : recovery === 'read-before-retry'
       ? '提交结果尚未确认；先按原 operationId 只读回执并按原 fileId 回读。保留 stageId 和冻结请求；已提交不重放，回执未知或不匹配时禁止重放或重新创建。'
       : recovery === 'read-diff-restage'
         ? '保留已暂存内容；重新读取文件树和远端草稿，比较并选择保留内容后，以原 fileId 重新暂存。不要重复提交过期 stage。'

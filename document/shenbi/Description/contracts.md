@@ -33,6 +33,8 @@ prepare 冻结本次写入意图、原对象和期望合同，包括尚在等待
 
 跨域引用保存实际对象身份、版本/摘要和来源。上游变更、身份替换、缺席或读取失败仅失效相关后继，保留原证据及无关成果。读元数据摘要不能冒充完整正文或物理效果；null、字段缺省、false 与 0 的谓词区别必须保留。
 
+数据库目标由原会话分别保存 resourceId 与设计 docId 及明确来源，按原 owner、应用与引擎隔离；计划来源须核当前绑定及新鲜原生正文。唯一候选可自动解析，多候选缺少明确选择必须澄清；显式失效或冲突不回退，活动文档不能覆盖保存选择。零数据库先绑定；零设计文档经原生 stage/commit 创建空文档并读回，不将其视为建表或发布。选择确认与后续业务写许可分开，刷新和“重试”均不能替用户批准。详见[资源合同](../../resource/Description/contracts.md)。
+
 ## 未知写入与停止
 
 提交前持久化 `workspaceCommitPending`，包括原 applicationId/operationId/transactionId。响应丢失、HTTP500、连接中断或重建后，再调用旧 commit 仅 GET 原 operation；只有三项身份吻合的 committed receipt 才收束。缺席/拒绝读回/错身份保持未知且零额外 POST；明确拒绝才清 pending。已完成 stage 返回原回执。

@@ -41,12 +41,7 @@ describe('locode database AI context selection', () => {
 
   it('does not treat a hidden resource context as the developer choosing a database', () => {
     const resources = normalizeDatabaseResources({ resources: [firstResource, defaultResource] });
-    expect(
-      selectLocodeDatabaseAutoHydrateResource(resources, {
-        fileId: '__db_resource__svc-default__context',
-        fileType: 'db',
-      }),
-    ).toBeUndefined();
+    expect(selectLocodeDatabaseAutoHydrateResource(resources)).toBeUndefined();
   });
 
   it('returns database candidates and makes no draft-open call for an unresolved choice', async () => {
@@ -78,33 +73,28 @@ describe('locode database AI context selection', () => {
     );
   });
 
-  it('reuses the actual active design document rather than another document for the same database', async () => {
+  it('does not infer either target from an active design document', async () => {
     const bridge = bridgeFor([firstResource, defaultResource], [firstDocument, secondDocument], {
       fileId: 'doc-second',
       fileType: 'db',
     });
     const result = await autoHydrateLocodeDatabaseContext(bridge);
-    expect(bridge.executeCommand).toHaveBeenCalledWith('locode.database.openResourceDraft', {
-      resource: firstResource,
-      docId: 'doc-second',
-      openTab: false,
-    });
     expect(result).toMatchObject({
-      fileId: 'doc-second',
-      resourceId: 'svc-first',
-      docId: 'doc-second',
-      selectionSource: 'active-document',
+      resource: { status: 'selection-required' },
+      document: { status: 'selection-required' },
     });
+    expect(bridge.executeCommand).not.toHaveBeenCalledWith(
+      'locode.database.openResourceDraft',
+      expect.anything(),
+    );
   });
 
   it('automatically binds a unique database and a unique design document without conflating their IDs', async () => {
     const bridge = bridgeFor([firstResource], [firstDocument]);
     const result = await autoHydrateLocodeDatabaseContext(bridge);
-    expect(bridge.executeCommand).toHaveBeenCalledWith('locode.database.openResourceDraft', {
-      resource: firstResource,
-      docId: 'doc-first',
-      openTab: false,
-    });
+    expect(bridge.executeCommand.mock.calls.every(([command]) => command.includes('.list'))).toBe(
+      true,
+    );
     expect(result).toMatchObject({
       fileId: 'doc-first',
       resourceId: 'svc-first',
@@ -163,7 +153,7 @@ describe('locode database AI context selection', () => {
     );
   });
 
-  it("does not reuse another document's database choice for an active document with multiple resources", async () => {
+  it('retains the explicit independent targets when viewing a multi-resource document', async () => {
     const multiResourceDocument = {
       docId: 'multi-doc',
       docName: 'Multi-resource design',
@@ -181,10 +171,9 @@ describe('locode database AI context selection', () => {
       ...bridge,
       getSelectedDatabaseTarget: () => ({ resourceId: 'svc-first', docId: 'doc-first' }),
     });
-    expect(result).toMatchObject({ selectionRequired: 'resource', docId: 'multi-doc' });
-    expect(bridge.executeCommand).not.toHaveBeenCalledWith(
-      'locode.database.openResourceDraft',
-      expect.anything(),
+    expect(result).toMatchObject({ resourceId: 'svc-first', docId: 'doc-first' });
+    expect(bridge.executeCommand.mock.calls.every(([command]) => command.includes('.list'))).toBe(
+      true,
     );
   });
 
@@ -194,6 +183,7 @@ describe('locode database AI context selection', () => {
       selectionRequired: 'document',
       resourceId: 'svc-first',
       documents: [],
+      document: { status: 'create-required' },
     });
     expect(bridge.executeCommand).not.toHaveBeenCalledWith(
       'locode.database.openResourceDraft',
@@ -201,7 +191,7 @@ describe('locode database AI context selection', () => {
     );
   });
 
-  it('refuses a draft-open response for a different document', async () => {
+  it('projects the native candidate identity without opening or modifying its document', async () => {
     const bridge = bridgeFor([firstResource], [firstDocument]);
     bridge.executeCommand.mockImplementation(async (commandId: string) => {
       if (commandId === 'locode.database.listResources') return { resources: [firstResource] };
@@ -209,7 +199,13 @@ describe('locode database AI context selection', () => {
         return { documents: [firstDocument] };
       return { fileId: 'other-file', document: { docId: 'other-doc' } };
     });
-    await expect(autoHydrateLocodeDatabaseContext(bridge)).rejects.toThrow('selected docId');
+    expect(await autoHydrateLocodeDatabaseContext(bridge)).toMatchObject({
+      docId: 'doc-first',
+      fileId: 'doc-first',
+    });
+    expect(bridge.executeCommand.mock.calls.every(([command]) => command.includes('.list'))).toBe(
+      true,
+    );
     expect(bridge.refreshWorkspace).not.toHaveBeenCalled();
   });
 
@@ -222,7 +218,7 @@ describe('locode database AI context selection', () => {
     );
   });
 
-  it('does not expose a stale or unverified active design as an implicit tool target', () => {
+  it('keeps a confirmed target independent of the currently viewed ER tab', () => {
     expect(
       resolveLocodeDatabaseMcpActiveFile({ fileId: 'doc-first', fileType: 'db' }, undefined),
     ).toBeUndefined();
@@ -234,10 +230,11 @@ describe('locode database AI context selection', () => {
           fileType: 'db',
           resourceId: 'svc-first',
           docId: 'doc-first',
-          selectionSource: 'active-document',
+          selectionSource: 'developer-selection',
+          targets: {} as never,
         },
       ),
-    ).toBeUndefined();
+    ).toMatchObject({ docId: 'doc-first' });
   });
 
   it('does not use an unproven hidden snapshot as an implicit MCP mutation target', () => {
@@ -255,11 +252,15 @@ describe('locode database AI context selection', () => {
     ).toBeUndefined();
   });
 
-  it('leaves tasks without database resources available and avoids unnecessary document lookup', async () => {
+  it('reports both independent empty catalogs without creating a document or database', async () => {
     const bridge = bridgeFor([], []);
-    expect(await autoHydrateLocodeDatabaseContext(bridge)).toBeUndefined();
+    expect(await autoHydrateLocodeDatabaseContext(bridge)).toMatchObject({
+      resource: { status: 'unavailable' },
+      document: { status: 'create-required' },
+    });
     expect(bridge.executeCommand.mock.calls.map(([command]) => command)).toEqual([
       'locode.database.listResources',
+      'locode.database.listTableDesignDocuments',
     ]);
   });
 });
