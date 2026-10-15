@@ -61,6 +61,21 @@ export interface LocodeArtifactInput {
   deviationReason?: string;
 }
 
+export interface LocodeDesignDocumentStageInput {
+  name: string;
+  moduleId: string;
+  path?: string;
+  expectedNoDesignDocuments: true;
+}
+
+export interface LocodeDesignDocumentSummary {
+  docId: string;
+  applicationId: string;
+  docType: 'tableDesign';
+  docName?: string;
+  moduleId?: string;
+}
+
 export interface LocodeArtifactValidationIssue {
   artifactIndex: number;
   severity: 'error' | 'warning';

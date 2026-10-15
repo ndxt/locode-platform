@@ -41,6 +41,7 @@ import {
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
@@ -592,6 +593,21 @@ async function executeLocodeArtifactToolInternal(
         ? parsed.applicationId.trim()
         : service.applicationId;
     return await service.detectOntologyDrift(applicationId, parsed.moduleId.trim());
+  }
+  if (name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    const skillGate = await validateRequiredSkillReadiness(
+      ['locode', 'locode-db'],
+      skillProvider,
+      true,
+    );
+    if (skillGate) return { ...skillGate, artifacts: [] };
+    return await service.stageDesignDocument({
+      name: String(parsed.name),
+      moduleId: String(parsed.moduleId),
+      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+      expectedNoDesignDocuments: true,
+    });
   }
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {

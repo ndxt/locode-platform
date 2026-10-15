@@ -187,7 +187,7 @@ function harness(
         { moduleId: 'mod1', applicationId: 'app1', moduleType: 'C', moduleName: 'Orders' },
       ]);
     if (path.endsWith('/app/info/resources/services/app1'))
-      return response([{ serviceId: 'db1', serviceType: 'db' }]);
+      return response([{ serviceId: 'db1', serviceType: 'D' }]);
     if (path.endsWith('/res/service/db1/write-state'))
       return response({ serviceId: 'db1', expectedGenerations: { app1: '7' } });
     if (path.endsWith('/res/table/draft1')) return response(database);

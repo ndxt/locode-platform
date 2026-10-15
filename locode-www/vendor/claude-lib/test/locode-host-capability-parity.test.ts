@@ -7,7 +7,6 @@ import {
   LOCODE_DB_HOST_LIST_DESIGN_DOCUMENTS_TOOL_NAME,
 } from '../packages/locode-bridge/src/locodeDatabaseMcpTools.js';
 import { LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME } from '../packages/locode-bridge/src/locodeMenuMcpTools.js';
-import { resolveLocodeDatabaseMcpActiveFile } from '../packages/locode-bridge/src/locodeDatabaseAutoHydrate.js';
 import { createLocodeArtifactRuntimeTools } from '../packages/locode-mcp/src/runtimeTools.js';
 import { LocodeDatabaseService } from '../packages/locode-mcp/src/databaseService.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
@@ -60,7 +59,6 @@ function fixture() {
     locodeArtifactService: service,
     locodeDatabaseMcpTools: {
       executeCommand: executeDatabaseCommand,
-      getActiveFile: () => ({ fileId: 'chosen-design-file', fileType: 'db' }),
     },
     locodeMenuMcpTools: { executeCommand: executeMenuCommand },
     runSavedTestCases: editorRun,
@@ -270,24 +268,16 @@ describe('Locode actual host capability parity', () => {
     expect(runSavedTestCases).not.toHaveBeenCalled();
   });
 
-  it('preserves explicitly selected resource and document identities without writing', async () => {
-    const executeCommand = vi.fn(async () => ({
-      documents: [{ docId: 'doc-2' }, { docId: 'doc-1' }],
-    }));
+  it('discovers independent resource and document candidates without an implicit target or write', async () => {
+    const executeCommand = vi.fn(async (command: string) =>
+      command === 'locode.database.listResources'
+        ? { resources: [{ serviceId: 'db-2' }, { serviceId: 'db-1' }] }
+        : { documents: [{ docId: 'doc-2' }, { docId: 'doc-1' }] },
+    );
     const tools = createLocodeRuntimeToolRegistry({
+      locodeArtifactService: { applicationId: 'app-1' } as never,
       locodeDatabaseMcpTools: {
         executeCommand,
-        getActiveFile: () =>
-          resolveLocodeDatabaseMcpActiveFile(
-            { fileId: 'page-1', fileType: 'page' },
-            {
-              fileId: 'selected-design-file',
-              fileType: 'db',
-              resourceId: 'db-2',
-              docId: 'doc-2',
-              selectionSource: 'active-document',
-            },
-          ),
       },
     }).createTools(hostContext);
     const container = createTestContainer({ cwd: process.cwd() });
@@ -298,22 +288,22 @@ describe('Locode actual host capability parity', () => {
     );
     expect(selection.result.data).toMatchObject({
       selected: {
-        fileId: 'selected-design-file',
-        resourceId: 'db-2',
-        docId: 'doc-2',
-        selectionSource: 'active-document',
+        resourceId: null,
+        docId: null,
       },
+      resource: { status: 'selection-required' },
+      document: { status: 'selection-required' },
     });
-    expect(executeCommand).not.toHaveBeenCalled();
+    expect(executeCommand).toHaveBeenCalledTimes(2);
     const documents = await runTool(
       toolNamed(tools, LOCODE_DB_HOST_LIST_DESIGN_DOCUMENTS_TOOL_NAME),
       {},
       container,
     );
     expect(documents.result.data).toMatchObject({
-      documents: { documents: [{ docId: 'doc-2' }, { docId: 'doc-1' }] },
+      documents: [{ docId: 'doc-2' }, { docId: 'doc-1' }],
     });
-    expect(executeCommand).toHaveBeenCalledOnce();
+    expect(executeCommand).toHaveBeenCalledTimes(4);
     expect(executeCommand).toHaveBeenCalledWith('locode.database.listTableDesignDocuments');
   });
 });

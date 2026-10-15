@@ -77,7 +77,8 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                 || Boolean.TRUE.equals(previous.isDeleted()))) throw invalid("identity");
         if (previous == null) scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
         JSONObject proposed = parse(content);
-        Map<String, JSONObject> before = previous == null ? Map.of() : tables(parse(previous.getDocContent()));
+        JSONObject baseline = previous == null ? null : parseStored(previous.getDocContent());
+        Map<String, JSONObject> before = baseline == null ? Map.of() : tables(baseline);
         Map<String, JSONObject> after = tables(proposed);
         Set<String> bound = new HashSet<>();
         for (ApplicationResources binding : resources.listApplicationResources(
@@ -86,7 +87,7 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         }
         Set<String> declared = new HashSet<>();
         JSONArray declaredResources = array(proposed.get("resources"));
-        JSONArray previousResources = previous == null ? new JSONArray() : array(parse(previous.getDocContent()).get("resources"));
+        JSONArray previousResources = baseline == null ? new JSONArray() : array(baseline.get("resources"));
         for (Object value : declaredResources) {
             JSONObject resource = object(value);
             String id = text(resource.get("resourceId"));
@@ -153,6 +154,36 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         return JSONObject.of("ok", true, "applicationId", target.getApplicationId(), "docId", target.getDocId(),
                 "docType", target.getDocType(), "operation", previous == null ? "create" : "update",
                 "reviewedDrafts", reviewedDrafts, "persisted", false);
+    }
+
+    /** Only the existing stored value can supply a V1 baseline; every submitted write stays V2. */
+    private static JSONObject parseStored(String content) {
+        JSONObject stored;
+        try { stored = object(JSON.parse(content)); }
+        catch (RuntimeException error) { throw invalid("structure"); }
+        if (!Objects.equals(stored.get("version"), 1)) return parse(content);
+        if (!Objects.equals(stored.get("type"), "database-er-module-table-design")) throw invalid("structure");
+        JSONObject graph = object(stored.get("graph"));
+        JSONArray members = array(stored.get("tables"));
+        if (!Objects.equals(stored.get("format"), "unified")) {
+            if (stored.containsKey("format") || !members.isEmpty()) throw invalid("structure");
+            for (String key : List.of("views", "relations"))
+                if (stored.containsKey(key) && !array(stored.get(key)).isEmpty()) throw invalid("structure");
+            for (String key : List.of("nodes", "edges"))
+                if (graph.containsKey(key) && !array(graph.get(key)).isEmpty()) throw invalid("structure");
+        }
+        String resourceId = stored.get("resourceId") instanceof String id ? id.trim() : "";
+        if (resourceId.isEmpty() && !members.isEmpty()) throw invalid("resource");
+        JSONArray declared = new JSONArray();
+        if (!resourceId.isEmpty()) {
+            String resourceName = stored.get("resourceName") instanceof String name && !name.isBlank()
+                    ? name.trim() : resourceId;
+            declared.add(JSONObject.of("resourceId", resourceId, "resourceName", resourceName));
+        }
+        for (Object value : members) object(value).put("resourceId", resourceId);
+        stored.put("format", "unified"); stored.put("version", 2); stored.put("resources", declared);
+        // This copy is a comparison baseline only. Neither the persisted body nor sources are written.
+        return parse(stored.toJSONString());
     }
 
     private static JSONObject parse(String content) {

@@ -137,6 +137,8 @@ import {
 import type {
   LocodeApplicationInfo,
   LocodeArtifactInput,
+  LocodeDesignDocumentStageInput,
+  LocodeDesignDocumentSummary,
   LocodeArtifactRef,
   LocodeArtifactType,
   LocodeArtifactValidationIssue,
@@ -724,7 +726,7 @@ export class LocodeArtifactService {
         !stage ||
         stage.kind !== 'artifact' ||
         stage.applicationId !== this.applicationId ||
-        stage.authContextHash !== this.stageAuthContextHash
+        !(await this.matchesArtifactStageOwner(stage))
       )
         throw new Error('Artifact stage recovery identity is unavailable.');
       if (stage.state === 'closed-not-committed') return 'not-committed' as const;
@@ -748,7 +750,7 @@ export class LocodeArtifactService {
       !stage ||
       stage.kind !== 'artifact' ||
       stage.applicationId !== this.applicationId ||
-      stage.authContextHash !== this.stageAuthContextHash
+      !(await this.matchesArtifactStageOwner(stage))
     ) {
       return undefined;
     }
@@ -1668,7 +1670,248 @@ export class LocodeArtifactService {
     );
   }
 
+  private async readDesignDocumentOwner(): Promise<string> {
+    const application = await this.client.request<unknown>(
+      `/app/info/${encodeURIComponent(this.applicationId)}`,
+    );
+    const user = await this.client.request<unknown>('/sys/auth/currentUser');
+    if (
+      !isRecord(application) ||
+      application.applicationId !== this.applicationId ||
+      typeof application.topUnit !== 'string' ||
+      !application.topUnit.trim() ||
+      !isRecord(user) ||
+      typeof user.userCode !== 'string' ||
+      !user.userCode.trim() ||
+      user.userCode === 'anonymous'
+    )
+      throw new Error(
+        'DESIGN_DOCUMENT_OWNER_UNAVAILABLE: Native application and authenticated owner are required.',
+      );
+    return artifactDiffDigest({
+      applicationId: this.applicationId,
+      topUnit: application.topUnit,
+      userCode: user.userCode,
+    });
+  }
+
+  private async matchesArtifactStageOwner(stage: LocodeStageRecord): Promise<boolean> {
+    if (stage.designDocumentOwnerFingerprint) {
+      return (
+        stage.kind === 'artifact' &&
+        stage.preparedRequest?.expectedNoDesignDocuments === true &&
+        stage.designDocumentOwnerFingerprint === (await this.readDesignDocumentOwner())
+      );
+    }
+    return stage.authContextHash === this.stageAuthContextHash;
+  }
+
+  /** Native application inventory only; local VFS placeholders are never document identities. */
+  async readNativeDesignDocuments(): Promise<{ documents: LocodeDesignDocumentSummary[] }> {
+    const payload = await this.client.request<unknown>(
+      `/app/document/list/${encodeURIComponent(this.applicationId)}`,
+    );
+    if (!Array.isArray(payload))
+      throw new Error(
+        'DESIGN_DOCUMENT_DISCOVERY_UNAVAILABLE: Native document inventory is required.',
+      );
+    const documents: LocodeDesignDocumentSummary[] = [];
+    const ids = new Set<string>();
+    for (const row of payload) {
+      if (
+        !isRecord(row) ||
+        typeof row.docId !== 'string' ||
+        !row.docId.trim() ||
+        row.docId !== row.docId.trim() ||
+        row.applicationId !== this.applicationId ||
+        typeof row.docType !== 'string' ||
+        !row.docType.trim() ||
+        row.docType !== row.docType.trim() ||
+        ids.has(row.docId) ||
+        (row.deleted !== undefined && typeof row.deleted !== 'boolean') ||
+        (row.docName != null && typeof row.docName !== 'string') ||
+        (row.moduleId != null &&
+          (typeof row.moduleId !== 'string' ||
+            !row.moduleId.trim() ||
+            row.moduleId !== row.moduleId.trim()))
+      )
+        throw new Error(
+          'DESIGN_DOCUMENT_DISCOVERY_INVALID: Native document inventory has invalid identity, application, deletion state or duplicate rows.',
+        );
+      ids.add(row.docId);
+      // The native list endpoint already scopes to active documents. Check any
+      // explicit deletion flag too; no missing/invalid row becomes zero candidates.
+      if (row.deleted === true || row.docType !== 'tableDesign') continue;
+      documents.push({
+        docId: row.docId,
+        applicationId: this.applicationId,
+        docType: 'tableDesign',
+        ...(typeof row.docName === 'string' ? { docName: row.docName } : {}),
+        ...(typeof row.moduleId === 'string' ? { moduleId: row.moduleId } : {}),
+      });
+    }
+    return { documents };
+  }
+
+  private async assertNoDesignDocuments(): Promise<void> {
+    if ((await this.readNativeDesignDocuments()).documents.length)
+      throw new Error(
+        'DESIGN_DOCUMENT_EXISTS: Read and select the existing native design document.',
+      );
+  }
+
+  async stageDesignDocument(input: LocodeDesignDocumentStageInput): Promise<LocodeStageResult> {
+    if (input.expectedNoDesignDocuments !== true || !input.name?.trim() || !input.moduleId?.trim())
+      throw new Error(
+        'First design creation requires name, actual moduleId and expectedNoDesignDocuments:true.',
+      );
+    const owner = await this.readDesignDocumentOwner();
+    const slotId = `locode-design-slot-${owner}`;
+    const intent = {
+      name: input.name.trim(),
+      moduleId: input.moduleId.trim(),
+      ...(input.path ? { path: input.path } : {}),
+    };
+    const inputDigest = await artifactDiffDigest(intent);
+    return this.stageRepository.withLease(slotId, async () => {
+      const slot = await this.stageRepository.get<{ stageId: string; inputDigest: string }>(slotId);
+      if (slot) {
+        if (
+          slot.kind !== 'design-document-slot' ||
+          slot.applicationId !== this.applicationId ||
+          slot.designDocumentOwnerFingerprint !== owner
+        )
+          throw new Error('DESIGN_DOCUMENT_SLOT_INVALID: Preserve the original creation evidence.');
+        return this.stageRepository.withLease(slot.payload.stageId, async () => {
+          const previous = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(
+            slot.payload.stageId,
+          );
+          if (
+            !previous ||
+            previous.kind !== 'artifact' ||
+            previous.preparedRequest?.expectedNoDesignDocuments !== true ||
+            (previous.state === 'completed' && !previous.result) ||
+            previous.designDocumentOwnerFingerprint !== owner ||
+            previous.applicationId !== this.applicationId
+          )
+            throw new Error(
+              'DESIGN_DOCUMENT_SLOT_INVALID: Original stage is unavailable; do not recreate.',
+            );
+          if (
+            previous.workspaceCommitPending === true ||
+            previous.state === 'pending' ||
+            previous.state === 'running'
+          ) {
+            if (slot.payload.inputDigest !== inputDigest)
+              throw new Error(
+                'DESIGN_DOCUMENT_CREATION_PENDING: Preserve the original stage and intent; read its original receipt before changing it.',
+              );
+            return {
+              ok: true,
+              issues: [],
+              stageId: previous.id,
+              artifacts: previous.payload.map((item, index) => stageSummary(item, index)),
+            };
+          }
+          if (
+            previous.state !== 'completed' &&
+            previous.state !== 'failed' &&
+            previous.state !== 'closed-not-committed'
+          )
+            throw new Error('DESIGN_DOCUMENT_CREATION_PENDING: Original stage is not resolved.');
+          // Definite rejection or a completed document later deleted permits a fresh
+          // review, while the old stage ID and native operation remain immutable.
+          await this.assertNoDesignDocuments();
+          return this.createFirstDesignStage(intent, inputDigest, owner, slotId);
+        });
+      }
+      await this.assertNoDesignDocuments();
+      return this.createFirstDesignStage(intent, inputDigest, owner, slotId);
+    });
+  }
+
+  /** Host-only frozen DB targets; this does not reselect, commit or mutate a stage. */
+  async readStagedDatabaseTargets(stageId: string) {
+    const stage = await this.stageRepository.get<StagedArtifact[]>(stageId);
+    if (
+      !stage ||
+      stage.kind !== 'artifact' ||
+      stage.applicationId !== this.applicationId ||
+      !(await this.matchesArtifactStageOwner(stage))
+    )
+      throw new Error('Artifact stage identity is unavailable.');
+    const designs = stage.payload.filter((artifact) => artifact.input.fileType === 'db');
+    return {
+      stageId: stage.id,
+      docIds: designs.map((artifact) => artifact.fileId),
+      resourceIds: [
+        ...new Set(
+          designs.flatMap((artifact) =>
+            Array.isArray(artifact.input.content?.resources)
+              ? artifact.input.content.resources.flatMap((resource) =>
+                  isRecord(resource) && typeof resource.resourceId === 'string'
+                    ? [resource.resourceId]
+                    : [],
+                )
+              : [],
+          ),
+        ),
+      ],
+      firstDesign: stage.preparedRequest?.expectedNoDesignDocuments === true,
+      receiptOnly:
+        stage.workspaceCommitPending === true || (stage.state === 'completed' && !!stage.result),
+    };
+  }
+
+  private async createFirstDesignStage(
+    input: Omit<LocodeDesignDocumentStageInput, 'expectedNoDesignDocuments'>,
+    inputDigest: string,
+    owner: string,
+    slotId: string,
+  ): Promise<LocodeStageResult> {
+    const id = crypto.randomUUID().replace(/-/g, '');
+    const result = await this.stageArtifactBatch(
+      [
+        {
+          fileType: 'db',
+          docType: 'tableDesign',
+          fileId: id,
+          name: input.name,
+          moduleId: input.moduleId,
+          path: input.path ?? `${input.name}.db.json`,
+          content: {
+            type: 'database-er-module-table-design',
+            format: 'unified',
+            version: 2,
+            resources: [],
+            tables: [],
+            graph: { id, name: input.name, tableIds: [], tables: [], relations: [], groups: [] },
+          },
+        },
+      ],
+      { expectedNoDesignDocuments: true, owner },
+    );
+    if (!result.ok || !result.stageId) return result;
+    const slot = createStageRecord({
+      id: slotId,
+      kind: 'design-document-slot',
+      applicationId: this.applicationId,
+      authContextHash: this.stageAuthContextHash,
+      payload: { stageId: result.stageId, inputDigest },
+    });
+    slot.designDocumentOwnerFingerprint = owner;
+    await this.stageRepository.put(slot);
+    return result;
+  }
+
   async stageArtifacts(artifacts: LocodeArtifactInput[]): Promise<LocodeStageResult> {
+    return this.stageArtifactBatch(artifacts);
+  }
+
+  private async stageArtifactBatch(
+    artifacts: LocodeArtifactInput[],
+    firstDesign?: { expectedNoDesignDocuments: true; owner: string },
+  ): Promise<LocodeStageResult> {
     if (artifacts.length === 0) {
       throw new LocodeArtifactsRequiredError(
         'stageArtifacts requires at least one artifact and will not create an empty stage.',
@@ -1837,7 +2080,7 @@ export class LocodeArtifactService {
         artifacts: staged.map((item, artifactIndex) => stageSummary(item, artifactIndex)),
       };
     }
-    const stageId = createId('locode-stage');
+    const stageId = createId(firstDesign ? 'locode-design-stage' : 'locode-stage');
     const record = createStageRecord({
       id: stageId,
       kind: 'artifact',
@@ -1851,6 +2094,10 @@ export class LocodeArtifactService {
       context?.application ?? (await this.getApplicationInfo()),
       stageId,
     );
+    if (firstDesign) {
+      record.designDocumentOwnerFingerprint = firstDesign.owner;
+      record.preparedRequest.expectedNoDesignDocuments = true;
+    }
     await this.stageRepository.put(record);
     return {
       ...validation,
@@ -1866,7 +2113,7 @@ export class LocodeArtifactService {
         if (!stage || stage.kind !== 'artifact' || stage.applicationId !== this.applicationId) {
           throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         }
-        if (stage.authContextHash !== this.stageAuthContextHash) {
+        if (!(await this.matchesArtifactStageOwner(stage))) {
           throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         }
         if (stage.state === 'closed-not-committed') {
@@ -2151,6 +2398,38 @@ export class LocodeArtifactService {
     response: Record<string, unknown>,
   ): Promise<LocodeCommitResult> {
     const stageId = stage.id;
+    if (stage.preparedRequest?.expectedNoDesignDocuments === true) {
+      try {
+        const artifact = stage.payload[0];
+        if (stage.payload.length !== 1 || !artifact || artifact.input.fileType !== 'db')
+          throw new Error('First design stage has invalid native identity.');
+        this.projectGeneration.frozen(stage.preparedRequest.expectedGeneration);
+        this.invalidateApplicationContext();
+        const saved = await this.readFile({ fileId: artifact.fileId, fileType: 'db' });
+        if (
+          saved.ref.raw.docType !== 'tableDesign' ||
+          saved.ref.moduleId !== artifact.moduleId ||
+          (await artifactDiffDigest(saved.content)) !==
+            (await artifactDiffDigest(artifact.input.content))
+        )
+          throw new Error(
+            'Saved design document does not match the reviewed identity and content.',
+          );
+        const state = await this.readSharedFileTreeManifest();
+        if (
+          !state.manifest.nodes.some(
+            (node) =>
+              node.type === 'file' &&
+              node.fileType === 'db' &&
+              node.docType === 'tableDesign' &&
+              node.remoteId === artifact.fileId,
+          )
+        )
+          throw new Error('Saved design document is missing its native workspace identity.');
+      } catch (error) {
+        throw workspaceCommitFailure(error, stageId, this.applicationId, stage.preparedRequest);
+      }
+    }
     const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
       fileId: artifact.fileId,
       ...(artifact.path ? { path: artifact.path } : {}),

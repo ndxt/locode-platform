@@ -56,6 +56,30 @@ publishes DDL, saves an offline substitute, or completes verification.
 
 ## Design identity and batch scope
 
+Resolve the database and design document independently before creating tables. With zero bound
+databases, ask the developer to bind one and continue independent work. With one resource, use it
+unless an explicit prior choice is invalid or conflicting. With several, use the developer's
+explicit session/plan choice or ask. A default flag, open ER tab or hidden snapshot is not that
+choice. List all native table-design documents for this application: zero requires native creation
+as below, one uses its real docId, several require an explicit choice. A single V2 document can
+contain several resources, so never filter the document candidates by the chosen database.
+An explicit missing, inaccessible or conflicting target never falls back to another candidate.
+
+In embedded ShenBi, mcp__locode_db_host__get_selection reports the independent decisions and actual
+candidates. Confirm explicit choices with mcp__locode_db_host__select_targets, retaining the actual
+resourceId/docId and session or freshly read bound-plan source. This normal permission confirms
+the target only, not a table change, DDL or publication. Revalidate saved choices after restoration;
+switching editor tabs must not override them.
+
+If no native design document exists, discover mcp__locode_db__stage_design_document and stage one
+empty V2 document in the actual module with expectedNoDesignDocuments:true. Keep its returned stage
+and native ID, then use the original artifact commit permission and independent native readback.
+A stage or local file alone is not a saved document. The native commit checks the zero-document
+baseline atomically. A conflict requires relisting and reviewing the current 0/1/multiple candidates.
+An unknown commit is recovered only through its original operation; never allocate another stage
+or ID to bypass it. Creating the document does not create a shared table or publish a database.
+Do not recreate physical tables merely to populate the canvas.
+
 V2 `tableDesign` documents use `resources[]` and a `resourceId` on every table. A database may appear in several documents: the single shared `F_TABLE_STRUCT` holds pending structure; membership, groups, layout and relation design belong to each `docId`. Live draft tools persist `F_TABLE_STRUCT`; saving a design file or returning generated JSON does not save a live shared draft. Read back its real draft ID and fingerprint. Keep canvas node ID, draftTableId and metadataTableId separate even when they happen to match. Same-name tables in different databases are different targets. Never choose an arbitrary document by database ID.
 
 DB business tools share the canonical application/resource, preview/confirmation and fingerprint

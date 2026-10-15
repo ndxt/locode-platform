@@ -23,6 +23,16 @@ plan references its overall plan by the real document ID; task IDs are unique wi
 Read the parent plan's relevant goals/constraints, then details only for the next working batch.
 Do not automatically copy every local task into the overall plan or overwrite another person's plan.
 
+For planned database work, retain two independent actual targets: the application-bound resourceId
+and the native design docId. Read explicit choices from the session or complete selected plan,
+then resolve them through locode-db. One candidate may be selected automatically; multiple
+candidates without a clear choice require clarification. Zero databases requires binding; zero
+design documents uses the native empty-document stage/commit/readback contract. A document can
+include several databases, so do not infer or filter its identity from a resource. Confirmed
+choices persist with the original session and are revalidated on continuation. An open tab, stale
+ID or default flag cannot silently replace them. Record actual saved identities and evidence in
+progress without treating selection or an empty document as table creation, publication or acceptance.
+
 ## Create a new plan with its actual type
 
 For a new plan in embedded ShenBi, discover the browser-only `mcp__locode_plan_host__create_plan`.

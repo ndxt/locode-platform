@@ -114,13 +114,16 @@ export async function readCompleteDatabaseRows(
   path: string,
   key: string,
   signal?: AbortSignal,
+  fixedQuery: Record<string, unknown> = {},
 ) {
   const result: Record<string, unknown>[] = [];
   const pageSize = 500;
   let expectedTotal: number | undefined;
   for (let pageNo = 1; pageNo <= 100; pageNo++) {
     signal?.throwIfAborted();
-    const payload = await client.request<unknown>(path, { query: { pageNo, pageSize } });
+    const payload = await client.request<unknown>(path, {
+      query: { ...fixedQuery, pageNo, pageSize },
+    });
     signal?.throwIfAborted();
     const rows = records(
       Array.isArray(payload) ? payload : isRecord(payload) ? payload.objList : undefined,

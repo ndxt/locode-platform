@@ -146,6 +146,10 @@ describe('durable supplementary message UI', () => {
     };
     root = createRoot(container);
     await act(() => root!.render(React.createElement(Composer, props)));
+    expect(container.querySelector('.composer-hint')).toBeNull();
+    expect(container.querySelector('.composer-followup-button')?.getAttribute('title')).toContain(
+      'at the next model request',
+    );
     await act(() =>
       container.querySelector('textarea')!.dispatchEvent(
         new KeyboardEvent('keydown', {

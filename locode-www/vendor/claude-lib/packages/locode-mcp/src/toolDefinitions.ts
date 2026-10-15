@@ -40,6 +40,7 @@ export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
 export const LOCODE_ID_GENERATE_TOOL_NAME = 'mcp__locode_id__generate';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
+export const LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME = 'mcp__locode_db__stage_design_document';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
 export const LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__insert_table_rows';
 export const LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__update_table_rows';
@@ -661,6 +662,22 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'List database resources already bound to the current application. Catalog discovery does not read tenant-wide resources or capture write baselines. If multiple resources are available, ask the user to select resourceId; read the selected context or preview before a database write.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
+    description:
+      'Stage the first native database ER design document only when the current application has no active tableDesign documents. Pass an actual moduleId, document name, optional workspace path and expectedNoDesignDocuments:true. This creates a reviewed empty V2 document stage with resources and tables empty; it does not select a database, save a document, create a table or execute DDL. Commit the returned original stage with artifact_commit, then independently read its exact fileId and select the saved document. The native commit atomically rechecks the complete application-wide candidate set and strict workspace revision; a stale discovery or existing document requires rediscovery. Preserve the original stage and operation receipt on unknown outcomes; never recreate or replay a write.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1 },
+        moduleId: { type: 'string', minLength: 1 },
+        path: { type: 'string', minLength: 1 },
+        expectedNoDesignDocuments: { type: 'boolean', const: true },
+      },
+      required: ['name', 'moduleId', 'expectedNoDesignDocuments'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
@@ -1576,6 +1593,7 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,

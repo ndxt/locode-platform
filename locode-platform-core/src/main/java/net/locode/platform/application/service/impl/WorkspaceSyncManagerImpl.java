@@ -744,6 +744,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         JSONArray changes = array(workspaceSync.get("changes"));
         JSONObject manifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
         stampMissingRevisions(manifest, String.valueOf(currentRevision));
+        validateDesignDocumentAbsence(applicationId, command, workspaceSync, manifest,
+                baseRevision, currentRevision);
         validateBaseRevision(command, workspaceSync, changes, manifest,
                 baseRevision, currentRevision);
         JSONObject previousManifest = deepCopy(manifest);
@@ -877,6 +879,41 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         if (value.length() > 160) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.field_length_exceeded", field));
+        }
+    }
+
+    private void validateDesignDocumentAbsence(String applicationId, WorkspaceSyncCommitCommand command,
+            JSONObject workspaceSync, JSONObject manifest, long baseRevision, long currentRevision) {
+        if (command.getExpectedNoDesignDocuments() == null) return;
+        List<WorkspaceSyncOperation> writes = command.getOperations().stream()
+                .filter(operation -> !"metadata".equals(operation.getKind())).toList();
+        boolean firstDesignOnly = Boolean.TRUE.equals(command.getExpectedNoDesignDocuments())
+                && writes.size() == 1 && "upsert".equals(writes.get(0).getKind())
+                && "db".equals(writes.get(0).getFileType())
+                && ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(writes.get(0).getNode().getString("docType"))
+                && findNode(array(manifest.get("nodes")), operationNodeId(writes.get(0))) == null
+                && command.getOperations().stream().filter(operation -> "metadata".equals(operation.getKind()))
+                        .allMatch(operation -> "directory".equals(operation.getNode().getString("type"))
+                                && findNode(array(manifest.get("nodes")), operationNodeId(operation)) == null);
+        if (!firstDesignOnly) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.workspace_first_design_only"));
+        }
+        if (baseRevision != currentRevision) {
+            throw conflict("WORKSPACE_DESIGN_DISCOVERY_STALE",
+                    I18nSupport.getMessage("error.611.workspace_design_discovery_stale"),
+                    workspaceSync, false, new JSONArray());
+        }
+        // All native document writers take the same application/workspace lock. The
+        // inventory includes active documents missing from the workspace manifest.
+        if (!applicationDocumentManager.listDocumentSummaries(applicationId, null,
+                ApplicationDocument.DOC_TYPE_TABLE_DESIGN).isEmpty()
+                || array(manifest.get("nodes")).stream().map(this::object)
+                        .anyMatch(node -> "file".equals(node.getString("type"))
+                                && ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(node.getString("docType")))) {
+            throw conflict("WORKSPACE_DESIGN_DOCUMENT_EXISTS",
+                    I18nSupport.getMessage("error.611.workspace_design_document_exists"),
+                    workspaceSync, false, new JSONArray());
         }
     }
 
@@ -1558,6 +1595,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         request.put("transactionId", command.getTransactionId());
         request.put("clientId", command.getClientId());
         request.put("baseRevision", command.getBaseRevision());
+        if (command.getExpectedNoDesignDocuments() != null)
+            request.put("expectedNoDesignDocuments", command.getExpectedNoDesignDocuments());
         JSONArray operations = new JSONArray();
         for (WorkspaceSyncOperation operation : command.getOperations()) {
             JSONObject fingerprint = (JSONObject) JSON.toJSON(operation);

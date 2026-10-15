@@ -50,6 +50,13 @@ class ModuleIdentityCapacityH2Test {
                     "existing_actual_common", "existing");
             Assertions.assertEquals("existing_actual_common", modules.requireCommonModuleId("existing"));
             Assertions.assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM F_MODULE_INFO", Integer.class));
+            for (String suffix : java.util.List.of("_db", "_files", "_flow")) {
+                jdbc.update("INSERT INTO F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE,MODULE_NAME) VALUES(?,?,'C','Retired storage')",
+                        "existing" + suffix, "existing");
+            }
+            var beforeLookup = jdbc.queryForList("SELECT * FROM F_MODULE_INFO ORDER BY MODULE_ID");
+            Assertions.assertEquals("existing_actual_common", modules.requireCommonModuleId("existing"));
+            Assertions.assertEquals(beforeLookup, jdbc.queryForList("SELECT * FROM F_MODULE_INFO ORDER BY MODULE_ID"));
         } finally {
             dataSource.destroy();
         }

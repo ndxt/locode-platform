@@ -105,8 +105,7 @@ export function Composer({
   const visibleCommandSuggestions = commandSuggestions.slice(0, 7);
   const menuSuggestions = commandMenuOpen ? visibleCommandSuggestions : atSuggestions;
   const composerHint =
-    commandArgumentHint ??
-    (running && canQueueUserInput ? t('composer.queueHint') : t('composer.shortcut'));
+    commandArgumentHint ?? (running && canQueueUserInput ? undefined : t('composer.shortcut'));
 
   useEffect(() => {
     setActiveIndex(0);
@@ -333,9 +332,11 @@ export function Composer({
               <Slash size={16} />
             </button>
           </div>
-          <span className="composer-hint" title={composerHint}>
-            {composerHint}
-          </span>
+          {composerHint && (
+            <span className="composer-hint" title={composerHint}>
+              {composerHint}
+            </span>
+          )}
           {(running && canQueueUserInput) || retryingSupplement ? (
             <button
               className="secondary-button composer-followup-button"

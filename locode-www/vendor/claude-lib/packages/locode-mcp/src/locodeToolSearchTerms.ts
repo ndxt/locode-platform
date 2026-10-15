@@ -32,6 +32,7 @@ const operationTerms: Readonly<Record<string, readonly string[]>> = {
   artifact__publish: ['发布', '上线'],
   artifact__resolve_uncertain: ['未知回执', '保存恢复'],
   db__list_resources: ['数据源', '数据库连接', '连接资源', '选择数据库'],
+  db__stage_design_document: ['创建ER文档', '新建数据库设计文档', '表设计文档', '空白ER'],
   db__read_context: ['表结构', '读取表', '查询表', '数据库文档', '表关系'],
   db__read_table_data: ['表数据', '查询数据', '读取数据'],
   db__create_draft_table: ['建表', '创建表', '生成表结构'],

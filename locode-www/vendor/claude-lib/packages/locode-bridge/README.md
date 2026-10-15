@@ -108,9 +108,28 @@ Max 默认仅发送基础工具 schema，Locode 领域工具通过公共 `ToolSe
 
 数据库上下文分别记录数据库资源 `resourceId` 与表设计文档 `docId`。只读发现展示完整候选；
 多库时默认标记与隐藏 AI 快照均不代表开发人员选择，同库有多个设计文档时也不代选。
-真实活动设计文档及之前明确选择可以复用，只有资源与文档均唯一时才自动绑定。
-每次发送前重新发现候选，已失效的选择不会回退为首项；未选择时不提供隐式数据库写目标，
-仍允许只读发现及与数据库无关的任务继续执行。
+实际宿主通过 canonical 资源目录及 `readNativeDesignDocuments` 读取原生候选；不使用
+UI 资源列表的本地清理逻辑，也不将文件树内未保存的本地 ER 算作已存在的 native 文档。
+两个维度分别按 0/1/多候选处理：唯一候选可自动使用，多候选通过根会话
+`mcp__locode_db_host__select_targets` 明确确认；活动 ER 标签不推导数据库或覆盖选择。
+该工具接受 `resourceId?`、`docId?`、`source:{kind:"session"}|{kind:"plan",planDocId}`，
+至少指定一轴；未传的轴保留原选择。计划来源需当前 ready 绑定及新读取的 native 计划。
+确认卡始终展示真实名称、ID、来源和旧选择，仅批准选择目标，不批准业务写入。
+目标保存在独立 agentMetadata，按 owner/租户/应用/引擎/会话隔离，不随 transcript 检查点覆盖。
+刷新恢复及每次使用前重新发现候选；显式选择失效、来源计划冲突时不回退唯一项，
+只有澄清并以 `replaceExisting:true` 重新确认才替换。授权等待期间的选择/目录/计划变化会拒绝保存。
+文档为 0 时只读返回 `create-required`，引导 canonical
+`mcp__locode_db__stage_design_document({name,moduleId,expectedNoDesignDocuments:true})`、
+原 artifact commit 及同 ID native 读回，不在初始化或发现时写文档。已有文档不按数据库过滤：
+一份 V2 文档可以保留多个 resources；复用文档不复制共享表、执行 DDL 或丢弃原成员布局。
+新建共享表前两目标都须确定；已有表操作不因缺 ER 文档而另建文档。
+confirmed DB 写在原权限允许后、native dispatch 前复核资源；普通 ER commit 核原 stage 的
+docId 与当前选择，首设计创建保留其冻结的零文档前置条件。未知/已完成原操作仍只读恢复回执，
+不因为选择变化重新派发。只读发现及与数据库无关的任务继续沿原合同执行。
+普通 Agent Write/Edit 更新 `.db.json` 时也在实际原子写入前重新核对所选文档及 VFS 登记的
+native docId，保留完整 Read、权限及原 CAS；不能用普通 Write 新建 ER 绕过原生零文档创建。
+该拦截仅作用于工具上下文，人工 ER 编辑及非数据库文件写入保持原合同。
+隐藏数据库快照（包括无 `.db.json` 后缀的别名）始终只读，不能作为普通文件写目标。
 
 浏览器宿主与 stdio 共享 Locode 工具定义、应用选择合同和写入执行服务。数据库工具保留
 预览/确认、草稿指纹和项目代数核验；宿主不再用旧 ER 写命令覆盖同名工具。共享表草稿
