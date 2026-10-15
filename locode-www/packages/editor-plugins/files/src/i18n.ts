@@ -258,14 +258,22 @@ export const filesLocaleResources = {
       moveMultiple: '移动 {{count}} 项',
       copyTo: '复制到',
       copyMultiple: '复制 {{count}} 项',
+      copyFileId: '复制文件ID',
       copyPath: '复制路径',
       delete: '删除',
       deleteMultiple: '删除 {{count}} 项',
     },
     clipboard: {
-      copied: '已复制 workspace 路径',
-      failed: '复制路径失败，请允许浏览器访问剪贴板后重试。',
-      unsupported: '当前浏览器不支持复制路径到剪贴板。',
+      path: {
+        copied: '已复制 workspace 路径',
+        failed: '复制路径失败，请允许浏览器访问剪贴板后重试。',
+        unsupported: '当前浏览器不支持复制路径到剪贴板。',
+      },
+      fileId: {
+        copied: '已复制文件ID',
+        failed: '复制文件ID失败，请允许浏览器访问剪贴板后重试。',
+        unsupported: '当前浏览器不支持复制文件ID到剪贴板。',
+      },
     },
     references: {
       invalidSourceDocument: '源文档格式无效',
@@ -583,14 +591,22 @@ export const filesLocaleResources = {
       moveMultiple: 'Move {{count}} items',
       copyTo: 'Copy to',
       copyMultiple: 'Copy {{count}} items',
+      copyFileId: 'Copy File ID',
       copyPath: 'Copy Path',
       delete: 'Delete',
       deleteMultiple: 'Delete {{count}} items',
     },
     clipboard: {
-      copied: 'Workspace path copied',
-      failed: 'Could not copy the path. Allow clipboard access in your browser and try again.',
-      unsupported: 'This browser does not support copying paths to the clipboard.',
+      path: {
+        copied: 'Workspace path copied',
+        failed: 'Could not copy the path. Allow clipboard access in your browser and try again.',
+        unsupported: 'This browser does not support copying paths to the clipboard.',
+      },
+      fileId: {
+        copied: 'File ID copied',
+        failed: 'Could not copy the file ID. Allow clipboard access in your browser and try again.',
+        unsupported: 'This browser does not support copying file IDs to the clipboard.',
+      },
     },
     references: {
       invalidSourceDocument: 'Invalid source document',

@@ -1462,7 +1462,8 @@ describe('FileExplorer', () => {
       const labels = within(menu)
         .getAllByRole('button')
         .map((button) => button.textContent);
-      expect(labels.indexOf('复制路径')).toBe(labels.indexOf('复制到') + 1);
+      expect(labels.indexOf('复制文件ID')).toBe(labels.indexOf('复制到') + 1);
+      expect(labels.indexOf('复制路径')).toBe(labels.indexOf('复制文件ID') + 1);
       fireEvent.click(within(menu).getByRole('button', { name: '复制路径' }));
 
       expect(writeText).toHaveBeenCalledExactlyOnceWith(copiedPath);
@@ -1494,6 +1495,7 @@ describe('FileExplorer', () => {
       vi.stubGlobal('navigator', { clipboard: { writeText } });
       renderExplorer();
       fireEvent.contextMenu(getNodeRow('dir-1'));
+      expect(screen.queryByRole('button', { name: '复制文件ID' })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
 
       expect(writeText).toHaveBeenCalledExactlyOnceWith('pages');
@@ -1523,6 +1525,105 @@ describe('FileExplorer', () => {
       fireEvent.contextMenu(getNodeRow('dir-1'));
       fireEvent.click(screen.getByRole('button', { name: '复制路径' }));
       expect(await screen.findByRole('status')).toHaveTextContent('已复制 workspace 路径');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('复制文件ID', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ['已同步文件优先复制后台身份', 'backend-document-id', 'backend-document-id'],
+      ['离线新文件复制自身身份', undefined, 'workspace-node-id'],
+      ['未绑定后台身份的文件复制自身身份', '', 'workspace-node-id'],
+    ])('%s，和当前打开标签无关', async (_scenario, remoteId, expectedId) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      const { onOpenFile, onCreateFile, onDeleteNode, onRefresh } = renderExplorer({
+        tree: [
+          {
+            id: 'workspace-node-id',
+            remoteId,
+            name: '右键文档',
+            type: 'file',
+            fileType: 'md',
+            path: '/业务目录/右键文档.md',
+          },
+        ],
+        activeFileId: 'another-open-document',
+      });
+      fireEvent.contextMenu(getNodeRow('workspace-node-id'));
+      fireEvent.click(screen.getByRole('button', { name: '复制文件ID' }));
+
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(expectedId);
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制文件ID');
+      expect(screen.queryByTestId('file-context-menu')).not.toBeInTheDocument();
+      expect(onOpenFile).not.toHaveBeenCalled();
+      expect(onCreateFile).not.toHaveBeenCalled();
+      expect(onDeleteNode).not.toHaveBeenCalled();
+      expect(onRefresh).not.toHaveBeenCalled();
+    });
+
+    it('多选时只复制右键目标的后台身份并保留选择', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      renderExplorer({
+        tree: [
+          {
+            id: 'selected-first',
+            remoteId: 'backend-first',
+            name: '第一份文档',
+            type: 'file',
+            fileType: 'md',
+            path: '/第一份文档.md',
+          },
+          {
+            id: 'selected-second',
+            remoteId: 'backend-second',
+            name: '第二份文档',
+            type: 'file',
+            fileType: 'api',
+            path: '/第二份文档.api.json',
+          },
+        ],
+        activeFileId: 'selected-first',
+      });
+      fireEvent.click(screen.getByText('第一份文档'), { ctrlKey: true });
+      fireEvent.click(screen.getByText('第二份文档'), { ctrlKey: true });
+      fireEvent.contextMenu(getNodeRow('selected-second'));
+      fireEvent.click(screen.getByRole('button', { name: '复制文件ID' }));
+
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('backend-second');
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制文件ID');
+      expectSelected('selected-first');
+      expectSelected('selected-second');
+    });
+
+    it('剪贴板不可用时显示文件ID复制提示', () => {
+      vi.stubGlobal('navigator', {});
+      renderExplorer({ initialExpandedIds: ['dir-1'] });
+      fireEvent.contextMenu(getNodeRow('file-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制文件ID' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('当前浏览器不支持复制文件ID到剪贴板。');
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('剪贴板拒绝时提示文件ID复制错误，重试成功后清除错误', async () => {
+      const writeText = vi.fn().mockRejectedValueOnce(new Error('NotAllowedError'));
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      renderExplorer({ initialExpandedIds: ['dir-1'] });
+      fireEvent.contextMenu(getNodeRow('file-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制文件ID' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('复制文件ID失败');
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      writeText.mockResolvedValueOnce(undefined);
+      fireEvent.contextMenu(getNodeRow('file-1'));
+      fireEvent.click(screen.getByRole('button', { name: '复制文件ID' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('已复制文件ID');
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
   });
@@ -1858,6 +1959,7 @@ describe('FileExplorer', () => {
     fireEvent.click(await screen.findByText('回收站'));
     fireEvent.click(screen.getByText('Deleted Page'));
     fireEvent.contextMenu(getNodeRow('__locode_recycle_bin__:page:deleted-page'));
+    expect(screen.queryByRole('button', { name: '复制文件ID' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('还原'));
 
     expect(onOpenFile).not.toHaveBeenCalled();

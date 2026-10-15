@@ -1912,6 +1912,12 @@ interface ContextMenuState {
   selectedRecycleTargets?: RecycleFileTarget[] | undefined;
 }
 
+type ClipboardCopyTarget = 'path' | 'fileId';
+interface ClipboardCopyResult {
+  target: ClipboardCopyTarget;
+  status: 'copied' | 'failed' | 'unsupported';
+}
+
 function DirectoryPickerDialog({
   mode,
   sourceName,
@@ -2146,7 +2152,7 @@ function ContextMenuPanel({
   openDirectoryAction,
   canMoveNode,
   canCopyNode,
-  onCopyPath,
+  onCopyText,
   handleDeleteNodes,
   handleRestoreRecycleNodes,
   handleRefreshRecycleBin,
@@ -2167,7 +2173,7 @@ function ContextMenuPanel({
   openDirectoryAction: (mode: 'move' | 'copy', nodeIds: string[]) => void;
   canMoveNode: boolean;
   canCopyNode: boolean;
-  onCopyPath: (path: string) => Promise<void>;
+  onCopyText: (value: string, target: ClipboardCopyTarget) => Promise<void>;
   handleDeleteNodes: (ids: string[]) => void | Promise<void>;
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
@@ -2520,10 +2526,22 @@ function ContextMenuPanel({
               </span>
             </MenuItemBtn>
           )}
+          {contextMenu.node.type === 'file' && (
+            <MenuItemBtn
+              onClick={() => {
+                const node = contextMenu.node!;
+                closeContextMenu();
+                void onCopyText(node.remoteId || node.id, 'fileId');
+              }}
+            >
+              <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
+              <span>{t('menu.copyFileId')}</span>
+            </MenuItemBtn>
+          )}
           <MenuItemBtn
             onClick={() => {
               closeContextMenu();
-              void onCopyPath(contextMenu.node!.path);
+              void onCopyText(toWorkspaceRelativePath(contextMenu.node!.path), 'path');
             }}
           >
             <Copy size={14} style={{ color: 'var(--color-text-secondary)' }} />
@@ -2628,9 +2646,7 @@ export function FileExplorer({
     selectedNodeIds: [],
   });
   const [directoryAction, setDirectoryAction] = useState<DirectoryActionState | null>(null);
-  const [pathCopyResult, setPathCopyResult] = useState<
-    'copied' | 'failed' | 'unsupported' | undefined
-  >();
+  const [clipboardCopyResult, setClipboardCopyResult] = useState<ClipboardCopyResult>();
   const [referencesState, setReferencesState] = useState<ReferencesDialogState | null>(null);
   const locateRequestSeqRef = useRef(0);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -2640,22 +2656,22 @@ export function FileExplorer({
   const deleteInFlightRef = useRef(false);
 
   useEffect(() => {
-    if (!pathCopyResult) return;
-    const timer = window.setTimeout(() => setPathCopyResult(undefined), 4000);
+    if (!clipboardCopyResult) return;
+    const timer = window.setTimeout(() => setClipboardCopyResult(undefined), 4000);
     return () => window.clearTimeout(timer);
-  }, [pathCopyResult]);
+  }, [clipboardCopyResult]);
 
-  const handleCopyPath = async (nodePath: string) => {
-    setPathCopyResult(undefined);
+  const handleCopyText = async (value: string, target: ClipboardCopyTarget) => {
+    setClipboardCopyResult(undefined);
     if (!navigator.clipboard?.writeText) {
-      setPathCopyResult('unsupported');
+      setClipboardCopyResult({ target, status: 'unsupported' });
       return;
     }
     try {
-      await navigator.clipboard.writeText(toWorkspaceRelativePath(nodePath));
-      setPathCopyResult('copied');
+      await navigator.clipboard.writeText(value);
+      setClipboardCopyResult({ target, status: 'copied' });
     } catch {
-      setPathCopyResult('failed');
+      setClipboardCopyResult({ target, status: 'failed' });
     }
   };
 
@@ -4258,15 +4274,18 @@ export function FileExplorer({
         )}
       </div>
 
-      {pathCopyResult && (
+      {clipboardCopyResult && (
         <div
-          role={pathCopyResult === 'copied' ? 'status' : 'alert'}
+          role={clipboardCopyResult.status === 'copied' ? 'status' : 'alert'}
           className="shrink-0 px-3 py-2 text-[12px]"
           style={{
-            color: pathCopyResult === 'copied' ? 'var(--text-secondary)' : 'var(--color-danger)',
+            color:
+              clipboardCopyResult.status === 'copied'
+                ? 'var(--text-secondary)'
+                : 'var(--color-danger)',
           }}
         >
-          {t(`clipboard.${pathCopyResult}`)}
+          {t(`clipboard.${clipboardCopyResult.target}.${clipboardCopyResult.status}`)}
         </div>
       )}
 
@@ -4282,7 +4301,7 @@ export function FileExplorer({
             openDirectoryAction={openDirectoryAction}
             canMoveNode={Boolean(onMoveNode)}
             canCopyNode={Boolean(onCopyNode)}
-            onCopyPath={handleCopyPath}
+            onCopyText={handleCopyText}
             handleDeleteNodes={handleDeleteNodes}
             handleRestoreRecycleNodes={handleRestoreRecycleNodes}
             handleRefreshRecycleBin={handleRefreshRecycleBin}

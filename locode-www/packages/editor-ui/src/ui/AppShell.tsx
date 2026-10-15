@@ -88,6 +88,7 @@ import {
   WORKSPACE_WORKBENCH_KEY,
   type WorkspacePersistenceAdapter,
 } from '../persistence/workspace-persistence';
+import { createMarkdownViewPreferences } from '../persistence/markdown-view-preferences';
 import {
   evaluateShortcutWhen,
   evaluateWhenExpression,
@@ -1046,6 +1047,27 @@ export function AppShell({
     () => createWorkspacePersistenceService(workspaceId, resolvedPersistenceAdapter),
     [resolvedPersistenceAdapter, workspaceId],
   );
+  const markdownViewPreferences = React.useMemo(
+    () =>
+      createMarkdownViewPreferences(persistence, {
+        applicationId: pluginContext?.backend?.applicationId ?? workspaceId,
+        topUnit: pluginContext?.backend?.topUnit,
+        userCode: pluginContext?.backend?.userCode,
+      }),
+    [
+      persistence,
+      workspaceId,
+      pluginContext?.backend?.applicationId,
+      pluginContext?.backend?.topUnit,
+      pluginContext?.backend?.userCode,
+    ],
+  );
+  React.useEffect(() => {
+    const pruneExpired = () => void markdownViewPreferences.pruneExpired().catch(() => undefined);
+    pruneExpired();
+    const timer = window.setInterval(pruneExpired, 60 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [markdownViewPreferences]);
   const [loadedLayoutState, setLoadedLayoutState] = React.useState<StoredLayoutState | null>(null);
   const [layoutHydrated, setLayoutHydrated] = React.useState(false);
   const [preferencesHydrated, setPreferencesHydrated] = React.useState(false);
@@ -4936,6 +4958,9 @@ export function AppShell({
                 </div>
               ) : activeFileTab?.fileType === 'md' ? (
                 <MarkdownDocumentEditor
+                  key={activeFileTab.fileId}
+                  documentId={activeFileTab.fileId}
+                  viewPreferences={markdownViewPreferences}
                   fileName={activeFileTab.fileName}
                   content={canvasRendererContent}
                   document={canvasDocContext.context}

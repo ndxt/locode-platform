@@ -4,10 +4,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Columns2, Eye, FileText } from 'lucide-react';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import { TooltipButton } from './FloatingTooltip';
-
-type MarkdownViewMode = 'source' | 'split' | 'preview';
+import type {
+  MarkdownViewMode,
+  MarkdownViewPreferences,
+} from '../persistence/markdown-view-preferences';
 
 export interface MarkdownDocumentEditorProps {
+  documentId?: string | undefined;
+  viewPreferences?: MarkdownViewPreferences | undefined;
   fileName?: string | undefined;
   content?: object | string | undefined;
   document?: CanvasRendererDocumentContext | undefined;
@@ -18,6 +22,7 @@ export interface MarkdownDocumentEditorProps {
 
 const HISTORY_LIMIT = 200;
 const GENERATING_PREVIEW_THROTTLE_MS = 1000;
+const ACTIVE_VIEW_PREFERENCE_REFRESH_MS = 60 * 60 * 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -240,6 +245,8 @@ export function MarkdownDocumentPreview({ content }: { content: string }) {
 }
 
 export function MarkdownDocumentEditor({
+  documentId,
+  viewPreferences,
   fileName,
   content,
   document,
@@ -251,7 +258,8 @@ export function MarkdownDocumentEditor({
   const initialContent = useMemo(() => coerceMarkdownContent(content), [content]);
   const [source, setSource] = useState(initialContent);
   const [previewSource, setPreviewSource] = useState(initialContent);
-  const [viewMode, setViewMode] = useState<MarkdownViewMode>('split');
+  const [viewMode, setViewMode] = useState<MarkdownViewMode>('source');
+  const viewModeChangeVersionRef = useRef(0);
   const sourceRef = useRef(source);
   const previewSourceRef = useRef(previewSource);
   const sourceElementRef = useRef<HTMLTextAreaElement | null>(null);
@@ -265,6 +273,37 @@ export function MarkdownDocumentEditor({
   const historyRef = useRef<string[]>([initialContent]);
   const historyIndexRef = useRef(0);
   const documentRef = useRef(document);
+
+  useEffect(() => {
+    setViewMode('source');
+    if (!documentId || !viewPreferences) return;
+    let cancelled = false;
+    const changeVersion = viewModeChangeVersionRef.current;
+    void viewPreferences
+      .openDocument(documentId)
+      .then((mode) => {
+        if (!cancelled && viewModeChangeVersionRef.current === changeVersion) setViewMode(mode);
+      })
+      .catch(() => undefined);
+    const timer = window.setInterval(() => {
+      void viewPreferences.openDocument(documentId).catch(() => undefined);
+    }, ACTIVE_VIEW_PREFERENCE_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [documentId, viewPreferences]);
+
+  const changeViewMode = useCallback(
+    (mode: MarkdownViewMode) => {
+      viewModeChangeVersionRef.current += 1;
+      setViewMode(mode);
+      if (documentId && viewPreferences) {
+        void viewPreferences.setMode(documentId, mode).catch(() => undefined);
+      }
+    },
+    [documentId, viewPreferences],
+  );
 
   const reportUndoRedoState = useCallback(() => {
     document?.reportUndoRedoState({
@@ -502,22 +541,25 @@ export function MarkdownDocumentEditor({
         >
           <TooltipButton
             label={i18n.t('shellChrome.markdown.source', { ns: 'editorUi' })}
+            aria-pressed={viewMode === 'source'}
             className={viewMode === 'source' ? 'is-active' : ''}
-            onClick={() => setViewMode('source')}
+            onClick={() => changeViewMode('source')}
           >
             <FileText size={15} />
           </TooltipButton>
           <TooltipButton
             label={i18n.t('shellChrome.markdown.split', { ns: 'editorUi' })}
+            aria-pressed={viewMode === 'split'}
             className={viewMode === 'split' ? 'is-active' : ''}
-            onClick={() => setViewMode('split')}
+            onClick={() => changeViewMode('split')}
           >
             <Columns2 size={15} />
           </TooltipButton>
           <TooltipButton
             label={i18n.t('shellChrome.markdown.preview', { ns: 'editorUi' })}
+            aria-pressed={viewMode === 'preview'}
             className={viewMode === 'preview' ? 'is-active' : ''}
-            onClick={() => setViewMode('preview')}
+            onClick={() => changeViewMode('preview')}
           >
             <Eye size={15} />
           </TooltipButton>

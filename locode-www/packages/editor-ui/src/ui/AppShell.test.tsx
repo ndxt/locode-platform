@@ -4738,6 +4738,8 @@ describe('AppShell', () => {
     );
 
     expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('markdown-preview')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
     expect(screen.getByRole('heading', { name: 'README' })).toBeInTheDocument();
 
     const textarea = document.querySelector(
@@ -4779,6 +4781,60 @@ describe('AppShell', () => {
       '.shenbi-markdown-editor__source',
     ) as HTMLTextAreaElement;
     expect(textarea.readOnly).toBe(true);
+  });
+
+  it('restores Markdown view preferences by document ID with tenant, user and application isolation', async () => {
+    const modeButton = (mode: string) =>
+      screen.getByRole('button', {
+        name: i18n.t(`shellChrome.markdown.${mode}`, { ns: 'editorUi' }),
+      });
+    const records = new Map<string, unknown>();
+    const persistenceAdapter: WorkspacePersistenceAdapter = {
+      getJSON: async <T,>(workspaceId: string, namespace: string, key: string) =>
+        records.get(JSON.stringify([workspaceId, namespace, key])) as T | undefined,
+      setJSON: async (workspaceId, namespace, key, value) => {
+        records.set(JSON.stringify([workspaceId, namespace, key]), structuredClone(value));
+      },
+      remove: async (workspaceId, namespace, key) => {
+        records.delete(JSON.stringify([workspaceId, namespace, key]));
+      },
+    };
+    const renderShell = (userCode: string, applicationId: string, topUnit = 'tenant-a') => (
+      <AppShell
+        workspaceId="markdown-preferences"
+        persistenceAdapter={persistenceAdapter}
+        pluginContext={{
+          backend: { userCode, applicationId, topUnit, request: vi.fn() },
+        }}
+        tabs={[createMarkdownTab()]}
+        activeTabId="readme-1"
+        getRendererContent={() => '# README'}
+      >
+        <div>Content</div>
+      </AppShell>
+    );
+    const view = render(renderShell('user-a', 'app-a'));
+    expect(modeButton('source')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(modeButton('preview'));
+    await waitFor(() => {
+      expect(JSON.stringify([...records.values()])).toContain('preview');
+    });
+    view.rerender(renderShell('user-b', 'app-a'));
+    await waitFor(() => {
+      expect(modeButton('source')).toHaveAttribute('aria-pressed', 'true');
+    });
+    view.rerender(renderShell('user-a', 'app-b'));
+    await waitFor(() => {
+      expect(modeButton('source')).toHaveAttribute('aria-pressed', 'true');
+    });
+    view.rerender(renderShell('user-a', 'app-a', 'tenant-b'));
+    await waitFor(() => {
+      expect(modeButton('source')).toHaveAttribute('aria-pressed', 'true');
+    });
+    view.rerender(renderShell('user-a', 'app-a'));
+    await waitFor(() => {
+      expect(modeButton('preview')).toHaveAttribute('aria-pressed', 'true');
+    });
   });
 
   it('点击画布节点会触发 onCanvasSelectNode', () => {

@@ -1,10 +1,146 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
+import { i18n } from '@shenbi/i18n';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
+import {
+  createMarkdownViewPreferences,
+  type MarkdownViewMode,
+  type MarkdownViewPreferences,
+} from '../persistence/markdown-view-preferences';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function modeButton(mode: MarkdownViewMode) {
+  return screen.getByRole('button', {
+    name: i18n.t(`shellChrome.markdown.${mode}`, { ns: 'editorUi' }),
+  });
+}
+
+function preferences(): MarkdownViewPreferences {
+  const records = new Map<string, unknown>();
+  return createMarkdownViewPreferences(
+    {
+      getJSON: async <T,>(_namespace: string, key: string) => records.get(key) as T | undefined,
+      setJSON: async (_namespace, key, value) => void records.set(key, value),
+      remove: async (_namespace, key) => void records.delete(key),
+    },
+    { applicationId: 'app', topUnit: 'tenant', userCode: 'user' },
+  );
+}
+
+it('starts in source mode without a preview', () => {
+  render(<MarkdownDocumentEditor content="# First open" />);
+  expect(modeButton('source')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('textbox')).toHaveValue('# First open');
+  expect(screen.queryByTestId('markdown-preview')).not.toBeInTheDocument();
+});
+
+it('remembers each document independently across switches and reopen, even after renaming', async () => {
+  const viewPreferences = preferences();
+  const open = vi.spyOn(viewPreferences, 'openDocument');
+  const view = render(
+    <MarkdownDocumentEditor documentId="plan" fileName="Plan" viewPreferences={viewPreferences} />,
+  );
+  await waitFor(() => expect(open).toHaveBeenCalledWith('plan'));
+  fireEvent.click(modeButton('preview'));
+  await viewPreferences.pruneExpired();
+  view.rerender(
+    <MarkdownDocumentEditor documentId="requirement" viewPreferences={viewPreferences} />,
+  );
+  await waitFor(() => expect(modeButton('source')).toHaveAttribute('aria-pressed', 'true'));
+  fireEvent.click(modeButton('split'));
+  await viewPreferences.pruneExpired();
+  view.rerender(
+    <MarkdownDocumentEditor
+      documentId="plan"
+      fileName="Renamed Plan"
+      viewPreferences={viewPreferences}
+    />,
+  );
+  await waitFor(() => expect(modeButton('preview')).toHaveAttribute('aria-pressed', 'true'));
+  view.unmount();
+  render(<MarkdownDocumentEditor documentId="requirement" viewPreferences={viewPreferences} />);
+  await waitFor(() => expect(modeButton('split')).toHaveAttribute('aria-pressed', 'true'));
+});
+
+it('does not overwrite an immediate mode choice with a late preference read', async () => {
+  let resolve!: (mode: MarkdownViewMode) => void;
+  const viewPreferences: MarkdownViewPreferences = {
+    openDocument: () => new Promise((done) => (resolve = done)),
+    setMode: vi.fn().mockResolvedValue(undefined),
+    pruneExpired: vi.fn(),
+  };
+  render(<MarkdownDocumentEditor documentId="plan" viewPreferences={viewPreferences} />);
+  fireEvent.click(modeButton('split'));
+  await act(async () => resolve('preview'));
+  expect(modeButton('split')).toHaveAttribute('aria-pressed', 'true');
+  expect(viewPreferences.setMode).toHaveBeenCalledExactlyOnceWith('plan', 'split');
+});
+
+it('ignores a previous document read after switching documents', async () => {
+  let resolve!: (mode: MarkdownViewMode) => void;
+  const viewPreferences: MarkdownViewPreferences = {
+    openDocument: vi.fn((id) =>
+      id === 'a' ? new Promise((done) => (resolve = done)) : Promise.resolve('split'),
+    ),
+    setMode: vi.fn(),
+    pruneExpired: vi.fn(),
+  };
+  const view = render(<MarkdownDocumentEditor documentId="a" viewPreferences={viewPreferences} />);
+  view.rerender(<MarkdownDocumentEditor documentId="b" viewPreferences={viewPreferences} />);
+  await waitFor(() => expect(modeButton('split')).toHaveAttribute('aria-pressed', 'true'));
+  await act(async () => resolve('preview'));
+  expect(modeButton('split')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('keeps the active document fresh without reloading on content echoes and stops on close', async () => {
+  vi.useFakeTimers();
+  const viewPreferences: MarkdownViewPreferences = {
+    openDocument: vi.fn().mockResolvedValue('preview'),
+    setMode: vi.fn(),
+    pruneExpired: vi.fn(),
+  };
+  const view = render(
+    <MarkdownDocumentEditor
+      documentId="plan"
+      content="# First"
+      viewPreferences={viewPreferences}
+    />,
+  );
+  await act(async () => {});
+  view.rerender(
+    <MarkdownDocumentEditor
+      documentId="plan"
+      content="# Update"
+      viewPreferences={viewPreferences}
+    />,
+  );
+  expect(viewPreferences.openDocument).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTime(60 * 60 * 1000));
+  expect(viewPreferences.openDocument).toHaveBeenCalledTimes(2);
+  view.unmount();
+  await act(async () => vi.advanceTimersByTime(60 * 60 * 1000));
+  expect(viewPreferences.openDocument).toHaveBeenCalledTimes(2);
+});
+
+it('remains editable and allows mode changes when local preference storage fails', async () => {
+  const viewPreferences: MarkdownViewPreferences = {
+    openDocument: vi.fn().mockRejectedValue(new Error('unavailable')),
+    setMode: vi.fn().mockRejectedValue(new Error('quota')),
+    pruneExpired: vi.fn(),
+  };
+  render(<MarkdownDocumentEditor documentId="plan" viewPreferences={viewPreferences} />);
+  fireEvent.click(modeButton('split'));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Still editable' } });
+  await act(async () => {});
+  expect(modeButton('split')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('textbox')).toHaveValue('Still editable');
+});
 
 function host() {
   let handlers!: { get: () => string; replace: (content: string) => void };
