@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { readSkillFile } from '../src/index.mjs';
 import { createSkillsBundle, SKILL_NAMES } from '../src/manifest.mjs';
 
@@ -168,6 +169,96 @@ test('ontology guidance keeps native publication distinct from reviewed-draft ge
   assert.ok(publication.includes('Model Review panel'));
   assert.ok(generation.includes('not an ontology publication receipt'));
   assert.ok(generation.includes('actual plan dependencies'));
+});
+
+test('bundled ontology editing and review routes match the supported tools and actual UI labels', () => {
+  const bundle = createSkillsBundle();
+  const entry = assertReadableResource(bundle, 'locode-ontology', 'SKILL.md');
+  const editing = assertReadableResource(
+    bundle,
+    'locode-ontology',
+    'references/objects-actions.md',
+  );
+  const review = assertReadableResource(
+    bundle,
+    'locode-ontology',
+    'references/validation-security.md',
+  );
+  const root = assertReadableResource(bundle, 'locode', 'SKILL.md');
+  for (const content of [entry, editing, root]) {
+    assert.ok(content.includes('mcp__locode_file__read'));
+    assert.ok(content.includes('Read') && content.includes('Edit'));
+    assert.match(
+      content,
+      /artifact batch tools do not accept ontology|batch schemas do not accept\s+ontology/,
+    );
+  }
+  assert.match(editing, /file_read.*does not satisfy/);
+  assert.match(editing, /Matching native content needs no additional artifact commit/);
+  const definitions = readFileSync(
+    new URL(
+      '../../../vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  const batch = definitions.slice(definitions.indexOf('function artifactBatchInputSchema()'));
+  const types = [...batch.match(/enum:\s*\[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(
+    (item) => item[1],
+  );
+  assert.ok(types.includes('db') && types.includes('md'));
+  assert.ok(!types.includes('ontology'), 'guidance must not invent a generic ontology stage route');
+  const labels = JSON.parse(
+    readFileSync(
+      new URL('../../editor-plugins/ontology/src/locales/zh-CN.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const panel =
+    labels[
+      'plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.validationAndPublication'
+    ];
+  const more = labels['modelGraph.ModelGraph.aria-label.moreActions'];
+  for (const content of [entry, review]) {
+    assert.ok(content.includes(panel));
+    assert.ok(content.includes('Ctrl+J'));
+  }
+  assert.ok(review.includes(more));
+  assert.match(review, /Edits invalidate/);
+  assert.match(
+    review,
+    /Neither Browser nor stdio currently exposes a native ontology publication tool/,
+  );
+});
+
+test('ontology live diagnostics discover exact supported tools and do not substitute schema reads', () => {
+  const bundle = createSkillsBundle();
+  const entry = assertReadableResource(bundle, 'locode-ontology', 'SKILL.md');
+  const review = assertReadableResource(
+    bundle,
+    'locode-ontology',
+    'references/validation-security.md',
+  );
+  const discovery = JSON.parse(review.match(/```json\s*([\s\S]*?)```/)[1]);
+  assert.deepEqual(discovery.names, [
+    'mcp__locode_ontology__validate',
+    'mcp__locode_ontology__drift',
+  ]);
+  assert.equal(typeof discovery.query, 'string');
+  const definitions = readFileSync(
+    new URL(
+      '../../../vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  for (const name of discovery.names) {
+    assert.ok(definitions.includes(`'${name}'`), `${name} must be a canonical runtime tool`);
+    assert.ok(entry.includes(name));
+  }
+  assert.match(review, /discovery starts again for each new user run/);
+  assert.match(review, /schema`\s+only reads JSON Schema and cannot substitute/);
+  assert.match(review, /required tool unavailable/);
 });
 
 function literalReferencePaths(content) {

@@ -277,6 +277,66 @@ for (const engine of ['claude', 'pi'] as const) {
       }
     });
 
+    it('exposes broad ontology discovery truncation to the model and resolves validation exactly', async () => {
+      let validationCalls = 0;
+      const tools = createLocodeArtifactRuntimeTools({} as never).map((tool) =>
+        tool.name === 'mcp__locode_ontology__validate'
+          ? {
+              ...tool,
+              async *execute() {
+                yield* [];
+                validationCalls++;
+                return { content: 'validation fixture completed' };
+              },
+            }
+          : tool,
+      );
+      let step = 0;
+      const model = new ScriptedBrowserModel(async (request) => {
+        step++;
+        if (step === 1) {
+          return call({
+            query: 'ontology schema transitions conditions guard fields server schema',
+          });
+        }
+        if (step === 2) {
+          const names = request.tools.map((tool) => tool.name);
+          expect(names).toContain('mcp__locode_ontology__schema');
+          expect(names).not.toContain('mcp__locode_ontology__validate');
+          const discovery = request.messages.find((message) => message.role === 'tool');
+          expect(discovery?.content).toContain('Additional matching tools remain undiscovered');
+          expect(discovery?.content).toContain('request exact names');
+          return call({
+            query: 'mcp__locode_ontology__validate',
+            names: ['mcp__locode_ontology__validate'],
+          });
+        }
+        if (step === 3) {
+          expect(request.tools.map((tool) => tool.name)).toContain(
+            'mcp__locode_ontology__validate',
+          );
+          return call(
+            { applicationId: 'TestApp', moduleId: 'module-test' },
+            'mcp__locode_ontology__validate',
+          );
+        }
+        expect(validationCalls).toBe(1);
+        return stopped();
+      });
+      const r = await runtime(model, tools);
+      try {
+        const s = await r.createSession({ cwd: '/workspace' });
+        const events = await collectBrowserEvents(
+          s.send('Discover and validate the existing model'),
+        );
+        expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
+        expect(step).toBe(4);
+        expect(validationCalls).toBe(1);
+      } finally {
+        await r.dispose();
+      }
+    });
+
     it('still requests execution permission after Chinese discovery of a confirmed native write', async () => {
       let serviceAccesses = 0;
       let approvals = 0;

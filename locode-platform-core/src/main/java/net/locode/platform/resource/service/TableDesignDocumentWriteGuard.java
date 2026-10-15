@@ -75,7 +75,8 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                 || !Objects.equals(previous.getModuleId(), target.getModuleId())
                 || !Objects.equals(previous.getDocType(), target.getDocType())
                 || Boolean.TRUE.equals(previous.isDeleted()))) throw invalid("identity");
-        if (previous == null) scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
+        // A read-only update preview must enforce the same current stored module scope as a save.
+        scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
         JSONObject proposed = parse(content);
         JSONObject baseline = previous == null ? null : parseStored(previous.getDocContent());
         Map<String, JSONObject> before = baseline == null ? Map.of() : tables(baseline);

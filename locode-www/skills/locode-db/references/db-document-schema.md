@@ -2,10 +2,12 @@
 
 Use this reference for two cases:
 
-- Live Locode: understand hidden DB AI context files and valid ids.
+- Live Locode: read database context and update the explicitly selected native V2 ER design.
 - Offline fallback: write local `.db.json` metadata documents only when explicitly requested or no live tool/context path exists.
 
-Source contracts are in `packages/editor-plugins/database-er/src/types.ts`, `document.ts`, `adapters.ts`, and `apps/locode-shell/src/locode/database-resource-host.ts`.
+Source contracts are in `packages/editor-plugins/database-er/src/types.ts`, `document.ts`,
+`design-document-save.ts`, `table-identity.ts`, `packages/schema/types/table-design-structure.ts`,
+and the current native projections in `apps/locode-shell/src/locode/database-resources.ts`.
 
 ## Live Locode Resource Storage
 
@@ -106,6 +108,112 @@ Use relation edges only for real relationships. Edge endpoints must reference ex
 
 Groups are lightweight objects such as `{ "id": "group-attendance", "name": "考勤管理", "order": 10 }`. Keep groups business-oriented.
 
-## Persisted design V2
+## Persisted live design V2
 
-A `database-er-module-table-design` document uses `version: 2`, `format: "unified"`, `resources[]`, per-table `resourceId`, and `sources.draft` / `sources.metadata` with independent IDs. The table `id` and graph node ID describe the canvas. `docId` selects the file; resourceId does not select a unique file. Existing V1 is migrated without replacing source or extension data, using VFS revision checks and a recoverable migration journal.
+Use this shape when updating an existing native `tableDesign` document. The earlier
+`nodes`/`edges` examples describe the offline editor model, not the persisted V2 envelope.
+Read the complete selected document and preserve its identity, members, source snapshots,
+extensions, groups, layout and CAS baseline. A normal open/save of a stored V1 document keeps
+its docId and saves canonical V2; do not create a replacement document or run a global migration.
+
+- Root: `type: "database-er-module-table-design"`, `version: 2`, `format: "unified"`,
+  `resources`, `tables` and `graph`.
+- `resources[]`: `{resourceId, resourceName, databaseType?}` from the selected native database.
+  Every table's `resourceId` must match a declared resource. `id`/`name` are not these resource keys.
+- `tables[]`: canvas `id`, native `resourceId`, `tableName`, and independent `sources.draft`,
+  `sources.metadata` or `sources.physical` snapshots. The document docId, canvas id, draft id
+  and metadata id have separate meanings.
+- Each new or changed source needs its real native `id`, complete canonical `columns`, and
+  all intended source properties from independent native reads. Draft snapshots additionally
+  need the current native `draftFingerprint`. Canonical columns use `name`/`type` and the
+  applicable constraints, property names, labels, defaults and references; live draft-edit
+  input names `columnName`/`fieldType` are not replacements. Never copy one source's columns
+  into a different source without checking its own native evidence. Unchanged old sources
+  remain exact baselines, not new proof of identity or freshness.
+- Map each native column into its complete canonical source representation. Do not delete
+  constraints merely to make structural validation pass:
+
+  | Native read field | Canonical source field |
+  | --- | --- |
+  | `columnName` | `name` |
+  | `primaryKey` | `isPrimaryKey` |
+  | `mandatory` | `notNull` |
+  | `foreignKey` | `isForeignKey` |
+  | `maxLength` for a draft, or the actual metadata/physical size field | `length` |
+  | `fieldLabelName` | `label` |
+  | `columnComment` | `comment` |
+
+  Preserve `scale`, `propertyName`, the actual `autoIncrement`, defaults and applicable
+  generation/reference behavior. Flags must be actual JSON booleans; decode only a documented
+  native representation and never use JavaScript truthiness (`Boolean("false")` is true).
+  `length` and `scale` must be nonnegative safe-integer numbers when present; preserve zero
+  and false when meaningful instead of dropping them through `||` or a truthy check. A native
+  metadata decimal precision of zero means unspecified and is omitted, as in the current
+  native projection. Do not guess missing values or rewrite SQL default expressions.
+  Native extra fields may be retained under a column's `raw`; when retaining it, preserve
+  the complete native row, including its non-null fields, rather than a fabricated subset.
+  Native aliases such as `primaryKey` or `mandatory` do not belong at the canonical column's
+  top level. `fieldType` may remain as its separate original native field when present;
+  it does not replace canonical `type`.
+- Source `type` is layer-specific: draft columns use that draft's logical `fieldType` code
+  (for example `string` or `identity`); metadata and physical snapshots use their own native
+  display/SQL type projection (for example `VARCHAR`, `INT` or `BIGINT`). Preserve the current
+  projection's type normalization and sizing; do not apply the draft-write logical-type rule
+  to a metadata/physical snapshot, or reuse one layer's columns in another layer.
+- `graph.tables[]`: `{id, resourceId, tableName, position:{x,y}, groupIds:[]}` using the canvas
+  IDs. `graph.tableIds` lists those IDs; `graph.groups`, `graph.relations` and `graph.viewport`
+  retain the corresponding layout information. Persistent relation entries use the existing
+  canvas edge contract (`source`/`target` reference canvas IDs, optional handles, and existing
+  relation data such as `relationType`/`relationDetail`). Graph layout cannot
+  substitute for source columns; `graph.nodes[].data.columns` is not a persisted source.
+
+This is an illustrative shape, not native identity evidence or a ready-to-save payload. Replace
+all placeholder IDs/fingerprints and every source snapshot with complete independent reads of
+that source; the one-column example applies only to a table whose complete structure is that
+one column. Omit a source that does not exist rather than inventing it.
+
+```json
+{
+  "type": "database-er-module-table-design",
+  "version": 2,
+  "format": "unified",
+  "resources": [{"resourceId":"<selected-native-resource-id>","resourceName":"<resource-name>"}],
+  "tables": [{
+    "id":"canvas-table-1",
+    "resourceId":"<selected-native-resource-id>",
+    "tableName":"EXAMPLE_TABLE",
+    "sources": {
+      "draft": {
+        "id":"<native-draft-id>",
+        "tableName":"EXAMPLE_TABLE",
+        "draftFingerprint":"<fresh-native-draft-fingerprint>",
+        "columns":[{"name":"ID","type":"string","length":32,"isPrimaryKey":true,"notNull":true}]
+      }
+    }
+  }],
+  "graph": {
+    "id":"<existing-document-canvas-id>",
+    "name":"<design-name>",
+    "tableIds":["canvas-table-1"],
+    "tables":[{"id":"canvas-table-1","resourceId":"<selected-native-resource-id>","tableName":"EXAMPLE_TABLE","position":{"x":80,"y":80},"groupIds":[]}],
+    "groups":[],
+    "relations":[],
+    "viewport":{"x":0,"y":0,"zoom":1}
+  }
+}
+```
+
+For an existing document, load both `locode` and `locode-db`, then discover the ordinary
+`mcp__locode_artifact__validate` / `diff` / `stage` / `commit` tools. Embedded tools take selected
+workspace `paths` entries with explicit native `fileId` and `docType: "tableDesign"`; external
+stdio uses its declared inline `artifacts` envelope. Read the current tool schema. The separate
+`mcp__locode_db__stage_design_document` tool only stages a first empty document after zero native
+design documents were discovered. It is not the update path; do not send false or fabricated
+`expectedNoDesignDocuments` to it. A rejected schema or missing-Skill response is not a saved ER.
+
+After a local edit, validate the complete V2 document and review the diff before committing the
+original stage through its permission channel. Independently reread the same native docId and
+check members, full source snapshots, groups, positions and relations. A workspace Write success,
+green tool card, local canvas update or failed native sync does not establish native persistence.
+Retain unsaved/conflicted work and repair it explicitly; do not refresh it away, recreate the
+physical table, or replay an uncertain commit under a new ID.

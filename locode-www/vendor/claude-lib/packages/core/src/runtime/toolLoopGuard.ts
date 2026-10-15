@@ -52,12 +52,11 @@ export class ToolLoopGuard {
     this.prune();
     const key = this.identity([call.name, call.input]);
     const entry = key && this.entries.get(key);
+    const readOnly = isReadOnly(tool, call.input);
     if (
       !entry ||
-      (!entry.failure &&
-        (!isReadOnly(tool, call.input) ||
-          entry.readEpoch !== this.readEpoch ||
-          !entry.unchangedReads)) ||
+      (readOnly && entry.readEpoch !== this.readEpoch) ||
+      (!entry.failure && (!readOnly || !entry.unchangedReads)) ||
       entry.progress !== this.progress ||
       entry.retryAt <= this.now()
     ) {
@@ -79,9 +78,10 @@ export class ToolLoopGuard {
     tool?: Pick<RuntimeTool, 'effects'>,
   ): ToolLoopDecision {
     this.prune();
+    const readOnly = isReadOnly(tool, call.input);
     // Even failed/uncertain writes may have changed state. Never suppress their readback.
     if (
-      !isReadOnly(tool, call.input) &&
+      !readOnly &&
       (!tool?.effects || tool.effects.workspace === 'write' || tool.effects.external === 'write')
     ) {
       this.readEpoch += 1;
@@ -100,14 +100,12 @@ export class ToolLoopGuard {
     if (!failed) {
       if (previous?.success && previous.success !== outcome) this.progress += 1;
       const sameRead =
-        isReadOnly(tool, call.input) &&
+        readOnly &&
         previous?.success === outcome &&
         !previous.failure &&
         previous.progress === this.progress &&
         previous.readEpoch === this.readEpoch;
-      const unchangedReads = isReadOnly(tool, call.input)
-        ? (sameRead ? (previous.unchangedReads ?? 0) : 0) + 1
-        : 0;
+      const unchangedReads = readOnly ? (sameRead ? (previous.unchangedReads ?? 0) : 0) + 1 : 0;
       const entry: Observation = {
         seenAt: this.now(),
         success: outcome,
@@ -130,12 +128,17 @@ export class ToolLoopGuard {
           }
         : { result };
     }
-    const same = previous?.failure === outcome && previous.progress === this.progress;
+    const same =
+      previous?.failure === outcome &&
+      previous.progress === this.progress &&
+      (!readOnly || previous.readEpoch === this.readEpoch);
     const entry: Observation = {
       seenAt: this.now(),
       success: previous?.success,
       failure: outcome,
       failures: same ? previous.failures + 1 : 1,
+      // Read failures describe the state before a mutation; write failures must retain backoff.
+      readEpoch: readOnly ? this.readEpoch : undefined,
       progress: this.progress,
       retryAt: 0,
       lastToolUseId: call.id,
@@ -168,7 +171,7 @@ export class ToolLoopGuard {
     return [
       deferred ? 'Tool was NOT executed.' : 'Repeated tool failure detected.',
       `${entry.failures} actual failures with identical normalized arguments and error; no changed successful result observed.`,
-      `Last actual attempt: ${entry.lastToolUseId}. Identical retries are deferred until ${new Date(entry.retryAt).toISOString()} or a changed successful read/result.`,
+      `Last actual attempt: ${entry.lastToolUseId}. Identical retries are deferred until ${new Date(entry.retryAt).toISOString()}, a changed successful read/result${entry.readEpoch === undefined ? '' : ', or a mutation attempt before a fresh read'}.`,
       'Diagnose the cause, change the request, or continue independent work. For uncertain writes, read back before retrying. Keep this item incomplete; do not claim it was repaired.',
     ].join(' ');
   }

@@ -2497,6 +2497,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   );
   const [canvasNodes, setCanvasNodes] = useState<InteractiveTableNode[]>(interactiveNodes);
   const latestCanvasNodesRef = useRef<InteractiveTableNode[]>(canvasNodes);
+  const pendingCanvasViewportRef = useRef<Viewport | null>(null);
   const selectedVisibleNodes = useMemo(
     () =>
       selectedNodeId && visibleNodeIds.has(selectedNodeId)
@@ -2519,9 +2520,13 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     const current =
       useDatabaseErStore.getState().documentsByFileId[fileId] ??
       normalizeDatabaseDocument(context.content, fallbackName);
-    return isTableSearchActive
-      ? current
-      : applyCanvasNodePositionsToDocument(current, latestCanvasNodesRef.current);
+    if (isTableSearchActive) return current;
+    const positioned = applyCanvasNodePositionsToDocument(current, latestCanvasNodesRef.current);
+    // A newly imported/history document owns its viewport until the canvas moves to it.
+    if (pendingCanvasViewportRef.current === current.viewport) return positioned;
+    // Fit can finish before its deferred move-end event updates the working document.
+    const currentViewport = reactFlowInstance.current?.toObject().viewport;
+    return currentViewport ? { ...positioned, viewport: { ...currentViewport } } : positioned;
   }, [context.content, fallbackName, fileId, isTableSearchActive]);
 
   useEffect(() => {
@@ -2581,6 +2586,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       // Canvas positions belong to the body being replaced. A synchronous read
       // after import must not project those old positions onto the new body.
       latestCanvasNodesRef.current = [];
+      pendingCanvasViewportRef.current = next.viewport ?? null;
       replaceDocument(next, { markDirty: true, recordHistory, previousDocument: current });
     };
     const unregisterWorking = context.document.registerWorkingDocumentHandlers?.({
@@ -4953,6 +4959,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           }
         }}
         onMove={(_, nextViewport) => {
+          if (!isTableSearchActive) pendingCanvasViewportRef.current = null;
           scheduleViewportUpdate(nextViewport);
         }}
         onMoveStart={(event) => {

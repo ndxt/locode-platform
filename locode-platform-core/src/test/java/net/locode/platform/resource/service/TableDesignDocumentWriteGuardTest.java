@@ -214,6 +214,87 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
+    void identitySourcesKeepTheSeparateDraftAndMetadataWireProjections() {
+        Fixture f = new Fixture(); JSONObject content = f.content();
+        JSONObject draftId = JSONObject.of("columnName", "ID", "fieldType", "identity",
+                "primaryKey", true, "mandatory", true, "columnComment", "identity key");
+        f.draft.setMetadataJson(JSONObject.of("columns", JSONArray.of(draftId)));
+        JSONObject draftColumn = JSONObject.of("name", "ID", "type", "identity", "isPrimaryKey", true,
+                "notNull", true, "comment", "identity key", "raw", draftId);
+        JSONObject draftSource = f.source(content);
+        draftSource.put("draftFingerprint", f.draft.getDraftFingerprint());
+        draftSource.put("columns", JSONArray.of(draftColumn));
+
+        String metadataId = "native-identity-metadata";
+        MetaTable nativeTable = new MetaTable(); nativeTable.setTableId(metadataId);
+        nativeTable.setServiceId(RESOURCE); nativeTable.setTableName(TABLE);
+        MetaColumn id = new MetaColumn(metadataId, "ID"); id.setColumnType("BIGINT"); id.setFieldType("identity");
+        id.setPrimaryKey(true); id.setMandatory(true); nativeTable.addColumn(id);
+        Mockito.when(f.metadata.getMetaTableWithReferences(metadataId)).thenReturn(nativeTable);
+        JSONObject wire = JSONObject.parseObject(PageQueryResult.createResult(nativeTable.getColumns(), null).toResponseData().toJSONString());
+        JSONObject metadataRaw = wire.getJSONObject("data").getJSONArray("objList").getJSONObject(0);
+        Assertions.assertFalse(draftId.containsKey("autoIncrement"));
+        Assertions.assertFalse(draftId.containsKey("propertyName"));
+        Assertions.assertEquals(Boolean.TRUE, metadataRaw.get("autoIncrement"));
+        JSONObject metadataColumn = JSONObject.of("name", "ID", "type", "BIGINT", "fieldType", "identity",
+                "length", 0, "scale", 0, "propertyName", metadataRaw.get("propertyName"),
+                "isPrimaryKey", true, "notNull", true, "autoIncrement", true, "raw", metadataRaw);
+        content.getJSONArray("tables").getJSONObject(0).getJSONObject("sources").put("metadata",
+                JSONObject.of("id", metadataId, "columns", JSONArray.of(metadataColumn)));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            String proposed = content.toJSONString();
+            Assertions.assertEquals(proposed, f.guard.beforeWrite(f.target(null), proposed, "user"));
+            for (String mutation : List.of("draftAutoIncrement", "draftPropertyName", "metadataLogicalType", "fingerprintKey")) {
+                JSONObject changed = JSONObject.parseObject(proposed);
+                JSONObject sources = changed.getJSONArray("tables").getJSONObject(0).getJSONObject("sources");
+                JSONObject changedDraft = sources.getJSONObject("draft");
+                switch (mutation) {
+                    case "draftAutoIncrement" -> changedDraft.getJSONArray("columns").getJSONObject(0).put("autoIncrement", true);
+                    case "draftPropertyName" -> changedDraft.getJSONArray("columns").getJSONObject(0).put("propertyName", "id");
+                    case "metadataLogicalType" -> sources.getJSONObject("metadata").getJSONArray("columns").getJSONObject(0).put("type", "identity");
+                    case "fingerprintKey" -> changedDraft.put("fingerprint", changedDraft.remove("draftFingerprint"));
+                }
+                Assertions.assertThrows(RuntimeException.class,
+                        () -> f.guard.beforeWrite(f.target(null), changed.toJSONString(), "user"), mutation);
+            }
+        }
+    }
+
+    @Test
+    void existingUpdatePreviewChecksCurrentStoredModuleOwnershipBeforeSourceProof() {
+        for (String moduleId : List.of("missing-module", "foreign-module", APP)) {
+            Fixture f = new Fixture(); String content = f.content().toJSONString();
+            ApplicationDocument previous = f.target(content); previous.setModuleId(moduleId);
+            Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(previous);
+            Mockito.doThrow(new IllegalStateException("module scope rejected")).when(f.scopes)
+                    .assertCreationScope(APP, APP, moduleId);
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                Assertions.assertThrows(IllegalStateException.class,
+                        () -> f.guard.preview(previous, content, "user", false), moduleId);
+                Mockito.verifyNoInteractions(f.drafts, f.metadata, f.resources);
+                Assertions.assertEquals(content, previous.getDocContent());
+                Assertions.assertEquals(moduleId, previous.getModuleId());
+            }
+        }
+    }
+
+    @Test
+    void existingApplicationScopedUpdatePreviewKeepsTheUnboundNativeDocument() {
+        Fixture f = new Fixture(); String content = f.content().toJSONString();
+        ApplicationDocument previous = f.target(content); previous.setModuleId(null);
+        Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(previous);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject result = f.guard.preview(previous, content, "user", false);
+            Assertions.assertTrue(result.getBooleanValue("ok"));
+            Assertions.assertFalse(result.getBooleanValue("persisted"));
+            Mockito.verify(f.scopes).assertCreationScope(APP, APP, null);
+            Assertions.assertEquals(content, previous.getDocContent());
+            Assertions.assertEquals(DOC, previous.getDocId());
+            Assertions.assertNull(previous.getModuleId());
+        }
+    }
+
+    @Test
     void createWithoutDocumentIdIsValidButExplicitOccupiedIdAndMissingUpdateAreRejected() {
         Fixture f = new Fixture(); JSONObject content = f.content(); ApplicationDocument target = f.target(null);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {

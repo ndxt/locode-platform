@@ -1925,14 +1925,19 @@ describe('database resource host helpers', () => {
         draft: drafts.find((draft) => draft.tableName === input.tableName)!,
       })),
     });
+    let localRevision = 7;
     const context: LocodeDatabaseCommandContext = {
       applicationId: 'reload-design-app',
       filesystem,
       persistence: createMemoryPersistence(),
+      readDesignFile: vi.fn(async (fileId) => ({
+        content: filesystem.files.get(fileId)!.content,
+        localRevision,
+      })),
       writeDesignFile: vi.fn(async (fileId, content, revision) => {
-        expect(revision).toBe(7);
+        expect(revision).toBe(localRevision);
         await filesystem.writeFile(fileId, content);
-        return 8;
+        return ++localRevision;
       }),
     };
     await enqueueLocodeDatabaseDiffScan(context, api, { resource, force: true });
@@ -1940,6 +1945,7 @@ describe('database resource host helpers', () => {
       id: 'auto-graph',
       name: '自动表设计',
       localRevision: 7,
+      viewport: { x: 31.5, y: -92, zoom: 0.88 },
       resources: [{ resourceId: resource.serviceId, resourceName: resource.serviceName }],
       tableDesignSource: empty as unknown as Record<string, unknown>,
       nodes: drafts.slice(0, 2).map((draft, index) => ({
@@ -1976,6 +1982,7 @@ describe('database resource host helpers', () => {
     expect(saved).toMatchObject({
       localRevision: 8,
       content: {
+        graph: { viewport: document.viewport },
         tables: [
           { tableName: 'PARENT', sources: { draft: { id: 'shared-PARENT' } } },
           { tableName: 'EXTERNAL', sources: { draft: { id: 'shared-EXTERNAL' } } },
@@ -1998,6 +2005,17 @@ describe('database resource host helpers', () => {
       data: { groupIds: ['group-a', 'group-b'] },
     });
     expect(reopened?.document.edges).toEqual(document.edges);
+    expect(reopened?.document.viewport).toEqual(document.viewport);
+    const savedAgain = await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: 'auto-design-file',
+      document: reopened!.document,
+    });
+    expect(savedAgain).toMatchObject({
+      localRevision: 9,
+      content: { graph: { viewport: document.viewport } },
+    });
+    expect(context.writeDesignFile).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(filesystem.files.get('other-design-file'))).toBe(untouched);
     expect(api.publishTable).not.toHaveBeenCalled();
   });
 

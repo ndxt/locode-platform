@@ -75,3 +75,20 @@ it('reports already active deferred tools and retains an explicit overflow for a
   expect(activations[1]).toEqual([]);
   expect(again.data).toMatchObject({ activated: [], available: [{ name: 'mcp__api__read' }] });
 });
+
+it('reports a partial broad search in model-visible content without activating the remainder', async () => {
+  const { run, activations, active } = fixture();
+  const result = await run({ query: 'MCP API' });
+  expect(result.data).toMatchObject({ hasMore: true });
+  expect(result.content).toMatch(/Additional matching tools remain undiscovered \(1\)/);
+  expect(result.content).toContain('request exact names');
+  expect(activations[0]).toHaveLength(2);
+  const remaining = ['mcp__api__read', 'mcp__api__write', 'ReadMcpResourceExtra'].find(
+    (name) => !active.has(name),
+  )!;
+  expect(remaining).toBeDefined();
+  const complete = await run({ query: 'MCP API', names: [remaining] });
+  expect(active.has(remaining)).toBe(true);
+  expect(complete.data).toMatchObject({ hasMore: false });
+  expect(complete.content).not.toContain('remain undiscovered');
+});

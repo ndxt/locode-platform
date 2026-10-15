@@ -31,4 +31,7 @@ public interface ProjectWriteGateManager {
 
     /** 内部批量写入必须加入已有同项目 scope，不从服务器当前代数造请求证据。 */
     void requireScope(String applicationId, WriteMode minimumMode);
+
+    /** 仅从同事务已验证的 scope 继承原代数；无 scope 时拒绝，不读取当前数据库代数。 */
+    String scopeGeneration(String applicationId);
 }

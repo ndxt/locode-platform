@@ -14,7 +14,10 @@ type WorkingHandlers = Parameters<
   NonNullable<DocumentContext['registerWorkingDocumentHandlers']>
 >[0];
 type HistorySnapshot = NonNullable<ReturnType<NonNullable<DocumentContext['getHistorySnapshot']>>>;
-const canvas = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }));
+const canvas = vi.hoisted(() => ({
+  props: undefined as Record<string, unknown> | undefined,
+  tools: undefined as Record<string, unknown> | undefined,
+}));
 
 vi.mock('@xyflow/react', async () => ({
   ...(await vi.importActual<typeof import('@xyflow/react')>('@xyflow/react')),
@@ -24,7 +27,10 @@ vi.mock('@xyflow/react', async () => ({
   },
 }));
 vi.mock('@shenbi/editor-ui', () => ({
-  CanvasToolRail: () => null,
+  CanvasToolRail: (props: Record<string, unknown>) => {
+    canvas.tools = props;
+    return null;
+  },
   CanvasZoomHud: () => null,
   TooltipButton: () => null,
   exportElementAsPng: vi.fn(),
@@ -118,12 +124,56 @@ function host(document: DatabaseERDocument, snapshots = new Map<string, HistoryS
 
 beforeEach(() => {
   canvas.props = undefined;
+  canvas.tools = undefined;
   localStorage.clear();
   useDatabaseErStore.setState({ documentsByFileId: {}, compareResultsByFileId: {} });
 });
 afterEach(cleanup);
 
 describe('ER working document bridge', () => {
+  it('reads the fitted live viewport before the deferred move-end event without changing source fields', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    let liveViewport = { x: 0, y: 0, zoom: 1 };
+    const fitted = { x: 31.5, y: -92, zoom: 0.88 };
+    const instance = {
+      setViewport: vi.fn(async (next: typeof liveViewport) => {
+        liveViewport = next;
+        return true;
+      }),
+      fitView: vi.fn(async () => {
+        liveViewport = fitted;
+        (canvas.props?.onMove as (event: null, viewport: typeof fitted) => void)(null, fitted);
+        // The installed SDK resolves fitView before its deferred onMoveEnd callback.
+        return true;
+      }),
+      toObject: () => ({ viewport: liveViewport }),
+    };
+    act(() => (canvas.props?.onInit as (instance: unknown) => void)(instance));
+    await waitFor(() => expect(instance.setViewport).toHaveBeenCalled());
+    await act(async () => (canvas.tools?.onFit as () => void)());
+    expect(instance.fitView).toHaveBeenCalledOnce();
+    expect(useDatabaseErStore.getState().documentsByFileId.file?.viewport).toEqual(source.viewport);
+    bridge.execute.mockClear();
+    const snapshot = bridge.working.get();
+    expect(normalizeDatabaseDocument(snapshot).viewport).toEqual(fitted);
+    expect(bridge.execute).not.toHaveBeenCalled();
+    expect(normalizeDatabaseDocument(snapshot).nodes[0]?.data).toEqual(source.nodes[0]?.data);
+    await act(async () => {
+      await bridge.save();
+    });
+    const saved = bridge.execute.mock.calls.find(
+      ([name]) => name === 'locode.database.persistTableDesign',
+    );
+    expect((saved![1] as { document: DatabaseERDocument }).document.viewport).toEqual(fitted);
+    expect(
+      serializeDesignDocument((saved![1] as { document: DatabaseERDocument }).document),
+    ).toEqual(snapshot);
+  });
+
   it('reads pending canvas positions with the same payload as save, without writing', async () => {
     const source = design();
     useDatabaseErStore.getState().setDocument('file', source);
@@ -150,6 +200,62 @@ describe('ER working document bridge', () => {
     expect(
       serializeDesignDocument((saved![1] as { document: DatabaseERDocument }).document),
     ).toEqual(content);
+  });
+
+  it('keeps imported and history viewports before the canvas applies them, then reads later moves', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    let liveViewport = { x: 0, y: 0, zoom: 1 };
+    const instance = {
+      setViewport: vi.fn(async (next: typeof liveViewport) => {
+        liveViewport = next;
+        return true;
+      }),
+      toObject: () => ({ viewport: liveViewport }),
+    };
+    act(() => (canvas.props?.onInit as (instance: unknown) => void)(instance));
+    await waitFor(() => expect(instance.setViewport).toHaveBeenCalled());
+    const importedViewport = { x: 55, y: -123, zoom: 0.67 };
+    let immediate: object | string | undefined;
+    bridge.execute.mockClear();
+    await act(async () => {
+      bridge.working.replace(serializeDesignDocument({ ...source, viewport: importedViewport }));
+      expect(normalizeDatabaseDocument(bridge.working.get()).viewport).toEqual(importedViewport);
+      await bridge.save();
+      immediate = bridge.working.get();
+    });
+    expect(normalizeDatabaseDocument(immediate).viewport).toEqual(importedViewport);
+    act(() => {
+      bridge.undo();
+      immediate = bridge.working.get();
+    });
+    expect(normalizeDatabaseDocument(immediate).viewport).toEqual(source.viewport);
+    act(() => {
+      bridge.redo();
+      immediate = bridge.working.get();
+    });
+    expect(normalizeDatabaseDocument(immediate).viewport).toEqual(importedViewport);
+    const movedViewport = { x: 71, y: -142, zoom: 0.48 };
+    act(() => {
+      liveViewport = movedViewport;
+      (canvas.props?.onMove as (event: null, viewport: typeof movedViewport) => void)(
+        null,
+        movedViewport,
+      );
+      immediate = bridge.working.get();
+    });
+    expect(normalizeDatabaseDocument(immediate).viewport).toEqual(movedViewport);
+    expect(normalizeDatabaseDocument(immediate).nodes[0]?.data).toEqual(source.nodes[0]?.data);
+    expect(bridge.execute).toHaveBeenCalledOnce();
+    expect(bridge.execute).toHaveBeenCalledWith(
+      'locode.database.persistTableDesign',
+      expect.objectContaining({
+        document: expect.objectContaining({ viewport: importedViewport }),
+      }),
+    );
   });
 
   it('imports without saving, retains target identity, and keeps undo after host content echoes', async () => {

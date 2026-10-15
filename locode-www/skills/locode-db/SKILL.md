@@ -114,7 +114,12 @@ contract across hosts. Editor-only `mcp__locode_db_host__get_selection` and
 `mcp__locode_db_host__list_design_documents` are read-only context, not DB write alternatives.
 Attach created tables to an explicitly selected design document through its versioned artifact
 stage/commit separately; preserve existing members and layout, then independently reread the doc.
-Embedded tools use `{paths:[{path:"/workspace/module/design.db.json",fileId:"<explicit selected native docId>",docType:"tableDesign"}]}`.
+For an existing design, discover `mcp__locode_artifact__validate`, `mcp__locode_artifact__diff`,
+`mcp__locode_artifact__stage` and `mcp__locode_artifact__commit`. Load both `locode` and `locode-db`
+with the Skill tool before staging. `mcp__locode_db__stage_design_document` creates the first empty
+document only; it cannot update an existing document. Do not falsify `expectedNoDesignDocuments`
+to use that creation route for an update.
+Embedded artifact tools use `{paths:[{path:"/workspace/module/design.db.json",fileId:"<explicit selected native docId>",docType:"tableDesign"}]}`.
 Read the complete current V2 document first. The host must match that docId to the native workspace
 path and retain its CAS versions; graph.id and resourceId never fill a missing document choice.
 Current native ownership is resolved and checked by the canonical artifact service; do not infer
