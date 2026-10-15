@@ -2,13 +2,15 @@ package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.LeftRightPair;
-import net.locode.platform.framework.userunitengine.InnerUserUnitFilterCompileEngine;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
 import net.locode.platform.framework.userunitengine.SystemUserUnitFilterCalcContext;
 import net.locode.platform.framework.userunitengine.UserUnitFilterCalcContext;
 import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.resource.service.RoleFormulaManager;
 import net.locode.platform.system.po.UserUnit;
+import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
@@ -211,35 +213,54 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
             return null;
         }
         String targetUser;
+        String explicitUnit;
         String func;
         if (formula.startsWith(FORMULA_INITIATOR_PREFIX)) {
             targetUser = flowInst == null ? null : flowInst.getUserCode();
+            explicitUnit = flowInst == null ? null : flowInst.getUnitCode();
             func = formula.substring(FORMULA_INITIATOR_PREFIX.length());
         } else if (formula.startsWith(FORMULA_PRE_APPROVER_PREFIX)) {
             // 上一办理人：上一节点实例的提交人，缺失时兜底其办理人
             targetUser = preNodeInst == null ? null
                     : StringUtils.defaultIfBlank(preNodeInst.getLastUpdator(), preNodeInst.getUserCode());
+            explicitUnit = preNodeInst == null ? null : preNodeInst.getUnitCode();
             func = formula.substring(FORMULA_PRE_APPROVER_PREFIX.length());
         } else {
             return null;
         }
         if (StringUtils.isBlank(targetUser)) {
+            if ("deptManager".equals(func)) throw departmentUnresolved();
             return null;
         }
         if ("deptManager".equals(func)) {
-            // 目标人所在主机构（relType=rel 的任职，缺省第一个任职机构）内行政等级更高者
+            if (flowInst == null || StringUtils.isBlank(flowInst.getTopUnit())) throw departmentUnresolved();
             SystemUserUnitFilterCalcContext ecc =
                     new SystemUserUnitFilterCalcContext(flowInst.getTopUnit());
             List<UserUnit> userUnits = ecc.listUserUnits(targetUser);
-            if (userUnits == null || userUnits.isEmpty()) {
-                logger.warn("人员公式 {} 解析失败：用户 {} 无任职机构。", formula, targetUser);
-                return null;
+            if (userUnits == null) throw departmentUnresolved();
+            List<UserUnit> memberships = userUnits.stream()
+                    .filter(row -> row != null && targetUser.equals(row.getUserCode())
+                            && flowInst.getTopUnit().equals(row.getTopUnit()))
+                    .toList();
+            String unitCode;
+            if (StringUtils.isNotBlank(explicitUnit)) {
+                if (!validDepartment(ecc, explicitUnit) || memberships.stream()
+                        .noneMatch(row -> explicitUnit.equals(row.getUnitCode()))) throw departmentUnresolved();
+                unitCode = explicitUnit;
+            } else {
+                Set<String> workingUnits = new HashSet<>();
+                for (UserUnit row : memberships) {
+                    if ("F".equals(row.getRelType()) && validDepartment(ecc, row.getUnitCode())) {
+                        workingUnits.add(row.getUnitCode());
+                    }
+                }
+                if (workingUnits.size() != 1) throw departmentUnresolved();
+                unitCode = workingUnits.iterator().next();
             }
-            String unitCode = userUnits.stream()
-                    .filter(uu -> InnerUserUnitFilterCompileEngine.USER_FILTER_RELTYPE.equals(uu.getRelType()))
-                    .map(UserUnit::getUnitCode).findFirst()
-                    .orElseGet(() -> userUnits.get(0).getUnitCode());
-            return SysUserFilterEngine.calcUnitLeaderByUser(flowInst.getTopUnit(), targetUser, unitCode);
+            if (StringUtils.isBlank(ecc.getUserUnitRank(targetUser, unitCode))) throw departmentUnresolved();
+            Set<String> managers = SysUserFilterEngine.calcUnitLeaderByUser(flowInst.getTopUnit(), targetUser, unitCode);
+            if (managers == null || managers.isEmpty()) throw departmentUnresolved();
+            return managers;
         }
         if ("leader".equals(func)) {
             // 逐级向上所有主管（含部门、上级部门）
@@ -247,5 +268,17 @@ public class FlowAssigneeResolverImpl implements FlowAssigneeResolver {
         }
         logger.warn("未知审批人员公式：{}（合法形态 initiator./preApprover. + deptManager/leader）。", formula);
         return null;
+    }
+
+    private boolean validDepartment(UserUnitFilterCalcContext context, String unitCode) {
+        if (StringUtils.isBlank(unitCode)) return false;
+        UnitInfo unit = context.getUnitInfoByCode(unitCode);
+        return unit != null && unitCode.equals(unit.getUnitCode())
+                && context.getTopUnit().equals(unit.getTopUnit()) && "T".equals(unit.getUnitStatus());
+    }
+
+    private ObjectException departmentUnresolved() {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.approver_department_unresolved"));
     }
 }

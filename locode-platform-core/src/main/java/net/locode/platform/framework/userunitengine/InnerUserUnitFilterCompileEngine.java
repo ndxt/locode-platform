@@ -816,6 +816,7 @@ public abstract class InnerUserUnitFilterCompileEngine {
                 w = ecc.getAWord();
             }
         }
+        gene.setXzRank(rank);
         // 判断是否需要所有的
         if ("++".equals(w)) {// 所有的下级
             gene.setRankAllSub();
@@ -824,8 +825,6 @@ public abstract class InnerUserUnitFilterCompileEngine {
             gene.setRankAllTop();
             w = ecc.getAWord();
         }
-
-        gene.setXzRank(rank);
 
         if (")".equals(w)) {
             return true;

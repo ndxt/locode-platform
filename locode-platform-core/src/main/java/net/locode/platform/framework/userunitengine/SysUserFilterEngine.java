@@ -508,7 +508,7 @@ public final class SysUserFilterEngine {
     public static Set<String> calcUnitLeaderByUser(String topUnit, String userCode, String unitCode){
         UserUnitFilterCalcContext ecc = new SystemUserUnitFilterCalcContext(topUnit);
         ecc.addUserParam("self",userCode);
-        ecc.addUserParam("unit",unitCode);
+        ecc.addUnitParam("unit",unitCode);
         ecc.addRankParam("userRank",
                 ecc.getUserUnitRank( userCode,unitCode) );
         ecc.setFormula("D(unit)R(userRank--)");

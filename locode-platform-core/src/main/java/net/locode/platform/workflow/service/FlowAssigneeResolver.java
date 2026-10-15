@@ -68,11 +68,14 @@ public interface FlowAssigneeResolver {
      * 审批人员公式解析（A3-5，§4.5 人员公式函数）：{@code initiator.deptManager}
      * （流程发起人所在部门的主管）、{@code preApprover.leader}（上一办理人的
      * 逐级上级主管）类表达式换算为具体人员集合。
+     * deptManager 优先使用流程/上一节点的明确单位，验证同租户有效单位及目标人任职；
+     * 未指定单位时只接受唯一有效工作关系（F）单位，不取从属关系（T）或列表首项。
+     * 已识别 deptManager 缺少、歧义或无主管时抛出受控校验错误，不退回字面人员或常规分配。
      *
      * @param flowInst    流程实例（发起人来源）
      * @param preNodeInst 上一节点实例（上一办理人来源，preApprover 前缀使用；可为 null）
      * @param formula     人员公式表达式
-     * @return 解析出的人员集合；非公式形态（无保留前缀）或解析失败返回 null，
+     * @return 解析出的原生主管集合；非公式形态（无保留前缀）或其他公式解析失败返回 null，
      *         由调用方按流程变量名/字面 userCode 处理
      */
     Set<String> calcFormulaApprover(FlowInstance flowInst, NodeInstance preNodeInst, String formula);
