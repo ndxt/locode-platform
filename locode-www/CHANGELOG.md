@@ -1,5 +1,107 @@
 # CHANGELOG
 
+## cloud-v0.1.66 - 2026-10-15
+
+- Version: 0.1.66
+- Previous tag: cloud-v0.1.65
+- Source commit: ba0642d1cd0e034b3383dfe82e209cd04289b26a
+
+### Changes
+
+- ba0642d1c fix(build): 声明共享 MCP 与 Bridge 的核心运行库依赖
+- f7fbfcc53 fix(build): 限定运行端应用类型检查入口
+- 176fa1b9a fix(runtime): 应用路由中的移动页面不再挂载 PC 应用框架
+- 4d8e1a752 feat(editor): 添加复制文件ID并记住 Markdown 文档视图
+- f0b812d27 docs(sop): 明确数据库与 ER 文档选择的实现边界
+- f79948677 docs(sop): 记录多数据库与设计文档选择规则
+- 5da493511 Merge remote-tracking branch 'origin/master'
+- 09e81c168 fix(agent): 修复 SOP 试点续接、运行消息与诊断
+- 9f49db47d feat(workflow): 展示实例所属流程版本和用户机构名称
+- d92d60650 fix(workflow): 使用流程实例最近更新时间查询待办
+- 3587cf75a fix(workspace): 统一复制路径和 AI 引用的相对路径
+- 4d91e7d2a style(runtime): 调整权限提示面板宽度
+- 33104a119 style(editor): 调整流程节点状态颜色与搜索窗口布局
+- a37cf793b fix(runtime): 统一页面与操作的登录权限反馈
+- 57e337bf0 feat(gateway): 支持业务数据库事务内分配流水号
+- bb05c2d42 feat(sop): 用 Markdown 计划编排指导与持续开发
+- 7f0542789 fix(ui): 修复智能助手排版与拖动宽度边界
+- fe1a7d024 docs: restore migration documents under system process
+- 71ba9547c fix(i18n): 修复控制台问题空状态的中英文提示
+- 2dcdaa31e chore: ignore documentation cleanup workspace
+- 9b43dec1b docs: consolidate domain documentation and relocate machine assets
+- b9177d40d docs: plan documentation cleanup and relocate archive schema
+- 019da7d69 feat(agent): 共用已审工单API骨架并完成六项增量改进
+- 20ce63541 fix(agent): 修复生成边界并完善校验诊断和中文检索
+- 982107a18 test(agent): 完成数据库来源保存与必须工作收口
+- b91f67a20 fix(agent): 修复审批元数据读取并完成双账号终态核验
+- 489235de9 test(agent): 完成普通账号知识续轮与日志页修复验收
+- 2e0b12897 fix(agent): 收紧数据库来源合同并修复PAT流程审计与父代理恢复
+- a66b988ba Merge remote-tracking branch 'origin/master'
+- cebf05ed8 fix(mcp): 修复公开CLI的PDF分发并记录审批暂存验收
+- b78b7418f feat(workflow): 支持查询正式流程的完整原生定义
+- 2d9167b94 fix(gateway): 统一 API 与流程设计连线样式
+- 585275e0d fix(shenbi): 接通独立研究服务并修复流取消竞态
+- 29715ec25 fix(shenbi): 保留接口图描述并记录需求草案原生保存
+- 944e2b043 fix(shenbi): 完成计划进度回写并修复材料解析与审批回读
+- 058d8c568 fix(agent): 修复原生根节点计划验证并保存现场结果
+- 4582ac573 feat(agent): 增加原生计划验证并修复测试中心冷启动
+- 0a96f9249 fix(agent): 原生刷新用例并修复单目标统计
+- 441e76500 test(agent): 回读空设计文档并重验已保存接口用例
+- 2b7860412 fix(agent): 消除文档归属校验的启动循环依赖
+- 4e9bdd21f fix(agent): 保留原生工件身份并校验发布接口合同
+- abfda11dc test(agent): 验证菜单授权往返与业务方法分发
+- f7a487b5f fix(agent): 修复菜单原子提交与 MCP 应用权限接线
+- 96089a5c5 fix(agent): 保留精确主键并修复 Skills 更新接续
+- e646bd135 fix(bubble): 接通本人待办入口并绑定动态任务身份
+- 602d872cc feat(bubble): add scoped personal task summary
+- 49ca2eaca test(applications): filter task navigation targets by scope
+- 8b46e4d3c fix(shenbi): 接通智谱原生联网搜索
+- 94afaefb4 docs(agent): record B15 F06 preflight gaps
+- 690686ab7 docs(agent): record Bubble navigation and todo gap
+- f8a66de12 docs(agent): record B15 F08 Bubble acceptance
+- 1a2b5d9d3 fix(mcp): clarify database draft table selectors
+- 8f49e70ca docs(agent): record B15 F05 responsive page validation
+- 5fa25375e docs(agent): record B15 F05 CREATE API checkpoint
+- 97f9c3218 docs(agent): record B15 F05 LIST API checkpoint
+- c5be39d7d docs(agent): record B15 capability folder checkpoint
+- 341c58881 docs(agent): record B15 server-generated request numbers
+- 480b10db8 docs(agent): record B15 F05 ID generation readiness
+- d4b1669ed test(mcp): verify progress baseline and lost commit recovery
+- 654c9d4c6 docs: record B10 progress CAS acceptance
+- 17028d143 docs: record B10 bidirectional MCP pairing
+- 6b70b790f feat(workflow): 完善流程实例连线与分支进度展示
+- 30da08082 docs: verify published Locode 4.1.0 pairing
+- 5d012063f chore(release): 记录 MCP 与 Skills 4.1.0 正式发布
+- 34e1dec36 Record Locode release deferral and current validation
+- e01eed660 Update Locode 4.1.0 package evidence
+- fd2485170 Record Locode 4.1.0 candidate validation
+- 1561d8b69 Prepare Locode MCP and Skills 4.1.0 candidate
+- a038760c6 docs: 更新 F04 当前闭环状态
+- 652df3243 docs: 记录 B15 F04 设计文档原生闭环
+- 936592891 fix: 支持 MCP tableDesign 工件校验与差异
+- 57b7abde5 1
+- 8cef8da9c test: 验证 ShenBi MCP stdio 同任务一致性
+- 517a36167 docs: record MCP connection verification
+- 027a75596 docs: record MCP credential and B15 scope status
+- 7b2bee9e1 docs: record Bubble todo capability limit
+- 1a19ed237 docs: record resumed B15 acceptance progress
+- 7ee28f0e1 fix: explain charts with no plottable values
+- e92340cfb docs: record F05 tool discovery limits
+- 68ef586a7 docs: record F04 remote read scope limit
+- 99f9bb277 fix: show honest empty state for bubble charts
+- 9055a36c2 docs: record Bubble query and chart acceptance
+- 5d01624cd docs: record B15 F04 and Bubble acceptance gaps
+- f4d421bf8 fix(mcp): require reviewed fingerprint for table publish
+- fa4dcea09 docs(agent): record B15 F04 physical validation
+- 8a005578f docs(agent): resume B15 F04 validation
+- 8821fd932 feat(agent): align ShenBi skills and MCP capabilities
+- c57476d2c docs(agent): record B15 native field acceptance
+- 0d9e0c60b docs(release): 记录认证修复云端发布与验收
+- 85cf60bc8 chore: 合并云端发布期间的主分支文档更新
+- d383a4908 docs(agent): record synced runtime validation
+- bbb946255 docs(agent): clarify ShenBi MCP scope
+
+
 ## cloud-v0.1.65 - 2026-10-12
 
 - Version: 0.1.65

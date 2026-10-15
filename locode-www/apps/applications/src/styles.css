@@ -550,6 +550,11 @@ body {
   background: #fff;
 }
 
+.runtime-mobile-route-cache.runtime-direct-page-shell {
+  height: 100vh;
+  min-height: 100vh;
+}
+
 .runtime-mobile-route-cache > .runtime-page-shell {
   position: absolute;
   inset: 0;
