@@ -60,9 +60,14 @@ function fixture(draftOnly = false) {
       ...(draftOnly ? {} : { metadataColumns: columns, metadataTableId: 'm000' }),
       draftColumns,
       draftTableId: 'd0',
+      draftFingerprint: 'complete-draft-baseline',
       hasDraft: true,
       hasMetadata: !draftOnly,
-      rawTable: { tableId: 'm000', remarks: 'retained target properties' },
+      rawTable: {
+        tableId: 'm000',
+        remarks: 'retained target properties',
+        draftFingerprint: 'incomplete-catalog-baseline',
+      },
     },
     issues: ['Existing diagnostic must remain visible'],
   };
@@ -92,7 +97,11 @@ test('exact table projection retains native identity, distinct layer content and
   assert.deepEqual(result.context.relations, [context.context.relations[0]]);
   assert.deepEqual(result.tableContext.columns, context.tableContext.columns);
   assert.deepEqual(result.tableContext.draftColumns, context.tableContext.draftColumns);
-  assert.deepEqual(result.tableContext.rawTable, context.tableContext.rawTable);
+  assert.deepEqual(result.tableContext.rawTable, {
+    tableId: 'm000',
+    remarks: 'retained target properties',
+  });
+  assert.equal(result.tableContext.draftFingerprint, 'complete-draft-baseline');
   assert.equal(Object.hasOwn(result.tableContext, 'metadataColumns'), false);
   assert.equal(result.context.tables[0].draftTableId, 'd0');
   assert.equal(result.tablePage.hasMore, false);
@@ -113,6 +122,9 @@ test('draft-only columns are returned once with their source and native draft id
   assert.deepEqual(result.tableContext.columns, context.tableContext.draftColumns);
   assert.equal(Object.hasOwn(result.tableContext, 'draftColumns'), false);
   assert.equal(result.tableContext.draftTableId, 'd0');
+  assert.equal(result.tableContext.draftFingerprint, 'complete-draft-baseline');
+  assert.equal(Object.hasOwn(result.tableContext.rawTable, 'draftFingerprint'), false);
+  assert.equal(context.tableContext.rawTable.draftFingerprint, 'incomplete-catalog-baseline');
 });
 
 test('catalog pages cover every stable ID without raw rows or full unrelated relation graphs', async () => {

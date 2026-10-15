@@ -28,6 +28,11 @@ and editor UI merged file lists cannot supply native document IDs or establish z
 Database resource discovery also reads every native page with a fixed database-only query; malformed
 identities, duplicate/partial pages or changing totals fail instead of becoming a unique candidate.
 
+For draft column saves, copy `expectedFingerprint` only from `db_read_context`'s
+`tableContext.draftFingerprint`, paired with its complete native draft columns. The model-facing
+projection omits `rawTable.draftFingerprint`: catalog rows may omit lazy draft content, so that
+computed value is not a valid editing baseline. Internal raw reads and stale-save rejection remain.
+
 `mcp__locode_api__skeleton` accepts one reviewed create `work_order`, using the same typed
 contract as the ShenBi API writer. Read `locode` and `locode-api` Skills in the current session
 first. It independently reads actual application/module/workspace scope, verifies project

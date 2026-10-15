@@ -936,7 +936,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
     description:
-      'Preview or replace complete columns and optional index definitions on an existing table draft. Supply expectedFingerprint from the draft context read before editing; stale saves fail without overwrite. Physical codes are uppercase. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
+      'Preview or replace complete columns and optional index definitions on an existing table draft. Supply expectedFingerprint from db_read_context tableContext.draftFingerprint, which is read from the complete native draft before editing; stale saves fail without overwrite. Physical codes are uppercase. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
     inputSchema: {
       type: 'object',
       properties: {
