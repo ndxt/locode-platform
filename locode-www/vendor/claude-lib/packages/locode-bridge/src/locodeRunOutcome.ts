@@ -22,7 +22,7 @@ export async function readLocodeRunOutcome(
         message.metadata?.isMeta !== true &&
         !message.metadata?.queuedUserInputId,
     );
-  if (!latestUser || !Number.isFinite(latestUser.createdAt)) return;
+  if (latestUser && !Number.isFinite(latestUser.createdAt)) return;
   const runs = await recorder.listRuns({ sessionId, projectId, newestFirst: true, limit: 100 });
   const run = runs.find(
     (value) =>
@@ -30,7 +30,7 @@ export async function readLocodeRunOutcome(
       value.projectId === projectId &&
       !value.parentRunId &&
       value.runId === value.rootRunId &&
-      Date.parse(value.startedAt) >= latestUser.createdAt!,
+      (!latestUser || Date.parse(value.startedAt) >= latestUser.createdAt!),
   );
   if (!run || run.status === 'running' || !run.endedAt) return;
   const events = await recorder.listEvents({
@@ -39,6 +39,7 @@ export async function readLocodeRunOutcome(
     newestFirst: true,
     limit: 100,
   });
+  if (!latestUser && !events.some((event) => isPreflightFailure(run, event))) return;
   return locodeRunOutcome(run, events);
 }
 
@@ -56,7 +57,8 @@ export function locodeRunOutcome(
       ((event.source === 'core.runtime' &&
         ['agent.run.completed', 'agent.run.failed'].includes(event.event)) ||
         (event.source === 'pi-runtime' &&
-          ['run.completed', 'run.failed', 'run.aborted', 'run.incomplete'].includes(event.event))),
+          ['run.completed', 'run.failed', 'run.aborted', 'run.incomplete'].includes(event.event)) ||
+        isPreflightFailure(run, event)),
   );
   const payload = terminal?.data?.data;
   if (!terminal || !payload || typeof payload !== 'object' || Array.isArray(payload)) return;
@@ -83,4 +85,26 @@ export function locodeRunOutcome(
       ? { errors: errors.filter((error): error is string => typeof error === 'string') }
       : {}),
   };
+}
+
+function isPreflightFailure(run: WebAgentTraceRunRecord, event: WebAgentTraceEventRecord): boolean {
+  const payload = event.data?.data;
+  return (
+    event.source === 'locode.bridge' &&
+    event.event === 'locode.run.preflight_failed' &&
+    event.terminal === true &&
+    event.runId === run.runId &&
+    event.traceId === run.traceId &&
+    event.sessionId === run.sessionId &&
+    event.rootSessionId === run.rootSessionId &&
+    event.rootRunId === run.runId &&
+    !event.parentRunId &&
+    run.status === 'error' &&
+    typeof payload === 'object' &&
+    payload !== null &&
+    'phase' in payload &&
+    payload.phase === 'preflight' &&
+    'stopReason' in payload &&
+    payload.stopReason === 'error'
+  );
 }

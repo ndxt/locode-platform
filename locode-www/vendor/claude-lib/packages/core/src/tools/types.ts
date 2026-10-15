@@ -129,6 +129,20 @@ export interface ToolRegistryContext {
   activeSkillTools?: SkillToolDefinition[];
 }
 
+export type TaskVerificationServices = Pick<
+  ToolServices,
+  'workspace' | 'currentDirectory' | 'abortSignal'
+> & {
+  /** Actual runtime session identity; never read from model tool arguments. */
+  sessionId?: string;
+};
+
+/** A trusted host's read-only comparison view, never a model/wire option or stored intent. */
+export interface TaskVerificationContentProjection {
+  id: string;
+  normalize(value: unknown): unknown;
+}
+
 export interface RuntimeTool extends RuntimeToolSchema {
   /** Host-owned coordinator-backed delegation only. Never inferred from tool arguments or descriptions. */
   managedDelegation?: true;
@@ -151,19 +165,18 @@ export interface RuntimeTool extends RuntimeToolSchema {
       id: string;
       normalize(intent: unknown, path: string): unknown;
     };
-    prepare?(
-      path: string,
-      services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
-    ): Promise<unknown>;
+    prepare?(path: string, services: TaskVerificationServices): Promise<unknown>;
     read(
       path: string,
-      services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+      services: TaskVerificationServices,
       checks?: readonly { pointer: string; equals?: unknown; contains?: string }[],
     ): Promise<{
       expected: unknown;
       actual: unknown;
       /** Stable native identity from the backend read; exclude titles, credentials and timestamps. */
       identity?: Record<string, string>;
+      /** Native-read-authorized projection for comparison/fingerprint only; checks use raw actual. */
+      contentProjection?: TaskVerificationContentProjection;
       valid: boolean;
       details: string[];
     }>;

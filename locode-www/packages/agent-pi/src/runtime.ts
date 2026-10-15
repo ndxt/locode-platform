@@ -1163,6 +1163,7 @@ export class PiAgentSession implements AgentSession {
         workspace: this.runtimeOptions.adapters.workspace,
         currentDirectory: this.currentDirectory,
         abortSignal: signal ?? this.currentAbortSignal(),
+        sessionId: this.id,
       },
       options,
     );

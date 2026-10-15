@@ -27,7 +27,10 @@ or conflicting resource baselines requires retaining intent and reviewing in a n
 4. `metadata_backed` plus real `metadataTableId` permits metadata query/update. `physical_only` requires `db_sync_metadata` first or SQL nodes. Draft/physical/graph/node/API IDs, `table:<NAME>` and generated short IDs are not metadata table IDs. Samples via `db_read_table_data` are optional evidence, not metadata substitutes.
    Preserve exact integer values in queries, primary keys and rows. Long/identity values outside JavaScript's safe integer range use canonical decimal strings; never convert them through `Number` or `parseInt`. See `references/metadata-patterns.md` for typed bounds and readback rules.
 5. Create a live draft with `db_create_draft_table`; change structure with `db_save_draft_table_columns`. Read the complete editable draft and its `draftFingerprint` before preparing changes, and submit that exact value as `expectedFingerprint`. A conflict requires rereading and reviewing both versions; never obtain a fresh fingerprint solely to resubmit an old replacement list. Use the current tool schema and table fields: columnName, fieldLabelName, fieldType, maxLength, scale, primaryKey, mandatory, defaultValue, columnComment and index. SQL defaults are expressions: `0`, `CURRENT_TIMESTAMP`, quoted strings such as `'abc'`; no default, `''` and a quoted expression name have different meanings.
-6. Draft save is not DDL. Use `db_preview_publish_table_sql` before `db_publish_table`, within confirmed authorization. Existing physical-only metadata sync uses `db_sync_metadata`.
+6. Draft save is not DDL. Before creating or altering physical tables, save and independently
+   reread their design/membership in the selected ER document. Apply the design-review policy
+   below, then use `db_preview_publish_table_sql` before `db_publish_table` within confirmed
+   publication authorization. Existing physical-only metadata sync uses `db_sync_metadata`.
 7. After create/save/sync/publish, independently reread the index and target context. Compare all intended fields, types, keys, required/default/reference settings; distinguish draft, metadata and physical evidence. For native batch verification read `references/validation-rules.md`; `db_read_context` with `verificationLayer` returns a supported resource target and complete structural evidence. Check `references/checklist.md`. Multi-stage work records real identity/version/readback in `skill://locode/references/durable-task-workflow.md` and synchronizes the plan. Empty SELECT success is not structure acceptance.
 
 Before native table IDs exist, keep each table's task and acceptance obligations in the plan;
@@ -44,6 +47,30 @@ publication supply the real draft and metadata IDs. Register and verify a real d
 ID exists; allocation can merge that same proven target later without replacing its frozen intent.
 The operation preserves all three layer obligations and their audit; it never creates a table,
 publishes DDL, saves an offline substitute, or completes verification.
+
+## ER Design Before Physical DDL
+
+Persist the corresponding table design in the selected native ER document before physical
+creation or structural alteration. Native draft creation/save may first supply real table IDs and
+fingerprints; those drafts do not execute DDL and do not replace the saved ER design. Preserve
+existing document members/layout and use its normal stage/commit/readback contract.
+
+Read the selected plan's explicit design-review policy and the ER document's instructions.
+If the plan does not say whether review is required, or the instructions conflict, ask the
+developer before DDL; absence is not approval to skip review. For standalone work without a
+plan, obtain and retain the developer's explicit decision in the current conversation.
+When review is required, present the saved ER design and its actual docId/version, wait for the
+developer's review decision, and publish only the reviewed structure. When the plan explicitly
+waives design review for that scope, proceed through the normal SQL preview and publication
+permission. A waiver does not waive write permissions or fingerprint/generation protection.
+
+When a plan is in use, record the actual decision and reviewed ER identity/version there;
+otherwise retain the explicit decision in the current conversation. A subsequent design
+change requires applying the policy again; an earlier approval does not cover a changed
+structure. Keep design save, review, native draft and physical publication evidence separate.
+For already existing physical tables missing from the ER document, associate and review the
+existing identities; do not drop/recreate tables or publish unchanged drafts merely to populate
+the canvas. Uncertain writes still recover through their original receipt, without replay.
 
 ## Conditional paths
 

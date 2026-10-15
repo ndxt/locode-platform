@@ -7,7 +7,11 @@ Read `skill://locode-flow/references/flow-document-schema.md` and, for approval,
 - Allocate new document IDs through `skill://locode/references/artifact-identity.md`; preserve existing backend flowCode and graph-local IDs. Do not infer document ID length from examples.
 - Read the current application's business modules, select the owning module from the confirmed task scope, and set its real ID in `attrs.moduleId` before writing a new flow. Preserve the saved `attrs.moduleId` on update. Directories do not determine module ownership; a root `moduleId` or artifact-stage argument does not populate this field. If the owner is ambiguous, clarify only that dependent item rather than inventing or moving it to another module.
 - Minimal approval: start → commonly → end. The interaction node must have `properties.optCode` pointing to the real approval handling page ID/workspace option, plus required `optType` and `roleType`.
-- Obtain the approver role, permission expression or assignment rule from the user's confirmed requirements. If missing, ask before generating that dependent approval step. `roleType: "NO"` requires an explicit no-role decision.
+- Resolve organizational approvers from existing user–department relations and administrative
+  posts/stations before considering system permission roles; follow the assignment section of
+  `approval-flow-patterns.md`. Read actual unit/category codes instead of treating business titles
+  as application roles. Honor an explicitly confirmed different assignment rule; clarify only
+  missing or ambiguous rules/mappings. `roleType: "NO"` requires an explicit no-role decision.
 - Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes; use the approval pattern's current contract instead of constructing a one-hop C node.
 - Built-in approval/workflow runtime metadata and APIs already exist. Do not recreate them. Custom Gateway workflow APIs belong to `locode-api` and its gateway-workflow contracts.
 - Do not create a menu for the workflow definition. Menus point to visible todo/list/handling pages; definitions open through the workflow panel/canvas.

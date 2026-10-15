@@ -8,7 +8,7 @@ import {
 } from './batchReferences.js';
 export { sameBatchCheck } from './batchValues.js';
 import type { StorageAdapter } from '../adapters/types.js';
-import type { RuntimeTool, ToolServices } from '../tools/types.js';
+import type { RuntimeTool, TaskVerificationServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
 import type { DatabasePlanningAllocationAudit } from './batchDatabaseAllocation.js';
 import type { BusinessProgressEvidence } from './businessProgress.js';
@@ -239,7 +239,7 @@ export async function restoreBatch(
 export async function verifyBatchTargets(
   batch: BatchProgress | undefined,
   tools: RuntimeTool[],
-  services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+  services: TaskVerificationServices,
   options: {
     finalSweep?: boolean;
     captureExpected?: boolean;
@@ -328,7 +328,7 @@ export function missingBatchFields(expected: unknown, actual: unknown, pointer =
 export async function verifyBatchItems(
   batch: BatchProgress,
   tools: RuntimeTool[],
-  services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+  services: TaskVerificationServices,
   items = batch.items.filter((item) => item.status !== 'blocked' || item.verification?.unavailable),
   captureExpected = false,
 ): Promise<void> {
@@ -422,10 +422,22 @@ export async function verifyBatchItems(
       item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)
         item.expected = structuredClone(evidence.expected);
+      const comparable = (value: unknown): unknown => {
+        const projection = evidence.contentProjection;
+        if (!projection) return value;
+        if (!projection.id.trim()) throw new Error('Content projection requires an identifier.');
+        const normalized = projection.normalize(structuredClone(value));
+        if (normalized === undefined)
+          throw new Error('Content projection must retain the verified content.');
+        return normalized;
+      };
+      // Retain the exact frozen intent and raw native evidence. Only a trusted verifier
+      // may exclude its own derived prose from equality and freshness fingerprints.
+      const comparableActual = comparable(evidence.actual);
       const mismatches = [
         ...new Set([
-          ...missingBatchFields(item.expected, evidence.actual),
-          ...missingBatchFields(evidence.expected, evidence.actual),
+          ...missingBatchFields(comparable(item.expected), comparableActual),
+          ...missingBatchFields(comparable(evidence.expected), comparableActual),
         ]),
       ];
       const failedChecks = resolved.checks.filter((check) => {
@@ -443,8 +455,8 @@ export async function verifyBatchItems(
         readback: mismatches.length === 0 ? 'matched' : 'mismatch',
         fingerprint: await fingerprint(
           evidence.identity
-            ? { identity: evidence.identity, actual: evidence.actual }
-            : evidence.actual,
+            ? { identity: evidence.identity, actual: comparableActual }
+            : comparableActual,
         ),
         ...(evidence.identity ? { identity: structuredClone(evidence.identity) } : {}),
         ...(item.dependencies?.length ? { dependencies: dependencyFingerprints(batch, item) } : {}),

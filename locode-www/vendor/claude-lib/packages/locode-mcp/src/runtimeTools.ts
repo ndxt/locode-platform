@@ -10,6 +10,7 @@ import {
   SAVED_TEST_ARTIFACT_NORMALIZER_ID,
   type ToolServices,
   type ToolExecutionContext,
+  type TaskVerificationContentProjection,
 } from '@local/claude-code-agent-core/browser';
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
@@ -111,6 +112,14 @@ export type LocodeArtifactStageScope =
   | { fileIds: readonly string[] };
 
 export interface LocodeArtifactRuntimeToolOptions {
+  /** Host-owned binding/native/durable-render attestation, never exposed in tool arguments. */
+  planContentProjection?:
+    | ((read: {
+        sessionId?: string | undefined;
+        identity: Record<string, string>;
+        source: string;
+      }) => Promise<TaskVerificationContentProjection | undefined>)
+    | undefined;
   /** Recheck host-owned selections after permission waiting, immediately before native dispatch. */
   beforeConfirmedWrite?:
     | ((name: string, input: unknown, context: ToolExecutionContext) => Promise<void>)
@@ -318,16 +327,26 @@ export function createLocodeArtifactRuntimeTools(
                   services.abortSignal.throwIfAborted();
                   if (typeof saved.source !== 'string')
                     throw new Error('Saved Markdown source is unavailable.');
+                  const identity = artifactReadIdentity(
+                    saved.ref,
+                    'md',
+                    service.applicationId,
+                    service.observedProjectGeneration(),
+                    resolved?.fileId,
+                  );
+                  const contentProjection =
+                    isRecord(saved.ref.raw) && saved.ref.raw.docType === 'plan'
+                      ? await options.planContentProjection?.({
+                          sessionId: services.sessionId,
+                          identity,
+                          source: saved.source,
+                        })
+                      : undefined;
                   return {
                     expected: expected.source,
                     actual: saved.source,
-                    identity: artifactReadIdentity(
-                      saved.ref,
-                      'md',
-                      service.applicationId,
-                      service.observedProjectGeneration(),
-                      resolved?.fileId,
-                    ),
+                    identity,
+                    ...(contentProjection ? { contentProjection } : {}),
                     valid: true,
                     details: [
                       `Markdown source read from backend document ${saved.ref.fileId}; content checks do not establish semantic correctness.`,

@@ -24,9 +24,9 @@
 
 ## TestOnt02 试点问题与改进清单
 
-本清单保留本次试点发现的平台问题、用户反馈、使用问题、业务交付缺口和修复成果。编号长期保留；问题解决后更新状态和证据，不删除条目。以下时间均为北京时间，业务执行事实截至 2026-10-15 16:58；V7–V11 的平台修复已加载及验证完成，不等同于 49 项试点问题全部关闭。PILOT-026 的真实人工追加消息及其余现场、业务交付缺口仍待验收；PILOT-047 多数据库、多表结构文档选择规则已实现并受控加载。用户于 16:47 手工继续，16:58 在 batch_checkpoint 停止，139 条消息为正常自动压缩后的数量；本轮尚无原生 ER 关联保存证据，已提醒先不要盲目重复继续。Codex 没有代发消息或恢复执行。
+本清单保留本次试点发现的平台问题、用户反馈、使用问题、业务交付缺口和修复成果。编号长期保留；问题解决后更新状态和证据，不删除条目。以下时间均为北京时间，业务执行事实截至 2026-10-15 16:58；V7–V11 的平台修复已加载及验证完成，不等同于 53 项试点问题全部关闭。PILOT-026 的真实人工追加消息及其余现场、业务交付缺口仍待验收；PILOT-047 多数据库、多表结构文档选择规则已实现并受控加载。用户于 16:47 手工继续，16:58 在 batch_checkpoint 停止，139 条消息为正常自动压缩后的数量；本轮尚无原生 ER 关联保存证据，已提醒先不要盲目重复继续。Codex 没有代发消息或恢复执行。
 
-当前用户范围是先核实 T03、T05、T06，不进入 T07。两张表的六个原生层结构核验已通过；ER 设计文档仍没有表成员和图节点，T03 发布与 API 发布、运行验收尚未完成。不能据此宣称 T05 总体或 T01–T11 全部完成。
+用户最新明确授权 Codex 使用 computer-use 接管原 ShenBi 界面，先修复已发现问题，再按已确认计划完成 T01–T11 一轮测试，修复发现的问题后复测。先闭环 T03、T05、T06 依赖再进入后续阶段；用户进一步授权交互决策采用推荐方案继续；需要逐次确认的安全敏感授权仍按具体动作处理。两表六个原生层结构已核验，但 ER 仍空，T03 和 API 发布、运行验收未完成，不能宣称总体完成。
 
 状态口径：**已加载**指本机活动代码已更新；**现场验证**必须有真实模型、UI 或原生回读证据；**待验收**仍保留未完成项。正常权限、身份、冻结范围、CAS 或验收保护不记为平台故障。用户咨询单独记录，不自动扩大为实施授权。
 
@@ -67,7 +67,9 @@
 | PILOT-045 | 既有跨 realm Error 的导出字段遗漏 | 已用真实 `exportAgentTraceBundle`、`vm` 跨 realm Error 与独立 fake IndexedDB 复现：`instanceof Error` 为 false，非枚举 message/stack 被旧 browser 导出序列化为 `{}`。导出 serializer 及回归已按正确停服流程增量加载，与 PILOT-037 的 cause 诊断增强分别处理 | 仅两个文件，无 storage/transcript/原会话回填；web build、活动 37 项及独立审阅 36 项通过，包含 URL userinfo 脱敏、Error getter/brand、循环和长度边界，见 V9。现场同样 5 条 metadata.data Error 导出差异仍存在，正在短程源码审计，不能宣称现场差异已修复或 IndexedDB 数据丢失 |
 | PILOT-046 | 会话元信息更新可能丢失已持久 Error 的非枚举字段 | **已确认机制、修复并加载**。Dexie `sessions.update` 经 `modify→deepClone` 仅复制可枚举属性，`runtimeHost.ensureSessionRecord` 元信息更新可使已持久 Error.message/stack 丢失。真实 Max runtime、真实 IndexedDB storage、假模型及真实 tool error 在随机 fake IndexedDB 库已复现：live 和首次写后仍有 native Error，元信息 update 后 read/resume 的 data 变为 `{}`；消息 ID、正文哈希不变，resume 没有发送模型，模型调用仍为原 2 次 | 已在 web DB 读写事务内重读最新 record、以原生 put 保存，并替换全部生产会话元信息更新调用者；9 文件正式补丁及单行测试 import 修正均正确停服、通过同进程 0 监听端口关卡后加载。活动默认配置及源码 alias 各 34 项、独立复核同范围通过，Web/Bridge 构建及 AppWeb noEmit 通过，见 V10。原生计划、ER、原会话保持，未回填历史错误；原试点 5 条差异的具体 update 时点仍未定位，不声称历史差异已补回。此项与 PILOT-045 导出缺陷分别修复，V7–V9 和原 ZIP 证据保留 |
 
-| PILOT-049 | 16:47–16:58 续接时，把绑定计划自身作为需求源/验收目标，机器进度回写后反复 saved:false/readback:mismatch | **独立新缺陷已确认，隔离修复进行中，尚未加载**。正常 UI 导出的完整 session 中，绑定计划 ddffcbf6121c420baf1f44e8e733263c 在 revision 196→199 连续 valid/checksPassed=true、saved=false；冻结 expected 12040 字、原生读取 12232 字、最终原生 12552 字仅宿主机器进度区不同，人工正文逐字一致。纯内存调用实际 renderBusinessPlan/projectBusinessProgress/verifyBatchItems 可复现 matched→机器区重绘→mismatch | 与 PILOT-033 写入 CAS 自冲突分别处理，不重放旧补丁。需为具有真实绑定身份的计划处理宿主进度区的稳定验收，保留人工正文、一般 Markdown、原生身份、检查及外部并发保护；不自动改原台账/expected、复制需求源或重绑。证据目录 locode-pilot-048-delivery-20261015 的 complete-trace-before.zip 与 native-plan-before.json。本轮尚无 ER 关联保存，已提醒用户先不要盲目继续 |
+| PILOT-049 | 绑定计划自身验收时，宿主机器进度回写造成 saved:false/readback:mismatch | **机制已确认，修复已于 18:01 受控加载；活动回归已通过**。只对当前 root/owner/engine/session/app/docId、原生 plan 类型及 ready/synchronized 绑定证明的宿主机器区使用稳定比较和指纹；冻结 expected、人工正文、原始 checks、需求提取及一般 Markdown 不变 | 冻结补丁 E75FF5BC…CBDC1F，14 文件；19 个新边界用例和原进度/核心/MCP 回归、类型检查及独立审阅通过。当前真实完整会话 139 条及原生计划 12552 字已备份；新真实模型现场待验证，不重放 PILOT-033、不重建或清空台账 |
+
+| PILOT-050 | 用户发送“重试”报错；准备阶段失败后 Trace 仍显示 running | **真实 Panel/planGuard/BrowserRecorder 夹具已复现，修复于 18:01 受控加载**。维护期连接失败本身正常，缺陷是引擎尚未接收时遗漏失败终态/诊断。新增宿主 preflight_failed，仅在同 trace 没有真实运行事件且原 host/owner/session 未变时记录；未接收普通输入可恢复，后续用户草稿不覆盖 | 冻结补丁 C79ED286…237E7，4 文件；38 项定向用例、独立 28 项重叠复核及 Bridge 类型检查通过，活动回归已通过。无法证明未接收时不伪造终态、不恢复可能已接收输入；不回填旧 17:10 事件、不自动重放模型或工具 |
 
 ### 正常保护与 Agent 使用问题
 
@@ -95,7 +97,11 @@
 | PILOT-034 | 要求分类保存发现的问题、用户反馈和本次测试成果 | 本清单作为唯一状态入口；已解决项和验收证据保留，自动监控后续同步更新 | 新实质发现、修复准备、加载和验收更新原编号；同因重复事件合并，状态变化不抹去事故和测试历史 |
 | PILOT-035 | 继续观察，但反复改台账却没有实际进展时提醒停止 | 已纳入监控重点；六层核验通过后，13:43–13:50 主要为计划编辑冲突和重试，ER 关联仍空，已提醒用户手动停止 | 保留已通过成果；按 PILOT-033 定位后决定修复与复验，由用户操作停止或重试，Codex 不代发消息 |
 
-| PILOT-048 | 用户截图反馈：运行中“追加到当前会话，在下一次模型调用时加入……”说明占据工具栏，遮挡左侧按钮；要求直接删除 | **已加载，16 项活动 UI 回归、WebUI 构建及 WebAPI noEmit 通过，真实页面恢复核验进行中**。仅不渲染运行中追加说明的行内文本，保留“追加”按钮、按钮悬停说明、输入占位语、停止及持久补充消息合同；普通快捷键和命令参数提示保持原有行为 | 两个文件的冻结 patch SHA256 `EAD137AD24F2B89F8DCFEC1B8E7A1C3C36FBCEB9F4D98728C48D9DBFA69A92AB`；现有队列 DOM 用例增加说明缺席和按钮说明仍在的断言。真实终态、139 消息完整 Trace 与原生文档备份后，通过同进程四端口零监听检查加载，不以本 UI 修复代替 PILOT-026 人工追加验收 |
+| PILOT-048 | 用户截图反馈：运行中“追加到当前会话，在下一次模型调用时加入……”说明占据工具栏，遮挡左侧按钮；要求直接删除 | **已加载并恢复原页面，16 项活动 UI 回归、WebUI 构建及 WebAPI noEmit 通过**。仅不渲染运行中追加说明的行内文本，保留“追加”按钮、按钮悬停说明、输入占位语、停止及持久补充消息合同；普通快捷键和命令参数提示保持原有行为 | 两个文件的冻结 patch SHA256 `EAD137AD24F2B89F8DCFEC1B8E7A1C3C36FBCEB9F4D98728C48D9DBFA69A92AB`；现有队列 DOM 用例增加说明缺席和按钮说明仍在的断言。真实终态、139 消息完整 Trace 与原生文档备份后，通过同进程四端口零监听检查加载，不以本 UI 修复代替 PILOT-026 人工追加验收 |
+| PILOT-051 | 用户澄清员工、部门经理、人事经理为行政职务，流程优先使用组织架构的用户部门关联 | **流程生成 Skill 已更新并加载**。核真实 XZ/GW 与 unitExp 范围，RO 仅用于明确的系统角色分配；多部门、多候选不取首项，不强建三类应用角色，不自动审批 | 四个流程 Skill/参考文件同步本机目录；原生合同核对、Skill 校验和独立审阅通过，真实流程与人员链现场待验收；菜单/API/数据授权分别核验 |
+| PILOT-052 | 用户要求先在表结构文件保存 ER，再依据计划/设计审核要求创建物理表；未说明应询问 | **DB Skill/SOP 指导已更新并加载**。原生草稿真实身份→ER 保存回读→明确版本审核或明确豁免→SQL 预览与原权限发布→物理回读；缺失/冲突澄清，不强迫独立任务创建计划 | 新规则是生成指导，未声称新增服务端审核门禁。已有两张物理表保留并关联，不能重复建表；实际 ER 原生关联保存仍待完成 |
+| PILOT-053 | 用户要求需求分析、设计、开发、验收四阶段，并在生成计划时明确下一阶段是否需人工确认；属于 SOP 裁剪对话 | **计划指导、模板及合同已更新并加载**。逐适用关口明确“需确认/无需额外确认”，复用用户裁决；复杂项目建议审核，小项目亦须明确豁免，不从规模自动推断；确认覆盖实际成果版本 | 与 ER 审核、原生发布许可分别处理，可由范围/版本一致的一次明确决定覆盖；无新模式、阶段状态机、第二审批账本。独立审阅通过，后续在 ShenBi 原会话验证 |
+
 
 ### 业务交付和验收缺口
 
@@ -121,6 +127,8 @@
 | V9 PILOT-045 增量加载与最终只读复核 | patch SHA256 `D723BBB008771BEFFACB2D70026D73047CB4ECFED67530D59F5C898036C00A31`；写前停服并通过临时加载器端口关卡（0 个监听）后应用。web build 和活动 37 项：new Error 9、web 27、5000 记录完整 ZIP 1，通过；独立审阅 36 项通过，范围重叠不相加。最终累计 13 个 patch、75 个唯一文件（本增量叠加一个已有源文件，新增一个测试文件） | 仅导出 serializer 与回归改变，URL userinfo 脱敏、getter/brand、循环和长度保护通过，无存储、transcript 或原会话回填。最终真实 ZIP 977076 字节，SHA256 `6CBF7B10840AC5B6E7E75AE7B26E0D40C2CA25AB95B15EC3CEBC64700D1CE61C`；client 5945/server 3920/detail 2970/request 73，warnings `[]`，server 原始字节仍一致。162 条消息同 ID 顺序及正文稳定，同样 5 条 metadata.data Error 差异仍在审计，未宣称现场差异修复；原生计划 12040 字符及 ER 全部 value/ref 再核完全一致，IDE 当前标签页 tab5 自动恢复原 session 并保持停止，登录态正常 |
 | V10 PILOT-046 加载与最终保留核验 | 正式 patch SHA256 `C12A67FB19AD2EA2BE90022FB57EB85107510D65F27DCDF22043C34E998A170D`，fixture 单行修正 SHA256 `39B262B58BC97D04348529AD692FF7E7D4FB809B3DD6F0BFD389BA53B22F35D4`；两次均正确停服并通过同进程 0 监听端口关卡后加载。累计 15 个 patch（含 1 次测试修正）、14 组修复、82 个唯一文件。活动 Web/Bridge build、AppWeb noEmit 通过；默认配置 6 个 suite 的 34/34 项于 15:31:20 通过，source alias 34/34 项通过；独立默认/source 各 34 项为同范围验证，不相加 | 默认测试最初因 fixture 源码与产物 class 不同导致 spy 挂起，已 Ctrl+C 并以单行公共 import 修正，不是产品故障。加载后第三份真实 ZIP 977073 字节，SHA256 `F3C583A2F498473E9B05E4C57B8EF7B3EF1EF3CBAEA4CAB211F4839107E48AA0`，client 5945/server 3920/detail 2970/request 73、warnings `[]`；server 原始字节与备份一致，session.json 与 V9 第二份导出全部相同（162 条）。与最初轮前仍为原 5 条 metadata 差异，没有回填；原生计划 12040 字符、source/ref 及 ER content/ref 全等，UI 自动恢复同一原 session 并保持停止。平台补丁验证完成不替代真实人工追加消息及业务验收 |
 | V11 PILOT-047 实现与受控加载 | 4 份冻结补丁：native E3B8C74C…（25 文件）、bridge B4EB576E…（10）、当前 V1 文档 A8757947…（5）、指导文档 A6761EF8…（5），合计 45 个文件。独立审阅及联合 apply-check 通过；JDK17 真实综合 84/84，MCP 隔离全源码 1044 通过/1 既有跳过；活动 MCP 98/98（含 2 项编译导出）、资源/验收 29/29、Bridge 75/75、ER 29/29、Skill 11 项检查及 8/8 资源测试；范围重叠不累加。core install/backend package、frozen dependency install、MCP/Bridge build、AppWeb noEmit、core/node browser 边界通过；skipTests 构建不作为测试证据 | 全部源写入前检查四端口 0 监听；首次停服遇到父子退出时序及监听信息尚未更新时立即停止编排，没有继续加载，核对原进程后再次通过关卡。三份 Skill 按既有 eol=lf 规范处理，与批准正文完全相同，未改语义。原 Java 与四服务已正确重建恢复；登录、代理及所服务模块验证通过。加载前完整 ZIP 的 162 条会话 JSON 与 V10 一致、server raw 字节一致；加载后正常刷新恢复原会话并保持人工停止。原生计划 12040 字符、source/ref/docType 与 ER content/ref 全等；未自动选择、绑定、运行、生成、关联或发布业务数据。ZIP 不代表完整 IDB 账本备份；真实人工业务继续及 ER 关联仍待用户操作 |
+| V12 047/048 提交与活动恢复 | 047 提交 bc41ed3c8；保留用户 4d8e1a752 并合入远端 a675bfa7a，合并 9192e2e38；048 提交 2c5ca9d7c 已推送 origin/master。活动 16/16 UI、30/30 Java 回归、WebUI build、WebAPI noEmit、JDK17 core install/backend package 及 frozen dependency install 通过；后两项 Maven 构建跳过测试，不计为测试证据 | 本次同进程四端口零监听关卡后加载；原生计划 12552 字符及完整 source/ref、ER content/ref 前后完全一致。正常刷新恢复登录及同一会话；前后完整 session.json 均为相同 139 条消息、逐字一致，数量下降来自先前正常压缩。本次 Trace 备份不等于完整 IDB 账本备份。17:10 用户重试发生在维护期，另记 PILOT-050；后续用户已明确授权 Codex 使用 computer-use 在原 ShenBi UI 完成项目一轮测试，PILOT-049 修复后再正式续接 |
+| V13 049–053 统一修复与生成指导 | 18:01 在真实终态、完整原会话及原生文档备份后，通过同进程三前端端口零监听关卡加载 27 个唯一文件，Java 8080 未动。活动源哈希 27/27 匹配；049/core 167、050/UI 38、MCP 42、Skill 资源 12 项测试分别通过；8 包 build、WebAPI/Mini noEmit 与 Core/Node browser 边界通过 | 049 保留冻结 expected/人工正文，050 不回填旧错误；051 行政岗位组织范围、052 ER 先保存审核再 DDL、053 四阶段计划裁剪仅更新对应指导。四个流程 Skill 同步个人目录并保留原副本。证据 locode-pilot-049-053-safe-load-20261015-1800；代码验证通过不等于完整业务测试通过，现从原 ShenBi UI 继续 |
 
 本机证据目录：`C:/Users/codef/AppData/Local/Temp/locode-sop-safe-load-20261015-1050/load-manifest.json`、`locode-plan-recovery-20261015`、`locode-retry-guidance-safe-load-20261015`。V2 patch SHA256 为 `C235B11AED2FBF1F185AE10073D62514D650DCD471F04C98727ADB982A3943D7`；V3 为 `7B909812C992834E6BA5E92FA8C3C1A85A72AD6627DEE352A918449118C645C1`。旧 context SHA7718…、SHA4E7F…已废弃，禁止叠加或重新应用。
 

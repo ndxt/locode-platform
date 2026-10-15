@@ -16,6 +16,10 @@ Use this checklist before finalizing DB metadata, draft-table, or offline `.db.j
 - Draft save was treated as `/res/table` only, not as real physical table publish.
 - Column `defaultValue` entries were treated as SQL default expressions; string defaults are quoted SQL literals.
 - Publish used SQL preview first, then confirmed `mcp__locode_db__publish_table`.
+- The corresponding native ER design was saved and independently read before physical DDL;
+  the plan or explicit standalone conversation decision required or waived design review.
+  Missing/conflicting policy was clarified,
+  required review covered the actual saved ER version, and changes were reviewed again as needed.
 - After create/save/sync/publish, the hidden index and target table context were re-read before downstream work.
 - `physical_only` tables used `mcp__locode_db__sync_metadata` before metadata nodes, or SQL nodes if the user chose SQL.
 - Gateway metadata node `tableId` uses target context `metadataTableId`.

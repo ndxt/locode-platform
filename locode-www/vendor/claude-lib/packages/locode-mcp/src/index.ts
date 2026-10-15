@@ -17,7 +17,11 @@ export type {
 } from './researchPlatformFiles.js';
 export { createLocodeResearchRuntimeSearchProvider } from './researchRuntimeClient.js';
 export type { LocodeResearchRuntimeClientOptions } from './researchRuntimeClient.js';
-export { LocodeBusinessProgressService, renderBusinessPlan } from './businessProgressService.js';
+export {
+  LocodeBusinessProgressService,
+  renderBusinessPlan,
+  createBusinessPlanContentProjection,
+} from './businessProgressService.js';
 export type {
   LocodeBusinessProgressStageInput,
   LocodeBusinessPlanSnapshot,

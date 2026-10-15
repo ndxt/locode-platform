@@ -199,6 +199,8 @@ export type {
   AskUserQuestionOutput,
   AskUserQuestionParseResult,
   RuntimeTool,
+  TaskVerificationServices,
+  TaskVerificationContentProjection,
   AtomicTextWriteInput,
   AtomicTextWriteResult,
   ToolExecutionContext,

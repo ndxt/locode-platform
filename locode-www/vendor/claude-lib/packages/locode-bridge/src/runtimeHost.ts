@@ -501,6 +501,7 @@ export async function createLocodeRuntimeHost(
     runtimeIdentity,
     skillProviderForSession: sessionSkillReadiness.providerForSession,
     progressStore,
+    currentSessionId: () => activeSessionId,
     databaseTargets,
   });
   const sharedRuntimeOptions: CreateRuntimeOptions = {
@@ -719,6 +720,7 @@ export type LocodeRuntimeToolRegistryOptions = {
   databaseTargets?: LocodeDatabaseTargetStore;
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
   progressStore?: LocodeBusinessProgressStore;
+  currentSessionId?: (() => string | undefined) | undefined;
   prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
   readSkillResource?: (uri: string) => Promise<unknown>;
@@ -808,6 +810,20 @@ export function createLocodeRuntimeToolRegistry(
           // successfully loads locode and locode-db through the real Skill provider.
           // Hosts without observable session Skill state fail closed.
           skillProviderForSession: registryOptions.skillProviderForSession,
+          ...(registryOptions.progressStore && registryOptions.currentSessionId
+            ? {
+                planContentProjection: async (read) => {
+                  const sessionId = registryOptions.currentSessionId!();
+                  if (!sessionId || read.sessionId !== sessionId) return;
+                  const projection = await registryOptions.progressStore!.planContentProjection(
+                    sessionId,
+                    read.identity,
+                    read.source,
+                  );
+                  return registryOptions.currentSessionId!() === sessionId ? projection : undefined;
+                },
+              }
+            : {}),
           ...(registryOptions.databaseTargets && registryOptions.locodeArtifactService
             ? {
                 beforeConfirmedWrite: (name, input, execution) =>
