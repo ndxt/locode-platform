@@ -8,7 +8,9 @@ import com.centit.support.compiler.Lexer;
 import com.centit.support.json.DefaultJSONTransformDataSupport;
 import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.dto.FlowOptParamOptions;
 import net.locode.platform.workflow.po.FlowInstance;
@@ -69,14 +71,23 @@ public class CallDdeApiImpl implements CallDdeApi {
             }
         }
         logger.info("自动运行api网关{}，参数:{}", nodeInfo.getOptCode(), params);
+        DataOptResult result;
         try {
             // R-A：以提交链路 correlationId 作为 CallApiLog.runId，工作流与 DDE 执行明细可互查
-            runOptApi.directCallApi(nodeInfo.getOptCode(), params,
+            result = runOptApi.directCallApi(nodeInfo.getOptCode(), params,
                 options == null ? null : options.getCorrelationId());
-            return true;
         } catch (Exception e) {
             throw new ObjectException(WorkflowException.AutoRunNodeDubboError,
                 I18nSupport.getMessage("workflow.704.auto_run_node_error", nodeInst.getNodeInstId()));
         }
+        // The runner returns errors as data. Only its native success envelope permits progression;
+        // an unconfirmed result must not trigger automatic submission, retries or compensation.
+        ResponseData response = result == null ? null : result.toResponseData();
+        if (response == null || result.hasErrors()
+                || response.getCode() != ResponseData.RESULT_OK && response.getCode() != ResponseData.HTTP_OK) {
+            throw new ObjectException(WorkflowException.AutoRunNodeDubboError,
+                I18nSupport.getMessage("workflow.704.auto_run_node_result_failed", nodeInst.getNodeInstId()));
+        }
+        return true;
     }
 }

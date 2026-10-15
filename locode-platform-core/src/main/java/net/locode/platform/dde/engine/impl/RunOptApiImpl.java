@@ -183,6 +183,7 @@ public class RunOptApiImpl implements RunOptApi {
                 messageSource.getMessage("dde.604.module_not_found", new Object[]{apiId}, LocaleContextHolder.getLocale()));
         }
         DataOptContext dataOptContext = new DataOptContext(Locale.SIMPLIFIED_CHINESE);
+        dataOptContext.setOptApiInfo(apiInfo);
         //ApplicationInfo appInfo = applicationInfoDao.getObjectById(apiInfo.getApplicationId());
         //dataOptContext.setStackData(ConstantValue.APPLICATION_INFO_TAG, appInfo);
         dataOptContext.setStackData(ConstantValue.REQUEST_PARAMS_TAG, queryParams);
